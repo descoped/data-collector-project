@@ -447,13 +447,7 @@ public final class Logins {
                     variables.put(next.name(), queries.next(next, "the login '" + login.id() + "'", document,
                             document, variables));
                 }
-                if (request.expires() != null) {
-                    Instant at = at(started, seconds(queries.value(request.expires(), document, document, variables),
-                            login.id()));
-                    if (at != null) {
-                        expires = expires == null || at.isBefore(expires) ? at : expires;
-                    }
-                }
+                expires = expiry(login, request, started, document, variables, expires);
             } finally {
                 // what the login reads of the answer is read, and the answer may hold a token
                 wipe(fetched);
@@ -471,6 +465,17 @@ public final class Logins {
         }
         return Session.of(generation, unmodifiable(headers), secrets, started, expires, null, null,
                 cookies.isEmpty() ? null : cookies.copy());
+    }
+
+    // when the session ends, as far as the answer of a request says: the earlier of that and what the requests before
+    // it said, or what they said when this one says nothing
+    private Instant expiry(RequestLogin login, LoginRequest request, Instant started, Doc document,
+                           Map<String, Object> variables, Instant expires) {
+        if (request.expires() == null) {
+            return expires;
+        }
+        Instant at = at(started, seconds(queries.value(request.expires(), document, document, variables), login.id()));
+        return at != null && (expires == null || at.isBefore(expires)) ? at : expires;
     }
 
     // an oauth login: the issuer's metadata, read once, then a token request to its token endpoint (its mTLS alias
@@ -682,25 +687,10 @@ public final class Logins {
                     + " (state)");
         }
         OAuthCall call = call(login, holder, sender);
-        List<String> iss = answer.get("iss");
-        if (iss == null ? call.endpoints().issParameter() || call.fapi()
-                : iss.size() != 1 || !asked.issuer().equals(iss.getFirst())) {
-            throw new ExecutionException("The redirect of the login '" + id + "' " + (iss == null ? "has no iss,"
-                    + " which its issuer sends (RFC 9207)" : "is of another issuer (iss, RFC 9207)"));
-        }
-        List<String> errors = answer.get(ERROR);
-        if (errors != null) {
-            String error = errors.size() == 1 && OAUTH_ERROR.matcher(errors.getFirst()).matches() ? errors.getFirst()
-                    : "(not an OAuth error code)";
-            throw new ExecutionException("The issuer of the login '" + id + "' gave no code: " + error);
-        }
-        List<String> codes = answer.getOrDefault("code", List.of());
-        if (codes.size() != 1 || codes.getFirst().isEmpty()) {
-            throw new ExecutionException("The redirect of the login '" + id + "' has no code, or more than one");
-        }
+        String code = code(id, answer, asked, call);
         Map<String, String> grant = new LinkedHashMap<>();
         grant.put(GRANT_TYPE, AUTHORIZATION_CODE_GRANT);
-        grant.put("code", codes.getFirst());
+        grant.put("code", code);
         grant.put("redirect_uri", asked.redirect());
         grant.put("code_verifier", asked.verifier());
         // a code is used once: it is not sent again after no answer, or a 5xx but 503
@@ -730,6 +720,28 @@ public final class Logins {
                 wipe(posted.fetched());
             }
         }
+    }
+
+    // the code the issuer's redirect gives: from the issuer the request went to (iss, RFC 9207, which its metadata says
+    // it sends, or always under FAPI), no error, and exactly one code
+    private static String code(String id, Map<String, List<String>> answer, Authorizing asked, OAuthCall call) {
+        List<String> iss = answer.get("iss");
+        if (iss == null ? call.endpoints().issParameter() || call.fapi()
+                : iss.size() != 1 || !asked.issuer().equals(iss.getFirst())) {
+            throw new ExecutionException("The redirect of the login '" + id + "' " + (iss == null ? "has no iss,"
+                    + " which its issuer sends (RFC 9207)" : "is of another issuer (iss, RFC 9207)"));
+        }
+        List<String> errors = answer.get(ERROR);
+        if (errors != null) {
+            String error = errors.size() == 1 && OAUTH_ERROR.matcher(errors.getFirst()).matches() ? errors.getFirst()
+                    : "(not an OAuth error code)";
+            throw new ExecutionException("The issuer of the login '" + id + "' gave no code: " + error);
+        }
+        List<String> codes = answer.getOrDefault("code", List.of());
+        if (codes.size() != 1 || codes.getFirst().isEmpty()) {
+            throw new ExecutionException("The redirect of the login '" + id + "' has no code, or more than one");
+        }
+        return codes.getFirst();
     }
 
     // a login of the authorization code grant whose token ended: renewed with the refresh token the run holds, never
@@ -1503,19 +1515,7 @@ public final class Logins {
     // login. The issuer the metadata names must be the login's, and its endpoints https
     private static Endpoints endpoints(String id, String issuer, RequestSender sender, Holder holder, boolean fapi) {
         for (String url : metadata(issuer)) {
-            Request get = new Request(id, List.of(), Method.GET, new Template("${" + URL + "}"), null, null, null,
-                    Map.of(), null, null, ISSUER_ANSWERS, List.of());
-            Fetched fetched;
-            try {
-                fetched = sender.sendForOAuth(get, () -> new RequestSender.OAuthAttempt(Map.of(URL, url), null),
-                        null, null);
-            } catch (RuntimeException e) {
-                if (Thread.currentThread().isInterrupted()) {
-                    throw e;
-                }
-                throw new ExecutionException("The metadata of the issuer of the login '" + id + "' could not be read",
-                        e);
-            }
+            Fetched fetched = metadataAt(id, url, sender);
             if (fapi) {
                 requireTls(id, fetched);
             }
@@ -1533,6 +1533,20 @@ public final class Logins {
         }
         throw new ExecutionException("The issuer of the login '" + id + "' has no metadata: neither RFC 8414's nor"
                 + " OpenID Connect's is there");
+    }
+
+    // the answer to a request for the metadata at a URL; a failure to send it fails the login, an interrupt passes
+    private static Fetched metadataAt(String id, String url, RequestSender sender) {
+        Request get = new Request(id, List.of(), Method.GET, new Template("${" + URL + "}"), null, null, null,
+                Map.of(), null, null, ISSUER_ANSWERS, List.of());
+        try {
+            return sender.sendForOAuth(get, () -> new RequestSender.OAuthAttempt(Map.of(URL, url), null), null, null);
+        } catch (RuntimeException e) {
+            if (Thread.currentThread().isInterrupted()) {
+                throw e;
+            }
+            throw new ExecutionException("The metadata of the issuer of the login '" + id + "' could not be read", e);
+        }
     }
 
     // the endpoints and what the issuer supports, read from its metadata: the issuer first, then the token endpoint,

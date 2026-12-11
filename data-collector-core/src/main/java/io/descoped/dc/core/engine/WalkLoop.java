@@ -51,9 +51,7 @@ import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashSet;
 import java.util.IdentityHashMap;
-import java.util.Iterator;
 import java.util.LinkedHashMap;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -107,6 +105,7 @@ final class WalkLoop implements StartRun {
 
     private static final Logger LOG = LoggerFactory.getLogger(WalkLoop.class);
     private static final ObjectMapper JSON = new ObjectMapper();
+    private static final String THE_CONNECTOR = "The connector ";
     private static final String KIND = "walk";
     private static final String PARTS = "parts";
     private static final String RELEASED = "released";
@@ -266,7 +265,7 @@ final class WalkLoop implements StartRun {
                     connector.id());
             return null;
         }
-        if (failure instanceof WalkFailedException) {
+        if (failure instanceof WalkFailedException && LOG.isWarnEnabled()) {
             LOG.warn("The walk of {} failed: {}", connector.id(), failure(failure));
         }
         if (failure != null) {
@@ -282,7 +281,7 @@ final class WalkLoop implements StartRun {
                     + " ended with " + (expected.get() - finished.get()) + " places of the stream not done");
         }
         checkpoint();
-        writer.record(new PageRecord(RecordPosition.END, key, fields(), summary(RecordPosition.END, true), null,
+        writer.writeRecord(new PageRecord(RecordPosition.END, key, fields(), summary(RecordPosition.END, true), null,
                 null, null));
         return null;
     }
@@ -397,15 +396,15 @@ final class WalkLoop implements StartRun {
         fields.put("feature", connector.feature());
         fields.put(PASS, pass);
         fields.put("from", from);
-        writer.record(new PageRecord(RecordPosition.PASS, key, fields, summary(RecordPosition.PASS, false), null,
+        writer.writeRecord(new PageRecord(RecordPosition.PASS, key, fields, summary(RecordPosition.PASS, false), null,
                 null, null));
     }
 
     // the parts from the latest checkpoint and the walk records after it, to the last record
     private void replay(ObjectNode summary) throws InterruptedException {
         JsonNode checkpoint = summary.get(PageTopic.CHECKPOINT);
-        UUID after = checkpoint != null && checkpoint.path("after").isTextual()
-                ? UUID.fromString(checkpoint.get("after").asText()) : null;
+        UUID after = checkpoint != null && checkpoint.path(PageTopic.AFTER).isTextual()
+                ? UUID.fromString(checkpoint.get(PageTopic.AFTER).asText()) : null;
         UUID to = state.lastRecordId();
         if (to == null) {
             return;
@@ -489,15 +488,13 @@ final class WalkLoop implements StartRun {
         }
         chunks.add(chunk);
         for (int i = 0; i < chunks.size(); i++) {
-            PageRecord.Checkpoint where = chunks.size() == 1 ? PageRecord.Checkpoint.WHOLE
-                    : i == 0 ? PageRecord.Checkpoint.OPENS
-                    : i == chunks.size() - 1 ? PageRecord.Checkpoint.CLOSES : PageRecord.Checkpoint.WITHIN;
+            PageRecord.Checkpoint where = placeOf(i, chunks.size());
             ObjectNode fields = fields();
             fields.put("record", i + 1);
             fields.put("records", chunks.size());
             ObjectNode content = JsonNodeFactory.instance.objectNode();
             content.set(PARTS, chunks.get(i));
-            writer.record(new PageRecord(RecordPosition.CHECKPOINT, key, fields,
+            writer.writeRecord(new PageRecord(RecordPosition.CHECKPOINT, key, fields,
                     summary(RecordPosition.CHECKPOINT, false), CHECKPOINT, bytes(content), null, where));
         }
         recordsSinceCheckpoint = 0;
@@ -520,15 +517,26 @@ final class WalkLoop implements StartRun {
         }
     }
 
-    private void onWalker(String what) {
-        if (Thread.currentThread() != walker) {
-            throw ConnectorRefusedException.of(ConnectorCodes.THREAD, "The connector " + connector.id() + " "
-                    + what + " on another thread than the one that runs its walk");
+    // where the record of a checkpoint with so many records stands in it
+    private static PageRecord.Checkpoint placeOf(int index, int count) {
+        if (count == 1) {
+            return PageRecord.Checkpoint.WHOLE;
         }
+        if (index == 0) {
+            return PageRecord.Checkpoint.OPENS;
+        }
+        return index == count - 1 ? PageRecord.Checkpoint.CLOSES : PageRecord.Checkpoint.WITHIN;
     }
 
     // what the walk asks of dc, and the state it reads
     private final class Context implements WalkContext, WalkState {
+
+        private void onWalker(String what) {
+            if (Thread.currentThread() != walker) {
+                throw ConnectorRefusedException.of(ConnectorCodes.THREAD, THE_CONNECTOR + connector.id() + " "
+                        + what + " on another thread than the one that runs its walk");
+            }
+        }
 
         @Override
         public String fill(Value value) {
@@ -536,7 +544,7 @@ final class WalkLoop implements StartRun {
                 return null;
             }
             if (!written.contains(value)) {
-                throw new IllegalArgumentException("The connector " + connector.id() + " fills a value that is not"
+                throw new IllegalArgumentException(THE_CONNECTOR + connector.id() + " fills a value that is not"
                         + " one of its block");
             }
             String text = values.fillPublic(value, parameters, "the block of " + connector.id());
@@ -567,7 +575,7 @@ final class WalkLoop implements StartRun {
         private Fetched fetch(Ask ask, boolean toFile) throws InterruptedException {
             control.check();
             if (!sender.connectorMayGo(connector.login(), ask.url())) {
-                throw stopWith(ConnectorRefusedException.of(ConnectorCodes.ORIGIN, "The connector " + connector.id()
+                throw stopWith(ConnectorRefusedException.of(ConnectorCodes.ORIGIN, THE_CONNECTOR + connector.id()
                         + " asks for a URL that is neither a path after the source's URL nor at the source's origin"
                         + " or one its login lists"));
             }
@@ -619,6 +627,22 @@ final class WalkLoop implements StartRun {
             return false;
         }
 
+        // the text a setting or a call gave that a URL holds first from a place, the longest of those that start at one
+        // place; null when it holds none
+        private String firstHidden(String url, int from) {
+            int at = -1;
+            String found = null;
+            for (String hiddenText : hiddenTexts) {
+                int index = url.indexOf(hiddenText, from);
+                if (index >= 0 && (found == null || index < at
+                        || index == at && hiddenText.length() > found.length())) {
+                    at = index;
+                    found = hiddenText;
+                }
+            }
+            return found;
+        }
+
         // the URL of an ask as names it fills: the URL whole, or, when it holds what a setting or a call gave, its
         // pieces, each such text a piece of its own, which a log shows masked
         private Template url(String url, Map<String, Object> variables, Set<String> hidden) {
@@ -626,19 +650,11 @@ final class WalkLoop implements StartRun {
             List<Boolean> hides = new ArrayList<>();
             int from = 0;
             while (from < url.length()) {
-                int at = -1;
-                String found = null;
-                for (String hiddenText : hiddenTexts) {
-                    int index = url.indexOf(hiddenText, from);
-                    if (index >= 0 && (found == null || index < at
-                            || index == at && hiddenText.length() > found.length())) {
-                        at = index;
-                        found = hiddenText;
-                    }
-                }
+                String found = firstHidden(url, from);
                 if (found == null) {
                     break;
                 }
+                int at = url.indexOf(found, from);
                 if (at > from) {
                     pieces.add(url.substring(from, at));
                     hides.add(false);
@@ -659,7 +675,8 @@ final class WalkLoop implements StartRun {
             for (int i = 0; i < pieces.size(); i++) {
                 String name = URL_VARIABLE + i;
                 variables.put(name, pieces.get(i));
-                if (hides.get(i)) {
+                boolean hide = hides.get(i);
+                if (hide) {
                     hidden.add(name);
                 }
                 template.append("${").append(name).append('}');
@@ -687,7 +704,7 @@ final class WalkLoop implements StartRun {
                 return new Repeated(position);
             }
             if (batch.size() >= ConnectorRefusedException.MOST_IN_BATCH) {
-                throw ConnectorRefusedException.of(ConnectorCodes.BATCH, "The connector " + connector.id()
+                throw ConnectorRefusedException.of(ConnectorCodes.BATCH, THE_CONNECTOR + connector.id()
                         + " asks for more than " + ConnectorRefusedException.MOST_IN_BATCH + " places in a batch:"
                         + " it commits too seldom");
             }
@@ -732,7 +749,7 @@ final class WalkLoop implements StartRun {
                     node = null;
                 }
                 if (node == null || node.isMissingNode()) {
-                    throw ConnectorRefusedException.of(ConnectorCodes.STATE, "The connector " + connector.id()
+                    throw ConnectorRefusedException.of(ConnectorCodes.STATE, THE_CONNECTOR + connector.id()
                             + " commits the part " + put.getKey() + " with a state that is not JSON");
                 }
                 changed.set(put.getKey(), node);
@@ -744,7 +761,7 @@ final class WalkLoop implements StartRun {
                 size += removed.length();
             }
             if (size > ConnectorRefusedException.MOST_COMMIT_BYTES) {
-                throw ConnectorRefusedException.of(ConnectorCodes.STATE, "The connector " + connector.id()
+                throw ConnectorRefusedException.of(ConnectorCodes.STATE, THE_CONNECTOR + connector.id()
                         + " commits changes of " + size + " bytes, more than "
                         + ConnectorRefusedException.MOST_COMMIT_BYTES);
             }
@@ -761,7 +778,7 @@ final class WalkLoop implements StartRun {
                 fields.set("restarts", restarts);
                 restarts = JsonNodeFactory.instance.arrayNode();
             }
-            RecordSlot slot = writer.record(new PageRecord(RecordPosition.WALK, key, fields,
+            writer.writeRecord(new PageRecord(RecordPosition.WALK, key, fields,
                     summary(RecordPosition.WALK, false), CONTENT, bytes(content), null));
             batch.clear();
             recordsSinceCheckpoint++;
@@ -783,7 +800,7 @@ final class WalkLoop implements StartRun {
                 throw stopWith(e);
             }
             if (code == null || !codes.contains(code)) {
-                throw stopWith(ConnectorRefusedException.of(ConnectorCodes.UNKNOWN_CODE, "The connector "
+                throw stopWith(ConnectorRefusedException.of(ConnectorCodes.UNKNOWN_CODE, THE_CONNECTOR
                         + connector.id() + " restarts a part with a code its words do not declare: the provider is"
                         + " broken"));
             }
@@ -907,7 +924,7 @@ final class WalkLoop implements StartRun {
 
         private WalkAnswer own(Answer answer) {
             if (!(answer instanceof WalkAnswer own) || own.loop() != WalkLoop.this) {
-                throw new IllegalArgumentException("The connector " + connector.id() + " stores an answer dc did not"
+                throw new IllegalArgumentException(THE_CONNECTOR + connector.id() + " stores an answer dc did not"
                         + " give its walk");
             }
             return own;
@@ -964,7 +981,7 @@ final class WalkLoop implements StartRun {
                 throw stopWith(e);
             }
             if (answer != null && (!(answer instanceof WalkAnswer own) || own.loop() != WalkLoop.this)) {
-                throw new IllegalArgumentException("The connector " + connector.id() + " stores an answer dc did not"
+                throw new IllegalArgumentException(THE_CONNECTOR + connector.id() + " stores an answer dc did not"
                         + " give its walk");
             }
         }

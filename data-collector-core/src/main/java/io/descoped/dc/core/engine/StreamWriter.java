@@ -30,13 +30,13 @@ import java.util.function.Function;
  * A record dc writes to the page topic, a feed's page or a crawl's commit, has a place in the same order
  * ({@link RecordSlot}): it is written after every slot before it, and holds back every slot after it until it is
  * done. A feed puts the record of a page in the stream when it asks for the page after it before the page is complete
- * ({@link #record()}), and a crawl the record of a batch when it cuts the batch after it: so no entry of a page is
+ * ({@link #reserveRecord()}), and a crawl the record of a batch when it cuts the batch after it: so no entry of a page is
  * published before the record of the page before it, the stream is never more than one page past the last record,
  * and the resume of a stopped run finds the topic's last position in the first page it reads ({@link TopicState}).
  * The record is written when it is known ({@link #write}), or, when a slot before it is not done yet (an entry of
  * the list that called the feed), once that slot is, and the slots after it are released once its writer has
  * told what follows from it ({@link #done}); a record known when nothing waits for it is written at once
- * ({@link #record(PageRecord)}). Only the page boundary waits: the entries of a page are published as they are done,
+ * ({@link #writeRecord(PageRecord)}). Only the page boundary waits: the entries of a page are published as they are done,
  * and the pages after it are still read ahead. The page topic numbers each record and gives it the state, under the
  * writer's lock, with the count of messages published before it ({@link PageTopic}).
  */
@@ -89,7 +89,7 @@ final class StreamWriter {
      *
      * @return the record's slot
      */
-    RecordSlot record() {
+    RecordSlot reserveRecord() {
         RecordSlot slot = new RecordSlot();
         synchronized (lock) {
             slots.add(slot);
@@ -101,15 +101,15 @@ final class StreamWriter {
      * Writes a record known now, after every slot made before it, when nothing is to wait for it: its slot is made
      * done, and it is written once every slot before it is.
      *
-     * @param record the record
+     * @param pageRecord the record
      * @return the record's slot, which tells when it is written
      * @throws IllegalStateException if a publish was refused before
      * @throws TerminationException  when the run was stopped: nothing is written after a stop
      * @throws RuntimeException      the store's failure when it refuses the write
      */
-    RecordSlot record(PageRecord record) {
-        RecordSlot slot = record();
-        slot.record(record);
+    RecordSlot writeRecord(PageRecord pageRecord) {
+        RecordSlot slot = reserveRecord();
+        slot.fill(pageRecord);
         done(slot);
         return slot;
     }
@@ -155,7 +155,7 @@ final class StreamWriter {
      */
     UUID lastRecordId() throws InterruptedException {
         UUID[] id = new UUID[1];
-        contentStore.last(topic + "-pages", message -> id[0] = message.id());
+        contentStore.last(topic + PageTopic.SUFFIX, message -> id[0] = message.id());
         return id[0];
     }
 
@@ -171,7 +171,7 @@ final class StreamWriter {
      * @throws IllegalStateException when the page topic cannot be read to the record
      */
     void readPages(UUID from, UUID to, Consumer<StoredMessage> each) throws InterruptedException {
-        contentStore.read(topic + "-pages", from, to, each);
+        contentStore.read(topic + PageTopic.SUFFIX, from, to, each);
     }
 
     /**
@@ -181,13 +181,13 @@ final class StreamWriter {
      * complete, holds the record back: it is written in its place once that slot and the record's are done, before any
      * slot after it.
      *
-     * @param slot   the record's slot
-     * @param record the record
+     * @param slot       the record's slot
+     * @param pageRecord the record
      * @throws IllegalStateException if a publish was refused before, or the slot is not in the stream
      * @throws TerminationException  when the run was stopped: nothing is written after a stop
      * @throws RuntimeException      the store's failure when it refuses the write
      */
-    void write(RecordSlot slot, PageRecord record) {
+    void write(RecordSlot slot, PageRecord pageRecord) {
         Map<Slot.Owner, Integer> released;
         synchronized (lock) {
             control.check();
@@ -206,7 +206,7 @@ final class StreamWriter {
             if (before == slots.size()) {
                 throw new IllegalStateException("A record is written only in its place in the stream");
             }
-            slot.record(record);
+            slot.fill(pageRecord);
             if (waits) {
                 return;
             }
@@ -274,11 +274,11 @@ final class StreamWriter {
     private void write(List<Slot> head) {
         List<Slot> entries = new ArrayList<>();
         for (Slot slot : head) {
-            if (slot instanceof RecordSlot record) {
+            if (slot instanceof RecordSlot recordSlot) {
                 publish(entries);
                 entries.clear();
-                if (record.isStored() && !record.isWritten()) {
-                    record.written(pages.write(record.record(), published));
+                if (recordSlot.isStored() && !recordSlot.isWritten()) {
+                    recordSlot.written(pages.write(recordSlot.pageRecord(), published));
                 }
             } else {
                 entries.add(slot);
@@ -295,11 +295,11 @@ final class StreamWriter {
         contentStore.lock(topic);
         try {
             List<String> discarded = new ArrayList<>();
-            List<String> published = new ArrayList<>();
+            List<String> toPublish = new ArrayList<>();
             for (Slot slot : entries) {
                 if (slot.isStored()) {
                     released.add(slot.position());
-                    (committed.take(slot.position()) ? discarded : published).add(slot.position());
+                    (committed.take(slot.position()) ? discarded : toPublish).add(slot.position());
                 } else if (slot.isSkipped()) {
                     released.add(slot.position());
                 }
@@ -307,9 +307,9 @@ final class StreamWriter {
             if (!discarded.isEmpty()) {
                 contentStore.discard(topic, discarded.toArray(new String[0]));
             }
-            if (!published.isEmpty()) {
-                contentStore.publish(topic, published.toArray(new String[0]));
-                this.published += published.size();
+            if (!toPublish.isEmpty()) {
+                contentStore.publish(topic, toPublish.toArray(new String[0]));
+                published += toPublish.size();
             }
         } finally {
             contentStore.unlock(topic);
@@ -368,7 +368,7 @@ final class StreamWriter {
      * @throws IllegalStateException when the page topic cannot be read to the position
      */
     void readPages(String position, BiConsumer<String, Function<String, byte[]>> each) throws InterruptedException {
-        contentStore.read(topic + "-pages", position, each);
+        contentStore.read(topic + PageTopic.SUFFIX, position, each);
     }
 
     /**

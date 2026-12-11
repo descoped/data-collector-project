@@ -1464,15 +1464,7 @@ public final class RequestSender {
             }
             if (told != null && told.compareTo(settings.retryAfterMax()) > 0) {
                 noMoreAttempts = true;
-                RuntimeException refusal = null;
-                try {
-                    acceptance.check(request, response, finalUrl, variables);
-                } catch (RuntimeException e) {
-                    refusal = e;
-                }
-                throw new IllegalStateException("The source answered " + status + " and asks, with Retry-After,"
-                        + " for a longer wait than data.collector.http.retry-after.max allows, so the request is"
-                        + " not sent again: " + Masking.url(prepared.shown(request.url())), refusal);
+                throw waitTooLong(response, status);
             }
             Duration wait = told != null ? Duration.ZERO : backoff();
             if (LOG.isInfoEnabled()) {
@@ -1482,6 +1474,20 @@ public final class RequestSender {
                         Masking.url(prepared.shown(request.url())));
             }
             return wait;
+        }
+
+        // the failure of a request whose source asks for a longer wait than the longest: with the refusal the text's
+        // own rule for the answer gives, when it gives one
+        private IllegalStateException waitTooLong(Response response, int status) {
+            RuntimeException refusal = null;
+            try {
+                acceptance.check(request, response, finalUrl, variables);
+            } catch (RuntimeException e) {
+                refusal = e;
+            }
+            return new IllegalStateException("The source answered " + status + " and asks, with Retry-After,"
+                    + " for a longer wait than data.collector.http.retry-after.max allows, so the request is"
+                    + " not sent again: " + Masking.url(prepared.shown(request.url())), refusal);
         }
 
         // the first wait, doubled for each attempt before this one, at most the longest; then between none and all of
@@ -1600,27 +1606,7 @@ public final class RequestSender {
                 URI target = target(hop, location);
                 String from = origin(hop.url());
                 String to = origin(target.toString());
-                if (shown != null) {
-                    // a dry run sends nothing, and follows nothing: the redirect is told
-                    shown.rehearsal().redirected(to);
-                    throw refusedRedirect("redirect.dry-run", "The saved response is a redirect from " + from
-                            + " to " + to + ", which a dry run does not follow");
-                }
-                if (hops >= redirects()) {
-                    throw refusedRedirect("redirect.too-many", "The redirect from " + from + " to " + to + " is one"
-                            + " more than the " + redirects() + " a request follows"
-                            + " (data.collector.http.redirects.max)");
-                }
-                if ("https".equalsIgnoreCase(URI.create(hop.url()).getScheme())
-                        && "http".equalsIgnoreCase(target.getScheme())) {
-                    throw refusedRedirect("redirect.https-to-http", "The redirect from " + from + " to " + to
-                            + " leaves https for http, which dc never follows");
-                }
-                String refused = prepared.crawling == null ? null : prepared.crawling.hop().apply(target.toString());
-                if (refused != null) {
-                    throw refusedRedirect(refused, "The redirect from " + from + " to " + to + (DISALLOWED.equals(
-                            refused) ? " goes where robots.txt disallows the crawl" : " leaves what the crawl fetches"));
-                }
+                requireFollowable(hop, target, from, to);
                 if (prepared.cookies != null) {
                     // a login by requests keeps the cookies each hop of its request is given
                     prepared.cookies.take(hop.url(), values(response, "set-cookie"), Instant.now());
@@ -1639,6 +1625,32 @@ public final class RequestSender {
                 hop = next;
             }
             return response;
+        }
+
+        // a redirect dc does not follow fails the request, the first rule it breaks naming it: a dry run's, one more than
+        // the most hops, from https to http, and one a crawl's scope or robots.txt does not allow
+        private void requireFollowable(Hop hop, URI target, String from, String to) {
+            if (shown != null) {
+                // a dry run sends nothing, and follows nothing: the redirect is told
+                shown.rehearsal().redirected(to);
+                throw refusedRedirect("redirect.dry-run", "The saved response is a redirect from " + from
+                        + " to " + to + ", which a dry run does not follow");
+            }
+            if (hops >= redirects()) {
+                throw refusedRedirect("redirect.too-many", "The redirect from " + from + " to " + to + " is one"
+                        + " more than the " + redirects() + " a request follows"
+                        + " (data.collector.http.redirects.max)");
+            }
+            if ("https".equalsIgnoreCase(URI.create(hop.url()).getScheme())
+                    && "http".equalsIgnoreCase(target.getScheme())) {
+                throw refusedRedirect("redirect.https-to-http", "The redirect from " + from + " to " + to
+                        + " leaves https for http, which dc never follows");
+            }
+            String refused = prepared.crawling == null ? null : prepared.crawling.hop().apply(target.toString());
+            if (refused != null) {
+                throw refusedRedirect(refused, "The redirect from " + from + " to " + to + (DISALLOWED.equals(
+                        refused) ? " goes where robots.txt disallows the crawl" : " leaves what the crawl fetches"));
+            }
         }
 
         // the most hops the request follows: a crawl's own, or the configuration's
@@ -1876,6 +1888,11 @@ public final class RequestSender {
                             e.getClass().getSimpleName());
                 }
             }
+            pass.read(added, budgetWords(pass, headers));
+        }
+
+        // what the headers of an answer say of each budget: the units it has left, and when it renews
+        private static List<RunLimits.BudgetWord> budgetWords(RunLimits.Pass pass, Map<String, List<String>> headers) {
             Instant now = pass.now();
             List<RunLimits.BudgetWord> words = new ArrayList<>();
             for (UnitBudget budget : pass.budgets()) {
@@ -1885,7 +1902,7 @@ public final class RequestSender {
                     words.add(new RunLimits.BudgetWord(budget, left, renews));
                 }
             }
-            pass.read(added, words);
+            return words;
         }
 
         // the units an answer adds to the cost of its attempt: so many for each item, or the whole number it gives,

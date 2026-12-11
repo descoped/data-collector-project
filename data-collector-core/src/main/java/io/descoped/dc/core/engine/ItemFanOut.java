@@ -132,18 +132,24 @@ final class ItemFanOut {
         // a list's pass is in the stream before its entries, and its end after them
         boolean list = page == null && listing != null;
         if (list && listing.startsPass()) {
-            writer.record(listing.pass(null));
+            writer.writeRecord(listing.pass(null));
         }
         List<Slot> slots = writer.expect(positions, page);
         if (list) {
-            writer.record(listing.end(positions));
+            writer.writeRecord(listing.end(positions));
         }
         nexts.run();
         limit.itemsStep();
         Starter starter = new Starter(items, function, frame, group, page, slots, nested ? Set.of() : skipped,
                 itemSteps, streamed ? STREAM_BATCH : batch);
+        start(starter, items, frame, parser, streamed ? null : parts);
+        return true;
+    }
+
+    // starts each item, from the parts read already or, with none, from the stream of the response as it is read
+    private void start(Starter starter, Items items, Frame frame, DocumentParserFeature parser, List<Doc> parts) {
         try {
-            if (streamed) {
+            if (parts == null) {
                 each(items.split(), frame, parser, starter);
             } else {
                 parts.forEach(starter);
@@ -151,7 +157,6 @@ final class ItemFanOut {
         } catch (NoMoreItems _) {
             // the limit ended the stream, or an item failed: the rest of the response is not read
         }
-        return true;
     }
 
     // ends the walk over the items once no more of them start, so an item stream is not read to its end for nothing;

@@ -89,19 +89,21 @@ final class LoginCookies {
             String written = cookie.getDomain() == null ? "" : cookie.getDomain().toLowerCase(Locale.ROOT);
             boolean hostOnly = !written.startsWith(".");
             String domain = strip(written);
-            if (domain.isEmpty() || cookie.getName() == null || cookie.getName().isEmpty()) {
-                continue;
-            }
-            boolean ofAnOrigin = origins.stream().map(URI::getHost).filter(Objects::nonNull)
-                    .map(host -> host.toLowerCase(Locale.ROOT))
-                    .anyMatch(host -> hostOnly ? host.equals(domain) : domainMatches(host, domain));
-            if (!ofAnOrigin) {
+            if (domain.isEmpty() || cookie.getName() == null || cookie.getName().isEmpty()
+                    || !ofAnOrigin(origins, hostOnly, domain)) {
                 continue;
             }
             String path = cookie.getPath() != null && cookie.getPath().startsWith("/") ? cookie.getPath() : "/";
             store(new Cookie(cookie.getName(), cookie.getValue() == null ? "" : cookie.getValue(), domain, hostOnly,
                     path, cookie.getSecure(), expires(cookie, now)), now);
         }
+    }
+
+    // whether a cookie of a domain, or of a host alone, belongs to one of the origins
+    private static boolean ofAnOrigin(List<URI> origins, boolean hostOnly, String domain) {
+        return origins.stream().map(URI::getHost).filter(Objects::nonNull)
+                .map(host -> host.toLowerCase(Locale.ROOT))
+                .anyMatch(host -> hostOnly ? host.equals(domain) : domainMatches(host, domain));
     }
 
     private void take(HttpCookie cookie, String host, String requestPath, Instant now) {

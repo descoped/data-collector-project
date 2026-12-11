@@ -204,6 +204,13 @@ final class Listing {
             // the pass before kept no page: nothing to go on from
             return new Listing(kind, key, function, values, null, From.START);
         }
+        return going(kind, key, function, values, summary, inPass);
+    }
+
+    // a listing that goes on from the summary of its key: in its pass, or after the pass that ended
+    private static Listing going(String kind, String key, String function, String values, ObjectNode summary,
+                                 boolean inPass) {
+        boolean feed = FEED.equals(kind);
         Listing listing = new Listing(kind, key, function, values, summary, inPass ? From.RESUMES : From.END);
         if (inPass && summary.get(CARRIED) instanceof ObjectNode carried) {
             listing.carried.putAll(values(carried));
@@ -219,7 +226,8 @@ final class Listing {
         }
         listing.rereads = inPass ? summary.path(REREAD).asBoolean() : !feed || summary.path(NEXT).isNull();
         if (listing.rereads) {
-            listing.released = released(summary);
+            // a summary that lists no released positions leaves them null, which is not the same as none
+            listing.released = summary.get(RELEASED) instanceof ArrayNode hashes ? released(hashes) : null;
             if (listing.released == null && summary.path(LAST).isTextual()) {
                 listing.upTo.add(summary.get(LAST).asText());
             }
@@ -244,11 +252,8 @@ final class Listing {
         return object;
     }
 
-    // the hashes a summary lists as released, or none
-    private static Set<String> released(ObjectNode summary) {
-        if (!(summary.get(RELEASED) instanceof ArrayNode hashes)) {
-            return null;
-        }
+    // the hashes a list of them holds
+    private static Set<String> released(ArrayNode hashes) {
         Set<String> released = new HashSet<>();
         hashes.forEach(hash -> released.add(hash.asText()));
         return released;
@@ -590,20 +595,20 @@ final class Listing {
     }
 
     private ObjectNode summary(String at, ObjectNode fields) {
-        ObjectNode summary = JsonNodeFactory.instance.objectNode();
-        summary.put(KIND, kind);
-        summary.put(AT, at);
-        summary.setAll(fields.deepCopy());
+        ObjectNode made = JsonNodeFactory.instance.objectNode();
+        made.put(KIND, kind);
+        made.put(AT, at);
+        made.setAll(fields.deepCopy());
         if (!RecordPosition.END.equals(at) && !carried.isEmpty()) {
-            summary.set(CARRIED, json(carried));
+            made.set(CARRIED, json(carried));
         }
         if (!RecordPosition.END.equals(at) && started != null) {
-            summary.put(STARTED, started.toString());
+            made.put(STARTED, started.toString());
         }
         if (!RecordPosition.END.equals(at) && keepsStart && passStart != null) {
-            summary.set(START, MarkValues.json(passStart));
+            made.set(START, MarkValues.json(passStart));
         }
-        return summary;
+        return made;
     }
 
     // the fields of a feed's last page as a summary holds them

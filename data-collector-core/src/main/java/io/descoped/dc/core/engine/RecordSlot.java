@@ -25,7 +25,7 @@ final class RecordSlot extends Slot {
      *
      * @param pageRecord the record
      */
-    void record(PageRecord pageRecord) {
+    void fill(PageRecord pageRecord) {
         held.set(pageRecord);
         stored();
     }
@@ -41,7 +41,7 @@ final class RecordSlot extends Slot {
         return at == null ? null : at.position();
     }
 
-    PageRecord record() {
+    PageRecord pageRecord() {
         return held.get();
     }
 

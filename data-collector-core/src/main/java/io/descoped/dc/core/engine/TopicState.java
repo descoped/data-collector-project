@@ -102,7 +102,7 @@ public final class TopicState {
         String[] position = new String[1];
         byte[][] mark = new byte[1][];
         UUID[] recordId = new UUID[1];
-        contentStore.last(topic + "-pages", message -> {
+        contentStore.last(topic + PageTopic.SUFFIX, message -> {
             position[0] = message.position();
             mark[0] = message.content(PageTopic.MARK);
             recordId[0] = message.id();
@@ -115,12 +115,12 @@ public final class TopicState {
             read.set(new Read(contentStore, topic, null, null, null, null, null, Read.NONE.state()));
             return;
         }
-        RecordPosition record = RecordPosition.parse(position[0]);
-        ObjectNode lastMark = record == null ? null : mark(mark[0]);
+        RecordPosition lastPosition = RecordPosition.parse(position[0]);
+        ObjectNode lastMark = lastPosition == null ? null : mark(mark[0]);
         if (lastMark == null || !(lastMark.get(STATE) instanceof ObjectNode readState)) {
             throw otherLayout(topic);
         }
-        read.set(new Read(contentStore, topic, entry[0], entryId[0], record, recordId[0], lastMark, readState));
+        read.set(new Read(contentStore, topic, entry[0], entryId[0], lastPosition, recordId[0], lastMark, readState));
     }
 
     // what a run read when it started: the topic's last message and the page topic's last record; its nodes are
@@ -211,17 +211,17 @@ public final class TopicState {
         if (now.lastRecordId() == null || passAt == null || !passAt.isObject()) {
             return released;
         }
-        UUID after = passAt.path("after").isTextual() ? UUID.fromString(passAt.get("after").asText()) : null;
+        UUID after = passAt.path(PageTopic.AFTER).isTextual() ? UUID.fromString(passAt.get(PageTopic.AFTER).asText()) : null;
         if (now.lastRecordId().equals(after)) {
             return released;
         }
-        AtomicLong skip = new AtomicLong(passAt.path("count").asLong());
-        now.contentStore().read(now.topic() + "-pages", after, now.lastRecordId(), message -> {
+        AtomicLong skip = new AtomicLong(passAt.path(PageTopic.COUNT).asLong());
+        now.contentStore().read(now.topic() + PageTopic.SUFFIX, after, now.lastRecordId(), message -> {
             if (skip.getAndDecrement() > 0) {
                 return;
             }
-            RecordPosition record = RecordPosition.parse(message.position());
-            if (record == null || !key.equals(record.key()) || !RecordPosition.PAGE.equals(record.kind())) {
+            RecordPosition written = RecordPosition.parse(message.position());
+            if (written == null || !key.equals(written.key()) || !RecordPosition.PAGE.equals(written.kind())) {
                 return;
             }
             ObjectNode mark = mark(message.content(PageTopic.MARK));
@@ -294,11 +294,11 @@ public final class TopicState {
         if (now.lastEntryId() == null || since == null || !since.isObject()) {
             return written;
         }
-        UUID after = since.path("after").isTextual() ? UUID.fromString(since.get("after").asText()) : null;
+        UUID after = since.path(PageTopic.AFTER).isTextual() ? UUID.fromString(since.get(PageTopic.AFTER).asText()) : null;
         if (now.lastEntryId().equals(after)) {
             return written;
         }
-        AtomicLong skip = new AtomicLong(since.path("count").asLong());
+        AtomicLong skip = new AtomicLong(since.path(PageTopic.COUNT).asLong());
         now.contentStore().read(now.topic(), after, now.lastEntryId(), message -> {
             if (skip.getAndDecrement() <= 0) {
                 written.add(hash(message.position()));
