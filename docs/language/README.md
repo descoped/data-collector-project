@@ -129,15 +129,19 @@ specification CATALOG "Collect a catalog" {
 
 Here `catalog` is the connector's function word and `books` the function's id. `shelves`, `books` and `files` are the
 connector's own words, in its own blocks. Its function's block may take the `auth` line of `auth`, which the uses line
-then names too. A text that does not name the connector reads as if the server did not have it: its name is no word
+then names too. A word of the connector may also name another login, for what the word says it is for, in a slot of
+the kind `login` of `auth`: the catalog's `pages with auth reader at "https://pages.test"` reads the pages of the
+books with the login `reader`, at an origin that login lists with `for`, and everything else with `library`. A login
+beside the block's own goes only to the origins it lists, never to the source's, so it lists at least one. A connector with such a slot builds on `auth`, and a text that writes one
+names `auth` on its uses line. A text that does not name the connector reads as if the server did not have it: its name is no word
 there, and a line that starts with it is refused (`spec.not-in-uses`). A text that names a connector the server does
 not have is refused at the uses line when dc checks it, and its function is refused at its first line
 (`spec.unknown-feature`); one that names a version of it the server does not read is refused at the uses line
 (`spec.unknown-version`).
 
 What a connector's words may be is held so that one grammar reads them by the next token alone: a keyword, a sign
-(`=`, `(` or `)`), or a slot of the kind `name`, `data-name`, `string`, `number`, `duration` or `value`, each slot with
-a name; an option starts with a keyword or a sign, the alternatives of a choice with a keyword each or one with a
+(`=`, `(` or `)`), or a slot of the kind `name`, `data-name`, `string`, `number`, `duration`, `value` or `login`,
+each slot with a name; an option starts with a keyword or a sign, the alternatives of a choice with a keyword each or one with a
 slot, a repeat with a keyword or a slot, holds only keywords, signs and slots, one slot at least, and is separated by
 `,`, and the block a word opens is its last part. The keywords and signs that a word's options and alternatives start
 with are different, so what a text wrote is told by them alone. Its
@@ -151,13 +155,18 @@ connector's credentials are its login's, and a value reads a `setting '...'` or 
 keeps hidden (`connector.hidden-value`). It checks every line, whatever made the model: a line of a model built in
 code whose word is not one of its block (`connector.unknown-word`), a field that is no slot of its word
 (`connector.unknown-slot`), and lines under a word that opens no block (`connector.no-block`) are refused, and the
-values of every line are checked all the same. Then the connector checks the block itself, and dc gives each problem it
+values of every line are checked all the same. A slot of the kind `login` names a login the specification declares
+(`connector.unknown-login`), which lists the origins it goes to with `for` unless it is the block's own
+(`connector.login-origins`), and a login stands in no other slot (`connector.login-slot`). Then the connector checks the block itself, and dc gives each problem it
 finds at its line, with one of the connector's own codes; a check that throws or gives no list is refused at the
 function (`connector.check-failed`), with the class of the failure alone. A dry run refuses a connector.
 
 A connector is the one function of its specification, beside its logins (`connector.not-alone`), and its
-specification has a source (`connector.no-source`): the connector's requests go to the source's origin, or to one its
-login lists with `for`. dc runs it as a walk of the source, which writes each entry once, also after a run that
+specification has a source (`connector.no-source`): the connector's requests go to the source's origin, or to one
+their login lists with `for`. A request goes with the block's login, or with another login of the block when the
+connector sends it with that one, and then only to an origin that login lists, never to the source's, whose
+credential is the block's login: another login's origins are not its own, so no login's session goes where it is not
+for. dc runs it as a walk of the source, which writes each entry once, also after a run that
 stopped, and whose later passes write what the source changed.
 
 ### New features

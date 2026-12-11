@@ -170,11 +170,9 @@ final class ModelTexts {
         }
     }
 
-    // a connector: its login, and the values of its block
+    // a connector: its logins, and the values of its block
     private void connector(Connector connector) {
-        if (connector.login() != null) {
-            logins.add(connector.login());
-        }
+        logins.addAll(connector.logins());
         for (ConnectorValues.Written value : ConnectorValues.of(connector)) {
             table.value(value.at(), null, value.value());
         }

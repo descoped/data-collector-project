@@ -25,7 +25,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /**
  * Made-up connectors: from a seed, {@value #CASES} connector features within the rules of the language, each with
  * texts generated from its parts (every option written or left out, an alternative of each choice, one to three
- * values of a repeat, a value of each kind of slot, a block of its own), and each text must read with no diagnostic,
+ * values of a repeat, a value of each kind of slot, a login among them, which makes the connector build on
+ * {@code auth} and its texts name it, a block of its own), and each text must read with no diagnostic,
  * print with none, print in the formatter's layout, and read back to the same model. A case that breaks one is
  * printed with its seed and number, its tables and its text: {@code -Dgrammar.seed=... -Dgrammar.case=...} runs it
  * again alone, {@code -Dgrammar.cases=...} runs more.
@@ -39,7 +40,8 @@ class GeneratedGrammarTest {
             "white", "orange", "purple");
     private static final List<String> KEYWORDS = List.of("alpha", "bravo", "charlie", "delta", "echo", "foxtrot",
             "golf", "hotel", "india", "juliet", "kilo", "lima", "mike", "november", "oscar", "papa");
-    private static final List<String> KINDS = List.of("name", "data-name", "string", "number", "duration", "value");
+    private static final List<String> KINDS = List.of("name", "data-name", "string", "number", "duration", "value",
+            "login");
 
     @Test
     void madeUpConnectorsReadAndPrintBackToThemselves() {
@@ -146,9 +148,22 @@ class GeneratedGrammarTest {
                             List.of(), null, "A made-up line.", List.of(), 0));
                 }
             }
-            feature = Feature.connector(name, Version.of(1), "Made up", "A made-up connector.", List.of("api"),
+            // a slot that names a login: the connector builds on auth
+            List<String> buildsOn = words.stream().anyMatch(word -> namesALogin(word.follows()))
+                    ? List.of("api", "auth") : List.of("api");
+            feature = Feature.connector(name, Version.of(1), "Made up", "A made-up connector.", buildsOn,
                     blocks, words, List.of(), List.of());
             return feature;
+        }
+
+        private static boolean namesALogin(List<Part> parts) {
+            return parts.stream().anyMatch(part -> switch (part) {
+                case Part.Slot(var kind, _, _) -> kind.equals("login");
+                case Part.Option(var inner) -> namesALogin(inner);
+                case Part.Repeat(var inner, _) -> namesALogin(inner);
+                case Part.Choice(var choices) -> choices.stream().anyMatch(Generated::namesALogin);
+                case Part.Keyword _, Part.Sign _, Part.Opens _ -> false;
+            });
         }
 
         private Word word(String word, String in, List<Part> parts) {
@@ -197,7 +212,8 @@ class GeneratedGrammarTest {
 
         String text() {
             StringBuilder text = new StringBuilder();
-            text.append("specification GEN \"generated\" {\n  uses api 1, ").append(name).append(" 1\n")
+            String auth = feature().buildsOn().contains("auth") ? "auth 1, " : "";
+            text.append("specification GEN \"generated\" {\n  uses api 1, ").append(auth).append(name).append(" 1\n")
                     .append("  topic \"gen\"\n\n  ").append(name).append(" f {\n");
             lines(name, "    ", text);
             text.append("  }\n}\n");
@@ -266,6 +282,7 @@ class GeneratedGrammarTest {
                 case "string" -> "\"text " + n + "\"";
                 case "number" -> Integer.toString(n);
                 case "duration" -> (1 + n) + List.of("s", "m", "h", "ms").get(random.nextInt(4));
+                case "login" -> "login" + n;
                 default -> random.nextBoolean() ? "\"value " + n + "\"" : Integer.toString(n);
             };
         }

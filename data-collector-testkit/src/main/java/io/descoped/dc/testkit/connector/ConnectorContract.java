@@ -3,6 +3,7 @@ package io.descoped.dc.testkit.connector;
 import io.descoped.dc.api.connector.ConnectorProvider;
 import io.descoped.dc.testkit.content.RefusingContentStore;
 import io.descoped.dc.testkit.log.CapturedLog;
+import io.descoped.dc.testkit.simulator.OAuthIssuer;
 import io.descoped.dc.testkit.simulator.ScriptedSource;
 import io.descoped.dc.testkit.Ending;
 import io.descoped.dc.testkit.Message;
@@ -11,13 +12,17 @@ import io.descoped.dc.testkit.Run;
 import io.descoped.dc.testkit.SpecificationCase;
 import io.descoped.dc.testkit.StreamGuarantees;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.concurrent.atomic.AtomicReference;
@@ -43,6 +48,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * <li>No value of the settings the text reads is in a position, in the page topic or in a line the connector or dc
  * logs: also where a request carries one in its URL or a header, which the source answers {@code 503} once, so dc logs
  * the request's URL as it sends it again.</li>
+ * <li>No token of a login the text declares ({@link #logins()}), the block's or one a slot of the kind {@code login}
+ * names, is in a position, in the topic or its page topic (the manifests among them) or in a line logged.</li>
  * </ul>
  * The connector is on the path of the tests, registered as a deployment registers it. A connector that cannot meet a
  * point says so through a hook ({@link #incremental()}); no test is skipped.
@@ -117,6 +124,43 @@ public abstract class ConnectorContract {
     }
 
     /**
+     * A login the text declares, as the contract serves it: an {@code oauth} login by the client credentials grant,
+     * whose client secret the worker's secrets provider holds by its name, bound to the login's issuer, which the
+     * case's source serves on the issuer's origin.
+     *
+     * @param secret the name of the client secret, which the text's {@code client secret "..."} names
+     * @param value  the client secret
+     * @param issuer the issuer, which knows the client and the secret
+     */
+    protected record Login(String secret, String value, OAuthIssuer issuer) {
+
+        /**
+         * Creates the login.
+         *
+         * @param secret the name of the client secret
+         * @param value  the client secret
+         * @param issuer the issuer
+         * @throws NullPointerException if a part is {@code null}
+         */
+        public Login {
+            Objects.requireNonNull(secret, "secret");
+            Objects.requireNonNull(value, "value");
+            Objects.requireNonNull(issuer, "issuer");
+        }
+    }
+
+    /**
+     * The logins the text declares, which the case serves: the login of the connector's block, and each one a slot of
+     * the kind {@code login} names. Each issuer is served on its own origin, before {@link #answer}; two issuers have
+     * different paths ({@link OAuthIssuer}). It gives the same issuers until {@link #layOut()} makes them anew.
+     *
+     * @return the logins; none by default
+     */
+    protected List<Login> logins() {
+        return List.of();
+    }
+
+    /**
      * The configuration keys the text reads, with their values: none may be seen in a position, in the page topic or
      * in a line logged.
      *
@@ -145,15 +189,48 @@ public abstract class ConnectorContract {
         return List.of(provider().getClass().getPackageName(), "io.descoped.dc.core.engine");
     }
 
-    // a case on a source laid out anew
+    // the files of the logins' client secrets, which JUnit deletes after each test
+    @TempDir
+    Path secrets;
+
+    // a case on a source laid out anew, which serves the logins' issuers
     private SpecificationCase fresh() {
         layOut();
         SpecificationCase specificationCase = SpecificationCase.open();
         settings().forEach(specificationCase::configure);
         origins().forEach(specificationCase::scripted);
-        specificationCase.source().script(this::answer);
-        specificationCase.source().answerHeaders(this::answerHeaders);
+        List<Login> logins = logins();
+        if (!logins.isEmpty()) {
+            Map<String, String> values = new LinkedHashMap<>();
+            logins.forEach(login -> values.put(login.secret(), login.value()));
+            specificationCase.secrets(secrets, values);
+            for (Login login : logins) {
+                specificationCase.scripted(login.issuer().origin());
+                specificationCase.bindIssuers(login.secret(), login.issuer().issuer());
+            }
+        }
+        specificationCase.source().script(this::served);
+        specificationCase.source().answerHeaders(this::servedHeaders);
         return specificationCase;
+    }
+
+    // the answer of a login's issuer, or of the source
+    private ScriptedSource.Answer served(ScriptedSource.Received request) {
+        for (Login login : logins()) {
+            if (login.issuer().serves(request)) {
+                return login.issuer().answer(request);
+            }
+        }
+        return answer(request);
+    }
+
+    private Map<String, String> servedHeaders(ScriptedSource.Received request) {
+        for (Login login : logins()) {
+            if (login.issuer().serves(request)) {
+                return login.issuer().headers(request);
+            }
+        }
+        return answerHeaders(request);
     }
 
     private String topic() {
@@ -268,10 +345,10 @@ public abstract class ConnectorContract {
                         && busy.compareAndSet(null, request)) {
                     return ScriptedSource.Answer.json(503, "{\"error\": \"busy\"}");
                 }
-                return answer(request);
+                return served(request);
             });
             specificationCase.source().answerHeaders(request -> request == busy.get()
-                    ? Map.of("Retry-After", "0") : answerHeaders(request));
+                    ? Map.of("Retry-After", "0") : servedHeaders(request));
             specificationCase.run(text()).assertCompleted();
             change();
             specificationCase.run(text()).assertCompleted();
@@ -284,6 +361,39 @@ public abstract class ConnectorContract {
             for (Map.Entry<String, String> setting : settings.entrySet()) {
                 assertTrue(seen.stream().noneMatch(text -> text.contains(setting.getValue())), "the value of "
                         + setting.getKey() + " is in no position, record of the page topic or log line");
+            }
+        }
+    }
+
+    @Test
+    void noTokenOfALoginIsInTheStreamThePageTopicOrALog() throws InterruptedException {
+        try (CapturedLog log = CapturedLog.open(loggers().toArray(String[]::new));
+             SpecificationCase specificationCase = fresh()) {
+            if (logins().isEmpty()) {
+                // a text without logins has no token to look for; the logins are known once the source is laid out
+                return;
+            }
+            specificationCase.run(text()).assertCompleted();
+            change();
+            specificationCase.run(text()).assertCompleted();
+            List<String> seen = new ArrayList<>();
+            for (String topic : List.of(topic(), topic() + "-pages")) {
+                for (Message written : specificationCase.messages(topic)) {
+                    seen.add(written.position());
+                    written.contents().values().forEach(bytes -> seen.add(new String(bytes,
+                            StandardCharsets.UTF_8)));
+                }
+            }
+            seen.addAll(log.lines());
+            for (Login login : logins()) {
+                assertFalse(login.issuer().tokens().isEmpty(), () -> "the login of " + login.issuer().issuer()
+                        + " gave a token: the text uses it");
+                for (String token : login.issuer().tokens()) {
+                    assertTrue(seen.stream().noneMatch(text -> text.contains(token)), "a token of "
+                            + login.issuer().issuer() + " is in no position, message or log line");
+                }
+                assertTrue(seen.stream().noneMatch(text -> text.contains(login.value())), "the client secret "
+                        + login.secret() + " is in no position, message or log line");
             }
         }
     }

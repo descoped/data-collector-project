@@ -133,6 +133,19 @@ public record Line(String word, Map<String, List<Field>> fields, Set<String> mar
     }
 
     /**
+     * The login of a slot of the kind {@code login}: its first field, the name of a login the specification declares,
+     * which an ask names to be sent with that login ({@code Ask.withLogin}). New since the first version of the
+     * plug-in API.
+     *
+     * @param slot the name of the slot
+     * @return the name of the login, or {@code null} when the text left it out
+     * @throws IllegalArgumentException if the slot holds no login
+     */
+    public String login(String slot) {
+        return first(slot, Field.Login.class) instanceof Field.Login(var login) ? login : null;
+    }
+
+    /**
      * The lines of its block that start with a word.
      *
      * @param word the word

@@ -23,6 +23,6 @@
         "1": {"name": "keyword.control.dc.catalog"}
       }
     },
-    "keyword": {"match": "(?<![A-Za-z0-9_-])(?<![(,])(?<![(,] )(from|none|all|MB|to|up)(?![A-Za-z0-9_-])(?!\\s*[=(])", "name": "keyword.other.dc.catalog"}
+    "keyword": {"match": "(?<![A-Za-z0-9_-])(?<![(,])(?<![(,] )(auth|from|none|with|all|MB|at|to|up)(?![A-Za-z0-9_-])(?!\\s*[=(])", "name": "keyword.other.dc.catalog"}
   }
 }

@@ -46,7 +46,9 @@ public final class Language {
 
     // what a connector's tables may hold: the kinds of slot and the signs one grammar reads, and its words' form
     private static final Set<String> SLOT_KINDS = new LinkedHashSet<>(List.of("name", "data-name", "string", "number",
-            "duration", "value"));
+            "duration", "value", "login"));
+    // the kind of slot that names a login of auth, which a connector with one builds on
+    private static final String LOGIN_SLOT = "login";
     private static final Set<String> SIGNS = Set.of("=", "(", ")");
     private static final Pattern NAME = Pattern.compile("[A-Za-z_][A-Za-z0-9_-]*");
     // the features a connector builds on and takes from, by name: the language names no feature's class
@@ -176,8 +178,10 @@ public final class Language {
      *     {@code <name>-<block>}, and none is a block of entries;</li>
      *     <li>its one word in the specification is its name, the word of its function, and its other words stand in
      *     its own blocks;</li>
-     *     <li>a slot is of the kind {@code name}, {@code data-name}, {@code string}, {@code number}, {@code duration}
-     *     or {@code value}, and has a name of the language, unique among the slots of its word;</li>
+     *     <li>a slot is of the kind {@code name}, {@code data-name}, {@code string}, {@code number}, {@code duration},
+     *     {@code value} or {@code login}, and has a name of the language, unique among the slots of its word; a
+     *     connector with a slot of the kind {@code login}, which names a login of {@code auth}, builds on
+     *     {@code auth};</li>
      *     <li>a sign is {@code =}, {@code (} or {@code )};</li>
      *     <li>an option starts with a keyword or a sign; the alternatives of a choice start with a keyword each, or
      *     with a slot or a repeat that starts with one, at most one alternative; and the keywords and signs that
@@ -275,6 +279,10 @@ public final class Language {
                     if (!SLOT_KINDS.contains(kind)) {
                         throw refused(feature, "has slots of the kinds " + SLOT_KINDS + ", not " + kind + " in "
                                 + word.word());
+                    }
+                    if (kind.equals(LOGIN_SLOT) && !feature.buildsOn().contains(AUTH)) {
+                        throw refused(feature, "builds on auth, since " + word.word() + " has a slot of the kind"
+                                + " login");
                     }
                     if (slot == null || !NAME.matcher(slot).matches() || !slots.add(slot)) {
                         throw refused(feature, "names every slot of a word once, and " + word.word() + " has a slot "

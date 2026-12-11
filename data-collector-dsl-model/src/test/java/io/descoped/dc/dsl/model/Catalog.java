@@ -23,8 +23,8 @@ import static io.descoped.dc.dsl.language.Part.sign;
 
 /**
  * A made-up connector, {@code catalog 1}, in the tables of data-collector-dsl, as dc maps a provider's grammar to
- * them: a word of every kind of slot, an option, choices, repeats, a block of its own, and the login line it takes
- * from {@code auth}; and the language of the built-in features with it.
+ * them: a word of every kind of slot, an option, choices, repeats, a block of its own, the login line it takes
+ * from {@code auth}, and a slot that names another login; and the language of the built-in features with it.
  */
 final class Catalog {
 
@@ -58,7 +58,9 @@ final class Catalog {
                         .follows(choice(List.of(keyword("all")), List.of(repeat(named("book", "data-name",
                                 "book")))))
                         .byDefault("all").means("The books of a shelf that are read.").build(),
-                WordBuilder.word("pages", SHELF, "line", 0).once().means("The pages of the books are read too.")
+                WordBuilder.word("pages", SHELF, "line", 0).once()
+                        .follows(option(keyword("with"), keyword("auth"), named("login", "login", "login")))
+                        .means("The pages of the books are read too, with another login when it names one.")
                         .build(),
                 WordBuilder.word("files", NAME, "content", 2).once()
                         .follows(choice(List.of(keyword("none")), List.of(keyword("up"), keyword("to"),

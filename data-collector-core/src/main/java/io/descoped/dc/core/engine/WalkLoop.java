@@ -119,7 +119,7 @@ final class WalkLoop implements StartRun {
     // the bytes a message of the store needs beside a document: its position, its manifest
     private static final long MESSAGE_MARGIN = 64L * 1024;
     private static final long MIB = 1024L * 1024;
-    // a connector's answers: every one but those dc handles; a 401 is dc's when the connector has a login
+    // a connector's answers: every one but those dc handles; a 401 is dc's when the ask has a login
     private static final List<Accept> ANSWERS = List.of(new Accept(List.of(new StatusRange(200, 299),
             new StatusRange(304, 304), new StatusRange(400, 400), new StatusRange(402, 428),
             new StatusRange(430, 499)), null));
@@ -145,6 +145,8 @@ final class WalkLoop implements StartRun {
     private final WalkSettings settings;
     private final String key;
     private final Set<Value> written = Collections.newSetFromMap(new IdentityHashMap<>());
+    // the logins the block names, the only ones an ask may name
+    private final Set<String> logins;
 
     private RequestSender sender;
     private Thread walker;
@@ -224,6 +226,7 @@ final class WalkLoop implements StartRun {
         this.settings = WalkSettings.of(configuration);
         this.key = MarkValues.key(KIND, connector.id());
         ConnectorValues.of(connector).forEach(value -> written.add(value.value()));
+        this.logins = Set.copyOf(connector.logins());
     }
 
     @Override
@@ -574,10 +577,17 @@ final class WalkLoop implements StartRun {
 
         private Fetched fetch(Ask ask, boolean toFile) throws InterruptedException {
             control.check();
-            if (!sender.connectorMayGo(connector.login(), ask.url())) {
+            // the block's login, or another the block names, which the ask names by the name the text wrote
+            String login = ask.login() == null ? connector.login() : ask.login();
+            if (ask.login() != null && !logins.contains(ask.login())) {
+                throw stopWith(ConnectorRefusedException.of(ConnectorCodes.LOGIN, THE_CONNECTOR + connector.id()
+                        + " asks with a login its block does not name"));
+            }
+            if (!sender.connectorMayGo(login, ask.url())) {
                 throw stopWith(ConnectorRefusedException.of(ConnectorCodes.ORIGIN, THE_CONNECTOR + connector.id()
-                        + " asks for a URL that is neither a path after the source's URL nor at the source's origin"
-                        + " or one its login lists"));
+                        + " asks for a URL its login may not go to: with the block's login, a path after the source's"
+                        + " URL, the source's origin or one the login lists; with another login of the block, only"
+                        + " one that login lists"));
             }
             Map<String, Object> variables = new LinkedHashMap<>();
             Set<String> hidden = new HashSet<>();
@@ -605,8 +615,8 @@ final class WalkLoop implements StartRun {
             }
             boolean post = Ask.POST.equals(ask.method());
             Request request = new Request(connector.id(), List.of(), post ? Method.POST : Method.GET, url,
-                    connector.login(), null, null, headers, null, null,
-                    connector.login() == null ? ANSWERS_WITHOUT_LOGIN : ANSWERS, List.of());
+                    login, null, null, headers, null, null, login == null ? ANSWERS_WITHOUT_LOGIN : ANSWERS,
+                    List.of());
             Fetched fetched = sender.sendForConnector(request, variables, hidden, hiddenHeaders,
                     Ask.HEAD.equals(ask.method()), post ? RequestBodies.raw(ask.body(), ask.contentType()) : null,
                     toFile);

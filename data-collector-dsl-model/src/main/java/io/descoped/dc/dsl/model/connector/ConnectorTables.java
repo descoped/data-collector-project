@@ -4,6 +4,7 @@ import io.descoped.dc.api.grammar.Block;
 import io.descoped.dc.api.grammar.Code;
 import io.descoped.dc.api.grammar.FeatureGrammar;
 import io.descoped.dc.api.grammar.Part;
+import io.descoped.dc.api.grammar.SlotKind;
 import io.descoped.dc.api.grammar.Taken;
 import io.descoped.dc.api.grammar.Word;
 import io.descoped.dc.api.model.FeatureVersion;
@@ -21,7 +22,7 @@ import java.util.List;
  * tables of the language (data-collector-dsl), which the parser and the printer read: each block, word and part as
  * it is, a slot with its name and kind (whether it is hidden is dc's to check, not the grammar's), a repeat separated
  * by {@code ,}, and the one word it may take, {@code auth}'s login line. The connector builds on {@code api}, and on
- * {@code auth} when it takes the login line. Whether the tables keep the rules of a connector is the language's to
+ * {@code auth} when it takes the login line or a word of it has a slot of the kind {@code login}. Whether the tables keep the rules of a connector is the language's to
  * say ({@code Language}), when the features are made one language.
  */
 public final class ConnectorTables {
@@ -55,10 +56,25 @@ public final class ConnectorTables {
                 }
             }
         }
+        if (!buildsOn.contains(AuthFeature.NAME) && grammar.words().stream()
+                .anyMatch(word -> namesALogin(word.follows()))) {
+            buildsOn.add(AuthFeature.NAME);
+        }
         return Feature.connector(name, new Version(version.major(), version.minor()), title, meaning, buildsOn,
                 grammar.blocks().stream().map(ConnectorTables::block)
                         .toList(), grammar.words().stream().map(ConnectorTables::word).toList(), takes,
                 grammar.codes().stream().map(ConnectorTables::code).toList());
+    }
+
+    // whether the parts, or those they hold, have a slot of the kind login
+    private static boolean namesALogin(List<Part> parts) {
+        return parts.stream().anyMatch(part -> switch (part) {
+            case Part.Slot slot -> slot.kind() == SlotKind.LOGIN;
+            case Part.Option(var inner) -> namesALogin(inner);
+            case Part.Repeat(var inner) -> namesALogin(inner);
+            case Part.Choice(var choices) -> choices.stream().anyMatch(ConnectorTables::namesALogin);
+            case Part.Keyword _, Part.Sign _, Part.Opens _ -> false;
+        });
     }
 
     private static io.descoped.dc.dsl.language.Block block(Block block) {

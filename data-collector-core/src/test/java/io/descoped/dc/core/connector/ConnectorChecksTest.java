@@ -185,6 +185,71 @@ class ConnectorChecksTest {
         }
     }
 
+    // the text, its line pages naming a login for the pages of the books
+    private static Specification withPagesLogin(String login) {
+        return withPagesLogin(login, "");
+    }
+
+    // the text with a login reader, which lists its origins as the lines given say, its line pages naming a login
+    private static Specification withPagesLogin(String login, String readerFor) {
+        return read(TEXT.formatted("all", "100", "\"t\"").replace("books Dune\n",
+                "books Dune\n      pages with auth " + login + " at \"https://pages.test\"\n").replace(
+                "  catalog books {", "  auth reader oauth {\n    issuer \"https://login.test/reader\"\n"
+                        + "    client id \"reader\"\n    client certificate \"keys\"\n    grant jwt bearer\n"
+                        + readerFor + "  }\n\n  catalog books {"));
+    }
+
+    @Test
+    void aSlotOfTheKindLoginNamesALoginTheSpecificationHas() {
+        Specification model = withPagesLogin("library");
+        assertEquals(List.of(), ConnectorChecks.check(model, CONNECTORS));
+        assertEquals(List.of("library"), ((Connector) model.functions().get("books")).logins());
+
+        List<Diagnostic> unknown = ConnectorChecks.check(withPagesLogin("writer"), CONNECTORS);
+        assertEquals(List.of(ConnectorCodes.UNKNOWN_LOGIN), codes(unknown));
+        assertEquals(BOOKS.step("lines", 0).step("lines", 1).part("login").index(0), unknown.getFirst().address());
+        assertEquals("The login of the line pages of the connector books names the login writer, which the"
+                + " specification does not have", unknown.getFirst().message());
+    }
+
+    // a login beside the block's own goes only to the origins it lists, so it must list one; the block's own need not
+    @Test
+    void aLoginBesideTheBlocksOwnListsItsOrigins() {
+        Specification listed = withPagesLogin("reader", "    for \"https://pages.test\"\n");
+        assertEquals(List.of(), ConnectorChecks.check(listed, CONNECTORS));
+        assertEquals(List.of("library", "reader"), ((Connector) listed.functions().get("books")).logins());
+
+        List<Diagnostic> unlisted = ConnectorChecks.check(withPagesLogin("reader", ""), CONNECTORS);
+        assertEquals(List.of(ConnectorCodes.LOGIN_ORIGINS), codes(unlisted));
+        assertEquals(BOOKS.step("lines", 0).step("lines", 1).part("login").index(0), unlisted.getFirst().address());
+        assertEquals("The login of the line pages of the connector books names the login reader, which lists no"
+                + " origin with for: a login beside the block's own goes only to the origins it lists, never to the"
+                + " source's", unlisted.getFirst().message());
+    }
+
+    // a model built in code: a login stands only in a slot of the kind login, which holds a login alone
+    @Test
+    void aLoginStandsOnlyInASlotOfTheKindLogin() {
+        Specification model = withPagesLogin("library");
+        Connector connector = (Connector) model.functions().get("books");
+        Line shelves = connector.lines().getFirst();
+        Line books = new Line("books", Map.of("book", List.of(new Field.Login("library"))), Set.of(), List.of());
+        Map<String, List<Field>> fields = new LinkedHashMap<>();
+        fields.put("login", List.of(new Field.Name("library")));
+        fields.put("origin", shelves.lines().get(1).fields().get("origin"));
+        Line pages = new Line("pages", fields, Set.of("with"), List.of());
+        List<Line> lines = new ArrayList<>(connector.lines());
+        lines.set(0, new Line(shelves.word(), shelves.fields(), shelves.marks(), List.of(books, pages)));
+        Map<String, io.descoped.dc.api.model.Function> functions = new LinkedHashMap<>(model.functions());
+        functions.put("books", new Connector("books", "catalog", connector.login(), lines));
+        Specification built = new Specification(model.id(), model.name(), model.uses(), model.topic(),
+                model.parameters(), model.source(), model.logins(), functions, model.start());
+        List<Diagnostic> diagnostics = ConnectorChecks.check(built, CONNECTORS);
+        assertEquals(List.of(ConnectorCodes.LOGIN_SLOT, ConnectorCodes.LOGIN_SLOT), codes(diagnostics));
+        assertEquals(BOOKS.step("lines", 0).step("lines", 0).part("book").index(0), diagnostics.get(0).address());
+        assertEquals(BOOKS.step("lines", 0).step("lines", 1).part("login").index(0), diagnostics.get(1).address());
+    }
+
     @Test
     void aConnectorIsTheOneFunctionOfItsSpecificationAndHasASource() {
         String text = TEXT.formatted("all", "100", "\"t\"");

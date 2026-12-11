@@ -70,6 +70,26 @@ public sealed interface Field {
     }
 
     /**
+     * The name of a login the specification declares, of a slot of the kind {@link SlotKind#LOGIN}: a walk sends an
+     * ask with that login by this name ({@code Ask.withLogin}). New since the first version of the plug-in API.
+     *
+     * @param login the name of the login, not blank
+     */
+    record Login(String login) implements Field {
+
+        /**
+         * Creates the field.
+         *
+         * @param login the name of the login
+         * @throws NullPointerException     if it is {@code null}
+         * @throws IllegalArgumentException if it is blank
+         */
+        public Login {
+            ModelCollections.name(login, "login");
+        }
+    }
+
+    /**
      * A duration, of a slot of the kind {@link SlotKind#DURATION}.
      *
      * @param duration the duration, 0 or more

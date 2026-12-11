@@ -230,7 +230,7 @@ colours its words beside [`dc.tmLanguage.json`](../../../docs/language/dc.tmLang
 <!-- generated takes -->
 | Word | Of | Stands in | Written | Rules | Meaning |
 |---|---|---|---|---|---|
-| `auth` | `auth` | `sharepoint`, the login | `"auth" name` | once | The login whose session every request of the connector sends, where it goes to the origin of the source's URL or to one the login lists. |
+| `auth` | `auth` | `sharepoint`, the login | `"auth" name` | once | The login whose session every request of the connector sends, but one its words send with another login of the block, where it goes to the origin of the source's URL or to one the login lists. |
 <!-- end generated takes -->
 
 <!-- generated codes -->

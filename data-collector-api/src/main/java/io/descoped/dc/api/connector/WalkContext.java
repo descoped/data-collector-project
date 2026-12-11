@@ -47,15 +47,21 @@ public interface WalkContext {
     String fill(Value value);
 
     /**
-     * Sends a request through dc and gives its answer: with the login of the connector's block, the source's headers
-     * and its signer on the source's origin, the limits of the host, the guard against addresses dc must not reach,
-     * the redirects, which dc follows one hop at a time, and the most of a body. A {@code 401} with a login renews
-     * the login and sends the request again; a {@code 429}, a {@code 503} and the other answers a source gives when it
-     * is busy or failing are dc's to wait for and send again; every other answer is the walk's, of any status. A
-     * request that dc cannot have answered fails, and the walk lets the failure pass.
+     * Sends a request through dc and gives its answer: with the login of the connector's block, or the one the ask
+     * names ({@link Ask#withLogin}), the source's headers and its signer on the source's origin, the limits of the
+     * host, the guard against addresses dc must not reach, the redirects, which dc follows one hop at a time, and the
+     * most of a body. A {@code 401} with a login renews that login alone and sends the request again; a {@code 429}, a
+     * {@code 503} and the other answers a source gives when it is busy or failing are dc's to wait for and send again;
+     * every other answer is the walk's, of any status. A request that dc cannot have answered fails, and the walk lets
+     * the failure pass.
+     * <p>
+     * An ask names a login only of those the block names ({@code Connector.logins()}): its {@code auth} line's, or one
+     * a slot of the kind {@code login} names, by the name the text wrote ({@code connector.login}).
      * <p>
      * The URL is a path, which dc puts after the source's URL, or an absolute URL whose origin is the source's or one
-     * the connector's login lists with {@code for} ({@code connector.origin}). No header of the ask may carry a
+     * the block's login lists with {@code for}; an ask with another login of the block goes only to an origin that
+     * login lists, never to the source's ({@code connector.origin}). Another login's origins are not the ask's, so no
+     * login's session goes where it is not for. No header of the ask may carry a
      * credential: {@code Authorization}, {@code Proxy-Authorization}, {@code Cookie} and a header the configuration
      * masks are refused, as are those dc or the HTTP client sets itself ({@code connector.header}), the
      * {@code Content-Type} among them: a {@code POST}'s is the one {@link Ask#post} gives with the body.

@@ -4,6 +4,7 @@ import io.descoped.dc.api.grammar.Field;
 import io.descoped.dc.api.grammar.Line;
 import io.descoped.dc.api.model.connector.Connector;
 import io.descoped.dc.api.plan.StepAddress;
+import io.descoped.dc.dsl.auth.AuthFeature;
 import io.descoped.dc.dsl.auth.RequestAuth;
 import io.descoped.dc.dsl.connector.ConnectorFunction;
 import io.descoped.dc.dsl.connector.Piece;
@@ -33,7 +34,8 @@ import java.util.Set;
  * The function of a connector, read by the connector's tables into a tree of {@link Line}s. Its places, under the
  * function's {@code StepAddress.of(id)}: the <code>auth</code> line's name {@code .part("login")}; each other line of
  * its block {@code .step("lines", i)}, the lines of the block a line opens {@code .step("lines", j)} under it, and
- * what a line wrote in a slot {@code .part(slot).index(k)}, the value as written. A name written as a blank string is
+ * what a line wrote in a slot {@code .part(slot).index(k)}, the value as written; a slot of the kind {@code login}
+ * holds the name of a login ({@link Field.Login}). A name written as a blank string is
  * reported ({@link ModelCodes#BLANK_TEXT}), and so is a duration longer than the model holds
  * ({@link ModelCodes#OUT_OF_RANGE}).
  */
@@ -181,6 +183,7 @@ public final class ConnectorReader {
         private Field field(Part.Slot slot, SyntaxNode value) {
             String what = "the " + slot.role();
             return switch (value) {
+                case Name name when slot.kind().equals(AuthFeature.LOGIN_SLOT) -> new Field.Login(name.text());
                 case Name name -> new Field.Name(reading.stringOrName(name, what));
                 case DurationLiteral duration -> new Field.Time(duration(duration, what));
                 case IntegerLiteral number when slot.kind().equals("number") -> new Field.Number(number.value());

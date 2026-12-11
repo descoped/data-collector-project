@@ -374,6 +374,13 @@ class LanguageTest {
         assertTrue(refused(connector("shop", List.of("api"), one, List.of(line("shop",
                 Part.option(Part.named("item", "string", "an item")))), List.of(), List.of()))
                 .contains("starts an option with a keyword or a sign"));
+        // a slot that names a login of auth: the connector builds on auth
+        Word withLogin = line("shop", Part.keyword("with"), Part.named("buyer", "login", "a login"));
+        assertTrue(refused(connector("shop", List.of("api"), one, List.of(withLogin), List.of(), List.of()))
+                .contains("builds on auth, since read has a slot of the kind login"));
+        List<Feature> features = new ArrayList<>(BuiltIn.LANGUAGE.features());
+        features.add(connector("shop", List.of("api", "auth"), one, List.of(withLogin), List.of(), List.of()));
+        assertEquals("shop", new Language(features).feature("shop").name());
     }
 
     @Test

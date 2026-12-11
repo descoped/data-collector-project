@@ -198,6 +198,24 @@ public class SpecificationCase implements AutoCloseable {
     }
 
     /**
+     * Sends the requests for one more origin to the scripted source under a path of their own, so a test tells the
+     * origins apart: with the path {@code rest}, a request for {@code https://rest.example.com/items} comes to the
+     * source as {@code /rest/items}.
+     *
+     * @param origin the origin a text names, such as {@code https://rest.example.com}
+     * @param under  the path its requests come under: ASCII letters, digits, {@code _} and {@code -}
+     * @return this case
+     * @throws IllegalArgumentException if the path is not such
+     */
+    public SpecificationCase scripted(String origin, String under) {
+        Objects.requireNonNull(origin, "origin");
+        if (!Objects.requireNonNull(under, "under").matches("[A-Za-z0-9_-]+")) {
+            throw new IllegalArgumentException("Not a path of a scripted origin: " + under);
+        }
+        return map(origin + "=" + sourceUrl + "/" + under);
+    }
+
+    /**
      * Adds pairs of the setting {@code data.collector.http.hostMapping}, as they are given: {@code origin=URL}, several
      * joined with {@code ;}.
      *

@@ -50,6 +50,24 @@ public final class ConnectorCodes {
     public static final String NO_BLOCK = "connector.no-block";
 
     /**
+     * A slot of the kind {@code login} that names a login the specification does not have.
+     */
+    public static final String UNKNOWN_LOGIN = "connector.unknown-login";
+
+    /**
+     * A login in a slot that is not of the kind {@code login}, or a slot of the kind {@code login} that holds anything
+     * but a login: a model made other than from a text.
+     */
+    public static final String LOGIN_SLOT = "connector.login-slot";
+
+    /**
+     * A slot of the kind {@code login} that names a login other than the block's own, which lists no origin with
+     * {@code for}: such a login goes only to the origins it lists, never to the source's, whose credential is the
+     * block's login.
+     */
+    public static final String LOGIN_ORIGINS = "connector.login-origins";
+
+    /**
      * A connector's own check that throws or gives no list of problems: the provider is broken.
      */
     public static final String CHECK_FAILED = "connector.check-failed";
@@ -66,10 +84,17 @@ public final class ConnectorCodes {
     public static final String NO_SOURCE = "connector.no-source";
 
     /**
-     * A run: an ask to a URL that is neither a path after the source's URL nor at the source's origin or one the
-     * connector's login lists with {@code for}.
+     * A run: an ask to a URL its login may not go to: with the block's login (or none), a URL that is neither a path
+     * after the source's URL nor at the source's origin or one the login lists with {@code for}; with another login of
+     * the block, a URL that is not at an origin that login lists.
      */
     public static final String ORIGIN = "connector.origin";
+
+    /**
+     * A run: an ask that names a login the connector's block does not name, neither in its {@code auth} line nor in a
+     * slot of the kind {@code login}.
+     */
+    public static final String LOGIN = "connector.login";
 
     /**
      * A run: an ask with a header that would carry a credential ({@code Authorization}, {@code Proxy-Authorization},
@@ -118,8 +143,9 @@ public final class ConnectorCodes {
      * Every code, in the order of this class.
      */
     public static final List<String> ALL = List.of(SECRET, HIDDEN_VALUE, UNKNOWN_CODE, UNKNOWN_LINE,
-            UNKNOWN_WORD, UNKNOWN_SLOT, NO_BLOCK, CHECK_FAILED, NOT_ALONE, NO_SOURCE, ORIGIN, HEADER, POSITION, BATCH,
-            PART, STATE, OPEN_SLOT, OPEN_GROUP, THREAD);
+            UNKNOWN_WORD, UNKNOWN_SLOT, NO_BLOCK, UNKNOWN_LOGIN, LOGIN_SLOT, LOGIN_ORIGINS,
+            CHECK_FAILED, NOT_ALONE, NO_SOURCE, ORIGIN,
+            LOGIN, HEADER, POSITION, BATCH, PART, STATE, OPEN_SLOT, OPEN_GROUP, THREAD);
 
     private ConnectorCodes() {
     }

@@ -289,6 +289,8 @@ public final class ConnectorWriter {
                 case "number" -> field instanceof Field.Number(var number) ? Printing.integer(number) : null;
                 case "duration" -> field instanceof Field.Time(var duration)
                         ? RequestLineWriter.duration(printing, duration, at, name, what) : null;
+                case AuthFeature.LOGIN_SLOT -> field instanceof Field.Login(var login) ? login(login, name, what)
+                        : null;
                 default -> null;
             };
             if (written == null) {
@@ -297,6 +299,12 @@ public final class ConnectorWriter {
                 return Printing.STAND_IN_NAME;
             }
             return written;
+        }
+
+        // the name of a login, which the text writes with auth on its uses line
+        private SyntaxNode login(String login, String slot, String what) {
+            printing.uses(AuthFeature.NAME, () -> at.part(slot), slot);
+            return printing.name(login, at, slot, what);
         }
 
         // what the word's parts did not write: a field, a slot or a mark of the line that is not in them

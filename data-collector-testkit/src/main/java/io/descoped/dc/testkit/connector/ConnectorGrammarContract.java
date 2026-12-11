@@ -69,13 +69,14 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * formatter's layout, and are checked with no error; each code of its words is given by a text, at a line of the
  * connector, but the codes its walk gives when its source starts a part over ({@link #walkCodes()}); a name the language has is
  * refused as its name; dc's rules on secrets and settings hold in every slot, and a value is in no message and no line
- * it logs; a later minor only adds to an earlier one; and it changes no text that does not name it. A connector that
+ * it logs; a slot of the kind {@code login} names a login the specification has; a later minor only adds to an earlier one; and it changes no text that does not name it. A connector that
  * cannot meet a point says so through a hook; no test is skipped.
  */
 public abstract class ConnectorGrammarContract {
 
     private static final String SECRET = "connector.secret";
     private static final String HIDDEN_VALUE = "connector.hidden-value";
+    private static final String UNKNOWN_LOGIN = "connector.unknown-login";
     private static final ObjectMapper JSON = new ObjectMapper();
 
     // texts of dc's built-in features, which a connector reads the same with it and without it
@@ -435,7 +436,7 @@ public abstract class ConnectorGrammarContract {
                 for (int k = 0; k < fields.size(); k++) {
                     int index = k;
                     each.accept(value -> with(model, connector, changed(connector.lines(), path, 0, slot, index,
-                            value)), part.hidden(), "the " + slot + " of the line " + line.word());
+                            new Field.Text(value))), part.hidden(), "the " + slot + " of the line " + line.word());
                 }
             });
         }
@@ -472,14 +473,13 @@ public abstract class ConnectorGrammarContract {
         return line;
     }
 
-    private static List<Line> changed(List<Line> lines, int[] path, int depth, String slot, int index,
-                                      io.descoped.dc.api.model.Value value) {
+    private static List<Line> changed(List<Line> lines, int[] path, int depth, String slot, int index, Field value) {
         List<Line> copy = new ArrayList<>(lines);
         Line line = lines.get(path[depth]);
         if (depth == path.length - 1) {
             Map<String, List<Field>> fields = new LinkedHashMap<>(line.fields());
             List<Field> values = new ArrayList<>(fields.get(slot));
-            values.set(index, new Field.Text(value));
+            values.set(index, value);
             fields.put(slot, values);
             copy.set(path[depth], new Line(line.word(), fields, line.marks(), line.lines()));
         } else {
@@ -494,6 +494,29 @@ public abstract class ConnectorGrammarContract {
         functions.put(connector.id(), new Connector(connector.id(), connector.feature(), connector.login(), lines));
         return new Specification(model.id(), model.name(), model.uses(), model.topic(), model.parameters(),
                 model.source(), model.logins(), functions, model.start());
+    }
+
+    @Test
+    void aLoginSlotNamesALoginOfTheSpecification() {
+        for (String text : texts()) {
+            Specification model = model(text);
+            Connector connector = connector(model);
+            List<int[]> paths = new ArrayList<>();
+            walk(connector.lines(), new int[0], paths);
+            for (int[] path : paths) {
+                Line line = at(connector.lines(), path);
+                line.fields().forEach((slot, fields) -> {
+                    for (int k = 0; k < fields.size(); k++) {
+                        if (fields.get(k) instanceof Field.Login) {
+                            List<String> codes = codes(with(model, connector, changed(connector.lines(), path, 0,
+                                    slot, k, new Field.Login("contract-no-such-login"))));
+                            assertTrue(codes.contains(UNKNOWN_LOGIN), () -> "the " + slot + " of the line "
+                                    + line.word() + " with a login the specification does not have: " + codes);
+                        }
+                    }
+                });
+            }
+        }
     }
 
     private static List<String> codes(Specification model) {

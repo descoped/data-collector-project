@@ -110,7 +110,7 @@ final class ModelFeatures {
             case Feed feed -> feed.login() != null;
             case Crawl crawl -> crawl.login() != null;
             case Journey _ -> false;
-            case Connector connector -> connector.login() != null;
+            case Connector connector -> !connector.logins().isEmpty();
         });
     }
 
