@@ -65,7 +65,7 @@ record PageRecords(RecordPosition position, JsonNode mark) {
      * @throws InterruptedException when the test is interrupted
      */
     static List<JsonNode> pages(ContentStore store, String topic) throws InterruptedException {
-        return of(store, topic).stream().filter(record -> RecordPosition.PAGE.equals(record.position().kind()))
+        return of(store, topic).stream().filter(written -> RecordPosition.PAGE.equals(written.position().kind()))
                 .map(PageRecords::mark).toList();
     }
 }

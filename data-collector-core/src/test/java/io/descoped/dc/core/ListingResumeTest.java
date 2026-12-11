@@ -330,7 +330,7 @@ class ListingResumeTest {
             completed(engineCase, LIST_THEN_FEED);
 
             List<String> kinds = PageRecords.of(engineCase.store(), TOPIC).stream()
-                    .map(record -> record.position().kind() + " " + record.mark().path("function").asText())
+                    .map(written -> written.position().kind() + " " + written.mark().path("function").asText())
                     .toList();
             assertEquals(List.of("pass accounts", "end accounts", "pass transactions", "page transactions",
                     "page transactions", "page transactions", "end transactions"), kinds);

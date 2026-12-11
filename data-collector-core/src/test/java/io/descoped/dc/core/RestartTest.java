@@ -89,8 +89,8 @@ class RestartTest {
     // the pass records: where each is from, the page it starts at, and the status of a restart
     static List<String> passes(EngineCase engineCase) throws InterruptedException {
         return PageRecords.of(engineCase.store(), TOPIC).stream()
-                .filter(record -> "pass".equals(record.position().kind())).map(record -> {
-                    JsonNode mark = record.mark();
+                .filter(written -> "pass".equals(written.position().kind())).map(written -> {
+                    JsonNode mark = written.mark();
                     return mark.path("from").asText() + " " + mark.path("start").asText()
                             + (mark.has("status") ? " " + mark.get("status") : "");
                 }).toList();

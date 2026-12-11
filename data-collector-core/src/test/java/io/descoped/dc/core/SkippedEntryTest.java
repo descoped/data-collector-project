@@ -134,8 +134,8 @@ class SkippedEntryTest {
                         ? items("{\"next\": 1}", "e1", "e2", "e3") : items("{}", "e4", "e5");
                 case "/times" -> times(request.query("since"));
                 case "/accounts" -> items("{}", "a1", "a2");
-                case "/accounts/a1/history", "/accounts/a2/history" -> "0".equals(request.query("page"))
-                        ? Answer.json("{\"next\": 1}") : Answer.json("{}");
+                case "/accounts/a1/history", "/accounts/a2/history" -> Answer.json("0".equals(request.query("page"))
+                        ? "{\"next\": 1}" : "{}");
                 default -> Answer.text(404, "no " + path);
             };
         }

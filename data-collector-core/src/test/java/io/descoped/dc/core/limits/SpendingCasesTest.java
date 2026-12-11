@@ -533,7 +533,7 @@ class SpendingCasesTest {
         List<Started> started = new ArrayList<>(starts.values());
         for (int b = 0; b < generated.budgets().size(); b++) {
             Budget budget = generated.budgets().get(b);
-            windows(generated, budget, started, added, excess, renewals(events, b, -1), broken);
+            windows(budget, started, added, excess, renewals(events, b, -1), broken);
             for (int i = 0; i < generated.instances(); i++) {
                 int instance = i;
                 List<Started> its = started.stream().filter(one -> one.instance() == instance).toList();
@@ -588,7 +588,7 @@ class SpendingCasesTest {
 
     // every span of the window (every aligned window when fixed), between renewals, holds at most the budget and the
     // excess of what answers added past their reserve
-    static void windows(Case generated, Budget budget, List<Started> started, Map<Integer, Long> added,
+    static void windows(Budget budget, List<Started> started, Map<Integer, Long> added,
                         Map<Integer, Long> excess, List<Long> renewals, List<String> broken) {
         long window = budget.key().window().toMillis();
         for (Started from : started) {

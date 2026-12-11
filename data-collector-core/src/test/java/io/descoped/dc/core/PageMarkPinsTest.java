@@ -20,7 +20,6 @@ import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -286,10 +285,10 @@ class PageMarkPinsTest {
             assertEquals(List.of("1", "2"), engineCase.positions(TOPIC));
             List<PageRecords> records = PageRecords.of(engineCase.store(), TOPIC);
             assertEquals(List.of(token, token), records.stream()
-                    .filter(record -> RecordPosition.PAGE.equals(record.position().kind()))
-                    .map(record -> record.mark().get(record.mark().get("next").isNull() ? "page" : "next").asText())
+                    .filter(written -> RecordPosition.PAGE.equals(written.position().kind()))
+                    .map(written -> written.mark().get(written.mark().get("next").isNull() ? "page" : "next").asText())
                     .toList());
-            assertTrue(records.stream().noneMatch(record -> record.position().position().contains("ttt")),
+            assertTrue(records.stream().noneMatch(written -> written.position().position().contains("ttt")),
                     "no position holds a paging value");
         }
     }

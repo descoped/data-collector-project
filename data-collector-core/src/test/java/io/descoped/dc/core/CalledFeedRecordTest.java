@@ -66,9 +66,9 @@ class CalledFeedRecordTest {
     static Answer source(Received request) {
         return switch (request.path()) {
             case "/list" -> Answer.json("{\"items\": [{\"id\": \"a1\"}, {\"id\": \"a2\"}]}");
-            case "/pages" -> "0".equals(request.query("page"))
-                    ? Answer.json("{\"items\": [{\"id\": \"b1\"}], \"next\": 1}")
-                    : Answer.json("{\"items\": [{\"id\": \"b2\"}]}");
+            case "/pages" -> Answer.json("0".equals(request.query("page"))
+                    ? "{\"items\": [{\"id\": \"b1\"}], \"next\": 1}"
+                    : "{\"items\": [{\"id\": \"b2\"}]}");
             default -> Answer.json("{\"doc\": true}");
         };
     }

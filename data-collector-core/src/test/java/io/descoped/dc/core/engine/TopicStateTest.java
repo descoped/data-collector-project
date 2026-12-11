@@ -46,7 +46,7 @@ class TopicStateTest {
         ContentStore store = memory();
         TopicState empty = new TopicState();
         empty.read(store, "topic");
-        new PageTopic(store, "topic", empty).write(record("a", 1L, null), 0);
+        new PageTopic(store, "topic", empty).write(pageRecord("a", 1L, null), 0);
         store.bufferDocument("topic", entry, "entry", new byte[1], REQUEST);
         store.publish("topic", entry);
         TopicState state = new TopicState();
@@ -100,12 +100,12 @@ class TopicStateTest {
         try (ContentStore store = memory()) {
             TopicState empty = new TopicState();
             empty.read(store, "topic");
-            new PageTopic(store, "topic", empty).write(record("a", 1L, 2L), 0);
+            new PageTopic(store, "topic", empty).write(pageRecord("a", 1L, 2L), 0);
             store.bufferDocument("topic", "23", "entry", new byte[1], REQUEST);
             store.publish("topic", "23");
             TopicState first = new TopicState();
             first.read(store, "topic");
-            new PageTopic(store, "topic", first).write(record("b", "x", null), 0);
+            new PageTopic(store, "topic", first).write(pageRecord("b", "x", null), 0);
 
             TopicState state = new TopicState();
             state.read(store, "topic");
@@ -134,8 +134,8 @@ class TopicStateTest {
         try (ContentStore store = memory()) {
             store.bufferDocument("topic", "23", "entry", new byte[1], REQUEST);
             store.publish("topic", "23");
-            ExecutionException refused = assertThrows(ExecutionException.class,
-                    () -> new TopicState().read(store, "topic"));
+            TopicState state = new TopicState();
+            ExecutionException refused = assertThrows(ExecutionException.class, () -> state.read(store, "topic"));
             assertTrue(refused.getMessage().contains("give the run a new topic"), refused.getMessage());
         }
     }
@@ -146,7 +146,7 @@ class TopicStateTest {
         try (ContentStore store = memory()) {
             TopicState before = new TopicState();
             before.read(store, "topic");
-            new PageTopic(store, "topic", before).write(record("b", 1L, null), 0);
+            new PageTopic(store, "topic", before).write(pageRecord("b", 1L, null), 0);
             for (String position : List.of("1", "2", "3", "4", "5")) {
                 store.bufferDocument("topic", position, "entry", new byte[1], REQUEST);
                 store.publish("topic", position);
@@ -169,7 +169,7 @@ class TopicStateTest {
         }
     }
 
-    static PageRecord record(String key, Object page, Object next) {
+    static PageRecord pageRecord(String key, Object page, Object next) {
         ObjectNode fields = JsonNodeFactory.instance.objectNode();
         fields.put("values", VALUES);
         fields.set("page", MarkValues.json(page));
@@ -187,8 +187,8 @@ class TopicStateTest {
         try (ContentStore store = memory()) {
             store.addPaginationDocument("topic", "{\"feed\":\"loop\",\"values\":\"" + VALUES
                     + "\",\"page\":1,\"next\":2}", null, null, "page", new byte[1], REQUEST);
-            ExecutionException refused = assertThrows(ExecutionException.class,
-                    () -> new TopicState().read(store, "topic"));
+            TopicState state = new TopicState();
+            ExecutionException refused = assertThrows(ExecutionException.class, () -> state.read(store, "topic"));
             assertTrue(refused.getMessage().contains("give the run a new topic"), refused.getMessage());
         }
     }

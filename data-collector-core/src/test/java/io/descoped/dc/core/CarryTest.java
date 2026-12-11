@@ -152,8 +152,8 @@ class CarryTest {
             return switch (request.query("token")) {
                 case "start" -> Answer.json("{\"items\": [{\"id\": \"d1\"}, {\"id\": \"d2\"}], \"next\": \"p2\"}");
                 case "p2" -> Answer.json("{\"items\": [{\"id\": \"d3\"}], \"delta\": \"t1\"}");
-                case "t1" -> grown ? Answer.json("{\"items\": [{\"id\": \"d4\"}], \"delta\": \"t2\"}")
-                        : Answer.json("{\"items\": [], \"delta\": \"t1\"}");
+                case "t1" -> Answer.json(grown ? "{\"items\": [{\"id\": \"d4\"}], \"delta\": \"t2\"}"
+                        : "{\"items\": [], \"delta\": \"t1\"}");
                 default -> Answer.json("{\"items\": [], \"delta\": \"t2\"}");
             };
         }
@@ -185,9 +185,9 @@ class CarryTest {
 
     // the kinds of the records of the page topic, each with where its pass is from or what it carries
     static List<String> records(EngineCase engineCase) throws InterruptedException {
-        return PageRecords.of(engineCase.store(), TOPIC).stream().map(record -> {
-            JsonNode mark = record.mark();
-            String kind = record.position().kind();
+        return PageRecords.of(engineCase.store(), TOPIC).stream().map(written -> {
+            JsonNode mark = written.mark();
+            String kind = written.position().kind();
             return switch (kind) {
                 case "pass" -> "pass " + mark.path("from").asText() + " " + mark.path("start").asText()
                         + (mark.has("carried") ? " carried " + mark.get("carried") : "");
@@ -330,7 +330,7 @@ class CarryTest {
             assertEquals(List.of("GET /times?since=2026-01-01T00:00&page=0", "GET /times?since=2026-12-10T07:50&page=0",
                     "GET /times?since=2026-12-10T07:54&page=0"), engineCase.source().lines());
             List<JsonNode> passes = PageRecords.of(engineCase.store(), TOPIC).stream()
-                    .filter(record -> "pass".equals(record.position().kind())).map(PageRecords::mark)
+                    .filter(written -> "pass".equals(written.position().kind())).map(PageRecords::mark)
                     .toList();
             assertEquals(List.of("2026-12-10T08:00:00Z", "2026-12-10T08:04:00Z", "2026-12-10T08:08:00Z"),
                     passes.stream().map(mark -> mark.path("started").asText()).toList());
@@ -379,8 +379,10 @@ class CarryTest {
     // its name is not secret and its default reads no secret, setting or call
     @Test
     void thatACarryIsChecked() {
-        String other = DELTA.replace("carry token = jq '.delta'", "carry other = jq '.delta'\n"
-                + "    carry token = jq '.delta'\n    carry token = jq '.next'");
+        String other = DELTA.replace("carry token = jq '.delta'", """
+                carry other = jq '.delta'
+                    carry token = jq '.delta'
+                    carry token = jq '.next'""");
         assertEquals(List.of("check.carry-name changes:carry[0] name", "check.carry-name changes:carry[2] name"),
                 codes(other));
         String secret = WINDOW.replace("parameter since = 0", "parameter since = 0\n  parameter apiToken = \"x\"")
