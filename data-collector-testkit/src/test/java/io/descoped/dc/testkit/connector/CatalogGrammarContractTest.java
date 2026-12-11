@@ -23,6 +23,12 @@ class CatalogGrammarContractTest extends ConnectorGrammarContract {
                 client certificate "keys"
                 grant jwt bearer
               }
+              auth reader oauth {
+                issuer "https://login.test/reader"
+                client id "reader"
+                client certificate "keys"
+                grant jwt bearer
+              }
             """;
 
     private static String text(String block, boolean login) {
@@ -47,7 +53,7 @@ class CatalogGrammarContractTest extends ConnectorGrammarContract {
                     auth library
                     shelves "fiction", "history" {
                       books Dune, "war and peace"
-                      pages
+                      pages with auth reader
                     }
                     files up to 100 MB
                     every 1h from start

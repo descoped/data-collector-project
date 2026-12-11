@@ -52,9 +52,9 @@ public sealed interface Piece {
      * A slot of the word's parts, filled: its name and what was written there, read by the slot's kind.
      *
      * @param slot  the name of the slot
-     * @param value what was written: a {@code Name} for a name or a data name, a {@code StringLiteral} for a string,
-     *              an {@code IntegerLiteral} for a number, a {@code DurationLiteral} for a duration, or a
-     *              {@code Value} for a value
+     * @param value what was written: a {@code Name} for a name, a data name or a login, a {@code StringLiteral}
+     *              for a string, an {@code IntegerLiteral} for a number, a {@code DurationLiteral} for a duration, or
+     *              a {@code Value} for a value
      */
     record Filled(String slot, SyntaxNode value) implements Piece {
 

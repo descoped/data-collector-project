@@ -136,6 +136,67 @@ class ConnectorTextTest {
                 SpecificationPrinter.print(with(model, functions), Catalog.LANGUAGE).diagnostics());
     }
 
+    private static final String TWO_LOGINS = """
+            specification CATALOG "Collect a catalog" {
+              uses api 1, auth 1, catalog 1
+              topic "catalog"
+              auth library oauth {
+                issuer "https://login.example.org/"
+                client id "me"
+                client certificate "keys"
+                grant jwt bearer
+              }
+              auth reader oauth {
+                issuer "https://reader.example.org/"
+                client id "me"
+                client certificate "keys"
+                grant jwt bearer
+              }
+
+              catalog books {
+                auth library
+                shelves all {
+                  pages with auth reader
+                }
+              }
+            }
+            """;
+
+    @Test
+    void aBlockWithTwoLoginsReadsAndPrintsBackAsItself() {
+        ReadResult result = read(TWO_LOGINS);
+        assertEquals(List.of(), result.diagnostics());
+        Connector connector = connector(result.specification());
+        assertEquals("library", connector.login());
+        assertEquals(List.of("library", "reader"), connector.logins());
+        Line pages = connector.lines().getFirst().lines().getFirst();
+        assertEquals(new Line("pages", Map.of("login", List.of(new Field.Login("reader"))), Set.of("with"),
+                List.of()), pages);
+        assertEquals("reader", pages.login("login"));
+        assertEquals("reader", result.sourceMap().find(BOOKS.step("lines", 0).step("lines", 0).part("login").index(0))
+                .map(place -> TWO_LOGINS.substring(place.start(), place.end())).orElseThrow());
+
+        PrintResult printed = SpecificationPrinter.print(result.specification(), Catalog.LANGUAGE);
+        assertEquals(List.of(), printed.diagnostics());
+        assertEquals(TWO_LOGINS, printed.text());
+        assertEquals(result.specification(), read(printed.text()).specification());
+
+        // a login in a slot is a word of auth: the uses line names it
+        Specification model = result.specification();
+        Map<String, io.descoped.dc.api.model.FeatureVersion> uses = new LinkedHashMap<>(model.uses());
+        uses.remove("auth");
+        Map<String, io.descoped.dc.api.model.Function> functions = new LinkedHashMap<>(model.functions());
+        functions.put("books", new Connector("books", "catalog", null, connector.lines()));
+        Specification without = new Specification(model.id(), model.name(), uses, model.topic(), model.parameters(),
+                model.source(), List.of(), functions, model.start());
+        assertCodes(PrintCodes.NOT_IN_USES, "the model uses the feature auth",
+                SpecificationPrinter.print(without, Catalog.LANGUAGE).diagnostics());
+        // a slot of the kind login holds a login, and a login stands only there
+        assertNotInGrammar(model, lines -> List.of(new Line("shelves", Map.of(), Set.of("all"), List.of(
+                new Line("pages", Map.of("login", List.of(new Field.Name("reader"))), Set.of("with"), List.of())))),
+                "holds a name, and the slot takes a login");
+    }
+
     @Test
     void aConnectorTheUsesLineDoesNotNameIsReported() {
         Specification model = read(TEXT).specification();

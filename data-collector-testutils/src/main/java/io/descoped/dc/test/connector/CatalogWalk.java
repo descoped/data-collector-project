@@ -35,7 +35,8 @@ import java.util.TreeMap;
  * pass goes on at its next page; one of an earlier pass asks for the changes since its cursor.</li>
  * <li>A book is {@code book:<shelf>/<id>:<version>} with the book under {@code book}; its content under
  * {@code content} (or a record {@code content-skipped} when it is larger than the text's most, {@code content-gone}
- * when it is gone), and its pages under {@code pages} with the line {@code pages}, both fetched at once. A deleted
+ * when it is gone), and its pages under {@code pages} with the line {@code pages}, both fetched at once; the pages
+ * with the login the line names ({@code pages with auth name}), when it names one. A deleted
  * book is {@code book:<shelf>/<id>:deleted:<pass>}.</li>
  * <li>A link the catalog answers {@code 410} starts the shelf over ({@code catalog.reset}): it is listed again from
  * its start; a second in a run fails the walk.</li>
@@ -60,7 +61,8 @@ final class CatalogWalk implements Walk {
     }
 
     // what the text says: the shelves, the books of a shelf, the pages, the most of a file
-    private record Wanted(Set<String> shelves, Set<String> books, boolean pages, long most, Value tag) {
+    private record Wanted(Set<String> shelves, Set<String> books, boolean pages, String pagesLogin, long most,
+                          Value tag) {
     }
 
     @Override
@@ -189,7 +191,7 @@ final class CatalogWalk implements Walk {
                 }
             }
             if (wanted.pages()) {
-                Answer pages = send(context, wanted, at + "/pages");
+                Answer pages = send(context, wanted, at + "/pages", wanted.pagesLogin());
                 if (pages.status() == 200) {
                     slot.document("pages", pages);
                 }
@@ -199,7 +201,13 @@ final class CatalogWalk implements Walk {
     }
 
     private static Answer send(WalkContext context, Wanted wanted, String url) throws InterruptedException {
-        Ask ask = Ask.get(url);
+        return send(context, wanted, url, null);
+    }
+
+    // an ask with the block's login, or with the login the text named for it
+    private static Answer send(WalkContext context, Wanted wanted, String url, String login)
+            throws InterruptedException {
+        Ask ask = login == null ? Ask.get(url) : Ask.get(url).withLogin(login);
         if (wanted.tag() != null) {
             ask = ask.header(TAG, context.fill(wanted.tag()));
         }
@@ -210,6 +218,7 @@ final class CatalogWalk implements Walk {
         Set<String> shelves = null;
         Set<String> books = null;
         boolean pages = false;
+        String pagesLogin = null;
         long most = DEFAULT_MB * MB;
         Value tag = null;
         for (Line line : connector.lines()) {
@@ -226,6 +235,7 @@ final class CatalogWalk implements Walk {
                             books = new LinkedHashSet<>(inner.names("book"));
                         } else if (inner.word().equals("pages")) {
                             pages = true;
+                            pagesLogin = inner.has("with") ? inner.login("login") : null;
                         }
                     }
                 }
@@ -236,7 +246,7 @@ final class CatalogWalk implements Walk {
                 }
             }
         }
-        return new Wanted(shelves, books, pages, most, tag);
+        return new Wanted(shelves, books, pages, pagesLogin, most, tag);
     }
 
     private static JsonNode read(Answer answer) {

@@ -29,7 +29,8 @@ import static io.descoped.dc.api.grammar.Part.slot;
 /**
  * A test connector, {@code catalog 1}, on the plug-in API alone, as a plug-in writes one: the words of a made-up
  * catalog of books, a word of every kind of slot, an option, choices, repeats, a block of its own, a hidden slot, the
- * login line it takes from {@code auth}, and a check of its own with one code. It walks the made-up catalog of
+ * login line it takes from {@code auth}, a second login for the pages of the books, and a check of its own with one
+ * code. It walks the made-up catalog of
  * {@link CatalogSource} ({@link CatalogWalk}): shelves as parts, books page by page, content and pages fetched at once,
  * a shelf started over on a {@code 410} ({@link #RESET}). A deployment registers it, as dc's tests do in their test
  * resources.
@@ -39,7 +40,7 @@ import static io.descoped.dc.api.grammar.Part.slot;
  *   auth library
  *   shelves "fiction", "history" {
  *     books Dune, war-and-peace
- *     pages
+ *     pages with auth reader
  *   }
  *   files up to 100 MB
  *   every 1h from start
@@ -113,7 +114,9 @@ public final class CatalogConnector implements ConnectorProvider {
                         choice(List.of(List.of(keyword("all")),
                                 List.of(repeat(slot("book", SlotKind.DATA_NAME, "book")))))).once()
                         .withDefault("all"),
-                Word.of("pages", SHELF, "line", 0, "The pages of the books are read too.").once(),
+                Word.of("pages", SHELF, "line", 0, "The pages of the books are read too, with another login than"
+                        + " the block's when it names one.", option(keyword("with"), keyword("auth"),
+                        slot("login", SlotKind.LOGIN, "login"))).once(),
                 Word.of("files", NAME, "content", 2, "Which files' content is stored.",
                         choice(List.of(List.of(keyword("none")), List.of(keyword("up"), keyword("to"),
                                 slot("most", SlotKind.NUMBER, "most megabytes"), keyword("MB"))))).once()

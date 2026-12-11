@@ -105,12 +105,20 @@
       "in": "catalog-shelf",
       "group": "line",
       "order": 0,
-      "follows": [],
+      "follows": [
+        {
+          "option": [
+            {"keyword": "with"},
+            {"keyword": "auth"},
+            {"slot": "login", "role": "login", "name": "login"}
+          ]
+        }
+      ],
       "required": false,
       "repeats": false,
       "excludes": [],
       "default": null,
-      "meaning": "The pages of the books are read too.",
+      "meaning": "The pages of the books are read too, with another login than the block's when it names one.",
       "codes": []
     },
     {
@@ -193,7 +201,7 @@
       "repeats": false,
       "excludes": [],
       "default": null,
-      "meaning": "The login whose session every request of the connector sends, where it goes to the origin of the source's URL or to one the login lists.",
+      "meaning": "The login whose session every request of the connector sends, but one its words send with another login of the block, where it goes to the origin of the source's URL or to one the login lists.",
       "codes": ["check.unknown-auth", "check.not-for-host"]
     }
   ],

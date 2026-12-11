@@ -27,7 +27,7 @@ import java.util.Map;
  * <ul>
  *     <li>a keyword is the word, and a sign the sign ({@code =}, {@code (} or {@code )});</li>
  *     <li>a slot is read by its kind: a name, a data name (a name or a string of plain text), a string, a whole
- *     number, a duration or a value;</li>
+ *     number, a duration, a value, or the name of a login of {@code auth};</li>
  *     <li>an option is read when the next token is its first keyword or sign, and a choice takes the alternative
  *     whose first keyword is the next word, else the one that starts with a slot (or a repeat of one);</li>
  *     <li>a repeat is read again after each {@code ,};</li>
@@ -148,6 +148,7 @@ final class ConnectorGrammar implements Grammar {
                 case "number" -> p.number(expected + " (a whole number)");
                 case "duration" -> p.expect(Kind.DURATION, expected + " (a duration, such as 15s)").value();
                 case "value" -> p.value(expected + A_VALUE);
+                case "login" -> p.name(expected + " (the name of a login)");
                 default -> throw new IllegalStateException("a connector's slot of a kind the language refuses: "
                         + slot.kind());
             };

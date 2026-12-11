@@ -41,6 +41,9 @@ import java.util.concurrent.atomic.AtomicInteger;
  * engineCase.scripted("https://login.example.test").bindIssuers("client-secret", issuer.issuer());
  * engineCase.source().script(request -> issuer.serves(request) ? issuer.answer(request) : api.answer(request));
  * }</pre>
+ * A second issuer on another host, for a second login, is served beside it by the same source: it is told apart by
+ * its paths, so the two have different paths ({@code /a} and {@code /b}), and by its tokens
+ * ({@link #tokenPrefix(String)}).
  * A simulator of a particular issuer builds on it: its paths, the fields of its metadata ({@link #metadata()}), the
  * form of its errors ({@link #refusal(int, String, String)}), what more it checks of a request
  * ({@link #check(String, Map)}) and its token's answer ({@link #token(String, String)}).
@@ -76,7 +79,9 @@ public class OAuthIssuer {
     private final List<Map<String, Object>> assertions = new ArrayList<>();
     private final Set<String> usedIds = new HashSet<>();
     private final AtomicInteger issued = new AtomicInteger();
+    private final List<String> tokens = new ArrayList<>();
     private boolean tokenEndpointAudience;
+    private String tokenPrefix = "access-token";
 
     /**
      * An issuer at a path of an origin, its metadata by RFC 8414 and its token endpoint at {@code <path>/token}.
@@ -136,6 +141,36 @@ public class OAuthIssuer {
     public synchronized OAuthIssuer tokenEndpointAudience() {
         this.tokenEndpointAudience = true;
         return this;
+    }
+
+    /**
+     * Gives its tokens as {@code <prefix>-<n>} in place of {@code access-token-<n>}, so a test with two issuers, on two
+     * hosts, tells their tokens apart where they are sent.
+     *
+     * @param prefix the prefix, such as {@code graph-token}
+     * @return this issuer
+     */
+    public synchronized OAuthIssuer tokenPrefix(String prefix) {
+        this.tokenPrefix = Objects.requireNonNull(prefix, "prefix");
+        return this;
+    }
+
+    /**
+     * The tokens the issuer has given, in order: a test asserts where each went, and where none did.
+     *
+     * @return the tokens
+     */
+    public synchronized List<String> tokens() {
+        return List.copyOf(tokens);
+    }
+
+    /**
+     * The origin the issuer answers at, which a case sends to its source.
+     *
+     * @return the origin, such as {@code https://login.example.test}
+     */
+    public String origin() {
+        return origin;
     }
 
     /**
@@ -353,7 +388,9 @@ public class OAuthIssuer {
         if (refused.isPresent()) {
             return refused.get();
         }
-        return json(200, token(clientId, "access-token-" + issued.incrementAndGet()));
+        String token = tokenPrefix + "-" + issued.incrementAndGet();
+        tokens.add(token);
+        return json(200, token(clientId, token));
     }
 
     // a client assertion's client, or a refusal

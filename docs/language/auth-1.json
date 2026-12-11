@@ -39,7 +39,9 @@
       "entry": []
     }
   ],
-  "slots": [],
+  "slots": [
+    {"kind": "login", "meaning": "The name of a login the specification declares, in a word of a connector that says what the login is for: the connector's requests for that send its session, where it goes to the origin of the source's URL or to one the login lists."}
+  ],
   "words": [
     {
       "word": "auth",

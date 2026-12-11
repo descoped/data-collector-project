@@ -16,13 +16,21 @@ import io.descoped.dc.api.model.connector.Connector;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicReference;
 
+import static io.descoped.dc.api.grammar.Part.keyword;
 import static io.descoped.dc.api.grammar.Part.slot;
 
 /**
  * A test connector, {@code probe 1}, whose walk is what the test running it says ({@link #walk}): so a test makes a
  * walk do what a well made connector never does, and sees what dc refuses. A deployment registers it, as dc's tests
- * do in their test resources. Its one word is
- * {@code note "text"}, whose value a walk may fill.
+ * do in their test resources. Its words are {@code note "text"}, whose value a walk may fill, and
+ * {@code also auth name}, a login beside the block's own that a walk may send an ask with ({@link #logins()}):
+ * <pre>
+ * probe walk {
+ *   auth graph
+ *   also auth rest
+ *   note "first"
+ * }
+ * </pre>
  */
 public final class ProbeConnector implements ConnectorProvider {
 
@@ -61,7 +69,19 @@ public final class ProbeConnector implements ConnectorProvider {
      * @return the value
      */
     public static Value note() {
-        return GIVEN.get().lines().getFirst().text("text");
+        return GIVEN.get().lines().stream().filter(line -> line.word().equals("note")).findFirst().orElseThrow()
+                .text("text");
+    }
+
+    /**
+     * The logins of the lines {@code also} of the function the probe was last given, in order, as the walk was given
+     * them: each one an ask may name ({@code Ask.withLogin}).
+     *
+     * @return the names of the logins
+     */
+    public static List<String> logins() {
+        return GIVEN.get().lines().stream().filter(line -> line.word().equals("also"))
+                .map(line -> line.login("login")).toList();
     }
 
     @Override
@@ -88,8 +108,10 @@ public final class ProbeConnector implements ConnectorProvider {
     public FeatureGrammar grammar() {
         return new FeatureGrammar(List.of(new Block(NAME, "the probe", "What a probe's function says.",
                 List.of("the login", "the notes"), null)),
-                List.of(Word.of("note", NAME, "notes", 1, "A note the walk may read.",
-                        slot("text", SlotKind.STRING, "text"))),
+                List.of(Word.of("also", NAME, "login", 0, "A login beside the block's own, which the walk may send"
+                                + " an ask with.", keyword("auth"), slot("login", SlotKind.LOGIN, "login")),
+                        Word.of("note", NAME, "notes", 1, "A note the walk may read.",
+                                slot("text", SlotKind.STRING, "text"))),
                 List.of(new Taken(TakenWord.AUTH, NAME, 0)),
                 List.of(new Code(AGAIN, "The probe's source started a part over.")));
     }

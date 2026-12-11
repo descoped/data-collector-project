@@ -1012,7 +1012,7 @@ itself, the connector's name followed by the function's id, and the block it ope
 |---|---|
 | `Block` | A block of the connector: the first is its function's, named as the connector; every other is named `<name>-<block>`. Its sections, in the order its lines stand, and the group of words it has one of at least. |
 | `Word` | A word of a block: its section (`order`), whether the block must have it or may have it more than once, the words it excludes, its default, its meaning, its codes and the minor it came in (`since`), and the `Part`s that follow it. |
-| `Part` | `Keyword`, `Sign` (`=`, `(` or `)`), `Slot` (a value of a `SlotKind`: `name`, `data-name`, `string`, `number`, `duration` or `value`, with a name the connector reads it by), `Option`, `Choice`, `Repeat` (separated by `,`) and `Opens`, a block of the connector, the last part. |
+| `Part` | `Keyword`, `Sign` (`=`, `(` or `)`), `Slot` (a value of a `SlotKind`: `name`, `data-name`, `string`, `number`, `duration`, `value` or `login`, with a name the connector reads it by), `Option`, `Choice`, `Repeat` (separated by `,`) and `Opens`, a block of the connector, the last part. |
 | `Taken` | A word of dc's the connector's block takes: today only `auth`'s login line (`TakenWord.AUTH`). |
 | `Code` | A code of the connector's, `<name>.<words>`: one its own check gives, or one its walk gives when its source starts a part over (`WalkContext.restarted`). |
 
@@ -1022,8 +1022,35 @@ words of another feature; its name is a name of the whole language, and the serv
 breaks a rule or takes a name the language has.
 
 A text's lines reach the connector as the model's `Connector`: its login, and its lines as a tree of `Line`s, each
-with its word, its `Field`s by the names of the slots (`Name`, `Text`, a `Value` that dc fills, `Number` and `Time`),
-the marks of the options and alternatives written (their first keyword or sign), and the lines of the block it opens.
+with its word, its `Field`s by the names of the slots (`Name`, `Text`, a `Value` that dc fills, `Number`, `Time` and
+`Login`), the marks of the options and alternatives written (their first keyword or sign), and the lines of the block
+it opens.
+
+### More than one login
+
+A source may need more than one credential: Microsoft Graph takes a token for Graph, while SharePoint's own REST API,
+on the tenant's host, takes only a token whose audience is that host. The block's `auth` line names the login of
+every request; a word of the connector may name another, for what the word says it is for, in a slot of the kind
+`login` (`SlotKind.LOGIN`). Its value is the name of a login the specification declares, read with `line.login(slot)`.
+A connector of SharePoint could read the permissions of the sites with a word of its own, with a second login whose
+issuer gives a token for the tenant's host (`sharepoint 1` has no such word yet):
+
+```dc
+sharepoint contoso {
+  auth graph
+  permissions all with auth sharepoint-rest
+  sites all
+}
+```
+
+The walk sends an ask with that login by the name the text wrote, `Ask.get(url).withLogin(line.login("login"))`, and
+every other ask with the block's. dc holds an ask with a login to every rule of that login: its session, a `401` that
+renews that login alone, the source's origin or one that login lists with `for` as where it may go (another login's
+origins are not its own, `connector.origin`), the address guard, the limits of the host and the redirects. An ask that
+names a login the block does not name fails the run (`connector.login`). A connector with a slot of the kind `login`
+builds on `auth`, so a text that writes one names `auth` on its `uses` line; dc refuses a slot that names a login the
+specification does not have (`connector.unknown-login`), and, in a model built in code, a login in another slot or a
+slot of the kind `login` that holds no login (`connector.login-slot`).
 
 A slot that may hold a value of the operator's configuration (a `setting '...'` or a call) is made with
 `Part.hidden`: the connector keeps such a value secret wherever it goes, never in a message and never in a log. In any
@@ -1052,13 +1079,13 @@ public interface Walk {
 ```
 
 The walk decides what to ask next and what to keep. Everything else is dc's: it sends every request, with the login
-of the block, the limits of the host, the address guard and the redirects; it writes the stream and its page topic;
+of the block or the one the ask names, the limits of the host, the address guard and the redirects; it writes the stream and its page topic;
 and the walk never sees a token, a secret, the HTTP client or the content store. What the walk asks of dc:
 
 | Call | What it does |
 |---|---|
 | `fill(value)` | The text of a value of the block, as dc fills a value of its own words: a template's names, and a setting or a call in a hidden slot. Only the values of the block the connector was given. dc remembers the text of a setting or a call: wherever the walk puts it in the URL or a header of an ask, a log, a message and the manifest show it masked, as they show a request function's. |
-| `send(ask)` | Sends an `Ask` (`GET`, `HEAD` or `POST`, a URL, headers of its own, a body for a `POST`) and gives the `Answer` at the end of its redirects: status, headers without the cookies the source sets, body and `FetchInfo`. The URL is a path after the source's URL, or an absolute URL at the source's origin or one the login lists with `for` (`connector.origin`). No header may carry a credential: `Authorization`, `Proxy-Authorization`, `Cookie`, a header the configuration masks, and those dc or the HTTP client sets itself (`Content-Type` among them: a `POST`'s is the one `Ask.post` gives with the body) are refused (`connector.header`). The answer's `body()` is a copy. A `401` with a login renews the login; a `429`, a `5xx` and no answer are dc's to wait for and send again, within the host's retry budget, and then fail the run; every other answer is the walk's. |
+| `send(ask)` | Sends an `Ask` (`GET`, `HEAD` or `POST`, a URL, headers of its own, a body for a `POST`) and gives the `Answer` at the end of its redirects: status, headers without the cookies the source sets, body and `FetchInfo`. It goes with the block's login, or with another login of the block the ask names (`Ask.withLogin`; one the block does not name, `connector.login`). The URL is a path after the source's URL, or an absolute URL at the source's origin or one the ask's login lists with `for` (`connector.origin`). No header may carry a credential: `Authorization`, `Proxy-Authorization`, `Cookie`, a header the configuration masks, and those dc or the HTTP client sets itself (`Content-Type` among them: a `POST`'s is the one `Ask.post` gives with the body) are refused (`connector.header`). The answer's `body()` is a copy. A `401` with a login renews that login alone; a `429`, a `5xx` and no answer are dc's to wait for and send again, within the host's retry budget, and then fail the run; every other answer is the walk's. |
 | `download(ask)` | Sends an `Ask` as `send` does, with the body written to a temporary file of dc's, at most `data.collector.http.max-stream-bytes`, as the file of an item stream is; a larger body fails the run (`response.too-large`). The `Download` gives its status, headers, `FetchInfo` and size, and the body in parts of at most `maxBodyBytes()`, each an `Answer` a place stores with `document`: a document larger than one message is stored at places of its own, one after the other. Close it to delete the file. |
 | `expect(position)` | Asks for the next place in the stream, a `StreamSlot`, after every place asked for before it. The walk fills it (`entry` with a record of an answer, `document` with an answer's body, `record` with a JSON of its own) and finishes it (`done`) in any order and on any thread; dc publishes the places in the order they were asked for. A position is at most the store's most bytes (`connector.position`); a batch holds at most 10 000 places (`connector.batch`). A position is written once in a pass, at its first place: a place at a position asked for before in the pass, in the run or a run before it, stores nothing, and says so (`repeated()`), so the walk fetches nothing for it. |
 | `commit(changes)` | Commits the batch, the places asked for since the last commit, with the parts of the state it changed (`PartChanges`: puts, each a JSON state, and removes). dc writes a `walk` record after the batch's entries. A part's key is 1 to 200 printable ASCII characters, no space and no `@` (`connector.part`); a state is JSON of at most 64 KiB, the changes of a commit at most 1 MiB (`connector.state`). |
@@ -1119,6 +1146,7 @@ the document a deployment's server gives). A change to its words changes both, a
 | `conflictsAreRefused` | its words under a name the language has (`crawl`, `topic`, `items`, `if`, an installed feature), with a function's block not named after it, or twice, are refused (`SpecificationCheck.language(connectors)`) |
 | `secretsAndSettingsStayDcs` | in each value slot a secret gives `connector.secret`, and a setting `connector.hidden-value` unless the slot is hidden |
 | `noValueInAMessageOrALog` | a random text in every value slot is in no diagnostic, no problem and no line it logs |
+| `aLoginSlotNamesALoginOfTheSpecification` | each slot of the kind `login` the texts write, given a login the specification does not have, gives `connector.unknown-login` |
 | `aMinorOnlyAdds` | every word of an earlier minor is kept with its parts, and a new word comes in a later minor |
 | `itChangesNoOtherText` | texts of dc's built-in features read the same with the connector and without |
 
@@ -1128,8 +1156,11 @@ writes two entries at least; `layOut()`, which lays the source out anew, as befo
 the source's answer; `change()`, a change of the source after a pass; `answerHeaders(request)`, the headers of the
 answer besides its content type, such as a redirect's `Location`; `origins()`, other origins the source answers at,
 such as the host a download is redirected to; `settings()`, the configuration keys the text reads, with their values;
-`incremental()`, `false` for a connector whose source cannot tell what changed; `loggers()`, the connector's package
-and dc's engine by default.
+`incremental()`, `false` for a connector whose source cannot tell what changed; `logins()`, the `oauth` logins the
+text declares, each a client secret by name and the `OAuthIssuer` that takes it, which the case serves on the issuer's
+origin with the secret bound to it (two issuers have different paths, and `tokenPrefix` tells their tokens apart);
+`loggers()`, the connector's package and dc's engine by default. The test connector `catalog 1` holds the contract
+with two logins: the block's, and `pages with auth reader` for the pages of the books.
 
 | Test | Holds |
 |---|---|
@@ -1138,6 +1169,7 @@ and dc's engine by default.
 | `theStreamIsTheSameOnOnePlaceAndOnFour` | the stream on one place of the run is the stream on four |
 | `aLaterPassWritesWhatChanged` | after `change()`, the next pass writes each position once and, when incremental, something and no position of the first pass; a pass with nothing changed writes nothing |
 | `noValueOfASettingIsInAPositionThePageTopicOrALog` | no value of `settings()` is in a position, a record of the page topic or a line logged |
+| `noTokenOfALoginIsInTheStreamThePageTopicOrALog` | each login of `logins()` gave a token, and no token and no client secret is in a position, a message of the topic or its page topic (the manifests among them) or a line logged |
 
 ## A content store
 

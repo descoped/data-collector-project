@@ -189,6 +189,7 @@ origin in the manifest. A case maps an origin in one of three ways:
 |---|---|
 | (none) | `SpecificationCase.ORIGIN`, `https://source.test`, goes to the scripted source from the start. Its name never resolves. |
 | `scripted(origin)` | to the scripted source, which `source()` gives |
+| `scripted(origin, under)` | to the scripted source under a path of its own, so a test tells the origins apart: with `rest`, `https://rest.example.com/items` comes as `/rest/items` |
 | `map(pairs)` | to any URL, as pairs of the host mapping, several joined with `;`, such as a simulator of the test's own on a `SourceHost` |
 
 **The scripted source.** `source()` gives the case's `ScriptedSource`, which `sourceUrl()` is the address of. A test
@@ -299,8 +300,10 @@ Two tools of the base serve a run with a login or a signer:
   metadata by RFC 8414 or by OpenID Connect discovery, and the client credentials grant at its token endpoint, for a
   client proven by a client secret (`client(id, secret)`) or by a key (`clientKey(id, publicKey)`,
   `private_key_jwt`: the signature, `iss`, `sub`, the audience, the issuer or with `tokenEndpointAudience()` the
-  token endpoint, the time and a `jti` used once are checked). It counts the tokens it gave (`issued()`), the
-  refusals by their error codes (`refusals()`) and the assertions it took (`assertions()`). A simulator of a
+  token endpoint, the time and a `jti` used once are checked). It counts the tokens it gave (`issued()`, and
+  `tokens()` lists them), the refusals by their error codes (`refusals()`) and the assertions it took
+  (`assertions()`). A second issuer, for a second login, is served beside the first on another host (`origin()`):
+  the two have different paths, and `tokenPrefix(prefix)` tells their tokens apart where they are sent. A simulator of a
   particular issuer extends it and gives its own paths, metadata, errors, checks and answer: SharePoint's
   `EntraIssuer` does.
 

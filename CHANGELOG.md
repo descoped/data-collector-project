@@ -64,6 +64,20 @@ A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2
   `data.collector.walk.checkpoint-records`, `data.collector.walk.checkpoint-bytes`, and a connector's own under
   `data.collector.connector.<name>.`. `catalog 1` walks a made-up catalog (`CatalogSource`), and 200 made-up walks of
   it, each stopped, resumed and started over at random, are held to a reference.
+- A connector may send with more than one login. Beside its block's `auth` line, a word of the connector may name
+  another login the specification declares, for what the word says it is for, in a slot of the kind `login` of `auth`
+  (`SlotKind.LOGIN`, in the model a `Field.Login`, read with `Line.login`; `Connector.logins()` lists every login the
+  block names), such as the test connector's `pages with auth reader`. A connector with such a slot builds on `auth`. The walk
+  sends an ask with that login by the name the text wrote (`Ask.withLogin`): dc sends it with that login's session,
+  renews that login alone on a `401`, and sends it only to the source's origin or one that login lists with `for`, so
+  no login's session goes to another login's origin (`connector.origin`). An ask that names a login the block does not
+  name fails the run (`connector.login`), and the check refuses a slot that names a login the specification does not
+  have (`connector.unknown-login`) and, in a model built in code, a login outside a slot of the kind `login` or such a
+  slot without one (`connector.login-slot`). The test connectors take a second login (`catalog 1`'s
+  `pages with auth name`, `probe 1`'s `also auth name`); `ConnectorContract` serves the logins a text declares
+  (`logins()`) and holds that no token is stored or logged, `ConnectorGrammarContract` that a slot of the kind `login`
+  names a login the specification has, and the kit serves a second issuer on another host (`OAuthIssuer.tokenPrefix`,
+  `.tokens()`, `.origin()`) and an origin under a path of its own (`SpecificationCase.scripted(origin, under)`).
 - The connector `sharepoint 1` (`data-collector-connector-sharepoint`, a plug-in the image does not ship) reads
   SharePoint Online through Microsoft Graph: every site the app can read (`sites all`, `except personal`) or the sites
   a text lists, with their subsites; each site's document libraries (`drives`); and each file with its content

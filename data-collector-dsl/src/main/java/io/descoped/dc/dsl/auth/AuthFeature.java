@@ -8,6 +8,7 @@ import io.descoped.dc.dsl.language.Block;
 import io.descoped.dc.dsl.language.CoreFeature;
 import io.descoped.dc.dsl.language.DiagnosticCode;
 import io.descoped.dc.dsl.language.Feature;
+import io.descoped.dc.dsl.language.SlotKind;
 import io.descoped.dc.dsl.language.Version;
 import io.descoped.dc.dsl.language.Word;
 
@@ -180,6 +181,11 @@ public final class AuthFeature {
      */
     public static final String EXPIRES = "expires";
 
+    /**
+     * The kind of slot of a connector's word that names a login: a connector with one builds on {@code auth}.
+     */
+    public static final String LOGIN_SLOT = "login";
+
     // the codes of auth, as data-collector-api names them: this module depends on nothing but the JDK
     private static final String MISSING_LINE = "auth.missing-line";
     private static final String CLIENT_PROOF = "auth.client-proof";
@@ -236,8 +242,9 @@ public final class AuthFeature {
     public static Feature.Taken loginOf(String in, int order) {
         return new Feature.Taken(NAME, word(AUTH, in, "login", order).once()
                 .follows(slot(NAME_SLOT, "the name of a login"))
-                .means("The login whose session every request of the connector sends, where it goes to the origin of"
-                        + " the source's URL or to one the login lists.")
+                .means("The login whose session every request of the connector sends, but one its words send with"
+                        + " another login of the block, where it goes to the origin of the source's URL or to one the"
+                        + " login lists.")
                 .codes("check.unknown-auth", "check.not-for-host").build());
     }
 
@@ -399,7 +406,10 @@ public final class AuthFeature {
                 "The logins: what gives a request the credentials a source asks for, by requests the text writes,"
                         + " by a standard OAuth 2.0 grant dc makes, or from the session a journey ends with, and the"
                         + " line of a request, a feed or a crawl that uses one.",
-                List.of(ApiFeature.NAME, CrawlFeature.NAME), null, blocks(), List.of(), words, takes(), List.of(),
+                List.of(ApiFeature.NAME, CrawlFeature.NAME), null, blocks(), List.of(new SlotKind(LOGIN_SLOT,
+                        "The name of a login the specification declares, in a word of a connector that says what the"
+                        + " login is for: the connector's requests for that send its session, where it goes to the"
+                        + " origin of the source's URL or to one the login lists.")), words, takes(), List.of(),
                 List.of(), List.of(), List.of(), codes());
     }
 

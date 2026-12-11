@@ -417,11 +417,9 @@ final class ModelVariables {
         steps(journey.steps(), at, scope);
     }
 
-    // a connector: its login, and the values of its block, which see the specification's parameters only
+    // a connector: its logins, and the values of its block, which see the specification's parameters only
     private void connector(Connector connector, Scope scope) {
-        if (connector.login() != null) {
-            logins.add(connector.login());
-        }
+        logins.addAll(connector.logins());
         for (ConnectorValues.Written value : ConnectorValues.of(connector)) {
             template(value.value(), value.at(), null, scope, "the " + value.slot() + " of the line " + value.word()
                     + " of the connector " + connector.id());

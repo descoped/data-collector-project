@@ -888,6 +888,16 @@ A login's diagnostics have the address `auth name`, with a part after `:` for a 
 | `auth-from` | The origins beside the source's whose cookies of the journey's session the login takes, and that its session may go to. | the origins |  |
 <!-- end generated blocks -->
 
+### Slots
+
+Besides [the core's](core.md#slots) and [api's](api.md#slots):
+
+<!-- generated slots -->
+| Slot | What is written there |
+|---|---|
+| `login` | The name of a login the specification declares, in a word of a connector that says what the login is for: the connector's requests for that send its session, where it goes to the origin of the source's URL or to one the login lists. |
+<!-- end generated slots -->
+
 ### Words
 
 <!-- generated words -->

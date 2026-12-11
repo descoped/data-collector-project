@@ -360,6 +360,7 @@ public final class SpecificationDump {
             case Field.Text(var value) -> value(value, depth);
             case Field.Number(var number) -> line(depth, "Number " + number);
             case Field.Time(var duration) -> line(depth, "Time " + duration);
+            case Field.Login(var login) -> line(depth, "Login " + login);
         }
     }
 

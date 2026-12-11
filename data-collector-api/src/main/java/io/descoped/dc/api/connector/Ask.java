@@ -14,8 +14,11 @@ import java.util.Objects;
  * headers of its own, and a body for a {@code POST}. A connector reads: it has no {@code PUT}, {@code PATCH} or
  * {@code DELETE}.
  * <p>
- * An ask is a value: {@link #header} gives a new ask and leaves this one as it is. It is made with its factories, so
- * dc can add to it later without breaking a connector.
+ * An ask is sent with the login of the connector's block, or with another login the block names in a slot of the kind
+ * {@code login}, when it names that one ({@link #withLogin}).
+ * <p>
+ * An ask is a value: {@link #header} and {@link #withLogin} give a new ask and leave this one as it is. It is made with
+ * its factories, so dc can add to it later without breaking a connector.
  */
 public final class Ask {
 
@@ -39,13 +42,16 @@ public final class Ask {
     private final Map<String, List<String>> headers;
     private final byte[] body;
     private final String contentType;
+    private final String login;
 
-    private Ask(String method, String url, Map<String, List<String>> headers, byte[] body, String contentType) {
+    private Ask(String method, String url, Map<String, List<String>> headers, byte[] body, String contentType,
+                String login) {
         this.method = method;
         this.url = url;
         this.headers = headers;
         this.body = body;
         this.contentType = contentType;
+        this.login = login;
     }
 
     /**
@@ -57,7 +63,7 @@ public final class Ask {
      * @throws IllegalArgumentException if the URL is blank, or holds a space or a control character
      */
     public static Ask get(String url) {
-        return new Ask(GET, url(url), Map.of(), null, null);
+        return new Ask(GET, url(url), Map.of(), null, null, null);
     }
 
     /**
@@ -69,7 +75,7 @@ public final class Ask {
      * @throws IllegalArgumentException if the URL is blank, or holds a space or a control character
      */
     public static Ask head(String url) {
-        return new Ask(HEAD, url(url), Map.of(), null, null);
+        return new Ask(HEAD, url(url), Map.of(), null, null, null);
     }
 
     /**
@@ -89,7 +95,7 @@ public final class Ask {
         if (contentType.isBlank() || hasControl(contentType)) {
             throw new IllegalArgumentException("The content type of an ask is blank, or holds a control character");
         }
-        return new Ask(POST, url(url), Map.of(), body.clone(), contentType);
+        return new Ask(POST, url(url), Map.of(), body.clone(), contentType, null);
     }
 
     /**
@@ -121,7 +127,27 @@ public final class Ask {
         more.computeIfAbsent(name, _ -> new ArrayList<>()).add(value);
         Map<String, List<String>> copy = new LinkedHashMap<>();
         more.forEach((header, values) -> copy.put(header, List.copyOf(values)));
-        return new Ask(method, url, Collections.unmodifiableMap(copy), body, contentType);
+        return new Ask(method, url, Collections.unmodifiableMap(copy), body, contentType, login);
+    }
+
+    /**
+     * This ask, sent with another login of the connector's block than its {@code auth} line's: one a slot of the kind
+     * {@code login} names, by the name the text wrote there ({@code line.login(slot)}), never a name the walk makes
+     * up. dc sends it with that login's session, renews that login alone on a {@code 401}, and sends it only to the
+     * source's origin or one that login lists with {@code for}; a login the block does not name is refused
+     * ({@code connector.login}). New since the first version of the plug-in API.
+     *
+     * @param login the name of the login, as the block wrote it
+     * @return a new ask
+     * @throws NullPointerException     if the login is {@code null}
+     * @throws IllegalArgumentException if the login is blank
+     */
+    public Ask withLogin(String login) {
+        Objects.requireNonNull(login, "login");
+        if (login.isBlank()) {
+            throw new IllegalArgumentException("The login of an ask is blank");
+        }
+        return new Ask(method, url, headers, body, contentType, login);
     }
 
     /**
@@ -170,6 +196,16 @@ public final class Ask {
     }
 
     /**
+     * The login the ask is sent with, when it names one ({@link #withLogin}). New since the first version of the
+     * plug-in API.
+     *
+     * @return the name of the login, or {@code null} for the login of the connector's block
+     */
+    public String login() {
+        return login;
+    }
+
+    /**
      * The method and the path of the URL, without its query or a value of a header: the query of a link may hold a
      * token of the source.
      *
@@ -186,11 +222,12 @@ public final class Ask {
             path = query < 0 ? url : url.substring(0, query);
         }
         return "Ask[" + method + " " + path + (url.contains("?") ? "?..." : "") + ", headers=" + headers.keySet()
-                + (body == null ? "" : ", body of " + body.length + " bytes") + "]";
+                + (body == null ? "" : ", body of " + body.length + " bytes") + (login == null ? "" : ", login=" + login)
+                + "]";
     }
 
     /**
-     * Whether another ask has the same method, URL, headers and body.
+     * Whether another ask has the same method, URL, headers, body and login.
      *
      * @param other the other
      * @return whether it is the same
@@ -199,17 +236,17 @@ public final class Ask {
     public boolean equals(Object other) {
         return other instanceof Ask that && method.equals(that.method) && url.equals(that.url)
                 && headers.equals(that.headers) && Arrays.equals(body, that.body)
-                && Objects.equals(contentType, that.contentType);
+                && Objects.equals(contentType, that.contentType) && Objects.equals(login, that.login);
     }
 
     /**
-     * The hash of the method, the URL and the headers.
+     * The hash of the method, the URL, the headers and the login.
      *
      * @return the hash
      */
     @Override
     public int hashCode() {
-        return Objects.hash(method, url, headers);
+        return Objects.hash(method, url, headers, login);
     }
 
     private static String url(String url) {

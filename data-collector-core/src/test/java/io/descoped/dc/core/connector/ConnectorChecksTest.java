@@ -185,6 +185,46 @@ class ConnectorChecksTest {
         }
     }
 
+    // the text, its line pages naming a login for the pages of the books
+    private static Specification withPagesLogin(String login) {
+        return read(TEXT.formatted("all", "100", "\"t\"").replace("books Dune\n",
+                "books Dune\n      pages with auth " + login + "\n"));
+    }
+
+    @Test
+    void aSlotOfTheKindLoginNamesALoginTheSpecificationHas() {
+        Specification model = withPagesLogin("library");
+        assertEquals(List.of(), ConnectorChecks.check(model, CONNECTORS));
+        assertEquals(List.of("library"), ((Connector) model.functions().get("books")).logins());
+
+        List<Diagnostic> unknown = ConnectorChecks.check(withPagesLogin("reader"), CONNECTORS);
+        assertEquals(List.of(ConnectorCodes.UNKNOWN_LOGIN), codes(unknown));
+        assertEquals(BOOKS.step("lines", 0).step("lines", 1).part("login").index(0), unknown.getFirst().address());
+        assertEquals("The login of the line pages of the connector books names the login reader, which the"
+                + " specification does not have", unknown.getFirst().message());
+    }
+
+    // a model built in code: a login stands only in a slot of the kind login, which holds a login alone
+    @Test
+    void aLoginStandsOnlyInASlotOfTheKindLogin() {
+        Specification model = withPagesLogin("library");
+        Connector connector = (Connector) model.functions().get("books");
+        Line shelves = connector.lines().getFirst();
+        Line books = new Line("books", Map.of("book", List.of(new Field.Login("library"))), Set.of(), List.of());
+        Line pages = new Line("pages", Map.of("login", List.of(new Field.Name("library"))), Set.of("with"),
+                List.of());
+        List<Line> lines = new ArrayList<>(connector.lines());
+        lines.set(0, new Line(shelves.word(), shelves.fields(), shelves.marks(), List.of(books, pages)));
+        Map<String, io.descoped.dc.api.model.Function> functions = new LinkedHashMap<>(model.functions());
+        functions.put("books", new Connector("books", "catalog", connector.login(), lines));
+        Specification built = new Specification(model.id(), model.name(), model.uses(), model.topic(),
+                model.parameters(), model.source(), model.logins(), functions, model.start());
+        List<Diagnostic> diagnostics = ConnectorChecks.check(built, CONNECTORS);
+        assertEquals(List.of(ConnectorCodes.LOGIN_SLOT, ConnectorCodes.LOGIN_SLOT), codes(diagnostics));
+        assertEquals(BOOKS.step("lines", 0).step("lines", 0).part("book").index(0), diagnostics.get(0).address());
+        assertEquals(BOOKS.step("lines", 0).step("lines", 1).part("login").index(0), diagnostics.get(1).address());
+    }
+
     @Test
     void aConnectorIsTheOneFunctionOfItsSpecificationAndHasASource() {
         String text = TEXT.formatted("all", "100", "\"t\"");
