@@ -62,7 +62,7 @@ on the class path. The samples other than `embedding` have tests only.
 | Maven module | JPMS module | What it is for |
 |---|---|---|
 | `data-collector-project` (root) | none | The parent and aggregator. Holds every dependency version as a property. |
-| `data-collector-bom` | none | Manages the versions of the SDK's modules, and nothing else. |
+| `data-collector-bom` | none | Manages the versions of the SDK's modules and of safe-buffers, and nothing else. |
 | `data-collector-api` | `io.descoped.dc.api` | The plug-in API: the service interfaces a plug-in implements and the plain values they take and give, the model of a specification (`model`), and the checks of a model (`plan`: `ModelChecks`, `Diagnostic`, `PlanException`). `internal.Providers` is exported to core and the server only. |
 | `data-collector-dsl` | `io.descoped.dc.dsl` | The text language, standing alone: the lexer and parser (`SpecificationParser`), the syntax tree (`syntax`), the formatter (`SpecificationFormatter`), and the tables of the language's features (`language`), with a package for each feature (`api`, `crawl`, `journey`, `auth`) that holds its table, grammar, printing and syntax records. It depends on the JDK alone. |
 | `data-collector-dsl-model` | `io.descoped.dc.dsl.model` | A text read into the model (`SpecificationReader`, with a `SourceMap` back to the text; the readers and writers of each feature are in a package of the feature, as in data-collector-dsl) and a model printed as text (`SpecificationPrinter`). |
@@ -409,7 +409,7 @@ These are the rules of dc. New and changed code meets them.
   never by skipping a test ([Plug-ins](plugins.md)).
 - **One reactor, one version.** Every module inherits the root POM and is released with it. Modules depend on each
   other with `${project.version}`. Dependency versions are properties in the root POM, not `dependencyManagement`,
-  so the BOM manages dc's modules only. The Descoped libraries move together: a new major of one moves all of them in
+  so the BOM manages dc's modules only, and safe-buffers. The Descoped libraries move together: a new major of one moves all of them in
   one pull request.
 - **No compatibility code.** No backward-compatibility shims, deprecated aliases, data-migration code or migration
   guides. What a change replaces is removed in the same pull request.

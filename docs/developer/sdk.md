@@ -148,8 +148,8 @@ that a `settings.xml` keeps for another id.
 That is what a plug-in depends on. A plug-in whose tests run no specification may take `data-collector-testkit-base`
 in place of the kit. An application that embeds dc depends on `data-collector-core`,
 `data-collector-dsl-model` and a content store instead ([Embedding dc](embedding.md)). The BOM manages the versions of
-the SDK's modules and nothing else: a plug-in names the versions of the libraries it brings
-itself.
+the SDK's modules and of safe-buffers, the guarded memory dc keeps secrets in, and nothing else: a plug-in names the
+versions of the libraries it brings itself.
 
 dc is built for JDK 27 and runs only on it. Its code uses the preview features of JDK 27, so every JVM that runs dc,
 a test's JVM among them, starts with `--enable-preview` ([Embedding dc](embedding.md) gives the flags).

@@ -15,8 +15,10 @@
     <name>Data Collector BOM</name>
     <description>Import this to align the versions of the modules of the data collector SDK.</description>
 
-    <!-- Manages the modules of the SDK, and only those: the parent keeps
-         its dependency versions in properties, so nothing else is inherited into this dependencyManagement. -->
+    <!-- Manages the modules of the SDK and safe-buffers, and only those: the parent keeps its dependency versions in
+         properties, so nothing else is inherited into this dependencyManagement. safe-buffers is the one module of
+         guarded memory (io.descoped.safe) that secrets-client and encryption-util share, and their released versions
+         name an older one: the BOM gives an application and a plug-in's tests the version dc runs with. -->
     <dependencyManagement>
         <dependencies>
             <dependency>
@@ -63,6 +65,11 @@
                 <groupId>io.descoped.dc</groupId>
                 <artifactId>data-collector-testkit</artifactId>
                 <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>io.descoped.safe</groupId>
+                <artifactId>safe-buffers</artifactId>
+                <version>${safe-buffers.version}</version>
             </dependency>
         </dependencies>
     </dependencyManagement>

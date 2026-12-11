@@ -100,8 +100,8 @@
         <secrets-provider.version>3.2.0</secrets-provider.version>
         <encryption-util.version>4.0.0</encryption-util.version>
         <!-- safe-buffers holds the guarded memory of secrets-client and encryption-util: pinned here so both get the
-             same version. -->
-        <safe-buffers.version>0.1.0</safe-buffers.version>
+             same version, and managed by the BOM so an application and a plug-in's tests get it too. -->
+        <safe-buffers.version>0.3.0</safe-buffers.version>
         <rawdata-client.version>3.2.1</rawdata-client.version>
 
         <slf4j.version>2.0.20</slf4j.version>
