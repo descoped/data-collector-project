@@ -479,8 +479,8 @@ in how the run decides its next request. One test tells them apart. Ask, in this
 3. Otherwise it is **api**: the text says what to read and how to page. api reads.
 
 The verb of a request is not the test. `examples/specs/extract-job-spec.dc` creates an export job with a `get`: that
-request prepares, and reading the job's batches reads. A journey walks in a browser or by requests, so such a text can
-create the job in a journey by requests, wait for it there, and hand its id over to the functions that read it.
+request prepares, and reading the job's batches reads. So the text creates the job in a journey by requests and hands
+its id over to the feed that reads the batches; a later run never creates the job twice.
 
 Each mode is the feature of the same name: [`api 1`](../language/api.md), [`crawl 1`](../language/crawl.md) and
 [`journey 1`](../language/journey.md). A login ([`auth 1`](../language/auth.md)) is not a mode. It says how a request is

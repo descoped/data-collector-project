@@ -85,7 +85,7 @@ class ListingResumeTest {
             }
             """;
 
-    // the shape of examples/specs/extract-job-spec.dc: the start creates a job, and a feed reads its batches
+    // a request function that creates a job, and a feed that reads its batches
     static final String EXTRACT_JOB = """
             specification LISTINGS "an extract job" {
               uses api 1, jq 1

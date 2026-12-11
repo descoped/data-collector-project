@@ -277,7 +277,7 @@ values read so far (`journeyValues`), how the run came to the pass (`from`: `sta
 
 - after each request's answer is read, and before the next request is sent, a record of that request;
 - the last request's record is the hand-over (`handedOver`), written before the steps start, with the answer to the
-  last request beside it;
+  last request beside it (its body, status, type and URLs, never its headers);
 - once the steps are done and every listing they reached has its `end`, the record that ends the pass (`ended`). A run
   that the task's `limit` stops writes none.
 

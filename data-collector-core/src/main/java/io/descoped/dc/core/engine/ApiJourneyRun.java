@@ -1,7 +1,6 @@
 package io.descoped.dc.core.engine;
 
 import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.descoped.dc.api.error.ExecutionException;
@@ -65,7 +64,7 @@ import java.util.Set;
  *   <li>after each request's answer is read and its values known, and before the next request is sent, a record of
  *       that request; the last request's is the hand-over, {@code handedOver}, written before the steps start, so
  *       before the {@code pass} of any listing they reach, with the answer beside it, under {@value #ANSWER}, which
- *       a run that goes on from it gives the steps again;</li>
+ *       a run that goes on from it gives the steps again (its body, status, type and URLs; not its headers);</li>
  *   <li>once the steps are done ({@link #ended}), after every listing they reached has its {@code end}, the record
  *       that ends the pass, {@code ended}. A run the task's limit cut writes none: a listing may not have ended.</li>
  * </ul>
@@ -114,7 +113,6 @@ final class ApiJourneyRun implements StartRun {
     private static final String HANDED_OVER = "handedOver";
     private static final String ENDED = "ended";
     private static final String ANSWERED = "answered";
-    private static final String HEADERS = "headers";
     private static final String CONTENT_TYPE = "contentType";
     private static final String URL = "url";
     private static final String FINAL_URL = "finalUrl";
@@ -440,8 +438,8 @@ final class ApiJourneyRun implements StartRun {
     }
 
     // what the hand-over keeps of the last answer beside its body, so a run that goes on from it gives its steps the
-    // same response: its URLs as the stream keeps them and as they are shown, its status, its type and its headers,
-    // masked as the stream keeps them
+    // same response: its URLs as the stream keeps them and as they are shown, its status and its type. Not its
+    // headers, which may hold what a source sets for the session (a cookie) and which no step reads
     private static ObjectNode answered(Fetched fetched) {
         FetchInfo info = fetched.info();
         ObjectNode answered = JsonNodeFactory.instance.objectNode();
@@ -454,11 +452,6 @@ final class ApiJourneyRun implements StartRun {
         answered.put(ASKED, fetched.finalUrl());
         answered.put(SHOWN_URL, fetched.shown().url());
         answered.put(SHOWN_FINAL_URL, fetched.shown().finalUrl());
-        ObjectNode headers = answered.putObject(HEADERS);
-        info.responseHeaders().forEach((name, written) -> {
-            ArrayNode list = headers.putArray(name);
-            written.forEach(list::add);
-        });
         return answered;
     }
 
@@ -470,12 +463,7 @@ final class ApiJourneyRun implements StartRun {
             throw new ExecutionException("The journey " + journey.id() + " handed over, and the answer its hand-over"
                     + " kept cannot be read back from the page topic");
         }
-        Map<String, List<String>> headers = new LinkedHashMap<>();
-        answered.path(HEADERS).properties().forEach(header -> {
-            List<String> written = new ArrayList<>();
-            header.getValue().forEach(value -> written.add(value.asText()));
-            headers.put(header.getKey(), written);
-        });
+        Map<String, List<String>> headers = Map.of();
         String contentType = answered.path(CONTENT_TYPE).asText(null);
         DocumentKind kind = DocumentKind.of(contentType, body);
         OptionalInt answeredStatus = OptionalInt.of(answered.path(STATUS).asInt());

@@ -994,7 +994,7 @@ Each file of `examples/specs` is a specification the build of dc checks and runs
 | `enhetsregisteret-updates-spec.dc` | a feed whose start is a request, and a call for each item |
 | `enhetsregisteret-download-spec.dc` | one large JSON array split as it is read, with `json-items` |
 | `html-list-spec.dc` | an HTML list read with CSS, `var` lines and the state of a `store`, and limits |
-| `extract-job-spec.dc` | a request that starts a job and calls a feed with its id, `retry while`, a feed with a counter of its own, and an item's key given to a call |
+| `extract-job-spec.dc` | a journey by requests that starts a job once and hands its id over to a feed, `retry while`, a feed with a counter of its own, and an item's key given to a call |
 
 The [collectors](../../collectors/README.md) hold the specifications of one domain each, with a simulator of its
 source:
