@@ -40,6 +40,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class SharePointWalksTest {
 
     static final int WALKS = 100;
+    // one site in this many has some 750 drives and lists, more than a part of the walk's state could hold hashes of
+    static final int BIG_ONE_IN = 60;
     static final String GRAPH = "https://graph.microsoft.com";
     static final String FILES = "https://contoso.sharepoint.com";
     static final String TOPIC = "sharepoint-walks";
@@ -71,6 +73,11 @@ class SharePointWalksTest {
     private record WalkCase(long seed, int number, int pageSize, boolean versions, List<Op> layout,
                             List<Pass> passes) {
 
+        // whether a site of the case has many drives and lists
+        boolean big() {
+            return layout.size() > 600;
+        }
+
         String text() {
             return versions ? TEXT.replace("files up to 1 MB", "files up to 1 MB\n    versions all") : TEXT;
         }
@@ -95,11 +102,14 @@ class SharePointWalksTest {
         int laterPasses;
         int goneSites;
         int versions;
+        int bigSites;
+        int goneDrives;
 
         @Override
         public String toString() {
             return "stops " + stops + ", resyncs " + resyncs + ", later passes " + laterPasses + ", gone sites "
-                    + goneSites + ", previous versions stored " + versions;
+                    + goneSites + ", gone drives " + goneDrives + ", big sites " + bigSites
+                    + ", previous versions stored " + versions;
         }
     }
 
@@ -110,9 +120,12 @@ class SharePointWalksTest {
         final List<String> sites = new ArrayList<>();
         final List<String> files = new ArrayList<>();
         final List<String> lists = new ArrayList<>();
+        // the drives that are no site's first, which a change may remove
+        final List<String> spare = new ArrayList<>();
         final List<String> items = new ArrayList<>();
         final List<String> pages = new ArrayList<>();
         int made;
+        boolean bigMade;
 
         Model(SplittableRandom random) {
             this.random = random;
@@ -130,14 +143,24 @@ class SharePointWalksTest {
             String site = "s" + made++;
             sites.add(site);
             op("site " + site, tenant -> tenant.site(site, "/sites/" + site));
-            int drives = 1 + random.nextInt(2);
+            // one site in BIG_ONE_IN has many drives and lists, 70 KB of hashes: more than the 64 KiB dc allows a part
+            // of the walk's state, where a site's part held them
+            // one in a case, since each run walks every drive and list again
+            boolean big = random.nextInt(BIG_ONE_IN) == 0 && !bigMade;
+            bigMade |= big;
+            int drives = big ? 450 + random.nextInt(40) : 1 + random.nextInt(2);
             for (int d = 0; d < drives; d++) {
-                String drive = site + "-d" + d;
+                // a key of 49 characters makes a drive's id of 100, longer than Graph's 66, so that fewer drives pass
+                // the 64 KiB
+                String drive = d == 0 ? site + "-d0" : (site + "-d" + d + "-").concat("x".repeat(49)).substring(0, 49);
                 op("drive " + drive, tenant -> tenant.drive(site, drive, "Documents " + drive));
+                if (d > 0) {
+                    spare.add(drive);
+                }
                 if (random.nextInt(3) == 0) {
                     op("folder " + drive + "/folder", tenant -> tenant.folder(drive, "folder"));
                 }
-                int count = random.nextInt(5);
+                int count = big && d > 1 ? 0 : random.nextInt(5);
                 for (int f = 0; f < count; f++) {
                     String file = drive + "/f" + made++;
                     file(file);
@@ -147,8 +170,13 @@ class SharePointWalksTest {
                     }
                 }
             }
-            if (random.nextBoolean()) {
-                list(site);
+            if (big) {
+                int many = 250 + random.nextInt(40);
+                for (int n = 0; n < many; n++) {
+                    list(site, site + "-l" + n, n < 2 ? random.nextInt(4) : 0);
+                }
+            } else if (random.nextBoolean()) {
+                list(site, site + "-l", random.nextInt(4));
             }
             int count = random.nextInt(3);
             for (int p = 0; p < count; p++) {
@@ -166,11 +194,9 @@ class SharePointWalksTest {
             op("file " + file + " '" + content + "'", tenant -> tenant.file(drive, name, content));
         }
 
-        void list(String site) {
-            String list = site + "-l";
+        void list(String site, String list, int count) {
             lists.add(list);
             op("list " + list, tenant -> tenant.list(site, list, "List " + list));
-            int count = random.nextInt(4);
             for (int n = 0; n < count; n++) {
                 item(list + "/i" + made++);
             }
@@ -197,7 +223,7 @@ class SharePointWalksTest {
         }
 
         void change() {
-            switch (random.nextInt(12)) {
+            switch (random.nextInt(13)) {
                 case 0, 1 -> {
                     if (!files.isEmpty()) {
                         file(any(files));
@@ -256,6 +282,7 @@ class SharePointWalksTest {
                         String site = any(sites);
                         sites.remove(site);
                         files.removeIf(file -> file.startsWith(site + "-"));
+                        spare.removeIf(drive -> drive.startsWith(site + "-"));
                         lists.removeIf(list -> list.startsWith(site + "-"));
                         items.removeIf(item -> item.startsWith(site + "-"));
                         pages.removeIf(page -> page.startsWith(site + "/"));
@@ -265,6 +292,14 @@ class SharePointWalksTest {
                         lists.remove(list);
                         items.removeIf(item -> item.startsWith(list + "/"));
                         op("remove list " + list, tenant -> tenant.removeList(list));
+                    }
+                }
+                case 12 -> {
+                    if (!spare.isEmpty()) {
+                        String drive = any(spare);
+                        spare.remove(drive);
+                        files.removeIf(file -> file.startsWith(drive + "/"));
+                        op("remove drive " + drive, tenant -> tenant.removeDrive(drive));
                     }
                 }
                 default -> {
@@ -349,6 +384,7 @@ class SharePointWalksTest {
         List<String> wrong = new ArrayList<>();
         List<List<Message>> reference = new ArrayList<>();
         GraphTenant tenant = tenant(walkCase);
+        coverage.bigSites += walkCase.big() ? 1 : 0;
         try (SpecificationCase engineCase = engineCase(tenant)) {
             GraphTenant.Mark mark = null;
             List<Message> before = List.of();
@@ -381,6 +417,8 @@ class SharePointWalksTest {
                 coverage.laterPasses += n > 0 ? 1 : 0;
                 coverage.resyncs += pass.resync() ? 1 : 0;
                 coverage.goneSites += (int) written.stream().filter(position -> position.startsWith("site:")
+                        && position.contains(":gone:")).count();
+                coverage.goneDrives += (int) written.stream().filter(position -> position.startsWith("drive:")
                         && position.contains(":gone:")).count();
                 coverage.versions += (int) after.subList(before.size(), after.size()).stream()
                         .flatMap(message -> message.contents().keySet().stream())
@@ -478,7 +516,8 @@ class SharePointWalksTest {
         assertEquals(List.of(), broken);
         if (numbers().size() == WALKS) {
             assertTrue(coverage.stops > 40 && coverage.resyncs > 8 && coverage.laterPasses > 70
-                    && coverage.goneSites > 5 && coverage.versions > 25, coverage.toString());
+                    && coverage.goneSites > 5 && coverage.versions > 25 && coverage.bigSites > 0
+                    && coverage.goneDrives > 10, coverage.toString());
         }
     }
 }

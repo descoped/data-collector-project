@@ -78,9 +78,22 @@ before (fewer sites, `drives` or `lists` by name, `site-pages none`), what Graph
 instead, and leaves the walk's state: a consumer is never told that something is gone that is not. An app that may
 no longer read a site Graph still has (`403`) gets `unread` too.
 
-Each page is a part of the walk's state of its own (its eTag), so a site may have any number of pages. A site's part
-holds a hash of each of its drives and lists, 60 to 90 bytes each, within the 64 KiB dc allows a part: a site of
-more than about 700 drives and lists together fails the run, with dc's refusal of the part's state.
+A site may have any number of drives, lists and pages. Each is a part of the walk's state of its own, so no part
+grows with the site, within the 64 KiB dc allows a part:
+
+| Part | Key | State |
+|---|---|---|
+| A site | `site:{siteId}` | the hash of its record, and the pass that listed its drives and lists; for a site the pass did not find, whether Graph still gives it, asked once, before its first record, so a run that goes on writes `gone` or `unread` for it and its drives and lists alike |
+| A drive | `drive:{driveId}` | the hash of its record, its site, and the link of its delta |
+| A list | `list:{siteId}/{listId}` | the same |
+| A site's pages | `pages:{siteId}` | the pass that read them last |
+| A page | `page:{siteId}/{pageId}` | its eTag |
+
+A pass lists a site's drives and lists, writes the record of each whose hash differs from its part's, and removes the
+part of each the state had and the listing does not give (`gone`, or `unread` when Graph still lists it and the text
+no longer reads it), in commits of at most 64 parts. A run stopped among them lists the site again and goes on: each
+record is written once. Which drives and lists the state has for a site is read from the parts when a run begins,
+each part saying which site it is of.
 
 A file's download is `GET /drives/{d}/items/{i}/content`, which Graph answers with a redirect to a pre-authenticated
 URL at another host. dc follows it without the login's `Authorization`, and keeps the URL by its origin alone

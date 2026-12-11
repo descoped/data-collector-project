@@ -19,6 +19,7 @@ import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Predicate;
@@ -534,6 +535,18 @@ public final class GraphTenant {
     }
 
     /**
+     * Removes a drive from its site.
+     *
+     * @param key the drive
+     * @return this tenant
+     */
+    public synchronized GraphTenant removeDrive(String key) {
+        Drive drive = Objects.requireNonNull(drives.remove(key), key);
+        sites.get(drive.site).driveKeys.remove(key);
+        return this;
+    }
+
+    /**
      * Adds a folder to a drive's root.
      *
      * @param drive the drive
@@ -896,8 +909,8 @@ public final class GraphTenant {
      * out from the tenant alone: a record of each site, drive and list new since the mark ({@code site:{id}:*}, the
      * hash of its JSON left out); the items of each drive and list, all of them when it is new or its delta link was
      * forgotten, else those changed since the mark, a deleted one at {@code deleted:{pass}}; each page new or changed
-     * since the mark; and a {@code gone} record of each site, list and page gone since, and of each drive and list of
-     * a site gone.
+     * since the mark; and a {@code gone} record of each site, drive, list and page gone since, and of each drive
+     * and list of a site gone.
      *
      * @param before the mark of the pass before, or {@code null} for the first
      * @param pass   the pass
@@ -943,7 +956,9 @@ public final class GraphTenant {
             }
             for (String gone : had) {
                 if (gone.startsWith("list:") && site.listKeys.stream().noneMatch(list -> gone.equals("list:" + site.id
-                        + "/" + lists.get(list).id))) {
+                        + "/" + lists.get(list).id))
+                        || gone.startsWith("drive:") && site.driveKeys.stream().noneMatch(drive -> gone.equals("drive:"
+                        + drives.get(drive).id))) {
                     positions.add(gone + ":gone:" + pass);
                 }
             }
