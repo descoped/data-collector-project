@@ -22,10 +22,21 @@ public final class Codes {
     public static final String OUT_OF_RANGE = "sharepoint.out-of-range";
 
     /**
+     * The line {@code links} is given, and the text reads no permissions.
+     */
+    public static final String LINKS_UNUSED = "sharepoint.links-unused";
+
+    /**
      * Graph refused the changes of a drive since its delta link, and since a time, or of a list since its delta link:
      * the drive or the list is listed again from its start.
      */
     public static final String RESYNC = "sharepoint.resync";
+
+    /**
+     * The text asks for more permissions than the run that gave a drive's delta link did ({@code permissions}): the
+     * link was made without them, so the drive is listed again from its start.
+     */
+    public static final String REREAD = "sharepoint.reread";
 
     /**
      * Graph answered {@code getAllSites} with {@code 403}: the app may read only the sites it was granted, which the

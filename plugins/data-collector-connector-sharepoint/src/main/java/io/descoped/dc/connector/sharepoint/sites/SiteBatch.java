@@ -180,7 +180,23 @@ public final class SiteBatch {
         for (String id : before) {
             if (!found.listed().containsKey(id)) {
                 commits.remove(left(context, part.apply(id), pass, kind, id, found.inGraph().contains(id)));
+                dropSweep(context, commits, kind, id);
             }
+        }
+    }
+
+    /**
+     * Removes the part of a drive's permissions sweep, which a run stopped in the sweep left, when the drive is no
+     * longer read: its items are not asked for again.
+     *
+     * @param context the walk's context
+     * @param commits the commits of the step
+     * @param kind    {@code site}, {@code drive} or {@code list}
+     * @param id      the id
+     */
+    public static void dropSweep(WalkContext context, Commits commits, String kind, String id) {
+        if (kind.equals("drive") && context.state().part(Parts.sweep(id)).isPresent()) {
+            commits.remove(Parts.sweep(id));
         }
     }
 

@@ -44,23 +44,28 @@ class SharePointGrammarTest extends ConnectorGrammarContract {
                     site-pages all
                     files up to 200 MB
                     versions all
+                    permissions files
+                    links keep-urls
                 """, true), text("""
                     sites "https://contoso.sharepoint.com/sites/hr", "https://contoso.sharepoint.com/sites/sales"
                     drives Documents, "Shared Documents"
                     lists Announcements, "Team Tasks"
                     files none
                     versions latest
+                    permissions libraries
+                    links drop-anonymous-urls
                 """, false), text("""
                     sites all
                     drives none
                     lists none
                     site-pages none
+                    permissions none
                 """, false));
     }
 
     @Override
     protected Set<String> walkCodes() {
-        return Set.of(Codes.RESYNC, Codes.SITES_ALL_REFUSED, Codes.SITE_NOT_FOUND, Codes.NO_LINK, Codes.REFUSED,
+        return Set.of(Codes.RESYNC, Codes.REREAD, Codes.SITES_ALL_REFUSED, Codes.SITE_NOT_FOUND, Codes.NO_LINK, Codes.REFUSED,
                 Codes.NOT_JSON);
     }
 
@@ -73,6 +78,10 @@ class SharePointGrammarTest extends ConnectorGrammarContract {
                 """, false), Codes.OUT_OF_RANGE, text("""
                     sites all
                     files up to 8193 MB
+                """, false), Codes.LINKS_UNUSED, text("""
+                    sites all
+                    permissions none
+                    links keep-urls
                 """, false));
     }
 }

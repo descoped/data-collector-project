@@ -46,6 +46,16 @@ import java.util.regex.Pattern;
  * {@code resyncChangesApplyDifferences} and a {@code Location} for a delta link it has forgotten
  * ({@link #forgetDeltaLinks()}), and for a time too ({@link #refuseTimes()}); an item given again on the page after
  * its own ({@link #again});</li>
+ * <li>{@code GET /v1.0/drives/{d}/items/{i}/permissions}: who has access to an item, its effective permissions as
+ * Graph's list-permissions reference shows them: a user ({@code grantedToV2} with {@code user} and {@code siteUser}),
+ * a SharePoint group, a sharing link ({@code link} with {@code type}, {@code scope} and {@code webUrl}, and
+ * {@code shareId}: both secrets), an invitation; an item inherits those of its folder until a test gives it its own
+ * ({@link #grant}, {@link #shareLink}, {@link #invite}, {@link #revoke}, {@link #inherit}); paged by
+ * {@code $skiptoken}; {@code 404} for an item that is gone. A delta that asks, with {@code Prefer:
+ * deltashowsharingchanges}, marks each item whose sharing changed since its token with
+ * {@code @microsoft.graph.sharedChanged}; the items below a folder whose sharing changed are not given by that
+ * change, nor marked: what the documentation leaves open, the tenant takes in the way that leaves the walk the most
+ * to do;</li>
  * <li>{@code GET /v1.0/sites/{s}/lists/{l}/items/delta}: a list's items the same way, each with its {@code fields}, a
  * deleted one with {@code deleted.state};</li>
  * <li>{@code GET /v1.0/drives/{d}/items/{i}/content}: {@code 302} to a pre-authenticated URL at the file host, whose
@@ -70,6 +80,8 @@ public final class GraphTenant {
     private static final Instant EPOCH = Instant.parse("2026-01-05T08:00:00Z");
     private static final Pattern DELTA = Pattern.compile("/v1\\.0/drives/([^/]+)/root/delta");
     private static final Pattern CONTENT = Pattern.compile("/v1\\.0/drives/([^/]+)/items/([^/]+)/content");
+    private static final Pattern PERMISSIONS = Pattern.compile(
+            "/v1\\.0/drives/([^/]+)/items/([^/]+)/permissions");
     private static final Pattern VERSIONS = Pattern.compile("/v1\\.0/drives/([^/]+)/items/([^/]+)/versions");
     private static final Pattern VERSION_CONTENT = Pattern.compile(
             "/v1\\.0/drives/([^/]+)/items/([^/]+)/versions/([^/]+)/content");
@@ -98,6 +110,9 @@ public final class GraphTenant {
     private boolean forgetDeltaLinks;
     private boolean refuseTimes;
     private boolean downloadUrls;
+    // while a delta that asked for them is answered: the change after which an item's sharing is marked as changed
+    private Long markedSince;
+    private int links;
     // the ids of the pages the listing gives and a page's own request answers 404 for
     private final Set<String> hiddenPages = new HashSet<>();
     // the items a delta gives again, on the page after their own, as Graph's delta may: by the delta's base and id
@@ -242,6 +257,11 @@ public final class GraphTenant {
         boolean deleted;
         // the previous versions, newest first
         final List<Version> previous = new ArrayList<>();
+        // the permissions set on the item itself, or null when it inherits its folder's
+        List<ObjectNode> unique;
+        // the change that last changed the item's sharing
+        long sharedChange;
+        int permissions;
 
         Item(String key, String name, String folder, byte[] content) {
             this.key = key;
@@ -273,6 +293,9 @@ public final class GraphTenant {
             ObjectNode parent = item.putObject("parentReference");
             parent.put("driveId", drive.id);
             parent.put("driveType", "documentLibrary");
+            if (markedSince != null && sharedChange > markedSince) {
+                item.put("@microsoft.graph.sharedChanged", "True");
+            }
             if (key.equals("root")) {
                 item.putObject("root");
                 item.putObject("folder").put("childCount", drive.items.size() - 1);
@@ -581,11 +604,29 @@ public final class GraphTenant {
         return put(drive, key, content.clone());
     }
 
+    /**
+     * Adds a file to a folder of a drive, or changes its content: the content before is a previous version. The file's
+     * key is the folder's and its name, {@code folder/name}.
+     *
+     * @param drive   the drive
+     * @param folder  the folder's key
+     * @param name    the file's name
+     * @param content its content
+     * @return this tenant
+     */
+    public synchronized GraphTenant fileIn(String drive, String folder, String name, String content) {
+        return put(drive, folder, folder + "/" + name, content.getBytes(StandardCharsets.UTF_8));
+    }
+
     private GraphTenant put(String driveKey, String key, byte[] content) {
+        return put(driveKey, "root", key, content);
+    }
+
+    private GraphTenant put(String driveKey, String folder, String key, byte[] content) {
         Drive drive = drives.get(driveKey);
         Item item = drive.items.get(key);
         if (item == null) {
-            item = new Item(key, key, "root", content);
+            item = new Item(key, key, folder, content);
             drive.items.put(key, item);
             item.created = drive.changes.seq + 1;
         } else {
@@ -612,6 +653,154 @@ public final class GraphTenant {
         item.deleted = true;
         the.change(item);
         return this;
+    }
+
+    /**
+     * Gives a user a role on an item: the item gets permissions of its own, those it had until now and the user's.
+     *
+     * @param drive the drive
+     * @param key   the item, {@code root} for the library
+     * @param user  the user's display name
+     * @param role  {@code read}, {@code write} or {@code owner}
+     * @return this tenant
+     */
+    public synchronized GraphTenant grant(String drive, String key, String user, String role) {
+        Item item = own(drive, key);
+        ObjectNode permission = permission(item, role);
+        ObjectNode who = permission.putObject("grantedToV2");
+        who.putObject("user").put("id", uuid("user " + user)).put("displayName", user);
+        who.putObject("siteUser").put("id", String.valueOf(item.permissions)).put("displayName", user)
+                .put("loginName", user);
+        return shared(drive, item, permission);
+    }
+
+    /**
+     * Gives an item a sharing link: its URL and share id are secrets, since a link gives access to anyone who has it.
+     *
+     * @param drive the drive
+     * @param key   the item, {@code root} for the library
+     * @param type  {@code view}, {@code edit} or {@code embed}, which has the HTML to embed it too
+     * @param scope {@code anonymous}, {@code organization} or {@code users}; {@code null} for a link with no scope,
+     *              as Microsoft's own example of a view link has
+     * @return this tenant
+     */
+    public synchronized GraphTenant shareLink(String drive, String key, String type, String scope) {
+        Item item = own(drive, key);
+        ObjectNode permission = permission(item, type.equals("edit") ? "write" : "read");
+        String token = "link-token-" + ++links;
+        ObjectNode link = permission.putObject("link");
+        link.put("type", type);
+        if (scope != null) {
+            link.put("scope", scope);
+        }
+        link.put("webUrl", "https://contoso.sharepoint.com/:t:/s/" + drives.get(drive).key + "/E" + token + "?e="
+                + token);
+        if (type.equals("embed")) {
+            link.put("webHtml", "<iframe src=\"https://contoso.sharepoint.com/embed?e=" + token + "\"></iframe>");
+        }
+        link.put("preventsDownload", false);
+        permission.put("shareId", "u!" + token);
+        return shared(drive, item, permission);
+    }
+
+    /**
+     * Invites a person by e-mail address to an item.
+     *
+     * @param drive the drive
+     * @param key   the item, {@code root} for the library
+     * @param email the address
+     * @param role  {@code read} or {@code write}
+     * @return this tenant
+     */
+    public synchronized GraphTenant invite(String drive, String key, String email, String role) {
+        Item item = own(drive, key);
+        ObjectNode permission = permission(item, role);
+        permission.putObject("invitation").put("email", email).put("signInRequired", true);
+        return shared(drive, item, permission);
+    }
+
+    /**
+     * Takes away the last permission an item has of its own, or gives it its own, without the last one it inherited.
+     *
+     * @param drive the drive
+     * @param key   the item, {@code root} for the library
+     * @return this tenant
+     */
+    public synchronized GraphTenant revoke(String drive, String key) {
+        Item item = own(drive, key);
+        if (!item.unique.isEmpty()) {
+            item.unique.removeLast();
+        }
+        return shared(drive, item, null);
+    }
+
+    /**
+     * Makes an item inherit the permissions of its folder again.
+     *
+     * @param drive the drive
+     * @param key   the item, {@code root} for the library
+     * @return this tenant
+     */
+    public synchronized GraphTenant inherit(String drive, String key) {
+        Item item = drives.get(drive).items.get(key);
+        item.unique = null;
+        return shared(drive, item, null);
+    }
+
+    // the item with permissions of its own: a copy of what it had, when it inherited
+    private Item own(String driveKey, String key) {
+        Drive drive = drives.get(driveKey);
+        Item item = drive.items.get(key);
+        if (item.unique == null) {
+            List<ObjectNode> copy = new ArrayList<>();
+            effective(drive, item).forEach(permission -> copy.add(permission.deepCopy()));
+            item.unique = copy;
+        }
+        return item;
+    }
+
+    private static ObjectNode permission(Item item, String role) {
+        ObjectNode permission = JSON.createObjectNode();
+        permission.put("id", String.valueOf(++item.permissions + 10));
+        permission.putArray("roles").add(role);
+        return permission;
+    }
+
+    // an item's sharing changed: a change of its own, which the delta marks, and no new version of its content
+    private GraphTenant shared(String driveKey, Item item, ObjectNode added) {
+        if (added != null) {
+            item.unique.add(added);
+        }
+        Drive drive = drives.get(driveKey);
+        item.changed = drive.changes.next();
+        item.sharedChange = item.changed;
+        return this;
+    }
+
+    // the permissions in force on an item: its own, else its folder's, up to the library's, which SharePoint's
+    // groups give
+    private List<ObjectNode> effective(Drive drive, Item item) {
+        if (item.unique != null) {
+            return item.unique;
+        }
+        if (item.key.equals("root")) {
+            String site = sites.get(drive.site).path;
+            List<ObjectNode> groups = new ArrayList<>();
+            groups.add(group("1", "owner", "Owners", site));
+            groups.add(group("2", "write", "Members", site));
+            groups.add(group("3", "read", "Visitors", site));
+            return groups;
+        }
+        return effective(drive, drive.items.get(item.folder));
+    }
+
+    private static ObjectNode group(String id, String role, String name, String site) {
+        ObjectNode permission = JSON.createObjectNode();
+        permission.put("id", id);
+        permission.putArray("roles").add(role);
+        permission.putObject("grantedToV2").putObject("siteGroup").put("id", id).put("displayName",
+                site.substring(site.lastIndexOf('/') + 1) + " " + name);
+        return permission;
     }
 
     /**
@@ -917,6 +1106,22 @@ public final class GraphTenant {
      * @return the positions, sorted
      */
     public synchronized List<String> expected(Mark before, long pass) {
+        return expected(before, pass, "none");
+    }
+
+    /**
+     * The positions of a pass as {@link #expected(Mark, long)} gives them, with the permissions the text asks for
+     * ({@code permissions none|libraries|files}): at {@code files} each item the delta gives has its permissions at
+     * {@code {position}/permissions}, a deleted one a record there; at {@code libraries} the library's root has, when
+     * its drive is listed from its start or its sharing changed since the mark; and when a folder's sharing changed
+     * since the mark, every item of the drive that is not deleted has them, the walk's sweep.
+     *
+     * @param before      the mark of the pass before, or {@code null} for the first
+     * @param pass        the pass
+     * @param permissions {@code none}, {@code libraries} or {@code files}
+     * @return the positions, sorted
+     */
+    public synchronized List<String> expected(Mark before, long pass, String permissions) {
         Mark mark = before == null ? new Mark() : before;
         List<String> positions = new ArrayList<>();
         for (Site site : sites.values()) {
@@ -932,10 +1137,25 @@ public final class GraphTenant {
                     positions.add("drive:" + drive.id + ":*");
                 }
                 boolean whole = since == null || forgetDeltaLinks;
+                boolean swept = false;
                 for (Item item : drive.items.values()) {
                     if (whole ? !item.deleted : item.changed > since) {
-                        positions.add("item:" + drive.id + "/" + item.id() + ":" + (item.deleted ? "deleted:" + pass
-                                : item.json(drive).path("eTag").asText().replace("\"", "")));
+                        String position = position(drive, item, pass);
+                        positions.add(position);
+                        boolean marked = !whole && item.sharedChange > since;
+                        if (permissions.equals("files") || permissions.equals("libraries")
+                                && item.key.equals("root") && (whole || marked)) {
+                            positions.add(position + "/permissions");
+                        }
+                        swept |= permissions.equals("files") && marked && !item.deleted && item.content == null;
+                    }
+                }
+                if (swept) {
+                    for (Item item : drive.items.values()) {
+                        String position = position(drive, item, pass) + "/permissions";
+                        if (!item.deleted && !positions.contains(position)) {
+                            positions.add(position);
+                        }
                     }
                 }
             }
@@ -1025,7 +1245,18 @@ public final class GraphTenant {
         if ((matcher = DELTA.matcher(path)).matches()) {
             Drive drive = drive(matcher.group(1));
             return drive == null ? error(404, "itemNotFound")
-                    : delta(deltaBase(drive), drive.entries(), drive.changes, request.query("token"));
+                    : delta(deltaBase(drive), drive.entries(), drive.changes, request.query("token"),
+                            request.header("Prefer") != null
+                                    && request.header("Prefer").contains("deltashowsharingchanges"));
+        }
+        if ((matcher = PERMISSIONS.matcher(path)).matches()) {
+            Drive drive = drive(matcher.group(1));
+            Item item = drive == null ? null : item(drive, matcher.group(2));
+            if (item == null) {
+                return error(404, "itemNotFound");
+            }
+            return page(new ArrayList<>(effective(drive, item)), request.query("$skiptoken"), graph + "/drives/"
+                    + drive.id + "/items/" + item.id() + "/permissions?$skiptoken=", null);
         }
         if ((matcher = CONTENT.matcher(path)).matches()) {
             Drive drive = drive(matcher.group(1));
@@ -1124,6 +1355,12 @@ public final class GraphTenant {
         return headers;
     }
 
+    // the position of an item's entry in a pass
+    private static String position(Drive drive, Item item, long pass) {
+        return "item:" + drive.id + "/" + item.id() + ":" + (item.deleted ? "deleted:" + pass
+                : item.json(drive).path("eTag").asText().replace("\"", ""));
+    }
+
     private Drive drive(String id) {
         return drives.values().stream().filter(drive -> drive.id.equals(id)).findFirst().orElse(null);
     }
@@ -1177,6 +1414,10 @@ public final class GraphTenant {
     // a delta: the whole drive or list (no token, or e<upto>-<offset>), or the changes since a delta link (d<since>,
     // c<since>-<upto>-<offset>) or a time
     private Answer delta(String base, List<Entry> all, Changes changes, String token) {
+        return delta(base, all, changes, token, false);
+    }
+
+    private Answer delta(String base, List<Entry> all, Changes changes, String token, boolean showSharing) {
         long since;
         long upto;
         int offset = 0;
@@ -1231,8 +1472,11 @@ public final class GraphTenant {
         List<Entry> entries = given(base, all.stream().filter(listed)
                 .sorted(whole ? Comparator.comparingLong(Entry::created) : Comparator.comparingLong(Entry::changed))
                 .toList());
+        // an item whose sharing changed since the token is marked, in a delta that reads changes and asks for it
+        markedSince = showSharing && !whole ? from : null;
         List<ObjectNode> page = entries.stream().skip(offset).limit(pageSize).map(entry -> entry.json().get())
                 .toList();
+        markedSince = null;
         String link = base + "?token=";
         int next = offset + pageSize;
         ObjectNode json = JSON.createObjectNode();

@@ -9,13 +9,15 @@ specification SHAREPOINT "Every site, library, file, list and page the collector
     header User-Agent = "NONISV|Contoso|dc-sharepoint/1"
     // Microsoft's resource units of SharePoint, per app per tenant, for a tenant of up to 1,000 licences: 1,250 a
     // minute and 1,200,000 a day; a download costs 1, a listing and a delta 2 (Microsoft counts a delta with a
-    // token as 1; dc counts every page as 2, which stays under the budget)
+    // token as 1; dc counts every page as 2, which stays under the budget), and a permission request 5, as
+    // Microsoft counts "all permission resource operations" (this text reads none: permissions none)
     limits {
       at most 4 at once
       budget 1250 per 1m
       budget 1200000 per 24h
       cost 1 for get "/v1.0/drives/*/items/*/content"
       cost 1 for get "/v1.0/drives/*/items/*/versions/*/content"
+      cost 5 for get "/v1.0/drives/*/items/*/permissions"
       cost 2
     }
   }
@@ -36,5 +38,6 @@ specification SHAREPOINT "Every site, library, file, list and page the collector
     site-pages all
     files up to 2048 MB
     versions latest
+    permissions none
   }
 }

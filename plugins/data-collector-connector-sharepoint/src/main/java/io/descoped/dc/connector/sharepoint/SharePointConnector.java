@@ -61,6 +61,8 @@ public final class SharePointConnector implements ConnectorProvider {
     @Override
     public List<Problem> check(Connector connector) {
         List<Problem> problems = new ArrayList<>();
+        boolean reads = connector.lines().stream().anyMatch(line -> line.word().equals("permissions")
+                && !line.has("none"));
         for (Line line : connector.lines()) {
             switch (line.word()) {
                 case "sites" -> sites(line, problems);
@@ -69,6 +71,12 @@ public final class SharePointConnector implements ConnectorProvider {
                     if (most != null && (most == 0 || most > SharePointWords.MOST_MB)) {
                         problems.add(new Problem(line, "most", Codes.OUT_OF_RANGE, "The most megabytes of the"
                                 + " line files is 0 or above " + SharePointWords.MOST_MB));
+                    }
+                }
+                case "links" -> {
+                    if (!reads) {
+                        problems.add(new Problem(line, null, Codes.LINKS_UNUSED, "The line links is given and the"
+                                + " text reads no permissions"));
                     }
                 }
                 default -> {

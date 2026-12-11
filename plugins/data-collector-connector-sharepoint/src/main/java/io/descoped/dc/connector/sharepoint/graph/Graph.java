@@ -56,6 +56,17 @@ public record Graph(WalkContext context) {
     }
 
     /**
+     * Sends a request of its own, with the headers it carries.
+     *
+     * @param ask the request
+     * @return the answer
+     * @throws InterruptedException when the run was stopped
+     */
+    public Answer send(Ask ask) throws InterruptedException {
+        return context.send(ask);
+    }
+
+    /**
      * A resource read to the end of its listing: each element of each page's {@code value}, with the answer of its
      * page.
      *

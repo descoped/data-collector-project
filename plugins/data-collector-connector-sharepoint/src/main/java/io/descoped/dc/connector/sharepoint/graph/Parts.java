@@ -4,10 +4,16 @@ package io.descoped.dc.connector.sharepoint.graph;
  * The parts of the walk, each with a state of its own: a site ({@code site:{siteId}}: its record's hash and the pass
  * that listed its drives and lists), a drive ({@code drive:{driveId}}) and a list ({@code list:{siteId}/{listId}}),
  * each with the hash of its record, its site and the link of its delta, a site's pages ({@code pages:{siteId}}: the
- * pass that read them last) and each page ({@code page:{siteId}/{pageId}}: its eTag), so a site of any number of
+ * pass that read them last), each page ({@code page:{siteId}/{pageId}}: its eTag) and, only while a drive's permissions
+ * are swept, the sweep ({@code sweep:{driveId}}), so a site of any number of
  * drives, lists and pages keeps a state of its own for each. A part's key holds ids only.
  */
 public final class Parts {
+
+    /**
+     * The prefix of the part of a drive's permissions sweep.
+     */
+    public static final String SWEEP = "sweep:";
 
     /**
      * The prefix of a site's part.
@@ -66,6 +72,17 @@ public final class Parts {
      */
     public static String list(String siteId, String listId) {
         return LIST + siteId + "/" + listId;
+    }
+
+    /**
+     * The part of the sweep of a drive's permissions: the drive listed from its start for the permissions of each item
+     * alone, when a folder's sharing changed and Graph does not say which items below it that changed.
+     *
+     * @param driveId the drive's id
+     * @return the part's key
+     */
+    public static String sweep(String driveId) {
+        return SWEEP + driveId;
     }
 
     /**
