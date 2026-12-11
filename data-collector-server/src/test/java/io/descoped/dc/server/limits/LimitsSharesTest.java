@@ -48,8 +48,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /*
  * How a host's budgets are shared, as the operator reads it through GET /limits and GET /limits/<host>: the server's
  * limiter on a store several instances share (a store of this test's own, in memory), with a second instance that holds
- * 30 of the host's 100 units spent and an allotment of 70 more, so that nothing is left for this instance's first
- * request, which waits. The answer says the store is shared, this instance's egress, for the budget this instance's
+ * 30 of the host's 100 units spent and an allotment of 70 more, which is all a renewal can grant of the 70 left (a
+ * grant is at most two lease periods at the budget's rate and a burst), so that no unit is free even for the floor
+ * every live lease is owed, and this instance's first request waits. The answer says the store is shared, this instance's egress, for the budget this instance's
  * allotment (none granted) and what the store keeps (the count, the other instance's allotment, nothing unallotted),
  * and a store that cannot be read for the host is shown as not read, with what this instance holds. The host is
  * shared.test, mapped to the scripted source of the server under test.

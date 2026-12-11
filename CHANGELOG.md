@@ -350,6 +350,10 @@ A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2
 - Bodies are decompressed, and have a most: 256 MiB for one held or stored whole, 8 GiB for a file split into items,
   1 MiB for a login's answer. A query refuses a binary document.
 - A name with no value stops the step; it is never sent or stored as the text `null`.
+- On a shared store of host state, an instance that gets work no longer waits up to a lease period for units that the
+  busy instance holds: each live lease is owed a floor of every budget (a burst, or an equal part of what is left
+  among the leases and one that may join, whichever is less), and a grant leaves the floors of the others, and of one
+  more instance that may join, free. A budget too small for a floor for each instance is granted as before ([instances]).
 
 **The stream**
 

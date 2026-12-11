@@ -596,9 +596,17 @@ How the instances share:
   only from its [allotment](../glossary.md#allotment) of each budget, which it renews with its lease. An allotment is
   at most what the budget allows on average in two lease periods, and a sixtieth of the budget at once, or more when
   one request costs more. The allotments and what was spent never add up to more than the budget, and what is left
-  is divided by what each instance wants. What an instance spent reaches the store at its renewal. A request whose
-  allotment is spent waits for a renewal, which comes about a second after the last, and for the units within
-  `data.collector.limits.budget-wait`.
+  is divided by what each instance wants. Each instance that holds a lease is owed a small floor of every budget (a
+  sixtieth of it, or an equal part of what is left among the instances and one more, if that is less), and the instances
+  that renew leave the units for the floors of the others, and for one instance that may join: an instance that starts,
+  or has been idle, can send its first requests at once, without waiting a lease period for a busy instance to give
+  units back. An idle instance keeps its floor until it is dropped after `data.collector.limits.idle` (10 minutes by
+  default), so with many instances on one host the busy ones hold less: with k idle instances a busy one holds about the
+  units left less k + 1 floors (600 units a minute and 20 instances, 19 of them idle: floors of 10, and 10 of the 210 a
+  busy instance could hold alone). That costs more renewals, and so more writes to the store, for the busy instance. A
+  budget too small for a floor for each instance goes to the instances that renew first. What an instance spent reaches
+  the store at its renewal. A request whose allotment is spent waits for a renewal, which comes about a second after the
+  last, and for the units within `data.collector.limits.budget-wait`.
 - **An instance that crashes** may have spent its allotment: when its lease expires, its allotment counts as spent
   in its window.
 - **When the store cannot be reached**, an instance spends only what is left of its allotment, until its lease would
@@ -645,9 +653,9 @@ spend now, and `store` is what the store keeps of the budget, read once for the 
 ```json
 "budgets": [
   {
-    "window": "1h", "units": 100, "spent": 30, "left": 70,
-    "allotment": { "granted": 0, "spent": 0, "left": 0, "renewedAgoMillis": 640, "expiresInMillis": 29360 },
-    "store": { "counted": 30, "ended": 0, "others": 1, "othersGranted": 70, "unallotted": 0 }
+    "window": "1m", "units": 600, "spent": 410, "left": 190,
+    "allotment": { "granted": 10, "spent": 10, "left": 0, "renewedAgoMillis": 640, "expiresInMillis": 29360 },
+    "store": { "counted": 400, "ended": 0, "others": 1, "othersGranted": 190, "unallotted": 0 }
   }
 ]
 ```
@@ -661,12 +669,16 @@ Read it in this order:
    is also `true`, the instance cannot renew its lease and spends only what is left of its allotment. A `false`
    `storeRead` with `fallback` `false` is a read that failed alone (the renewals still work). Look at the store,
    `/health` section `host-state-store`, and the `WARN` of `HostLimiters`.
-3. **`allotment.left` is 0 and the lease is live:** the instance spent what it was granted, or was granted none. A
-   waiting request asks for a renewal about a second after the last. `store.unallotted` says what a renewal may grant:
-   when it is 0, the units are held. `store.counted` is what every instance has spent in the window, and
-   `store.othersGranted` is what the other instances hold now (`store.others` of them). A budget that `counted` has
+3. **`allotment.left` is 0 and the lease is live:** the instance spent what it was granted, or was granted none. Every
+   live instance is owed a floor of each budget (a sixtieth of it, or an equal part among the instances and one more, if
+   that is less), and the others leave it free, so an instance that is granted none, or is granted less than its floor,
+   is on a budget with no unit left to give: it is spent, held, or every unit of it is in the allotments. An instance
+   that has spent its floor, or whose request costs more than its floor, waits for a renewal: it asks for one about a
+   second after the last, and it is granted more only of what the others do not hold. `store.unallotted` says what a
+   renewal may grant: when it is 0, the units are held. `store.counted` is what every instance has spent in the window,
+   and `store.othersGranted` is what the other instances hold now (`store.others` of them). A budget that `counted` has
    used up renews as `renewsInMillis` says; one that other instances hold is divided at their next renewals, by what
-   each wants, so an instance that spends nothing gives its part up within a few lease periods.
+   each wants, so an instance that spends nothing gives its part up, down to its floor, within a few lease periods.
 4. **`store.ended` is above 0:** an instance's lease ended. Its allotment counts as spent at the next renewal of any
    instance, so those units are gone from the window even when that instance did not spend them.
 
