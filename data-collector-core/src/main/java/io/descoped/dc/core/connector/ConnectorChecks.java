@@ -10,6 +10,7 @@ import io.descoped.dc.api.grammar.Problem;
 import io.descoped.dc.api.grammar.SlotKind;
 import io.descoped.dc.api.grammar.Word;
 import io.descoped.dc.api.model.Function;
+import io.descoped.dc.api.model.Login;
 import io.descoped.dc.api.model.Specification;
 import io.descoped.dc.api.model.Value;
 import io.descoped.dc.api.model.connector.Connector;
@@ -36,7 +37,8 @@ import java.util.function.Predicate;
  * the model; each line's word is one of the block it stands in ({@link ConnectorCodes#UNKNOWN_WORD}), each field a slot
  * of its word ({@link ConnectorCodes#UNKNOWN_SLOT}), and only a word that opens a block has lines
  * ({@link ConnectorCodes#NO_BLOCK}); a login stands only in a slot of the kind {@code login}, which holds nothing else
- * ({@link ConnectorCodes#LOGIN_SLOT}), and names a login the specification has ({@link ConnectorCodes#UNKNOWN_LOGIN});
+ * ({@link ConnectorCodes#LOGIN_SLOT}), and names a login the specification has ({@link ConnectorCodes#UNKNOWN_LOGIN}),
+ * which, unless it is the block's own, lists the origins it goes to ({@link ConnectorCodes#LOGIN_ORIGINS});
  * then, when dc found nothing, the connector's own check
  * ({@link ConnectorProvider#check(Connector)}), given the tree, whose problems dc reports at the place of their line,
  * which it finds by identity among the lines it gave, with the code the problem gives, which must be one the
@@ -158,9 +160,17 @@ public final class ConnectorChecks {
             if (!loginSlot) {
                 error(ConnectorCodes.LOGIN_SLOT, at, null, of + " holds a login, and the slot is not one of the kind"
                         + " login");
-            } else if (model.logins().stream().noneMatch(declared -> declared.id().equals(login))) {
-                error(ConnectorCodes.UNKNOWN_LOGIN, at, null, of + " names the login " + login + ", which the"
-                        + " specification does not have");
+            } else {
+                Optional<Login> declared = model.logins().stream().filter(each -> each.id().equals(login))
+                        .findFirst();
+                if (declared.isEmpty()) {
+                    error(ConnectorCodes.UNKNOWN_LOGIN, at, null, of + " names the login " + login + ", which the"
+                            + " specification does not have");
+                } else if (!login.equals(connector.login()) && declared.get().origins().isEmpty()) {
+                    error(ConnectorCodes.LOGIN_ORIGINS, at, null, of + " names the login " + login + ", which lists"
+                            + " no origin with for: a login beside the block's own goes only to the origins it lists,"
+                            + " never to the source's");
+                }
             }
         } else if (loginSlot) {
             error(ConnectorCodes.LOGIN_SLOT, at, null, of + " is of the kind login, and holds no login");

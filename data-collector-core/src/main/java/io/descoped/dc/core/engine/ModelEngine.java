@@ -419,7 +419,7 @@ public final class ModelEngine {
             hostRules = crawlDefaults(hostRules, plan.hosts(), crawling);
         }
         Origins origins = new Origins(source, setup.model().logins(), values, setup.parameters(), hostRules.keySet(),
-                written);
+                written, Origins.ofItsOwnOnly(setup.model()));
         Logins logins = new Logins(setup.model().logins(), queries, values,
                 new GrantSigner(setup.certificates(), setup.credentials(), values), setup.credentials(),
                 bundle -> tlsClient(setup.certificates(), setup.configuration(), bundle),

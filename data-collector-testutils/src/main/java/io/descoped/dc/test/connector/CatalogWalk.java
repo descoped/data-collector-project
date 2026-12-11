@@ -36,7 +36,8 @@ import java.util.TreeMap;
  * <li>A book is {@code book:<shelf>/<id>:<version>} with the book under {@code book}; its content under
  * {@code content} (or a record {@code content-skipped} when it is larger than the text's most, {@code content-gone}
  * when it is gone), and its pages under {@code pages} with the line {@code pages}, both fetched at once; the pages
- * with the login the line names ({@code pages with auth name}), when it names one. A deleted
+ * with the login the line names, at the origin it names ({@code pages with auth name at "origin"}), when it names
+ * one. A deleted
  * book is {@code book:<shelf>/<id>:deleted:<pass>}.</li>
  * <li>A link the catalog answers {@code 410} starts the shelf over ({@code catalog.reset}): it is listed again from
  * its start; a second in a run fails the walk.</li>
@@ -61,8 +62,8 @@ final class CatalogWalk implements Walk {
     }
 
     // what the text says: the shelves, the books of a shelf, the pages, the most of a file
-    private record Wanted(Set<String> shelves, Set<String> books, boolean pages, String pagesLogin, long most,
-                          Value tag) {
+    private record Wanted(Set<String> shelves, Set<String> books, boolean pages, String pagesLogin,
+                          String pagesOrigin, long most, Value tag) {
     }
 
     @Override
@@ -191,7 +192,8 @@ final class CatalogWalk implements Walk {
                 }
             }
             if (wanted.pages()) {
-                Answer pages = send(context, wanted, at + "/pages", wanted.pagesLogin());
+                Answer pages = send(context, wanted, (wanted.pagesLogin() == null ? "" : wanted.pagesOrigin()) + at
+                        + "/pages", wanted.pagesLogin());
                 if (pages.status() == 200) {
                     slot.document("pages", pages);
                 }
@@ -219,6 +221,7 @@ final class CatalogWalk implements Walk {
         Set<String> books = null;
         boolean pages = false;
         String pagesLogin = null;
+        String pagesOrigin = null;
         long most = DEFAULT_MB * MB;
         Value tag = null;
         for (Line line : connector.lines()) {
@@ -235,7 +238,10 @@ final class CatalogWalk implements Walk {
                             books = new LinkedHashSet<>(inner.names("book"));
                         } else if (inner.word().equals("pages")) {
                             pages = true;
-                            pagesLogin = inner.has("with") ? inner.login("login") : null;
+                            if (inner.has("with")) {
+                                pagesLogin = inner.login("login");
+                                pagesOrigin = context.fill(inner.text("origin"));
+                            }
                         }
                     }
                 }
@@ -246,7 +252,7 @@ final class CatalogWalk implements Walk {
                 }
             }
         }
-        return new Wanted(shelves, books, pages, pagesLogin, most, tag);
+        return new Wanted(shelves, books, pages, pagesLogin, pagesOrigin, most, tag);
     }
 
     private static JsonNode read(Answer answer) {

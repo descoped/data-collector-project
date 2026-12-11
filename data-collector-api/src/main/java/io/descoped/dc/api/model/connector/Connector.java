@@ -45,7 +45,9 @@ public record Connector(String id, String feature, String login, List<Line> line
     /**
      * Every login the block names: the login of its {@code auth} line, then each login a slot of the kind
      * {@code login} names ({@link Field.Login}), in the order written, nested lines too, each once. A walk's ask may
-     * be sent with any of them, and with no other. New since the first version of the plug-in API.
+     * be sent with any of them, and with no other: with the {@code auth} line's to the source's origin or one it lists
+     * with {@code for}, and with another only to one that other lists, never to the source's origin. New since the
+     * first version of the plug-in API.
      *
      * @return the names of the logins; empty when the block names none
      */
@@ -54,7 +56,8 @@ public record Connector(String id, String feature, String login, List<Line> line
         if (login != null) {
             logins.add(login);
         }
-        Deque<Line> pending = new ArrayDeque<>(lines.reversed());
+        // depth first, in the order written: a line, then the lines of its block, then the line after it
+        Deque<Line> pending = new ArrayDeque<>(lines);
         while (!pending.isEmpty()) {
             Line line = pending.pop();
             line.fields().values().forEach(fields -> fields.forEach(field -> {

@@ -5,6 +5,11 @@ import io.descoped.dc.api.connector.Ask;
 import io.descoped.dc.api.connector.PartChanges;
 import io.descoped.dc.api.connector.StreamSlot;
 import io.descoped.dc.api.connector.Walk;
+import io.descoped.dc.api.model.connector.Connector;
+import io.descoped.dc.api.plan.Diagnostic;
+import io.descoped.dc.core.executor.SpecificationCheck;
+import io.descoped.dc.dsl.model.ReadResult;
+import io.descoped.dc.dsl.model.SpecificationReader;
 import io.descoped.dc.test.connector.ProbeConnector;
 import io.descoped.dc.test.server.TestServer;
 import io.descoped.dc.test.server.TestServerExtension;
@@ -33,8 +38,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /**
  * A connector with two logins, on the probe ({@link ProbeConnector}): the block's own, {@code auth graph}, and one
  * its words name, {@code also auth rest}, each from an issuer of its own on a host of its own, and each with an origin
- * of its own beside the source's ({@code for}). A walk's ask goes with the login it names, only where that login may
- * go; a {@code 401} renews that login alone; a login the block does not name is refused; and no token is stored.
+ * of its own ({@code for}). A walk's ask goes with the login it names, only where that login may go: the block's to the
+ * source's origin and its own, the other to its own alone, never to the source's; a {@code 401} renews that login
+ * alone; a login the block does not name is refused; and no token is stored.
  * Each origin comes to the scripted source under a path of its own, so the test sees where each request went.
  */
 @ExtendWith(TestServerExtension.class)
@@ -148,22 +154,20 @@ class ConnectorLoginsTest {
             ProbeConnector.walk(context -> {
                 assertEquals(List.of("rest"), ProbeConnector.logins());
                 asking(() -> List.of(Ask.get("https://graph.test/items"), Ask.get("/source-items"),
-                        Ask.get("https://rest.test/permissions").withLogin(restLogin()),
-                        Ask.get("/source-permissions").withLogin(restLogin()))).run(context);
+                        Ask.get("https://rest.test/permissions").withLogin(restLogin()))).run(context);
             });
             engineCase.run(TEXT).assertCompleted();
 
             assertEquals(List.of("Bearer graph-token-1"), authorizations(engineCase, "/graph/"));
             assertEquals(List.of("Bearer rest-token-1"), authorizations(engineCase, "/rest/"));
-            // the source's origin takes either login's session, each where its ask names it
+            // the source's origin takes the block's login's session
             assertEquals(List.of("Bearer graph-token-1"), authorizations(engineCase, "/source-items"));
-            assertEquals(List.of("Bearer rest-token-1"), authorizations(engineCase, "/source-permissions"));
             assertEquals(List.of("graph-token-1"), graph.tokens());
             assertEquals(List.of("rest-token-1"), rest.tokens());
 
             // the stored answers, their manifests among them, hold neither token
             List<Message> messages = engineCase.messages("probe");
-            assertEquals(4, messages.size());
+            assertEquals(3, messages.size());
             for (Message message : messages) {
                 for (byte[] content : message.contents().values()) {
                     String text = new String(content, StandardCharsets.UTF_8);
@@ -197,6 +201,53 @@ class ConnectorLoginsTest {
             assertTrue(authorizations(engineCase, "/graph/").stream().noneMatch(header -> header.contains("rest")));
             assertTrue(authorizations(engineCase, "/rest/").stream().noneMatch(header -> header.contains("graph")));
         }
+    }
+
+    @Test
+    void anAskWithTheOtherLoginToTheSourceIsRefusedBeforeItIsSent() throws InterruptedException {
+        // the source's credential is the block's login: the other goes to its own origins alone, by path or by URL
+        for (Ask ask : List.of(Ask.get("/source-permissions"), Ask.get("https://source.test/source-permissions"))) {
+            try (ConnectorCase engineCase = loginCase(ConnectorLoginsTest::ok)) {
+                ProbeConnector.walk(asking(() -> List.of(Ask.get("https://rest.test/permissions")
+                        .withLogin(restLogin()), ask.withLogin(restLogin()))));
+                Ending ending = engineCase.run(TEXT);
+                assertEquals(RunStatus.FAILED, ending.status());
+                assertTrue(ending.causes().stream().anyMatch(cause -> cause.contains("connector.origin")),
+                        ending.causes().toString());
+                // the issuers live across the cases, so the token is the last the rest issuer gave
+                assertEquals(List.of("Bearer " + rest.tokens().getLast()), authorizations(engineCase, "/rest/"));
+                assertEquals(List.of(), authorizations(engineCase, "/source"), "nothing is sent to the source");
+                assertTrue(engineCase.source().requests().stream().noneMatch(request -> !request.path()
+                        .startsWith("/rest/") && String.valueOf(request.header("Authorization")).contains("rest")),
+                        "the rest login's token reaches no origin but its own");
+            }
+        }
+    }
+
+    @Test
+    void theBlockNamesItsLoginsInTheOrderWritten() {
+        String text = TEXT.replace("""
+                    note "two logins"
+                """, """
+                    also auth spare
+                    note "two logins"
+                """).replace("    grant client credentials\n  }\n\n  probe walk {",
+                "    grant client credentials\n    for \"https://spare.test\"\n  }\n\n  probe walk {");
+        ReadResult read = SpecificationReader.read("probe.dc", text, SpecificationCheck.language());
+        assertEquals(List.of(), read.diagnostics());
+        Connector connector = (Connector) read.specification().functions().get("walk");
+        assertEquals(List.of("graph", "rest", "spare"), connector.logins());
+        assertEquals(List.of(), SpecificationCheck.of(read.specification()).diagnostics());
+    }
+
+    @Test
+    void aLoginSlotNamingALoginWithoutOriginsIsRefused() {
+        String text = TEXT.replace("also auth rest", "also auth spare");
+        ReadResult read = SpecificationReader.read("probe.dc", text, SpecificationCheck.language());
+        assertEquals(List.of(), read.diagnostics());
+        List<String> codes = SpecificationCheck.of(read.specification()).diagnostics().stream()
+                .filter(Diagnostic::isError).map(Diagnostic::code).toList();
+        assertEquals(List.of("connector.login-origins"), codes);
     }
 
     @Test

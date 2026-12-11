@@ -1033,9 +1033,17 @@ on the tenant's host, takes only a token whose audience is that host. The block'
 every request; a word of the connector may name another, for what the word says it is for, in a slot of the kind
 `login` (`SlotKind.LOGIN`). Its value is the name of a login the specification declares, read with `line.login(slot)`.
 A connector of SharePoint could read the permissions of the sites with a word of its own, with a second login whose
-issuer gives a token for the tenant's host (`sharepoint 1` has no such word yet):
+issuer gives a token for the tenant's host and which lists that host with `for` (`sharepoint 1` has no such word yet):
 
 ```dc
+auth sharepoint-rest oauth {
+  issuer "https://login.microsoftonline.com/contoso-tenant-id/v2.0"
+  client id "dc"
+  client certificate "sharepoint"
+  grant client credentials
+  for "https://contoso.sharepoint.com"
+}
+
 sharepoint contoso {
   auth graph
   permissions all with auth sharepoint-rest
@@ -1044,13 +1052,16 @@ sharepoint contoso {
 ```
 
 The walk sends an ask with that login by the name the text wrote, `Ask.get(url).withLogin(line.login("login"))`, and
-every other ask with the block's. dc holds an ask with a login to every rule of that login: its session, a `401` that
-renews that login alone, the source's origin or one that login lists with `for` as where it may go (another login's
-origins are not its own, `connector.origin`), the address guard, the limits of the host and the redirects. An ask that
-names a login the block does not name fails the run (`connector.login`). A connector with a slot of the kind `login`
-builds on `auth`, so a text that writes one names `auth` on its `uses` line; dc refuses a slot that names a login the
-specification does not have (`connector.unknown-login`), and, in a model built in code, a login in another slot or a
-slot of the kind `login` that holds no login (`connector.login-slot`).
+every other ask with the block's. The source's credential is the block's login: an ask with it, or with none, goes to
+a path after the source's URL, the source's origin or one the block's login lists with `for`. An ask with another login
+goes only to an origin that login lists with `for`, never to the source's, so a token for SharePoint's REST API never
+reaches Graph; anywhere else it fails the run before it is sent (`connector.origin`). dc holds an ask with a login to
+every other rule of that login too: its session, a `401` that renews that login alone, the address guard, the limits of
+the host and the redirects. An ask that names a login the block does not name fails the run (`connector.login`). A
+connector with a slot of the kind `login` builds on `auth`, so a text that writes one names `auth` on its `uses` line;
+dc refuses a slot that names a login the specification does not have (`connector.unknown-login`), a slot that names a
+login other than the block's own which lists no origin with `for` (`connector.login-origins`), and, in a model built
+in code, a login in another slot or a slot of the kind `login` that holds no login (`connector.login-slot`).
 
 A slot that may hold a value of the operator's configuration (a `setting '...'` or a call) is made with
 `Part.hidden`: the connector keeps such a value secret wherever it goes, never in a message and never in a log. In any
@@ -1085,7 +1096,7 @@ and the walk never sees a token, a secret, the HTTP client or the content store.
 | Call | What it does |
 |---|---|
 | `fill(value)` | The text of a value of the block, as dc fills a value of its own words: a template's names, and a setting or a call in a hidden slot. Only the values of the block the connector was given. dc remembers the text of a setting or a call: wherever the walk puts it in the URL or a header of an ask, a log, a message and the manifest show it masked, as they show a request function's. |
-| `send(ask)` | Sends an `Ask` (`GET`, `HEAD` or `POST`, a URL, headers of its own, a body for a `POST`) and gives the `Answer` at the end of its redirects: status, headers without the cookies the source sets, body and `FetchInfo`. It goes with the block's login, or with another login of the block the ask names (`Ask.withLogin`; one the block does not name, `connector.login`). The URL is a path after the source's URL, or an absolute URL at the source's origin or one the ask's login lists with `for` (`connector.origin`). No header may carry a credential: `Authorization`, `Proxy-Authorization`, `Cookie`, a header the configuration masks, and those dc or the HTTP client sets itself (`Content-Type` among them: a `POST`'s is the one `Ask.post` gives with the body) are refused (`connector.header`). The answer's `body()` is a copy. A `401` with a login renews that login alone; a `429`, a `5xx` and no answer are dc's to wait for and send again, within the host's retry budget, and then fail the run; every other answer is the walk's. |
+| `send(ask)` | Sends an `Ask` (`GET`, `HEAD` or `POST`, a URL, headers of its own, a body for a `POST`) and gives the `Answer` at the end of its redirects: status, headers without the cookies the source sets, body and `FetchInfo`. It goes with the block's login, or with another login of the block the ask names (`Ask.withLogin`; one the block does not name, `connector.login`). With the block's login, or none, the URL is a path after the source's URL, or an absolute URL at the source's origin or one the login lists with `for`; with another login, only an absolute URL at an origin that login lists with `for`, never the source's (`connector.origin`). No header may carry a credential: `Authorization`, `Proxy-Authorization`, `Cookie`, a header the configuration masks, and those dc or the HTTP client sets itself (`Content-Type` among them: a `POST`'s is the one `Ask.post` gives with the body) are refused (`connector.header`). The answer's `body()` is a copy. A `401` with a login renews that login alone; a `429`, a `5xx` and no answer are dc's to wait for and send again, within the host's retry budget, and then fail the run; every other answer is the walk's. |
 | `download(ask)` | Sends an `Ask` as `send` does, with the body written to a temporary file of dc's, at most `data.collector.http.max-stream-bytes`, as the file of an item stream is; a larger body fails the run (`response.too-large`). The `Download` gives its status, headers, `FetchInfo` and size, and the body in parts of at most `maxBodyBytes()`, each an `Answer` a place stores with `document`: a document larger than one message is stored at places of its own, one after the other. Close it to delete the file. |
 | `expect(position)` | Asks for the next place in the stream, a `StreamSlot`, after every place asked for before it. The walk fills it (`entry` with a record of an answer, `document` with an answer's body, `record` with a JSON of its own) and finishes it (`done`) in any order and on any thread; dc publishes the places in the order they were asked for. A position is at most the store's most bytes (`connector.position`); a batch holds at most 10 000 places (`connector.batch`). A position is written once in a pass, at its first place: a place at a position asked for before in the pass, in the run or a run before it, stores nothing, and says so (`repeated()`), so the walk fetches nothing for it. |
 | `commit(changes)` | Commits the batch, the places asked for since the last commit, with the parts of the state it changed (`PartChanges`: puts, each a JSON state, and removes). dc writes a `walk` record after the batch's entries. A part's key is 1 to 200 printable ASCII characters, no space and no `@` (`connector.part`); a state is JSON of at most 64 KiB, the changes of a commit at most 1 MiB (`connector.state`). |
@@ -1160,7 +1171,8 @@ such as the host a download is redirected to; `settings()`, the configuration ke
 text declares, each a client secret by name and the `OAuthIssuer` that takes it, which the case serves on the issuer's
 origin with the secret bound to it (two issuers have different paths, and `tokenPrefix` tells their tokens apart);
 `loggers()`, the connector's package and dc's engine by default. The test connector `catalog 1` holds the contract
-with two logins: the block's, and `pages with auth reader` for the pages of the books.
+with two logins: the block's, and `pages with auth reader at "https://pages.test"` for the pages of the books, at an
+origin the reader's login lists.
 
 | Test | Holds |
 |---|---|

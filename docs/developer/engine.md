@@ -734,9 +734,10 @@ goes with no redirect to another origin; the URL the stream keeps is the one the
 function. It is sent
 by `RequestSender.sendForConnector` as any request of `api` is: with the login of the block, or the one the ask names
 (`Ask.withLogin`, one of `Connector.logins()`; another is refused, `connector.login`), which also says the origins
-beside the source's it may go to, the source's headers and
+it may go to: the block's login the source's and those it lists with `for`, another login only those it lists, never
+the source's (`Origins.ofItsOwnOnly`, `connector.origin`), the source's headers and
 signer, the host's gate and budget, the address guard, the redirects one hop at a time and the most of a body. The
-answers it accepts are the `2xx`, `304`, and the `4xx` but `429` (and `401` when the block has a login), so a busy or
+answers it accepts are the `2xx`, `304`, and the `4xx` but `429` (and `401` when the ask has a login), so a busy or
 failing source is dc's to wait for, and every other answer is the walk's. A `401` renews the ask's login alone.
 
 **The records** of a walk are under one key, the hash of `walk` and the function's id, in layout 1:

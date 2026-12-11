@@ -12,7 +12,8 @@ import java.util.Map;
 /**
  * The contract of a connector's run, held by the test connector {@code catalog 1} of data-collector-testutils over its
  * made-up catalog, with a tag from the operator's configuration on every request, and two logins: the block's, and
- * another for the pages of the books, each from an issuer of its own on a host of its own.
+ * another for the pages of the books at a host of the reader's own, each login from an issuer of its own on a host of
+ * its own.
  */
 class CatalogConnectorContractTest extends ConnectorContract {
 
@@ -44,13 +45,14 @@ class CatalogConnectorContractTest extends ConnectorContract {
                     client id "dc-reader"
                     client secret "reader-secret"
                     grant client credentials
+                    for "https://pages.test"
                   }
 
                   catalog books {
                     auth library
                     shelves all {
                       books all
-                      pages with auth reader
+                      pages with auth reader at "https://pages.test"
                     }
                     files up to 1 MB
                     tag(setting 'catalog.tag')
@@ -76,6 +78,11 @@ class CatalogConnectorContractTest extends ConnectorContract {
     @Override
     protected List<Login> logins() {
         return logins;
+    }
+
+    @Override
+    protected List<String> origins() {
+        return List.of("https://pages.test");
     }
 
     @Override

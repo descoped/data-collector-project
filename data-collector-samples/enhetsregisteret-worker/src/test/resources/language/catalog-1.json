@@ -110,7 +110,9 @@
           "option": [
             {"keyword": "with"},
             {"keyword": "auth"},
-            {"slot": "login", "role": "login", "name": "login"}
+            {"slot": "login", "role": "login", "name": "login"},
+            {"keyword": "at"},
+            {"slot": "string", "role": "origin", "name": "origin"}
           ]
         }
       ],
@@ -118,7 +120,7 @@
       "repeats": false,
       "excludes": [],
       "default": null,
-      "meaning": "The pages of the books are read too, with another login than the block's when it names one.",
+      "meaning": "The pages of the books are read too: at the source, or with another login than the block's at an origin that login lists.",
       "codes": []
     },
     {

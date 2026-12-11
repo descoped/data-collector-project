@@ -12,11 +12,10 @@ import io.descoped.dc.testkit.Run;
 import io.descoped.dc.testkit.SpecificationCase;
 import io.descoped.dc.testkit.StreamGuarantees;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
-import java.io.IOException;
-import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashSet;
@@ -190,6 +189,10 @@ public abstract class ConnectorContract {
         return List.of(provider().getClass().getPackageName(), "io.descoped.dc.core.engine");
     }
 
+    // the files of the logins' client secrets, which JUnit deletes after each test
+    @TempDir
+    Path secrets;
+
     // a case on a source laid out anew, which serves the logins' issuers
     private SpecificationCase fresh() {
         layOut();
@@ -198,13 +201,9 @@ public abstract class ConnectorContract {
         origins().forEach(specificationCase::scripted);
         List<Login> logins = logins();
         if (!logins.isEmpty()) {
-            Map<String, String> secrets = new LinkedHashMap<>();
-            logins.forEach(login -> secrets.put(login.secret(), login.value()));
-            try {
-                specificationCase.secrets(Files.createTempDirectory("dc-contract"), secrets);
-            } catch (IOException e) {
-                throw new UncheckedIOException(e);
-            }
+            Map<String, String> values = new LinkedHashMap<>();
+            logins.forEach(login -> values.put(login.secret(), login.value()));
+            specificationCase.secrets(secrets, values);
             for (Login login : logins) {
                 specificationCase.scripted(login.issuer().origin());
                 specificationCase.bindIssuers(login.secret(), login.issuer().issuer());
@@ -370,6 +369,10 @@ public abstract class ConnectorContract {
     void noTokenOfALoginIsInTheStreamThePageTopicOrALog() throws InterruptedException {
         try (CapturedLog log = CapturedLog.open(loggers().toArray(String[]::new));
              SpecificationCase specificationCase = fresh()) {
+            if (logins().isEmpty()) {
+                // a text without logins has no token to look for; the logins are known once the source is laid out
+                return;
+            }
             specificationCase.run(text()).assertCompleted();
             change();
             specificationCase.run(text()).assertCompleted();

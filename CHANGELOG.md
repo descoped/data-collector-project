@@ -67,14 +67,15 @@ A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2
 - A connector may send with more than one login. Beside its block's `auth` line, a word of the connector may name
   another login the specification declares, for what the word says it is for, in a slot of the kind `login` of `auth`
   (`SlotKind.LOGIN`, in the model a `Field.Login`, read with `Line.login`; `Connector.logins()` lists every login the
-  block names), such as the test connector's `pages with auth reader`. A connector with such a slot builds on `auth`. The walk
+  block names), such as the test connector's `pages with auth reader at "https://pages.test"`. A connector with such a slot builds on `auth`. The walk
   sends an ask with that login by the name the text wrote (`Ask.withLogin`): dc sends it with that login's session,
-  renews that login alone on a `401`, and sends it only to the source's origin or one that login lists with `for`, so
-  no login's session goes to another login's origin (`connector.origin`). An ask that names a login the block does not
-  name fails the run (`connector.login`), and the check refuses a slot that names a login the specification does not
-  have (`connector.unknown-login`) and, in a model built in code, a login outside a slot of the kind `login` or such a
+  renews that login alone on a `401`, and sends it only to an origin that login lists with `for`, never to the
+  source's, whose credential is the block's login, so no login's session goes to another login's origin
+  (`connector.origin`). An ask that names a login the block does not name fails the run (`connector.login`), and the
+  check refuses a slot that names a login the specification does not have (`connector.unknown-login`), a slot that
+  names a login other than the block's own which lists no origin with `for` (`connector.login-origins`) and, in a model built in code, a login outside a slot of the kind `login` or such a
   slot without one (`connector.login-slot`). The test connectors take a second login (`catalog 1`'s
-  `pages with auth name`, `probe 1`'s `also auth name`); `ConnectorContract` serves the logins a text declares
+  `pages with auth name at "origin"`, `probe 1`'s `also auth name`); `ConnectorContract` serves the logins a text declares
   (`logins()`) and holds that no token is stored or logged, `ConnectorGrammarContract` that a slot of the kind `login`
   names a login the specification has, and the kit serves a second issuer on another host (`OAuthIssuer.tokenPrefix`,
   `.tokens()`, `.origin()`) and an origin under a path of its own (`SpecificationCase.scripted(origin, under)`).

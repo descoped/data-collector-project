@@ -40,7 +40,7 @@ import static io.descoped.dc.api.grammar.Part.slot;
  *   auth library
  *   shelves "fiction", "history" {
  *     books Dune, war-and-peace
- *     pages with auth reader
+ *     pages with auth reader at "https://pages.example.test"
  *   }
  *   files up to 100 MB
  *   every 1h from start
@@ -114,9 +114,10 @@ public final class CatalogConnector implements ConnectorProvider {
                         choice(List.of(List.of(keyword("all")),
                                 List.of(repeat(slot("book", SlotKind.DATA_NAME, "book")))))).once()
                         .withDefault("all"),
-                Word.of("pages", SHELF, "line", 0, "The pages of the books are read too, with another login than"
-                        + " the block's when it names one.", option(keyword("with"), keyword("auth"),
-                        slot("login", SlotKind.LOGIN, "login"))).once(),
+                Word.of("pages", SHELF, "line", 0, "The pages of the books are read too: at the source, or with"
+                        + " another login than the block's at an origin that login lists.", option(keyword("with"),
+                        keyword("auth"), slot("login", SlotKind.LOGIN, "login"), keyword("at"),
+                        slot("origin", SlotKind.STRING, "origin"))).once(),
                 Word.of("files", NAME, "content", 2, "Which files' content is stored.",
                         choice(List.of(List.of(keyword("none")), List.of(keyword("up"), keyword("to"),
                                 slot("most", SlotKind.NUMBER, "most megabytes"), keyword("MB"))))).once()

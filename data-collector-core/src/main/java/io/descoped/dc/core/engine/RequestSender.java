@@ -492,18 +492,20 @@ public final class RequestSender {
     }
 
     /**
-     * Whether a request of a connector may go to a URL: a path after the source's URL, or an absolute URL at the
-     * origin of the source's URL or at one the connector's login lists with {@code for}.
+     * Whether a request of a connector may go to a URL with the ask's login: with the block's login, or none, a path
+     * after the source's URL, or an absolute URL at the origin of the source's URL or at one the login lists with
+     * {@code for}; with another login of the block, which a slot names, only an absolute URL at an origin that login
+     * lists, never the source's ({@code Origins.ofItsOwnOnly}).
      *
-     * @param login the id of the connector's login, or {@code null}
+     * @param login the id of the ask's login, or {@code null}
      * @param url   the URL as the walk gave it
      * @return whether it may
      */
     boolean connectorMayGo(String login, String url) {
         if (url.startsWith("/")) {
-            return source != null;
+            return source != null && (login == null || credentials.origins().sourceTakes(login));
         }
-        return credentials.origins().toSource(url) || login != null && credentials.origins().forLogin(login, url);
+        return login == null ? credentials.origins().toSource(url) : credentials.origins().forLogin(login, url);
     }
 
     /**

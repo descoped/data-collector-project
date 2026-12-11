@@ -32,7 +32,9 @@ import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Where the credentials of a run may go: the origin of the source's URL, which its headers and its signer go to, and
- * the origins each login lists ({@code for}), which its headers go to beside the source's. A login's origins are
+ * the origins each login lists ({@code for}), which its headers go to beside the source's. A login a connector's
+ * slot names beside its block's own goes only to the origins it lists, never to the source's, whose credential is the
+ * block's login ({@link #ofItsOwnOnly}). A login's origins are
  * filled in from the specification's parameters when a request first needs them; one that is not an origin fails that
  * request, and every request that needs it, with a message that names the login and never the value.
  * <p>
@@ -54,6 +56,8 @@ public final class Origins {
     private final Set<String> written;
     // the host of each oauth login's issuer, filled in once; empty when it cannot be
     private final Map<String, String> issuers = new ConcurrentHashMap<>();
+    // the logins whose session goes only to the origins they list, not to the source's
+    private final Set<String> ownOnly;
 
     /**
      * The origins of a run.
@@ -66,15 +70,49 @@ public final class Origins {
      * @param parameters the values of the specification's parameters, which they read
      * @param limited    the hosts of the source's {@code limits for} blocks, filled in, in lower case
      * @param written    the hosts the URLs of the requests write in full ({@link #written}), in lower case
+     * @param ownOnly    the logins whose session goes only to the origins they list ({@link #ofItsOwnOnly})
      */
     Origins(String source, List<Login> logins, Values values, Map<String, Object> parameters, Set<String> limited,
-            Set<String> written) {
+            Set<String> written, Set<String> ownOnly) {
         this.source = Origin.of(source);
         logins.forEach(login -> this.logins.put(login.id(), login));
         this.values = values;
         this.parameters = parameters;
         this.limited = Set.copyOf(limited);
         this.written = Set.copyOf(written);
+        this.ownOnly = Set.copyOf(ownOnly);
+    }
+
+    /**
+     * The logins whose session goes only to the origins they list, never to the source's: those a connector's slots
+     * of the kind {@code login} name, other than its block's own, whose credential is not the source's.
+     *
+     * @param model the specification
+     * @return the ids of the logins
+     */
+    static Set<String> ofItsOwnOnly(Specification model) {
+        Set<String> ownOnly = new LinkedHashSet<>();
+        for (Function function : model.functions().values()) {
+            if (function instanceof Connector connector) {
+                for (String login : connector.logins()) {
+                    if (!login.equals(connector.login())) {
+                        ownOnly.add(login);
+                    }
+                }
+            }
+        }
+        return ownOnly;
+    }
+
+    /**
+     * Whether a login's session may go to the origin of the source's URL: every login's but those that go only to the
+     * origins they list.
+     *
+     * @param login the id of the login
+     * @return {@code true} when it may
+     */
+    boolean sourceTakes(String login) {
+        return source != null && !ownOnly.contains(login);
     }
 
     /**
@@ -240,7 +278,8 @@ public final class Origins {
     }
 
     /**
-     * Whether the headers of a login may go to a URL: to the origin of the source's URL, or to one the login lists.
+     * Whether the headers of a login may go to a URL: to the origin of the source's URL, unless the login goes only to
+     * its own ({@link #ofItsOwnOnly}), or to one the login lists.
      *
      * @param login the id of the login
      * @param url   the URL, filled in
@@ -248,7 +287,7 @@ public final class Origins {
      * @throws ExecutionException when an origin the login lists is not one
      */
     boolean forLogin(String login, String url) {
-        if (toSource(url)) {
+        if (toSource(url) && !ownOnly.contains(login)) {
             return true;
         }
         Origin target = Origin.of(url);
@@ -256,8 +295,8 @@ public final class Origins {
     }
 
     /**
-     * The origins the headers and the cookies of a login may go to: the origin of the source's URL, then those the
-     * login lists.
+     * The origins the headers and the cookies of a login may go to: the origin of the source's URL, unless the login
+     * goes only to its own, then those the login lists.
      *
      * @param login the id of the login
      * @return the origins, as URLs
@@ -265,7 +304,7 @@ public final class Origins {
      */
     public List<URI> ofLogin(String login) {
         Set<Origin> all = new LinkedHashSet<>();
-        if (source != null) {
+        if (sourceTakes(login)) {
             all.add(source);
         }
         all.addAll(origins(login));

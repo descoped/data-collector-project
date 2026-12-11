@@ -133,9 +133,10 @@ public final class Ask {
     /**
      * This ask, sent with another login of the connector's block than its {@code auth} line's: one a slot of the kind
      * {@code login} names, by the name the text wrote there ({@code line.login(slot)}), never a name the walk makes
-     * up. dc sends it with that login's session, renews that login alone on a {@code 401}, and sends it only to the
-     * source's origin or one that login lists with {@code for}; a login the block does not name is refused
-     * ({@code connector.login}). New since the first version of the plug-in API.
+     * up. dc sends it with that login's session, renews that login alone on a {@code 401}, and sends it only to an
+     * origin that login lists with {@code for}, never to the source's, whose credential is the block's login
+     * ({@code connector.origin}); a login the block does not name is refused ({@code connector.login}). Naming the
+     * {@code auth} line's login is as naming none. New since the first version of the plug-in API.
      *
      * @param login the name of the login, as the block wrote it
      * @return a new ask

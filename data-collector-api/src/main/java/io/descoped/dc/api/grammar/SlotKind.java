@@ -21,7 +21,8 @@ public enum SlotKind {
     /**
      * The name of a login the specification declares ({@code auth name ...}), beside the login of the connector's
      * block: the word that has the slot says what the login is for, and the walk sends the asks of that purpose with
-     * it ({@code Ask.withLogin}). A connector with such a slot builds on {@code auth}. In the tree, a
+     * it ({@code Ask.withLogin}), only to the origins that login lists with {@code for}, which it must list some of
+     * unless it is the block's own. A connector with such a slot builds on {@code auth}. In the tree, a
      * {@link Field.Login}. New since the first version of the plug-in API.
      */
     LOGIN("login");

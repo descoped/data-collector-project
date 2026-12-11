@@ -585,8 +585,9 @@ final class WalkLoop implements StartRun {
             }
             if (!sender.connectorMayGo(login, ask.url())) {
                 throw stopWith(ConnectorRefusedException.of(ConnectorCodes.ORIGIN, THE_CONNECTOR + connector.id()
-                        + " asks for a URL that is neither a path after the source's URL nor at the source's origin"
-                        + " or one the ask's login lists"));
+                        + " asks for a URL its login may not go to: with the block's login, a path after the source's"
+                        + " URL, the source's origin or one the login lists; with another login of the block, only"
+                        + " one that login lists"));
             }
             Map<String, Object> variables = new LinkedHashMap<>();
             Set<String> hidden = new HashSet<>();

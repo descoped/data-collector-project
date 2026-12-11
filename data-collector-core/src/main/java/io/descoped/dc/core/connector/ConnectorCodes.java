@@ -61,6 +61,13 @@ public final class ConnectorCodes {
     public static final String LOGIN_SLOT = "connector.login-slot";
 
     /**
+     * A slot of the kind {@code login} that names a login other than the block's own, which lists no origin with
+     * {@code for}: such a login goes only to the origins it lists, never to the source's, whose credential is the
+     * block's login.
+     */
+    public static final String LOGIN_ORIGINS = "connector.login-origins";
+
+    /**
      * A connector's own check that throws or gives no list of problems: the provider is broken.
      */
     public static final String CHECK_FAILED = "connector.check-failed";
@@ -77,8 +84,9 @@ public final class ConnectorCodes {
     public static final String NO_SOURCE = "connector.no-source";
 
     /**
-     * A run: an ask to a URL that is neither a path after the source's URL nor at the source's origin or one the
-     * ask's login lists with {@code for}.
+     * A run: an ask to a URL its login may not go to: with the block's login (or none), a URL that is neither a path
+     * after the source's URL nor at the source's origin or one the login lists with {@code for}; with another login of
+     * the block, a URL that is not at an origin that login lists.
      */
     public static final String ORIGIN = "connector.origin";
 
@@ -135,7 +143,8 @@ public final class ConnectorCodes {
      * Every code, in the order of this class.
      */
     public static final List<String> ALL = List.of(SECRET, HIDDEN_VALUE, UNKNOWN_CODE, UNKNOWN_LINE,
-            UNKNOWN_WORD, UNKNOWN_SLOT, NO_BLOCK, UNKNOWN_LOGIN, LOGIN_SLOT, CHECK_FAILED, NOT_ALONE, NO_SOURCE, ORIGIN,
+            UNKNOWN_WORD, UNKNOWN_SLOT, NO_BLOCK, UNKNOWN_LOGIN, LOGIN_SLOT, LOGIN_ORIGINS,
+            CHECK_FAILED, NOT_ALONE, NO_SOURCE, ORIGIN,
             LOGIN, HEADER, POSITION, BATCH, PART, STATE, OPEN_SLOT, OPEN_GROUP, THREAD);
 
     private ConnectorCodes() {

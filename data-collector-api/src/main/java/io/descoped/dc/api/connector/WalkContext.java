@@ -59,8 +59,9 @@ public interface WalkContext {
      * a slot of the kind {@code login} names, by the name the text wrote ({@code connector.login}).
      * <p>
      * The URL is a path, which dc puts after the source's URL, or an absolute URL whose origin is the source's or one
-     * the ask's login lists with {@code for} ({@code connector.origin}): another login's origins are not the ask's,
-     * so no login's session goes where it is not for. No header of the ask may carry a
+     * the block's login lists with {@code for}; an ask with another login of the block goes only to an origin that
+     * login lists, never to the source's ({@code connector.origin}). Another login's origins are not the ask's, so no
+     * login's session goes where it is not for. No header of the ask may carry a
      * credential: {@code Authorization}, {@code Proxy-Authorization}, {@code Cookie} and a header the configuration
      * masks are refused, as are those dc or the HTTP client sets itself ({@code connector.header}), the
      * {@code Content-Type} among them: a {@code POST}'s is the one {@link Ask#post} gives with the body.

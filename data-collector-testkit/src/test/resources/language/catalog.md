@@ -30,7 +30,7 @@ description: >-
 | `catalog` | `specification`, the functions | `"catalog" name "{" catalog-block "}"` |  | Reads a made-up catalog of books, for tests. |
 | `shelves` | `catalog`, the shelves | `"shelves" ( "all" \| string { "," string } ) "{" catalog-shelf-block "}"` |  | The shelves read, and what of them. |
 | `books` | `catalog-shelf`, the lines | `"books" ( "all" \| data-name { "," data-name } )` | once; without it: `all` | The books of a shelf that are read. |
-| `pages` | `catalog-shelf`, the lines | `"pages" [ "with" "auth" login ]` | once | The pages of the books are read too, with another login than the block's when it names one. |
+| `pages` | `catalog-shelf`, the lines | `"pages" [ "with" "auth" login "at" string ]` | once | The pages of the books are read too: at the source, or with another login than the block's at an origin that login lists. |
 | `files` | `catalog`, the content | `"files" ( "none" \| "up" "to" number "MB" )` | once; without it: `up to 250 MB` | Which files' content is stored. |
 | `every` | `catalog`, the content | `"every" duration [ "from" name ]` | once | How often the catalog is read again. |
 | `tag` | `catalog`, the content | `"tag" "(" value ")"` |  | A tag the catalog's requests send, which may come from the operator's configuration. |
