@@ -594,14 +594,20 @@ one `update`: it counts what the instance reports it spent since its last renewa
 it was spent), the allotments of expired leases as spent, the source's `left` (below), and frees only the buckets
 wholly before a renewal the source said; it then grants each budget at most the mean rate of two lease
 periods plus a burst, or the cost of the instance's next request when that is more, divided max-min fairly by what each
-wants (`Leases.divide`), with what no instance wants going to the one that renews. Every live lease is owed a floor
-of each budget: a burst (`Spending.burst`) or an equal part of what is left among the live leases and one more, the
-lesser (none when that is under a unit). A grant is at least the floor, even for an instance that wants less (one
-that was idle wants nothing), and takes of the rest only what leaves free the floors that the other live leases lack
-and the floor of one that may join, so an instance that joins, or has been idle, starts at once on units nobody holds,
-with no renewal of the busy ones (a gate renews before its first attempt). The floor never takes from the renewer's
-own floor or the cost of its first attempt. A budget too small for a floor for each instance is granted as it was:
-the instances that renew first hold it. The count and the live allotments never pass the budget. When one budget cannot give the next request its cost, the instance is granted nothing of any,
+wants (`Leases.divide`), with what no instance wants going to the one that renews. Every live lease is owed a part of
+each budget, `owedEach` in `Allotments.grant` (the operator's documents call it the floor): a burst (`Spending.burst`)
+or an equal part of what is left among the live leases and one more, the lesser (none when that is under a unit). A
+grant is at least that part, even for an instance that wants less (one that was idle wants nothing), and takes of the
+rest only what leaves free the parts that the other live leases lack and the part of one that may join, so an instance
+that joins, or has been idle, starts at once on units nobody holds, with no renewal of the busy ones (a gate renews
+before its first attempt). It never takes from the renewer's own part or the cost of its first attempt. A budget too
+small for a part for each instance is granted as it was: the instances that renew first hold it. A lease keeps its part
+while it lives, idle or not, until its gate is dropped after `data.collector.limits.idle` (10 minutes by default): with
+k idle leases a busy instance holds about the units left less k + 1 parts, each at most an equal part of them among k +
+2 (600 a minute, 20 instances on a host, 19 of them idle: a part of 10, so the busy instance holds 10 of 210), which
+means more renewals, and so more writes to a shared store, than before. The count and the live allotments never pass the
+budget.
+When one budget cannot give the next request its cost, the instance is granted nothing of any,
 so no instance holds units it cannot use. `Spending` spends only within its allotment until the lease would expire;
 the reserve of the attempts in flight is reported as spent, and their answers within it are not counted again. A
 request held back by its allotment makes the gate's lease due a second later. A hold is written at once and taken by

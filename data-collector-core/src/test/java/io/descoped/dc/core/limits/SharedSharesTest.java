@@ -189,19 +189,19 @@ class SharedSharesTest {
             // wanted, but not the floors: a grant holds at most 210 (two periods of 10 s at 600 a minute and a burst
             // of 10), and every live lease is owed a floor of one burst (10, less than an equal part among three),
             // east its own and one more that may join, so west holds 210 - 10 - 10
-            long floor = Spending.burst(PER_MINUTE.units());
-            long cap = 2 * PER_MINUTE.units() * LEASE.toMillis() / PER_MINUTE.window().toMillis() + floor;
-            assertEquals(floor, perMinute.allotment().granted(), "east idles on its floor");
-            assertEquals(floor, perMinute.allotment().left());
-            assertEquals(cap - 2 * floor, perMinute.kept().othersGranted());
+            long owedEach = Spending.burst(PER_MINUTE.units());
+            long cap = 2 * PER_MINUTE.units() * LEASE.toMillis() / PER_MINUTE.window().toMillis() + owedEach;
+            assertEquals(owedEach, perMinute.allotment().granted(), "east idles on its floor");
+            assertEquals(owedEach, perMinute.allotment().left());
+            assertEquals(cap - 2 * owedEach, perMinute.kept().othersGranted());
 
             // what west spends since is its allotment's, and the clock moves its times
             spend(westRun, 2);
             time.advance(Duration.ofSeconds(4));
             HostState.Allotment spent = west.host(HOST, true).orElseThrow().budgets().getFirst().allotment();
-            assertEquals(cap - 2 * floor, spent.granted());
+            assertEquals(cap - 2 * owedEach, spent.granted());
             assertEquals(2, spent.spent());
-            assertEquals(cap - 2 * floor - 2, spent.left());
+            assertEquals(cap - 2 * owedEach - 2, spent.left());
             assertEquals(Duration.ofSeconds(4), spent.renewedAgo());
             assertEquals(LEASE.multipliedBy(Leases.EXPIRES_AFTER).minusSeconds(4), spent.expiresIn());
             assertEquals(5, west.host(HOST, true).orElseThrow().budgets().getFirst().kept().counted(),
@@ -213,7 +213,7 @@ class SharedSharesTest {
             assertEquals(0, ended.budgets().getFirst().allotment().left());
             assertEquals(Duration.ZERO, ended.budgets().getFirst().allotment().expiresIn());
             assertEquals(0, ended.budgets().getFirst().kept().others(), "the other lease ended as well");
-            assertEquals(cap - floor, ended.budgets().getFirst().kept().ended(),
+            assertEquals(cap - owedEach, ended.budgets().getFirst().kept().ended(),
                     "west's allotment and east's own, both counted as spent by the next renewal");
 
             // the other instance sees the same host from its side, and the listing gives the same

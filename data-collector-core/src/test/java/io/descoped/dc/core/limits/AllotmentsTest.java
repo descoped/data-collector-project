@@ -388,9 +388,9 @@ class AllotmentsTest {
             long pool = Math.clamp(units - counted(joined, key, now), 0,
                     (long) Math.ceil((double) units * period.toMillis() * Allotments.PERIODS
                             / key.window().toMillis()) + Spending.burst(units));
-            long floor = Math.min(Spending.burst(units), pool / 3);
-            assertTrue(granted(joined, key) >= floor, "seed " + seed + ": " + granted(joined, key)
-                    + " of a floor of " + floor + " (units " + units + ", pool " + pool + ")");
+            long owedEach = Math.min(Spending.burst(units), pool / 3);
+            assertTrue(granted(joined, key) >= owedEach, "seed " + seed + ": " + granted(joined, key)
+                    + " of a floor of " + owedEach + " (units " + units + ", pool " + pool + ")");
             assertTrue(liveAllotted(joined.budget(), now, key) + counted(joined, key, now) <= units, "seed " + seed);
         }
     }
@@ -434,6 +434,50 @@ class AllotmentsTest {
                 assertTrue(count + live <= units, "seed " + seed + " step " + step + ": counted " + count
                         + " and allotted " + live + " of " + units);
             }
+        }
+    }
+
+    // one busy instance and k idle ones on 600 a minute (a pool of 210, a burst of 10): every idle lease holds its owed
+    // part, which is the burst or an equal part of the pool among the k + 2 (the idle, the busy and one that may
+    // join), whichever is less, and the busy instance holds the pool less k + 1 of those, never less than its own
+    @Test
+    void aBusyInstanceHoldsThePoolLessTheOwedPartsOfTheIdleOnes() {
+        long pool = 210;
+        for (int idle : new int[]{1, 5, 19, 30, 60}) {
+            long owedEach = Math.min(10, pool / (idle + 2));
+            Allotments.Renewed busy = Allotments.renew(Budget.EMPTY, report("busy", MINUTE, 600, 0, 0, null), T0,
+                    PERIOD);
+            Budget budget = busy.budget();
+            Instant at = T0;
+            long busyHeld = granted(busy, MINUTE);
+            long[] held = new long[idle];
+            // the idle ones join, one after another, and then every one renews, idle ones first, a few periods over
+            for (int i = 0; i < idle; i++) {
+                at = at.plusMillis(100);
+                Allotments.Renewed joined = Allotments.renew(budget, report("idle" + i, MINUTE, 600, 0, 0, null), at,
+                        PERIOD);
+                held[i] = granted(joined, MINUTE);
+                budget = joined.budget();
+            }
+            for (int round = 1; round <= 3; round++) {
+                for (int i = 0; i < idle; i++) {
+                    at = at.plusMillis(10);
+                    Allotments.Renewed again = Allotments.renew(budget,
+                            report("idle" + i, MINUTE, 600, 0, held[i], 0L), at, PERIOD);
+                    held[i] = granted(again, MINUTE);
+                    budget = again.budget();
+                }
+                at = at.plusMillis(10);
+                busy = Allotments.renew(budget, report("busy", MINUTE, 600, 0, busyHeld, null), at, PERIOD);
+                busyHeld = granted(busy, MINUTE);
+                budget = busy.budget();
+            }
+            for (int i = 0; i < idle; i++) {
+                assertEquals(owedEach, held[i], idle + " idle: the owed part of idle" + i);
+            }
+            assertEquals(Math.max(pool - (idle + 1) * owedEach, owedEach), busyHeld,
+                    idle + " idle: the busy one holds");
+            assertTrue(liveAllotted(budget, at, MINUTE) + counted(busy, MINUTE, at) <= 600, idle + " idle");
         }
     }
 }
