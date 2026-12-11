@@ -463,7 +463,7 @@ public class SpecificationCase implements AutoCloseable {
      * @return the worker
      */
     public BuiltWorker build(Specification model, ContentStore store) {
-        BuiltWorker worker = CaseWorkers.build(this, model, store, configuration(), !realRequests, settings);
+        BuiltWorker worker = CaseWorkers.build(this, model, store);
         built.add(worker);
         return worker;
     }
@@ -715,8 +715,18 @@ public class SpecificationCase implements AutoCloseable {
         }
     }
 
+    // what the case gives each worker it builds beside the text
+    WorkerSettings settings() {
+        return settings;
+    }
+
+    // whether the case lets its workers reach origins it did not map
+    boolean allowsRealRequests() {
+        return realRequests;
+    }
+
     // the configuration of a worker built now: the keys, and the pairs of the host mapping joined
-    private Map<String, String> configuration() {
+    Map<String, String> configuration() {
         Map<String, String> all = new LinkedHashMap<>(configuration);
         for (String pairs : mappings) {
             all.merge(HOST_MAPPING, pairs, (mapping, more) -> mapping + ";" + more);

@@ -1,5 +1,6 @@
 package io.descoped.dc.testkit;
 
+import io.descoped.dc.testkit.log.CapturedLog;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
@@ -32,7 +33,7 @@ class TestKitBaseApiTest {
                 "io.descoped.dc.testkit.log", "io.descoped.dc.testkit.plugin", "io.descoped.dc.testkit.simulator",
                 "io.descoped.dc.testkit.stream");
         assertEquals(packages, Set.copyOf(ApiSignatures.classes(MODULE).stream().map(Class::getPackageName).toList()));
-        assertTrue(ApiSignatures.classes(MODULE).stream().anyMatch(type -> type.getSimpleName().equals("CapturedLog")));
+        assertTrue(ApiSignatures.classes(MODULE).contains(CapturedLog.class));
     }
 
     // the scan sees what it is to hold: with the JDK's types alone allowed, it reports a type of the API in a static

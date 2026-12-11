@@ -145,7 +145,7 @@ public final class TestKey {
             verifier.initVerify(key);
             verifier.update(content);
             return verifier.verify(signature);
-        } catch (GeneralSecurityException | IllegalArgumentException e) {
+        } catch (GeneralSecurityException | IllegalArgumentException _) {
             return false;
         }
     }

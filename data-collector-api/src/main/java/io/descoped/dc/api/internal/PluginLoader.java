@@ -81,6 +81,7 @@ public final class PluginLoader {
 
     // the store of host state the server has itself, which is no provider
     private static final String LOCAL_STORE = "local";
+    private static final String THE_JAR = "the jar ";
 
     // the kinds of provider; a name is unique within a namespace, and an engine observer has none
     private enum Namespace {
@@ -273,10 +274,10 @@ public final class PluginLoader {
             return ModuleFinder.of(jar).findAll().stream()
                     .map(ModuleReference::descriptor)
                     .findFirst()
-                    .orElseThrow(() -> refused(name, "the jar " + jar.getFileName() + " is no module"));
+                    .orElseThrow(() -> refused(name, THE_JAR + jar.getFileName() + " is no module"));
         } catch (FindException | SecurityException e) {
             // its message holds the path of the folder, which is configuration
-            throw refused(name, "the jar " + jar.getFileName() + " cannot be read as a module ("
+            throw refused(name, THE_JAR + jar.getFileName() + " cannot be read as a module ("
                     + (e.getCause() == null ? e : e.getCause()).getClass().getName() + ")");
         }
     }
@@ -286,7 +287,7 @@ public final class PluginLoader {
         if (module.isAutomatic()) {
             if (module.provides().stream().anyMatch(provided -> KINDS.stream()
                     .anyMatch(kind -> kind.service().getName().equals(provided.service())))) {
-                throw refused(name, "the jar " + jar.getFileName() + " gives dc a provider and has no"
+                throw refused(name, THE_JAR + jar.getFileName() + " gives dc a provider and has no"
                         + " module-info: a plug-in is a named module, which says what it requires");
             }
             return;

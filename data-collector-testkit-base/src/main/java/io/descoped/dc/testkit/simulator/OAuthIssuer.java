@@ -370,7 +370,7 @@ public class OAuthIssuer {
         try {
             header = JSON.readTree(Base64.getUrlDecoder().decode(parts[0]));
             claims = JSON.readTree(Base64.getUrlDecoder().decode(parts[1]));
-        } catch (IOException | IllegalArgumentException e) {
+        } catch (IOException | IllegalArgumentException _) {
             return refuse(401, "invalid_client", "The client assertion is not a signed JWT");
         }
         String clientId = claims.path("iss").asText(null);
@@ -385,7 +385,7 @@ public class OAuthIssuer {
         byte[] signature;
         try {
             signature = Base64.getUrlDecoder().decode(parts[2]);
-        } catch (IllegalArgumentException e) {
+        } catch (IllegalArgumentException _) {
             return refuse(401, "invalid_client", "The signature is not Base64url");
         }
         if (!TestKey.verifies(key, header.path("alg").asText(null), signed, signature)) {
@@ -425,7 +425,7 @@ public class OAuthIssuer {
         try {
             decoded = new String(Base64.getDecoder().decode(authorization.substring(6).trim()),
                     StandardCharsets.UTF_8);
-        } catch (IllegalArgumentException e) {
+        } catch (IllegalArgumentException _) {
             return null;
         }
         int colon = decoded.indexOf(':');

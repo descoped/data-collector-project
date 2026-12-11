@@ -2,7 +2,6 @@ package io.descoped.dc.core;
 
 import io.descoped.dc.api.Processor;
 import io.descoped.dc.api.content.ContentStore;
-import io.descoped.dc.api.model.Specification;
 import io.descoped.dc.api.observer.EngineObserver;
 import io.descoped.dc.core.executor.Worker;
 import io.descoped.dc.core.executor.WorkerInternals;

@@ -66,8 +66,8 @@ public final class FeatureDocuments {
 
     private static final String SCHEMA = "feature.schema.json";
 
-    // the features every server of dc has besides the built-in ones, by name, each with the class of its provider;
-    // data-collector-server's tests hold it to what the server has
+    // the features every server of dc has besides the built-in ones, by name, each with the class of its provider,
+    // which the tests of data-collector-server hold to what the server has
     private static final Map<String, String> DC_FEATURES = dcFeaturesInOrder();
 
     private final Feature feature;

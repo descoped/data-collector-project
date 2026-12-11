@@ -187,8 +187,8 @@ public final class CapturedLog implements AutoCloseable {
             Formatter formatter = new SimpleFormatter();
             handler = new Handler() {
                 @Override
-                public void publish(LogRecord record) {
-                    lines.accept(line(formatter.formatMessage(record), record.getThrown()));
+                public void publish(LogRecord logRecord) {
+                    lines.accept(line(formatter.formatMessage(logRecord), logRecord.getThrown()));
                 }
 
                 @Override

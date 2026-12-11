@@ -427,8 +427,7 @@ public final class PluginBoundary {
             }
             // the module an option changes: before the slash of --add-opens and --add-exports, before the = of
             // --add-reads and --patch-module
-            int end = option.equals("--add-opens") || option.equals("--add-exports") ? value.indexOf('/')
-                    : value.indexOf('=');
+            int end = value.indexOf(option.equals("--add-opens") || option.equals("--add-exports") ? '/' : '=');
             String changed = CHANGES.contains(option) && end > 0 ? value.substring(0, end) : null;
             if (changed != null && dc(changed) && !changed.equals(module)) {
                 found.add("changes a module of dc: " + option + " " + value);

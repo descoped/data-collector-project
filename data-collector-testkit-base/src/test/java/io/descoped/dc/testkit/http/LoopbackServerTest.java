@@ -78,9 +78,24 @@ class LoopbackServerTest {
     @Test
     void thatAChunkedBodyIsReadAndAConnectionServesTwoRequests() throws IOException {
         try (LoopbackServer server = echo()) {
-            String answers = exchange(server, "POST /chunked HTTP/1.1\r\nHost: x\r\nTransfer-Encoding: chunked\r\n\r\n"
-                    + "3;ext=1\r\nabc\r\n2\r\nde\r\n0\r\nTrailer: t\r\n\r\n"
-                    + "HEAD /head HTTP/1.1\r\nHost: x\r\nContent-Length: 2\r\nConnection: close\r\n\r\nzz");
+            String answers = exchange(server, """
+                    POST /chunked HTTP/1.1\r
+                    Host: x\r
+                    Transfer-Encoding: chunked\r
+                    \r
+                    3;ext=1\r
+                    abc\r
+                    2\r
+                    de\r
+                    0\r
+                    Trailer: t\r
+                    \r
+                    HEAD /head HTTP/1.1\r
+                    Host: x\r
+                    Content-Length: 2\r
+                    Connection: close\r
+                    \r
+                    zz""");
 
             assertTrue(answers.startsWith("HTTP/1.1 200 OK\r\n"), answers);
             assertTrue(answers.contains("Content-Length: 5\r\n\r\nabcde"), answers);

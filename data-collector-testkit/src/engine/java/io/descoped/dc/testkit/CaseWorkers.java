@@ -35,17 +35,19 @@ public final class CaseWorkers {
     private CaseWorkers() {
     }
 
-    static BuiltWorker build(SpecificationCase owner, Specification model, ContentStore store,
-                             Map<String, String> configuration, boolean refuseUnmapped, WorkerSettings settings) {
+    // the worker of a model the case builds: with the case's configuration and settings, refusing the origins it
+    // did not map unless it allows real requests
+    static BuiltWorker build(SpecificationCase owner, Specification model, ContentStore store) {
+        WorkerSettings settings = owner.settings();
         AtomicReference<WorkerStatus> status = new AtomicReference<>();
         Worker.WorkerBuilder builder = Worker.newBuilder()
                 .specification(model)
-                .configuration(configuration)
+                .configuration(owner.configuration())
                 .contentStore(store)
                 .keepContentStoreOpenOnWorkerCompletion(true)
                 .workerObserver(new WorkerObserver(observable -> {
                 }, (observable, outcome) -> status.set(outcome)));
-        if (refuseUnmapped) {
+        if (!owner.allowsRealRequests()) {
             builder.destinationCheck(SpecificationCase::unmapped);
         }
         settings.parameters.forEach(builder::parameter);

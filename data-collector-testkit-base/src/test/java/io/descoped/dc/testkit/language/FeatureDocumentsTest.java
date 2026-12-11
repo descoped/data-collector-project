@@ -37,8 +37,15 @@ class FeatureDocumentsTest {
         assertTrue(Files.exists(docs.resolve("lines-1.json")));
         assertTrue(Files.exists(docs.resolve("lines.tmLanguage.json")));
         String reference = read(docs.resolve("lines.md"));
-        assertTrue(reference.startsWith("---\ntitle: \"lines 1\"\ndescription: >-\n  A made-up language.\n---\n\n"
-                + "# lines 1: lines query\n"), reference);
+        assertTrue(reference.startsWith("""
+                ---
+                title: "lines 1"
+                description: >-
+                  A made-up language.
+                ---
+
+                # lines 1: lines query
+                """), reference);
         documents.assertWritten();
     }
 
@@ -56,24 +63,24 @@ class FeatureDocumentsTest {
 
     @Test
     void theNameOfAQueryLanguageOfDcsCoreIsRefused(@TempDir Path docs) {
-        AssertionFailedError failed = assertThrows(AssertionFailedError.class,
-                () -> FeatureDocuments.of(new Language("regex")).in(docs).assertJson());
+        FeatureDocuments documents = FeatureDocuments.of(new Language("regex")).in(docs);
+        AssertionFailedError failed = assertThrows(AssertionFailedError.class, documents::assertJson);
         assertTrue(failed.getMessage().contains("regex 1 has the name of a feature every server of dc has"),
                 failed.getMessage());
     }
 
     @Test
     void theNameOfAPlugInTheImageShipsIsRefused(@TempDir Path docs) {
-        AssertionFailedError failed = assertThrows(AssertionFailedError.class,
-                () -> FeatureDocuments.of(new Language("css")).in(docs).assertJson());
+        FeatureDocuments documents = FeatureDocuments.of(new Language("css")).in(docs);
+        AssertionFailedError failed = assertThrows(AssertionFailedError.class, documents::assertJson);
         assertTrue(failed.getMessage().contains("css 1 has the name of a feature every server of dc has"),
                 failed.getMessage());
     }
 
     @Test
     void theNameOfABuiltInFeatureIsRefused(@TempDir Path docs) {
-        AssertionFailedError failed = assertThrows(AssertionFailedError.class,
-                () -> FeatureDocuments.of(new Language("crawl")).in(docs).assertJson());
+        FeatureDocuments documents = FeatureDocuments.of(new Language("crawl")).in(docs);
+        AssertionFailedError failed = assertThrows(AssertionFailedError.class, documents::assertJson);
         assertTrue(failed.getMessage().contains("cannot stand beside dc's features"), failed.getMessage());
     }
 

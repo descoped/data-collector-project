@@ -6,7 +6,6 @@ import io.descoped.dc.core.executor.Worker;
 import io.descoped.dc.core.executor.WorkerObserver;
 import io.descoped.dc.core.executor.WorkerStatus;
 
-import java.util.Map;
 import java.util.concurrent.atomic.AtomicReference;
 
 // builds the worker of a case: dc's worker, of which the kit gives out only what runs it, stops it and tells how it
@@ -18,17 +17,19 @@ final class CaseWorkers {
     private CaseWorkers() {
     }
 
-    static BuiltWorker build(SpecificationCase owner, Specification model, ContentStore store,
-                             Map<String, String> configuration, boolean refuseUnmapped, WorkerSettings settings) {
+    // the worker of a model the case builds: with the case's configuration and settings, refusing the origins it
+    // did not map unless it allows real requests
+    static BuiltWorker build(SpecificationCase owner, Specification model, ContentStore store) {
+        WorkerSettings settings = owner.settings();
         AtomicReference<WorkerStatus> status = new AtomicReference<>();
         Worker.WorkerBuilder builder = Worker.newBuilder()
                 .specification(model)
-                .configuration(configuration)
+                .configuration(owner.configuration())
                 .contentStore(store)
                 .keepContentStoreOpenOnWorkerCompletion(true)
                 .workerObserver(new WorkerObserver(observable -> {
                 }, (observable, outcome) -> status.set(outcome)));
-        if (refuseUnmapped) {
+        if (!owner.allowsRealRequests()) {
             builder.destinationCheck(SpecificationCase::unmapped);
         }
         settings.parameters.forEach(builder::parameter);
