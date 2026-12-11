@@ -137,8 +137,9 @@ public final class LoopbackServer implements AutoCloseable {
 
     private void serve(Socket connection) {
         try (connection) {
-            // an answer goes out at its flush, whole: a head and a body written apart, with Nagle's algorithm on, wait
-            // for the client's delayed ACK of the head (40 ms on Linux) before the body leaves
+            // no wait for the client's ACK: a head and a body written apart, with Nagle's algorithm on, wait for the
+            // client's delayed ACK of the head (40 ms on Linux) before the body leaves; and an answer of up to
+            // BUFFER_BYTES leaves at its flush in one write
             connection.setTcpNoDelay(true);
             Input in = new Input(connection);
             OutputStream out = new BufferedOutputStream(connection.getOutputStream(), BUFFER_BYTES);

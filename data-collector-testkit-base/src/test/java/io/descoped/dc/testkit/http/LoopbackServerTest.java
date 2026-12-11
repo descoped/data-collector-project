@@ -75,6 +75,24 @@ class LoopbackServerTest {
         }
     }
 
+    // an answer leaves at once: with its head and body written apart and Nagle's algorithm on, each answer waited for
+    // the client's delayed ACK, 40 ms on Linux (2 s for these 50), which macOS does not show
+    @Test
+    void thatFiftyAnswersOnOneConnectionAreNotHeldForTheClientsAck() throws IOException, InterruptedException {
+        try (LoopbackServer server = echo();
+             HttpClient client = HttpClient.newBuilder().version(HttpClient.Version.HTTP_1_1).build()) {
+            HttpRequest request = HttpRequest.newBuilder(URI.create(server.url() + "/a"))
+                    .POST(HttpRequest.BodyPublishers.ofString("x".repeat(100))).build();
+            client.send(request, HttpResponse.BodyHandlers.ofString());
+            long start = System.nanoTime();
+            for (int i = 0; i < 50; i++) {
+                assertEquals(200, client.send(request, HttpResponse.BodyHandlers.ofString()).statusCode());
+            }
+            long millis = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start);
+            assertTrue(millis < 1000, () -> "50 answers took " + millis + " ms");
+        }
+    }
+
     @Test
     void thatAChunkedBodyIsReadAndAConnectionServesTwoRequests() throws IOException {
         try (LoopbackServer server = echo()) {
