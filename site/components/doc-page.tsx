@@ -22,15 +22,17 @@ export async function docMetadata(collection: DocCollection, slug: string): Prom
 }
 
 /**
- * A docs page: its markdown body with the headings GitHub would give it, the contents of the page beside it, and the
- * pages before and after it
+ * A docs page: its markdown body with the headings GitHub would give it, what the site adds below it (`children`), the
+ * contents of the page beside it, and the pages before and after it
  */
 export async function DocPage({
   collection,
   slug,
+  children,
 }: {
   collection: DocCollection
   slug: string
+  children?: React.ReactNode
 }): Promise<React.ReactElement> {
   const doc = await site.loader.getPublished({ collection, slug })
   if (!doc) notFound()
@@ -45,6 +47,7 @@ export async function DocPage({
         <SeoJsonLd collection={collection} slug={slug} />
         {/* The HTML of the repository's own docs/, rendered when the site is built: trusted input, never a visitor's */}
         <div className="cms-markdown prose" dangerouslySetInnerHTML={{ __html: html }} />
+        {children}
         {hasFigures && <Mermaid />}
         <CodeCopy />
         <FigureZoom />

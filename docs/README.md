@@ -14,8 +14,9 @@ find the next page. dc checks the text, runs it as a [task](glossary.md#task) on
 [position](glossary.md#position) in a [topic](glossary.md#topic), once and in the order of the source. When a run
 stops, the next run of the same specification goes on where it stopped.
 
-This documentation is in two parts, for two kinds of reader, with the reference of the specification language
-between them and a [glossary](glossary.md) of the terms all of them use. Every document is written from the code as
+This documentation is in two parts, for two kinds of reader, with the reference of the specification language and
+of the [extension languages](extensions/README.md) that plug-ins add between them, and a [glossary](glossary.md) of
+the terms all of them use. Every document is written from the code as
 it is. What is unfinished is said where a reader meets it, in a paragraph that starts with "Not finished:". dc is not
 released yet; [What's new](whats-new.md) says what its first release gives.
 
@@ -55,7 +56,16 @@ reference of its own, with the JSON document of each feature that tools read.
 | [crawl 1](language/crawl.md) | Crawling a web site. |
 | [journey 1](language/journey.md) | Steps in a real browser. |
 | [auth 1](language/auth.md) | Logins. |
-| [jq 1](language/jq.md), [xpath 1](language/xpath.md), [regex 1](language/regex.md), [css 1](../plugins/data-collector-query-css/docs/css.md) | The query languages. |
+| [jq 1](language/jq.md), [xpath 1](language/xpath.md), [regex 1](language/regex.md) | The query languages. |
+
+## Extension languages
+
+The words that plug-ins add to the language, each a versioned feature that a text names on its `uses` line, with a
+reference of its own that the plug-in keeps in its module.
+
+| Document | What it is |
+|---|---|
+| [Extension languages](extensions/README.md) | What an extension language is, and the reference of each plug-in this repository ships, among them the query language `css`, the fetcher `browser` and the connector `sharepoint`. |
 
 ## For those who build on dc or change it
 

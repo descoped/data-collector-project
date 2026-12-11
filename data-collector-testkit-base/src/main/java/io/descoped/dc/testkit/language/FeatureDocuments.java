@@ -34,7 +34,10 @@ import static org.junit.jupiter.api.Assertions.fail;
  *     <li>{@code <name>-<version>.json}, the JSON document tools read, in the form of the schema of every feature's
  *     ({@link #schema()});</li>
  *     <li>{@code <name>.md}, its reference, whose tables are written from the feature and whose text around them
- *     the author writes; a feature that has none yet gets one with every table in its place, to write around;</li>
+ *     the author writes, starting with the front matter (a {@code title} and a {@code description}) that the
+ *     documentation site reads, which shows the reference of each plug-in of {@code plugins/} under "Extension
+ *     languages"; a feature that has none yet gets one with its front matter and every table in its place, to
+ *     write around;</li>
  *     <li>{@code <name>.tmLanguage.json}, its own TextMate grammar, which an editor or a highlighter adds beside
  *     dc's ({@code dc.tmLanguage.json}) to colour what the feature adds.</li>
  * </ul>
@@ -170,9 +173,10 @@ public final class FeatureDocuments {
     }
 
     /**
-     * Checks that the reference holds every table the feature has, each as the feature gives it, and no other, or
-     * writes its tables; a feature with no reference yet gets one with every table in its place, and the test fails
-     * once.
+     * Checks that the reference starts with its front matter, a {@code title} and a {@code description}, which the
+     * documentation site reads, and holds every table the feature has, each as the feature gives it, and no other, or
+     * writes its tables; a feature with no reference yet gets one with its front matter and every table in its place,
+     * and the test fails once.
      */
     public void assertMarkdown() {
         Language language = language();
@@ -181,11 +185,28 @@ public final class FeatureDocuments {
             Golden.assertGolden(FeatureTables.skeleton(feature, language), file);
             return;
         }
+        String document = Golden.read(file);
+        if (!hasFrontMatter(document)) {
+            fail(file + ": the reference starts with no front matter: a line ---, a line title:, a line description:"
+                    + " and a line --- again");
+        }
         try {
-            Golden.assertGolden(FeatureTables.fill(Golden.read(file), feature, language), file);
+            Golden.assertGolden(FeatureTables.fill(document, feature, language), file);
         } catch (IllegalArgumentException e) {
             fail(file + ": " + e.getMessage());
         }
+    }
+
+    private static boolean hasFrontMatter(String document) {
+        if (!document.startsWith("---\n")) {
+            return false;
+        }
+        int end = document.indexOf("\n---\n", 3);
+        if (end < 0) {
+            return false;
+        }
+        String matter = document.substring(0, end + 1);
+        return matter.contains("\ntitle: ") && matter.contains("\ndescription: ");
     }
 
     /**

@@ -36,7 +36,10 @@ content store writes to rawdata-client topics. The server runs specifications as
 
 The plug-ins of this repository (`discarding`, `rawdata`, `css`, `postgres`, `browser`, `sharepoint`) are modules of the
 reactor under `plugins/` (`plugins/<module>`, their parent `../../pom.xml`), each with its documents in its `docs`
-(owner's decision, 2026-12-10); a new plug-in goes there too. `docs/` holds the documentation (Markdown; diagrams in Mermaid) and `examples/` the compose setups, configuration
+(owner's decision, 2026-12-10); a new plug-in goes there too. `docs/` holds the documentation (Markdown; diagrams in Mermaid; `docs/extensions/README.md` is the home of the
+site's section Extension languages, whose pages are the references the plug-ins keep in `plugins/<module>/docs/`,
+each with front matter, read by the site from there (`site/extensions.ts`), so a new plug-in joins with no change to
+`docs/` or `site/`) and `examples/` the compose setups, configuration
 profiles and real-world specifications; neither is a Maven module. `examples/plugin-template` is a plug-in (the query language `lines`) written as an outsider writes one: no parent,
 no module of the reactor, of dc only the plug-in API, the test kit and the BOM at their published coordinates, its
 contract, its documents in its `docs` and a run of a text with the kit; CI installs the SDK and builds it after the

@@ -183,7 +183,7 @@ writes its own documents with (data-collector-dsl, [The language](language.md#th
 
 | File | What it is |
 |---|---|
-| `<name>.md` | The reference, for people. Its tables (`about`, `words`, `options`, `codes`, ...) are written from the feature, between the lines `<!-- generated NAME -->` and `<!-- end generated NAME -->`; the author writes the text around them. |
+| `<name>.md` | The reference, for people. It starts with front matter, a `title` and a `description`, which the documentation site reads. Its tables (`about`, `words`, `options`, `codes`, ...) are written from the feature, between the lines `<!-- generated NAME -->` and `<!-- end generated NAME -->`; the author writes the text around them. |
 | `<name>-<version>.json` | The JSON document tools read, in the form of `feature.schema.json`, as the server gives it at `GET /language/<name>/<version>`. |
 | `<name>.tmLanguage.json` | Its TextMate grammar: an injection grammar into `source.dc`, which an editor or Shiki adds beside `dc.tmLanguage.json` to colour what the feature adds (a query language's queries, a connector's words, a fetcher's options). The documentation site loads the grammar of every plug-in of this repository. |
 
@@ -201,9 +201,15 @@ class CssDocumentsTest {
 ```
 
 The files are golden files: `-Dgolden.update=true` writes them, and a file that does not exist is written and fails
-the test once, so it is read before it is committed. A feature with no reference yet gets one with every table in its
-place, to write the text around. The feature must also stand beside dc's built-in features as one language: a name or
-a word of theirs fails the test. dc's own documents link to a plug-in's reference and hold none of it.
+the test once, so it is read before it is committed. A feature with no reference yet gets one with its front matter
+(the feature and its version for `title`, its meaning for `description`) and every table in its place, to write the
+text around; a reference without front matter fails the test. The feature must also stand beside dc's built-in
+features as one language: a name or a word of theirs fails the test. dc's own documents link to a plug-in's reference
+and hold none of it.
+
+The documentation site shows the reference of every plug-in of `plugins/` under
+[Extension languages](../extensions/README.md), from the plug-in's module, so a plug-in added there with its
+reference joins the section with no change to dc's documents or to the site.
 
 ## What every plug-in keeps secret
 

@@ -137,21 +137,35 @@ public final class FeatureTables {
     }
 
     /**
-     * A new document of a feature, for a plug-in that has none yet: a title, and each of its tables in its place, to
-     * write the reference around.
+     * A new document of a feature, for a plug-in that has none yet: its front matter (a {@code title}, the feature
+     * and its version, and a {@code description}, its meaning), which a site of documents reads, a title, and each of
+     * its tables in its place, to write the reference around.
      *
      * @param feature  the feature
      * @param language the language the feature is read in
      * @return the document, ending with a line feed
      */
     public static String skeleton(Feature feature, Language language) {
-        StringBuilder out = new StringBuilder("# ").append(feature.use()).append(": ").append(feature.title())
-                .append("\n");
+        StringBuilder out = new StringBuilder(frontMatter(feature)).append("\n# ").append(feature.use()).append(": ")
+                .append(feature.title()).append("\n");
         for (String section : sections(feature)) {
             out.append('\n').append(start(section)).append('\n').append(section(section, feature, language))
                     .append(end(section)).append('\n');
         }
         return out.toString();
+    }
+
+    private static String frontMatter(Feature feature) {
+        StringBuilder out = new StringBuilder("---\ntitle: \"").append(feature.use()).append("\"\ndescription: >-\n");
+        StringBuilder line = new StringBuilder();
+        for (String word : feature.meaning().strip().split("\\s+")) {
+            if (!line.isEmpty() && line.length() + 1 + word.length() > 116) {
+                out.append("  ").append(line).append('\n');
+                line.setLength(0);
+            }
+            line.append(line.isEmpty() ? "" : " ").append(word);
+        }
+        return out.append("  ").append(line).append("\n---\n").toString();
     }
 
     private static String about(Feature feature) {

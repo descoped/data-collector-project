@@ -727,9 +727,11 @@ pnpm build     # the whole site, as static files in out/
 ```
 
 Each folder of `docs/` is a collection of the site (`site/krantho.collections.ts`): `docs/` itself, `docs/user/`,
-`docs/language/` and `docs/developer/`. Each document starts with front matter that the site reads: `title` (its name in
-the sidebar), `description` (for search engines and the index), `order` (its place in its folder's group) and
-`section` (the group of the sidebar it is indented under). A link to another document is a relative path, and a link
+`docs/language/`, `docs/extensions/` and `docs/developer/`. The `docs` folder of each module of `plugins/` that holds a
+reference is a collection too (`site/extensions.ts`), shown with `docs/extensions/` as the group "Extension languages"
+at `/docs/extensions/<feature>/`, so a new plug-in's reference joins it with no change to the site. Each document
+starts with front matter that the site reads: `title` (its name in the sidebar), `description` (for search engines and
+the index), `order` (its place in its folder's group) and `section` (the group of the sidebar it is indented under). A link to another document is a relative path, and a link
 to a section names the id GitHub gives the heading, so it leads to the same place on the site as on GitHub.
 
 `.github/workflows/pages.yml` builds the site and publishes it to GitHub Pages. It sets `KRANTHO_SITE_BASE_URL` to the

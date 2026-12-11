@@ -42,7 +42,8 @@ class FeatureTablesTest {
     @Test
     void aNewDocumentHoldsEveryTableAndFillsAsItIs() {
         String skeleton = FeatureTables.skeleton(CATALOG, LANGUAGE);
-        assertTrue(skeleton.startsWith("# catalog 1.1: The catalog\n"), skeleton);
+        assertTrue(skeleton.startsWith("---\ntitle: \"catalog 1.1\"\ndescription: >-\n  "), skeleton);
+        assertTrue(skeleton.contains("\n---\n\n# catalog 1.1: The catalog\n"), skeleton);
         for (String section : FeatureTables.sections(CATALOG)) {
             assertTrue(skeleton.contains(FeatureTables.start(section) + "\n"), section);
             assertTrue(skeleton.contains(FeatureTables.end(section) + "\n"), section);

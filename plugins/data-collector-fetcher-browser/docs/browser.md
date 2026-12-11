@@ -1,3 +1,10 @@
+---
+title: "browser 1"
+description: >-
+  The fetcher browser 1, a plug-in: a page rendered in a headless browser before its steps read it, its
+  options, and the browser session of a journey.
+---
+
 # browser 1: pages rendered in a browser
 
 <!-- generated about -->

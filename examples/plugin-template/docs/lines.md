@@ -1,3 +1,9 @@
+---
+title: "lines 1"
+description: >-
+  The query language lines 1, the template of a plug-in: a text document read as its lines.
+---
+
 # lines 1: the lines of a text
 
 <!-- generated about -->

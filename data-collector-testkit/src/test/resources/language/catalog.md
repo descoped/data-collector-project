@@ -1,3 +1,9 @@
+---
+title: "catalog 1"
+description: >-
+  The connector catalog 1, made up for tests: a catalog of books.
+---
+
 # catalog 1: The catalog
 
 <!-- generated about -->

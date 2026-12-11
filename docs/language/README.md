@@ -38,14 +38,9 @@ document for people, listed below, and a JSON document for tools, written from t
 
 A plug-in that adds a feature keeps the feature's documents in its own module, in its `docs` folder, written from its
 own tables as dc's are: its reference, its JSON document, and its TextMate grammar, `<name>.tmLanguage.json`, which an
-editor or a highlighter adds beside `dc.tmLanguage.json` to colour what the plug-in adds. The plug-ins of this
-repository:
-
-| Feature | Version | What it is | Its documents |
-|---|---|---|---|
-| [css](../../plugins/data-collector-query-css/docs/css.md) | 1 | CSS selectors, on HTML | [`css-1.json`](../../plugins/data-collector-query-css/docs/css-1.json), [`css.tmLanguage.json`](../../plugins/data-collector-query-css/docs/css.tmLanguage.json) |
-| [browser](../../plugins/data-collector-fetcher-browser/docs/browser.md) | 1 | Pages rendered in a browser, and a journey's browser session | [`browser-1.json`](../../plugins/data-collector-fetcher-browser/docs/browser-1.json), [`browser.tmLanguage.json`](../../plugins/data-collector-fetcher-browser/docs/browser.tmLanguage.json) |
-| [sharepoint](../../plugins/data-collector-connector-sharepoint/docs/sharepoint.md) | 1 | A connector: the sites, document libraries, files, lists and pages of SharePoint Online through Microsoft Graph; not in the image | [`sharepoint-1.json`](../../plugins/data-collector-connector-sharepoint/docs/sharepoint-1.json), [`sharepoint.tmLanguage.json`](../../plugins/data-collector-connector-sharepoint/docs/sharepoint.tmLanguage.json) |
+editor or a highlighter adds beside `dc.tmLanguage.json` to colour what the plug-in adds. The references of the
+plug-ins of this repository, among them `css`, `browser` and `sharepoint`, are the section
+[Extension languages](../extensions/README.md).
 
 `core`, `api`, `crawl`, `journey`, `auth`, `jq`, `xpath` and `regex` are built into dc. `css` is a
 [plug-in](../glossary.md#plug-in) that the server image ships, and so is the fetcher `browser 1`. A deployment adds

@@ -2,6 +2,7 @@ import { createStaticSite } from '@krantho/static'
 import { initServerLoader } from '@krantho/ui-react/server'
 import config from '../krantho.config'
 import { collections } from '../krantho.collections'
+import { extensions } from '../extensions'
 
 // Pages read the markdown in ../docs through the site's loader. A link to another file of docs/
 // (concepts.md#the-stream-and-its-guarantees) becomes that page's address, under the path the site is served under, so the files
@@ -19,7 +20,15 @@ initServerLoader(site.loader, { ...site.rendering, resolveUrl: resolveRepository
 const REPOSITORY = 'https://github.com/descoped/data-collector-project'
 
 /** The folder of each collection in the repository */
-const folderOf: Record<string, string> = { docs: 'docs', user: 'docs/user', language: 'docs/language', developer: 'docs/developer' }
+const folderOf: Record<string, string> = {
+  docs: 'docs',
+  user: 'docs/user',
+  language: 'docs/language',
+  extensions: 'docs/extensions',
+  developer: 'docs/developer',
+  ...Object.fromEntries(extensions().map((extension) => [extension.name, extension.folder])),
+}
+const documentFolders = new Set(Object.values(folderOf))
 
 /**
  * A link as GitHub reads it: to another document, that document's page (krantho's resolver); to any other file of
@@ -37,23 +46,31 @@ function resolveRepositoryUrl(url: string, source: { collection: string; slug: s
     else if (part !== '.' && part !== '') resolved.push(part)
   }
   const file = resolved.join('/')
-  const isDocument = file.startsWith('docs/') && file.endsWith('.md')
+  const isDocument = file.endsWith('.md') && documentFolders.has(resolved.slice(0, -1).join('/'))
   if (isDocument) return site.rendering.resolveUrl(url, source)
   const kind = /\.[\w]+$/.test(file) ? 'blob' : 'tree'
   return `${REPOSITORY}/${kind}/master/${file}${anchor ? `#${anchor}` : ''}`
 }
 
-/** The collections that hold documentation pages, in the order the sidebar shows them */
-export const docCollections = ['docs', 'user', 'language', 'developer'] as const
-export type DocCollection = (typeof docCollections)[number]
+/**
+ * The collections that hold documentation pages, in the order the sidebar shows them: the extension languages, the
+ * home page of the section and the reference of each plug-in, stand beside the specification language
+ */
+export const extensionCollections = ['extensions', ...extensions().map((extension) => extension.name)]
+export const docCollections = ['docs', 'user', 'language', ...extensionCollections, 'developer']
+export type DocCollection = string
 
-/** The sidebar's heading of each collection */
-const groupOf: Record<DocCollection, string> = {
+/** The sidebar's heading of each collection of docs/ */
+const groups: Record<string, string> = {
   docs: 'Start here',
   user: 'Using dc',
   language: 'The specification language',
   developer: 'Developing with dc',
 }
+
+/** The sidebar's heading of a collection: the extension languages are one group */
+const groupOf = (collection: DocCollection): string =>
+  extensionCollections.includes(collection) ? 'Extension languages' : (groups[collection] ?? collection)
 
 /** A docs page as the sidebar and the pager list it */
 export interface DocLink {
@@ -62,6 +79,10 @@ export interface DocLink {
   title: string
   href: string
   group: string
+  /** Its place in its group, from its front matter */
+  order: number
+  /** What the page is, from its front matter */
+  description?: string
   /** The sidebar's subgroup the page is indented under, from its front matter; none for a page on its own */
   section?: string
 }
@@ -72,31 +93,42 @@ export interface DocLink {
  */
 export function docHref(collection: DocCollection, slug: string): string {
   if (collection === 'docs') return slug === 'index' ? '/docs/' : `/docs/${slug}/`
-  return slug === 'index' ? `/docs/${collection}/` : `/docs/${collection}/${slug}/`
+  const folder = extensionCollections.includes(collection) ? 'extensions' : collection
+  return slug === 'index' ? `/docs/${folder}/` : `/docs/${folder}/${slug}/`
+}
+
+/** The collection of an extension language's page, by its slug: the section's home page, or a plug-in's reference */
+export async function extensionCollectionOf(slug: string): Promise<DocCollection | undefined> {
+  for (const collection of extensionCollections) {
+    if ((await site.params(collection)).some((page) => page.slug === slug)) return collection
+  }
+  return undefined
 }
 
 const orderOf = (fields: Record<string, unknown>): number =>
   typeof fields.order === 'number' ? fields.order : Number.MAX_SAFE_INTEGER
 
-/** The published docs pages in reading order: each collection in turn, its pages by `order`, then title */
+/** The published docs pages in reading order: each group in turn, its pages by `order`, then title */
 export async function docLinks(): Promise<DocLink[]> {
   const links: DocLink[] = []
   for (const collection of docCollections) {
-    const docs = await site.loader.listPublishedSummaries(collection)
-    const sorted = [...docs].sort(
-      (a, b) =>
-        orderOf(a.fields) - orderOf(b.fields) || String(a.fields.title).localeCompare(String(b.fields.title)),
-    )
-    for (const doc of sorted) {
+    for (const doc of await site.loader.listPublishedSummaries(collection)) {
       links.push({
         collection,
         slug: doc.slug,
         title: String(doc.fields.title),
         href: docHref(collection, doc.slug),
-        group: groupOf[collection],
+        group: groupOf(collection),
+        order: orderOf(doc.fields),
+        ...(typeof doc.fields.description === 'string' ? { description: doc.fields.description } : {}),
         ...(typeof doc.fields.section === 'string' ? { section: doc.fields.section } : {}),
       })
     }
   }
-  return links
+  const order = [...new Set(links.map((link) => link.group))]
+  return order.flatMap((group) =>
+    links
+      .filter((link) => link.group === group)
+      .sort((a, b) => a.order - b.order || a.title.localeCompare(b.title)),
+  )
 }

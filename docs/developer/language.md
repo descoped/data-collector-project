@@ -626,7 +626,7 @@ The documents a tool and an author read are written from the same tables the par
   examples, and the grammar under the heading `## Grammar`. `FeatureTables.fill(document, feature, language)` writes
   every table of a document anew and keeps the text around them, and refuses a document that misses a table the
   feature has (`FeatureTables.sections`) or holds one it has nothing for; `FeatureTables.skeleton(feature, language)`
-  is a new document with every table in its place, for a plug-in whose feature has none yet.
+  is a new document with its front matter and every table in its place, for a plug-in whose feature has none yet.
 - **`TextMateGrammar.json(features)`** writes the TextMate grammar of the language, `docs/language/dc.tmLanguage.json`,
   which the documentation site's Shiki and an editor colour a text with (a Markdown code block names it `dc` or
   `dcl`). It reads the tables: the words that start a statement (any word not of a query or a value), the words that

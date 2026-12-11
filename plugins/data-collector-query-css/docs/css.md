@@ -1,3 +1,10 @@
+---
+title: "css 1"
+description: >-
+  The query language css 1, a plug-in: CSS selectors on the HTML of a page, as a split or as a value, and an
+  attribute read with ::attr(name).
+---
+
 # css 1: CSS selectors on HTML
 
 <!-- generated about -->

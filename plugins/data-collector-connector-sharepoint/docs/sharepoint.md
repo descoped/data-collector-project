@@ -1,3 +1,10 @@
+---
+title: "sharepoint 1"
+description: >-
+  The connector sharepoint 1, a plug-in: the sites, document libraries, files, lists and pages of SharePoint
+  Online through Microsoft Graph, how to set it up, and its words.
+---
+
 # sharepoint 1: reading SharePoint
 
 The connector `sharepoint 1` reads SharePoint Online through Microsoft Graph: every site the collector app can read,
