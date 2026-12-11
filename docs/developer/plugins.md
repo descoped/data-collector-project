@@ -161,7 +161,9 @@ Rules that hold for every kind:
 A plug-in's tests run on the module path, its tests a module of their own beside it (`src/test/java/module-info.java`)
 that requires the test kit: the plug-in exports nothing, so the tests reach it as dc does, through its `provides`, and
 no class of dc's engine compiles in them. Tests that read the plug-in's package-private code run patched into its
-module instead, with no flag of their own ([the test kit](testkit.md#adding-the-kit-to-a-build) tells both setups). Two methods of `PluginCheck` (`io.descoped.dc.testkit.plugin`, in
+module instead, with no flag of their own; there the kit is on the class path, unencapsulated, and Surefire exports
+dc's qualified packages to it, so `PluginBoundary` is what holds such tests ([the test
+kit](testkit.md#adding-the-kit-to-a-build) tells both setups). Two methods of `PluginCheck` (`io.descoped.dc.testkit.plugin`, in
 `data-collector-testkit-base`) take the plug-in's module by its name:
 
 - `PluginCheck.provider(QueryLanguage.class, "org.example.dc.lines")` gives the one provider of the service that the
@@ -175,11 +177,15 @@ module instead, with no flag of their own ([the test kit](testkit.md#adding-the-
   [the SDK](sdk.md#the-modules-of-the-jdk)): the server would not start with it.
 
 - `PluginBoundary.assertHeld("org.example.dc.lines")` holds what the plug-in takes of dc: the plug-in API, and in
-  its tests the test kit, alone. It reads what the build made: the classes and resources of the plug-in and of its
-  tests (a class file's names, a text with dots, a `META-INF/services` file), the dependency tree the build resolved,
+  its tests the test kit, alone, each by the packages its module descriptor exports to every module (a package of the
+  kit it does not export, as `io.descoped.dc.testkit.engine`, is refused). It reads what the build made and what the
+  tests run with: the classes and resources of the plug-in and of its tests (a class file's names, a text with dots,
+  a `META-INF/services` file), the libraries of the tests' class path and module path that are not dc's artifacts,
+  which may name no more of dc than the tests may, the dependency tree the build resolved,
   every transitive dependency and active profile in it, and the effective POM (a build plugin's dependencies,
   Surefire's `additionalClasspath*`, every profile, and the arguments of a JVM or a compiler: an `argLine`, a
-  compiler's `arg`, which may change no module of dc with `--add-opens`, `--add-exports`, `--add-reads` or
+  compiler's `arg`, Surefire's `environmentVariables` `JDK_JAVA_OPTIONS`, `JAVA_TOOL_OPTIONS` and `_JAVA_OPTIONS`,
+  which may change no module of dc with `--add-opens`, `--add-exports`, `--add-reads` or
   `--patch-module`, give one but the API and the kit with `--add-reads` or `--add-modules`, or put dc's jars on
   `--module-path` or `--class-path`; the plug-in's own module is the one allowed, which may be opened, exported or
   patched). The POM writes the two files before the tests run, with the

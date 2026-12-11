@@ -1,13 +1,13 @@
 /**
  * dc's test kit: a specification run with dc against a scripted source or a plug-in's own simulator, and what a caller
  * of dc sees of the run (the stream, the requests the source got, how the run ended), and the contracts of a
- * connector. It reads dc's engine through its embedding API alone, and gives no class of it in a signature. Open,
- * since JUnit reaches the tests of its contracts by reflection.
+ * connector. It reads dc's engine through its embedding API alone, and gives no class of it in a signature. Not
+ * open: only the package of a connector's contracts is, since JUnit reaches their tests by reflection.
  * <p>
  * This descriptor is in a source folder of its own, {@code src/main/module}: data-collector-core's tests compile the
  * kit's sources ({@code src/main/java}) into their own module, and so must not see it.
  */
-open module io.descoped.dc.testkit {
+module io.descoped.dc.testkit {
 
     requires transitive io.descoped.dc.api;
     requires transitive io.descoped.dc.testkit.base;
@@ -22,5 +22,7 @@ open module io.descoped.dc.testkit {
 
     exports io.descoped.dc.testkit;
     exports io.descoped.dc.testkit.connector;
+    // JUnit calls the tests a connector's contract declares, by reflection
+    opens io.descoped.dc.testkit.connector;
     // not exported: io.descoped.dc.testkit.engine, what dc's own tests reach of a case's worker (CaseEngine)
 }

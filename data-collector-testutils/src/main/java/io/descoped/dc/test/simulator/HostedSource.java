@@ -6,8 +6,10 @@ import io.undertow.server.AbstractServerConnection;
 import io.undertow.server.HttpServerExchange;
 import io.undertow.util.HeaderValues;
 import io.undertow.util.HttpString;
+import org.xnio.IoUtils;
 
 import java.io.IOException;
+import java.io.OutputStream;
 import java.nio.ByteBuffer;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -83,10 +85,33 @@ record HostedSource(io.descoped.dc.testkit.simulator.SimulatedSource source) imp
         }
 
         @Override
-        public void answer(int status, Map<String, String> headers, byte[] answer) {
-            exchange.setStatusCode(status);
-            headers.forEach((name, value) -> exchange.getResponseHeaders().put(HttpString.tryFromString(name), value));
+        public void answer(int status, Map<String, List<String>> headers, byte[] answer) {
+            head(status, headers);
             exchange.getResponseSender().send(ByteBuffer.wrap(answer));
+        }
+
+        // Undertow writes the body as it is with a Content-Length, and chunks it without one
+        @Override
+        public OutputStream stream(int status, Map<String, List<String>> headers) {
+            head(status, headers);
+            return exchange.getOutputStream();
+        }
+
+        @Override
+        public void abort() {
+            IoUtils.safeClose(exchange.getConnection());
+        }
+
+        private void head(int status, Map<String, List<String>> headers) {
+            headers.forEach((name, values) -> values.forEach(value -> {
+                if (value.indexOf('\r') >= 0 || value.indexOf('\n') >= 0 || name.indexOf('\r') >= 0
+                        || name.indexOf('\n') >= 0) {
+                    throw new IllegalArgumentException("The header " + name + " holds a CR or an LF");
+                }
+            }));
+            exchange.setStatusCode(status);
+            headers.forEach((name, values) -> exchange.getResponseHeaders().putAll(HttpString.tryFromString(name),
+                    values));
         }
     }
 }

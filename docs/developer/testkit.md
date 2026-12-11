@@ -92,11 +92,17 @@ line with `@{argLine}`, which Surefire fills in when it starts the tests; withou
 on a path ([Testing a plug-in](#testing-a-plug-in)).
 
 A plug-in whose tests read its package-private code runs them in its own module instead (patch mode: no
-`module-info.java` under `src/test/java`), as `rawdata`, `browser` and `postgres` do. Surefire then puts on the module
-path what the plug-in's module requires, the plug-in API among them, and the kit on the class path, and it lets the
-class path read every package a module of the module path exports to another module by name (`--add-exports ...=ALL-UNNAMED`
-in the file of arguments it writes). The API exports its loader to the kit's module by name, so `PluginCheck` reaches
-it there too, and the `argLine` needs no flag of its own for it.
+`module-info.java` under `src/test/java`), as `rawdata`, `browser` and `postgres` do. That costs the kit's
+encapsulation: Surefire puts on the module path only what the plug-in's module requires, the plug-in API among them,
+and the kit on the class path, in the unnamed module, where every package of the kit is open to the tests, not only the
+ones it exports. And Surefire exports to the class path every package a module of the module path exports to another
+module by name (`--add-exports ...=ALL-UNNAMED` in the file of arguments it writes), the API's internal package among
+them, which is how `PluginCheck` reaches the API's loader there with no flag of the `argLine`'s. What holds a patched
+test to the boundary is then `PluginBoundary` alone, which reads what the build made and what the tests run with
+rather than what the module system allows: a test that names a class of a package the kit does not export, such as
+`CaseEngine`, or a library of the test's that does, fails it. On the module path the kit's modules are not open:
+only the packages of the contracts are, for JUnit, and a package the kit does not export cannot be reached, by
+reflection either.
 
 On the class path alone, where the kit and the secrets client are in the unnamed module, the native access is
 `--enable-native-access=ALL-UNNAMED` instead. This repository's samples run so (`data-collector-samples/pom.xml`).
@@ -184,7 +190,12 @@ origin in the manifest. A case maps an origin in one of three ways:
 
 **The scripted source.** `source()` gives the case's `ScriptedSource`, which `sourceUrl()` is the address of. A test
 gives it a script, a function from the request (a `Received`) to its `Answer`. `Answer.json`, `Answer.xml` and
-`Answer.text` make an answer, and `after(duration)` delays it. A `Received` has the method, the target (path and
+`Answer.text` make an answer, and `after(duration)` delays it. An answer gives more than a body: `header(name,
+value)` adds a header, and a name given twice is sent twice (two `Set-Cookie`, `WWW-Authenticate`, `Link`);
+`Answer.noAnswer()` ends the connection with no answer, for dc's retry or a refresh of a token that fails on no answer;
+`chunked(bytes, pause)` sends the body in chunks with a pause between, a body that trickles for a timeout; and
+`cutShortAfter(bytes)` gives the whole body's `Content-Length` and ends the connection within it, a failure in the
+middle of a body. A header's name or value with a CR or an LF is refused. A `Received` has the method, the target (path and
 query), the headers, the body, `repeat` (how many requests of the same line came before it) and helpers (`line()`,
 `path()`, `query(name)`, `header(name)`, `bodyText()`). `answerHeaders` adds headers to each answer, a `Date` of the
 source's own clock among them, and `hold` holds a request line back until the test releases it. The source keeps every
@@ -196,7 +207,10 @@ too: `GraphTenant` of `data-collector-connector-sharepoint` is a function from a
 test gives the case's source, and the case maps each of the product's origins to it. One source may answer several
 origins when their paths differ, as Graph, a tenant's files and Entra ID's login do there. A simulator that needs a
 host of its own implements `SimulatedSource` and is served by a `SourceHost`, whose `mapping(origin, name)` the test
-gives `map(...)`.
+gives `map(...)`. Its `SourceExchange` answers whole (`answer(status, headers, body)`, the headers a name with its
+values; a `Connection: close` among them ends the connection after the answer, and a `HEAD` keeps the
+`Content-Length` they give), streams a body it writes as it likes (`stream(status, headers)`: as it is with a
+`Content-Length`, chunked without one), or ends the connection (`abort()`), before an answer or within its body.
 
 **Every other origin is refused.** A run of a case reaches no real service by accident. A request for an origin that
 is not mapped fails with `address.refused` before anything is sent or its name resolved. The message names the origin

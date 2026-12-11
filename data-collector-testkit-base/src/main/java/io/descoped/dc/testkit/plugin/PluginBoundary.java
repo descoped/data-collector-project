@@ -10,18 +10,27 @@ import javax.xml.XMLConstants;
 import javax.xml.parsers.DocumentBuilderFactory;
 import java.io.File;
 import java.io.IOException;
+import java.io.InputStream;
 import java.io.UncheckedIOException;
+import java.lang.module.FindException;
+import java.lang.module.ModuleDescriptor;
+import java.lang.module.ModuleFinder;
+import java.lang.module.ModuleReference;
 import java.lang.module.ResolvedModule;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipFile;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.fail;
@@ -32,8 +41,13 @@ import static org.junit.jupiter.api.Assertions.fail;
  * test that reads it:
  * <ul>
  *     <li>the classes and resources of the plug-in's module and of its tests (META-INF/services among them) name no
- *     class of dc but the plug-in API's (not its internal package), the kit's in the tests, and the plug-in's own,
- *     whether a class file names it or a text names it with dots, as {@code Class.forName} would take it;</li>
+ *     class of dc but those of a package the plug-in API exports to every module, in the tests those of a package the
+ *     kit's modules export so, and the plug-in's own, whether a class file names it or a text names it with dots, as
+ *     {@code Class.forName} would take it; the exports are read from the modules' descriptors, so a package of the
+ *     kit it does not export (what dc's own tests reach of the engine) is refused;</li>
+ *     <li>the libraries the tests run with, every jar and folder of their class path and module path that is not an
+ *     artifact of dc's group or the plug-in's build, name no other class of dc either, in their classes and
+ *     services: a library of the test's cannot reach for the plug-in what the plug-in may not;</li>
  *     <li>the dependencies the build resolved ({@code target/dc-dependencies.json}, the build's dependency tree with
  *     every transitive dependency and every active profile) take of dc's artifacts the plug-in API and, in test scope,
  *     the test kit, and every other artifact of dc only through those two;</li>
@@ -41,7 +55,8 @@ import static org.junit.jupiter.api.Assertions.fail;
  *     applied) gives no plug-in of the build and no {@code additionalClasspath} of a test plug-in an artifact or a
  *     folder of dc, and no profile, active or not, a dependency on dc but the API and the kit;</li>
  *     <li>and in it, the arguments of a JVM or a compiler (an {@code argLine}, a compiler's {@code arg} or
- *     {@code compilerArgument}, a {@code jvmArguments}) change no module of dc and put no artifact of dc on a path:
+ *     {@code compilerArgument}, a {@code jvmArguments}, and the variables {@code JDK_JAVA_OPTIONS},
+ *     {@code JAVA_TOOL_OPTIONS} and {@code _JAVA_OPTIONS} of Surefire's {@code environmentVariables}) change no module of dc and put no artifact of dc on a path:
  *     no {@code --add-opens}, {@code --add-exports}, {@code --add-reads} or {@code --patch-module} of a module of dc,
  *     no {@code --add-reads} or {@code --add-modules} that gives a module of dc but the API and the kit, and no
  *     {@code --module-path}, {@code --upgrade-module-path}, {@code --class-path} or their short forms that name an
@@ -67,14 +82,20 @@ public final class PluginBoundary {
 
     private static final String DC = "io.descoped.dc";
     private static final String API = "io.descoped.dc.api";
-    private static final String INTERNAL = "io.descoped.dc.api.internal";
     private static final String TEST_KIT = "io.descoped.dc.testkit";
+    private static final String TEST_KIT_BASE = "io.descoped.dc.testkit.base";
+    private static final Pattern DC_ARTIFACT = Pattern.compile(
+            "/io/descoped/dc/(data-collector-[a-z0-9-]+)/[^/]+/\\1-[^/]*\\.jar$");
+    private static final Pattern DC_REACTOR = Pattern.compile(
+            "/(data-collector-[a-z0-9-]+)/target/(classes|test-classes|\\1-[^/]*\\.jar)$");
     private static final String API_ARTIFACT = "data-collector-api";
     private static final Set<String> TEST_KIT_ARTIFACTS = Set.of("data-collector-testkit", "data-collector-testkit-base");
 
     private static final Set<String> TEST_KIT_MODULES = Set.of("io.descoped.dc.testkit", "io.descoped.dc.testkit.base");
     // the elements of an effective POM that hold the arguments of a JVM or a compiler
-    private static final Set<String> ARGUMENTS = Set.of("argLine", "arg", "compilerArgument", "jvmArguments");
+    // (Surefire's environmentVariables among them: the variables a JVM reads its options from)
+    private static final Set<String> ARGUMENTS = Set.of("argLine", "arg", "compilerArgument", "jvmArguments",
+            "JDK_JAVA_OPTIONS", "JAVA_TOOL_OPTIONS", "_JAVA_OPTIONS");
     // the options that change a module, give one, or name a path
     private static final Set<String> CHANGES = Set.of("--add-opens", "--add-exports", "--add-reads", "--patch-module");
     private static final Set<String> GIVES = Set.of("--add-modules");
@@ -106,9 +127,13 @@ public final class PluginBoundary {
      */
     public static void assertHeld(String module, Path build) {
         Set<String> own = ownPackages(module);
+        Set<String> api = exported(API);
+        Set<String> kit = new TreeSet<>(exported(TEST_KIT));
+        kit.addAll(exported(TEST_KIT_BASE));
         List<String> found = new ArrayList<>();
-        found.addAll(names(directory(build.resolve("classes")), own, false));
-        found.addAll(names(directory(build.resolve("test-classes")), own, true));
+        found.addAll(names(directory(build.resolve("classes")), own, api, Set.of()));
+        found.addAll(names(directory(build.resolve("test-classes")), own, api, kit));
+        found.addAll(libraries(build, api, kit));
         JsonNode tree = tree(file(build.resolve(DEPENDENCIES), "the dependency plugin's tree"));
         found.addAll(dependencies(tree));
         found.addAll(effectivePom(file(build.resolve(EFFECTIVE_POM), "the help plugin's effective-pom"),
@@ -144,7 +169,7 @@ public final class PluginBoundary {
 
     // the classes of dc a folder's files name that the plug-in may not take: each file's bytes, one byte a character,
     // and its path, which names a service
-    private static List<String> names(Path folder, Set<String> own, boolean tests) {
+    private static List<String> names(Path folder, Set<String> own, Set<String> api, Set<String> kit) {
         List<Path> files;
         try (Stream<Path> walk = Files.walk(folder)) {
             files = walk.filter(Files::isRegularFile).sorted().toList();
@@ -154,30 +179,120 @@ public final class PluginBoundary {
         Set<String> found = new TreeSet<>();
         for (Path file : files) {
             String entry = folder.relativize(file).toString().replace(File.separatorChar, '/');
-            String text;
             try {
-                text = entry + "\n" + new String(Files.readAllBytes(file), StandardCharsets.ISO_8859_1);
+                found.addAll(named(folder.getFileName() + "/" + entry, entry + "\n"
+                        + new String(Files.readAllBytes(file), StandardCharsets.ISO_8859_1), own, api, kit));
             } catch (IOException e) {
                 throw new UncheckedIOException(e);
-            }
-            for (Pattern pattern : List.of(SLASHED, DOTTED)) {
-                Matcher named = pattern.matcher(text);
-                while (named.find()) {
-                    String pkg = DC + "." + named.group(1).replace('/', '.');
-                    pkg = pkg.substring(0, pkg.length() - 1);
-                    if (!allowed(pkg, own, tests)) {
-                        found.add(folder.getFileName() + "/" + entry + " names " + pkg + "." + named.group(2));
-                    }
-                }
             }
         }
         return List.copyOf(found);
     }
 
-    private static boolean allowed(String pkg, Set<String> own, boolean tests) {
-        return within(pkg, API) && !within(pkg, INTERNAL)
-                || tests && within(pkg, TEST_KIT)
-                || own.stream().anyMatch(ownPackage -> within(pkg, ownPackage));
+    // what a text names of dc that is neither the plug-in's own, nor exported by the API or the kit
+    private static Set<String> named(String where, String text, Set<String> own, Set<String> api, Set<String> kit) {
+        Set<String> found = new TreeSet<>();
+        if (!text.contains("io/descoped/dc/") && !text.contains("io.descoped.dc.")) {
+            return found;
+        }
+        for (Pattern pattern : List.of(SLASHED, DOTTED)) {
+            Matcher named = pattern.matcher(text);
+            while (named.find()) {
+                String dotted = DC + "." + named.group(1).replace('/', '.');
+                String pkg = dotted.substring(0, dotted.length() - 1);
+                if (!api.contains(pkg) && !kit.contains(pkg)
+                        && own.stream().noneMatch(ownPackage -> within(pkg, ownPackage))) {
+                    found.add(where + " names " + pkg + "." + named.group(2));
+                }
+            }
+        }
+        return found;
+    }
+
+    // the packages a module of dc exports to every module, read from its descriptor: the module's in the test's
+    // module graph, or the one a jar or a folder of the class path holds (the kit, in a test patched into the
+    // plug-in's module); none for a module the test does not have
+    static Set<String> exported(String module) {
+        ModuleDescriptor descriptor = ModuleLayer.boot().findModule(module).map(Module::getDescriptor)
+                .orElseGet(() -> onTheClassPath(module));
+        if (descriptor == null) {
+            return Set.of();
+        }
+        return descriptor.exports().stream().filter(exports -> !exports.isQualified())
+                .map(ModuleDescriptor.Exports::source).collect(Collectors.toCollection(TreeSet::new));
+    }
+
+    private static ModuleDescriptor onTheClassPath(String module) {
+        for (Path entry : paths("java.class.path")) {
+            boolean moduleFolder = Files.isRegularFile(entry.resolve("module-info.class"));
+            if (!moduleFolder && !(Files.isRegularFile(entry) && entry.toString().endsWith(".jar"))) {
+                continue;
+            }
+            try {
+                ModuleDescriptor found = ModuleFinder.of(entry).find(module).map(ModuleReference::descriptor)
+                        .orElse(null);
+                if (found != null) {
+                    return found;
+                }
+            } catch (FindException _) {
+                // no module there
+            }
+        }
+        return null;
+    }
+
+    private static List<Path> paths(String property) {
+        String value = System.getProperty(property, "");
+        return value.isEmpty() ? List.of()
+                : Stream.of(value.split(File.pathSeparator)).filter(each -> !each.isEmpty()).map(Path::of).toList();
+    }
+
+    // what the libraries the test runs with, the jars and folders of its class path and module path that are not
+    // dc's own artifacts or the plug-in's build, name of dc but the API's and the kit's exported packages: their
+    // classes and their services
+    private static List<String> libraries(Path build, Set<String> api, Set<String> kit) {
+        Path own = build.toAbsolutePath().normalize();
+        Set<String> found = new TreeSet<>();
+        List<Path> entries = new ArrayList<>(paths("jdk.module.path"));
+        entries.addAll(paths("java.class.path"));
+        for (Path entry : entries) {
+            Path absolute = entry.toAbsolutePath().normalize();
+            if (absolute.startsWith(own) || dc(absolute)) {
+                continue;
+            }
+            if (Files.isDirectory(absolute)) {
+                found.addAll(names(absolute, Set.of(), api, kit));
+            } else if (Files.isRegularFile(absolute) && absolute.toString().endsWith(".jar")) {
+                found.addAll(jar(absolute, api, kit));
+            }
+        }
+        return List.copyOf(found);
+    }
+
+    // an artifact of dc's group: in a repository of Maven, io/descoped/dc/<artifact>/<version>/<artifact>-...jar, or
+    // a module's build in dc's own reactor, data-collector-.../target/classes or its jar
+    private static boolean dc(Path path) {
+        String text = path.toString().replace(File.separatorChar, '/');
+        return DC_ARTIFACT.matcher(text).find() || DC_REACTOR.matcher(text).find();
+    }
+
+    private static Set<String> jar(Path jar, Set<String> api, Set<String> kit) {
+        Set<String> found = new TreeSet<>();
+        try (ZipFile zip = new ZipFile(jar.toFile())) {
+            for (ZipEntry entry : Collections.list(zip.entries())) {
+                String name = entry.getName();
+                if (entry.isDirectory() || !(name.endsWith(".class") || name.startsWith("META-INF/services/"))) {
+                    continue;
+                }
+                try (InputStream in = zip.getInputStream(entry)) {
+                    found.addAll(named(jar.getFileName() + "!/" + name, name + "\n"
+                            + new String(in.readAllBytes(), StandardCharsets.ISO_8859_1), Set.of(), api, kit));
+                }
+            }
+        } catch (IOException e) {
+            throw new UncheckedIOException("The jar " + jar + " is not read", e);
+        }
+        return found;
     }
 
     // a package and those under it, at a dot

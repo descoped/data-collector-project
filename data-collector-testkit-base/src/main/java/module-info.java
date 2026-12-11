@@ -1,10 +1,10 @@
 /**
  * The part of dc's test kit that runs no specification: the simulated sources and their host, the contracts each kind
  * of plug-in passes, the documents of a plug-in's feature, golden files, the captured log and the heap canary. It
- * reads the plug-in API and the language alone, never dc's engine. Open, since JUnit reaches the tests of its
- * contracts by reflection.
+ * reads the plug-in API and the language alone, never dc's engine. Not open: only the package of the contracts
+ * is, since JUnit reaches their tests by reflection; nothing else of the kit is reached by reflection.
  */
-open module io.descoped.dc.testkit.base {
+module io.descoped.dc.testkit.base {
 
     requires transitive io.descoped.dc.api;
     requires transitive org.junit.jupiter.api;
@@ -21,6 +21,8 @@ open module io.descoped.dc.testkit.base {
 
     exports io.descoped.dc.testkit.content;
     exports io.descoped.dc.testkit.contract;
+    // JUnit calls the tests a contract declares, by reflection
+    opens io.descoped.dc.testkit.contract;
     exports io.descoped.dc.testkit.golden;
     exports io.descoped.dc.testkit.heap;
     exports io.descoped.dc.testkit.key;

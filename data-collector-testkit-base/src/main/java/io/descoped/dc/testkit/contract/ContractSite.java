@@ -178,7 +178,7 @@ public final class ContractSite implements AutoCloseable {
         String path = URI.create(exchange.target()).getPath();
         received.add(new Received(name, path, headers));
         switch (name + path) {
-            case "origin/page.json" -> exchange.answer(200, Map.of("Content-Type", PAGE_TYPE), PAGE);
+            case "origin/page.json" -> exchange.answer(200, Map.of("Content-Type", List.of(PAGE_TYPE)), PAGE);
             case "origin/slow" -> {
                 try {
                     TimeUnit.SECONDS.sleep(SLOW_SECONDS);
@@ -189,20 +189,21 @@ public final class ContractSite implements AutoCloseable {
                 }
             }
             case "origin/redirect" ->
-                    exchange.answer(302, Map.of("Location", otherUrl("/landing").toString()), new byte[0]);
+                    exchange.answer(302, Map.of("Location", List.of(otherUrl("/landing").toString())), new byte[0]);
             case "origin/fail" -> exchange.abort();
             case "origin/session/login" -> html(exchange, SESSION_LOGIN);
             case "origin/session/issuer" -> html(exchange, SESSION_ISSUER);
-            case "origin/session/callback" -> exchange.answer(200, Map.of("Content-Type", "text/plain"), new byte[0]);
+            case "origin/session/callback" ->
+                    exchange.answer(200, Map.of("Content-Type", List.of("text/plain")), new byte[0]);
             case "origin/session/next" -> html(exchange, SESSION_NEXT);
-            case "other/landing" -> exchange.answer(200, Map.of("Content-Type", "text/plain"),
+            case "other/landing" -> exchange.answer(200, Map.of("Content-Type", List.of("text/plain")),
                     "landed".getBytes(StandardCharsets.UTF_8));
             default -> exchange.answer(404, Map.of(), new byte[0]);
         }
     }
 
     private static void html(LoopbackServer.Exchange exchange, String page) throws IOException {
-        exchange.answer(200, Map.of("Content-Type", HTML), page.getBytes(StandardCharsets.UTF_8));
+        exchange.answer(200, Map.of("Content-Type", List.of(HTML)), page.getBytes(StandardCharsets.UTF_8));
     }
 
     /**

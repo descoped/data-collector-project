@@ -55,6 +55,7 @@ public final class LoopbackServer implements AutoCloseable {
     // the longest request line or header line, and the most header lines, a request may have
     private static final int MAX_LINE = 16 * 1024;
     private static final int MAX_HEADERS = 200;
+    private static final byte[] CRLF = {'\r', '\n'};
     // how long a look at a connection waits for a byte when the client may have closed it
     private static final int LOOK_MILLIS = 1;
 
@@ -146,13 +147,19 @@ public final class LoopbackServer implements AutoCloseable {
                 } catch (IOException | RuntimeException _) {
                     if (!exchange.answered && !exchange.aborted) {
                         exchange.answer(500, Map.of(), new byte[0]);
+                    } else if (exchange.streaming != null) {
+                        // a failure in the middle of a body: the connection ends, as a server's that fails then
+                        exchange.abort();
                     }
+                }
+                if (!exchange.aborted && !exchange.answered) {
+                    exchange.answer(200, Map.of(), new byte[0]);
+                }
+                if (!exchange.aborted && exchange.streaming != null) {
+                    exchange.streaming.close();
                 }
                 if (exchange.aborted) {
                     return;
-                }
-                if (!exchange.answered) {
-                    exchange.answer(200, Map.of(), new byte[0]);
                 }
                 open = exchange.keepAlive;
             }
@@ -161,6 +168,11 @@ public final class LoopbackServer implements AutoCloseable {
         } finally {
             connections.remove(connection);
         }
+    }
+
+    // a character of a token (RFC 9110, 5.6.2), which a header's name is
+    private static boolean tokenChar(int c) {
+        return c > 32 && c < 127 && "\"(),/:;<=>?@[\\]{}".indexOf(c) < 0;
     }
 
     private static void closeQuietly(Socket connection) {
@@ -182,9 +194,11 @@ public final class LoopbackServer implements AutoCloseable {
         private final byte[] body;
         private final Input in;
         private final OutputStream out;
-        private final boolean keepAlive;
+        private boolean keepAlive;
         private boolean answered;
         private boolean aborted;
+        // the body being written, by stream
+        private Body streaming;
 
         private Exchange(String method, String target, Map<String, List<String>> headers, byte[] body, Input in,
                          OutputStream out, boolean keepAlive) {
@@ -380,60 +394,181 @@ public final class LoopbackServer implements AutoCloseable {
         }
 
         /**
-         * Writes the answer, once: the status, the headers, a {@code Date} unless they give one, a
-         * {@code Content-Length}, and the body, which a {@code HEAD} request and a status without content are not
-         * given.
+         * Writes the answer, once: the status, the headers (a name with more values is written once for each), a
+         * {@code Date} unless they give one, a {@code Content-Length}, and the body. A {@code HEAD} request and a status
+         * without content are given no body; a {@code HEAD} keeps the {@code Content-Length} the headers give. A
+         * {@code Connection: close} among the headers ends the connection after the answer.
          *
          * @param status  the status code
-         * @param given   the headers, each name with its one value
+         * @param given   the headers, each name with its values
          * @param content the body, empty for none
-         * @throws IOException when the answer cannot be written
+         * @throws IOException              when the answer cannot be written
+         * @throws IllegalArgumentException when a header's name or value holds a CR or an LF, or a name is not a token
          */
-        public void answer(int status, Map<String, String> given, byte[] content) throws IOException {
-            if (answered || aborted) {
-                throw new IllegalStateException("The request is answered");
+        public void answer(int status, Map<String, List<String>> given, byte[] content) throws IOException {
+            String length = String.valueOf(content.length);
+            if ("HEAD".equals(method)) {
+                String declared = first(given, "Content-Length");
+                length = declared == null ? length : declared;
             }
-            answered = true;
-            boolean bodiless = status < 200 || status == 204 || status == 304;
-            StringBuilder head = new StringBuilder("HTTP/1.1 ").append(status).append(' ').append(reason(status))
-                    .append("\r\n");
-            boolean date = false;
-            for (Map.Entry<String, String> header : given.entrySet()) {
-                String name = header.getKey();
-                if (name.equalsIgnoreCase("Content-Length") || name.equalsIgnoreCase("Transfer-Encoding")
-                        || name.equalsIgnoreCase("Connection")) {
-                    continue;
-                }
-                date |= name.equalsIgnoreCase("Date");
-                head.append(name).append(": ").append(header.getValue()).append("\r\n");
-            }
-            if (!date) {
-                head.append("Date: ").append(DateTimeFormatter.RFC_1123_DATE_TIME.format(
-                        ZonedDateTime.now(ZoneOffset.UTC))).append("\r\n");
-            }
-            if (!bodiless) {
-                head.append("Content-Length: ").append(content.length).append("\r\n");
-            }
-            if (!keepAlive) {
-                head.append("Connection: close\r\n");
-            }
-            head.append("\r\n");
-            out.write(head.toString().getBytes(StandardCharsets.ISO_8859_1));
-            if (!bodiless && !"HEAD".equals(method)) {
+            head(status, given, length);
+            if (!bodiless(status) && !"HEAD".equals(method)) {
                 out.write(content);
             }
             out.flush();
         }
 
         /**
-         * Ends the connection without an answer, as a server that fails does.
+         * Starts an answer whose body the caller writes: with the {@code Content-Length} the headers give, the bytes
+         * as they are written, and a body that ends short of it ends the connection; without one, in chunks of
+         * {@code Transfer-Encoding: chunked}, each write sent at once. Closing the stream ends the answer; {@link
+         * #abort()} ends the connection in the middle of the body.
+         *
+         * @param status the status code
+         * @param given  the headers, each name with its values
+         * @return the body
+         * @throws IOException              when the head cannot be written
+         * @throws IllegalArgumentException when a header's name or value holds a CR or an LF, or a name is not a token
+         */
+        public OutputStream stream(int status, Map<String, List<String>> given) throws IOException {
+            String declared = first(given, "Content-Length");
+            long length;
+            try {
+                length = declared == null ? -1 : Long.parseLong(declared.strip());
+            } catch (NumberFormatException e) {
+                throw new IllegalArgumentException("Not a Content-Length: " + declared, e);
+            }
+            boolean none = bodiless(status) || "HEAD".equals(method);
+            head(status, given, declared == null ? null : String.valueOf(length));
+            out.flush();
+            streaming = new Body(none ? 0 : length, none);
+            return streaming;
+        }
+
+        /**
+         * Ends the connection without an answer, or in the middle of one, as a server that fails does.
          */
         public void abort() {
-            if (answered) {
-                throw new IllegalStateException("The request is answered");
-            }
             aborted = true;
             in.close();
+        }
+
+        private static boolean bodiless(int status) {
+            return status < 200 || status == 204 || status == 304;
+        }
+
+        // writes the head; a length of null is a chunked body
+        private void head(int status, Map<String, List<String>> given, String length) throws IOException {
+            if (answered || aborted) {
+                throw new IllegalStateException("The request is answered");
+            }
+            check(given);
+            answered = true;
+            boolean bodiless = bodiless(status);
+            StringBuilder head = new StringBuilder("HTTP/1.1 ").append(status).append(' ').append(reason(status))
+                    .append("\r\n");
+            boolean date = false;
+            for (Map.Entry<String, List<String>> header : given.entrySet()) {
+                String name = header.getKey();
+                if (name.equalsIgnoreCase("Content-Length") || name.equalsIgnoreCase("Transfer-Encoding")) {
+                    continue;
+                }
+                if (name.equalsIgnoreCase("Connection")) {
+                    keepAlive &= !has(Map.of(name, header.getValue()), "Connection", "close");
+                    continue;
+                }
+                date |= name.equalsIgnoreCase("Date");
+                for (String value : header.getValue()) {
+                    head.append(name).append(": ").append(value).append("\r\n");
+                }
+            }
+            if (!date) {
+                head.append("Date: ").append(DateTimeFormatter.RFC_1123_DATE_TIME.format(
+                        ZonedDateTime.now(ZoneOffset.UTC))).append("\r\n");
+            }
+            if (!bodiless) {
+                head.append(length == null ? "Transfer-Encoding: chunked" : "Content-Length: " + length)
+                        .append("\r\n");
+            }
+            if (!keepAlive) {
+                head.append("Connection: close\r\n");
+            }
+            head.append("\r\n");
+            out.write(head.toString().getBytes(StandardCharsets.ISO_8859_1));
+        }
+
+        // a header's name is a token and no name or value holds a CR or an LF, which would split the answer
+        private static void check(Map<String, List<String>> given) {
+            for (Map.Entry<String, List<String>> header : given.entrySet()) {
+                String name = header.getKey();
+                if (name == null || name.isEmpty() || !name.chars().allMatch(LoopbackServer::tokenChar)) {
+                    throw new IllegalArgumentException("Not the name of a header: " + name);
+                }
+                for (String value : header.getValue()) {
+                    if (value == null || value.indexOf('\r') >= 0 || value.indexOf('\n') >= 0) {
+                        throw new IllegalArgumentException("The header " + name + " has a value with a CR or an LF");
+                    }
+                }
+            }
+        }
+
+        // the body of a streamed answer: counted to its length, or in chunks
+        private final class Body extends OutputStream {
+
+            private final long length;
+            private final boolean none;
+            private long written;
+            private boolean closed;
+
+            Body(long length, boolean none) {
+                this.length = length;
+                this.none = none;
+            }
+
+            @Override
+            public void write(int b) throws IOException {
+                write(new byte[]{(byte) b}, 0, 1);
+            }
+
+            @Override
+            public void write(byte[] bytes, int offset, int count) throws IOException {
+                Objects.checkFromIndexSize(offset, count, bytes.length);
+                if (closed || aborted) {
+                    throw new IOException("The answer has ended");
+                }
+                if (none || count == 0) {
+                    return;
+                }
+                if (length >= 0) {
+                    if (written + count > length) {
+                        throw new IOException("More than the Content-Length " + length);
+                    }
+                    out.write(bytes, offset, count);
+                } else {
+                    out.write((Integer.toHexString(count) + "\r\n").getBytes(StandardCharsets.US_ASCII));
+                    out.write(bytes, offset, count);
+                    out.write(CRLF);
+                }
+                written += count;
+                out.flush();
+            }
+
+            @Override
+            public void close() throws IOException {
+                if (closed || aborted) {
+                    return;
+                }
+                closed = true;
+                if (none) {
+                    out.flush();
+                } else if (length < 0) {
+                    out.write("0\r\n\r\n".getBytes(StandardCharsets.US_ASCII));
+                    out.flush();
+                } else if (written < length) {
+                    // a body short of its length: the client sees the connection end in the middle of it
+                    abort();
+                }
+            }
         }
 
         private static String reason(int status) {

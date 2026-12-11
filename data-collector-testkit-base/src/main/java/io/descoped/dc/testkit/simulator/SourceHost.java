@@ -3,6 +3,7 @@ package io.descoped.dc.testkit.simulator;
 import io.descoped.dc.testkit.http.LoopbackServer;
 
 import java.io.IOException;
+import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
@@ -94,7 +95,7 @@ public final class SourceHost implements AutoCloseable {
         String name = slash < 0 ? path.substring(Math.min(1, path.length())) : path.substring(1, slash);
         SimulatedSource source = sources.get(name);
         if (source == null) {
-            exchange.answer(404, Map.of("Content-Type", "text/plain"),
+            exchange.answer(404, Map.of("Content-Type", List.of("text/plain")),
                     "No simulated source in the request path".getBytes(StandardCharsets.UTF_8));
             return;
         }
@@ -126,8 +127,18 @@ public final class SourceHost implements AutoCloseable {
         }
 
         @Override
-        public void answer(int status, Map<String, String> headers, byte[] answer) throws IOException {
+        public void answer(int status, Map<String, List<String>> headers, byte[] answer) throws IOException {
             exchange.answer(status, headers, answer);
+        }
+
+        @Override
+        public OutputStream stream(int status, Map<String, List<String>> headers) throws IOException {
+            return exchange.stream(status, headers);
+        }
+
+        @Override
+        public void abort() {
+            exchange.abort();
         }
     }
 }

@@ -9,8 +9,10 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -87,6 +89,9 @@ class PluginBoundaryTest {
         write(build.resolve("test-classes/org/example/LanguageTest.class"),
                 "io.descoped.dc.core.engine.ModelEngine io/descoped/dc/testkitx/Near");
         write(build.resolve("test-classes/META-INF/services/io.descoped.dc.core.query.Hidden"), "");
+        write(build.resolve("test-classes/org/example/Reach.class"),
+                "io.descoped.dc.testkit.engine.CaseEngine io/descoped/dc/testkit/http/LoopbackServer"
+                        + " io/descoped/dc/api/model/core/Fields");
 
         AssertionFailedError failed = assertThrows(AssertionFailedError.class,
                 () -> PluginBoundary.assertHeld(MODULE, build));
@@ -98,6 +103,9 @@ class PluginBoundaryTest {
                 "test-classes/org/example/LanguageTest.class names io.descoped.dc.testkitx.Near",
                 "test-classes/org/example/LanguageTest.class names io.descoped.dc.core.engine.ModelEngine",
                 "test-classes/META-INF/services/io.descoped.dc.core.query.Hidden names io.descoped.dc.core.query.Hidden",
+                "test-classes/org/example/Reach.class names io.descoped.dc.testkit.engine.CaseEngine",
+                "test-classes/org/example/Reach.class names io.descoped.dc.testkit.http.LoopbackServer",
+                "test-classes/org/example/Reach.class names io.descoped.dc.api.model.core.Fields",
                 "the build depends on data-collector-core in scope test",
                 "the build has data-collector-dsl through library",
                 "project/build/plugins/plugin/dependencies/dependency is data-collector-testutils",
@@ -126,7 +134,10 @@ class PluginBoundaryTest {
                   --add-opens io.descoped.dc.example/io.descoped.dc.example.lines=io.descoped.dc.core
                   --add-reads io.descoped.dc.example=io.descoped.dc.api,io.descoped.dc.testkit
                   --patch-module io.descoped.dc.example=target/test-classes
-                </argLine></configuration></plugin>
+                </argLine><environmentVariables>
+                  <JDK_JAVA_OPTIONS>--add-opens io.descoped.dc.testkit/io.descoped.dc.testkit.engine=ALL-UNNAMED</JDK_JAVA_OPTIONS>
+                  <JAVA_TOOL_OPTIONS>--add-modules io.descoped.dc.core</JAVA_TOOL_OPTIONS>
+                </environmentVariables></configuration></plugin>
                 <plugin><artifactId>maven-compiler-plugin</artifactId><configuration><compilerArgs>
                   <arg>--add-exports=io.descoped.dc.dsl/io.descoped.dc.dsl.core=io.descoped.dc.example</arg>
                 </compilerArgs></configuration></plugin></plugins></build>
@@ -150,11 +161,24 @@ class PluginBoundaryTest {
                 "argLine gives a module of dc: --add-modules io.descoped.dc.server",
                 "argLine puts dc on a path: --module-path /m2/io/descoped/dc/data-collector-core",
                 "argLine puts dc on a path: -cp ../data-collector-server/target/classes",
-                "arg changes a module of dc: --add-exports io.descoped.dc.dsl/io.descoped.dc.dsl.core")) {
+                "arg changes a module of dc: --add-exports io.descoped.dc.dsl/io.descoped.dc.dsl.core",
+                "JDK_JAVA_OPTIONS changes a module of dc: --add-opens io.descoped.dc.testkit/io.descoped.dc.testkit.engine",
+                "JAVA_TOOL_OPTIONS gives a module of dc: --add-modules io.descoped.dc.core")) {
             assertTrue(message.contains(expected), () -> expected + " in " + message);
         }
         assertEquals(List.of("gives a module of dc: --add-reads io.descoped.dc.example=io.descoped.dc.core"),
                 PluginBoundary.arguments("--add-reads io.descoped.dc.example=io.descoped.dc.core", own));
+    }
+
+    // the exports of a module are read from its descriptor: the base's own exported packages, and none of a package it
+    // does not export or of a module the test does not have
+    @Test
+    void theKitsExportedPackagesAreReadFromItsDescriptor() {
+        assertTrue(PluginBoundary.exported("io.descoped.dc.testkit.base").contains("io.descoped.dc.testkit.contract"));
+        assertFalse(PluginBoundary.exported("io.descoped.dc.testkit.base").contains("io.descoped.dc.testkit.http"));
+        assertTrue(PluginBoundary.exported("io.descoped.dc.api").contains("io.descoped.dc.api.query"));
+        assertFalse(PluginBoundary.exported("io.descoped.dc.api").contains("io.descoped.dc.api.internal"));
+        assertEquals(Set.of(), PluginBoundary.exported("org.example.none"));
     }
 
     // a build of several projects writes the effective POM of each: the plug-in's is the one the tree is of

@@ -4,12 +4,14 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.io.IOException;
+import java.io.OutputStream;
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -221,15 +223,53 @@ public final class ScriptedSource implements SimulatedSource {
                 }
             }
         }
-        Map<String, String> headers = new LinkedHashMap<>();
+        Delivery delivery = answer.delivery();
+        if (delivery.kind() == Delivery.Kind.NONE) {
+            exchange.abort();
+            return;
+        }
+        Map<String, List<String>> headers = new LinkedHashMap<>();
         if (answer.contentType() != null) {
-            headers.put("Content-Type", answer.contentType());
+            headers.put("Content-Type", List.of(answer.contentType()));
         }
         answerHeaders.get().apply(request).forEach((name, value) -> {
             headers.keySet().removeIf(name::equalsIgnoreCase);
-            headers.put(name, value);
+            headers.put(name, List.of(value));
         });
-        exchange.answer(answer.status(), headers, answer.body());
+        answer.headers().forEach((name, values) -> {
+            String known = headers.keySet().stream().filter(name::equalsIgnoreCase).findFirst().orElse(name);
+            headers.computeIfAbsent(known, _ -> new ArrayList<>());
+            List<String> all = new ArrayList<>(headers.get(known));
+            all.addAll(values);
+            headers.put(known, all);
+        });
+        switch (delivery.kind()) {
+            case WHOLE -> exchange.answer(answer.status(), headers, answer.body());
+            case CUT_SHORT -> {
+                headers.put("Content-Length", List.of(String.valueOf(answer.body().length)));
+                OutputStream body = exchange.stream(answer.status(), headers);
+                body.write(answer.body(), 0, Math.min(delivery.bytes(), answer.body().length));
+                body.flush();
+                exchange.abort();
+            }
+            case CHUNKED -> {
+                OutputStream body = exchange.stream(answer.status(), headers);
+                byte[] whole = answer.body();
+                try {
+                    for (int from = 0; from < whole.length; from += delivery.bytes()) {
+                        if (from > 0 && !delivery.pause().isZero()) {
+                            TimeUnit.NANOSECONDS.sleep(delivery.pause().toNanos());
+                        }
+                        body.write(whole, from, Math.min(delivery.bytes(), whole.length - from));
+                    }
+                    body.close();
+                } catch (InterruptedException _) {
+                    Thread.currentThread().interrupt();
+                    exchange.abort();
+                }
+            }
+            case NONE -> throw new IllegalStateException("answered above");
+        }
     }
 
     private Received received(String method, String target, Map<String, List<String>> headers, byte[] body) {
@@ -369,8 +409,106 @@ public final class ScriptedSource implements SimulatedSource {
      * @param contentType the content type, or {@code null} for none
      * @param body        the body
      * @param delay       how long the source waits before it answers
+     * @param headers     more headers, each name with its values, after the content type and the source's
+     *                    {@link #answerHeaders} headers
+     * @param delivery    how the answer is given: whole, not at all ({@link #noAnswer()}), chunked
+     *                    ({@link #chunked}) or cut short ({@link #cutShortAfter})
      */
-    public record Answer(int status, String contentType, byte[] body, Duration delay) {
+    public record Answer(int status, String contentType, byte[] body, Duration delay, Map<String, List<String>> headers,
+                         Delivery delivery) {
+
+        /**
+         * Copies the headers, and checks that no name or value holds a CR or an LF.
+         *
+         * @param status      the status code
+         * @param contentType the content type, or {@code null} for none
+         * @param body        the body
+         * @param delay       how long the source waits before it answers
+         * @param headers     more headers, each name with its values
+         * @param delivery    how the answer is given
+         */
+        public Answer {
+            Map<String, List<String>> copy = new LinkedHashMap<>();
+            headers.forEach((name, values) -> {
+                if (name.indexOf('\r') >= 0 || name.indexOf('\n') >= 0
+                        || values.stream().anyMatch(value -> value.indexOf('\r') >= 0 || value.indexOf('\n') >= 0)) {
+                    throw new IllegalArgumentException("The header " + name + " holds a CR or an LF");
+                }
+                copy.put(name, List.copyOf(values));
+            });
+            headers = Collections.unmodifiableMap(copy);
+            Objects.requireNonNull(delivery, "delivery");
+        }
+
+        /**
+         * An answer given whole, with no more headers.
+         *
+         * @param status      the status code
+         * @param contentType the content type, or {@code null} for none
+         * @param body        the body
+         * @param delay       how long the source waits before it answers
+         */
+        public Answer(int status, String contentType, byte[] body, Duration delay) {
+            this(status, contentType, body, delay, Map.of(), Delivery.WHOLE);
+        }
+
+        /**
+         * No answer: the connection ends when the request has come, as a server's that fails does, for a client's
+         * retry, or a refresh of a token that fails on no answer.
+         *
+         * @return the answer
+         */
+        public static Answer noAnswer() {
+            return new Answer(0, null, new byte[0], Duration.ZERO, Map.of(), new Delivery(Delivery.Kind.NONE, 0,
+                    Duration.ZERO));
+        }
+
+        /**
+         * The same answer with one more value of a header; a name given twice is sent twice, as two
+         * {@code Set-Cookie}, {@code WWW-Authenticate} or {@code Link}.
+         *
+         * @param name  the header's name
+         * @param value its value
+         * @return the answer
+         */
+        public Answer header(String name, String value) {
+            Map<String, List<String>> more = new LinkedHashMap<>(headers);
+            List<String> values = new ArrayList<>(more.getOrDefault(name, List.of()));
+            values.add(Objects.requireNonNull(value, "value"));
+            more.put(Objects.requireNonNull(name, "name"), values);
+            return new Answer(status, contentType, body, delay, more, delivery);
+        }
+
+        /**
+         * The same answer with its body chunked, in pieces with a pause between: a body that trickles, for a client's
+         * timeout of a read.
+         *
+         * @param bytes the bytes of a piece, at least 1
+         * @param pause the pause before each piece after the first
+         * @return the answer
+         */
+        public Answer chunked(int bytes, Duration pause) {
+            if (bytes < 1) {
+                throw new IllegalArgumentException("A piece has at least one byte");
+            }
+            return new Answer(status, contentType, body, delay, headers,
+                    new Delivery(Delivery.Kind.CHUNKED, bytes, Objects.requireNonNull(pause, "pause")));
+        }
+
+        /**
+         * The same answer with the {@code Content-Length} of its whole body, of which the connection ends after a
+         * number of bytes: a failure in the middle of a body.
+         *
+         * @param bytes the bytes sent before the connection ends
+         * @return the answer
+         */
+        public Answer cutShortAfter(int bytes) {
+            if (bytes < 0 || bytes >= body.length) {
+                throw new IllegalArgumentException("A body is cut short within it: 0 to " + (body.length - 1));
+            }
+            return new Answer(status, contentType, body, delay, headers,
+                    new Delivery(Delivery.Kind.CUT_SHORT, bytes, Duration.ZERO));
+        }
 
         /**
          * A JSON document, with status 200.
@@ -421,24 +559,68 @@ public final class ScriptedSource implements SimulatedSource {
          * @return the answer
          */
         public Answer after(Duration delay) {
-            return new Answer(status, contentType, body, delay);
+            return new Answer(status, contentType, body, delay, headers, delivery);
         }
 
         @Override
         public boolean equals(Object other) {
-            return other instanceof Answer(int otherStatus, var otherContentType, var otherBody, var otherDelay)
+            return other instanceof Answer(int otherStatus, var otherContentType, var otherBody, var otherDelay,
+                                           var otherHeaders, var otherDelivery)
                     && status == otherStatus && Objects.equals(contentType, otherContentType)
-                    && Arrays.equals(body, otherBody) && delay.equals(otherDelay);
+                    && Arrays.equals(body, otherBody) && delay.equals(otherDelay) && headers.equals(otherHeaders)
+                    && delivery.equals(otherDelivery);
         }
 
         @Override
         public int hashCode() {
-            return Objects.hash(status, contentType, Arrays.hashCode(body), delay);
+            return Objects.hash(status, contentType, Arrays.hashCode(body), delay, headers, delivery);
         }
 
         @Override
         public String toString() {
-            return "Answer{status=" + status + ", contentType=" + contentType + ", body=" + body.length + " bytes, delay=" + delay + "}";
+            return "Answer{status=" + status + ", contentType=" + contentType + ", body=" + body.length
+                    + " bytes, delay=" + delay + ", headers=" + headers.keySet() + ", delivery=" + delivery + "}";
+        }
+    }
+
+    /**
+     * How an answer is given: whole, not at all, chunked in pieces, or cut short.
+     *
+     * @param kind  the kind
+     * @param bytes the bytes of a piece (chunked), or sent before the connection ends (cut short); 0 otherwise
+     * @param pause the pause before each piece after the first (chunked); zero otherwise
+     */
+    public record Delivery(Kind kind, int bytes, Duration pause) {
+
+        /**
+         * Whole, at once.
+         */
+        public static final Delivery WHOLE = new Delivery(Kind.WHOLE, 0, Duration.ZERO);
+
+        /**
+         * Checks the kind and the pause are given.
+         *
+         * @param kind  the kind
+         * @param bytes the bytes
+         * @param pause the pause
+         */
+        public Delivery {
+            Objects.requireNonNull(kind, "kind");
+            Objects.requireNonNull(pause, "pause");
+        }
+
+        /**
+         * The kinds of delivery.
+         */
+        public enum Kind {
+            /** The answer at once. */
+            WHOLE,
+            /** No answer: the connection ends. */
+            NONE,
+            /** The body chunked, in pieces. */
+            CHUNKED,
+            /** The body cut short: the connection ends within it. */
+            CUT_SHORT
         }
     }
 

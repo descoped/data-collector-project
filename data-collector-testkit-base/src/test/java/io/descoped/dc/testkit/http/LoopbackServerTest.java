@@ -22,12 +22,15 @@ import java.util.concurrent.locks.LockSupport;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /*
  * The kit's own HTTP/1.1 server reads a body by its length or in chunks, keeps a connection for the next request,
- * answers HTTP/1.1 to a client that asks for h2c, gives a HEAD no body, and tells when the client closed the connection
- * while its request is held.
+ * answers HTTP/1.1 to a client that asks for h2c, gives a HEAD no body (and the Content-Length it is given), tells when
+ * the client closed the connection while its request is held, ends a connection with no answer or within a body, writes
+ * a header of more values once for each, honours a handler's Connection: close, streams a chunked body, and refuses a
+ * CR or an LF in a header.
  */
 class LoopbackServerTest {
 
@@ -36,7 +39,7 @@ class LoopbackServerTest {
     private static LoopbackServer echo() {
         return LoopbackServer.start(exchange -> {
             SEEN.add(exchange.method() + " " + exchange.target());
-            exchange.answer(200, Map.of("Content-Type", "text/plain"), exchange.body());
+            exchange.answer(200, Map.of("Content-Type", List.of("text/plain")), exchange.body());
         });
     }
 
@@ -113,6 +116,97 @@ class LoopbackServerTest {
             }
             assertTrue(told.await(10, TimeUnit.SECONDS), "the held request is told the client closed");
             assertTrue(openWhileConnected.get(), "a connected client has not closed");
+        }
+    }
+
+    @Test
+    void thatAnAbortEndsTheConnectionWithNoAnswer() throws IOException {
+        try (LoopbackServer server = LoopbackServer.start(LoopbackServer.Exchange::abort)) {
+            assertEquals("", exchange(server, "GET /none HTTP/1.1\r\nHost: x\r\n\r\n"));
+        }
+    }
+
+    @Test
+    void thatAHeaderOfMoreValuesIsWrittenOnceForEach() throws IOException, InterruptedException {
+        try (LoopbackServer server = LoopbackServer.start(exchange -> exchange.answer(401,
+                Map.of("Set-Cookie", List.of("a=1", "b=2"), "WWW-Authenticate", List.of("Bearer", "Basic"),
+                        "Link", List.of("<a>; rel=next")), new byte[0]));
+             HttpClient client = HttpClient.newHttpClient()) {
+            HttpResponse<String> answer = client.send(HttpRequest.newBuilder(URI.create(server.url() + "/x")).build(),
+                    HttpResponse.BodyHandlers.ofString());
+
+            assertEquals(List.of("a=1", "b=2"), answer.headers().allValues("Set-Cookie"));
+            assertEquals(List.of("Bearer", "Basic"), answer.headers().allValues("WWW-Authenticate"));
+            assertEquals(List.of("<a>; rel=next"), answer.headers().allValues("Link"));
+        }
+    }
+
+    @Test
+    void thatAHandlersConnectionCloseEndsTheConnection() throws IOException {
+        try (LoopbackServer server = LoopbackServer.start(exchange -> exchange.answer(200,
+                Map.of("Connection", List.of("close")), "one".getBytes(StandardCharsets.UTF_8)))) {
+            String answers = exchange(server, "GET /a HTTP/1.1\r\nHost: x\r\n\r\nGET /b HTTP/1.1\r\nHost: x\r\n\r\n");
+
+            assertTrue(answers.contains("Connection: close\r\n"), answers);
+            assertEquals(answers.indexOf("HTTP/1.1 200"), answers.lastIndexOf("HTTP/1.1 200"), answers);
+        }
+    }
+
+    @Test
+    void thatAStreamedAnswerIsChunkedAndOneWithALengthIsCutShortByAnAbort() throws IOException, InterruptedException {
+        try (LoopbackServer server = LoopbackServer.start(exchange -> {
+            if (exchange.target().equals("/chunked")) {
+                try (OutputStream body = exchange.stream(200, Map.of("Content-Type", List.of("text/plain")))) {
+                    body.write("ab".getBytes(StandardCharsets.UTF_8));
+                    body.write("cd".getBytes(StandardCharsets.UTF_8));
+                }
+            } else {
+                OutputStream body = exchange.stream(200, Map.of("Content-Length", List.of("10")));
+                body.write("abcd".getBytes(StandardCharsets.UTF_8));
+                exchange.abort();
+            }
+        }); HttpClient client = HttpClient.newHttpClient()) {
+            String chunked = exchange(server, "GET /chunked HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n");
+            assertTrue(chunked.contains("Transfer-Encoding: chunked\r\n"), chunked);
+            assertTrue(chunked.endsWith("\r\n\r\n2\r\nab\r\n2\r\ncd\r\n0\r\n\r\n"), chunked);
+            assertEquals("abcd", client.send(HttpRequest.newBuilder(URI.create(server.url() + "/chunked")).build(),
+                    HttpResponse.BodyHandlers.ofString()).body());
+
+            String cut = exchange(server, "GET /cut HTTP/1.1\r\nHost: x\r\n\r\n");
+            assertTrue(cut.contains("Content-Length: 10\r\n") && cut.endsWith("\r\n\r\nabcd"), cut);
+            assertThrows(IOException.class, () -> client.send(HttpRequest.newBuilder(URI.create(server.url() + "/cut"))
+                    .build(), HttpResponse.BodyHandlers.ofString()));
+        }
+    }
+
+    @Test
+    void thatAHeadKeepsTheContentLengthItIsGiven() throws IOException {
+        try (LoopbackServer server = LoopbackServer.start(exchange -> exchange.answer(200,
+                Map.of("Content-Length", List.of("42")), new byte[0]))) {
+            String answer = exchange(server, "HEAD /a HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n");
+
+            assertTrue(answer.contains("Content-Length: 42\r\n") && answer.endsWith("\r\n\r\n"), answer);
+        }
+    }
+
+    @Test
+    void thatACrOrAnLfInAHeaderIsRefused() throws IOException {
+        List<Class<?>> refused = new CopyOnWriteArrayList<>();
+        try (LoopbackServer server = LoopbackServer.start(exchange -> {
+            for (Map<String, List<String>> headers : List.of(Map.of("X-A", List.of("a\r\nX-Injected: y")),
+                    Map.of("X-A\nX-Injected", List.of("y")), Map.of("X-A", List.of("a\nb")))) {
+                try {
+                    exchange.answer(200, headers, new byte[0]);
+                } catch (IllegalArgumentException e) {
+                    refused.add(e.getClass());
+                }
+            }
+            exchange.answer(204, Map.of(), new byte[0]);
+        })) {
+            String answer = exchange(server, "GET /a HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n");
+
+            assertEquals(3, refused.size());
+            assertTrue(answer.startsWith("HTTP/1.1 204 ") && !answer.contains("X-Injected"), answer);
         }
     }
 

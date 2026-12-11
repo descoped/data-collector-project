@@ -222,8 +222,11 @@ A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2
   heap canary. A plug-in's tests use the plug-in API, the kit and their own code only. The kit's signatures name no
   type of core: a case gives a worker what a caller does with `parameter`, `header`, `topic`, `limit`, `readAhead`,
   `previous` and `processor`, `build` gives a `BuiltWorker` (its id and topic), `dryRun` a `TriedPage`, and an
-  `Ending` its `RunStatus`; its module reads core without `transitive`. The kit's sources are served by an HTTP/1.1
-  server of its own on loopback, so no HTTP server of a library is on a plug-in's test path.
+  `Ending` its `RunStatus`; its module reads core without `transitive`. The kit's modules are not open: only the
+  packages of the contracts are, for JUnit. The kit's sources are served by an HTTP/1.1 server of its own on
+  loopback, so no HTTP server of a library is on a plug-in's test path. A scripted answer can carry a header twice
+  (`header`), be no answer (`Answer.noAnswer()`), trickle in chunks (`chunked`) or be cut short in its body
+  (`cutShortAfter`), and a `SourceExchange` streams a body (`stream`) or ends the connection (`abort`).
   SharePoint's tests run on the kit alone, against its own simulated tenant and Entra ID login, and its guide and
   reference are in its module (`docs/sharepoint.md`).
 - The test kit is two named modules, `io.descoped.dc.testkit` and `io.descoped.dc.testkit.base`, and a plug-in's
@@ -242,7 +245,9 @@ A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2
   API, and in its tests the kit, alone: its classes and resources and its tests' (a class file's names, a text with
   dots, a `META-INF/services` file), the dependency tree the build resolved and the effective POM (a build plugin's
   dependencies, Surefire's `additionalClasspath*`, every profile, and an `argLine` or a compiler's argument that
-  changes, gives or puts on a path a module of dc but the plug-in's own), which the POM writes before the tests run. Every
+  changes, gives or puts on a path a module of dc but the plug-in's own, Surefire's `JDK_JAVA_OPTIONS` and
+  `JAVA_TOOL_OPTIONS` too), which the POM writes before the tests run; the API and the kit by the packages their
+  descriptors export, and the libraries the tests run with by the same rule. Every
   plug-in and the template call it; `SdkBoundaryTest` fails a plug-in that does not, or whose tests are not built
   since a source changed.
 - What a plug-in's tests need of a login or a signer is in the test kit: `OAuthIssuer`, an OAuth 2.0 issuer a scripted
