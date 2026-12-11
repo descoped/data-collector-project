@@ -250,6 +250,26 @@ final class PostgresHostStateStore implements HostStateStore {
     }
 
     @Override
+    public Budget read(String key) {
+        return transaction(connection -> {
+            // one snapshot for the state and the leases, and no write: a read never takes a row's lock
+            try (Statement mode = connection.createStatement()) {
+                mode.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY");
+            }
+            byte[] form;
+            try (PreparedStatement select = connection.prepareStatement(
+                    "SELECT form FROM " + BUDGETS + " WHERE budget_key = ?")) {
+                select.setString(1, key);
+                try (ResultSet row = select.executeQuery()) {
+                    form = row.next() ? row.getBytes(1) : null;
+                }
+            }
+            StoredHost state = form == null ? null : HostStateForm.read(key, form).orElse(null);
+            return new Budget(state, leases(connection, key));
+        });
+    }
+
+    @Override
     public void close() {
         lock.lock();
         try {

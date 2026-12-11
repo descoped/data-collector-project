@@ -600,7 +600,11 @@ so no instance holds units it cannot use. `Spending` spends only within its allo
 the reserve of the attempts in flight is reported as spent, and their answers within it are not counted again. A
 request held back by its allotment makes the gate's lease due a second later. A hold is written at once and taken by
 the others at their renewal; `HostLimiters.clearBlock` ends it in the store too. On a store that is not shared the
-units are the host's own `StoredHost`, as before. Units an answer gives back after their cost was reported stay
+units are the host's own `StoredHost`, as before. `GET /limits` shows the shares with one `HostStateStore.read` of the
+host's units key for each host with a budget in force (`HostLimiters.host(host, true)`): the instance's own allotment
+from `Spending`, and the count, the ended leases' units and the others' live allotments from the store; the read
+renews, grants and counts nothing, and a failure of it is counted and logged but starts no outage (the leases decide
+that). Units an answer gives back after their cost was reported stay
 counted, and never cancel what is spent later.
 
 The source's `left` is taken once, at the first renewal of the instance that read it (`Spending.Word`): everything

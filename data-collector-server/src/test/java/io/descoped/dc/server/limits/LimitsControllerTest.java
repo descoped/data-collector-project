@@ -59,7 +59,7 @@ class LimitsControllerTest {
 
     private static final List<String> FIELDS = List.of("host", "limit", "inFlight", "waiting", "spacingMillis",
             "pauseMillis", "block", "tasks", "tasksEnded", "ceiling", "stored", "share", "instances", "fallback",
-            "budgets");
+            "shared", "egress", "storeRead", "budgets");
 
     // the test server's URL as localhost
     private String localhost(String path) {
@@ -106,6 +106,9 @@ class LimitsControllerTest {
         assertEquals(1, host.get("instances").intValue(), "this instance alone");
         assertEquals(0, host.get("budgets").size(), "the text declares no budget");
         assertFalse(host.get("fallback").booleanValue());
+        assertFalse(host.get("shared").booleanValue(), "the server's own store is used by this instance alone");
+        assertTrue(host.get("egress").isNull());
+        assertTrue(host.get("storeRead").isNull());
         assertEquals("BLOCKED", host.get("block").get("why").textValue());
         assertEquals(1, host.get("block").get("count").intValue());
         assertTrue(host.get("block").get("endsInMillis").longValue() > 0);

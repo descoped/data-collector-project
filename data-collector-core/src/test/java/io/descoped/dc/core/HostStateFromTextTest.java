@@ -163,6 +163,11 @@ class HostStateFromTextTest {
         }
 
         @Override
+        public Budget read(String key) {
+            throw new IllegalStateException("gone");
+        }
+
+        @Override
         public void close() {
             // nothing held
         }

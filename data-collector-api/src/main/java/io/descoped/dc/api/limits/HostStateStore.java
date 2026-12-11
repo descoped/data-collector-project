@@ -128,6 +128,21 @@ public interface HostStateStore extends AutoCloseable {
     Budget update(String key, UnaryOperator<Budget> change);
 
     /**
+     * Reads what the store keeps under a key, as {@link #update} reads it (the state, as {@link #load} reads it, and
+     * every lease kept, also one that has expired), and changes nothing: no state, no lease and no record is written,
+     * renewed, dropped or counted, and no lock of another update is taken for longer than the read. The one read gives
+     * the state and the leases of the key as they were at one moment, so a caller that shows a shared budget (an
+     * operator's view of how the instances divide a host's units) reads a host in one call, never one call for each
+     * budget or lease. This is part of the plug-in API (stable, as the rest of this interface): every store gives it,
+     * and {@code HostStateStoreContract} holds each to it.
+     *
+     * @param key the budget key, or a host's units key
+     * @return the budget kept, or {@link Budget#EMPTY} when the store keeps nothing under the key (or keeps a state
+     * in a form this dc does not read, and no lease)
+     */
+    Budget read(String key);
+
+    /**
      * Closes the store; what it wrote is kept where the store keeps anything.
      */
     @Override

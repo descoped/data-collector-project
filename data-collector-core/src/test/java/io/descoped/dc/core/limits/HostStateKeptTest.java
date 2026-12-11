@@ -105,6 +105,12 @@ class HostStateKeptTest {
         }
 
         @Override
+        public Budget read(String key) {
+            hold(key);
+            return kept.read(key);
+        }
+
+        @Override
         public void close() {
             kept.close();
         }
@@ -180,6 +186,13 @@ class HostStateKeptTest {
             calls.add("update " + key);
             fail();
             return kept.update(key, change);
+        }
+
+        @Override
+        public Budget read(String key) {
+            calls.add("read " + key);
+            fail();
+            return kept.read(key);
         }
 
         @Override

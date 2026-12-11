@@ -511,6 +511,43 @@ public abstract class HostStateStoreContract {
         }
     }
 
+    // a read gives what is kept under a key as one update reads it, leases past their expiry too, and changes nothing:
+    // a key kept nothing under stays nothing (no row, not listed, not counted), and what is kept is as it was
+    @Test
+    void thatAReadGivesWhatIsKeptAndChangesNothing() {
+        try (HostStateStore store = store(10)) {
+            assertEquals(Budget.EMPTY, store.read("units quota.test"), "nothing kept");
+            assertEquals(List.of(), store.hosts(), "a read of nothing keeps nothing");
+            assertEquals(0, store.count());
+
+            Lease one = allotted("one", 360, 212, null, T0.plusSeconds(30));
+            Lease ended = allotted("two", 120, 0, 40L, T0.minusSeconds(20));
+            store.update("units quota.test", budget -> new Budget(spent(T0), List.of(one, ended)));
+            store.update("only.test", renew(lease("one", 1, 2, 1, null, T0.plusSeconds(30))));
+            store.save("quota.test", state(2, T0));
+
+            Budget read = store.read("units quota.test");
+            assertEquals(new Budget(spent(T0), List.of(one, ended)), sorted(read),
+                    "the state and every lease, the one past its expiry too, every bucket and allotment as kept");
+            assertEquals(new Budget(null, List.of(lease("one", 1, 2, 1, null, T0.plusSeconds(30)))),
+                    store.read("only.test"), "the leases of a key without a state");
+            assertEquals(new Budget(state(2, T0), List.of()), store.read("quota.test"));
+
+            assertEquals(List.of("quota.test", "units quota.test"), store.hosts());
+            assertEquals(2, store.count());
+            for (int i = 0; i < 3; i++) {
+                store.read("units quota.test");
+                store.read("only.test");
+                store.read("nothing.test");
+            }
+            assertEquals(read, store.read("units quota.test"), "reading again changes nothing");
+            assertEquals(Optional.of(spent(T0)), store.load("units quota.test"), "the state is as it was written");
+            assertEquals(List.of("quota.test", "units quota.test"), store.hosts());
+            assertEquals(Budget.EMPTY, store.read("nothing.test"));
+            assertEquals(2, store.count(), "a read keeps and drops nothing");
+        }
+    }
+
     // a units key is kept as a host is: listed, counted, swept by its time written once its hold has ended
     @Test
     void thatAUnitsKeyIsKeptAsAHostIs() {

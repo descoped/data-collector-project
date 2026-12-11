@@ -26,10 +26,11 @@ import java.util.List;
  * @param instances the instances of dc that hold a lease on the host's budget, this one included; 1 when it is alone
  * @param fallback  whether this instance could not renew its lease and holds the safe share (one at once)
  * @param budgets   the budgets of the host the runs on it declare now, in the order first seen
+ * @param shared    how the host's budgets are shared when the store is shared by instances of dc, else {@code null}
  */
 public record HostState(String host, int limit, int inFlight, int waiting, Duration spacing, Duration pause,
                         BlockState block, int runs, int ended, Integer ceiling, boolean stored, Integer share,
-                        int instances, boolean fallback, List<BudgetState> budgets) {
+                        int instances, boolean fallback, List<BudgetState> budgets, Shared shared) {
 
     /**
      * Checks the state.
@@ -52,9 +53,50 @@ public record HostState(String host, int limit, int inFlight, int waiting, Durat
      * @param sourceLeft what the source last said is left, less what was spent since, or {@code null}
      * @param heldFor    how long a hold still stops every start (a long {@code Retry-After}), or {@code null}
      * @param total      the units spent of it since the limiter took the host in, which only grows
+     * @param allotment  this instance's allotment of it, when the store is shared, else {@code null}
+     * @param kept       what the store keeps of it (the count and the others' allotments), when the store is shared and
+     *                   was read for the host, else {@code null}
      */
     public record BudgetState(Duration window, boolean fixed, long units, long spent, long left, Duration renewsIn,
-                              Long sourceLeft, Duration heldFor, long total) {
+                              Long sourceLeft, Duration heldFor, long total, Allotment allotment, Kept kept) {
+    }
+
+    /**
+     * The units of a budget that this instance may spend until its lease on the host's units ends.
+     *
+     * @param granted   the units the last renewal granted, 0 before the first
+     * @param spent     the units spent of them since (what the attempts in flight hold included)
+     * @param left      the units an attempt may still start on: 0 once the lease ended
+     * @param renewedAgo how long ago the last renewal granted them, or {@code null} before the first
+     * @param expiresIn how long until they end unless the lease is renewed (zero once ended), or {@code null} before
+     *                  the first renewal
+     */
+    public record Allotment(long granted, long spent, long left, Duration renewedAgo, Duration expiresIn) {
+    }
+
+    /**
+     * What a shared store keeps of one budget's window, read without changing it.
+     *
+     * @param counted       the units every instance spent that count in the window (before the allotments)
+     * @param ended         the units of allotments whose lease ended and is not yet counted as spent: the next renewal
+     *                      of any instance counts them
+     * @param others        the live allotments of other instances
+     * @param othersGranted the units those allotments hold together
+     * @param unallotted    the units neither counted nor held by a live allotment (this instance's included) nor in
+     *                      {@code ended}: what a renewal may still grant, before the rate cap
+     */
+    public record Kept(long counted, long ended, int others, long othersGranted, long unallotted) {
+    }
+
+    /**
+     * How the budgets of a host are shared through a shared store of host state.
+     *
+     * @param egress the egress of this instance ({@code data.collector.limits.egress}), or empty
+     * @param read   whether the store was read for the host: {@code true} when it was and the answer is what it
+     *               keeps, {@code false} when it could not be read (only what this instance holds is shown),
+     *               {@code null} when it was not asked
+     */
+    public record Shared(String egress, Boolean read) {
     }
 
     /**

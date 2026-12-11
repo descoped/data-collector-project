@@ -26,12 +26,26 @@ public final class HostLimits {
 
     /**
      * Each host the limiter holds now, and each host its store keeps that it has no gate for (marked as stored), by
-     * name.
+     * name. What this instance holds of its budgets is shown; the store is not read for the shares of the other
+     * instances (the health reads it for each probe).
      *
      * @return the hosts
      */
     public static List<HostStatus> hosts() {
-        List<HostState> all = new ArrayList<>(HostLimiters.shared().hosts());
+        return hosts(false);
+    }
+
+    /**
+     * Each host the limiter holds now, and each host its store keeps that it has no gate for (marked as stored), by
+     * name, and, when the store is shared by instances of dc, how each host's budgets are shared: one read of the store
+     * for each host with a budget in force, which renews, grants and counts nothing. A store that cannot be read for a
+     * host leaves its shares out ({@link HostStatus.Sharing#read()} is {@code false}) and fails nothing.
+     *
+     * @param shares whether to read the shares from the store
+     * @return the hosts
+     */
+    public static List<HostStatus> hosts(boolean shares) {
+        List<HostState> all = new ArrayList<>(HostLimiters.shared().hosts(shares));
         all.addAll(HostLimiters.shared().kept());
         all.sort(Comparator.comparing(HostState::host));
         return all.stream().map(HostLimits::view).toList();
@@ -44,7 +58,18 @@ public final class HostLimits {
      * @return its state, or empty when the limiter holds nothing for it and its store keeps nothing of it
      */
     public static Optional<HostStatus> host(String host) {
-        return HostLimiters.shared().host(host).map(HostLimits::view);
+        return host(host, false);
+    }
+
+    /**
+     * One host, as {@link #hosts(boolean)} shows it.
+     *
+     * @param host   the host's name, in any case
+     * @param shares whether to read the shares from the store
+     * @return its state, or empty when the limiter holds nothing for it and its store keeps nothing of it
+     */
+    public static Optional<HostStatus> host(String host, boolean shares) {
+        return HostLimiters.shared().host(host, shares).map(HostLimits::view);
     }
 
     /**
@@ -134,14 +159,29 @@ public final class HostLimits {
      */
     static HostStatus view(HostState state) {
         HostState.BlockState block = state.block();
+        HostState.Shared shared = state.shared();
         return new HostStatus(state.host(), state.limit(), state.inFlight(), state.waiting(),
                 state.spacing().toMillis(), state.pause().toMillis(), block == null ? null
                 : new HostStatus.Block(block.why(), block.endsIn().toMillis(), block.count()),
                 state.runs(), state.ended(), state.ceiling(), state.stored(), state.share(), state.instances(),
-                state.fallback(), state.budgets().stream().map(budget -> new HostStatus.Budget(
-                        budget.window().toString().substring(2).toLowerCase(Locale.ROOT), budget.fixed(),
-                        budget.units(), budget.spent(), budget.left(),
-                        budget.renewsIn() == null ? null : budget.renewsIn().toMillis(), budget.sourceLeft(),
-                        budget.heldFor() == null ? null : budget.heldFor().toMillis())).toList());
+                state.fallback(), state.budgets().stream().map(HostLimits::view).toList(),
+                shared == null ? null : new HostStatus.Sharing(shared.egress(), shared.read()));
+    }
+
+    private static HostStatus.Budget view(HostState.BudgetState budget) {
+        HostState.Allotment allotment = budget.allotment();
+        HostState.Kept kept = budget.kept();
+        return new HostStatus.Budget(budget.window().toString().substring(2).toLowerCase(Locale.ROOT),
+                budget.fixed(), budget.units(), budget.spent(), budget.left(),
+                budget.renewsIn() == null ? null : budget.renewsIn().toMillis(), budget.sourceLeft(),
+                budget.heldFor() == null ? null : budget.heldFor().toMillis(),
+                allotment == null ? null : new HostStatus.Allotment(allotment.granted(), allotment.spent(),
+                        allotment.left(), millis(allotment.renewedAgo()), millis(allotment.expiresIn())),
+                kept == null ? null : new HostStatus.Store(kept.counted(), kept.ended(), kept.others(),
+                        kept.othersGranted(), kept.unallotted()));
+    }
+
+    private static Long millis(Duration duration) {
+        return duration == null ? null : duration.toMillis();
     }
 }

@@ -554,7 +554,7 @@ final class Gate {
             return new HostState(host, decision.limit(), inFlight, waiting.size(), decision.spacing(), pause,
                     blocked, runs.size(), ended, ceiling == Integer.MAX_VALUE ? null : ceiling, false,
                     shared,
-                    share.instances(), share.fallback(), budgetStates(now));
+                    share.instances(), share.fallback(), budgetStates(now), null);
         } finally {
             lock.unlock();
         }
@@ -568,9 +568,19 @@ final class Gate {
             states.add(new HostState.BudgetState(view.key().window(), view.key().fixed(), view.units(), view.spent(),
                     view.left(), view.renews() == null ? null : Duration.ofMillis(Math.max(0, view.renews() - wall)),
                     view.sourceLeft(), view.holdUntil() == null ? null : Duration.ofMillis(view.holdUntil() - wall),
-                    view.total()));
+                    view.total(), allotment(view.allot(), wall), null));
         }
         return states;
+    }
+
+    // this instance's allotment of a budget, as the health shows it
+    private static HostState.Allotment allotment(Spending.Allot allot, long wall) {
+        if (allot == null) {
+            return null;
+        }
+        return new HostState.Allotment(allot.granted(), allot.spent(), allot.left(),
+                allot.grantedAt() == null ? null : Duration.ofMillis(Math.max(0, wall - allot.grantedAt())),
+                allot.until() == null ? null : Duration.ofMillis(Math.max(0, allot.until() - wall)));
     }
 
     /**
