@@ -92,31 +92,23 @@ public final class RequestReader {
         Restart restart = null;
         for (FeedLine line : feed.paging()) {
             switch (line) {
-                case io.descoped.dc.dsl.api.Start written -> {
-                    if (reading.once(seen, START, written.span())) {
+                case io.descoped.dc.dsl.api.Start written when reading.once(seen, START, written.span()) ->
                         start = start(written, at.part(START));
-                    }
-                }
-                case io.descoped.dc.dsl.api.Next written -> {
-                    if (reading.once(seen, NEXT, written.span())) {
+                case io.descoped.dc.dsl.api.Next written when reading.once(seen, NEXT, written.span()) ->
                         next = next(written, at.part(NEXT));
-                    }
-                }
-                case io.descoped.dc.dsl.api.Stop written -> {
-                    if (reading.once(seen, STOP, written.span())) {
+                case io.descoped.dc.dsl.api.Stop written when reading.once(seen, STOP, written.span()) ->
                         stop = stop(written, at.part(STOP));
-                    }
-                }
                 case io.descoped.dc.dsl.api.Carry written -> carry.add(carry(written, at.part(CARRY)
                         .index(carry.size())));
-                case io.descoped.dc.dsl.api.Restart written -> {
-                    if (reading.once(seen, RESTART, written.span())) {
-                        reading.put(at.part(RESTART), written.span());
-                        reading.put(at.part(RESTART).part("statuses"), written.span());
-                        restart = new Restart(written.statuses().stream()
-                                .map(status -> Math.clamp(status.value(), 0, 999)).toList());
-                    }
+                case io.descoped.dc.dsl.api.Restart written when reading.once(seen, RESTART, written.span()) -> {
+                    reading.put(at.part(RESTART), written.span());
+                    reading.put(at.part(RESTART).part("statuses"), written.span());
+                    restart = new Restart(written.statuses().stream()
+                            .map(status -> Math.clamp(status.value(), 0, 999)).toList());
                 }
+                // the guards of the cases above report a second one of their line
+                case io.descoped.dc.dsl.api.Start _, io.descoped.dc.dsl.api.Next _, io.descoped.dc.dsl.api.Stop _,
+                        io.descoped.dc.dsl.api.Restart _ -> { }
             }
         }
         // the parser refuses a feed without its start or its next

@@ -180,8 +180,8 @@ final class HeaderWriter {
     private LimitLine cost(Cost cost, String field, String what) {
         CostAnswer answer = switch (cost.reading()) {
             case null -> null;
-            case Cost.PerItem perItem -> new CostAnswer.PerItem(Printing.integer(perItem.units()),
-                    QueryWriter.query(printing, perItem.query(), null));
+            case Cost.PerItem(var units, var query) -> new CostAnswer.PerItem(Printing.integer(units),
+                    QueryWriter.query(printing, query, null));
             case Cost.Told(Cost.HeaderNumber number) -> new CostAnswer.ToldByHeader(ValueWriter.plain(printing,
                     number.header(), null, field + ".reading", "the header of " + what));
             case Cost.Told(Cost.BodyNumber number) -> new CostAnswer.ToldByQuery(QueryWriter.query(printing,

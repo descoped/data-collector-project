@@ -90,64 +90,45 @@ public final class OAuthReader {
         reading.put(at, oauth.span());
         for (OAuthLine line : oauth.lines()) {
             switch (line) {
-                case Issuer written -> {
-                    if (first("issuer", written.span())) {
+                case Issuer written when first("issuer", written.span()) ->
                         issuer = ValueReader.value(reading, written.value());
-                    }
-                }
                 case ClientId written -> clientId(written);
                 case ClientProof written -> proof(written);
-                case Grant written -> {
-                    if (first("grant", written.span())) {
-                        grant = switch (written.kind()) {
-                            case JWT_BEARER -> OAuthGrant.JWT_BEARER;
-                            case CLIENT_CREDENTIALS -> OAuthGrant.CLIENT_CREDENTIALS;
-                            case REFRESH_TOKEN -> OAuthGrant.REFRESH_TOKEN;
-                            case AUTHORIZATION_CODE -> OAuthGrant.AUTHORIZATION_CODE;
-                        };
-                        if (written.refreshToken() != null) {
-                            reading.put(at.part("refreshToken"), written.refreshToken().span());
-                            refreshToken = ValueReader.name(reading, written.refreshToken(), "the refresh token of "
-                                    + Reading.block("oauth login", oauth.name()));
-                        }
-                        if (written.journey() != null) {
-                            reading.put(at.part("journey"), written.journey().span());
-                            journey = written.journey().text();
-                        }
+                case Grant written when first("grant", written.span()) -> {
+                    grant = switch (written.kind()) {
+                        case JWT_BEARER -> OAuthGrant.JWT_BEARER;
+                        case CLIENT_CREDENTIALS -> OAuthGrant.CLIENT_CREDENTIALS;
+                        case REFRESH_TOKEN -> OAuthGrant.REFRESH_TOKEN;
+                        case AUTHORIZATION_CODE -> OAuthGrant.AUTHORIZATION_CODE;
+                    };
+                    if (written.refreshToken() != null) {
+                        reading.put(at.part("refreshToken"), written.refreshToken().span());
+                        refreshToken = ValueReader.name(reading, written.refreshToken(), "the refresh token of "
+                                + Reading.block("oauth login", oauth.name()));
+                    }
+                    if (written.journey() != null) {
+                        reading.put(at.part("journey"), written.journey().span());
+                        journey = written.journey().text();
                     }
                 }
-                case Redirect written -> {
-                    if (first("redirect", written.span())) {
-                        redirect = ValueReader.value(reading, written.value());
-                        redirectSpan = written.span();
-                    }
+                case Redirect written when first("redirect", written.span()) -> {
+                    redirect = ValueReader.value(reading, written.value());
+                    redirectSpan = written.span();
                 }
-                case Level written -> {
-                    if (first("level", written.span())) {
-                        level = ValueReader.value(reading, written.value());
-                        levelSpan = written.span();
-                    }
+                case Level written when first("level", written.span()) -> {
+                    level = ValueReader.value(reading, written.value());
+                    levelSpan = written.span();
                 }
-                case io.descoped.dc.dsl.auth.Audience written -> {
-                    if (first("audience", written.span())) {
+                case io.descoped.dc.dsl.auth.Audience written when first("audience", written.span()) ->
                         audience = Audience.TOKEN_ENDPOINT;
-                    }
-                }
-                case Bind written -> {
-                    if (first("binding", written.span())) {
+                case Bind written when first("binding", written.span()) ->
                         binding = AuthFeature.DPOP.equals(written.kind()) ? TokenBinding.DPOP : TokenBinding.TLS;
-                    }
-                }
-                case Profile written -> {
-                    if (first("profile", written.span())) {
-                        profile = OAuthProfile.FAPI_2;
-                    }
-                }
-                case Scope written -> {
-                    if (first("scope", written.span())) {
+                case Profile written when first("profile", written.span()) -> profile = OAuthProfile.FAPI_2;
+                case Scope written when first("scope", written.span()) ->
                         scope = ValueReader.value(reading, written.value());
-                    }
-                }
+                // the guards of the cases above report a second one of their line
+                case Issuer _, Grant _, Redirect _, Level _, io.descoped.dc.dsl.auth.Audience _, Bind _, Profile _,
+                        Scope _ -> { }
                 case Resource written -> {
                     reading.put(at.part("resources").index(resources.size()), written.span());
                     resources.add(ValueReader.value(reading, written.value()));

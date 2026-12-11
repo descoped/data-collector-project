@@ -82,20 +82,16 @@ public final class LimitsReader {
                         }
                     }
                 }
-                case StartWith start -> {
-                    if (reading.once(seen, "start", start.span())) {
+                case StartWith start when reading.once(seen, "start", start.span()) ->
                         startWith = count(reading, start.count(), Integer.MAX_VALUE, "the start of a limit");
-                    }
-                }
                 case BusyStatus status -> status(reading, busy, status.status(), status.span(), "busy when status");
                 case BlockedStatus status -> status(reading, blocked, status.status(), status.span(),
                         "blocked when status");
-                case BlockedBody body -> {
-                    if (first(reading, seen, "body", body.span(), "a second blocked when body under")) {
-                        under = count(reading, body.kilobytes(), Limits.MOST_KILOBYTES, "the size in KB of blocked"
-                                + " when body under");
-                    }
-                }
+                case BlockedBody body when first(reading, seen, "body", body.span(),
+                        "a second blocked when body under") -> under = count(reading, body.kilobytes(),
+                        Limits.MOST_KILOBYTES, "the size in KB of blocked when body under");
+                // the guards of the cases above report a second one of their line
+                case StartWith _, BlockedBody _ -> { }
                 case Budget budget -> budgets.add(budget(reading, budget));
                 case io.descoped.dc.dsl.api.Cost cost -> costs.add(cost(reading, cost));
             }
@@ -129,12 +125,12 @@ public final class LimitsReader {
         int units = units(reading, cost.units(), "the units of a cost");
         Cost.CostReading answer = switch (cost.answer()) {
             case null -> null;
-            case CostAnswer.PerItem perItem -> new Cost.PerItem(units(reading, perItem.units(),
-                    "the units of an item of a cost"), QueryReader.query(reading, perItem.query(), null));
-            case CostAnswer.ToldByHeader header -> new Cost.Told(new Cost.HeaderNumber(ValueReader.name(reading,
-                    header.header(), "the header of a cost")));
-            case CostAnswer.ToldByQuery told -> new Cost.Told(new Cost.BodyNumber(QueryReader.query(reading,
-                    told.query(), null)));
+            case CostAnswer.PerItem(var itemUnits, var query) -> new Cost.PerItem(units(reading, itemUnits,
+                    "the units of an item of a cost"), QueryReader.query(reading, query, null));
+            case CostAnswer.ToldByHeader(var header) -> new Cost.Told(new Cost.HeaderNumber(ValueReader.name(reading,
+                    header, "the header of a cost")));
+            case CostAnswer.ToldByQuery(var query) -> new Cost.Told(new Cost.BodyNumber(QueryReader.query(reading,
+                    query, null)));
         };
         String path = cost.path() == null ? null : ValueReader.plain(reading, cost.path(), "the path of a cost");
         return new Cost(units, answer, cost.method(), path);
