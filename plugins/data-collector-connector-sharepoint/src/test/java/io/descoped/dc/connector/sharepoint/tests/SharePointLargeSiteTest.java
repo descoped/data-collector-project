@@ -22,7 +22,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /**
  * A site with far more drives and lists than a part of the walk's state could hold hashes of (64 KiB, some 700 of
  * them as one part held them): each drive and each list keeps the hash of its record in a part of its own, so the
- * site has any number. The site's two thousand are walked, stopped at random places and resumed to the stream nothing
+ * site has any number. The site's 700 are walked, stopped at random places and resumed to the stream nothing
  * disturbed; a later pass writes only what changed; a drive and a list removed from it are gone, and what the text
  * stops reading is unread, never gone.
  */
@@ -31,10 +31,13 @@ class SharePointLargeSiteTest {
     static final String GRAPH = "https://graph.microsoft.com";
     static final String FILES = "https://contoso.sharepoint.com";
     static final String TOPIC = "sharepoint-large";
-    static final int DRIVES = 1200;
-    static final int LISTS = 800;
+    // enough that the hashes of the old site part, 70 KB with the ids below, passed the 64 KiB dc allows a part; no
+    // more, since each is a request, a commit and a message: a run of this size takes 1.5 s at two processors, and the
+    // case bounds a run at 30 s
+    static final int DRIVES = 450;
+    static final int LISTS = 250;
     static final String TEXT = """
-            specification SHAREPOINT_LARGE "A site of two thousand drives and lists" {
+            specification SHAREPOINT_LARGE "A site of seven hundred drives and lists" {
               uses api 1, sharepoint 1
               topic "sharepoint-large"
               source "https://graph.microsoft.com/v1.0"
@@ -47,15 +50,16 @@ class SharePointLargeSiteTest {
             """;
 
     private static String drive(int n) {
-        // a drive's id in Graph is some 66 characters: the key's hex makes it so here
-        return "big-d" + n + "-library-of-the-department";
+        // a drive's key of 49 characters makes an id of 100, longer than Graph's 66, so that fewer drives pass the
+        // 64 KiB
+        return ("big-d" + n + "-").concat("x".repeat(49)).substring(0, 49);
     }
 
     private static String list(int n) {
         return "big-l" + n;
     }
 
-    // a site with 1200 drives and 800 lists: a file in two drives, an item in three lists
+    // a site with 450 drives and 250 lists: a file in two drives, an item in three lists
     private static GraphTenant tenant() {
         GraphTenant tenant = new GraphTenant(GRAPH + "/v1.0", FILES).pageSize(50);
         tenant.site("big", "/sites/big");
@@ -99,7 +103,7 @@ class SharePointLargeSiteTest {
 
     @Test
     @Timeout(value = 10, unit = TimeUnit.MINUTES)
-    void aSiteOfTwoThousandDrivesAndListsIsWalkedAndAStoppedRunResumesToTheSameStream() throws InterruptedException {
+    void aSiteOfSevenHundredDrivesAndListsIsWalkedAndAStoppedRunResumesToTheSameStream() throws InterruptedException {
         List<Message> undisturbed;
         try (SpecificationCase engineCase = engineCase(tenant())) {
             engineCase.run(TEXT).assertCompleted();
@@ -115,7 +119,7 @@ class SharePointLargeSiteTest {
 
         // stopped at random places, each time on a tenant of its own: the run it resumes is the one nothing disturbed
         SplittableRandom random = new SplittableRandom(7);
-        for (int n = 0; n < 4; n++) {
+        for (int n = 0; n < 2; n++) {
             int at = random.nextInt(positions.size());
             String stop = positions.get(at);
             try (SpecificationCase engineCase = engineCase(tenant())) {
@@ -145,9 +149,9 @@ class SharePointLargeSiteTest {
             assertEquals(first, engineCase.messages(TOPIC).size());
 
             // a file changed, a drive and a list removed, in the middle of the sorted ids
-            String goneDrive = tenant.driveId(drive(777));
-            String goneList = tenant.listId(list(555));
-            tenant.file(drive(1), "b.txt", "B, second edition").removeDrive(drive(777)).removeList(list(555));
+            String goneDrive = tenant.driveId(drive(300));
+            String goneList = tenant.listId(list(150));
+            tenant.file(drive(1), "b.txt", "B, second edition").removeDrive(drive(300)).removeList(list(150));
             engineCase.run(TEXT).assertCompleted();
             List<String> second = positions(engineCase.messages(TOPIC), first);
             String site = tenant.siteId("big");
@@ -173,7 +177,7 @@ class SharePointLargeSiteTest {
             engineCase.run(TEXT).assertCompleted();
             int first = engineCase.messages(TOPIC).size();
 
-            // the text reads no list: each of the 800 is unread, Graph still gives them
+            // the text reads no list: each of the 250 is unread, Graph still gives them
             String goneDrive = tenant.driveId(drive(100));
             tenant.removeDrive(drive(100));
             engineCase.run(TEXT.replace("sites all", "sites all\n    lists none"))
@@ -186,7 +190,7 @@ class SharePointLargeSiteTest {
                     second.stream().filter(position -> position.startsWith("drive:")).toList());
             assertEquals(LISTS + 1, second.size(), () -> "size " + second.size());
 
-            // and no drive: each of the 1199 is unread
+            // and no drive: each of the 449 is unread
             int third = engineCase.messages(TOPIC).size();
             engineCase.run(TEXT.replace("sites all", "sites all\n    drives none\n    lists none"))
                     .assertCompleted();

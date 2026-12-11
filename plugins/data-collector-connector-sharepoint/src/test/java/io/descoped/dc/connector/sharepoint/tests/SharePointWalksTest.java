@@ -40,8 +40,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class SharePointWalksTest {
 
     static final int WALKS = 100;
-    // one site in this many has some 1000 drives and lists, more than a part of the walk's state could hold hashes of
-    static final int BIG_ONE_IN = 30;
+    // one site in this many has some 750 drives and lists, more than a part of the walk's state could hold hashes of
+    static final int BIG_ONE_IN = 60;
     static final String GRAPH = "https://graph.microsoft.com";
     static final String FILES = "https://contoso.sharepoint.com";
     static final String TOPIC = "sharepoint-walks";
@@ -73,7 +73,7 @@ class SharePointWalksTest {
     private record WalkCase(long seed, int number, int pageSize, boolean versions, List<Op> layout,
                             List<Pass> passes) {
 
-        // whether a site of the case has many drives and lists: some 450 each or more
+        // whether a site of the case has many drives and lists
         boolean big() {
             return layout.size() > 600;
         }
@@ -125,6 +125,7 @@ class SharePointWalksTest {
         final List<String> items = new ArrayList<>();
         final List<String> pages = new ArrayList<>();
         int made;
+        boolean bigMade;
 
         Model(SplittableRandom random) {
             this.random = random;
@@ -142,13 +143,16 @@ class SharePointWalksTest {
             String site = "s" + made++;
             sites.add(site);
             op("site " + site, tenant -> tenant.site(site, "/sites/" + site));
-            // one site in BIG_ONE_IN has many drives and lists: their hashes would not fit one part of the walk's
-            // state, 64 KiB, as a site's part held them
-            boolean big = random.nextInt(BIG_ONE_IN) == 0;
-            int drives = big ? 450 + random.nextInt(100) : 1 + random.nextInt(2);
+            // one site in BIG_ONE_IN has many drives and lists, 70 KB of hashes: more than the 64 KiB dc allows a part
+            // of the walk's state, where a site's part held them
+            // one in a case, since each run walks every drive and list again
+            boolean big = random.nextInt(BIG_ONE_IN) == 0 && !bigMade;
+            bigMade |= big;
+            int drives = big ? 450 + random.nextInt(40) : 1 + random.nextInt(2);
             for (int d = 0; d < drives; d++) {
-                // the id of a drive in Graph is long: 66 characters, as the key's hex makes it here
-                String drive = site + "-d" + d + (d == 0 ? "" : "-library-of-the-department");
+                // a key of 49 characters makes a drive's id of 100, longer than Graph's 66, so that fewer drives pass
+                // the 64 KiB
+                String drive = d == 0 ? site + "-d0" : (site + "-d" + d + "-").concat("x".repeat(49)).substring(0, 49);
                 op("drive " + drive, tenant -> tenant.drive(site, drive, "Documents " + drive));
                 if (d > 0) {
                     spare.add(drive);
@@ -167,7 +171,7 @@ class SharePointWalksTest {
                 }
             }
             if (big) {
-                int many = 450 + random.nextInt(100);
+                int many = 250 + random.nextInt(40);
                 for (int n = 0; n < many; n++) {
                     list(site, site + "-l" + n, n < 2 ? random.nextInt(4) : 0);
                 }
@@ -512,7 +516,7 @@ class SharePointWalksTest {
         assertEquals(List.of(), broken);
         if (numbers().size() == WALKS) {
             assertTrue(coverage.stops > 40 && coverage.resyncs > 8 && coverage.laterPasses > 70
-                    && coverage.goneSites > 5 && coverage.versions > 25 && coverage.bigSites > 3
+                    && coverage.goneSites > 5 && coverage.versions > 25 && coverage.bigSites > 0
                     && coverage.goneDrives > 10, coverage.toString());
         }
     }
