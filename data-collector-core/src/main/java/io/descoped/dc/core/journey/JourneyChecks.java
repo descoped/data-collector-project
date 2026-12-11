@@ -7,9 +7,11 @@ import io.descoped.dc.api.model.Specification;
 import io.descoped.dc.api.model.Value;
 import io.descoped.dc.api.model.api.Call;
 import io.descoped.dc.api.model.api.LanguageQuery;
+import io.descoped.dc.api.model.api.Method;
 import io.descoped.dc.api.model.api.Next;
 import io.descoped.dc.api.model.auth.OAuthGrant;
 import io.descoped.dc.api.model.auth.OAuthLogin;
+import io.descoped.dc.api.model.journey.AnswerWait;
 import io.descoped.dc.api.model.journey.BrowserStep;
 import io.descoped.dc.api.model.journey.ByRequests;
 import io.descoped.dc.api.model.journey.Click;
@@ -26,6 +28,7 @@ import io.descoped.dc.core.compile.HiddenValues;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 
 /**
  * The checks of a journey ({@link JourneyCodes}), beside the checks on the model: a journey is the start of its
@@ -35,7 +38,8 @@ import java.util.List;
  * {@code wait for redirect}, and has no page, so its steps on the page are calls without arguments; no other journey
  * has either. Whether its fetcher offers sessions is checked with the fetchers, in the texts. By requests: the rules of
  * a browser do not hold, since there is none; a {@code next} reads the answer, never a name that reads a secret, a
- * setting or a call, since the values of a journey are kept. Its requests are checked as any request is.
+ * setting or a call, since the values of a journey are kept; a {@code wait for} is on a {@code get} only, and waits
+ * between two sendings no longer than its longest wait. Its requests are checked as any request is.
  */
 public final class JourneyChecks {
 
@@ -82,10 +86,24 @@ public final class JourneyChecks {
     }
 
     // a journey by requests: each next reads the answer, and no name that reads a secret, a setting or a call, since
-    // the values of a journey are kept
+    // the values of a journey are kept; a wait is on a get only, and sends the request again within its bound
     private void requests(Journey journey, ByRequests walk, StepAddress at) {
         for (int i = 0; i < walk.requests().size(); i++) {
             JourneyRequest request = walk.requests().get(i);
+            AnswerWait wait = request.until();
+            StepAddress until = at.part("requests").index(i).part(UNTIL);
+            String of = " of the request " + (i + 1) + " of the journey " + journey.id();
+            if (wait != null && request.method() != Method.GET) {
+                error(JourneyCodes.WAIT_METHOD, until, null, "The wait for" + of + " sends a "
+                        + request.method().name().toLowerCase(Locale.ROOT) + " again: a request sent again does"
+                        + " again what it does, such as make a job, so only a get waits; make the job with its own"
+                        + " request and wait on a get of it");
+            }
+            if (wait != null && wait.every().compareTo(wait.upTo()) > 0) {
+                error(JourneyCodes.WAIT_EVERY, until, "every", "The wait for" + of + " waits " + wait.every()
+                        + " between two sendings, longer than its longest wait " + wait.upTo() + ": the request would"
+                        + " be sent once");
+            }
             for (int j = 0; j < request.next().size(); j++) {
                 Next next = request.next().get(j);
                 if (readsHidden(next.query())) {

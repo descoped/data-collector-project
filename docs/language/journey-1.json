@@ -168,8 +168,8 @@
       "repeats": false,
       "excludes": [],
       "default": null,
-      "meaning": "Sends the request again after the wait, each time through the limiter of its host, until the comparison of two values of its answer holds, as a stop when of a feed compares them; its next lines then read that answer. Past the longest wait, counted from its first sending, the run fails.",
-      "codes": ["model.out-of-range", "journey.timeout"]
+      "meaning": "Sends the request, a get, again after the wait, each time through the limiter of its host, until the comparison of two values of its answer holds, as a stop when of a feed compares them; its next lines then read that answer. Past the longest wait, counted from its first sending, the run fails. The wait is no longer than the longest wait.",
+      "codes": ["model.out-of-range", "journey.wait-method", "journey.wait-every", "journey.timeout"]
     }
   ],
   "takes": [
@@ -577,6 +577,8 @@
     {"code": "check.no-source", "meaning": "A URL written with / first in a specification without a source."},
     {"code": "journey.not-start", "meaning": "A journey that is not the start of its specification, its first function: a run opens one browser, at its start, what a journey by requests does is where the run starts from, and a specification has one journey at most."},
     {"code": "model.journey-mixed", "meaning": "A journey with both steps in the browser, a URL or a fetch with, and requests: a journey walks in a browser or by requests."},
+    {"code": "journey.wait-method", "meaning": "A wait for on a request of a journey that is not a get: a post, a put or a delete sent again does again what it does, such as make a job."},
+    {"code": "journey.wait-every", "meaning": "A wait for whose wait between two sendings is longer than its longest wait."},
     {"code": "journey.timeout", "meaning": "At the run: a wait for whose comparison does not hold within its longest wait, or a step in the browser that does not end within its deadline."},
     {"code": "model.duplicate-next", "meaning": "Two next lines of one journey with the same name."},
     {"code": "check.name-taken", "meaning": "A next value of a journey named as a parameter of the specification."},

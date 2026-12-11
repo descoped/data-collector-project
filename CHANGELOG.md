@@ -248,7 +248,9 @@ A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2
   requests are sent in order, each as a request of `api` is (limits, address guard, redirects, credentials, the most
   of a body), with the lines of a login's request and `auth`. Each `next` reads a value of the journey from its answer,
   which the requests after it and the journey's steps see. A `wait for` sends the request again every so often until
-  its answer matches, and fails the run with `journey.timeout` past its bound. The steps after the requests run on the
+  its answer matches, and fails the run with `journey.timeout` past its bound; only a `get` waits
+  (`journey.wait-method`), and its wait between two looks is no longer than its bound (`journey.wait-every`). The
+  steps after the requests run on the
   last answer. A journey that mixes requests with a browser is refused (`model.journey-mixed`), and a `next` that reads
   a secret, a setting or a call through a parameter is `journey.secret`. A later run sends the requests again from the
   first; a dry run refuses a journey by requests.

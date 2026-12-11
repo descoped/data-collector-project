@@ -253,7 +253,10 @@ specification EXTRACT "An extract of the customer register" {
   its answer compare as the sign says, compared as a feed's `stop when` compares ([`api`](api.md)). Its `next` lines
   read the answer that matched. When an answer does not match and the next look would start past the bound, the run
   fails with `journey.timeout`. A text is a query too: `jq '"done"'` is the text `done`. Each look is a request of its
-  own, which passes the limiter of its host. A request has one `wait for` at most.
+  own, which passes the limiter of its host. A request has one `wait for` at most, and only a `get` waits
+  (`journey.wait-method`), as only a `get` has `retry while`: a `post`, `put` or `delete` sent again would do again
+  what it does, such as make another job, so the job is made by its own request and waited for on a `get` of it. The
+  wait between two looks is no longer than the longest wait (`journey.wait-every`).
 - **The hand-over.** The steps after the requests run on the answer to the last request, as a request function's steps
   run on its response, and see the journey's values beside the specification's parameters. A `call` hands the values
   over to the functions that read what the job made.
@@ -444,6 +447,8 @@ journey reaches.
   `/`; and a `next` of a journey by requests that reads a name that reads one.
 - **`check.no-source`**, **`check.not-for-host`**, **`check.name-taken`** and **`check.reserved-name`**: a request of a
   journey by requests checked as a request of `api` is, and the names of its `next` values as a login's are.
+- **`journey.wait-method`** and **`journey.wait-every`**: a `wait for` on a request that is not a `get`, or whose wait
+  between two looks is longer than its longest wait.
 - **`journey.no-sessions`**: the fetcher of `fetch with` offers no browser sessions.
 - **`journey.url`**, **`journey.redirect`** and **`journey.no-page`**: a journey that a login of the authorization code
   grant goes through and that has a URL, does not end its steps in the browser with `wait for redirect`, or has a step
@@ -529,7 +534,7 @@ Content-Type: application/json
 | `click` | `journey`, the steps of the browser, or the requests | `"click" query` |  | Clicks the first element the selector matches. |
 | `select` | `journey`, the steps of the browser, or the requests | `"select" query "option" value` |  | Chooses the option of the value in the first select element the selector matches. |
 | `wait` | `journey`, the steps of the browser, or the requests | `"wait" "for" ( "url" value \| "text" value \| "redirect" \| query ) "up" "to" duration` |  | Waits until the URL of the page starts with the URL, the page shows the text, or the page has an element the selector matches; or, as the last step in the browser of a journey a login of the authorization code grant goes through, until the browser is sent to the login's redirect URI, which dc catches before it leaves the browser. Past the longest wait the run fails. A person may act meanwhile: approve a login in an app, or type a code. |
-| `wait` | `journey-request`, the next and wait lines | `"wait" "for" query comparison query "every" duration "up" "to" duration` | once | Sends the request again after the wait, each time through the limiter of its host, until the comparison of two values of its answer holds, as a stop when of a feed compares them; its next lines then read that answer. Past the longest wait, counted from its first sending, the run fails. |
+| `wait` | `journey-request`, the next and wait lines | `"wait" "for" query comparison query "every" duration "up" "to" duration` | once | Sends the request, a get, again after the wait, each time through the limiter of its host, until the comparison of two values of its answer holds, as a stop when of a feed compares them; its next lines then read that answer. Past the longest wait, counted from its first sending, the run fails. The wait is no longer than the longest wait. |
 <!-- end generated words -->
 
 ### Words of api it takes
@@ -569,6 +574,8 @@ The codes dc gives when it checks a text:
 | `check.no-source` | A URL written with / first in a specification without a source. |
 | `journey.not-start` | A journey that is not the start of its specification, its first function: a run opens one browser, at its start, what a journey by requests does is where the run starts from, and a specification has one journey at most. |
 | `model.journey-mixed` | A journey with both steps in the browser, a URL or a fetch with, and requests: a journey walks in a browser or by requests. |
+| `journey.wait-method` | A wait for on a request of a journey that is not a get: a post, a put or a delete sent again does again what it does, such as make a job. |
+| `journey.wait-every` | A wait for whose wait between two sendings is longer than its longest wait. |
 | `journey.timeout` | At the run: a wait for whose comparison does not hold within its longest wait, or a step in the browser that does not end within its deadline. |
 | `model.duplicate-next` | Two next lines of one journey with the same name. |
 | `check.name-taken` | A next value of a journey named as a parameter of the specification. |

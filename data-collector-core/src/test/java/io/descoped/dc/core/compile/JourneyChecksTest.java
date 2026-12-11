@@ -292,6 +292,26 @@ class JourneyChecksTest {
                 found(JOB.replace("next jobId = jq '.id'", "next jobId = apiKey")));
     }
 
+    // a wait sends its request again, so it is on a get only: a post sent again would make a job again
+    @Test
+    void aWaitIsOnAGetOnly() {
+        String text = JOB.replace("""
+                    next jobId = jq '.id'
+                """, """
+                    next jobId = jq '.id'
+                    wait for jq '.status' = jq '"made"' every 5s up to 1m
+                """);
+        assertEquals(List.of(JourneyCodes.WAIT_METHOD + " extract:requests[0]:until null"), found(text));
+    }
+
+    // a wait between two sendings longer than the longest wait would send the request once
+    @Test
+    void aWaitSendsAgainWithinItsBound() {
+        assertEquals(List.of(JourneyCodes.WAIT_EVERY + " extract:requests[1]:until every"),
+                found(JOB.replace("every 5s up to 30m", "every 10m up to 5m")));
+        assertEquals(List.of(), found(JOB.replace("every 5s up to 30m", "every 5m up to 5m")));
+    }
+
     // a request sees the values of the requests before it, and the hand-over sees them all; a request does not see
     // the next values of its own or of those after it
     @Test

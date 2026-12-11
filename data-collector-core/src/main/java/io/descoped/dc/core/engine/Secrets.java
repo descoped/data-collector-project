@@ -34,6 +34,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.function.Predicate;
+import java.util.stream.Stream;
 
 /**
  * The names a specification makes secret by what they hold, beside those secret by their names
@@ -196,7 +197,7 @@ public final class Secrets {
         return model.functions().values().stream()
                 .flatMap(function -> function instanceof Journey journey
                         && journey.walk() instanceof ByRequests requests ? requests.requests().stream()
-                        : java.util.stream.Stream.empty())
+                        : Stream.empty())
                 .toList();
     }
 

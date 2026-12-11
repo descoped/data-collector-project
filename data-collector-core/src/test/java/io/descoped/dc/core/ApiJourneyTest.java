@@ -1,22 +1,29 @@
 package io.descoped.dc.core;
 
+import io.descoped.dc.api.plan.PlanException;
 import io.descoped.dc.test.server.TestServer;
 import io.descoped.dc.test.server.TestServerExtension;
 import io.descoped.dc.testkit.Ending;
+import io.descoped.dc.testkit.Run;
 import io.descoped.dc.testkit.RunStatus;
 import io.descoped.dc.testkit.simulator.ScriptedSource.Answer;
 import io.descoped.dc.testkit.simulator.ScriptedSource.Received;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.api.io.TempDir;
 
 import javax.inject.Inject;
+import java.nio.file.Path;
+import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /*
@@ -67,8 +74,43 @@ class ApiJourneyTest {
             }
             """;
 
+    // a job behind a login and a key: the create names the login and reads the secret k, the status get neither
+    static final String GUARDED = """
+            specification GUARDED "a job behind a login" {
+              uses api 1, journey 1, auth 1, jq 1
+              topic "extract"
+              source "https://source.test"
+
+              auth token {
+                post "/token" {
+                  next token = jq '.token'
+                }
+                header authorization = "Bearer ${token}"
+              }
+
+              journey extract {
+                post "%s" {
+                  auth token
+                  %s
+                  accept 201
+                  next jobId = jq '.id'
+                }
+                get "/jobs/${jobId}" {
+                }
+                items jq '.summary[]' key jq '.id' {
+                  store summary
+                }
+              }
+            }
+            """;
+
+    static final String KEY = "k3y-value";
+
     @Inject
     TestServer testServer;
+
+    @TempDir
+    Path directory;
 
     static String text(String create, String status) {
         return EXTRACT.formatted(create, status);
@@ -182,6 +224,85 @@ class ApiJourneyTest {
             assertEquals(List.of("POST /jobs?since=7", "GET /jobs/j1", "GET /moved/j1",
                     "GET /jobs/j1/batches/0?of=2", "GET /jobs/j1/batches/1?of=2"), engineCase.source().lines());
             assertEquals("the source", engineCase.source().requests().get(2).header("x-source"));
+        }
+    }
+
+    // a request of a journey that names a login: the login runs before it, and its header goes with that request
+    // only, not with the request after it, which names none
+    @Test
+    @Timeout(60)
+    void aLoginRunsBeforeTheRequestThatNamesIt() throws Exception {
+        try (EngineCase engineCase = EngineCase.of(testServer)) {
+            engineCase.source().script(request -> "/token".equals(request.path())
+                    ? Answer.json("{\"token\": \"t1\"}") : answer(request, new AtomicInteger(), 1));
+            Ending ending = engineCase.run(GUARDED.formatted("/jobs", ""));
+
+            assertEquals(RunStatus.COMPLETED, ending.status(), ending.causes()::toString);
+            assertEquals(List.of("POST /token", "POST /jobs", "GET /jobs/j1"), engineCase.source().lines());
+            assertEquals("Bearer t1", engineCase.source().requests().get(1).header("authorization"));
+            assertNull(engineCase.source().requests().get(2).header("authorization"));
+        }
+    }
+
+    // a login's header goes only to its origins: a request of a journey that names it and goes to another origin is
+    // refused before the run sends anything
+    @Test
+    @Timeout(60)
+    void aLoginGoesOnlyToItsOrigins() throws Exception {
+        try (EngineCase engineCase = EngineCase.of(testServer)) {
+            engineCase.source().script(request -> Answer.json("{\"token\": \"t1\"}"));
+            String text = GUARDED.formatted("https://elsewhere.test/jobs", "");
+            PlanException refused = assertThrows(PlanException.class, () -> engineCase.run(text));
+
+            assertTrue(refused.getMessage().contains("check.not-for-host extract:requests[0]"), refused::getMessage);
+            assertEquals(List.of(), engineCase.source().lines());
+        }
+    }
+
+    // a secret a request of a journey reads goes to the origins it is bound to: bound to the request's, it is sent;
+    // bound elsewhere, the run is refused before the request is sent, naming the secret and never its value
+    @Test
+    @Timeout(60)
+    void aSecretGoesOnlyToTheOriginsItIsBoundTo() throws Exception {
+        String text = GUARDED.formatted("/jobs", "header x-key = secret 'k'");
+        try (EngineCase engineCase = EngineCase.of(testServer)) {
+            engineCase.settings().secrets(directory, Map.of("k", KEY)).bindOrigins("k", "https://source.test");
+            engineCase.source().script(request -> "/token".equals(request.path())
+                    ? Answer.json("{\"token\": \"t1\"}") : answer(request, new AtomicInteger(), 1));
+            Ending ending = engineCase.run(text);
+
+            assertEquals(RunStatus.COMPLETED, ending.status(), ending.causes()::toString);
+            assertEquals(KEY, engineCase.source().requests().get(1).header("x-key"));
+        }
+        try (EngineCase engineCase = EngineCase.of(testServer)) {
+            engineCase.settings().secrets(directory, Map.of("k", KEY)).bindOrigins("k", "https://elsewhere.test");
+            engineCase.source().script(request -> Answer.json("{\"token\": \"t1\"}"));
+            Ending ending = engineCase.run(text);
+
+            assertEquals(RunStatus.FAILED, ending.status());
+            String causes = ending.causes().toString();
+            assertTrue(causes.contains("The secret k may not go to https://source.test"), causes);
+            assertFalse(causes.contains(KEY), causes);
+            assertFalse(engineCase.source().lines().contains("POST /jobs"), engineCase.source().lines()::toString);
+        }
+    }
+
+    // a stop while a wait waits between two sendings ends the run at once, not at the wait's next look
+    @Test
+    @Timeout(60)
+    void aStopDuringAWaitEndsTheRunPromptly() throws Exception {
+        try (EngineCase engineCase = engineCase(new AtomicInteger(), Integer.MAX_VALUE)) {
+            Run run = engineCase.start(text("accept 201",
+                    "wait for jq '.status' = jq '\"done\"' every 10m up to 30m"));
+            EngineCase.await(() -> engineCase.source().lines().contains("GET /jobs/j1"), "the wait has looked once");
+            long stopped = System.nanoTime();
+            run.stop();
+            Ending ending = run.awaitEnd();
+
+            assertTrue(Duration.ofNanos(System.nanoTime() - stopped).compareTo(Duration.ofSeconds(10)) < 0,
+                    "the run ends promptly");
+            assertEquals(RunStatus.CANCELED, ending.status());
+            assertEquals(List.of("POST /jobs?since=7", "GET /jobs/j1"), engineCase.source().lines());
         }
     }
 

@@ -56,10 +56,23 @@ public final class JourneyCodes {
     public static final String NO_PAGE = "journey.no-page";
 
     /**
+     * A {@code wait for} on a request of a journey by requests that is not a {@code get}: the wait sends the request
+     * again, and a {@code post}, a {@code put} or a {@code delete} sent again does again what it does, such as make a
+     * job, as {@code retry while} is held to a {@code get}.
+     */
+    public static final String WAIT_METHOD = "journey.wait-method";
+
+    /**
+     * A {@code wait for} whose wait between two sendings ({@code every}) is longer than its longest wait
+     * ({@code up to}): the request would be sent once and never again.
+     */
+    public static final String WAIT_EVERY = "journey.wait-every";
+
+    /**
      * Every code of the checks of a journey, in the order above.
      */
     public static final List<String> ALL = List.of(NOT_START, SELECTOR_NOT_CSS, SECRET, NO_SESSIONS, URL, REDIRECT,
-            NO_PAGE);
+            NO_PAGE, WAIT_METHOD, WAIT_EVERY);
 
     private JourneyCodes() {
     }

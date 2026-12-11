@@ -72,7 +72,7 @@ final class ApiJourneyRun implements StartRun {
      * @return the run
      */
     static ApiJourneyRun of(Journey journey, List<String> accepts, QueryRunner queries,
-                                   Map<String, Object> parameters, RunControl control) {
+                            Map<String, Object> parameters, RunControl control) {
         if (!(journey.walk() instanceof ByRequests(var requests))) {
             throw new IllegalArgumentException("The journey " + journey.id() + " walks in a browser");
         }

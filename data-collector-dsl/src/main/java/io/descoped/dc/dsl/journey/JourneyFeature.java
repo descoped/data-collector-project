@@ -119,6 +119,8 @@ public final class JourneyFeature {
     private static final String NO_PAGE = "journey.no-page";
     private static final String TIMEOUT = "journey.timeout";
     private static final String MIXED = "model.journey-mixed";
+    private static final String WAIT_METHOD = "journey.wait-method";
+    private static final String WAIT_EVERY = "journey.wait-every";
 
     private static final String VALUE = "value";
     private static final String QUERY = "query";
@@ -207,11 +209,12 @@ public final class JourneyFeature {
                                         + " two compare"), slot(QUERY, "another value of the answer"),
                                 keyword(EVERY), slot("duration", "the wait before the request is sent again"),
                                 keyword("up"), keyword("to"), slot("duration", "the longest wait"))
-                        .means("Sends the request again after the wait, each time through the limiter of its host,"
-                                + " until the comparison of two values of its answer holds, as a stop when of a"
+                        .means("Sends the request, a get, again after the wait, each time through the limiter of its"
+                                + " host, until the comparison of two values of its answer holds, as a stop when of a"
                                 + " feed compares them; its next lines then read that answer. Past the longest wait,"
-                                + " counted from its first sending, the run fails.")
-                        .codes("model.out-of-range", TIMEOUT).build());
+                                + " counted from its first sending, the run fails. The wait is no longer than the"
+                                + " longest wait.")
+                        .codes("model.out-of-range", WAIT_METHOD, WAIT_EVERY, TIMEOUT).build());
         return new Feature(NAME, VERSION, Feature.Kind.DOMAIN, "A journey that prepares what api reads",
                 "A journey: a function that prepares what api reads, step by step, each on what the step before"
                         + " left, in a browser session that walks a path of a web site's pages, logged in, perhaps"
@@ -282,7 +285,10 @@ public final class JourneyFeature {
                         + " where the run starts from, and a specification has one journey at most."),
                 new DiagnosticCode(MIXED, "A journey with both steps in the browser, a URL or a fetch with, and"
                         + " requests: a journey walks in a browser or by requests."),
-
+                new DiagnosticCode(WAIT_METHOD, "A wait for on a request of a journey that is not a get: a post, a put"
+                        + " or a delete sent again does again what it does, such as make a job."),
+                new DiagnosticCode(WAIT_EVERY, "A wait for whose wait between two sendings is longer than its longest"
+                        + " wait."),
                 new DiagnosticCode(TIMEOUT, "At the run: a wait for whose comparison does not hold within its longest"
                         + " wait, or a step in the browser that does not end within its deadline."),
                 new DiagnosticCode("model.duplicate-next", "Two next lines of one journey with the same name."),

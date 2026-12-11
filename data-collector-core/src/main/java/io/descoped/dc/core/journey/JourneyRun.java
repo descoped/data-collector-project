@@ -16,6 +16,7 @@ import io.descoped.dc.api.model.auth.JourneyLogin;
 import io.descoped.dc.api.model.auth.OAuthLogin;
 import io.descoped.dc.api.model.journey.Click;
 import io.descoped.dc.api.model.journey.GoTo;
+import io.descoped.dc.api.model.journey.InBrowser;
 import io.descoped.dc.api.model.journey.Journey;
 import io.descoped.dc.api.model.journey.BrowserStep;
 import io.descoped.dc.api.model.journey.SelectOption;
@@ -128,6 +129,7 @@ public final class JourneyRun implements StartRun {
     private static final String TEXT_HTML = "text/html";
 
     private final Journey journey;
+    private final InBrowser browser;
     private final URI url;
     private final List<Step> steps;
     private final Settings settings;
@@ -150,10 +152,12 @@ public final class JourneyRun implements StartRun {
         }
     }
 
-    private JourneyRun(Journey journey, URI url, List<Step> steps, Settings settings, RunFetchers fetchers,
-                       Logins logins, Origins origins, Values values, Map<String, Object> parameters,
-                       CredentialStore credentials, RunControl control, Set<Origin> allowed, Consumer<String> reach) {
+    private JourneyRun(Journey journey, InBrowser browser, URI url, List<Step> steps, Settings settings,
+                       RunFetchers fetchers, Logins logins, Origins origins, Values values,
+                       Map<String, Object> parameters, CredentialStore credentials, RunControl control,
+                       Set<Origin> allowed, Consumer<String> reach) {
         this.journey = journey;
+        this.browser = browser;
         this.url = url;
         this.steps = steps;
         this.settings = settings;
@@ -187,22 +191,26 @@ public final class JourneyRun implements StartRun {
      * @return the run
      * @throws ExecutionException when a URL cannot be filled in, is not one, or is of an origin the operator does not
      *                            allow, or the topic is not encrypted and must be
-     * @throws io.descoped.dc.core.http.AddressGuard.AddressRefusedException when a URL is one dc does not reach by its name or
-     *                            address, or the application's destination check refuses it
+     * @throws io.descoped.dc.core.http.AddressGuard.AddressRefusedException when a URL is one dc does not reach by its
+     *                            name or address, or the application's destination check refuses it
      */
     public static JourneyRun of(Specification model, Journey journey, String source, ConfigurationMap configuration,
                          Values values, Map<String, Object> parameters, Settings settings, RunFetchers fetchers,
                          Logins logins, Origins origins, CredentialStore credentials, RunControl control,
                          Consumer<String> reach) {
-        requireEncrypted(model, journey, configuration);
+        if (!(journey.walk() instanceof InBrowser browser)) {
+            throw new IllegalArgumentException("The journey " + journey.id() + " walks by requests, not in a"
+                    + " browser");
+        }
+        requireEncrypted(model, journey, browser, configuration);
         Set<Origin> allowed = allowed(configuration);
         // a journey a login of the authorization code grant goes through opens where the issuer says, at the run
-        URI start = journey.inBrowser().url() == null ? null : url(journey, journey.inBrowser().url(), source, values, parameters, "url",
+        URI start = browser.url() == null ? null : url(journey, browser.url(), source, values, parameters, "url",
                 "its URL", allowed);
         List<Step> steps = new ArrayList<>();
         Duration step = settings.requestTimeout();
-        for (int i = 0; i < journey.inBrowser().steps().size(); i++) {
-            BrowserStep written = journey.inBrowser().steps().get(i);
+        for (int i = 0; i < browser.steps().size(); i++) {
+            BrowserStep written = browser.steps().get(i);
             String field = "browserSteps[" + i + "]";
             String what = "the step " + (i + 1);
             steps.add(switch (written) {
@@ -229,7 +237,7 @@ public final class JourneyRun implements StartRun {
             reach.accept(start.toString());
         }
         steps.stream().filter(each -> each.url() != null).forEach(each -> reach.accept(each.url().toString()));
-        return new JourneyRun(journey, start, List.copyOf(steps), settings, fetchers, logins, origins, values,
+        return new JourneyRun(journey, browser, start, List.copyOf(steps), settings, fetchers, logins, origins, values,
                 parameters, credentials, control, allowed, reach);
     }
 
@@ -260,7 +268,7 @@ public final class JourneyRun implements StartRun {
     public Fetched run(RequestSender sender) {
         control.check();
         long started = System.nanoTime();
-        Fetcher fetcher = fetchers.fetcher(journey.inBrowser().fetch().fetcher());
+        Fetcher fetcher = fetchers.fetcher(browser.fetch().fetcher());
         String through = logins.throughJourney(journey.id());
         // the issuer's authorization endpoint is checked before the login's request is pushed to it
         Logins.Authorization authorization = null;
@@ -287,7 +295,7 @@ public final class JourneyRun implements StartRun {
             Session opened = call(thread, () -> {
                 Session made = fetcher.session(request);
                 if (made == null) {
-                    throw new ExecutionException("The fetcher " + journey.inBrowser().fetch().fetcher() + " gave no session");
+                    throw new ExecutionException("The fetcher " + browser.fetch().fetcher() + " gave no session");
                 }
                 held.session(made);
                 return made;
@@ -423,8 +431,8 @@ public final class JourneyRun implements StartRun {
     private Map<String, Object> options(URI opens) {
         Map<String, Object> options = new LinkedHashMap<>();
         Set<String> read = new LinkedHashSet<>();
-        journey.inBrowser().fetch().options().forEach((name, option) -> options.put(name, values.argument(option, parameters,
-                "the fetcher " + journey.inBrowser().fetch().fetcher(), read::add)));
+        browser.fetch().options().forEach((name, option) -> options.put(name, values.argument(option, parameters,
+                "the fetcher " + browser.fetch().fetcher(), read::add)));
         credentials.requireBound(read, opens.toString());
         return options;
     }
@@ -511,7 +519,7 @@ public final class JourneyRun implements StartRun {
         FetchedResponse response = new FetchedResponse(at, headers, java.util.OptionalInt.empty(), body, null,
                 TEXT_HTML);
         DocumentKind kind = DocumentKind.of(TEXT_HTML, body);
-        FetchInfo info = new FetchInfo(journey.inBrowser().fetch().fetcher(), List.of(), at, at, 0,
+        FetchInfo info = new FetchInfo(browser.fetch().fetcher(), List.of(), at, at, 0,
                 java.util.OptionalInt.empty(), Map.of(), Map.of(), TEXT_HTML, nanos, Map.of(), kind.label());
         // a journey's URLs read no secret, setting or call, so they are shown as they are
         return new Fetched(response, info, info.finalUrl(), new Fetched.Shown(info.url(), info.finalUrl()), null,
@@ -530,7 +538,7 @@ public final class JourneyRun implements StartRun {
         // on at another origin than the journey's (where a redirect led it) is stored and shown by its origin alone
         String at = page.finalUrl().toString();
         String ended = Origins.sameOrigin(at, url.toString()) ? at : Origins.originAlone(at);
-        FetchInfo info = new FetchInfo(journey.inBrowser().fetch().fetcher(), List.of(), url.toString(), ended, 0, page.status(),
+        FetchInfo info = new FetchInfo(browser.fetch().fetcher(), List.of(), url.toString(), ended, 0, page.status(),
                 Map.of(), settings.masking().headers(headers).asMap(), contentType, nanos, page.details(),
                 kind.label());
         return new Fetched(response, info, at, new Fetched.Shown(info.url(), ended), null, Doc.response(body, kind));
@@ -555,11 +563,12 @@ public final class JourneyRun implements StartRun {
     }
 
     // a run that stores what a login from a journey reads, or what follows a typed secret, stores it encrypted
-    private static void requireEncrypted(Specification model, Journey journey, ConfigurationMap configuration) {
+    private static void requireEncrypted(Specification model, Journey journey, InBrowser browser,
+                                         ConfigurationMap configuration) {
         boolean login = model.logins().stream().anyMatch(each -> each instanceof JourneyLogin from
                 && from.journey().equals(journey.id()) || each instanceof OAuthLogin oauth
                 && journey.id().equals(oauth.journey()));
-        boolean types = journey.inBrowser().steps().stream().anyMatch(TypeSecret.class::isInstance);
+        boolean types = browser.steps().stream().anyMatch(TypeSecret.class::isInstance);
         if ((login || types) && !named(configuration, ENCRYPTION_KEYS)) {
             throw new ExecutionException(NOT_ENCRYPTED + ": The journey " + journey.id() + (login ? " gives a login"
                     + " its session" : " types a secret") + ", and its topic is not encrypted: a run of it requires "
