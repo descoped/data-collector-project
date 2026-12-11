@@ -43,9 +43,6 @@ final class TenantWalk implements Walk {
 
     private static final long MB = 1L << 20;
 
-    // the most parts of a gone site's pages one commit removes
-    private static final int PAGES_BATCH = 256;
-
     private final Connector connector;
 
     TenantWalk(Connector connector) {
@@ -79,6 +76,12 @@ final class TenantWalk implements Walk {
                 SitePages.unread(context, site.id(), pass);
             }
         }
+        leftSites(context, graph, ids, pass);
+    }
+
+    // the sites the state has and the pass did not find: each is read as gone, or as no longer read
+    private static void leftSites(WalkContext context, Graph graph, Set<String> ids, long pass)
+            throws InterruptedException {
         for (String part : new TreeSet<>(context.state().parts())) {
             String id = part.startsWith(Parts.SITE) ? part.substring(Parts.SITE.length()) : null;
             if (id == null || ids.contains(id)) {

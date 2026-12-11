@@ -55,62 +55,79 @@ public final class SitePages {
         }
         String at = "/sites/" + siteId + "/pages";
         Set<String> seen = new HashSet<>();
-        graph.pages(at + "/microsoft.graph.sitePage", "the pages of a site", listed -> {
-            Map<String, String> tags = new LinkedHashMap<>();
-            Set<String> missing = ConcurrentHashMap.newKeySet();
-            try (WalkTasks tasks = context.tasks()) {
-                for (Graph.Listed each : listed) {
-                    String id = each.resource().path("id").asText();
-                    seen.add(id);
-                    String eTag = Graph.text(each.resource(), "eTag");
-                    String tag = eTag != null ? eTag.replace("\"", "") : Graph.hash(each.resource());
-                    String pagePart = Parts.page(siteId, id);
-                    String now = Graph.object().put("tag", tag).toString();
-                    if (context.state().part(pagePart).map(now::equals).orElse(false)) {
-                        continue;
-                    }
-                    tags.put(pagePart, now);
-                    StreamSlot slot = context.expect("page:" + siteId + "/" + id + ":" + tag);
-                    if (slot.repeated()) {
-                        slot.done();
-                        continue;
-                    }
-                    tasks.fork(() -> {
-                        Answer page = graph.get(at + "/" + id + "/microsoft.graph.sitePage?$expand=canvasLayout");
-                        if (page.status() == 404) {
-                            missing.add(pagePart);
-                            slot.record("page-gone", "{}".getBytes(StandardCharsets.UTF_8));
-                        } else if (page.status() == 200) {
-                            slot.document("page", page);
-                        } else {
-                            throw Graph.failed(Codes.REFUSED, "a site page", page);
-                        }
-                        slot.done();
-                    });
+        graph.pages(at + "/microsoft.graph.sitePage", "the pages of a site",
+                listed -> read(graph, siteId, at, seen, listed));
+        PartChanges rest = removeGone(context, siteId, pass, gonePages(context, siteId, seen));
+        context.commit(rest.put(part, Graph.object().put("pass", pass).toString()));
+    }
+
+    // a page of the listing: each page whose eTag is new is stored, the others' parts are left as they are
+    private static void read(Graph graph, String siteId, String at, Set<String> seen, List<Graph.Listed> listed)
+            throws InterruptedException {
+        WalkContext context = graph.context();
+        Map<String, String> tags = new LinkedHashMap<>();
+        Set<String> missing = ConcurrentHashMap.newKeySet();
+        try (WalkTasks tasks = context.tasks()) {
+            for (Graph.Listed each : listed) {
+                String id = each.resource().path("id").asText();
+                seen.add(id);
+                String tag = Graph.tag(each.resource());
+                String pagePart = Parts.page(siteId, id);
+                String now = Graph.object().put("tag", tag).toString();
+                if (context.state().part(pagePart).map(now::equals).orElse(false)) {
+                    continue;
                 }
-                tasks.join();
-            }
-            PartChanges changes = PartChanges.none();
-            for (Map.Entry<String, String> tag : tags.entrySet()) {
-                if (!missing.contains(tag.getKey())) {
-                    changes = changes.put(tag.getKey(), tag.getValue());
+                tags.put(pagePart, now);
+                StreamSlot slot = context.expect("page:" + siteId + "/" + id + ":" + tag);
+                if (slot.repeated()) {
+                    slot.done();
+                } else {
+                    tasks.fork(() -> fetch(graph, at + "/" + id, slot, pagePart, missing));
                 }
             }
-            context.commit(changes);
-        });
+            tasks.join();
+        }
+        PartChanges changes = PartChanges.none();
+        for (Map.Entry<String, String> tag : tags.entrySet()) {
+            if (!missing.contains(tag.getKey())) {
+                changes = changes.put(tag.getKey(), tag.getValue());
+            }
+        }
+        context.commit(changes);
+    }
+
+    // a page with its canvas layout: stored, or recorded as gone when Graph no longer has it
+    private static void fetch(Graph graph, String page, StreamSlot slot, String pagePart, Set<String> missing)
+            throws InterruptedException {
+        Answer answer = graph.get(page + "/microsoft.graph.sitePage?$expand=canvasLayout");
+        if (answer.status() == 404) {
+            missing.add(pagePart);
+            slot.record("page-gone", "{}".getBytes(StandardCharsets.UTF_8));
+        } else if (answer.status() == 200) {
+            slot.document("page", answer);
+        } else {
+            throw Graph.failed(Codes.REFUSED, "a site page", answer);
+        }
+        slot.done();
+    }
+
+    // the pages the state has and the listing did not give: a record of each, and its part removed, in commits of a
+    // bounded size; what the last commit would hold is given back, to go in the commit of the pass's part
+    private static PartChanges removeGone(WalkContext context, String siteId, long pass, List<String> gone)
+            throws InterruptedException {
         PartChanges changes = PartChanges.none();
         int removed = 0;
-        for (String gone : gonePages(context, siteId, seen)) {
-            changes = changes.remove(Parts.page(siteId, gone));
-            StreamSlot slot = context.expect(Parts.gone(Parts.page(siteId, gone), pass));
-            slot.record("gone", Graph.bytes(Graph.object().put("page", gone)));
+        for (String id : gone) {
+            changes = changes.remove(Parts.page(siteId, id));
+            StreamSlot slot = context.expect(Parts.gone(Parts.page(siteId, id), pass));
+            slot.record("gone", Graph.bytes(Graph.object().put("page", id)));
             slot.done();
             if (++removed % GONE_BATCH == 0) {
                 context.commit(changes);
                 changes = PartChanges.none();
             }
         }
-        context.commit(changes.put(part, Graph.object().put("pass", pass).toString()));
+        return changes;
     }
 
     // the ids of the pages whose parts the state has and the listing did not give, sorted

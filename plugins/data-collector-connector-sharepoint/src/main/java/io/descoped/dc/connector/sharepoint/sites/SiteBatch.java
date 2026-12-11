@@ -32,6 +32,8 @@ import java.util.function.UnaryOperator;
  */
 public final class SiteBatch {
 
+    private static final String DRIVES = "drives";
+    private static final String LISTS = "lists";
     private static final Set<String> NOT_LISTS = Set.of("documentLibrary", "webPageLibrary");
 
     private SiteBatch() {
@@ -103,64 +105,85 @@ public final class SiteBatch {
         String part = Parts.site(site.id());
         JsonNode state = context.state().part(part).map(Graph::json).orElse(null);
         if (state != null && state.path("pass").asLong() == pass) {
-            return new Contents(ids(state.path("drives")), ids(state.path("lists")));
+            return new Contents(ids(state.path(DRIVES)), ids(state.path(LISTS)));
         }
-        JsonNode beforeDrives = state == null ? Graph.object() : state.path("drives");
-        JsonNode beforeLists = state == null ? Graph.object() : state.path("lists");
+        JsonNode beforeDrives = state == null ? Graph.object() : state.path(DRIVES);
+        JsonNode beforeLists = state == null ? Graph.object() : state.path(LISTS);
         // what Graph lists, also what the text no longer reads when the state has any: so a record tells gone apart
         // from unread
-        TreeMap<String, Graph.Listed> listedDrives = new TreeMap<>();
-        Set<String> inGraphDrives = new TreeSet<>();
-        if (!drives.none() || !beforeDrives.isEmpty()) {
-            for (Graph.Listed drive : graph.list("/sites/" + site.id() + "/drives", "the drives of a site")) {
-                String id = drive.resource().path("id").asText();
-                inGraphDrives.add(id);
-                if (drives.wants(drive.resource().path("name").asText())) {
-                    listedDrives.put(id, drive);
-                }
-            }
-        }
-        TreeMap<String, Graph.Listed> listedLists = new TreeMap<>();
-        Set<String> inGraphLists = new TreeSet<>();
-        if (!lists.none() || !beforeLists.isEmpty()) {
-            for (Graph.Listed list : graph.list("/sites/" + site.id() + "/lists", "the lists of a site")) {
-                JsonNode resource = list.resource();
-                if (!NOT_LISTS.contains(resource.path("list").path("template").asText())) {
-                    inGraphLists.add(resource.path("id").asText());
-                    if (lists.wants(Graph.text(resource, "displayName"), Graph.text(resource, "name"))) {
-                        listedLists.put(resource.path("id").asText(), list);
-                    }
-                }
-            }
-        }
+        Found foundDrives = foundDrives(graph, site.id(), drives, beforeDrives);
+        Found foundLists = foundLists(graph, site.id(), lists, beforeLists);
         String hash = Graph.hash(site.json());
         if (state == null || !hash.equals(state.path("hash").asText())) {
-            StreamSlot record = context.expect(Parts.site(site.id()) + ":" + hash);
-            record.entry("site", Graph.bytes(site.json()), site.from());
-            record.done();
+            StreamSlot siteRecord = context.expect(Parts.site(site.id()) + ":" + hash);
+            siteRecord.entry("site", Graph.bytes(site.json()), site.from());
+            siteRecord.done();
         }
         ObjectNode now = Graph.object();
         now.put("pass", pass);
         now.put("hash", hash);
-        records(context, listedDrives, beforeDrives, now.putObject("drives"), "drive", Parts::drive);
-        records(context, listedLists, beforeLists, now.putObject("lists"), "list", id -> Parts.list(site.id(), id));
-        PartChanges changes = PartChanges.none();
-        for (Iterator<String> ids = beforeDrives.fieldNames(); ids.hasNext(); ) {
-            String id = ids.next();
-            if (!listedDrives.containsKey(id)) {
-                changes = changes.remove(left(context, Parts.drive(id), pass, "drive", id,
-                        inGraphDrives.contains(id)));
-            }
-        }
-        for (Iterator<String> ids = beforeLists.fieldNames(); ids.hasNext(); ) {
-            String id = ids.next();
-            if (!listedLists.containsKey(id)) {
-                changes = changes.remove(left(context, Parts.list(site.id(), id), pass, "list", id,
-                        inGraphLists.contains(id)));
-            }
-        }
+        records(context, foundDrives.listed(), beforeDrives, now.putObject(DRIVES), "drive", Parts::drive);
+        records(context, foundLists.listed(), beforeLists, now.putObject(LISTS), "list", id -> Parts.list(site.id(), id));
+        PartChanges changes = leftBehind(context, beforeDrives, foundDrives, pass, "drive", Parts::drive,
+                PartChanges.none());
+        changes = leftBehind(context, beforeLists, foundLists, pass, "list", id -> Parts.list(site.id(), id),
+                changes);
         context.commit(changes.put(part, now.toString()));
-        return new Contents(List.copyOf(listedDrives.keySet()), List.copyOf(listedLists.keySet()));
+        return new Contents(List.copyOf(foundDrives.listed().keySet()), List.copyOf(foundLists.listed().keySet()));
+    }
+
+    // what Graph lists of a kind, by id: those the text reads, and the ids of all, which tell a part gone from unread
+    private record Found(TreeMap<String, Graph.Listed> listed, Set<String> inGraph) {
+    }
+
+    // the drives of a site: asked for when the text reads some or the state has some
+    private static Found foundDrives(Graph graph, String siteId, Named drives, JsonNode before)
+            throws InterruptedException {
+        TreeMap<String, Graph.Listed> listed = new TreeMap<>();
+        Set<String> inGraph = new TreeSet<>();
+        if (!drives.none() || !before.isEmpty()) {
+            for (Graph.Listed drive : graph.list("/sites/" + siteId + "/drives", "the drives of a site")) {
+                String id = drive.resource().path("id").asText();
+                inGraph.add(id);
+                if (drives.wants(drive.resource().path("name").asText())) {
+                    listed.put(id, drive);
+                }
+            }
+        }
+        return new Found(listed, inGraph);
+    }
+
+    // the lists of a site, but the libraries, which are drives: asked for when the text reads some or the state has
+    // some
+    private static Found foundLists(Graph graph, String siteId, Named lists, JsonNode before)
+            throws InterruptedException {
+        TreeMap<String, Graph.Listed> listed = new TreeMap<>();
+        Set<String> inGraph = new TreeSet<>();
+        if (!lists.none() || !before.isEmpty()) {
+            for (Graph.Listed list : graph.list("/sites/" + siteId + "/lists", "the lists of a site")) {
+                JsonNode resource = list.resource();
+                if (!NOT_LISTS.contains(resource.path("list").path("template").asText())) {
+                    inGraph.add(resource.path("id").asText());
+                    if (lists.wants(Graph.text(resource, "displayName"), Graph.text(resource, "name"))) {
+                        listed.put(resource.path("id").asText(), list);
+                    }
+                }
+            }
+        }
+        return new Found(listed, inGraph);
+    }
+
+    // the parts of a kind the state had and the pass no longer reads: the record of each, and its removal
+    private static PartChanges leftBehind(WalkContext context, JsonNode before, Found found, long pass, String kind,
+                                          UnaryOperator<String> part, PartChanges changes) {
+        PartChanges removed = changes;
+        for (Iterator<String> ids = before.fieldNames(); ids.hasNext(); ) {
+            String id = ids.next();
+            if (!found.listed().containsKey(id)) {
+                removed = removed.remove(left(context, part.apply(id), pass, kind, id, found.inGraph().contains(id)));
+            }
+        }
+        return removed;
     }
 
     // the record of each drive or list whose JSON changed, and the hash of each in the site's part
@@ -169,9 +192,9 @@ public final class SiteBatch {
         for (Map.Entry<String, Graph.Listed> each : listed.entrySet()) {
             String hash = Graph.hash(each.getValue().resource());
             if (!hash.equals(before.path(each.getKey()).asText())) {
-                StreamSlot record = context.expect(part.apply(each.getKey()) + ":" + hash);
-                record.entry(kind, Graph.bytes(each.getValue().resource()), each.getValue().from());
-                record.done();
+                StreamSlot written = context.expect(part.apply(each.getKey()) + ":" + hash);
+                written.entry(kind, Graph.bytes(each.getValue().resource()), each.getValue().from());
+                written.done();
             }
             hashes.put(each.getKey(), hash);
         }
@@ -211,9 +234,9 @@ public final class SiteBatch {
      */
     public static String left(WalkContext context, String part, long pass, String kind, String id, boolean exists) {
         StreamSlot slot = context.expect(exists ? Parts.unread(part, pass) : Parts.gone(part, pass));
-        ObjectNode record = Graph.object();
-        record.put(kind, id);
-        slot.record(exists ? "unread" : "gone", Graph.bytes(record));
+        ObjectNode noted = Graph.object();
+        noted.put(kind, id);
+        slot.record(exists ? "unread" : "gone", Graph.bytes(noted));
         slot.done();
         return part;
     }

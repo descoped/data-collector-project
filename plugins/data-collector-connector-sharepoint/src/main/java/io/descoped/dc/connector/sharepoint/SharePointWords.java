@@ -38,15 +38,16 @@ final class SharePointWords {
 
     // the most megabytes of the line files: 8 GiB, the default most of a body dc writes to a file
     static final long MOST_MB = 8192;
+    private static final String SITES = "sites";
 
     private SharePointWords() {
     }
 
     static FeatureGrammar grammar() {
         List<Block> blocks = List.of(new Block(NAME, "the SharePoint function", "What is read of SharePoint Online.",
-                List.of("the login", "the sites", "the content"), "sites"));
+                List.of("the login", "the sites", "the content"), SITES));
         List<Word> words = List.of(
-                Word.of("sites", NAME, "sites", 1, "The sites read: every site the app can read, with or without"
+                Word.of(SITES, NAME, SITES, 1, "The sites read: every site the app can read, with or without"
                                 + " personal sites (OneDrive), or the sites listed by their URLs; each with its"
                                 + " subsites.",
                         choice(List.of(List.of(keyword("all"), option(keyword("except"), keyword("personal"))),

@@ -111,8 +111,8 @@ public final class GraphTenant {
         final String path;
         final boolean personal;
         final String parent;
-        final List<String> drives = new ArrayList<>();
-        final List<String> lists = new ArrayList<>();
+        final List<String> driveKeys = new ArrayList<>();
+        final List<String> listKeys = new ArrayList<>();
         final Map<String, Page> pages = new LinkedHashMap<>();
         long pageChanges;
 
@@ -141,12 +141,12 @@ public final class GraphTenant {
         // the site's lists as Graph lists them: its drives as document libraries, its pages' library, its lists
         List<ObjectNode> listsJson() {
             List<ObjectNode> all = new ArrayList<>();
-            for (String drive : drives) {
+            for (String drive : driveKeys) {
                 Drive the = GraphTenant.this.drives.get(drive);
                 all.add(library(uuid("library:" + drive), the.name, "documentLibrary"));
             }
             all.add(library(uuid("sitepages:" + key), "Site Pages", "webPageLibrary"));
-            lists.forEach(list -> all.add(GraphTenant.this.lists.get(list).json()));
+            listKeys.forEach(list -> all.add(GraphTenant.this.lists.get(list).json()));
             return all;
         }
 
@@ -514,8 +514,8 @@ public final class GraphTenant {
      */
     public synchronized GraphTenant removeSite(String key) {
         Site site = sites.remove(key);
-        site.drives.forEach(drives::remove);
-        site.lists.forEach(lists::remove);
+        site.driveKeys.forEach(drives::remove);
+        site.listKeys.forEach(lists::remove);
         return this;
     }
 
@@ -529,7 +529,7 @@ public final class GraphTenant {
      */
     public synchronized GraphTenant drive(String site, String key, String name) {
         drives.put(key, new Drive(key, name, site));
-        sites.get(site).drives.add(key);
+        sites.get(site).driveKeys.add(key);
         return this;
     }
 
@@ -611,7 +611,7 @@ public final class GraphTenant {
      */
     public synchronized GraphTenant list(String site, String key, String name) {
         lists.put(key, new SiteList(key, name, site));
-        sites.get(site).lists.add(key);
+        sites.get(site).listKeys.add(key);
         return this;
     }
 
@@ -623,7 +623,7 @@ public final class GraphTenant {
      */
     public synchronized GraphTenant removeList(String key) {
         SiteList list = lists.remove(key);
-        sites.get(list.site).lists.remove(key);
+        sites.get(list.site).listKeys.remove(key);
         return this;
     }
 
@@ -879,8 +879,8 @@ public final class GraphTenant {
         Mark mark = new Mark();
         for (Site site : sites.values()) {
             List<String> parts = new ArrayList<>();
-            site.drives.forEach(drive -> parts.add("drive:" + drives.get(drive).id));
-            site.lists.forEach(list -> parts.add("list:" + site.id + "/" + lists.get(list).id));
+            site.driveKeys.forEach(drive -> parts.add("drive:" + drives.get(drive).id));
+            site.listKeys.forEach(list -> parts.add("list:" + site.id + "/" + lists.get(list).id));
             mark.sites.put(site.id, parts);
             Map<String, Long> versions = new LinkedHashMap<>();
             site.pages.values().forEach(page -> versions.put(page.id, page.version));
@@ -912,7 +912,7 @@ public final class GraphTenant {
                 positions.add("site:" + site.id + ":*");
             }
             List<String> had = mark.sites.getOrDefault(site.id, List.of());
-            for (String key : site.drives) {
+            for (String key : site.driveKeys) {
                 Drive drive = drives.get(key);
                 Long since = mark.drives.get(drive.id);
                 if (!had.contains("drive:" + drive.id)) {
@@ -926,7 +926,7 @@ public final class GraphTenant {
                     }
                 }
             }
-            for (String key : site.lists) {
+            for (String key : site.listKeys) {
                 SiteList list = lists.get(key);
                 Long since = mark.lists.get(list.id);
                 String part = "list:" + site.id + "/" + list.id;
@@ -942,7 +942,7 @@ public final class GraphTenant {
                 }
             }
             for (String gone : had) {
-                if (gone.startsWith("list:") && site.lists.stream().noneMatch(list -> gone.equals("list:" + site.id
+                if (gone.startsWith("list:") && site.listKeys.stream().noneMatch(list -> gone.equals("list:" + site.id
                         + "/" + lists.get(list).id))) {
                     positions.add(gone + ":gone:" + pass);
                 }
@@ -1002,7 +1002,7 @@ public final class GraphTenant {
             List<ObjectNode> listed = switch (matcher.group(2)) {
                 case "sites" -> sites.values().stream().filter(sub -> site.key.equals(sub.parent)).map(Site::json)
                         .toList();
-                case "drives" -> site.drives.stream().map(key -> drives.get(key).json()).toList();
+                case "drives" -> site.driveKeys.stream().map(key -> drives.get(key).json()).toList();
                 default -> site.listsJson();
             };
             return page(listed, null, null, null);
@@ -1054,7 +1054,7 @@ public final class GraphTenant {
         if ((matcher = LIST_DELTA.matcher(path)).matches()) {
             Site site = byId(matcher.group(1));
             String listId = matcher.group(2);
-            SiteList list = site == null ? null : site.lists.stream().map(lists::get)
+            SiteList list = site == null ? null : site.listKeys.stream().map(lists::get)
                     .filter(each -> each.id.equals(listId)).findFirst().orElse(null);
             return list == null ? error(404, "itemNotFound")
                     : delta(deltaBase(list), list.entries(), list.changes, request.query("token"));
@@ -1097,10 +1097,9 @@ public final class GraphTenant {
      * The headers of the answer to a request, besides its content type: the {@code Location} of a redirect and of a
      * {@code 410}, and the {@code Date}.
      *
-     * @param request the request
      * @return the headers
      */
-    public synchronized Map<String, String> headers(Received request) {
+    public synchronized Map<String, String> headers() {
         Map<String, String> headers = new LinkedHashMap<>();
         headers.put("Date", DateTimeFormatter.RFC_1123_DATE_TIME.format(clock().atZone(ZoneOffset.UTC)));
         if (location.get() != null) {

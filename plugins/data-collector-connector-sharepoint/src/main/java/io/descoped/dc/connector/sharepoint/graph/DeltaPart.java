@@ -109,41 +109,23 @@ public final class DeltaPart {
         if (inPass && state.path("ended").asBoolean()) {
             return;
         }
-        String url = state == null ? start : state.path("link").asText(start);
-        boolean fromDeltaLink = state != null && !inPass;
+        Course course = new Course(state == null ? start : state.path("link").asText(start), state != null && !inPass,
+                inPass ? Graph.text(state, "since") : null);
         String sinceBefore = state == null ? null : Graph.text(state, "since");
-        String since = inPass ? sinceBefore : null;
         // a part in this pass goes on as it began: from its start when it has no since of an earlier pass in it
         whole = state == null || inPass && state.path("whole").asBoolean();
         changedAfter = whole ? null : instant(inPass ? Graph.text(state, "after") : sinceBefore);
-        boolean triedTime = false;
-        boolean restarted = false;
         while (true) {
-            Answer page = graph.get(url);
+            Answer page = graph.get(course.url);
             if (page.status() == 410) {
-                Instant time = instant(sinceBefore);
-                if (times && fromDeltaLink && !triedTime && time != null) {
-                    url = start + "?token=" + DateTimeFormatter.ISO_INSTANT.format(time.minus(BEFORE_SINCE));
-                    triedTime = true;
-                    continue;
-                }
-                if (restarted) {
-                    throw Graph.failed(Codes.RESYNC, what + ", listed again from its start,", page);
-                }
-                context.restarted(part, Codes.RESYNC);
-                restarted = true;
-                fromDeltaLink = false;
-                whole = true;
-                changedAfter = null;
-                since = null;
-                url = start;
+                course.resync(page, sinceBefore);
                 continue;
             }
             if (page.status() != 200) {
                 throw Graph.failed(Codes.REFUSED, "a page of " + what, page);
             }
-            if (since == null) {
-                since = page.header("Date").map(DeltaPart::date).orElse(null);
+            if (course.since == null) {
+                course.since = page.header("Date").map(DeltaPart::date).orElse(null);
             }
             JsonNode json = Graph.json(page);
             pages.page(page, json);
@@ -153,25 +135,67 @@ public final class DeltaPart {
                 throw new WalkFailedException(Codes.NO_LINK + ": a page of " + what + " has neither a next link"
                         + " nor a delta link");
             }
-            ObjectNode now = Graph.object();
-            now.put("pass", pass);
-            now.put("link", next != null ? next : delta);
-            now.put("ended", next == null);
-            if (since != null) {
-                now.put("since", since);
-            }
-            if (next != null) {
-                // what a pass that goes on needs to read as this one began
-                now.put("whole", whole);
-                if (changedAfter != null) {
-                    now.put("after", DateTimeFormatter.ISO_INSTANT.format(changedAfter));
-                }
-            }
-            context.commit(PartChanges.none().put(part, now.toString()));
+            context.commit(PartChanges.none().put(part, progress(next, delta, course.since).toString()));
             if (next == null) {
                 return;
             }
-            url = next;
+            course.url = next;
+        }
+    }
+
+    // where the part stands after a page: its link, whether it ended, and what a pass that goes on needs to read
+    private ObjectNode progress(String next, String delta, String since) {
+        ObjectNode now = Graph.object();
+        now.put("pass", pass);
+        now.put("link", next != null ? next : delta);
+        now.put("ended", next == null);
+        if (since != null) {
+            now.put("since", since);
+        }
+        if (next != null) {
+            // what a pass that goes on needs to read as this one began
+            now.put("whole", whole);
+            if (changedAfter != null) {
+                now.put("after", DateTimeFormatter.ISO_INSTANT.format(changedAfter));
+            }
+        }
+        return now;
+    }
+
+    // where the walk of the part is: the page it asks for, whether it began from a delta link, the time its pages say,
+    // and what it has tried since a delta link of an earlier pass was refused
+    private final class Course {
+        private String url;
+        private boolean fromDeltaLink;
+        private String since;
+        private boolean triedTime;
+        private boolean restarted;
+
+        Course(String url, boolean fromDeltaLink, String since) {
+            this.url = url;
+            this.fromDeltaLink = fromDeltaLink;
+            this.since = since;
+        }
+
+        // a 410: the delta link is no longer good. A delta that takes a time is asked once for the changes since the
+        // earlier pass began; else, or when that is refused too, the part is listed again from its start, once
+        void resync(Answer page, String sinceBefore) {
+            Instant time = instant(sinceBefore);
+            if (times && fromDeltaLink && !triedTime && time != null) {
+                url = start + "?token=" + DateTimeFormatter.ISO_INSTANT.format(time.minus(BEFORE_SINCE));
+                triedTime = true;
+                return;
+            }
+            if (restarted) {
+                throw Graph.failed(Codes.RESYNC, what + ", listed again from its start,", page);
+            }
+            context.restarted(part, Codes.RESYNC);
+            restarted = true;
+            fromDeltaLink = false;
+            whole = true;
+            changedAfter = null;
+            since = null;
+            url = start;
         }
     }
 
