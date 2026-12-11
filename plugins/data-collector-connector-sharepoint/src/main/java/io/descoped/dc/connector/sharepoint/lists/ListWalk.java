@@ -36,9 +36,7 @@ public final class ListWalk {
         delta.walk((page, json) -> {
             for (JsonNode item : json.path("value")) {
                 boolean deleted = item.has("deleted");
-                String eTag = Graph.text(item, "eTag");
-                String version = deleted ? "deleted:" + pass
-                        : eTag != null ? eTag.replace("\"", "") : Graph.hash(item);
+                String version = deleted ? "deleted:" + pass : Graph.tag(item);
                 StreamSlot slot = context.expect("listitem:" + siteId + "/" + listId + "/" + item.path("id").asText()
                         + ":" + version);
                 slot.entry("listitem", Graph.bytes(item), page);

@@ -306,7 +306,7 @@ final class Spending {
             long declared = units.getOrDefault(each.getKey(), 0L);
             if (count.units == 0 && declared > 0) {
                 // a budget that comes in force starts with a full rate clock
-                count.tokens = burst(declared);
+                count.tokens = (double) burst(declared);
                 count.tokensAt = now;
             }
             if (shared && count.allotted < 0) {
@@ -387,9 +387,9 @@ final class Spending {
                 }
             }
             double tokens = tokens(count, now);
-            long need = Math.min(cost, burst(count.units));
-            if (tokens < need) {
-                double millis = (need - tokens) * count.window.length().toMillis() / count.units;
+            long tokensNeeded = Math.min(cost, burst(count.units));
+            if (tokens < tokensNeeded) {
+                double millis = (tokensNeeded - tokens) * count.window.length().toMillis() / count.units;
                 t = Math.max(t, now + (long) Math.ceil(millis));
             }
             if (t > at) {
@@ -451,7 +451,7 @@ final class Spending {
         advance(now);
         held = Math.max(0, held - spend.reserved());
         // what the answer adds within its reserve that was paid ahead is in a shared count already
-        long covered = Math.min(prepaid, Math.min(spend.reserved(), Math.max(0, added)));
+        long covered = Math.min(prepaid, Math.clamp(added, 0, spend.reserved()));
         prepaid = Math.min(prepaid - covered, held);
         long net = added - covered;
         if (net != 0) {
@@ -695,10 +695,10 @@ final class Spending {
      * @return {@code true} when a hold was in force
      */
     boolean clearHold(long now) {
-        boolean held = holdUntil > now;
+        boolean inForce = holdUntil > now;
         holdUntil = NONE;
         heard = NONE;
-        return held;
+        return inForce;
     }
 
     /**
@@ -880,7 +880,7 @@ final class Spending {
     private static double tokens(Count count, long now) {
         if (now > count.tokensAt) {
             double refill = (double) (now - count.tokensAt) * count.units / count.window.length().toMillis();
-            count.tokens = Math.min(burst(count.units), count.tokens + refill);
+            count.tokens = Math.min((double) burst(count.units), count.tokens + refill);
             count.tokensAt = now;
         }
         return count.tokens;

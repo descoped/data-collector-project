@@ -266,6 +266,10 @@ final class Functions {
             Thread.currentThread().interrupt();
             throw new ExecutionException(e);
         }
+        if (page == null) {
+            // only a crawl and a walk read no page, and neither is a journey
+            throw new IllegalStateException("The journey " + function.id() + " ended on no page");
+        }
         try {
             Frame frame = caller.function(variables, page, null);
             debug(function.id(), frame);
@@ -520,9 +524,9 @@ final class Functions {
     private Listing list(String id, Frame frame) {
         Function function = functions.get(id);
         Map<String, List<Value>> headers = function instanceof Request request ? request.headers() : Map.of();
-        String values = Listing.values(function.parameters(), headers, frame.variables(), secrets.in(id));
+        String declared = Listing.values(function.parameters(), headers, frame.variables(), secrets.in(id));
         try {
-            return Listing.of(Listing.LIST, frame.path(), id, values, committed);
+            return Listing.of(Listing.LIST, frame.path(), id, declared, committed);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             throw new ExecutionException(e);

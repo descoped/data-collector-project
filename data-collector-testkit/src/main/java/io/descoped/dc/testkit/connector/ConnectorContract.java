@@ -214,7 +214,7 @@ public abstract class ConnectorContract {
     private List<String> positions(SpecificationCase specificationCase) {
         try {
             return specificationCase.positions(topic());
-        } catch (InterruptedException e) {
+        } catch (InterruptedException _) {
             Thread.currentThread().interrupt();
             return List.of();
         }
@@ -276,9 +276,9 @@ public abstract class ConnectorContract {
             change();
             specificationCase.run(text()).assertCompleted();
             List<String> seen = new ArrayList<>(specificationCase.positions(topic()));
-            for (Message record : specificationCase.messages(topic() + "-pages")) {
-                seen.add(record.position());
-                record.contents().values().forEach(bytes -> seen.add(new String(bytes, StandardCharsets.UTF_8)));
+            for (Message written : specificationCase.messages(topic() + "-pages")) {
+                seen.add(written.position());
+                written.contents().values().forEach(bytes -> seen.add(new String(bytes, StandardCharsets.UTF_8)));
             }
             seen.addAll(log.lines());
             for (Map.Entry<String, String> setting : settings.entrySet()) {

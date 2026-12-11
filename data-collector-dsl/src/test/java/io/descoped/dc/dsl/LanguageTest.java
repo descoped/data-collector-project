@@ -374,6 +374,12 @@ class LanguageTest {
         assertTrue(refused(connector("shop", List.of("api"), one, List.of(line("shop",
                 Part.option(Part.named("item", "string", "an item")))), List.of(), List.of()))
                 .contains("starts an option with a keyword or a sign"));
+    }
+
+    @Test
+    void aConnectorIsHeldToTheRulesOfTheChoicesRepeatsAndBlocksOfItsWords() {
+        List<Block> one = List.of(block("shop"));
+        Word read = line("shop", Part.named("item", "string", "an item"));
         assertTrue(refused(connector("shop", List.of("api"), one, List.of(line("shop", Part.choice(
                 List.of(Part.named("a", "string", "a")), List.of(Part.named("b", "number", "b"))))), List.of(),
                 List.of())).contains("at most one that starts with a slot"));

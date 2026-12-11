@@ -247,17 +247,17 @@ public final class Printer {
 
     private void uses(Uses uses) {
         Line line = new Line().word("uses");
-        List<FeatureUse> features = required(uses.features().isEmpty() ? null : uses.features(), "a feature");
-        for (int i = 0; i < features.size(); i++) {
-            String version = features.get(i).version().written();
+        List<FeatureUse> used = required(uses.features().isEmpty() ? null : uses.features(), "a feature");
+        for (int i = 0; i < used.size(); i++) {
+            String version = used.get(i).version().written();
             int dot = version.indexOf('.');
-            line.name(features.get(i).feature());
+            line.name(used.get(i).feature());
             if (dot < 0) {
                 line.word(version);
             } else {
                 line.word(version.substring(0, dot)).tight(".").tight(version.substring(dot + 1));
             }
-            if (i < features.size() - 1) {
+            if (i < used.size() - 1) {
                 line.tight(Line.COMMA);
             }
         }

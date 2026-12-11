@@ -40,6 +40,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.IntFunction;
 
 /**
  * The lines of the specification before its functions, the mirror of {@link HeaderReader}, in the order
@@ -127,22 +128,10 @@ final class HeaderWriter {
         if (limits.startWith() != null) {
             lines.add(new StartWith(Printing.NO_SPAN, Printing.NO_TRIVIA, Printing.integer(limits.startWith())));
         }
-        Set<Integer> busy = new HashSet<>();
-        for (Integer status : limits.busyWhen()) {
-            if (busy.add(status)) {
-                lines.add(new BusyStatus(Printing.NO_SPAN, Printing.NO_TRIVIA, Printing.integer(status)));
-            } else {
-                duplicate(field, what, status, "busy when");
-            }
-        }
-        Set<Integer> blocked = new HashSet<>();
-        for (Integer status : limits.blockedWhen()) {
-            if (blocked.add(status)) {
-                lines.add(new BlockedStatus(Printing.NO_SPAN, Printing.NO_TRIVIA, Printing.integer(status)));
-            } else {
-                duplicate(field, what, status, "blocked when");
-            }
-        }
+        statuses(lines, limits.busyWhen(), field, what, "busy when",
+                status -> new BusyStatus(Printing.NO_SPAN, Printing.NO_TRIVIA, Printing.integer(status)));
+        statuses(lines, limits.blockedWhen(), field, what, "blocked when",
+                status -> new BlockedStatus(Printing.NO_SPAN, Printing.NO_TRIVIA, Printing.integer(status)));
         if (limits.blockedUnder() != null) {
             lines.add(new BlockedBody(Printing.NO_SPAN, Printing.NO_TRIVIA, Printing.integer(limits.blockedUnder())));
         }
@@ -154,6 +143,19 @@ final class HeaderWriter {
             lines.add(cost(limits.costs().get(i), field + ".costs[" + i + "]", "cost " + (i + 1) + " of " + what));
         }
         return lines;
+    }
+
+    // the lines of the statuses of one kind, each once: a status listed twice is reported, not written twice
+    private void statuses(List<LimitLine> lines, List<Integer> statuses, String field, String what, String words,
+                          IntFunction<LimitLine> line) {
+        Set<Integer> seen = new HashSet<>();
+        for (Integer status : statuses) {
+            if (seen.add(status)) {
+                lines.add(line.apply(status));
+            } else {
+                duplicate(field, what, status, words);
+            }
+        }
     }
 
     // a budget: its units, its window, fixed, and its block when the source says something of it
@@ -180,8 +182,8 @@ final class HeaderWriter {
     private LimitLine cost(Cost cost, String field, String what) {
         CostAnswer answer = switch (cost.reading()) {
             case null -> null;
-            case Cost.PerItem perItem -> new CostAnswer.PerItem(Printing.integer(perItem.units()),
-                    QueryWriter.query(printing, perItem.query(), null));
+            case Cost.PerItem(var units, var query) -> new CostAnswer.PerItem(Printing.integer(units),
+                    QueryWriter.query(printing, query, null));
             case Cost.Told(Cost.HeaderNumber number) -> new CostAnswer.ToldByHeader(ValueWriter.plain(printing,
                     number.header(), null, field + ".reading", "the header of " + what));
             case Cost.Told(Cost.BodyNumber number) -> new CostAnswer.ToldByQuery(QueryWriter.query(printing,

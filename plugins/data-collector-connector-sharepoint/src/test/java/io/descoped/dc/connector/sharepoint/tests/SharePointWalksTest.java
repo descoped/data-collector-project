@@ -326,7 +326,7 @@ class SharePointWalksTest {
     private SpecificationCase engineCase(GraphTenant tenant) {
         SpecificationCase engineCase = SpecificationCase.open().scripted(GRAPH).scripted(FILES);
         engineCase.source().script(tenant::answer);
-        engineCase.source().answerHeaders(tenant::headers);
+        engineCase.source().answerHeaders(request -> tenant.headers());
         return engineCase;
     }
 

@@ -29,6 +29,7 @@ public final class Line {
 
     /** An empty line. */
     public Line() {
+        // the text and the token count start empty; the methods below add to them
     }
 
     /**

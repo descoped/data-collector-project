@@ -106,7 +106,7 @@ public final class RequestWriter {
         }
         if (feed.restart() != null) {
             paging.add(new io.descoped.dc.dsl.api.Restart(Printing.NO_SPAN, Printing.NO_TRIVIA,
-                    feed.restart().statuses().stream().map(status -> Printing.integer(status)).toList()));
+                    feed.restart().statuses().stream().map(Printing::integer).toList()));
         }
         return new io.descoped.dc.dsl.api.Feed(Printing.NO_SPAN, Printing.NO_TRIVIA, name, parameters, url,
                 new RequestLineWriter(printing, at, named)

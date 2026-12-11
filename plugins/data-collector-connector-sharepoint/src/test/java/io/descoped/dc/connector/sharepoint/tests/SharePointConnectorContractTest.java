@@ -67,7 +67,7 @@ class SharePointConnectorContractTest extends ConnectorContract {
 
     @Override
     protected Map<String, String> answerHeaders(ScriptedSource.Received request) {
-        return tenant.headers(request);
+        return tenant.headers();
     }
 
     @Override

@@ -5,12 +5,9 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.descoped.dc.api.model.api.CarryStarted;
 import io.descoped.dc.api.model.api.Feed;
 import io.descoped.dc.core.security.Masking;
-import io.descoped.dc.core.value.ValueText;
-import io.descoped.dc.core.value.Values;
 
 import java.time.Clock;
 import java.util.ArrayDeque;
-import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -42,7 +39,7 @@ import java.util.concurrent.locks.ReentrantLock;
  * <p>
  * The record of a page is kept before any entry of a page after it is published: when the page after it is asked for
  * before the page is complete, the page's record has its slot in the stream before the entries of the page after it
- * ({@link StreamWriter#record()}), and the slot is done when the page is complete, after its mark is kept, or once it
+ * ({@link StreamWriter#reserveRecord()}), and the slot is done when the page is complete, after its mark is kept, or once it
  * is known not to be kept. So a stop leaves the
  * topic's last position at most in the page after the last record, where a resumed run looks for it
  * ({@link TopicState}). The pages are still read ahead, and the entries of a page published as they are done:
@@ -158,6 +155,19 @@ final class FeedLoop implements Page.Listener {
         pass(variables, fromPassStart ? passStart : null);
     }
 
+    // the paging value a pass starts at: the one given, else where the listing says: a carried one, none for a restart
+    // (the start of the feed gives it), else the first page it holds
+    private Object firstPage(Object restartAt, Map<String, Object> carried) {
+        if (restartAt != null) {
+            return restartAt;
+        }
+        return switch (listing.from()) {
+            case CARRIED -> carried.get(feed.start().name());
+            case RESTART -> null;
+            default -> listing.firstPage();
+        };
+    }
+
     // a pass of the feed, from the paging value given, or as the listing starts
     private void pass(Map<String, Object> variables, Object restartAt) throws InterruptedException {
         Map<String, Object> carried = carried();
@@ -167,9 +177,7 @@ final class FeedLoop implements Page.Listener {
                 feedVariables.put(name, value);
             }
         });
-        Object first = restartAt != null ? restartAt
-                : listing.from() == Listing.From.CARRIED ? carried.get(feed.start().name())
-                : listing.from() == Listing.From.RESTART ? null : listing.firstPage();
+        Object first = firstPage(restartAt, carried);
         if (first == null) {
             first = functions.start(feed, feedVariables, caller);
         }
@@ -177,7 +185,7 @@ final class FeedLoop implements Page.Listener {
             return;
         }
         if (listing.startsPass()) {
-            writer.record(listing.pass(first));
+            writer.writeRecord(listing.pass(first));
         }
         firstAsked = first;
         restartable = feed.restart() != null && listing.fromEarlierPass() && listing.from() != Listing.From.RESTART;
@@ -189,7 +197,7 @@ final class FeedLoop implements Page.Listener {
             group.join();
         }
         if (ended != null) {
-            writer.record(listing.end(ended));
+            writer.writeRecord(listing.end(ended));
         }
     }
 
@@ -307,7 +315,7 @@ final class FeedLoop implements Page.Listener {
         if (page.isEndOfStream() || page.ends()) {
             return;
         }
-        records.put(page, writer.record());
+        records.put(page, writer.reserveRecord());
         start(group, page.variables(), page.next());
     }
 
@@ -359,19 +367,19 @@ final class FeedLoop implements Page.Listener {
     // it may be published, when it waits behind the page's record. A failure to publish them fails the feed as a failed
     // page does
     private void complete(Page page) {
-        RecordSlot record = records.remove(page);
+        RecordSlot recordSlot = records.remove(page);
         if (isKept(page)) {
             PageRecord kept = listing.page(page);
-            if (record == null) {
-                writer.record(kept);
+            if (recordSlot == null) {
+                writer.writeRecord(kept);
             } else {
-                writer.write(record, kept);
+                writer.write(recordSlot, kept);
             }
         }
         events.pageComplete(feed.id());
-        if (record != null) {
+        if (recordSlot != null) {
             try {
-                writer.done(record);
+                writer.done(recordSlot);
             } catch (RuntimeException e) {
                 throw new CompletionException(e);
             }

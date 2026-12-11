@@ -38,9 +38,7 @@ final class JourneyPrinting implements FeaturePrinting {
                 printer.block(journey.trivia(), statements, journey.close());
             }
             case JourneyLine line -> {
-                if (!journeyLine(line, printer)) {
-                    return false;
-                }
+                return journeyLine(line, printer);
             }
             default -> {
                 return false;

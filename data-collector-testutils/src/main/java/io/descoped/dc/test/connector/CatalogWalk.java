@@ -107,9 +107,9 @@ final class CatalogWalk implements Walk {
         String url = inPass ? state.path("next").asText() : state == null ? start : state.path("cursor").asText();
         String hash = hash(shelf.toString());
         if (state == null || !hash.equals(state.path("hash").asText())) {
-            StreamSlot record = context.expect(PART + id + ":" + hash);
-            record.entry("shelf", shelf.toString().getBytes(StandardCharsets.UTF_8), listing);
-            record.done();
+            StreamSlot shelfRecord = context.expect(PART + id + ":" + hash);
+            shelfRecord.entry("shelf", shelf.toString().getBytes(StandardCharsets.UTF_8), listing);
+            shelfRecord.done();
         }
         boolean restarted = false;
         while (true) {

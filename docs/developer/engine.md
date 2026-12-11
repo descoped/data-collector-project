@@ -221,10 +221,10 @@ in a `CompletionException`, when it is the oldest page not complete.
 **Records are slots of the writer.** A record dc writes to `<topic>-pages`, a listing's `pass` or `end`, a feed's
 `page` or a crawl's commit record, has a place in `StreamWriter`'s queue, a `RecordSlot`, after every entry before it and before every entry after
 it. When the feed asks for a page before the page before it is complete, it puts that page's record slot in the stream
-first (`StreamWriter.record()`), and the entries of the new page come after it. When the page before is complete, the
+first (`StreamWriter.reserveRecord()`), and the entries of the new page come after it. When the page before is complete, the
 feed writes its mark into the slot (`StreamWriter.write`), or leaves it empty when the page is not kept, tells that the
 page is complete, and marks the slot done: then the entries behind it are published. A page whose next page was not
-asked for yet writes its mark at once (`StreamWriter.record(...)`). So no entry of a page is published before the mark
+asked for yet writes its mark at once (`StreamWriter.writeRecord(...)`). So no entry of a page is published before the mark
 of the page before it, and the stream is never more than one page past the last mark. Only the page boundary waits:
 the entries of a page are published as they are done, and the pages after it are still read ahead.
 
@@ -237,7 +237,7 @@ sequenceDiagram
     F->>P1: start (paging value from the mark or the start)
     P1->>W: slots of its items, in order
     P1-->>F: items counted, next read
-    F->>W: record(): the slot of page 1's record
+    F->>W: reserveRecord(): the slot of page 1's record
     F->>P2: start, its slots behind the record's slot
     P1->>W: items done, released and published
     P1-->>F: complete

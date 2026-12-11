@@ -45,7 +45,7 @@ class ModelBoundTest {
 
     static final Pattern FEATURE_NAME = Pattern.compile(
             "\\bio\\.descoped\\.dc\\.api\\.model\\.(api|crawl|journey|auth|connector)\\.([A-Z]\\w*|\\*)");
-    static final Pattern PERMITS = Pattern.compile("\\bpermits\\s+([^{]*)\\{");
+    static final Pattern PERMITS = Pattern.compile("\\bpermits\\s([^{]*)\\{");
 
     @Test
     void thatTheModelHasTheRootAndOnePackageForEachFeature() throws IOException {

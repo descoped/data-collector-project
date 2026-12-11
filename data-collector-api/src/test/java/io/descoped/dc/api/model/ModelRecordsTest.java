@@ -189,7 +189,8 @@ class ModelRecordsTest {
         assertThrows(NullPointerException.class, () -> new AcceptWhen(QUERY, null));
         assertThrows(NullPointerException.class, () -> new Retry(500, null));
         assertThrows(IllegalArgumentException.class, () -> new CarryStarted(Duration.ZERO, null, null));
-        assertThrows(IllegalArgumentException.class, () -> new CarryStarted(Duration.ofMinutes(-10), null, null));
+        Duration negative = Duration.ofMinutes(-10);
+        assertThrows(IllegalArgumentException.class, () -> new CarryStarted(negative, null, null));
         assertThrows(NullPointerException.class, () -> new Text(null));
         assertThrows(NullPointerException.class, () -> new Form(null));
         assertThrows(NullPointerException.class, () -> new Multipart(null));

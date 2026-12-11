@@ -68,11 +68,11 @@ public final class ObservedContentStore implements ContentStore {
     }
 
     @Override
-    public void addPaginationDocument(String topic, String position, String recordKey, byte[] record,
+    public void addPaginationDocument(String topic, String position, String recordKey, byte[] recordContent,
                                       String contentKey, byte[] content, FetchInfo fetchInfo) {
         Observation observation = observer.addingPage(new ContentEvent(topic));
         try {
-            delegate.addPaginationDocument(topic, position, recordKey, record, contentKey, content, fetchInfo);
+            delegate.addPaginationDocument(topic, position, recordKey, recordContent, contentKey, content, fetchInfo);
         } catch (RuntimeException e) {
             observation.failed(e);
             throw e;

@@ -64,9 +64,8 @@ class ConnectorModelTest {
         Specification built = new Specification(model.id(), model.name(), uses, model.topic(), model.parameters(),
                 model.source(), model.logins(), functions, "books");
 
-        PlanException refused = assertThrows(PlanException.class, () -> Worker.newBuilder()
-                .specification(built)
-                .build());
+        var builder = Worker.newBuilder().specification(built);
+        PlanException refused = assertThrows(PlanException.class, builder::build);
         List<String> codes = refused.diagnostics().stream().filter(Diagnostic::isError).map(Diagnostic::code)
                 .toList();
         assertEquals(List.of("connector.unknown-word", "connector.secret", "connector.unknown-slot",

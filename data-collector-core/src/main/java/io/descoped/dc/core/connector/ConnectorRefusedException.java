@@ -37,6 +37,7 @@ public final class ConnectorRefusedException extends ExecutionException {
     @java.io.Serial
     private static final long serialVersionUID = 1L;
 
+    private static final String THE_CONNECTOR = "The connector ";
     // the headers that carry a credential, and those the HTTP client sets itself
     private static final Set<String> REFUSED_HEADERS = Set.of("authorization", "proxy-authorization", "cookie",
             "host", "connection", "content-length", "content-type", "expect", "upgrade", "transfer-encoding", "te",
@@ -80,7 +81,7 @@ public final class ConnectorRefusedException extends ExecutionException {
      */
     public static void requireHeader(String connector, String name, boolean masked) {
         if (masked || REFUSED_HEADERS.contains(name.toLowerCase(Locale.ROOT))) {
-            throw of(ConnectorCodes.HEADER, "The connector " + connector + " asks with the header " + name
+            throw of(ConnectorCodes.HEADER, THE_CONNECTOR + connector + " asks with the header " + name
                     + ", which would carry a credential or which dc or the HTTP client sets: a connector's credentials"
                     + " are its login's, and a post's content type is the one its ask gives with the body");
         }
@@ -97,7 +98,7 @@ public final class ConnectorRefusedException extends ExecutionException {
     public static void requirePart(String connector, String part) {
         if (part.isEmpty() || part.length() > MOST_PART_CHARS
                 || !part.chars().allMatch(c -> c > ' ' && c < 0x7f && c != '@')) {
-            throw of(ConnectorCodes.PART, "The connector " + connector + " commits a part whose key is not 1 to "
+            throw of(ConnectorCodes.PART, THE_CONNECTOR + connector + " commits a part whose key is not 1 to "
                     + MOST_PART_CHARS + " printable ASCII characters with no space and no @");
         }
     }
@@ -114,7 +115,7 @@ public final class ConnectorRefusedException extends ExecutionException {
     public static int requireStateSize(String connector, String part, String state) {
         int size = state.getBytes(StandardCharsets.UTF_8).length;
         if (size > MOST_STATE_BYTES) {
-            throw of(ConnectorCodes.STATE, "The connector " + connector + " commits the part " + part + " with a"
+            throw of(ConnectorCodes.STATE, THE_CONNECTOR + connector + " commits the part " + part + " with a"
                     + " state of " + size + " bytes, more than " + MOST_STATE_BYTES);
         }
         return size;
@@ -130,11 +131,11 @@ public final class ConnectorRefusedException extends ExecutionException {
      */
     public static void requirePosition(String connector, String position, int most) {
         if (position.isBlank()) {
-            throw of(ConnectorCodes.POSITION, "The connector " + connector + " asks for a place at a blank position");
+            throw of(ConnectorCodes.POSITION, THE_CONNECTOR + connector + " asks for a place at a blank position");
         }
         int size = position.getBytes(StandardCharsets.UTF_8).length;
         if (size > most) {
-            throw of(ConnectorCodes.POSITION, "The connector " + connector + " asks for a place at a position of "
+            throw of(ConnectorCodes.POSITION, THE_CONNECTOR + connector + " asks for a place at a position of "
                     + size + " bytes, more than the " + most + " the store keeps");
         }
     }
@@ -148,7 +149,7 @@ public final class ConnectorRefusedException extends ExecutionException {
      */
     public static void requireContentKey(String connector, String key) {
         if (key == null || key.isBlank() || MetadataContent.CONTENT_KEY.equals(key)) {
-            throw new IllegalArgumentException("The connector " + connector + " stores under a content key that is"
+            throw new IllegalArgumentException(THE_CONNECTOR + connector + " stores under a content key that is"
                     + " blank or the store's own");
         }
     }

@@ -50,22 +50,7 @@ final class ModelFeatures {
      */
     static List<Diagnostic> check(Specification model, LanguageFeatures features) {
         List<Diagnostic> diagnostics = new ArrayList<>();
-        for (Map.Entry<String, FeatureVersion> use : model.uses().entrySet()) {
-            String name = use.getKey();
-            String field = "uses[" + name + "]";
-            Optional<Feature> feature = features.find(name);
-            if (name.equals(CoreFeature.NAME)) {
-                diagnostics.add(Diagnostic.error(SpecCodes.CORE_NAMED, null, field, "The uses of the specification"
-                        + " names the core, which it never names: every specification is the core"));
-            } else if (feature.isEmpty()) {
-                diagnostics.add(Diagnostic.error(SpecCodes.UNKNOWN_FEATURE, null, field, "The feature " + name
-                        + " is not one dc has: it has " + has(features)));
-            } else if (!LanguageFeatures.reads(feature.get(), use.getValue())) {
-                diagnostics.add(Diagnostic.error(SpecCodes.UNKNOWN_VERSION, null, field, "dc has "
-                        + feature.get().use() + ", which does not read " + name + " " + use.getValue().written()
-                        + ": a version reads a text of its major, written for its minor or an earlier one"));
-            }
-        }
+        usedFeatures(model, features, diagnostics);
         if (!model.uses().containsKey(ApiFeature.NAME)) {
             diagnostics.add(Diagnostic.error(SpecCodes.NOT_IN_USES, null, "uses", "The uses of the specification"
                     + " does not name api, which every specification uses: name it with its version, api "
@@ -96,6 +81,26 @@ final class ModelFeatures {
                     + AuthFeature.VERSION.written()));
         }
         return diagnostics;
+    }
+
+    // each feature the uses line names: not the core, one dc has, in a version it reads
+    private static void usedFeatures(Specification model, LanguageFeatures features, List<Diagnostic> diagnostics) {
+        for (Map.Entry<String, FeatureVersion> use : model.uses().entrySet()) {
+            String name = use.getKey();
+            String field = "uses[" + name + "]";
+            Optional<Feature> feature = features.find(name);
+            if (name.equals(CoreFeature.NAME)) {
+                diagnostics.add(Diagnostic.error(SpecCodes.CORE_NAMED, null, field, "The uses of the specification"
+                        + " names the core, which it never names: every specification is the core"));
+            } else if (feature.isEmpty()) {
+                diagnostics.add(Diagnostic.error(SpecCodes.UNKNOWN_FEATURE, null, field, "The feature " + name
+                        + " is not one dc has: it has " + has(features)));
+            } else if (!LanguageFeatures.reads(feature.get(), use.getValue())) {
+                diagnostics.add(Diagnostic.error(SpecCodes.UNKNOWN_VERSION, null, field, "dc has "
+                        + feature.get().use() + ", which does not read " + name + " " + use.getValue().written()
+                        + ": a version reads a text of its major, written for its minor or an earlier one"));
+            }
+        }
     }
 
     // a login, or a request or a feed that names one

@@ -178,8 +178,11 @@ class JourneyCrawlTest {
     void onlyAJourneyThatLogsInForTheCrawlStandsBesideIt() {
         assertEquals(List.of(), errors(STATEMENTS));
         assertEquals(List.of("crawl.not-alone statements"), errors(STATEMENTS.replace(
-                "wait for url \"/overview\" up to 10s", "wait for url \"/overview\" up to 10s\n    items css"
-                        + " '.a' key css '.b' {\n      store a\n    }")));
+                "wait for url \"/overview\" up to 10s", """
+                wait for url "/overview" up to 10s
+                    items css '.a' key css '.b' {
+                      store a
+                    }""")));
         assertEquals(List.of("crawl.not-alone statements"), errors(STATEMENTS.replace("    auth bank\n", "")));
     }
 

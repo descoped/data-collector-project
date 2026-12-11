@@ -173,17 +173,17 @@ public final class ConfluenceSite {
         blogPosts.add(new Content(true, "400002", "10002", "Welcome our new colleagues", "current", "sim-account-2",
                 minutes(15), 2, minutes(410)));
 
-        attachments.add(new Attachment("att600001", "300001", false, "architecture.png", "image/png", "current", 1, 1, 400));
-        attachments.add(new Attachment("att600002", "300001", false, "handbook.pdf", "application/pdf", "current", 2, 2, 410));
-        attachments.add(new Attachment("att600003", "300002", false, "release-checklist.txt", "text/plain", "current", 1, 3, 420));
+        attachments.add(new Attachment("att600001", "300001", false, "architecture.png", "image/png", "current", 1, 400));
+        attachments.add(new Attachment("att600002", "300001", false, "handbook.pdf", "application/pdf", "current", 2, 410));
+        attachments.add(new Attachment("att600003", "300002", false, "release-checklist.txt", "text/plain", "current", 1, 420));
         attachments.add(new Attachment("att600004", "300007", false, "contract-template.docx",
-                "application/vnd.openxmlformats-officedocument.wordprocessingml.document", "archived", 1, 4, 430));
-        attachments.add(new Attachment("att600005", "400001", true, "announcement.txt", "text/plain", "current", 1, 5, 440));
-        Attachment large = new Attachment("att600006", "300002", false, "site-backup.zip", "application/zip", "current", 1, 6, 450);
+                "application/vnd.openxmlformats-officedocument.wordprocessingml.document", "archived", 1, 430));
+        attachments.add(new Attachment("att600005", "400001", true, "announcement.txt", "text/plain", "current", 1, 440));
+        Attachment large = new Attachment("att600006", "300002", false, "site-backup.zip", "application/zip", "current", 1, 450);
         large.declaredSize = LARGE_SIZE;
         attachments.add(large);
         // a listing that gives no fileSize, which the text must not take for a small file
-        Attachment unsized = new Attachment("att600007", "300004", false, "scan.pdf", "application/pdf", "current", 1, 7, 460);
+        Attachment unsized = new Attachment("att600007", "300004", false, "scan.pdf", "application/pdf", "current", 1, 460);
         unsized.sizeUnknown = true;
         attachments.add(unsized);
 
@@ -555,7 +555,7 @@ public final class ConfluenceSite {
         boolean sizeUnknown;
 
         Attachment(String id, String containerId, boolean onBlogPost, String title, String mediaType, String status,
-                   int versionNumber, int number, int atMinute) {
+                   int versionNumber, int atMinute) {
             this.id = id;
             this.containerId = containerId;
             this.onBlogPost = onBlogPost;

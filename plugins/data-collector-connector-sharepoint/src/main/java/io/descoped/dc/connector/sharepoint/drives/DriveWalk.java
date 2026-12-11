@@ -46,6 +46,8 @@ import java.util.List;
  */
 public final class DriveWalk {
 
+    private static final String VALUE = "value";
+
     private final Graph graph;
     private final WalkContext context;
     private final String driveId;
@@ -81,7 +83,7 @@ public final class DriveWalk {
         DriveWalk walk = new DriveWalk(graph, driveId, pass, most, versions);
         walk.delta.walk((page, json) -> {
             try (WalkTasks tasks = walk.context.tasks()) {
-                for (JsonNode item : json.path("value")) {
+                for (JsonNode item : json.path(VALUE)) {
                     walk.item(tasks, page, item);
                 }
                 tasks.join();
@@ -109,9 +111,7 @@ public final class DriveWalk {
     private void item(WalkTasks tasks, Answer page, JsonNode item) throws InterruptedException {
         String id = item.path("id").asText();
         boolean deleted = item.has("deleted");
-        String eTag = Graph.text(item, "eTag");
-        String version = deleted ? "deleted:" + pass
-                : eTag != null ? eTag.replace("\"", "") : Graph.hash(item);
+        String version = deleted ? "deleted:" + pass : Graph.tag(item);
         String position = "item:" + driveId + "/" + id + ":" + version;
         ObjectNode stored = item.deepCopy();
         stored.remove(Graph.DOWNLOAD_URL);
@@ -126,11 +126,7 @@ public final class DriveWalk {
             return;
         }
         if (most == 0) {
-            // files none: no document, but versions all still stores the list of versions, which needs no download
-            if (versions) {
-                versions(slot, at, position, new ArrayList<>());
-            }
-            slot.done();
+            withoutContent(slot, at, position);
             return;
         }
         List<Document> documents = new ArrayList<>();
@@ -155,6 +151,14 @@ public final class DriveWalk {
         });
     }
 
+    // files none: no document, but versions all still stores the list of versions, which needs no download
+    private void withoutContent(StreamSlot slot, String at, String position) throws InterruptedException {
+        if (versions) {
+            versions(slot, at, position, new ArrayList<>());
+        }
+        slot.done();
+    }
+
     // with versions all: the file's versions under versions, and each previous version new to this pass among its
     // documents; false when the file is gone
     private boolean versions(StreamSlot slot, String at, String position, List<Document> documents)
@@ -169,14 +173,14 @@ public final class DriveWalk {
         }
         JsonNode all = Graph.json(listing);
         // a version's download URL is pre-authenticated, a credential while it lasts: never stored
-        for (JsonNode version : all.path("value")) {
+        for (JsonNode version : all.path(VALUE)) {
             if (version instanceof ObjectNode object) {
                 object.remove(Graph.DOWNLOAD_URL);
             }
         }
         slot.entry("versions", Graph.bytes(all), listing);
         Instant after = delta.changedAfter();
-        JsonNode value = all.path("value");
+        JsonNode value = all.path(VALUE);
         // the first is the current version, whose bytes are the content
         for (int n = 1; n < value.size(); n++) {
             JsonNode version = value.get(n);
@@ -218,10 +222,10 @@ public final class DriveWalk {
             }
             slot.document(document.key(), download.part(0));
             if (parts > 1) {
-                ObjectNode record = Graph.object();
-                record.put("size", download.size());
-                record.put("parts", parts);
-                slot.record(document.parts(), Graph.bytes(record));
+                ObjectNode sizes = Graph.object();
+                sizes.put("size", download.size());
+                sizes.put("parts", parts);
+                slot.record(document.parts(), Graph.bytes(sizes));
                 for (int n = 1; n < parts; n++) {
                     StreamSlot next = context.expect(document.partsAt() + n);
                     next.document(document.key(), download.part(n));
@@ -236,9 +240,9 @@ public final class DriveWalk {
     }
 
     private static byte[] skipped(long size, long most) {
-        ObjectNode record = Graph.object();
-        record.put("size", size);
-        record.put("most", most);
-        return Graph.bytes(record);
+        ObjectNode sizes = Graph.object();
+        sizes.put("size", size);
+        sizes.put("most", most);
+        return Graph.bytes(sizes);
     }
 }

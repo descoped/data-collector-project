@@ -101,14 +101,14 @@ class DryRunGoldenTest {
 
         Map<String, List<String>> pages = golden("enhetsregisteret-test", "pages.txt");
         // the first page record: the records before it are the feed's pass
-        List<String> record = pages.entrySet().stream().filter(entry -> entry.getKey().contains("\"kind\":\"page\""))
+        List<String> pageEntry = pages.entrySet().stream().filter(entry -> entry.getKey().contains("\"kind\":\"page\""))
                 .findFirst().orElseThrow().getValue();
         // the golden mark without what only a run knows: where the stream was, the positions the page released, and
         // the state of every key
-        ObjectNode mark = (ObjectNode) MAPPER.readTree(record.getFirst().substring("mark ".length()));
+        ObjectNode mark = (ObjectNode) MAPPER.readTree(pageEntry.getFirst().substring("mark ".length()));
         mark.remove(List.of("layout", "streamAt", "last", "released", "state"));
         assertEquals(mark.toString(), result.keptPage(), "the first page's mark in the golden run's page topic");
-        String pageContent = record.get(1);
+        String pageContent = pageEntry.get(1);
         byte[] body = Files.readAllBytes(RECORDED.resolve("brreg-enheter/page-0.json"));
         assertEquals("page sha256:" + sha256(body) + " " + body.length + " bytes", pageContent,
                 "the page the dry run keeps is the golden run's page document");

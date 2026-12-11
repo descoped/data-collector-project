@@ -41,17 +41,20 @@ public final class BudgetHeaders {
         }
         for (String member : members(value)) {
             List<String> parts = parts(member);
-            if (parts.isEmpty() || !read.item().equals(unquoted(parts.getFirst()))) {
-                continue;
+            if (!parts.isEmpty() && read.item().equals(unquoted(parts.getFirst()))) {
+                return parameter(parts.subList(1, parts.size()), read.key());
             }
-            for (String parameter : parts.subList(1, parts.size())) {
-                int equals = parameter.indexOf('=');
-                String key = (equals < 0 ? parameter : parameter.substring(0, equals)).strip();
-                if (key.equals(read.key())) {
-                    return equals < 0 ? null : whole(parameter.substring(equals + 1));
-                }
+        }
+        return null;
+    }
+
+    // the number a parameter of a member gives, by its key; null when it is not there or has no value
+    private static Long parameter(List<String> parameters, String key) {
+        for (String parameter : parameters) {
+            int equals = parameter.indexOf('=');
+            if ((equals < 0 ? parameter : parameter.substring(0, equals)).strip().equals(key)) {
+                return equals < 0 ? null : whole(parameter.substring(equals + 1));
             }
-            return null;
         }
         return null;
     }

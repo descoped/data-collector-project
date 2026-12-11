@@ -21,6 +21,8 @@ import java.util.TreeMap;
  */
 public final class Discovery {
 
+    private static final String EVERY_SITE = "the listing of every site";
+
     /**
      * A site found, with its JSON as Graph gave it and the answer it came in.
      *
@@ -67,34 +69,53 @@ public final class Discovery {
         TreeMap<String, Site> found = new TreeMap<>();
         Deque<Site> unread = new ArrayDeque<>();
         if (wanted.all()) {
-            Answer first = graph.get("/sites/getAllSites");
-            if (first.status() == 403) {
-                throw Graph.failed(Codes.SITES_ALL_REFUSED, "the listing of every site", first);
-            }
-            for (Graph.Listed listed : listing(graph, first)) {
-                JsonNode site = listed.resource();
-                if (!(wanted.exceptPersonal() && site.path("isPersonalSite").asBoolean())) {
-                    add(found, unread, new Site(site.path("id").asText(), site, listed.from()));
-                }
-            }
+            allSites(graph, wanted, found, unread);
         } else {
-            for (String url : wanted.urls()) {
-                if (!isSite(url)) {
-                    // filled at run time: the value is not in the message, it may be anything
-                    throw new WalkFailedException(Codes.NOT_A_SITE + ": a listed site, filled at run time, is not"
-                            + " an https URL with a host and no query or fragment");
-                }
-                Answer answer = graph.get(byPath(url));
-                if (answer.status() == 404) {
-                    throw Graph.failed(Codes.SITE_NOT_FOUND, "a listed site", answer);
-                }
-                if (answer.status() != 200) {
-                    throw Graph.failed(Codes.REFUSED, "a listed site", answer);
-                }
-                JsonNode site = Graph.json(answer);
-                add(found, unread, new Site(site.path("id").asText(), site, answer));
+            listedSites(graph, wanted, found, unread);
+        }
+        subsites(graph, found, unread);
+        return List.copyOf(found.values());
+    }
+
+    // every site the app can read, but the personal ones when the text leaves them out
+    private static void allSites(Graph graph, Wanted wanted, TreeMap<String, Site> found, Deque<Site> unread)
+            throws InterruptedException {
+        Answer first = graph.get("/sites/getAllSites");
+        if (first.status() == 403) {
+            throw Graph.failed(Codes.SITES_ALL_REFUSED, EVERY_SITE, first);
+        }
+        for (Graph.Listed listed : listing(graph, first)) {
+            JsonNode site = listed.resource();
+            if (!(wanted.exceptPersonal() && site.path("isPersonalSite").asBoolean())) {
+                add(found, unread, new Site(site.path("id").asText(), site, listed.from()));
             }
         }
+    }
+
+    // the sites the text lists by their URLs
+    private static void listedSites(Graph graph, Wanted wanted, TreeMap<String, Site> found, Deque<Site> unread)
+            throws InterruptedException {
+        for (String url : wanted.urls()) {
+            if (!isSite(url)) {
+                // filled at run time: the value is not in the message, it may be anything
+                throw new WalkFailedException(Codes.NOT_A_SITE + ": a listed site, filled at run time, is not"
+                        + " an https URL with a host and no query or fragment");
+            }
+            Answer answer = graph.get(byPath(url));
+            if (answer.status() == 404) {
+                throw Graph.failed(Codes.SITE_NOT_FOUND, "a listed site", answer);
+            }
+            if (answer.status() != 200) {
+                throw Graph.failed(Codes.REFUSED, "a listed site", answer);
+            }
+            JsonNode site = Graph.json(answer);
+            add(found, unread, new Site(site.path("id").asText(), site, answer));
+        }
+    }
+
+    // the subsites of each site found, and of theirs, but not of a personal site
+    private static void subsites(Graph graph, TreeMap<String, Site> found, Deque<Site> unread)
+            throws InterruptedException {
         while (!unread.isEmpty()) {
             Site site = unread.pop();
             if (site.json().path("isPersonalSite").asBoolean()) {
@@ -105,13 +126,12 @@ public final class Discovery {
                 add(found, unread, new Site(subsite.path("id").asText(), subsite, listed.from()));
             }
         }
-        return List.copyOf(found.values());
     }
 
     // the first page read, and the pages after it
     private static List<Graph.Listed> listing(Graph graph, Answer first) throws InterruptedException {
         if (first.status() != 200) {
-            throw Graph.failed(Codes.REFUSED, "the listing of every site", first);
+            throw Graph.failed(Codes.REFUSED, EVERY_SITE, first);
         }
         JsonNode page = Graph.json(first);
         List<Graph.Listed> listed = new java.util.ArrayList<>();
@@ -120,7 +140,7 @@ public final class Discovery {
         }
         String next = Graph.text(page, Graph.NEXT_LINK);
         if (next != null) {
-            listed.addAll(graph.list(next, "the listing of every site"));
+            listed.addAll(graph.list(next, EVERY_SITE));
         }
         return listed;
     }

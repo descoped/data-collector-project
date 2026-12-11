@@ -120,8 +120,13 @@ public final class ApiGrammar {
                 default -> STEP.equals(word.group()) ? step() : requestLine();
             };
             case ApiFeature.ITEMS -> "var".equals(word.word()) ? itemVariable() : step();
-            default -> NEXT.equals(word.word()) ? next() : STEP.equals(word.group()) ? step() : requestLine();
+            default -> NEXT.equals(word.word()) ? next() : stepOrRequestLine(word);
         };
+    }
+
+    // a step when the word belongs to the steps, else a line of a request
+    private Statement stepOrRequestLine(Word word) {
+        return STEP.equals(word.group()) ? step() : requestLine();
     }
 
     // ---- where a block ends besides its '}'
@@ -159,7 +164,7 @@ public final class ApiGrammar {
         });
     }
 
-    // limits { ... }, or limits for origin { ... }
+    // the limits of the source, or the limits for another origin, each with a block
     private Limits limits() {
         return p.statement((sink, first) -> {
             boolean forOrigin = false;
@@ -250,23 +255,7 @@ public final class ApiGrammar {
     private Cost cost() {
         return p.statement((sink, first) -> {
             IntegerLiteral units = p.number("the units of the cost (a whole number) after 'cost'");
-            CostAnswer answer = null;
-            if (p.isWord("plus")) {
-                p.advance();
-                IntegerLiteral perItem = p.number("the units of an item (a whole number) after 'plus'");
-                p.expectWord("per", "after the units of an item");
-                p.expectWord(ITEM, "after 'per'");
-                answer = new CostAnswer.PerItem(perItem, query("'item'"));
-            } else if (p.isWord("or")) {
-                p.advance();
-                if (p.isWord(HEADER) && p.peekSecond().is(Kind.STRING)) {
-                    p.advance();
-                    answer = new CostAnswer.ToldByHeader(p.string("the name of a header (a string) after"
-                            + " 'header'"));
-                } else {
-                    answer = new CostAnswer.ToldByQuery(query("'or'"));
-                }
-            }
+            CostAnswer answer = costAnswer();
             String method = null;
             StringLiteral path = null;
             if (p.isWord(ApiFeature.FOR)) {
@@ -278,6 +267,26 @@ public final class ApiGrammar {
             }
             return new Cost(p.span(first), sink.trivia(), units, answer, method, path);
         });
+    }
+
+    // what the answer of a cost does: units for each item and a query, a header, or a query; null for nothing
+    private CostAnswer costAnswer() {
+        if (p.isWord("plus")) {
+            p.advance();
+            IntegerLiteral perItem = p.number("the units of an item (a whole number) after 'plus'");
+            p.expectWord("per", "after the units of an item");
+            p.expectWord(ITEM, "after 'per'");
+            return new CostAnswer.PerItem(perItem, query("'item'"));
+        }
+        if (!p.isWord("or")) {
+            return null;
+        }
+        p.advance();
+        if (p.isWord(HEADER) && p.peekSecond().is(Kind.STRING)) {
+            p.advance();
+            return new CostAnswer.ToldByHeader(p.string("the name of a header (a string) after 'header'"));
+        }
+        return new CostAnswer.ToldByQuery(query("'or'"));
     }
 
     // left from header "name" [item "item" key "key"]

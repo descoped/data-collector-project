@@ -87,7 +87,7 @@ class SharePointRunTest {
         // one source answers the three hosts: the issuer's paths start with the tenant's id or /.well-known
         engineCase.source().script(request -> entra.serves(request) ? entra.answer(request) : tenant.answer(request));
         engineCase.source().answerHeaders(request -> entra.serves(request) ? entra.headers(request)
-                : tenant.headers(request));
+                : tenant.headers());
         return engineCase;
     }
 
@@ -117,13 +117,13 @@ class SharePointRunTest {
             assertEquals(4, positions.stream().filter(position -> position.startsWith("drive:")).count());
             // a drive's items follow the records of its site's drives and lists, the root first, a folder, and
             // each file once
-            int record = positions.indexOf(positions.stream()
+            int at = positions.indexOf(positions.stream()
                     .filter(position -> position.startsWith("drive:" + tenant.driveId("hr-docs") + ":"))
                     .findFirst().orElseThrow());
             String items = "item:" + tenant.driveId("hr-docs") + "/";
             assertEquals(List.of(items + "01ROOT", items + tenant.itemId("hr-docs", "handbook.txt"),
                             items + tenant.itemId("hr-docs", "forms"), items + tenant.itemId("hr-docs", "leave.txt")),
-                    positions.subList(record + 3, record + 7).stream()
+                    positions.subList(at + 3, at + 7).stream()
                             .map(position -> position.substring(0, position.lastIndexOf(':'))).toList(),
                     positions::toString);
 

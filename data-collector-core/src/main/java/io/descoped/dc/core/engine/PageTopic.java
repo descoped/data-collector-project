@@ -57,6 +57,21 @@ final class PageTopic {
      */
     static final String CHECKPOINT = "checkpoint";
 
+    /**
+     * What the page topic's name has after the topic's: the name of the topic that holds the stream's records.
+     */
+    static final String SUFFIX = "-pages";
+
+    /**
+     * The field of a position in the stream that holds the id of the topic's last message at it.
+     */
+    static final String AFTER = "after";
+
+    /**
+     * The field of a position in the stream that holds the messages the run had published at it.
+     */
+    static final String COUNT = "count";
+
     private static final ObjectMapper JSON = new ObjectMapper();
 
     private final ContentStore contentStore;
@@ -89,54 +104,59 @@ final class PageTopic {
     /**
      * Writes a record, numbered after the last one, with the whole state.
      *
-     * @param record    the record
+     * @param pageRecord the record
      * @param published the messages the run has published to the topic so far
      * @return the record's position
      * @throws RuntimeException the store's failure when it refuses the write
      */
-    RecordPosition write(PageRecord record, long published) {
-        RecordPosition position = new RecordPosition(last + 1, record.kind(), record.key());
-        ObjectNode opening = record.checkpoint().opens() ? anchor(position.n()) : opened;
+    RecordPosition write(PageRecord pageRecord, long published) {
+        RecordPosition position = new RecordPosition(last + 1, pageRecord.kind(), pageRecord.key());
+        ObjectNode opening = pageRecord.checkpoint().opens() ? anchor(position.n()) : opened;
         ObjectNode streamAt = JsonNodeFactory.instance.objectNode();
-        streamAt.put("after", after == null ? null : after.toString());
-        streamAt.put("count", published);
-        // the key's summary: where its pass started, from its pass record on; its open entry goes with its record
-        ObjectNode summary = record.summary().deepCopy();
+        streamAt.put(AFTER, after == null ? null : after.toString());
+        streamAt.put(COUNT, published);
+        ObjectNode next = state.deepCopy();
+        next.set(pageRecord.key(), summary(pageRecord, streamAt, opening));
+        ObjectNode mark = JsonNodeFactory.instance.objectNode();
+        mark.put("layout", RecordPosition.LAYOUT);
+        mark.put("kind", pageRecord.kind());
+        mark.put("key", pageRecord.key());
+        mark.set("streamAt", streamAt);
+        mark.setAll(pageRecord.fields());
+        mark.set("state", next);
+        contentStore.addPaginationDocument(topic, position.position(), MARK, bytes(mark), pageRecord.documentKey(),
+                pageRecord.document(), pageRecord.info());
+        last = position.n();
+        state = next;
+        opened = pageRecord.checkpoint().closes() ? null : opening;
+        return position;
+    }
+
+    // the key's summary: where its pass started, from its pass record on; its open entry goes with its record
+    private ObjectNode summary(PageRecord pageRecord, ObjectNode streamAt, ObjectNode opening) {
+        ObjectNode summary = pageRecord.summary().deepCopy();
         summary.remove(TopicState.OPEN);
-        if (RecordPosition.PASS.equals(record.kind())) {
+        ObjectNode before = state.get(pageRecord.key()) instanceof ObjectNode earlier ? earlier : null;
+        if (RecordPosition.PASS.equals(pageRecord.kind())) {
             summary.set(SINCE, streamAt.deepCopy());
             if (summary.has("started")) {
                 ObjectNode passAt = summary.putObject(PASS_AT);
-                passAt.put("after", pagesAfter == null ? null : pagesAfter.toString());
-                passAt.put("count", last - first);
+                passAt.put(AFTER, pagesAfter == null ? null : pagesAfter.toString());
+                passAt.put(COUNT, last - first);
             }
-        } else if (state.get(record.key()) instanceof ObjectNode before) {
+        } else if (before != null) {
             for (String place : new String[]{SINCE, PASS_AT}) {
                 if (before.has(place)) {
                     summary.set(place, before.get(place).deepCopy());
                 }
             }
         }
-        if (record.checkpoint().closes() && opening != null) {
+        if (pageRecord.checkpoint().closes() && opening != null) {
             summary.set(CHECKPOINT, opening.deepCopy());
-        } else if (state.get(record.key()) instanceof ObjectNode before && before.has(CHECKPOINT)) {
+        } else if (before != null && before.has(CHECKPOINT)) {
             summary.set(CHECKPOINT, before.get(CHECKPOINT).deepCopy());
         }
-        ObjectNode next = state.deepCopy();
-        next.set(record.key(), summary);
-        ObjectNode mark = JsonNodeFactory.instance.objectNode();
-        mark.put("layout", RecordPosition.LAYOUT);
-        mark.put("kind", record.kind());
-        mark.put("key", record.key());
-        mark.set("streamAt", streamAt);
-        mark.setAll(record.fields());
-        mark.set("state", next);
-        contentStore.addPaginationDocument(topic, position.position(), MARK, bytes(mark), record.documentKey(),
-                record.document(), record.info());
-        last = position.n();
-        state = next;
-        opened = record.checkpoint().closes() ? null : opening;
-        return position;
+        return summary;
     }
 
     // where a checkpoint whose first record is numbered n starts: after the page topic's last message now
@@ -149,7 +169,7 @@ final class PageTopic {
             throw new IllegalStateException("Interrupted while the page topic's last record was read", e);
         }
         ObjectNode anchor = JsonNodeFactory.instance.objectNode();
-        anchor.put("after", lastId[0] == null ? null : lastId[0].toString());
+        anchor.put(AFTER, lastId[0] == null ? null : lastId[0].toString());
         anchor.put("n", n);
         return anchor;
     }

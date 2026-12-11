@@ -21,8 +21,10 @@ import java.util.List;
  * URL ({@code https://graph.microsoft.com/v1.0}) or by a link Graph gave, its answer read as JSON, a listing read to
  * its end by its {@code @odata.nextLink}s, and the code of an error. Graph's error {@code message} is never read: it
  * may name what the walk must not log.
+ *
+ * @param context the walk's context, which sends each request
  */
-public final class Graph {
+public record Graph(WalkContext context) {
 
     private static final ObjectMapper JSON = new ObjectMapper();
 
@@ -41,26 +43,6 @@ public final class Graph {
      * never stored.
      */
     public static final String DOWNLOAD_URL = "@microsoft.graph.downloadUrl";
-
-    private final WalkContext context;
-
-    /**
-     * Reads Graph through a walk's context.
-     *
-     * @param context the context
-     */
-    public Graph(WalkContext context) {
-        this.context = context;
-    }
-
-    /**
-     * The walk's context.
-     *
-     * @return the context
-     */
-    public WalkContext context() {
-        return context;
-    }
 
     /**
      * Sends a {@code GET}.
@@ -147,7 +129,7 @@ public final class Graph {
     public static JsonNode json(Answer answer) {
         try {
             return JSON.readTree(answer.body());
-        } catch (IOException e) {
+        } catch (IOException _) {
             throw new WalkFailedException(Codes.NOT_JSON + ": Graph answered with what is not JSON");
         }
     }
@@ -162,7 +144,7 @@ public final class Graph {
     public static JsonNode json(String text) {
         try {
             return JSON.readTree(text);
-        } catch (IOException e) {
+        } catch (IOException _) {
             throw new WalkFailedException(Codes.NOT_JSON + ": a part of the walk's state is not JSON");
         }
     }
@@ -235,7 +217,19 @@ public final class Graph {
     public static WalkFailedException failed(String code, String what, Answer answer) {
         List<String> codes = errorCodes(answer);
         return new WalkFailedException(code + ": Graph answered " + what + " with " + answer.status()
-                + (codes.isEmpty() ? "" : " " + String.join("/", codes)));
+                + (codes.isEmpty() ? "" : " ") + String.join("/", codes));
+    }
+
+    /**
+     * What tells a version of a resource: its {@code eTag} without its quotes, or, when Graph gave none, the hash of
+     * its JSON.
+     *
+     * @param resource the resource as Graph gave it
+     * @return the tag
+     */
+    public static String tag(JsonNode resource) {
+        String eTag = text(resource, "eTag");
+        return eTag != null ? eTag.replace("\"", "") : hash(resource);
     }
 
     /**

@@ -32,6 +32,7 @@ import java.util.List;
  */
 public final class JourneyChecks {
 
+    private static final String THE_JOURNEY = "The journey ";
     private static final String CSS = "css";
     private static final String TARGET = "target";
     private static final String UNTIL = "until";
@@ -63,18 +64,18 @@ public final class JourneyChecks {
         StepAddress at = StepAddress.of(journey.id());
         String of = " of the journey " + journey.id();
         if (!journey.id().equals(model.start())) {
-            error(JourneyCodes.NOT_START, at, null, "The journey " + journey.id() + " is not the start of its"
+            error(JourneyCodes.NOT_START, at, null, THE_JOURNEY + journey.id() + " is not the start of its"
                     + " specification: a run opens one browser, at its start, so a journey is its first function");
         }
         boolean code = model.logins().stream().anyMatch(login -> login instanceof OAuthLogin oauth
                 && oauth.grant() == OAuthGrant.AUTHORIZATION_CODE && journey.id().equals(oauth.journey()));
         if (journey.url() == null && !code) {
-            error(JourneyCodes.URL, at, null, "The journey " + journey.id() + " has no URL, and no login of the"
+            error(JourneyCodes.URL, at, null, THE_JOURNEY + journey.id() + " has no URL, and no login of the"
                     + " authorization code grant goes through it: only such a journey opens at the issuer's"
                     + " authorization endpoint");
         }
         if (journey.url() != null && code) {
-            error(JourneyCodes.URL, at, "url", "The journey " + journey.id() + " has a URL, and a login of the"
+            error(JourneyCodes.URL, at, "url", THE_JOURNEY + journey.id() + " has a URL, and a login of the"
                     + " authorization code grant goes through it: its session opens at the issuer's authorization"
                     + " endpoint, so it has none");
         }
@@ -93,7 +94,7 @@ public final class JourneyChecks {
             }
         }
         if (code && (last < 0 || !(journey.browserSteps().get(last) instanceof WaitFor(WaitFor.Redirect(), _)))) {
-            error(JourneyCodes.REDIRECT, at, "browserSteps", "The journey " + journey.id() + " does not end its"
+            error(JourneyCodes.REDIRECT, at, "browserSteps", THE_JOURNEY + journey.id() + " does not end its"
                     + " steps in the browser with wait for redirect: a login of the authorization code grant goes"
                     + " through it, and the person's login ends at the issuer's redirect");
         }

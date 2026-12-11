@@ -130,8 +130,8 @@ final class CaseGuarantees {
 
     // the kind of a record of the page topic, or none when its position is not of layout 1
     private static String kind(String position) {
-        RecordPosition record = RecordPosition.parse(position);
-        return record == null ? "" : record.kind();
+        RecordPosition parsed = RecordPosition.parse(position);
+        return parsed == null ? "" : parsed.kind();
     }
 
     // whether a record of the page topic has the page beside its mark

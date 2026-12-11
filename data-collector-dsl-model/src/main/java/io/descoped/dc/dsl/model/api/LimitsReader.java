@@ -129,12 +129,12 @@ public final class LimitsReader {
         int units = units(reading, cost.units(), "the units of a cost");
         Cost.CostReading answer = switch (cost.answer()) {
             case null -> null;
-            case CostAnswer.PerItem perItem -> new Cost.PerItem(units(reading, perItem.units(),
-                    "the units of an item of a cost"), QueryReader.query(reading, perItem.query(), null));
-            case CostAnswer.ToldByHeader header -> new Cost.Told(new Cost.HeaderNumber(ValueReader.name(reading,
-                    header.header(), "the header of a cost")));
-            case CostAnswer.ToldByQuery told -> new Cost.Told(new Cost.BodyNumber(QueryReader.query(reading,
-                    told.query(), null)));
+            case CostAnswer.PerItem(var itemUnits, var query) -> new Cost.PerItem(units(reading, itemUnits,
+                    "the units of an item of a cost"), QueryReader.query(reading, query, null));
+            case CostAnswer.ToldByHeader(var header) -> new Cost.Told(new Cost.HeaderNumber(ValueReader.name(reading,
+                    header, "the header of a cost")));
+            case CostAnswer.ToldByQuery(var query) -> new Cost.Told(new Cost.BodyNumber(QueryReader.query(reading,
+                    query, null)));
         };
         String path = cost.path() == null ? null : ValueReader.plain(reading, cost.path(), "the path of a cost");
         return new Cost(units, answer, cost.method(), path);

@@ -26,6 +26,7 @@ import io.descoped.dc.dsl.syntax.Name;
 import io.descoped.dc.dsl.syntax.SyntaxNode;
 
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
@@ -106,12 +107,7 @@ public final class ConnectorWriter {
                 notInGrammar(lineAt, "word", "the line " + word.word() + " stands twice in " + noun(block)
                         + ", which has it once");
             }
-            for (Word other : seen.values()) {
-                if (word.excludes().contains(other.word()) || other.excludes().contains(word.word())) {
-                    notInGrammar(lineAt, "word", "the line " + word.word() + " stands beside " + other.word()
-                            + " in " + noun(block) + ", which excludes it");
-                }
-            }
+            excluded(block, word, seen.values(), lineAt);
             seen.put(word.word(), word);
             written.add(line(line, word, lineAt));
         }
@@ -119,6 +115,22 @@ public final class ConnectorWriter {
             written.add(authLine(login, at));
             seen.put(auth.word(), auth);
         }
+        required(block, at, seen);
+        return written;
+    }
+
+    // a line that stands beside one that excludes it, or that it excludes
+    private void excluded(String block, Word word, Collection<Word> seen, StepAddress lineAt) {
+        for (Word other : seen) {
+            if (word.excludes().contains(other.word()) || other.excludes().contains(word.word())) {
+                notInGrammar(lineAt, "word", "the line " + word.word() + " stands beside " + other.word()
+                        + " in " + noun(block) + ", which excludes it");
+            }
+        }
+    }
+
+    // the lines a block must have, and the group it must have one line of
+    private void required(String block, StepAddress at, Map<String, Word> seen) {
         Block table = language.block(block);
         for (Word word : language.words(block)) {
             if (word.required() && !seen.containsKey(word.word())) {
@@ -130,7 +142,6 @@ public final class ConnectorWriter {
             notInGrammar(at, LINES, noun(block) + " has no line of the group " + table.atLeastOne()
                     + ", which it must have one of");
         }
-        return written;
     }
 
     // the auth line a connector's function block takes, or null when it takes none

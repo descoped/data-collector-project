@@ -38,9 +38,7 @@ final class ApiPrinting implements FeaturePrinting {
             case Request request -> request(request, printer);
             case Feed feed -> feed(feed, printer);
             case RequestLine line -> {
-                if (!requestLine(line, printer)) {
-                    return false;
-                }
+                return requestLine(line, printer);
             }
             case FeedLine line -> feedLine(line, printer);
             case Step step -> step(step, printer);
@@ -119,10 +117,10 @@ final class ApiPrinting implements FeaturePrinting {
             case null -> {
                 // the fixed cost alone
             }
-            case CostAnswer.PerItem perItem -> query(line.word("plus").word(perItem.units().written()).word("per")
-                    .word("item"), perItem.query());
-            case CostAnswer.ToldByHeader header -> line.word("or").word("header").word(header.header().written());
-            case CostAnswer.ToldByQuery told -> query(line.word("or"), told.query());
+            case CostAnswer.PerItem(var units, var query) -> query(line.word("plus").word(units.written())
+                    .word("per").word("item"), query);
+            case CostAnswer.ToldByHeader(var header) -> line.word("or").word("header").word(header.written());
+            case CostAnswer.ToldByQuery(var query) -> query(line.word("or"), query);
         }
         if (cost.path() != null) {
             line.word("for");

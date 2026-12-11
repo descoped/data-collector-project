@@ -234,16 +234,16 @@ class GeneratedGrammarTest {
                     case Part.Keyword(var word) -> text.append(' ').append(word);
                     case Part.Sign(var sign) -> text.append(' ').append(sign);
                     case Part.Slot(var kind, _, _) -> text.append(' ').append(value(kind));
-                    case Part.Option(var inner) -> {
+                    case Part.Option(var optional) -> {
                         if (random.nextBoolean()) {
-                            parts(inner, indent, text);
+                            parts(optional, indent, text);
                         }
                     }
                     case Part.Choice(var choices) -> parts(choices.get(random.nextInt(choices.size())), indent, text);
-                    case Part.Repeat(var inner, var separator) -> {
+                    case Part.Repeat(var repeated, var separator) -> {
                         int times = 1 + random.nextInt(3);
                         for (int i = 0; i < times; i++) {
-                            parts(inner, indent, text);
+                            parts(repeated, indent, text);
                             if (i < times - 1) {
                                 text.append(separator);
                             }

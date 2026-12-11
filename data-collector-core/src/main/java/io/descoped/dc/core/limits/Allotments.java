@@ -163,18 +163,7 @@ final class Allotments {
     private static Counts counted(Budget budget, Report report, long t, Instant now) {
         Counts counts = new Counts(budget.state());
         Lease mine = budget.lease(report.instance()).orElse(null);
-        List<Lease> others = new ArrayList<>();
-        for (Lease lease : budget.leases()) {
-            if (lease.instance().equals(report.instance())) {
-                continue;
-            }
-            if (lease.liveAt(now)) {
-                others.add(lease);
-            } else {
-                // an instance whose lease ended may have spent its allotment
-                lease.allotments().forEach(one -> counts.window(key(one)).add(t, one.granted()));
-            }
-        }
+        List<Lease> others = liveOthers(budget, report, counts, t, now);
         Spending.Units units = report.units();
         List<Spending.Key> reported = new ArrayList<>();
         Map<Spending.Key, Long> added = new LinkedHashMap<>();
@@ -199,13 +188,7 @@ final class Allotments {
             added.put(use.key(), add);
             skipped.put(use.key(), skip);
         }
-        for (Spending.Use use : units.uses()) {
-            Spending.Word said = use.said();
-            if (said != null && use.units() > 0 && t < said.ends() && said.at() > counts.wordAt(use.key())) {
-                others = floor(counts, use, report.units(), added.get(use.key()), skipped.get(use.key()), others,
-                        t);
-            }
-        }
+        others = floors(counts, units, added, skipped, others, t);
         if (mine != null) {
             // an allotment it no longer reports counts as spent
             mine.allotments().stream().filter(one -> !reported.contains(key(one)))
@@ -214,6 +197,37 @@ final class Allotments {
         counts.hold(units.holdUntil(), t);
         counts.others = others;
         return counts;
+    }
+
+    // the leases of the other instances that are live: those that ended are counted as spent, whole, since an instance
+    // whose lease ended may have spent its allotment
+    private static List<Lease> liveOthers(Budget budget, Report report, Counts counts, long t, Instant now) {
+        List<Lease> others = new ArrayList<>();
+        for (Lease lease : budget.leases()) {
+            if (lease.instance().equals(report.instance())) {
+                continue;
+            }
+            if (lease.liveAt(now)) {
+                others.add(lease);
+            } else {
+                lease.allotments().forEach(one -> counts.window(key(one)).add(t, one.granted()));
+            }
+        }
+        return others;
+    }
+
+    // the source's word of each budget that is newer than the one counted: the count is raised to it, and the others'
+    // leases are marked with what they may have spent of the raise; returns the others' leases
+    private static List<Lease> floors(Counts counts, Spending.Units units, Map<Spending.Key, Long> added,
+                                      Map<Spending.Key, Long> skipped, List<Lease> others, long t) {
+        List<Lease> marked = others;
+        for (Spending.Use use : units.uses()) {
+            Spending.Word said = use.said();
+            if (said != null && use.units() > 0 && t < said.ends() && said.at() > counts.wordAt(use.key())) {
+                marked = floor(counts, use, units, added.get(use.key()), skipped.get(use.key()), marked, t);
+            }
+        }
+        return marked;
     }
 
     // takes what the source said is left of a budget at a time: everything answered by then counts in it, so the count
@@ -273,7 +287,7 @@ final class Allotments {
         long window = use.key().window().toMillis();
         double perPeriods = (double) units * period.toMillis() * PERIODS / window;
         long cap = Math.max((long) Math.ceil(perPeriods) + Spending.burst(units), use.need());
-        long pool = Math.max(0, Math.min(units - counted, cap));
+        long pool = Math.clamp(units - counted, 0, cap);
         List<Allotment> theirs = new ArrayList<>();
         for (Lease other : others) {
             other.allotments().stream().filter(one -> key(one).equals(use.key())).findFirst().ifPresent(theirs::add);

@@ -104,7 +104,7 @@ class VersionsTest {
         assertTrue(json.contains("\"since\": 2"), "process came in 1.2");
         assertFalse(FeatureDocument.json(ApiFeature.FEATURE).contains("\"since\""));
         assertTrue(FeatureTables.section("words", api, API_1_2).contains("since `api 1.2`"));
-        assertThrows(IllegalArgumentException.class, () -> WordBuilder.word("w", "b", "g", 0).means("A word.")
-                .since(-1).build());
+        WordBuilder word = WordBuilder.word("w", "b", "g", 0).means("A word.").since(-1);
+        assertThrows(IllegalArgumentException.class, word::build);
     }
 }

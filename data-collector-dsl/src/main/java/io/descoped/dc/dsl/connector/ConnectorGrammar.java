@@ -61,7 +61,7 @@ final class ConnectorGrammar implements Grammar {
         return word.in().equals(CoreFeature.SPECIFICATION) ? function(word) : line(word);
     }
 
-    // connector name { ... }
+    // the function of a connector: its word, its name and its block
     private ConnectorFunction function(Word word) {
         return p.statement((sink, first) -> {
             Name name = null;
@@ -119,11 +119,9 @@ final class ConnectorGrammar implements Grammar {
                     pieces.add(new Piece.Sign(token.span(), sign));
                 }
                 case Part.Slot slot -> pieces.add(new Piece.Filled(slot.name(), slot(slot)));
-                case Part.Option(var parts) -> {
-                    if (next(parts.getFirst())) {
-                        parts(parts);
-                    }
-                }
+                case Part.Option(var parts) when next(parts.getFirst()) -> parts(parts);
+                // an option that does not start here is left out
+                case Part.Option _ -> { }
                 case Part.Choice(var choices) -> parts(choice(choices));
                 case Part.Repeat(var parts, var separator) -> {
                     parts(parts);

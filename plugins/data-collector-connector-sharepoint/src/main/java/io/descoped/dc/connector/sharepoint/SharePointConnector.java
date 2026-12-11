@@ -89,10 +89,19 @@ public final class SharePointConnector implements ConnectorProvider {
             if (!Discovery.isSite(text)) {
                 problems.add(new Problem(line, "site", Codes.NOT_A_SITE, "A listed site is not an https URL with a"
                         + " host and no query or fragment"));
-            } else if (!seen.add(text.replaceAll("/+$", ""))) {
+            } else if (!seen.add(withoutTrailingSlashes(text))) {
                 problems.add(new Problem(line, "site", Codes.SITE_TWICE, "A site is listed twice"));
             }
         }
+    }
+
+    // a site's URL without the slashes that end it, so that two ways to write one site are one
+    private static String withoutTrailingSlashes(String url) {
+        int end = url.length();
+        while (end > 0 && url.charAt(end - 1) == '/') {
+            end--;
+        }
+        return url.substring(0, end);
     }
 
     @Override
