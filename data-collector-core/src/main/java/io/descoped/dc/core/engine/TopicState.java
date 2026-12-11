@@ -54,6 +54,16 @@ import java.util.concurrent.atomic.AtomicReference;
 public final class TopicState {
 
     /**
+     * The page topic of a topic, {@code <topic>-pages}, where a run keeps its records and page documents.
+     *
+     * @param topic the topic
+     * @return the name of its page topic
+     */
+    public static String pageTopic(String topic) {
+        return topic + PageTopic.SUFFIX;
+    }
+
+    /**
      * The field of a summary that holds the open entry of its key.
      */
     static final String OPEN = "open";

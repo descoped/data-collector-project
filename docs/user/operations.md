@@ -541,7 +541,10 @@ Exception in thread "main" java.lang.IllegalStateException: The store of host st
 Removing `/var/lib/dc/lmdb/_host-limits` let the server start. It then learns each host anew, from one request at once,
 and a block it had kept is gone: wait out the cool-down of a host that blocked dc before you send it tasks again. The
 indexes of the integrity checks beside it are not touched; a damaged index is made anew by the next
-check of its topic ([Integrity check and recovery](#integrity-check-and-recovery)).
+check of its topic ([Integrity check and recovery](#integrity-check-and-recovery)). Only a damaged database gives
+this message: a volume dc may not write, a full disk or a read-only file system stops the start with LMDB's own error,
+and the store is whole once that is mended.
+
 `data.collector.limits.hosts-kept` is the most hosts it keeps; a host whose budget instances share now is never dropped
 for it.
 

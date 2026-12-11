@@ -16,6 +16,7 @@ import io.descoped.dc.api.observer.Observation;
 import io.descoped.dc.api.observer.PositionEvent;
 import io.descoped.dc.api.observer.RunEvent;
 import io.descoped.dc.api.observer.WorkerEvent;
+import io.descoped.dc.core.engine.TopicState;
 import io.descoped.dc.core.executor.WorkerStatus;
 import io.descoped.dc.core.util.CommonUtils;
 import org.slf4j.Logger;
@@ -50,8 +51,6 @@ import java.util.function.LongConsumer;
 public class HealthWorkerMonitor implements EngineObserver {
 
     private static final ObjectMapper JSON = new ObjectMapper();
-    // the suffix of a topic's page topic, which the store writes the page documents of the topic to
-    private static final String PAGE_TOPIC = "-pages";
 
     private static final Logger LOG = LoggerFactory.getLogger(HealthWorkerMonitor.class);
 
@@ -114,7 +113,7 @@ public class HealthWorkerMonitor implements EngineObserver {
     private boolean mine(ContentEvent content) {
         RunEvent run = runRef.get();
         return run != null && run.topic() != null && content != null
-                && (run.topic().equals(content.topic()) || (run.topic() + PAGE_TOPIC).equals(content.topic()));
+                && (run.topic().equals(content.topic()) || TopicState.pageTopic(run.topic()).equals(content.topic()));
     }
 
     private boolean storeClosed() {

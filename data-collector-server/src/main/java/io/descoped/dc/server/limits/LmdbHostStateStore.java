@@ -10,6 +10,7 @@ import io.descoped.dc.server.db.LmdbEnvironment;
 import io.descoped.dc.server.db.SequenceDbHelper;
 import org.lmdbjava.CursorIterable;
 import org.lmdbjava.Dbi;
+import org.lmdbjava.Env;
 import org.lmdbjava.LmdbNativeException;
 import org.lmdbjava.Txn;
 
@@ -87,11 +88,21 @@ public final class LmdbHostStateStore implements HostStateStore {
             this.leases = onThread(() -> environment.env().openDbi(LEASES, MDB_CREATE));
         } catch (LmdbNativeException e) {
             thread.shutdownNow();
-            throw unreadable(e);
+            throw damaged(e) ? unreadable(e) : e;
         } catch (RuntimeException e) {
             thread.shutdownNow();
             throw e;
         }
+    }
+
+    // whether LMDB says the database itself is damaged; an error of the system (a volume it may not write, a full
+    // disk, a read-only file system), a full map or a full reader table leaves the store whole, so it fails as it is,
+    // never with advice to remove the store and its blocks in force
+    static boolean damaged(LmdbNativeException e) {
+        return e instanceof Env.FileInvalidException || e instanceof Env.VersionMismatchException
+                || e instanceof LmdbNativeException.PageCorruptedException
+                || e instanceof LmdbNativeException.PageNotFoundException
+                || e instanceof LmdbNativeException.PanicException;
     }
 
     // a database LMDB cannot read, as a damaged disk leaves it: the start fails, naming the store, its directory and

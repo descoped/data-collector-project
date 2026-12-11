@@ -229,7 +229,7 @@ public class Worker {
         }
         contentStore.contentStream().producer(topic);
         if (engine.keepsPages()) {
-            pageTopic = topic + "-pages";
+            pageTopic = TopicState.pageTopic(topic);
             contentStore.contentStream().producer(pageTopic);
         }
     }
