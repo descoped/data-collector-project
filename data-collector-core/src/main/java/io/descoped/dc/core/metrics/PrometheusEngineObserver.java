@@ -182,7 +182,7 @@ public class PrometheusEngineObserver implements EngineObserver {
             .help("The units of a budget of a host in its window, of the hosts the server's tasks share")
             .labelNames(HOST, WINDOW)
             .callback(callback -> HostLimiters.shared().hosts().forEach(host -> host.budgets()
-                    .forEach(budget -> callback.call(budget.units(), label(host.host()), window(budget)))))
+                    .forEach(budget -> callback.call((double) budget.units(), label(host.host()), window(budget)))))
             .register();
 
     static final GaugeWithCallback hostBudgetLeft = GaugeWithCallback.builder()
@@ -190,7 +190,7 @@ public class PrometheusEngineObserver implements EngineObserver {
             .help("What is left of a budget of a host in its window now, of the hosts the server's tasks share")
             .labelNames(HOST, WINDOW)
             .callback(callback -> HostLimiters.shared().hosts().forEach(host -> host.budgets()
-                    .forEach(budget -> callback.call(budget.left(), label(host.host()), window(budget)))))
+                    .forEach(budget -> callback.call((double) budget.left(), label(host.host()), window(budget)))))
             .register();
 
     static final CounterWithCallback hostUnitsSpent = CounterWithCallback.builder()
@@ -198,7 +198,7 @@ public class PrometheusEngineObserver implements EngineObserver {
             .help("The units spent of a budget of a host, of the hosts the server's tasks share")
             .labelNames(HOST, WINDOW)
             .callback(callback -> HostLimiters.shared().hosts().forEach(host -> host.budgets()
-                    .forEach(budget -> callback.call(budget.total(), label(host.host()), window(budget)))))
+                    .forEach(budget -> callback.call((double) budget.total(), label(host.host()), window(budget)))))
             .register();
 
     static final Counter hostBudgetWaitCount = Counter.builder()

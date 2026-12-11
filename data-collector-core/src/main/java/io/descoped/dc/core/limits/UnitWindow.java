@@ -170,9 +170,9 @@ final class UnitWindow {
             // kept for another window: nothing of it fits this one
             return;
         }
-        long[] units = kept.units();
-        for (int i = 0; i < units.length; i++) {
-            add(Math.multiplyExact(kept.first() + i, bucketMillis), units[i]);
+        long[] keptUnits = kept.units();
+        for (int i = 0; i < keptUnits.length; i++) {
+            add(Math.multiplyExact(kept.first() + i, bucketMillis), keptUnits[i]);
         }
     }
 
