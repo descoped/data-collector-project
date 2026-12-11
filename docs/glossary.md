@@ -502,8 +502,9 @@ lease carries an [allotment](#allotment) of each budget. Code: `Lease`, `Budget`
 
 The units of a host's [budget](language/api.md#budgets-and-costs) one instance of dc may spend until its next
 renewal, when several instances share a store of host state. The allotments and what was spent never add up to more
-than the budget. An instance spends only from its allotment, and what it spent reaches the store at its renewal. The
-allotment of an instance that crashes counts as spent. Code: `Allotment`, `Allotments`.
+than the budget. An instance spends only from its allotment, and what it spent reaches the store at its renewal. Each
+live instance is owed a small floor of every budget, which the others leave free, so an instance that gets work starts
+at once. The allotment of an instance that crashes counts as spent. Code: `Allotment`, `Allotments`.
 
 ### Redirect
 

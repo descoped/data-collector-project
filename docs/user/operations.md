@@ -596,7 +596,11 @@ How the instances share:
   only from its [allotment](../glossary.md#allotment) of each budget, which it renews with its lease. An allotment is
   at most what the budget allows on average in two lease periods, and a sixtieth of the budget at once, or more when
   one request costs more. The allotments and what was spent never add up to more than the budget, and what is left
-  is divided by what each instance wants. What an instance spent reaches the store at its renewal. A request whose
+  is divided by what each instance wants. Each instance that holds a lease is owed a small floor of every budget (a
+  sixtieth of it, or an equal part of what is left among the instances and one more, if that is less), and the
+  instances that renew leave the units for the floors of the others, and for one instance that may join: an instance
+  that starts, or has been idle, can send its first requests at once, without waiting a lease period for a busy
+  instance to give units back. A budget too small for a floor for each instance goes to the instances that renew first. What an instance spent reaches the store at its renewal. A request whose
   allotment is spent waits for a renewal, which comes about a second after the last, and for the units within
   `data.collector.limits.budget-wait`.
 - **An instance that crashes** may have spent its allotment: when its lease expires, its allotment counts as spent

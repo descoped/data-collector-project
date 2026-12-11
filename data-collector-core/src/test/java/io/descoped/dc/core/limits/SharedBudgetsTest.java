@@ -7,9 +7,11 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.SplittableRandom;
 import java.util.function.UnaryOperator;
 
 import static io.descoped.dc.core.limits.GateTest.HOST;
@@ -122,6 +124,131 @@ class SharedBudgetsTest {
             east.renewDue();
             assertNull(west.host(HOST).orElseThrow().budgets().getFirst().heldFor(), "cleared at its renewal");
             assertNull(east.host(HOST).orElseThrow().budgets().getFirst().heldFor(), "and not met again");
+        }
+    }
+
+    // the instance that joins a busy one is granted its floor with its lease, before its first attempt: no attempt
+    // waits for the busy one's next renewal (up to a lease period), though the busy one holds all the rest
+    @Test
+    void anInstanceThatJoinsStartsOnItsFloorWithoutWaitingForTheBusyOneToRenew() throws Exception {
+        HostStateKeptTest.Time time = new HostStateKeptTest.Time();
+        MemoryHostStateStore store = new MemoryHostStateStore(100, true);
+        HostLimiters west = instance(time, store, "");
+        HostLimiters east = instance(time, store, "");
+        try (RunLimits westRun = run(west)) {
+            for (int i = 0; i < 5; i++) {
+                ok(westRun.enter(URL));
+            }
+            try (RunLimits eastRun = run(east)) {
+                assertTrue(allotted(store) <= PER_MINUTE.units());
+                for (int i = 0; i < 10; i++) {
+                    ok(eastRun.enter(URL));
+                }
+                assertEquals(0, westRun.openPasses() + eastRun.openPasses());
+            }
+        }
+    }
+
+    // the busy instance renews first, and takes what it wants: the idle one, which asked for nothing for a lease
+    // period, still starts at once, on the floor it was left
+    @Test
+    void anIdleInstanceStartsAfterTheBusyOneRenewedFirst() throws Exception {
+        HostStateKeptTest.Time time = new HostStateKeptTest.Time();
+        MemoryHostStateStore store = new MemoryHostStateStore(100, true);
+        HostLimiters west = instance(time, store, "");
+        HostLimiters east = instance(time, store, "");
+        try (RunLimits westRun = run(west); RunLimits eastRun = run(east)) {
+            for (int period = 0; period < 4; period++) {
+                for (int i = 0; i < 10; i++) {
+                    ok(westRun.enter(URL));
+                    time.advance(Duration.ofMillis(100));
+                }
+                time.advance(LEASE.minusSeconds(1));
+                west.renewDue();
+                assertTrue(counted(store, time) + allotted(store) <= PER_MINUTE.units(), "after west's renewal");
+                ok(eastRun.enter(URL));
+                east.renewDue();
+                assertTrue(counted(store, time) + allotted(store) <= PER_MINUTE.units(), "after east's renewal");
+            }
+            assertEquals(0, westRun.openPasses() + eastRun.openPasses());
+        }
+    }
+
+    // a budget of one unit a minute and three instances: only one has the unit, nothing is granted past it, and the
+    // others' attempts end their work on the host as they did
+    @Test
+    void aBudgetTooSmallForAFloorForEveryInstanceIsNeverGrantedPast() throws Exception {
+        HostStateKeptTest.Time time = new HostStateKeptTest.Time();
+        MemoryHostStateStore store = new MemoryHostStateStore(100, true);
+        HostRules one = new HostRules(Caps.NONE, null, Signals.NONE,
+                List.of(new UnitBudget(1, Duration.ofMinutes(1), false, null, null)), List.of());
+        List<HostLimiters> all = List.of(instance(time, store, ""), instance(time, store, ""),
+                instance(time, store, ""));
+        List<RunLimits> runs = new ArrayList<>();
+        try {
+            for (HostLimiters each : all) {
+                runs.add(RunLimits.of(each, Map.of(HOST, one), 4, SETTINGS, HostEvents.NONE));
+            }
+            int started = 0;
+            for (RunLimits each : runs) {
+                try {
+                    ok(each.enter(URL));
+                    started++;
+                } catch (HostBudgetSpentException _) {
+                    // it has no unit
+                }
+                assertTrue(counted(store, time) + allotted(store) <= 1);
+            }
+            assertEquals(1, started);
+            for (int round = 0; round < 3; round++) {
+                time.advance(LEASE);
+                all.forEach(HostLimiters::renewDue);
+                assertTrue(counted(store, time) + allotted(store) <= 1, "round " + round);
+            }
+        } finally {
+            runs.forEach(RunLimits::close);
+        }
+    }
+
+    // made-up timings of three or four instances on one budget: each renews at a time of its own and starts what its
+    // allotment allows; the count and the allotments never pass the budget, and no attempt is left open
+    @Test
+    void theCountAndTheAllotmentsNeverPassTheBudgetWhateverTheTimings() throws Exception {
+        LimitSettings quick = LimitSettings.STANDARD.withBudgetWait(Duration.ofMillis(2));
+        for (int seed = 0; seed < 6; seed++) {
+            SplittableRandom random = new SplittableRandom(seed);
+            HostStateKeptTest.Time time = new HostStateKeptTest.Time();
+            MemoryHostStateStore store = new MemoryHostStateStore(100, true);
+            int instances = random.nextInt(3, 5);
+            List<HostLimiters> all = new ArrayList<>();
+            List<RunLimits> runs = new ArrayList<>();
+            try {
+                for (int i = 0; i < instances; i++) {
+                    all.add(instance(time, store, ""));
+                    runs.add(RunLimits.of(all.get(i), Map.of(HOST, BUDGETED), 4, quick, HostEvents.NONE));
+                    time.advance(Duration.ofMillis(random.nextLong(0, 4000)));
+                }
+                for (int step = 0; step < 40; step++) {
+                    time.advance(Duration.ofMillis(random.nextLong(50, 6000)));
+                    int i = random.nextInt(instances);
+                    if (random.nextBoolean()) {
+                        all.get(i).renewDue();
+                    } else {
+                        try {
+                            ok(runs.get(i).enter(URL));
+                        } catch (HostBudgetSpentException _) {
+                            // its work on the host has ended: it goes on with a run of its own
+                            runs.get(i).close();
+                            runs.set(i, RunLimits.of(all.get(i), Map.of(HOST, BUDGETED), 4, quick, HostEvents.NONE));
+                        }
+                    }
+                    assertTrue(counted(store, time) + allotted(store) <= PER_MINUTE.units(), "seed " + seed
+                            + " step " + step);
+                }
+                assertEquals(0, runs.stream().mapToInt(RunLimits::openPasses).sum());
+            } finally {
+                runs.forEach(RunLimits::close);
+            }
         }
     }
 }

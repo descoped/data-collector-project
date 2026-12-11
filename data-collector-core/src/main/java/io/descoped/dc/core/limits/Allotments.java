@@ -42,6 +42,16 @@ import java.util.Map;
  * start an attempt is of no use to it, and of use to the others. So in every window the count and every live allotment
  * never pass the budget.
  * <p>
+ * <b>The floor.</b> Units that no instance holds are what an instance that gets work can start on at once, whoever
+ * renews next: so every live lease is owed a floor of each budget it declares, one burst ({@link Spending#burst}) or
+ * an equal part of what is left among the live leases and one more that may join, whichever is less (none when that is
+ * less than a unit). A renewal grants the instance at least its floor, even when it wants less (its demand is what it
+ * spent, and an idle instance spent none), and what it takes of the rest leaves free the floors that the other live
+ * leases lack, and the floor of one that may join: that one is granted it at its first renewal, which a gate makes
+ * before its first attempt, with no renewal of the others. A renewal never takes the instance's own floor, or what
+ * its first attempt needs, from itself, and never grants past what the others' allotments leave free: a budget too
+ * small for a floor for each is granted as before, to the instances that renew first.
+ * <p>
  * <b>A release</b> ({@link #release}): what the instance spent is added and its lease dropped, its allotment's unspent
  * units free for the others at once.
  */
@@ -322,7 +332,14 @@ final class Allotments {
             // fewer units than its first attempt waits for are of no use to it, and of use to the others
             return -1;
         }
-        return Math.min(Math.max(fair[n - 1] + Math.max(0, unallocated), use.need()), free);
+        // every live lease is owed a floor, and one more that may join: what the grant takes leaves them free, but
+        // never takes the renewer's own floor or its need
+        long floor = Math.min(Spending.burst(units), pool / (theirs.size() + 2));
+        long owed = floor + theirs.stream().mapToLong(one -> Math.max(0, floor - one.granted())).sum();
+        long keep = Math.min(free, Math.max(floor, use.need()));
+        long limit = Math.max(free - owed, keep);
+        long wanted = Math.max(Math.max(fair[n - 1] + Math.max(0, unallocated), floor), use.need());
+        return Math.min(Math.min(wanted, limit), free);
     }
 
     private static Spending.Key key(Allotment allotment) {
