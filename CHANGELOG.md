@@ -234,7 +234,8 @@ A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2
   (data-collector-dsl-model) makes the feature of a provider, `FeatureTables.fill` and `skeleton` write the tables of
   its Markdown document, and `TextMateGrammar.injection` its own TextMate grammar, `<name>.tmLanguage.json`, which an
   editor or Shiki adds beside `dc.tmLanguage.json`. A plug-in keeps these documents in its module's `docs`, and the
-  test kit's `FeatureDocuments` holds them to its tables, and writes every one that is missing in one run: the references of `css 1`, `browser 1` and `sharepoint 1`
+  test kit's `FeatureDocuments` holds them to its tables, writes every one that is missing in one run, and refuses a
+  feature named as one every server has (`jq`, `xpath`, `regex`, `css`, `browser`, `dcFeatures()`): the references of `css 1`, `browser 1` and `sharepoint 1`
   are there now (a connector's through `ConnectorGrammarContract.documents()`),
   and `docs/language` and `dc.tmLanguage.json` hold dc's own features only. A fetcher's reference has a table of its
   options.

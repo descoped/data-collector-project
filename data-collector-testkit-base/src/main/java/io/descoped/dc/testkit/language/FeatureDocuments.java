@@ -21,7 +21,10 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 
 import static org.junit.jupiter.api.Assertions.assertAll;
@@ -50,7 +53,9 @@ import static org.junit.jupiter.api.Assertions.fail;
  *     FeatureDocuments.of(new CssLanguage()).assertWritten();
  * }
  * }</pre>
- * The feature must also stand beside dc's built-in features as one language: a word or a name of theirs is refused.
+ * The feature must also stand beside dc's features as one language: a word or a name of the built-in features is
+ * refused, and so is the name of a feature every server of dc has besides them ({@link #dcFeatures()}: core's query
+ * languages and the plug-ins the image ships), which a server would refuse to load beside it.
  */
 public final class FeatureDocuments {
 
@@ -61,12 +66,44 @@ public final class FeatureDocuments {
 
     private static final String SCHEMA = "feature.schema.json";
 
+    // the features every server of dc has besides the built-in ones, by name, each with the class of its provider;
+    // data-collector-server's tests hold it to what the server has
+    private static final Map<String, String> DC_FEATURES = dcFeaturesInOrder();
+
     private final Feature feature;
     private final Path directory;
+    private final String provider;
 
-    private FeatureDocuments(Feature feature, Path directory) {
+    private FeatureDocuments(Feature feature, Path directory, Object provider) {
+        this(feature, directory, provider.getClass().getName());
+    }
+
+    private FeatureDocuments(Feature feature, Path directory, String provider) {
         this.feature = Objects.requireNonNull(feature, "feature");
         this.directory = Objects.requireNonNull(directory, "directory");
+        this.provider = Objects.requireNonNull(provider, "provider");
+    }
+
+    private static Map<String, String> dcFeaturesInOrder() {
+        Map<String, String> features = new LinkedHashMap<>();
+        features.put("jq", "io.descoped.dc.core.query.JqLanguage");
+        features.put("xpath", "io.descoped.dc.core.query.XPathLanguage");
+        features.put("regex", "io.descoped.dc.core.query.RegexLanguage");
+        features.put("css", "io.descoped.dc.query.css.CssLanguage");
+        features.put("browser", "io.descoped.dc.fetcher.browser.BrowserFetcherProvider");
+        return Collections.unmodifiableMap(features);
+    }
+
+    /**
+     * The features every server of dc has besides the built-in ones of the language: the query languages of dc's core
+     * ({@code jq}, {@code xpath}, {@code regex}) and the plug-ins the server image ships ({@code css},
+     * {@code browser}), by name, each with the class name of its provider. A plug-in's feature takes none of these
+     * names: a server would refuse to load it beside them.
+     *
+     * @return the names, each with the class name of the provider that gives it, in a fixed order
+     */
+    public static Map<String, String> dcFeatures() {
+        return DC_FEATURES;
     }
 
     /**
@@ -76,7 +113,7 @@ public final class FeatureDocuments {
      * @return its documents, in {@link #DIRECTORY}
      */
     public static FeatureDocuments of(QueryLanguage language) {
-        return new FeatureDocuments(ProvidedFeatures.of(language), DIRECTORY);
+        return new FeatureDocuments(ProvidedFeatures.of(language), DIRECTORY, language);
     }
 
     /**
@@ -86,7 +123,7 @@ public final class FeatureDocuments {
      * @return its documents, in {@link #DIRECTORY}
      */
     public static FeatureDocuments of(FunctionProvider provider) {
-        return new FeatureDocuments(ProvidedFeatures.of(provider), DIRECTORY);
+        return new FeatureDocuments(ProvidedFeatures.of(provider), DIRECTORY, provider);
     }
 
     /**
@@ -96,7 +133,7 @@ public final class FeatureDocuments {
      * @return its documents, in {@link #DIRECTORY}
      */
     public static FeatureDocuments of(SignerProvider provider) {
-        return new FeatureDocuments(ProvidedFeatures.of(provider), DIRECTORY);
+        return new FeatureDocuments(ProvidedFeatures.of(provider), DIRECTORY, provider);
     }
 
     /**
@@ -106,7 +143,7 @@ public final class FeatureDocuments {
      * @return its documents, in {@link #DIRECTORY}
      */
     public static FeatureDocuments of(FetcherProvider provider) {
-        return new FeatureDocuments(ProvidedFeatures.of(provider), DIRECTORY);
+        return new FeatureDocuments(ProvidedFeatures.of(provider), DIRECTORY, provider);
     }
 
     /**
@@ -116,7 +153,7 @@ public final class FeatureDocuments {
      * @return its documents, in {@link #DIRECTORY}
      */
     public static FeatureDocuments of(ConnectorProvider provider) {
-        return new FeatureDocuments(ProvidedFeatures.of(provider), DIRECTORY);
+        return new FeatureDocuments(ProvidedFeatures.of(provider), DIRECTORY, provider);
     }
 
     /**
@@ -126,7 +163,7 @@ public final class FeatureDocuments {
      * @return the documents there
      */
     public FeatureDocuments in(Path folder) {
-        return new FeatureDocuments(feature, folder);
+        return new FeatureDocuments(feature, folder, provider);
     }
 
     /**
@@ -169,6 +206,7 @@ public final class FeatureDocuments {
      * Checks that the JSON document has the form of the schema and is the file, or writes the file.
      */
     public void assertJson() {
+        language();
         assertDocument(FeatureDocument.json(feature), json());
     }
 
@@ -213,6 +251,7 @@ public final class FeatureDocuments {
      * Checks that the grammar is the one the feature's tables give, or writes it.
      */
     public void assertGrammar() {
+        language();
         Golden.assertGolden(TextMateGrammar.injection(feature), grammar());
     }
 
@@ -246,8 +285,14 @@ public final class FeatureDocuments {
         }
     }
 
-    // the feature beside dc's built-in features, as one language: a word or a name of theirs is refused
+    // the feature beside dc's features, as one language: a word or a name of the built-in ones is refused, and so is
+    // the name of a feature every server has besides them, unless this is that feature's own provider
     private Language language() {
+        String taken = DC_FEATURES.get(feature.name());
+        if (taken != null && !taken.equals(provider)) {
+            return fail(feature.use() + " has the name of a feature every server of dc has (" + feature.name() + ", by "
+                    + taken + "): a server would refuse to load it");
+        }
         List<Feature> features = new ArrayList<>(BuiltIn.LANGUAGE.features());
         features.add(feature);
         try {

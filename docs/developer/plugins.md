@@ -204,8 +204,10 @@ The files are golden files: `-Dgolden.update=true` writes them, and a file that 
 the test once, so it is read before it is committed; the three are checked or written in one run, each even when one
 before it fails. A feature with no reference yet gets one with its front matter
 (the feature and its version for `title`, its meaning for `description`) and every table in its place, to write the
-text around; a reference without front matter fails the test. The feature must also stand beside dc's built-in
-features as one language: a name or a word of theirs fails the test. dc's own documents link to a plug-in's reference
+text around; a reference without front matter fails the test. The feature must also stand beside dc's features
+as one language: a name or a word of the built-in features fails the test, and so does the name of a feature every
+server of dc has besides them (`FeatureDocuments.dcFeatures()`: core's query languages `jq`, `xpath` and `regex`, and
+the plug-ins the image ships, `css` and `browser`), which a server would refuse to load beside it. dc's own documents link to a plug-in's reference
 and hold none of it.
 
 The documentation site shows the reference of every plug-in of `plugins/` under
