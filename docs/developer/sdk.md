@@ -59,7 +59,8 @@ a plug-in or an application is built against one version of dc, and all the arti
 
 The SDK's artifacts are published as SNAPSHOTs, by CI, to <https://maven.descoped.io/>, which a build reads as a
 repository of its own ([The build](build.md#snapshots)); how released versions of them will be distributed is not
-decided yet. The SDK is the BOM and the artifacts it manages: `data-collector-api`, `data-collector-dsl`,
+decided yet. The SDK is the BOM and the dc artifacts it manages (it also pins safe-buffers, which is not part of the SDK):
+`data-collector-api`, `data-collector-dsl`,
 `data-collector-dsl-model`, `data-collector-core`, `data-collector-testkit`, `data-collector-testkit-base`, and what
 their POMs need: the parent POM `data-collector-project` and `data-collector-content-store-rawdata` (the test kit's
 content store). The server and the plug-ins it
@@ -148,8 +149,8 @@ that a `settings.xml` keeps for another id.
 That is what a plug-in depends on. A plug-in whose tests run no specification may take `data-collector-testkit-base`
 in place of the kit. An application that embeds dc depends on `data-collector-core`,
 `data-collector-dsl-model` and a content store instead ([Embedding dc](embedding.md)). The BOM manages the versions of
-the SDK's modules and nothing else: a plug-in names the versions of the libraries it brings
-itself.
+the SDK's modules and of safe-buffers, the guarded memory dc keeps secrets in, and nothing else: a plug-in names the
+versions of the libraries it brings itself.
 
 dc is built for JDK 27 and runs only on it. Its code uses the preview features of JDK 27, so every JVM that runs dc,
 a test's JVM among them, starts with `--enable-preview` ([Embedding dc](embedding.md) gives the flags).

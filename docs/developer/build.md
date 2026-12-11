@@ -40,7 +40,7 @@ service, except the tests tagged `live` (see [Live tests](#live-tests)), which t
 | File | What it holds |
 |---|---|
 | `pom.xml` (root) | Parent and aggregator, `io.descoped.dc:data-collector-project`. The list of modules, the JDK, the version of every dependency (properties), the versions and settings of the plugins (`pluginManagement`), the profiles, the repository of SNAPSHOTs it reads, and the enforcer plugin. |
-| `data-collector-bom/pom.xml` | The BOM. It manages the versions of the SDK's modules, and nothing else. |
+| `data-collector-bom/pom.xml` | The BOM. It manages the versions of the SDK's modules and of safe-buffers, and nothing else. |
 | `plugins/<module>` | The plug-ins of this repository (`discarding`, `rawdata`, `css`, `postgres`, `browser`, `sharepoint`), modules of the reactor like the others, each with its documents in its `docs`. Their parent is the root POM, two folders up (`relativePath`). |
 | `<module>/pom.xml` | The dependencies of the module, its `lint.exclusions`, and the `argLine` of its tests where it needs one. |
 | `<module>/src/main/java/module-info.java` | The module descriptor of every module but testutils, testkit-base, testkit and simulators. |
@@ -112,7 +112,7 @@ because the modules are folders of one repository.
 The version of every library is a property in the root POM (`jackson.version`, `undertow.version`,
 `junit.version`, ...), and each module writes `<version>${jackson.version}</version>` where it uses the library. The
 root POM has no `dependencyManagement`. The BOM inherits the root POM, so anything in the root's
-`dependencyManagement` would become part of the BOM, and the BOM manages dc's own modules only.
+`dependencyManagement` would become part of the BOM, and the BOM manages dc's own modules only, and safe-buffers.
 
 The Descoped libraries move together: service-provider-api, dynamic-configuration, secrets-client (`secrets-client-api`
 and `secrets-provider`) and rawdata-client on 3.x, encryption-util on 4.x, and safe-buffers on 0.x. safe-buffers is
@@ -125,11 +125,13 @@ plugin in `<build><plugins>`, JaCoCo in the profile `coverage` and the Sonar sca
 
 ### The BOM
 
-`data-collector-bom` manages the 8 artifacts of the SDK, all at
+`data-collector-bom` manages the 9 artifacts of the SDK, all at
 `${project.version}`: the API, the DSL, the DSL model, core, the content store `rawdata`, the server base,
-the test utilities and the test kit. It manages no library of another project, and none of the modules that are in
-the image only or built from the tag. A module added to the SDK is the owner's decision, and goes into `<modules>` of
-the root POM and the BOM in one pull request.
+the test utilities, the test kit and its base. Of the libraries of other projects it manages one, safe-buffers, at
+`${safe-buffers.version}`: the guarded memory (`io.descoped.safe`) that secrets-client and encryption-util share, whose
+released versions name an older one, so an application and a plug-in's tests get the version dc runs with. It manages
+none of the modules that are in the image only or built from the tag. A module added to the SDK is the owner's
+decision, and goes into `<modules>` of the root POM and the BOM in one pull request.
 How a plug-in or an application uses the BOM is in [the SDK](sdk.md#the-artifacts).
 
 ### Where the build reads from
