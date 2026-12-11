@@ -7,6 +7,7 @@ import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.descoped.dc.api.content.ContentStore;
+import io.descoped.dc.api.content.MetadataContent;
 import io.descoped.dc.api.error.ExecutionException;
 
 import java.io.IOException;
@@ -230,6 +231,67 @@ public final class TopicState {
             }
         });
         return released;
+    }
+
+    /**
+     * A document a record kept beside it, with the manifest of the record's message.
+     *
+     * @param content  the document, or {@code null} when the message has none under its key
+     * @param manifest the manifest, or {@code null} when the message has none
+     */
+    record Kept(byte[] content, byte[] manifest) {
+
+        @Override
+        public boolean equals(Object other) {
+            return other instanceof Kept kept && Arrays.equals(content, kept.content)
+                    && Arrays.equals(manifest, kept.manifest);
+        }
+
+        @Override
+        public int hashCode() {
+            return 31 * Arrays.hashCode(content) + Arrays.hashCode(manifest);
+        }
+
+        @Override
+        public String toString() {
+            return "Kept[content=" + (content == null ? "null" : content.length + " bytes") + ", manifest="
+                    + (manifest == null ? "null" : manifest.length + " bytes") + "]";
+        }
+    }
+
+    /**
+     * The document a record of a key kept beside it, read back from the page topic with the manifest of its message:
+     * the record at a place, as the summary of its key says it ({@link PageTopic#RECORD_AT}): the first record of the
+     * key after the message {@code after} (the first of the page topic, when it is {@code null}), less the first
+     * {@code count} messages.
+     *
+     * @param at          the place
+     * @param key         the key
+     * @param documentKey the content key of the document
+     * @return the document and the manifest, or {@code null} when the page topic does not hold the record
+     * @throws InterruptedException when the thread is interrupted while it reads
+     */
+    Kept document(JsonNode at, String key, String documentKey) throws InterruptedException {
+        Read now = read.get();
+        if (now.lastRecordId() == null || at == null || !at.isObject()) {
+            return null;
+        }
+        UUID after = at.path(PageTopic.AFTER).isTextual() ? UUID.fromString(at.get(PageTopic.AFTER).asText()) : null;
+        if (now.lastRecordId().equals(after)) {
+            return null;
+        }
+        AtomicLong skip = new AtomicLong(at.path(PageTopic.COUNT).asLong());
+        Kept[] found = new Kept[1];
+        now.contentStore().read(now.topic() + PageTopic.SUFFIX, after, now.lastRecordId(), message -> {
+            if (skip.getAndDecrement() > 0 || found[0] != null) {
+                return;
+            }
+            RecordPosition written = RecordPosition.parse(message.position());
+            if (written != null && key.equals(written.key())) {
+                found[0] = new Kept(message.content(documentKey), message.content(MetadataContent.CONTENT_KEY));
+            }
+        });
+        return found[0];
     }
 
     /**

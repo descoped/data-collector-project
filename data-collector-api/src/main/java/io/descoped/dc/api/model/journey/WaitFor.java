@@ -7,15 +7,15 @@ import java.time.Duration;
 import java.util.Objects;
 
 /**
- * A step of a {@link Journey} that waits until the page matches: its URL starts with a URL ({@link Url}), it shows a
- * text ({@link Text}), or it has an element a selector matches ({@link Element}); or until the session caught the
+ * A step of a journey in a browser ({@link InBrowser}) that waits until the page matches: its URL starts with a
+ * URL ({@link Url}), it shows a text ({@link Text}), or it has an element a selector matches ({@link Element}); or until the session caught the
  * issuer's redirect of a login of the authorization code grant ({@link Redirect}). Past the longest wait the run
  * fails. A person may act meanwhile, such as approve a login in an app.
  *
  * @param until what it waits for
  * @param upTo  the longest wait, longer than zero
  */
-public record WaitFor(Until until, Duration upTo) implements JourneyStep {
+public record WaitFor(Until until, Duration upTo) implements BrowserStep {
 
     /**
      * What a {@link WaitFor} waits for.

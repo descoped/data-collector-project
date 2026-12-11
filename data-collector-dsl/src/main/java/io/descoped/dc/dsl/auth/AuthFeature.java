@@ -4,6 +4,7 @@ import io.descoped.dc.dsl.api.ApiFeature;
 import io.descoped.dc.dsl.api.ApiGrammar;
 import io.descoped.dc.dsl.core.Features;
 import io.descoped.dc.dsl.crawl.CrawlFeature;
+import io.descoped.dc.dsl.journey.JourneyFeature;
 import io.descoped.dc.dsl.language.Block;
 import io.descoped.dc.dsl.language.CoreFeature;
 import io.descoped.dc.dsl.language.DiagnosticCode;
@@ -29,11 +30,10 @@ import static io.descoped.dc.dsl.language.WordBuilder.word;
  * writes; {@code oauth}, a standard OAuth 2.0 login whose requests and header dc makes, its token bound to dc when the
  * text says so ({@code bind}), and under a profile it says ({@code profile fapi 2}), by a grant dc makes alone or by a
  * person's login in the browser of a journey ({@code grant authorization code through}); and a login {@code from} a
- * journey
- * of {@code journey}, whose session is the cookies the journey's browser holds when its browser steps end. It builds
- * on {@code api} and
- * {@code crawl}: a request, a feed and a crawl take its {@code auth} line, and the blocks of a login by requests take
- * {@code api}'s request words, which stay {@code api}'s, so a text with such a login names {@code api} too.
+ * journey of {@code journey}, whose session is the cookies the journey's browser holds when its browser steps end. It
+ * builds on {@code api}, {@code crawl} and {@code journey}: a request, a feed, a crawl and a request of a journey take
+ * its {@code auth} line, and the blocks of a login by requests take {@code api}'s request words, which stay
+ * {@code api}'s, so a text with such a login names {@code api} too.
  */
 public final class AuthFeature {
 
@@ -273,6 +273,11 @@ public final class AuthFeature {
                             + " URL or to one the login lists.")
                     .codes("check.unknown-auth", "check.not-for-host").build());
         }
+        words.add(word(AUTH, JourneyFeature.JOURNEY_REQUEST, REQUEST_LINE, 0).once()
+                .follows(slot(NAME_SLOT, "the name of a login"))
+                .means("The login whose session this request of a journey sends; the request goes to the origin of"
+                        + " the source's URL or to one the login lists.")
+                .codes("check.unknown-auth", "check.not-for-host").build());
         words.add(word(AUTH, CrawlFeature.CRAWL, "login", 0).once()
                 .follows(slot(NAME_SLOT, "the name of a login"))
                 .means("The login whose session every request of the crawl sends, robots.txt and sitemaps too, where it"
@@ -406,7 +411,8 @@ public final class AuthFeature {
                 "The logins: what gives a request the credentials a source asks for, by requests the text writes,"
                         + " by a standard OAuth 2.0 grant dc makes, or from the session a journey ends with, and the"
                         + " line of a request, a feed or a crawl that uses one.",
-                List.of(ApiFeature.NAME, CrawlFeature.NAME), null, blocks(), List.of(new SlotKind(LOGIN_SLOT,
+                List.of(ApiFeature.NAME, CrawlFeature.NAME, JourneyFeature.NAME), null, blocks(),
+                List.of(new SlotKind(LOGIN_SLOT,
                         "The name of a login the specification declares, in a word of a connector that says what the"
                         + " login is for: the connector's requests for that send its session, where it goes to the"
                         + " origin of the source's URL or to one the login lists.")), words, takes(), List.of(),
@@ -492,8 +498,8 @@ public final class AuthFeature {
                 new DiagnosticCode(AUDIENCE_FAPI, "audience token endpoint in a login under profile fapi 2: FAPI 2.0"
                         + " takes the issuer as the audience of what a client signs."),
                 new DiagnosticCode(CYCLE, "Logins that use each other in a ring."),
-                new DiagnosticCode(NOT_A_JOURNEY, "A login from or through a name that is not a journey of the"
-                        + " specification."),
+                new DiagnosticCode(NOT_A_JOURNEY, "A login from or through a name that is not a journey in a"
+                        + " browser of the specification."),
                 new DiagnosticCode(NOT_FOR_GRANT, "A redirect or level line in a login whose grant is not"
                         + " authorization code, or a login of the authorization code grant without its redirect."),
                 new DiagnosticCode(NOT_A_REDIRECT, "A redirect URI, written in full, that dc cannot catch in the"

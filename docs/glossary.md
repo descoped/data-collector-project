@@ -39,9 +39,9 @@ have. See [The specification language](language/README.md) and [core](language/c
 
 A named and versioned part of the specification language, which owns its words. Every text is the core (`core 1`,
 never named on the uses line). The domains are `api 1` (collecting from an API), `crawl 1` (crawling a web site),
-`journey 1` (steps in a browser) and `auth 1` (logins). Each query language is a feature (`jq 1`, `xpath 1`,
-`regex 1`, `css 1`), and so is each provider of functions, of signers or a fetcher that a deployment adds. A feature
-may build on another and let its blocks take that one's words, which stay their owner's. A version is a major and a
+`journey 1` (steps in a browser, or requests in order) and `auth 1` (logins). Each query language is a feature
+(`jq 1`, `xpath 1`, `regex 1`, `css 1`), and so is each provider of functions, of signers or a fetcher that a
+deployment adds. A feature may build on another and let its blocks take that one's words, which stay their owner's. A version is a major and a
 minor: a minor only adds, a major may change or remove. The server gives each feature it has as a JSON document for
 tools (`GET /language`). See [The specification language](language/README.md). Code: `Feature`, `FeatureVersion`.
 
@@ -378,18 +378,20 @@ kind. Code: `DocumentKind`.
 
 ### Journey
 
-A function of the feature `journey 1` that walks a path through a web site in a real browser: it opens a
+A function of the feature `journey 1` that walks a path through a source step by step. In a real browser, it opens a
 [session](#session) at a URL, goes to pages, types a secret, clicks, selects and waits, then runs its steps on the
-page the browser ends on. A journey is the start of its specification. Each URL it opens or waits for must have an
-origin in `data.collector.journey.allowed-origins`. A login from a journey takes the cookies the browser ends with,
-and is never run again in the run. A journey is the [collection mode](#collection-mode) that prepares. See
-[Logins](user/logins.md) and [journey](language/journey.md). Code: `Journey`, `JourneyRun`.
+page the browser ends on; each URL it opens or waits for must have an origin in
+`data.collector.journey.allowed-origins`, and a login from it takes the cookies the browser ends with and is never run
+again in the run. By requests, it sends its requests in order, each reading values from its answer and perhaps waiting
+until the answer is ready, then runs its steps on the last answer with those values. A journey is the start of its
+specification, and the [collection mode](#collection-mode) that prepares. See [Logins](user/logins.md) and
+[journey](language/journey.md). Code: `Journey`, `JourneyRun`, `ApiJourneyRun`.
 
 ### Hand-over
 
 The one place a run passes from one [collection mode](#collection-mode) to another: the end of a journey's steps,
-where `api`'s steps run on the page the browser ends on, and a login from the journey gives the requests after it its
-cookies. Every other mix of modes is refused: a crawl is the only function of its specification, and a journey is its
+where `api`'s steps run on the page the browser ends on, or on the answer to a journey's last request with the values
+its requests read, and a login from the journey gives the requests after it its cookies. Every other mix of modes is refused: a crawl is the only function of its specification, and a journey is its
 start. Code: `Functions.journey`.
 
 ### Session

@@ -2,15 +2,23 @@
   "feature": "journey",
   "version": "1",
   "kind": "domain",
-  "title": "A journey through a web site",
-  "meaning": "A journey through a web site: a function that opens a browser session, walks a path of the site's pages step by step, logged in, perhaps with a person there to approve, and stores from the page it ends on.",
+  "title": "A journey that prepares what api reads",
+  "meaning": "A journey: a function that prepares what api reads, step by step, each on what the step before left, in a browser session that walks a path of a web site's pages, logged in, perhaps with a person there to approve, or by requests that make and wait for what api then reads, such as an export job; then it hands over to the steps of api, which store from the page or the answer it ends on.",
   "buildsOn": ["api"],
   "blocks": [
     {
       "name": "journey",
       "noun": "the journey",
-      "meaning": "The fetcher of the session, the steps that run in the browser in the order written, then the steps of api that run on the page the browser ends on.",
-      "sections": ["the fetcher", "the steps of the browser", "the steps on the page"],
+      "meaning": "In a browser: the fetcher of the session, then the steps that run in the browser in the order written; by requests: the requests in the order written; then the steps of api that run on the page or the answer the journey ends on.",
+      "sections": ["the fetcher", "the steps of the browser, or the requests", "the restart line of a journey by requests", "the steps on the page or the answer"],
+      "atLeastOne": null,
+      "entry": []
+    },
+    {
+      "name": "journey-request",
+      "noun": "the request of the journey",
+      "meaning": "The lines of a request of a journey, the login it uses among them, then the values it reads and what its answer is waited for.",
+      "sections": ["the request lines", "the next and wait lines"],
       "atLeastOne": null,
       "entry": []
     }
@@ -26,7 +34,7 @@
         {"slot": "name", "role": "the id of the function"},
         {
           "option": [
-            {"slot": "value", "role": "the URL the session opens first, which the parameters fill in; one that starts with / is relative to the source's; none for a journey a login of the authorization code grant goes through"}
+            {"slot": "value", "role": "the URL the session of a journey in a browser opens first, which the parameters fill in; one that starts with / is relative to the source's; none for a journey a login of the authorization code grant goes through, and none for a journey by requests"}
           ]
         },
         {"opens": "journey"}
@@ -35,8 +43,8 @@
       "repeats": true,
       "excludes": [],
       "default": null,
-      "meaning": "A function that opens a browser session at its URL, runs its steps in the browser one at a time, then runs its steps on the page as it stands. It is the start of its specification, its first function: a run opens one browser, at its start. A journey that a login of the authorization code grant of auth goes through has no URL: its session opens at the issuer's authorization endpoint, the person logs in, and it ends at the issuer's redirect, with no page.",
-      "codes": ["model.duplicate-function", "check.no-source", "journey.not-start", "journey.secret", "journey.url", "journey.no-page"]
+      "meaning": "A function that prepares what api reads, its steps in the order written, one at a time, then the hand-over: the steps of api on the page or the answer it ends on. In a browser, with its fetch with: it opens a browser session at its URL, runs its steps in the browser, then runs its steps on the page as it stands. A journey that a login of the authorization code grant of auth goes through has no URL: its session opens at the issuer's authorization endpoint, the person logs in, and it ends at the issuer's redirect, with no page. By requests, with no URL and no fetch with: its requests in order, each sent as a request of api is, then its steps on the last answer, which see the values its requests read beside the parameters of the specification. It is the start of its specification, its first function, and a specification has one journey at most. A dry run tries no journey.",
+      "codes": ["model.duplicate-function", "check.no-source", "journey.not-start", "journey.secret", "journey.url", "journey.no-page", "model.journey-mixed", "syntax.missing"]
     },
     {
       "word": "go",
@@ -139,6 +147,29 @@
       "default": null,
       "meaning": "Waits until the URL of the page starts with the URL, the page shows the text, or the page has an element the selector matches; or, as the last step in the browser of a journey a login of the authorization code grant goes through, until the browser is sent to the login's redirect URI, which dc catches before it leaves the browser. Past the longest wait the run fails. A person may act meanwhile: approve a login in an app, or type a code.",
       "codes": ["journey.selector-not-css", "journey.secret", "check.no-source", "model.out-of-range", "journey.redirect"]
+    },
+    {
+      "word": "wait",
+      "in": "journey-request",
+      "group": "wait line",
+      "order": 1,
+      "follows": [
+        {"keyword": "for"},
+        {"slot": "query", "role": "a value of the answer"},
+        {"slot": "comparison", "role": "how the two compare"},
+        {"slot": "query", "role": "another value of the answer"},
+        {"keyword": "every"},
+        {"slot": "duration", "role": "the wait before the request is sent again"},
+        {"keyword": "up"},
+        {"keyword": "to"},
+        {"slot": "duration", "role": "the longest wait"}
+      ],
+      "required": false,
+      "repeats": false,
+      "excludes": [],
+      "default": null,
+      "meaning": "Sends the request, a get, again after the wait, each time through the limiter of its host, until the comparison of two values of its answer holds, as a stop when of a feed compares them; its next lines then read that answer. Past the longest wait, counted from its first sending, the run fails. The wait is no longer than the longest wait.",
+      "codes": ["model.out-of-range", "journey.wait-method", "journey.wait-every", "journey.timeout"]
     }
   ],
   "takes": [
@@ -164,19 +195,288 @@
         },
         {"sign": ")"}
       ],
-      "required": true,
+      "required": false,
       "repeats": false,
       "excludes": [],
       "default": null,
-      "meaning": "The fetcher whose browser session the journey runs in, with its options: one that offers sessions. It is given the journey's URL and its steps, one at a time; the browser follows its own redirects, behind the operator's egress filter. A journey through it has no login and no signer.",
-      "codes": ["fetch.unknown", "fetch.options", "journey.no-sessions", "model.duplicate-argument"]
+      "meaning": "The fetcher whose browser session the journey runs in, with its options: one that offers sessions; required in a journey in a browser, and none in a journey by requests. It is given the journey's URL and its steps, one at a time; the browser follows its own redirects, behind the operator's egress filter. A journey through it has no login and no signer.",
+      "codes": ["fetch.unknown", "fetch.options", "journey.no-sessions", "model.duplicate-argument", "model.journey-mixed"]
+    },
+    {
+      "owner": "api",
+      "word": "get",
+      "in": "journey",
+      "group": "journey-request",
+      "order": 1,
+      "follows": [
+        {"slot": "value", "role": "the URL, which the parameters and the values of the requests before it fill in; one that starts with / is relative to the source's"},
+        {"opens": "journey-request"}
+      ],
+      "required": false,
+      "repeats": true,
+      "excludes": [],
+      "default": null,
+      "meaning": "A request of a journey by requests, sent in order with the others, as a request of api is sent: through the limiter of its host, its redirects followed one hop at a time, each credential only to the origins it is bound to. It has no name. The last request's answer is the one the steps of the journey run on.",
+      "codes": ["model.journey-mixed", "check.no-source", "check.not-for-host"]
+    },
+    {
+      "owner": "api",
+      "word": "post",
+      "in": "journey",
+      "group": "journey-request",
+      "order": 1,
+      "follows": [
+        {"slot": "value", "role": "the URL, which the parameters and the values of the requests before it fill in; one that starts with / is relative to the source's"},
+        {"opens": "journey-request"}
+      ],
+      "required": false,
+      "repeats": true,
+      "excludes": [],
+      "default": null,
+      "meaning": "A request of a journey by requests, sent in order with the others, as a request of api is sent: through the limiter of its host, its redirects followed one hop at a time, each credential only to the origins it is bound to. It has no name. The last request's answer is the one the steps of the journey run on.",
+      "codes": ["model.journey-mixed", "check.no-source", "check.not-for-host"]
+    },
+    {
+      "owner": "api",
+      "word": "put",
+      "in": "journey",
+      "group": "journey-request",
+      "order": 1,
+      "follows": [
+        {"slot": "value", "role": "the URL, which the parameters and the values of the requests before it fill in; one that starts with / is relative to the source's"},
+        {"opens": "journey-request"}
+      ],
+      "required": false,
+      "repeats": true,
+      "excludes": [],
+      "default": null,
+      "meaning": "A request of a journey by requests, sent in order with the others, as a request of api is sent: through the limiter of its host, its redirects followed one hop at a time, each credential only to the origins it is bound to. It has no name. The last request's answer is the one the steps of the journey run on.",
+      "codes": ["model.journey-mixed", "check.no-source", "check.not-for-host"]
+    },
+    {
+      "owner": "api",
+      "word": "delete",
+      "in": "journey",
+      "group": "journey-request",
+      "order": 1,
+      "follows": [
+        {"slot": "value", "role": "the URL, which the parameters and the values of the requests before it fill in; one that starts with / is relative to the source's"},
+        {"opens": "journey-request"}
+      ],
+      "required": false,
+      "repeats": true,
+      "excludes": [],
+      "default": null,
+      "meaning": "A request of a journey by requests, sent in order with the others, as a request of api is sent: through the limiter of its host, its redirects followed one hop at a time, each credential only to the origins it is bound to. It has no name. The last request's answer is the one the steps of the journey run on.",
+      "codes": ["model.journey-mixed", "check.no-source", "check.not-for-host"]
+    },
+    {
+      "owner": "api",
+      "word": "header",
+      "in": "journey-request",
+      "group": "request line",
+      "order": 0,
+      "follows": [
+        {"slot": "data-name", "role": "the name of the header"},
+        {"sign": "="},
+        {"slot": "value", "role": "its value"}
+      ],
+      "required": false,
+      "repeats": true,
+      "excludes": [],
+      "default": null,
+      "meaning": "A header of the request.",
+      "codes": ["check.header-name", "check.header-case"]
+    },
+    {
+      "owner": "api",
+      "word": "signed",
+      "in": "journey-request",
+      "group": "request line",
+      "order": 0,
+      "follows": [
+        {"keyword": "by"},
+        {"slot": "name", "role": "the name of a provider of signers the uses line names"},
+        {"sign": "."},
+        {"slot": "signer", "role": "the name of a signer of the provider"},
+        {"sign": "("},
+        {
+          "option": [
+            {
+              "repeat": [
+                {"slot": "signer-argument", "role": "an argument of the signer"}
+              ],
+              "separator": ","
+            }
+          ]
+        },
+        {"sign": ")"}
+      ],
+      "required": false,
+      "repeats": false,
+      "excludes": [],
+      "default": null,
+      "meaning": "The signer of the request of the login, wherever it goes: called before each attempt, it adds the headers that sign the request, after every other header.",
+      "codes": ["model.duplicate-argument"]
+    },
+    {
+      "owner": "api",
+      "word": "body",
+      "in": "journey-request",
+      "group": "request line",
+      "order": 0,
+      "follows": [
+        {
+          "choice": [
+            [
+              {"keyword": "form"}
+            ],
+            [
+              {"keyword": "text"}
+            ]
+          ]
+        },
+        {"slot": "value", "role": "the body"}
+      ],
+      "required": false,
+      "repeats": false,
+      "excludes": ["part"],
+      "default": null,
+      "meaning": "The body of a post or a put: a form or a text, filled in once.",
+      "codes": ["lower.body-not-sent"]
+    },
+    {
+      "owner": "api",
+      "word": "part",
+      "in": "journey-request",
+      "group": "request line",
+      "order": 0,
+      "follows": [
+        {"slot": "data-name", "role": "the name of the part"},
+        {
+          "option": [
+            {"keyword": "file"},
+            {"slot": "value", "role": "the name of the file"}
+          ]
+        },
+        {"sign": "="},
+        {"slot": "value", "role": "its value"},
+        {
+          "option": [
+            {"keyword": "charset"},
+            {"slot": "string", "role": "the name of a charset; plain text"}
+          ]
+        }
+      ],
+      "required": false,
+      "repeats": true,
+      "excludes": ["body"],
+      "default": null,
+      "meaning": "A part of a multipart body; the parts of a request make one body.",
+      "codes": ["lower.unknown-charset", "lower.body-not-sent"]
+    },
+    {
+      "owner": "api",
+      "word": "retry",
+      "in": "journey-request",
+      "group": "request line",
+      "order": 0,
+      "follows": [
+        {"keyword": "while"},
+        {"slot": "number", "role": "a status code from 100 to 599"},
+        {"keyword": "every"},
+        {"slot": "duration", "role": "the wait before the request is sent again"}
+      ],
+      "required": false,
+      "repeats": false,
+      "excludes": [],
+      "default": null,
+      "meaning": "Sends a get again after the wait while its answer has the status, with no limit; a fetch without a status is not sent again by it.",
+      "codes": ["lower.retry-not-taken", "lower.out-of-range", "model.out-of-range"]
+    },
+    {
+      "owner": "api",
+      "word": "accept",
+      "in": "journey-request",
+      "group": "request line",
+      "order": 0,
+      "follows": [
+        {
+          "repeat": [
+            {"slot": "code", "role": "a status code, or a range of them"}
+          ],
+          "separator": ","
+        },
+        {
+          "option": [
+            {"keyword": "when"},
+            {"slot": "query", "role": "a value of the body"},
+            {"keyword": "is"},
+            {
+              "repeat": [
+                {"slot": "string", "role": "a value it may give; plain text"}
+              ],
+              "separator": ","
+            }
+          ]
+        }
+      ],
+      "required": false,
+      "repeats": true,
+      "excludes": [],
+      "default": "200",
+      "meaning": "The answers that pass: the status codes, whatever the body, or, with when, those whose body gives one of the values; a fetch without a status passes.",
+      "codes": ["model.out-of-range", "model.reversed-range"]
+    },
+    {
+      "owner": "api",
+      "word": "next",
+      "in": "journey-request",
+      "group": "next line",
+      "order": 1,
+      "follows": [
+        {"slot": "name", "role": "the name of the value"},
+        {"sign": "="},
+        {"slot": "query", "role": "the value, read from the answer"}
+      ],
+      "required": false,
+      "repeats": true,
+      "excludes": [],
+      "default": null,
+      "meaning": "A value of the journey, read from the answer of its request once its wait, if any, holds; the requests after it and the steps of the journey see it. It is kept with what the journey has done, so it reads the answer only, never a secret, a setting or a call.",
+      "codes": ["model.duplicate-next", "check.name-taken", "check.reserved-name", "journey.secret"]
+    },
+    {
+      "owner": "api",
+      "word": "restart",
+      "in": "journey",
+      "group": "restart line",
+      "order": 2,
+      "follows": [
+        {"keyword": "when"},
+        {"keyword": "status"},
+        {"slot": "number", "role": "a status, a 4xx or a 5xx"},
+        {
+          "repeat": [
+            {"sign": ","},
+            {"slot": "number", "role": "another status"}
+          ],
+          "separator": ","
+        }
+      ],
+      "required": false,
+      "repeats": false,
+      "excludes": [],
+      "default": null,
+      "meaning": "The statuses with which the source refuses the first request a journey by requests sends after what an earlier run of it left, such as a job that expired. Such an answer starts the journey over at its first request, in a new pass. A second refusal in a run fails it.",
+      "codes": ["check.restart-status"]
     },
     {
       "owner": "api",
       "word": "call",
       "in": "journey",
       "group": "step",
-      "order": 2,
+      "order": 3,
       "follows": [
         {"slot": "name", "role": "the id of the function"},
         {"sign": "("},
@@ -204,7 +504,7 @@
       "word": "items",
       "in": "journey",
       "group": "step",
-      "order": 2,
+      "order": 3,
       "follows": [
         {"slot": "query", "role": "the split, which gives the items"},
         {"keyword": "key"},
@@ -223,7 +523,7 @@
       "word": "each",
       "in": "journey",
       "group": "step",
-      "order": 2,
+      "order": 3,
       "follows": [
         {"slot": "query", "role": "the split"},
         {"opens": "each"}
@@ -240,7 +540,7 @@
       "word": "store",
       "in": "journey",
       "group": "step",
-      "order": 2,
+      "order": 3,
       "follows": [
         {
           "choice": [
@@ -271,7 +571,7 @@
       "word": "process",
       "in": "journey",
       "group": "step",
-      "order": 2,
+      "order": 3,
       "follows": [
         {"slot": "string", "role": "the name of a processor; plain text"},
         {
@@ -300,11 +600,19 @@
     {"code": "model.out-of-range", "meaning": "A wait for whose longest wait is zero or too long."},
     {"code": "model.blank-text", "meaning": "The blank name of the secret of a type."},
     {"code": "check.no-source", "meaning": "A URL written with / first in a specification without a source."},
-    {"code": "journey.not-start", "meaning": "A journey that is not the start of its specification, its first function: a run opens one browser, at its start, and a specification has one journey at most."},
+    {"code": "journey.not-start", "meaning": "A journey that is not the start of its specification, its first function: a run opens one browser, at its start, what a journey by requests does is where the run starts from, and a specification has one journey at most."},
+    {"code": "model.journey-mixed", "meaning": "A journey with both steps in the browser, a URL or a fetch with, and requests: a journey walks in a browser or by requests."},
+    {"code": "journey.wait-method", "meaning": "A wait for on a request of a journey that is not a get: a post, a put or a delete sent again does again what it does, such as make a job."},
+    {"code": "journey.wait-every", "meaning": "A wait for whose wait between two sendings is longer than its longest wait."},
+    {"code": "journey.timeout", "meaning": "At the run: a wait for whose comparison does not hold within its longest wait, or a step in the browser that does not end within its deadline."},
+    {"code": "model.duplicate-next", "meaning": "Two next lines of one journey with the same name."},
+    {"code": "check.name-taken", "meaning": "A next value of a journey named as a parameter of the specification."},
+    {"code": "check.reserved-name", "meaning": "key as the name of a next value of a journey."},
+    {"code": "check.not-for-host", "meaning": "A request of a journey whose URL, as its text says, goes to an origin its login or its signer is not for."},
     {"code": "journey.selector-not-css", "meaning": "A selector of a type, a click, a select or a wait for that is not one query of css: the browser evaluates it."},
-    {"code": "journey.secret", "meaning": "A URL of a journey, the option of a select or the text of a wait for that reads a secret, a setting or a call, directly, through a parameter or through the source's URL: only a type takes a secret, and only from secret."},
+    {"code": "journey.secret", "meaning": "A URL of a journey in a browser, the option of a select or the text of a wait for that reads a secret, a setting or a call, directly, through a parameter or through the source's URL: only a type takes a secret, and only from secret. A next of a journey by requests that reads a name that does: its values are kept."},
     {"code": "journey.no-sessions", "meaning": "A journey whose fetcher offers no browser sessions."},
-    {"code": "journey.url", "meaning": "A journey without a URL that no login of the authorization code grant goes through, or one with a URL that such a login goes through: its session opens at the issuer's authorization endpoint."},
+    {"code": "journey.url", "meaning": "A journey in a browser without a URL that no login of the authorization code grant goes through, or one with a URL that such a login goes through: its session opens at the issuer's authorization endpoint."},
     {"code": "journey.redirect", "meaning": "A wait for redirect that is not the last step in the browser of a journey a login of the authorization code grant goes through, or such a journey whose last step in the browser is not one."},
     {"code": "journey.no-page", "meaning": "A step on the page other than a call without arguments in a journey a login of the authorization code grant goes through: it ends at the issuer's redirect, and has no page."},
     {"code": "fetch.unknown", "meaning": "A fetch with that names http, or a name that is not a fetcher dc has."},

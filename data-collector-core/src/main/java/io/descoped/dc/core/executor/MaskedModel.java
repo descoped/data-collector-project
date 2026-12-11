@@ -27,10 +27,13 @@ import io.descoped.dc.api.model.connector.Connector;
 import io.descoped.dc.api.model.crawl.Crawl;
 import io.descoped.dc.api.model.crawl.SitemapUrl;
 import io.descoped.dc.api.model.crawl.Within;
+import io.descoped.dc.api.model.journey.BrowserStep;
+import io.descoped.dc.api.model.journey.ByRequests;
 import io.descoped.dc.api.model.journey.Click;
 import io.descoped.dc.api.model.journey.GoTo;
+import io.descoped.dc.api.model.journey.InBrowser;
 import io.descoped.dc.api.model.journey.Journey;
-import io.descoped.dc.api.model.journey.JourneyStep;
+import io.descoped.dc.api.model.journey.JourneyRequest;
 import io.descoped.dc.api.model.journey.SelectOption;
 import io.descoped.dc.api.model.journey.TypeSecret;
 import io.descoped.dc.api.model.journey.WaitFor;
@@ -101,10 +104,13 @@ final class MaskedModel {
                             sitemaps.stream().map(source -> source instanceof SitemapUrl(var at)
                                     ? new SitemapUrl(url(at)) : source).toList(),
                             follow, keep, pages, revisit, robotsAllow.stream().map(this::url).toList());
-            // a journey's values read no secret (journey.secret), and a type names its secret only; its URLs are
-            // masked as every URL is
-            case Journey(var id, var url, var fetch, var browserSteps, var steps) ->
-                    new Journey(id, url == null ? null : url(url), fetch, browserSteps.stream().map(this::browserStep).toList(),
+            // a journey in a browser: its values read no secret (journey.secret), and a type names its secret only;
+            // its URLs are masked as every URL is. A journey by requests: each request as a request function's
+            case Journey(var id, InBrowser(var url, var fetch, var browserSteps), var steps) ->
+                    new Journey(id, new InBrowser(url == null ? null : url(url), fetch,
+                            browserSteps.stream().map(this::browserStep).toList()), steps(steps));
+            case Journey(var id, ByRequests(var requests, var restart), var steps) ->
+                    new Journey(id, new ByRequests(requests.stream().map(this::journeyRequest).toList(), restart),
                             steps(steps));
             // a connector's values are printed as written: one that reads a setting or a call, which only a slot it
             // keeps hidden holds (connector.hidden-value), shows the setting's name or the call only, and none reads a
@@ -113,7 +119,13 @@ final class MaskedModel {
         };
     }
 
-    private JourneyStep browserStep(JourneyStep step) {
+    private JourneyRequest journeyRequest(JourneyRequest request) {
+        return new JourneyRequest(request.method(), url(request.url()), request.login(), headers(request.headers()),
+                signer(request.signer()), request.body(), request.retry(), request.accept(), request.next(),
+                request.until());
+    }
+
+    private BrowserStep browserStep(BrowserStep step) {
         return switch (step) {
             case GoTo(var url) -> new GoTo(url(url));
             case WaitFor(WaitFor.Url(var url), var upTo) -> new WaitFor(new WaitFor.Url(url(url)), upTo);

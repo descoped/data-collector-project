@@ -120,7 +120,11 @@ public final class ApiGrammar {
                 default -> STEP.equals(word.group()) ? step() : requestLine();
             };
             case ApiFeature.ITEMS -> "var".equals(word.word()) ? itemVariable() : step();
-            default -> NEXT.equals(word.word()) ? next() : stepOrRequestLine(word);
+            default -> switch (word.word()) {
+                case NEXT -> next();
+                case RESTART -> restart();
+                default -> stepOrRequestLine(word);
+            };
         };
     }
 

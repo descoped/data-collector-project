@@ -7,6 +7,7 @@ import io.descoped.dc.api.model.api.Feed;
 import io.descoped.dc.api.model.api.Request;
 import io.descoped.dc.api.model.connector.Connector;
 import io.descoped.dc.api.model.crawl.Crawl;
+import io.descoped.dc.api.model.journey.ByRequests;
 import io.descoped.dc.api.model.journey.Journey;
 import io.descoped.dc.api.plan.Diagnostic;
 import io.descoped.dc.api.plan.StepAddress;
@@ -109,7 +110,8 @@ final class ModelFeatures {
             case Request request -> request.login() != null;
             case Feed feed -> feed.login() != null;
             case Crawl crawl -> crawl.login() != null;
-            case Journey _ -> false;
+            case Journey journey -> journey.walk() instanceof ByRequests requests
+                    && requests.requests().stream().anyMatch(request -> request.login() != null);
             case Connector connector -> !connector.logins().isEmpty();
         });
     }

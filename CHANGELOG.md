@@ -241,6 +241,30 @@ A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2
   rotated refresh token is written back to the secrets provider, which therefore must be one dc can write to, and one
   task at a time uses it.
 
+**Journeys by requests** ([journey])
+
+- A journey may walk by requests instead of in a browser: `journey extract { post "/jobs" { next jobId = jq '.id' }
+  get "/jobs/${jobId}" { wait for jq '.status' = jq '"done"' every 5s up to 30m } call batches(jobId = jobId) }`. Its
+  requests are sent in order, each as a request of `api` is (limits, address guard, redirects, credentials, the most
+  of a body), with the lines of a login's request and `auth`. Each `next` reads a value of the journey from its answer,
+  which the requests after it and the journey's steps see. A `wait for` sends the request again every so often until
+  its answer matches, and fails the run with `journey.timeout` past its bound; only a `get` waits
+  (`journey.wait-method`), and its wait between two looks is no longer than its bound (`journey.wait-every`). The
+  steps after the requests run on the
+  last answer. A journey that mixes requests with a browser is refused (`model.journey-mixed`), and a `next` that reads
+  a secret, a setting or a call through a parameter is `journey.secret`. A dry run refuses a journey by requests.
+- A journey by requests keeps what it has done in the page topic (`journey` records, layout 1): a record after each
+  request's answer, the hand-over with the last answer beside it, and `ended` once every listing of its steps has
+  ended. A later run with the same values goes on after the last request done, or, after the hand-over, sends no
+  request and runs the steps on the kept answer; so a job is made once. `restart when status n` in the journey starts
+  it over once when the source refuses the first request a run goes on with, or, after the hand-over, the first
+  request of its steps, such as a job that expired. The kept answer is its body and its manifest: its URLs as the
+  stream keeps them (masked, a hop to another origin by its origin alone), status, type, duration and validators, no
+  header sent and no other header of the answer; a `store` of it writes the manifest an undisturbed run writes.
+- `examples/specs/extract-job-spec.dc` makes its extract job in a journey by requests (`next jobId`) and hands the id
+  over to its feed, so a run stopped after the job was made goes on without making it again; its golden runs hold the
+  journey's records, and a resumed run that sends one create.
+
 **Logins that need a browser** ([journey])
 
 - A `journey` opens a Chromium of its own behind the operator's egress proxy, goes to pages, types secrets, clicks and
@@ -463,6 +487,10 @@ A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2
 - Temporary files of large downloads are deleted, and a worker closes what it opened.
 - A response refused on every attempt fails the run, under `retry while` too, and the failure says why.
 - Splitting a large XML body into items (`xml-items`) works.
+- The fetcher `browser` closes its connection to Lightpanda with the WebSocket's handshake and gives the slot back
+  once Lightpanda has answered, or a second after. It aborted the connection and gave the slot back at once, before
+  Lightpanda had freed its place, so the next page could find a Lightpanda started with `--cdp-max-connections` of the
+  same number still full, and fail.
 - A SharePoint site may have any number of drives and lists. The hash of each one's record is kept in its own part of
   the walk's state, no longer in its site's part, which more than about 700 of them together made larger than the
   64 KiB dc allows a part, so the run failed.

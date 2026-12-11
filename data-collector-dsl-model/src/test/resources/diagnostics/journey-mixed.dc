@@ -1,0 +1,20 @@
+specification S "s" {
+  uses api 1, journey 1, css 1, browser 1, jq 1
+  topic "t"
+  source "https://example.org"
+
+  journey login "/logg-inn" {
+    fetch with browser()
+    click css 'button'
+    get "/jobs" {
+      next jobId = jq '.id'
+    }
+    call page()
+  }
+
+  get page "/page" {
+    items jq '.items[]' key jq '.id' {
+      store entry
+    }
+  }
+}

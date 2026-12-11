@@ -624,59 +624,61 @@ Specification
         Template "/data/"
     Journey
       id "walk"
-      url
-        Template "/login"
-      fetch
-        Fetch
-          fetcher "browser"
-          options
-            "engine"
-              Template "chromium"
-      browserSteps
-        GoTo
+      walk
+        InBrowser
           url
-            Template "/start"
-        TypeSecret
-          target
-            LanguageQuery
-              language "css"
-              text "#ssn"
-              input null
-              bindings {}
-          secret
-            Secret "bank.ssn"
-        SelectOption
-          target
-            LanguageQuery
-              language "css"
-              text "#lang"
-              input null
-              bindings {}
-          option
-            Template "nb"
-        Click
-          target
-            LanguageQuery
-              language "css"
-              text "button[type=submit]"
-              input null
-              bindings {}
-        WaitFor
-          url
-            Template "/overview"
-          upTo PT2M
-        WaitFor
-          text
-            Template "Welcome"
-          upTo PT30S
-        WaitFor
-          selector
-            LanguageQuery
-              language "css"
-              text "button[type=submit]"
-              input null
-              bindings {}
-          upTo PT10S
+            Template "/login"
+          fetch
+            Fetch
+              fetcher "browser"
+              options
+                "engine"
+                  Template "chromium"
+          steps
+            GoTo
+              url
+                Template "/start"
+            TypeSecret
+              target
+                LanguageQuery
+                  language "css"
+                  text "#ssn"
+                  input null
+                  bindings {}
+              secret
+                Secret "bank.ssn"
+            SelectOption
+              target
+                LanguageQuery
+                  language "css"
+                  text "#lang"
+                  input null
+                  bindings {}
+              option
+                Template "nb"
+            Click
+              target
+                LanguageQuery
+                  language "css"
+                  text "button[type=submit]"
+                  input null
+                  bindings {}
+            WaitFor
+              url
+                Template "/overview"
+              upTo PT2M
+            WaitFor
+              text
+                Template "Welcome"
+              upTo PT30S
+            WaitFor
+              selector
+                LanguageQuery
+                  language "css"
+                  text "button[type=submit]"
+                  input null
+                  bindings {}
+              upTo PT10S
       steps
         Items
           split
@@ -697,6 +699,67 @@ Specification
               key
                 Template "account"
               state {}
+    Journey
+      id "job"
+      walk
+        ByRequests
+          requests
+            JourneyRequest
+              method POST
+              url
+                Template "/jobs"
+              login null
+              headers {}
+              signer null
+              body null
+              retry null
+              accept []
+              next
+                Next
+                  name "jobId"
+                  query
+                    LanguageQuery
+                      language "jq"
+                      text ".id"
+                      input null
+                      bindings {}
+                  add 0
+              until null
+            JourneyRequest
+              method GET
+              url
+                Template "/jobs/${jobId}"
+              login null
+              headers {}
+              signer null
+              body null
+              retry null
+              accept []
+              next []
+              until
+                AnswerWait
+                  left
+                    LanguageQuery
+                      language "jq"
+                      text ".status"
+                      input null
+                      bindings {}
+                  comparison EQUAL
+                  right
+                    LanguageQuery
+                      language "jq"
+                      text "\"done\""
+                      input null
+                      bindings {}
+                  every PT5S
+                  upTo PT30M
+          restart
+            Restart
+              statuses [410]
+      steps
+        Call
+          target "books"
+          arguments {}
     Connector
       id "books"
       feature "catalog"

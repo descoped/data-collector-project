@@ -2,16 +2,23 @@ package io.descoped.dc.core.journey;
 
 import io.descoped.dc.api.model.Function;
 import io.descoped.dc.api.model.Query;
+import io.descoped.dc.api.model.Reference;
 import io.descoped.dc.api.model.Specification;
 import io.descoped.dc.api.model.Value;
 import io.descoped.dc.api.model.api.Call;
 import io.descoped.dc.api.model.api.LanguageQuery;
+import io.descoped.dc.api.model.api.Method;
+import io.descoped.dc.api.model.api.Next;
 import io.descoped.dc.api.model.auth.OAuthGrant;
 import io.descoped.dc.api.model.auth.OAuthLogin;
+import io.descoped.dc.api.model.journey.AnswerWait;
+import io.descoped.dc.api.model.journey.BrowserStep;
+import io.descoped.dc.api.model.journey.ByRequests;
 import io.descoped.dc.api.model.journey.Click;
 import io.descoped.dc.api.model.journey.GoTo;
+import io.descoped.dc.api.model.journey.InBrowser;
 import io.descoped.dc.api.model.journey.Journey;
-import io.descoped.dc.api.model.journey.JourneyStep;
+import io.descoped.dc.api.model.journey.JourneyRequest;
 import io.descoped.dc.api.model.journey.SelectOption;
 import io.descoped.dc.api.model.journey.TypeSecret;
 import io.descoped.dc.api.model.journey.WaitFor;
@@ -21,14 +28,18 @@ import io.descoped.dc.core.compile.HiddenValues;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 
 /**
  * The checks of a journey ({@link JourneyCodes}), beside the checks on the model: a journey is the start of its
- * specification, the selector of each step in the browser is one query of css, and no value of a journey but the
- * secret of a {@code type} reads a secret, a setting or a call. A journey that a login of the authorization code grant
- * goes through has no URL, ends its steps in the browser with one {@code wait for redirect}, and has no page, so its
- * steps on the page are calls without arguments; no other journey has either. Whether its fetcher offers sessions is
- * checked with the fetchers, in the texts.
+ * specification, of either kind. In a browser: the selector of each step in the browser is one query of css, and no
+ * value of a journey but the secret of a {@code type} reads a secret, a setting or a call. A journey that a login of
+ * the authorization code grant goes through has no URL, ends its steps in the browser with one
+ * {@code wait for redirect}, and has no page, so its steps on the page are calls without arguments; no other journey
+ * has either. Whether its fetcher offers sessions is checked with the fetchers, in the texts. By requests: the rules of
+ * a browser do not hold, since there is none; a {@code next} reads the answer, never a name that reads a secret, a
+ * setting or a call, since the values of a journey are kept; a {@code wait for} is on a {@code get} only, and waits
+ * between two sendings no longer than its longest wait. Its requests are checked as any request is.
  */
 public final class JourneyChecks {
 
@@ -62,29 +73,104 @@ public final class JourneyChecks {
 
     private void journey(Journey journey) {
         StepAddress at = StepAddress.of(journey.id());
-        String of = " of the journey " + journey.id();
         if (!journey.id().equals(model.start())) {
             error(JourneyCodes.NOT_START, at, null, THE_JOURNEY + journey.id() + " is not the start of its"
-                    + " specification: a run opens one browser, at its start, so a journey is its first function");
+                    + " specification: " + (journey.inBrowser() != null ? "a run opens one browser, at its start"
+                    : "what a journey by requests does is where a run starts from") + ", so a journey is its first"
+                    + " function");
         }
+        switch (journey.walk()) {
+            case InBrowser browser -> browser(journey, browser, at);
+            case ByRequests requests -> requests(journey, requests, at);
+        }
+    }
+
+    // a journey by requests: each next reads the answer, and no name that reads a secret, a setting or a call, since
+    // the values of a journey are kept; a wait is on a get only, and sends the request again within its bound
+    private void requests(Journey journey, ByRequests walk, StepAddress at) {
+        for (int i = 0; i < walk.requests().size(); i++) {
+            JourneyRequest request = walk.requests().get(i);
+            AnswerWait wait = request.until();
+            StepAddress until = at.part("requests").index(i).part(UNTIL);
+            String of = " of the request " + (i + 1) + " of the journey " + journey.id();
+            if (wait != null && request.method() != Method.GET) {
+                error(JourneyCodes.WAIT_METHOD, until, null, "The wait for" + of + " sends a "
+                        + request.method().name().toLowerCase(Locale.ROOT) + " again: a request sent again does"
+                        + " again what it does, such as make a job, so only a get waits; make the job with its own"
+                        + " request and wait on a get of it");
+            }
+            if (wait != null && wait.every().compareTo(wait.upTo()) > 0) {
+                error(JourneyCodes.WAIT_EVERY, until, "every", "The wait for" + of + " waits " + wait.every()
+                        + " between two sendings, longer than its longest wait " + wait.upTo() + ": the request would"
+                        + " be sent once");
+            }
+            for (int j = 0; j < request.next().size(); j++) {
+                Next next = request.next().get(j);
+                if (readsHidden(next.query())) {
+                    error(JourneyCodes.SECRET, at.part("requests").index(i).part("next").index(j), "query",
+                            "The next " + next.name() + " of the request " + (i + 1) + " of the journey "
+                                    + journey.id() + " reads a name that reads a secret, a setting or a call: the"
+                                    + " values of a journey are kept with what it has done, so they read its answers"
+                                    + " only");
+                }
+            }
+        }
+    }
+
+    // whether a query reads a name, by itself, through a binding or through its input, that reads a secret, a setting
+    // or a call: a parameter of the specification whose value does
+    private boolean readsHidden(Query query) {
+        Query current = query;
+        while (current != null) {
+            Query input = null;
+            switch (current) {
+                case LanguageQuery language -> {
+                    for (String name : language.bindings().values()) {
+                        if (hiddenName(name)) {
+                            return true;
+                        }
+                    }
+                    input = language.input();
+                }
+                case Reference(var name) -> {
+                    if (hiddenName(name)) {
+                        return true;
+                    }
+                }
+                default -> {
+                    // the response body, an item stream and a literal read no name
+                }
+            }
+            current = input;
+        }
+        return false;
+    }
+
+    private boolean hiddenName(String name) {
+        Value parameter = model.parameters().get(name);
+        return parameter != null && HiddenValues.readsHidden(model, parameter);
+    }
+
+    private void browser(Journey journey, InBrowser browser, StepAddress at) {
+        String of = " of the journey " + journey.id();
         boolean code = model.logins().stream().anyMatch(login -> login instanceof OAuthLogin oauth
                 && oauth.grant() == OAuthGrant.AUTHORIZATION_CODE && journey.id().equals(oauth.journey()));
-        if (journey.url() == null && !code) {
+        if (browser.url() == null && !code) {
             error(JourneyCodes.URL, at, null, THE_JOURNEY + journey.id() + " has no URL, and no login of the"
                     + " authorization code grant goes through it: only such a journey opens at the issuer's"
                     + " authorization endpoint");
         }
-        if (journey.url() != null && code) {
+        if (browser.url() != null && code) {
             error(JourneyCodes.URL, at, "url", THE_JOURNEY + journey.id() + " has a URL, and a login of the"
                     + " authorization code grant goes through it: its session opens at the issuer's authorization"
                     + " endpoint, so it has none");
         }
-        if (journey.url() != null) {
-            secret(journey.url(), at, "url", "the URL" + of);
+        if (browser.url() != null) {
+            secret(browser.url(), at, "url", "the URL" + of);
         }
-        int last = journey.browserSteps().size() - 1;
+        int last = browser.steps().size() - 1;
         for (int i = 0; i <= last; i++) {
-            JourneyStep step = journey.browserSteps().get(i);
+            BrowserStep step = browser.steps().get(i);
             StepAddress place = at.part("browserSteps").index(i);
             step(step, place, "the step " + (i + 1) + of);
             if (step instanceof WaitFor(WaitFor.Redirect(), _) && (!code || i != last)) {
@@ -93,7 +179,7 @@ public final class JourneyChecks {
                         + " redirect is caught" : "no login of the authorization code grant goes through the journey"));
             }
         }
-        if (code && (last < 0 || !(journey.browserSteps().get(last) instanceof WaitFor(WaitFor.Redirect(), _)))) {
+        if (code && (last < 0 || !(browser.steps().get(last) instanceof WaitFor(WaitFor.Redirect(), _)))) {
             error(JourneyCodes.REDIRECT, at, "browserSteps", THE_JOURNEY + journey.id() + " does not end its"
                     + " steps in the browser with wait for redirect: a login of the authorization code grant goes"
                     + " through it, and the person's login ends at the issuer's redirect");
@@ -109,7 +195,7 @@ public final class JourneyChecks {
         }
     }
 
-    private void step(JourneyStep step, StepAddress at, String what) {
+    private void step(BrowserStep step, StepAddress at, String what) {
         switch (step) {
             case GoTo(var url) -> secret(url, at, "url", "the URL of " + what);
             case TypeSecret(var target, _) -> selector(target, at, TARGET, what);

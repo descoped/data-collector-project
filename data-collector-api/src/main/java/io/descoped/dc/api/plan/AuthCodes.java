@@ -88,9 +88,9 @@ public final class AuthCodes {
     public static final String CYCLE = "auth.cycle";
 
     /**
-     * A login from or through a name that is not a journey of the specification: <code>auth bank from login</code>
-     * names the journey whose session it is, <code>grant authorization code through login</code> the journey in whose
-     * browser a person logs in.
+     * A login from or through a name that is not a journey in a browser of the specification: <code>auth bank from
+     * login</code> names the journey whose session it is, <code>grant authorization code through login</code> the
+     * journey in whose browser a person logs in; a journey by requests has no browser.
      */
     public static final String NOT_A_JOURNEY = "auth.not-a-journey";
 

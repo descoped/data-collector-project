@@ -109,6 +109,12 @@ public final class ModelCodes {
     public static final String BLANK_TEXT = "model.blank-text";
 
     /**
+     * A journey with both what a journey in a browser has (a URL, a <code>fetch with</code> or a step in the browser)
+     * and a request of a journey by requests: a journey walks in a browser or by requests, never both.
+     */
+    public static final String JOURNEY_MIXED = "model.journey-mixed";
+
+    /**
      * Every code, in the order above.
      */
     public static final List<String> ALL = List.of(DUPLICATE_FUNCTION, DUPLICATE_PARAMETER,
@@ -118,7 +124,7 @@ public final class ModelCodes {
             DUPLICATE_LIMITS,
             MISPLACED_TERM,
             ESCAPED_PLACEHOLDER,
-            NOT_PLAIN_TEXT, BLANK_TEXT);
+            NOT_PLAIN_TEXT, BLANK_TEXT, JOURNEY_MIXED);
 
     private ModelCodes() {
     }

@@ -1,0 +1,16 @@
+specification JOB "Job" {
+  uses api 1, journey 1, jq 1
+  topic "job"
+  source "https://api.example.no"
+
+  journey extract {
+    post "/jobs" {
+      next jobId = jq '.id'
+      accept 201
+    }
+    get "/jobs/${jobId}" {
+      wait for jq '.status' = jq '"done"' every 5s up to 30m
+      wait for jq '.status' = jq '"done"' every 5s up to 30m
+    }
+  }
+}

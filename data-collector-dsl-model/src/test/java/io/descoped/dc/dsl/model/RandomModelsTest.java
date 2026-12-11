@@ -66,7 +66,9 @@ class RandomModelsTest {
             "Source.signer", "Request.signer", "Feed.signer", "LoginRequest.signer", "RequestLogin.origins",
             "Signer.arguments", "Request.fetch", "Feed.fetch", "Fetch.options", "Crawl.login", "Crawl.keep",
             "Crawl.pages", "Crawl.revisit", "Crawl.robotsAllow", "Within.except", "Crawl.sitemaps", "Crawl.fetch", "Crawl.follow",
-            "FollowLinks.region", "Journey.browserSteps", "Journey.steps", "JourneyLogin.origins", "Journey.url", "OAuthLogin.journey",
+            "FollowLinks.region", "InBrowser.steps", "Journey.steps", "JourneyLogin.origins", "InBrowser.url", "OAuthLogin.journey",
+            "JourneyRequest.login", "JourneyRequest.headers", "JourneyRequest.signer", "JourneyRequest.body",
+            "JourneyRequest.retry", "JourneyRequest.accept", "JourneyRequest.next", "JourneyRequest.until", "ByRequests.restart",
             "OAuthLogin.redirect", "OAuthLogin.level", "Limits.budgets", "Limits.costs", "UnitBudget.fixed",
             "UnitBudget.left", "UnitBudget.renews", "HeaderRead.item", "HeaderRead.key", "Cost.units", "Cost.reading",
             "Cost.method", "Cost.path", "PerItem.units");

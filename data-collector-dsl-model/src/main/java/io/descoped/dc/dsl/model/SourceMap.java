@@ -64,8 +64,11 @@ import java.util.Set;
  *       {@code .part("browserSteps").index(i)} ({@code login:browserSteps[2]}), with its URL {@code .part("url")}, its
  *       selector {@code .part("target")}, the secret of a <code>type</code> {@code .part("secret")}, the option of a
  *       <code>select</code> {@code .part("option")}, what a <code>wait for</code> waits for {@code .part("until")} and
- *       its longest wait {@code .part("upTo")} under it; its steps on the page are a request's. A login from a
- *       journey has the name of its journey at {@code .part("journey")}.</li>
+ *       its longest wait {@code .part("upTo")} under it; each request of a journey by requests
+ *       {@code .part("requests").index(i)} ({@code extract:requests[0]}), its lines as a request's, each of its
+ *       <code>next</code> lines {@code .part("next").index(j)} and its <code>wait for</code> {@code .part("until")}
+ *       under it; its steps on the page or the answer are a request's. A login from a journey has the name of its
+ *       journey at {@code .part("journey")}.</li>
  *   <li>a connector's <code>auth</code> line is its {@code .part("login")}, the name of the login; each other line of
  *       its block {@code .step("lines", i)}, the text of the line, and the lines of the block a line opens
  *       {@code .step("lines", j)} under it; what a line wrote in a slot is {@code .part(slot).index(k)} under the

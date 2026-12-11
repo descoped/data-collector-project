@@ -4,6 +4,8 @@ Specification
   uses
     "api"
       FeatureVersion 1.0
+    "journey"
+      FeatureVersion 1.0
     "jq"
       FeatureVersion 1.0
   topic
@@ -24,29 +26,39 @@ Specification
       signer null
   logins []
   functions
-    Request
+    Journey
       id "create-job"
-      parameters []
-      method GET
-      url
-        Template "/v1/extracts?from-change=${fromChange}"
-      login null
-      signer null
-      fetch null
-      headers {}
-      body null
-      retry null
-      accept []
+      walk
+        ByRequests
+          requests
+            JourneyRequest
+              method GET
+              url
+                Template "/v1/extracts?from-change=${fromChange}"
+              login null
+              headers {}
+              signer null
+              body null
+              retry null
+              accept []
+              next
+                Next
+                  name "jobId"
+                  query
+                    LanguageQuery
+                      language "jq"
+                      text ".jobId"
+                      input null
+                      bindings {}
+                  add 0
+              until null
+          restart null
       steps
         Call
           target "batches"
           arguments
             "jobId"
-              LanguageQuery
-                language "jq"
-                text ".jobId"
-                input null
-                bindings {}
+              Reference "jobId"
     Feed
       id "batches"
       parameters ["jobId"]

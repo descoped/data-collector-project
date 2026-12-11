@@ -241,6 +241,43 @@ class SignersTest {
         }
     }
 
+    // a request of a journey by requests signed by its own signer: the signature is of its method, path and body; the
+    // request after it, which names no signer, gets no header of the signer
+    @Test
+    @Timeout(60)
+    void thatARequestOfAJourneyIsSignedByItsSigner() {
+        try (SignedSource source = new SignedSource()) {
+            worker(source, """
+                    specification SIGNED "a signed journey" {
+                      uses api 1, journey 1, jq 1, hmac 1
+                      topic "signed"
+                      source "https://api.example.test"
+
+                      journey job {
+                        post "/items/job" {
+                          signed by hmac.sha256(keyId = 'sample-key', secret = setting 'hmac.secret')
+                          body text "id=job"
+                          next id = jq '.id'
+                        }
+                        get "/landing/${id}" {
+                        }
+                        items jq '.items[]' key jq '.id' {
+                          store item
+                        }
+                      }
+                    }
+                    """).run();
+
+            Got create = source.got("/items/job").getFirst();
+            assertEquals(KEY_ID, create.keyId());
+            assertEquals(create.expected(), create.signature(), create::toString);
+            assertEquals("id=job", new String(create.body(), StandardCharsets.UTF_8));
+            Got landing = source.got("/landing/document").getFirst();
+            assertNull(landing.signature(), "a request without a signer is not signed");
+            assertNull(landing.keyId());
+        }
+    }
+
     // a signer that gives an Accept: the source gets that one value, with none of dc's beside it
     @Test
     @Timeout(60)

@@ -55,6 +55,8 @@ import io.descoped.dc.dsl.auth.Audience;
 import io.descoped.dc.dsl.auth.Auth;
 import io.descoped.dc.dsl.auth.AuthFrom;
 import io.descoped.dc.dsl.auth.AuthRequest;
+import io.descoped.dc.dsl.journey.AnswerWait;
+import io.descoped.dc.dsl.journey.JourneyRequest;
 import io.descoped.dc.dsl.auth.Bind;
 import io.descoped.dc.dsl.auth.Claim;
 import io.descoped.dc.dsl.auth.ClientId;
@@ -95,6 +97,7 @@ import io.descoped.dc.dsl.journey.TypeSecret;
 import io.descoped.dc.dsl.journey.WaitFor;
 import io.descoped.dc.dsl.journey.WaitKind;
 import io.descoped.dc.dsl.syntax.AuthStep;
+import io.descoped.dc.dsl.syntax.JourneyStep;
 import io.descoped.dc.dsl.syntax.BooleanLiteral;
 import io.descoped.dc.dsl.syntax.CallArgument;
 import io.descoped.dc.dsl.syntax.CallValue;
@@ -539,6 +542,7 @@ final class TokenWalk {
     private void journeyLine(JourneyLine line) {
         switch (line) {
             case FetchWith fetch -> fetchWith(fetch);
+            case Restart restart -> feedLine(restart);
             case GoTo go -> valueLine(go.trivia(), "go", go.url(), "to");
             case TypeSecret type -> {
                 Own own = new Own(type.trivia()).token("type");
@@ -567,6 +571,25 @@ final class TokenWalk {
                     value(own.token(wait.kind().word()), wait.value());
                 }
                 own.token("up").token("to").token(wait.upTo().written()).end();
+            }
+            case JourneyRequest request -> {
+                Own own = new Own(request.trivia()).token(request.method().name().toLowerCase(Locale.ROOT));
+                value(own, request.url());
+                own.token("{");
+                request.lines().forEach(this::requestLine);
+                for (JourneyStep step : request.steps()) {
+                    switch (step) {
+                        case Next next -> next(next);
+                        case AnswerWait wait -> {
+                            Own waits = new Own(wait.trivia()).token("wait").token("for");
+                            query(waits, wait.left());
+                            query(waits.token(wait.comparison().sign()), wait.right());
+                            waits.token("every").token(wait.every().written()).token("up").token("to")
+                                    .token(wait.upTo().written()).end();
+                        }
+                    }
+                }
+                close(own, request.close());
             }
         }
     }

@@ -1,0 +1,2 @@
+9:7 [178-184] syntax.out-of-order: 'accept' belongs before the next and wait lines of the request of the journey
+13:7 [289-293] syntax.repeated: a second 'wait' in the request of the journey, which has one at most; the first is at 12:7

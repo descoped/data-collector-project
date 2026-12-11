@@ -45,11 +45,12 @@ final class CrawlChecks {
         this.model = model;
     }
 
-    // whether the crawl's one other function is a journey, the start, with no steps on its page, whose session the
+    // whether the crawl's one other function is a journey in a browser, the start, with no steps on its page, whose session the
     // crawl's login is (auth name from journey): the journey logs in and writes nothing, and the crawl owns the topic
     private boolean besideItsJourney(Crawl crawl) {
         if (model.functions().size() != 2 || crawl.login() == null
-                || !(model.functions().get(model.start()) instanceof Journey journey) || !journey.steps().isEmpty()) {
+                || !(model.functions().get(model.start()) instanceof Journey journey) || journey.inBrowser() == null
+                || !journey.steps().isEmpty()) {
             return false;
         }
         return model.logins().stream().anyMatch(login -> login instanceof JourneyLogin from

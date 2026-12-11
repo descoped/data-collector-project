@@ -55,7 +55,11 @@ import io.descoped.dc.api.model.crawl.SitemapUrl;
 import io.descoped.dc.api.model.crawl.Within;
 import io.descoped.dc.api.model.journey.Click;
 import io.descoped.dc.api.model.journey.GoTo;
+import io.descoped.dc.api.model.journey.AnswerWait;
+import io.descoped.dc.api.model.journey.ByRequests;
+import io.descoped.dc.api.model.journey.InBrowser;
 import io.descoped.dc.api.model.journey.Journey;
+import io.descoped.dc.api.model.journey.JourneyRequest;
 import io.descoped.dc.api.model.journey.SelectOption;
 import io.descoped.dc.api.model.journey.TypeSecret;
 import io.descoped.dc.api.model.journey.WaitFor;
@@ -251,14 +255,15 @@ final class Models {
                         List.of(), null, List.of(), List.of()))), new Signer("hmac", "sha256", ordered(
                         entry("secret", new Setting("hmac.secret")), entry("keyId", new Template("it's"))))),
                 List.of(signer, login, new JourneyLogin("bank", "walk", List.of(new Template("https://files.example")))),
-                functions(signIn, upload, formPost, loop, streamLoop, stream, site(), walk(), books()), "sign-in");
+                functions(signIn, upload, formPost, loop, streamLoop, stream, site(), walk(), job(), books()),
+                "sign-in");
     }
 
     // a journey, of every step; a journey is the start of a specification that runs, which the dump does not care
     // about
     private static Journey walk() {
         LanguageQuery button = new LanguageQuery("css", "button[type=submit]", null, Map.of());
-        return new Journey("walk", new Template("/login"), new Fetch("browser",
+        return new Journey("walk", new InBrowser(new Template("/login"), new Fetch("browser",
                 ordered(entry("engine", new Template("chromium")))), List.of(
                 new GoTo(new Template("/start")),
                 new TypeSecret(new LanguageQuery("css", "#ssn", null, Map.of()), new Secret("bank.ssn")),
@@ -266,9 +271,20 @@ final class Models {
                 new Click(button),
                 new WaitFor(new WaitFor.Url(new Template("/overview")), Duration.ofMinutes(2)),
                 new WaitFor(new WaitFor.Text(new Template("Welcome")), Duration.ofSeconds(30)),
-                new WaitFor(new WaitFor.Element(button), Duration.ofSeconds(10))),
+                new WaitFor(new WaitFor.Element(button), Duration.ofSeconds(10)))),
                 List.of(new Items(new LanguageQuery("css", ".account", null, Map.of()),
                         new LanguageQuery("css", ".number", null, Map.of()), Map.of(), List.of(store("account")))));
+    }
+
+    // a journey by requests: an extract job made, then waited for, its id handed over to a call
+    private static Journey job() {
+        return new Journey("job", new ByRequests(List.of(
+                new JourneyRequest(Method.POST, new Template("/jobs"), null, Map.of(), null, null, null, List.of(),
+                        List.of(new Next("jobId", jq(".id"))), null),
+                new JourneyRequest(Method.GET, new Template("/jobs/${jobId}"), null, Map.of(), null, null, null,
+                        List.of(), List.of(), new AnswerWait(jq(".status"), Comparison.EQUAL,
+                        jq("\"done\""), Duration.ofSeconds(5), Duration.ofMinutes(30)))), new Restart(List.of(410))),
+                List.of(new Call("books", Map.of())));
     }
 
     // a connector, with a field of every kind, a mark and a block; a connector is alone in a specification that runs,

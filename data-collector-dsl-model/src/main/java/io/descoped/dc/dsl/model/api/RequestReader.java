@@ -111,10 +111,7 @@ public final class RequestReader {
                         .index(carry.size())));
                 case io.descoped.dc.dsl.api.Restart written -> {
                     if (reading.once(seen, RESTART, written.span())) {
-                        reading.put(at.part(RESTART), written.span());
-                        reading.put(at.part(RESTART).part("statuses"), written.span());
-                        restart = new Restart(written.statuses().stream()
-                                .map(status -> Math.clamp(status.value(), 0, 999)).toList());
+                        restart = restart(written, at.part(RESTART));
                     }
                 }
             }
@@ -143,6 +140,19 @@ public final class RequestReader {
         reading.put(at.part("name"), next.name().span());
         return new Next(next.name().text(), QueryReader.query(reading, next.query(), at.part(QUERY)),
                 ApiReader.add(reading, next, at));
+    }
+
+    /**
+     * Reads a restart line, of a feed or a journey.
+     *
+     * @param restart the written line
+     * @param at      its place
+     * @return the restart of the model
+     */
+    public Restart restart(io.descoped.dc.dsl.api.Restart restart, StepAddress at) {
+        reading.put(at, restart.span());
+        reading.put(at.part("statuses"), restart.span());
+        return new Restart(restart.statuses().stream().map(status -> Math.clamp(status.value(), 0, 999)).toList());
     }
 
     private Carry carry(io.descoped.dc.dsl.api.Carry carry, StepAddress at) {

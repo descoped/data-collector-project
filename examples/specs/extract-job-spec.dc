@@ -1,5 +1,5 @@
 specification ACME-EXTRACT "Collect Acme's customer register through an extract job" {
-  uses api 1, jq 1
+  uses api 1, journey 1, jq 1
   topic "acme-customers"
   parameter fromChange = 0
 
@@ -7,8 +7,11 @@ specification ACME-EXTRACT "Collect Acme's customer register through an extract 
     header accept = "application/json"
   }
 
-  get create-job "/v1/extracts?from-change=${fromChange}" {
-    call batches(jobId = jq '.jobId')
+  journey create-job {
+    get "/v1/extracts?from-change=${fromChange}" {
+      next jobId = jq '.jobId'
+    }
+    call batches(jobId)
   }
 
   feed batches(jobId) "/v1/extracts/${jobId}/batches/${batch}" {

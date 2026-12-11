@@ -132,16 +132,18 @@ public final class ModelChecks {
                 case RequestLogin requests -> shape.check(requests);
                 case OAuthLogin oauth -> {
                     oauth(oauth, model.certificate(), findings);
-                    if (oauth.journey() != null && !(model.functions().get(oauth.journey()) instanceof Journey)) {
+                    if (oauth.journey() != null && !inBrowser(model, oauth.journey())) {
                         findings.error(AuthCodes.NOT_A_JOURNEY, StepAddress.login(oauth.id()), "journey", "The"
                                 + " login " + oauth.id() + " goes through " + oauth.journey() + ", which is not a"
-                                + " journey of the specification: a person logs in in the browser of a journey");
+                                + " journey in a browser of the specification: a person logs in in the browser of a"
+                                + " journey");
                     }
                 }
-                case JourneyLogin journey when !(model.functions().get(journey.journey()) instanceof Journey) ->
+                case JourneyLogin journey when !inBrowser(model, journey.journey()) ->
                         findings.error(AuthCodes.NOT_A_JOURNEY, StepAddress.login(journey.id()), "journey", "The"
                                 + " login " + journey.id() + " is from " + journey.journey() + ", which is not a"
-                                + " journey of the specification: a login from a journey names one");
+                                + " journey in a browser of the specification: a login from a journey takes the"
+                                + " cookies its browser holds");
                 case JourneyLogin _ -> {
                     // from a journey of the specification
                 }
@@ -340,6 +342,11 @@ public final class ModelChecks {
                         + " login its session");
             }
         }
+    }
+
+    // whether a function of a model is a journey that walks in a browser
+    private static boolean inBrowser(Specification model, String id) {
+        return model.functions().get(id) instanceof Journey journey && journey.inBrowser() != null;
     }
 
     // the journey a login goes through or is from, or null

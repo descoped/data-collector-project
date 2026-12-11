@@ -18,6 +18,7 @@ import io.descoped.dc.api.model.api.Step;
 import io.descoped.dc.api.model.api.Store;
 import io.descoped.dc.api.model.api.StreamItems;
 import io.descoped.dc.api.model.auth.LoginRequest;
+import io.descoped.dc.api.model.journey.JourneyRequest;
 import io.descoped.dc.api.query.QueryLanguage;
 import io.descoped.dc.core.query.CompiledQueries;
 
@@ -128,6 +129,28 @@ final class AcceptDefaults {
         if (request.expires() != null) {
             query(request.expires(), true, read);
         }
+        accepts(request.accept(), read);
+        return one(read);
+    }
+
+    /**
+     * Of a request of a journey by requests: its {@code next} values, its {@code wait for} and its {@code accept}
+     * lines, and, of its last request, the steps the journey hands over to, which read its answer.
+     *
+     * @param request  the request
+     * @param handOver the journey's steps when the request is its last, else none
+     * @return the {@code Accept}
+     */
+    String of(JourneyRequest request, List<Step> handOver) {
+        Set<String> read = new LinkedHashSet<>();
+        for (Next next : request.next()) {
+            query(next.query(), true, read);
+        }
+        if (request.until() != null) {
+            query(request.until().left(), true, read);
+            query(request.until().right(), true, read);
+        }
+        steps(handOver, true, read);
         accepts(request.accept(), read);
         return one(read);
     }

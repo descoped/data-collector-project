@@ -22,11 +22,12 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /*
  * Golden run of extract-job-spec.dc, unedited, against a recorded, made-up customer register of Acme
- * (recorded/extract-job). A request makes an extract job from a change number, the specification's parameter
- * fromChange, and calls a feed with the job's id. The feed counts its batches itself (next batch = batch + 1), asks for
- * a batch again while it answers 404 (the job's first batch is not ready at first), and calls a lookup with each item's
- * key, its customer id. The batch with no customers ends it. From change 0 the job has the 10 customers, 4 to a batch;
- * from change 7, a value the task gives the parameter, it has 3.
+ * (recorded/extract-job). A journey by requests makes an extract job from a change number, the specification's
+ * parameter fromChange, reads the job's id from the answer and hands it over to a feed. The journey's records in the
+ * page topic say what it has done, so a later run never makes the job again. The feed counts its batches itself
+ * (next batch = batch + 1), asks for a batch again while it answers 404 (the job's first batch is not ready at first),
+ * and calls a lookup with each item's key, its customer id. The batch with no customers ends it. From change 0 the job
+ * has the 10 customers, 4 to a batch; from change 7, a value the task gives the parameter, it has 3.
  *
  * Each run takes the example's text (SpecificationSource), read into the model.
  *
@@ -112,8 +113,10 @@ class ExtractJobGoldenRunTest {
     }
 
     // The limit counts each batch and each customer: 7 publishes the first batch and cuts the second after two of its
-    // customers. The second run makes the job again, which has the same id, so the feed resumes at the batch after the
-    // last one kept, and finds the customers written. The stream and the pages are those of one whole run
+    // customers. The journey handed over before the limit cut the run, so the second run makes no job: it sends none
+    // of the journey's requests, its steps run on the answer the hand-over kept, and the feed resumes at the batch after
+    // the last one kept, and finds the customers written. The job is made once; the stream is that of one whole run,
+    // and the pages hold the second run's records of the journey after the first run's
     @Test
     @Timeout(60)
     void extractJobStopAndContinue() throws Exception {
@@ -123,10 +126,14 @@ class ExtractJobGoldenRunTest {
             int firstRun = RecordedSource.requests(RECORDING).size();
             run(contentStore, null, Map.of());
             assertNoMiss();
-            List<String> secondRun = RecordedSource.requests(RECORDING).subList(firstRun, RecordedSource.requests(RECORDING).size());
-            assertEquals("GET /v1/extracts?from-change=0", secondRun.getFirst());
-            assertEquals("GET /v1/extracts/j-0001/batches/1", secondRun.get(1));
-            assertGolden(contentStore, "");
+            List<String> requests = RecordedSource.requests(RECORDING);
+            List<String> secondRun = requests.subList(firstRun, requests.size());
+            assertEquals(1, requests.stream().filter(line -> line.startsWith("GET /v1/extracts?")).count(),
+                    "the job is made once");
+            assertEquals("GET /v1/extracts/j-0001/batches/1", secondRun.getFirst());
+            StreamSnapshot.assertGolden(StreamSnapshot.read(contentStore, "acme-customers"), GOLDEN.resolve("stream.txt"));
+            StreamSnapshot.assertGolden(StreamSnapshot.read(contentStore, "acme-customers-pages"),
+                    GOLDEN.resolve("resumed-pages.txt"));
         }
     }
 

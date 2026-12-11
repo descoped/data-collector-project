@@ -324,6 +324,22 @@ public final class RequestSender {
     }
 
     /**
+     * Sends a request of a journey by requests, as a request function's: with the source's headers and signer when it
+     * goes to the source, and the session of the login it names. Each attempt passes the limiter of its host, the
+     * address guard and the redirects, as every request of the run does.
+     *
+     * @param function  the request, as a function of the journey's id
+     * @param accept    the {@code Accept} dc sends when the text sets none ({@link AcceptDefaults})
+     * @param variables its variables: the specification's parameters and the next values of the requests before it
+     * @param retry     the {@code retry while} rule it follows, or {@code null}
+     * @return the answer, accepted, its body in memory
+     */
+    Fetched sendForJourney(io.descoped.dc.api.model.api.Request function, String accept,
+                           Map<String, Object> variables, Retry retry) {
+        return send(function, accept, variables, retry, false, null);
+    }
+
+    /**
      * Sends a request of a login, with its own lines alone, the headers of the login it names, if any, and the cookies
      * the login's requests before it were given, when it goes to one of the login's origins.
      *

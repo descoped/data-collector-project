@@ -16,7 +16,7 @@ import io.descoped.dc.dsl.auth.OAuthLine;
  */
 public sealed interface Statement extends SyntaxNode permits Specification, Uses, ItemVariable, StateEntry, Header,
         SourceLine, LimitLine, BudgetLine, OAuthLine, AuthRequest, AuthStep, Function, RequestLine, FeedLine,
-        CrawlLine, JourneyLine, ConnectorLine, Step {
+        CrawlLine, JourneyLine, JourneyStep, ConnectorLine, Step {
 
     /**
      * The comments and blank lines around the statement.

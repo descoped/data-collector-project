@@ -1,6 +1,7 @@
 package io.descoped.dc.dsl.api;
 
 import io.descoped.dc.dsl.syntax.AuthStep;
+import io.descoped.dc.dsl.syntax.JourneyStep;
 import io.descoped.dc.dsl.syntax.Name;
 import io.descoped.dc.dsl.syntax.Span;
 import io.descoped.dc.dsl.syntax.Trivia;
@@ -16,5 +17,5 @@ import io.descoped.dc.dsl.syntax.Trivia;
  * @param query  the query
  * @param offset the whole number added to the query's value, or {@code null}
  */
-public record Next(Span span, Trivia trivia, Name name, Query query, Offset offset) implements FeedLine, AuthStep {
+public record Next(Span span, Trivia trivia, Name name, Query query, Offset offset) implements FeedLine, AuthStep, JourneyStep {
 }

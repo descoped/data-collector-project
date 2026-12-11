@@ -1,0 +1,1 @@
+9:5 [196-243] model.journey-mixed: the journey 'login' has requests, and a URL, a fetch with or a step in the browser: a journey walks in a browser or by requests, never both

@@ -54,7 +54,11 @@ import io.descoped.dc.api.model.crawl.SitemapUrl;
 import io.descoped.dc.api.model.crawl.Within;
 import io.descoped.dc.api.model.journey.Click;
 import io.descoped.dc.api.model.journey.GoTo;
+import io.descoped.dc.api.model.journey.AnswerWait;
+import io.descoped.dc.api.model.journey.ByRequests;
+import io.descoped.dc.api.model.journey.InBrowser;
 import io.descoped.dc.api.model.journey.Journey;
+import io.descoped.dc.api.model.journey.JourneyRequest;
 import io.descoped.dc.api.model.journey.SelectOption;
 import io.descoped.dc.api.model.journey.TypeSecret;
 import io.descoped.dc.api.model.journey.WaitFor;
@@ -154,9 +158,17 @@ class ModelSecretsTest {
         List<WaitFor> waits = List.of(new WaitFor(new WaitFor.Url(TEMPLATE), Duration.ofSeconds(1)),
                 new WaitFor(new WaitFor.Text(TEMPLATE), Duration.ofSeconds(1)),
                 new WaitFor(new WaitFor.Element(QUERY), Duration.ofSeconds(1)));
-        records.addAll(List.of(new Journey("walk", TEMPLATE, FETCH, List.of(go, type, click, select, waits.getFirst()),
-                List.of(new Items(QUERY, QUERY, Map.of(), List.of()))), go, type, click, select,
-                new JourneyLogin("bank", "walk", List.of(TEMPLATE))));
+        InBrowser browser = new InBrowser(TEMPLATE, FETCH, List.of(go, type, click, select, waits.getFirst()));
+        records.addAll(List.of(new Journey("walk", browser, List.of(new Items(QUERY, QUERY, Map.of(), List.of()))),
+                browser, go, type, click, select, new JourneyLogin("bank", "walk", List.of(TEMPLATE))));
+        // a journey by requests: a request's URL, headers, signer and body may each hold a secret, and what it reads
+        // and waits for is a query of the answer
+        AnswerWait until = new AnswerWait(QUERY, Comparison.EQUAL, QUERY, Duration.ofSeconds(1),
+                Duration.ofMinutes(1));
+        JourneyRequest step = new JourneyRequest(Method.POST, TEMPLATE, "signer", Map.of("x-key", List.of(TEMPLATE)),
+                SIGNER, new Text(TEMPLATE), null, List.of(), List.of(new Next("job", QUERY)), until);
+        ByRequests requests = new ByRequests(List.of(step), null);
+        records.addAll(List.of(new Journey("job", requests, List.of()), requests, step, until));
         // a wait shows what it waits for, whose text holds no secret either
         records.addAll(waits);
         // a connector's line shows the names of its slots, never what they hold

@@ -130,14 +130,17 @@ class LanguageTest {
         assertTrue(core.containsAll(SyntaxCodes.ALL), "the core lists every code of the syntax");
     }
 
-    // auth builds on api: a request and a feed take its auth line, and the blocks of a login by requests take api's
-    // request words, which stay api's; a feature may do neither with a feature it does not build on
+    // auth builds on api, crawl and journey: a request, a feed, a crawl and a request of a journey take its auth line,
+    // and the blocks of a login by requests take api's request words, which stay api's; a feature may do neither with
+    // a feature it does not build on
     @Test
     void aBlockOfAuthTakesTheRequestWordsOfApiWhichStayApis() {
         Language language = BuiltIn.LANGUAGE;
-        assertEquals(List.of(ApiFeature.NAME, CrawlFeature.NAME), AuthFeature.FEATURE.buildsOn());
+        assertEquals(List.of(ApiFeature.NAME, CrawlFeature.NAME, JourneyFeature.NAME),
+                AuthFeature.FEATURE.buildsOn());
         assertEquals(AuthFeature.NAME, language.ownerOf("auth").name());
         assertEquals(AuthFeature.NAME, language.owner(language.word(ApiFeature.REQUEST, "auth")).name());
+        assertEquals(AuthFeature.NAME, language.owner(language.word(JourneyFeature.JOURNEY_REQUEST, "auth")).name());
         assertEquals(AuthFeature.NAME, language.owner(language.word(AuthFeature.LOGIN_REQUEST, "expires")).name());
         for (String word : List.of("get", "post", "put", "delete", "header")) {
             assertEquals(ApiFeature.NAME, language.owner(language.word(AuthFeature.LOGIN, word)).name(), word);
@@ -160,6 +163,7 @@ class LanguageTest {
                 () -> new Language(takesFromNoBase));
         assertTrue(notABase.getMessage().contains("takes get"), notABase.getMessage());
         List<Feature> takesIntoAnother = List.of(CoreFeature.FEATURE, ApiFeature.FEATURE, CrawlFeature.FEATURE,
+                JourneyFeature.FEATURE,
                 AuthFeature.FEATURE, domain(List.of(ApiFeature.NAME), block, List.of(),
                         List.of(new Feature.Taken(ApiFeature.NAME, get))));
         IllegalArgumentException notItsBlock = assertThrows(IllegalArgumentException.class,
@@ -254,21 +258,30 @@ class LanguageTest {
                 noCrawl.get(1).message());
     }
 
-    // journey builds on api and takes its fetch line and its steps, which stay api's; auth adds a login from a journey;
-    // a journey, and a login from one, need their features on the uses line
+    // journey builds on api and takes its fetch line, its request words, its restart line and its steps, which stay
+    // api's; auth adds a login from a journey and the auth line of a request of a journey; a journey, and a login from
+    // one, need their features on the uses line
     @Test
     void aJourneyIsAWordOfJourneyWhoseBlockTakesTheFetchAndTheStepsOfApi() {
         Language language = BuiltIn.LANGUAGE;
         assertEquals(List.of(ApiFeature.NAME), JourneyFeature.FEATURE.buildsOn());
-        assertEquals(List.of(ApiFeature.FETCH, "call", ApiFeature.ITEMS, ApiFeature.EACH, "store", "process"),
+        assertEquals(List.of(ApiFeature.FETCH, "get", "post", "put", "delete", "header", "signed", "body", "part",
+                        "retry", "accept", "next", "restart", "call", ApiFeature.ITEMS, ApiFeature.EACH, "store",
+                        "process"),
                 JourneyFeature.FEATURE.takes().stream().map(taken -> taken.word().word()).toList());
         assertEquals(JourneyFeature.NAME, language.owner(language.word(CoreFeature.SPECIFICATION, "journey")).name());
         assertEquals(ApiFeature.NAME, language.owner(language.word(JourneyFeature.JOURNEY, ApiFeature.FETCH)).name());
         assertEquals(ApiFeature.NAME, language.owner(language.word(JourneyFeature.JOURNEY, ApiFeature.ITEMS)).name());
-        assertTrue(language.word(JourneyFeature.JOURNEY, ApiFeature.FETCH).required(), "a journey has its fetcher");
+        assertEquals(ApiFeature.NAME, language.owner(language.word(JourneyFeature.JOURNEY, "get")).name());
+        assertEquals(ApiFeature.NAME, language.owner(language.word(JourneyFeature.JOURNEY_REQUEST, "next")).name());
+        assertEquals(JourneyFeature.NAME, language.owner(language.word(JourneyFeature.JOURNEY_REQUEST, "wait"))
+                .name());
+        assertFalse(language.word(JourneyFeature.JOURNEY, ApiFeature.FETCH).required(),
+                "a journey by requests has no fetcher: the reader asks one of a journey in a browser");
         // in the order of the tables: journey's words, then the words taken
-        assertEquals(List.of("go", "type", "click", "select", "wait", "fetch", "call", "items", "each", "store",
-                "process"), language.words(JourneyFeature.JOURNEY).stream().map(Word::word).toList());
+        assertEquals(List.of("go", "type", "click", "select", "wait", "fetch", "get", "post", "put", "delete",
+                "restart", "call", "items", "each", "store", "process"), language.words(JourneyFeature.JOURNEY).stream()
+                .map(Word::word).toList());
         assertEquals(AuthFeature.NAME, language.owner(language.word(AuthFeature.FROM_JOURNEY, AuthFeature.FOR))
                 .name());
 

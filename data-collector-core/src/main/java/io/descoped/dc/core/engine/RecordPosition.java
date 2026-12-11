@@ -56,6 +56,11 @@ public record RecordPosition(long n, String kind, String key) {
      */
     public static final String CHECKPOINT = "checkpoint";
 
+    /**
+     * A journey by requests: a request of it done, its hand-over, or the end of its pass.
+     */
+    public static final String JOURNEY = "journey";
+
     private static final ObjectMapper JSON = new ObjectMapper();
     private static final String LAYOUT_FIELD = "layout";
     private static final String N = "n";

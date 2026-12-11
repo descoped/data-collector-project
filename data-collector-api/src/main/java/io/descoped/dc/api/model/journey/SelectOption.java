@@ -6,13 +6,13 @@ import io.descoped.dc.api.model.Value;
 import java.util.Objects;
 
 /**
- * A step of a {@link Journey} that chooses the option of a value in the first {@code select} element its selector
- * matches.
+ * A step of a journey in a browser ({@link InBrowser}) that chooses the option of a value in the first
+ * {@code select} element its selector matches.
  *
  * @param target the selector of the select element
  * @param option the value of the option; not secret
  */
-public record SelectOption(Query target, Value option) implements JourneyStep {
+public record SelectOption(Query target, Value option) implements BrowserStep {
 
     /**
      * Creates the step.
