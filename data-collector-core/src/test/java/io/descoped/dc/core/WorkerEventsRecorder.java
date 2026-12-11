@@ -1,7 +1,9 @@
 package io.descoped.dc.core;
 
+import io.descoped.dc.api.observer.ContentEvent;
 import io.descoped.dc.api.observer.EngineObserver;
 import io.descoped.dc.api.observer.NodeEvent;
+import io.descoped.dc.api.observer.Observation;
 import io.descoped.dc.api.observer.PositionEvent;
 import io.descoped.dc.api.observer.RunEvent;
 import io.descoped.dc.api.observer.WorkerEvent;
@@ -12,11 +14,13 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import java.util.function.Consumer;
+import java.util.function.Function;
 
 /*
- * An engine observer that writes down every event that carries a worker's id, of every worker, in the order it hears
- * them, each as the call that tells it to another observer, so that the events can be told again. An observer told
- * them again keeps the events of its own worker, as a worker's health monitor does.
+ * An engine observer that writes down every event that carries a worker's id, of every worker, and every write of the
+ * content store, which carries its topic, in the order it hears them, each as the call that tells it to another
+ * observer, so that the events can be told again. A write that gives an observation is written down when it is closed,
+ * failed or not. An observer told them again keeps the events of its own worker, as a worker's health monitor does.
  */
 final class WorkerEventsRecorder implements EngineObserver {
 
@@ -42,9 +46,57 @@ final class WorkerEventsRecorder implements EngineObserver {
         if (id == null) {
             return;
         }
+        keep(name, call);
+    }
+
+    private void keep(String name, Consumer<EngineObserver> call) {
         synchronized (recorded) {
             recorded.add(new Recorded(name, call));
         }
+    }
+
+    // an observation that writes down, when it is closed, the call that opens, fails and closes one again
+    private Observation kept(String name, Function<EngineObserver, Observation> open) {
+        return new Observation() {
+            private volatile Throwable failure;
+
+            @Override
+            public void failed(Throwable failed) {
+                failure = failed;
+            }
+
+            @Override
+            public void close() {
+                Throwable failed = failure;
+                keep(name, observer -> {
+                    Observation observation = open.apply(observer);
+                    if (failed != null) {
+                        observation.failed(failed);
+                    }
+                    observation.close();
+                });
+            }
+        };
+    }
+
+    @Override
+    public Observation addingPage(ContentEvent content) {
+        return kept("addingPage", observer -> observer.addingPage(content));
+    }
+
+    @Override
+    public void entryBuffered(ContentEvent content) {
+        keep("entryBuffered", observer -> observer.entryBuffered(content));
+    }
+
+    @Override
+    public void documentBuffered(ContentEvent content) {
+        keep("documentBuffered", observer -> observer.documentBuffered(content));
+    }
+
+    @Override
+    public Observation publishing(ContentEvent content, int positions) {
+        return kept("publishing", observer -> observer.publishing(content, positions));
     }
 
     @Override

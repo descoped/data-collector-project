@@ -117,7 +117,16 @@ public final class TopicState {
             return;
         }
         RecordPosition lastPosition = RecordPosition.parse(position[0]);
-        ObjectNode lastMark = lastPosition == null ? null : mark(mark[0]);
+        if (lastPosition == null) {
+            throw otherLayout(topic);
+        }
+        JsonNode lastNode = json(mark[0]);
+        if (lastNode == null) {
+            // the position is of this layout, which no other layout writes, and the mark is no JSON at all: the store
+            // gives it in another form than dc wrote it, such as encrypted content read without its key
+            throw unreadable(topic);
+        }
+        ObjectNode lastMark = ofThisLayout(lastNode);
         if (lastMark == null || !(lastMark.get(STATE) instanceof ObjectNode readState)) {
             throw otherLayout(topic);
         }
@@ -144,14 +153,35 @@ public final class TopicState {
                 + RecordPosition.LAYOUT + ": give the run a new topic");
     }
 
+    /**
+     * The failure of a run on a topic whose page topic's last record has a position of this layout and a mark that
+     * is no JSON: the content store gives it in another form than dc wrote it.
+     *
+     * @param topic the topic
+     * @return the failure
+     */
+    static ExecutionException unreadable(String topic) {
+        return new ExecutionException("The last record of the page topic of " + topic + " cannot be read as dc wrote"
+                + " it: the content store gives it in another form, such as encrypted content read without its key."
+                + " Read the topic with the configuration that wrote it");
+    }
+
     private static ObjectNode mark(byte[] content) {
+        return ofThisLayout(json(content));
+    }
+
+    private static ObjectNode ofThisLayout(JsonNode node) {
+        return node instanceof ObjectNode object && object.path("layout").asInt() == RecordPosition.LAYOUT
+                ? object : null;
+    }
+
+    // the content of a mark as JSON, or null when it is none or no JSON
+    private static JsonNode json(byte[] content) {
         if (content == null) {
             return null;
         }
         try {
-            JsonNode node = JSON.readTree(content);
-            return node instanceof ObjectNode object && object.path("layout").asInt() == RecordPosition.LAYOUT
-                    ? object : null;
+            return JSON.readTree(content);
         } catch (IOException _) {
             return null;
         }

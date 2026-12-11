@@ -70,7 +70,7 @@ public final class ObservedContentStore implements ContentStore {
     @Override
     public void addPaginationDocument(String topic, String position, String recordKey, byte[] recordContent,
                                       String contentKey, byte[] content, FetchInfo fetchInfo) {
-        Observation observation = observer.addingPage(new ContentEvent(topic));
+        Observation observation = observer.addingPage(new ContentEvent(topic, length(recordContent) + length(content)));
         try {
             delegate.addPaginationDocument(topic, position, recordKey, recordContent, contentKey, content, fetchInfo);
         } catch (RuntimeException e) {
@@ -84,13 +84,13 @@ public final class ObservedContentStore implements ContentStore {
     @Override
     public void bufferPaginationEntryDocument(String topic, String position, String contentKey, byte[] content, FetchInfo fetchInfo, Map<String, Object> state) {
         delegate.bufferPaginationEntryDocument(topic, position, contentKey, content, fetchInfo, state);
-        observer.entryBuffered(new ContentEvent(topic));
+        observer.entryBuffered(new ContentEvent(topic, length(content)));
     }
 
     @Override
     public void bufferDocument(String topic, String position, String contentKey, byte[] content, FetchInfo fetchInfo) {
         delegate.bufferDocument(topic, position, contentKey, content, fetchInfo);
-        observer.documentBuffered(new ContentEvent(topic));
+        observer.documentBuffered(new ContentEvent(topic, length(content)));
     }
 
     @Override
@@ -121,7 +121,7 @@ public final class ObservedContentStore implements ContentStore {
 
     @Override
     public void publish(String topic, String... position) {
-        Observation observation = observer.publishing(new ContentEvent(topic), position == null ? 0 : position.length);
+        Observation observation = observer.publishing(new ContentEvent(topic, 0), position == null ? 0 : position.length);
         try {
             delegate.publish(topic, position);
         } catch (RuntimeException e) {
@@ -155,5 +155,9 @@ public final class ObservedContentStore implements ContentStore {
     @Override
     public void close() {
         delegate.close();
+    }
+
+    private static int length(byte[] content) {
+        return content == null ? 0 : content.length;
     }
 }

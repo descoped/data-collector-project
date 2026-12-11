@@ -18,6 +18,7 @@ import javax.inject.Inject;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
@@ -45,6 +46,9 @@ class WorkerHealthEventsTest {
     static final String COMPLETED = "/request-info/completed-count";
     static final String REQUEST_COUNT = "/request-info/request-count";
     static final String THREAD_DUMP = "thread-dump";
+    static final String CONTENT_STREAM = "content-stream";
+    static final String LAST_SEEN = "last-seen";
+    static final String WRITE_DURATION = "-write-duration-millis";
     static final String FIRST_WORKER = "health-first";
     static final String SECOND_WORKER = "health-second";
 
@@ -73,11 +77,19 @@ class WorkerHealthEventsTest {
         return WorkerHealthPinTest.rendered(resource);
     }
 
-    // the rendered resource without the values a snapshot computes from the time it is taken
+    // the rendered resource without the values a snapshot computes from the time it is taken, nor those of when the
+    // content store's writes were heard: their time and how long they took
     static ObjectNode timeless(HealthWorkerResource resource) {
         ObjectNode node = rendered(resource);
         node.remove(DURATION);
         ((ObjectNode) node.get(REQUEST_INFO)).remove(REQUESTS_PER_SECOND);
+        ObjectNode content = (ObjectNode) node.get(CONTENT_STREAM);
+        if (content != null) {
+            content.remove(LAST_SEEN);
+            content.properties().stream().map(Map.Entry::getKey)
+                    .filter(name -> name.endsWith(WRITE_DURATION))
+                    .toList().forEach(content::remove);
+        }
         return node;
     }
 

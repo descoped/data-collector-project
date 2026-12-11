@@ -9,8 +9,10 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.descoped.dc.api.content.HealthContentStreamMonitor;
 import io.descoped.dc.api.health.HealthResourceUtils;
+import io.descoped.dc.api.observer.ContentEvent;
 import io.descoped.dc.api.observer.EngineObserver;
 import io.descoped.dc.api.observer.NodeEvent;
+import io.descoped.dc.api.observer.Observation;
 import io.descoped.dc.api.observer.PositionEvent;
 import io.descoped.dc.api.observer.RunEvent;
 import io.descoped.dc.api.observer.WorkerEvent;
@@ -30,12 +32,14 @@ import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.LongConsumer;
 
 /**
  * The health state of one worker: an engine observer that hears the events of that worker only, known by its id,
  * and keeps what they tell. {@link #build()} takes a snapshot of it as a {@link WorkerInfo}. The content stream
- * section shows the content store's own monitor, which is given when the monitor is made and shown from the start of
- * the run.
+ * section counts the run's own writes, the content events of its topic and its page topic, which no other run writes
+ * while it runs: the store's own monitor counts every run of the store since it was opened, and only tells whether
+ * the store is up.
  * <p>
  * The events come on the worker's thread and on its pool's. Each value is an atomic reference or counter of its own,
  * written by one event and read by a snapshot on another thread, such as one of {@code /health}; a snapshot is not
@@ -46,6 +50,8 @@ import java.util.concurrent.atomic.AtomicReference;
 public class HealthWorkerMonitor implements EngineObserver {
 
     private static final ObjectMapper JSON = new ObjectMapper();
+    // the suffix of a topic's page topic, which the store writes the page documents of the topic to
+    private static final String PAGE_TOPIC = "-pages";
 
     private static final Logger LOG = LoggerFactory.getLogger(HealthWorkerMonitor.class);
 
@@ -71,6 +77,9 @@ public class HealthWorkerMonitor implements EngineObserver {
     final AtomicReference<String> startPositionRef = new AtomicReference<>();
     final AtomicReference<String> lastPositionRef = new AtomicReference<>();
     final AtomicReference<HealthContentStreamMonitor> contentStreamMonitorRef = new AtomicReference<>();
+    // the run's own writes; the active counts are the store's, which the run's section does not show
+    private final HealthContentStreamMonitor runContent = new HealthContentStreamMonitor(this::storeClosed,
+            () -> null, () -> null);
 
     /**
      * Creates the monitor of a worker.
@@ -99,6 +108,17 @@ public class HealthWorkerMonitor implements EngineObserver {
 
     private boolean mine(UUID id) {
         return workerId.equals(id);
+    }
+
+    // a write to the run's topic or its page topic, once the run started
+    private boolean mine(ContentEvent content) {
+        RunEvent run = runRef.get();
+        return run != null && run.topic() != null && content != null
+                && (run.topic().equals(content.topic()) || (run.topic() + PAGE_TOPIC).equals(content.topic()));
+    }
+
+    private boolean storeClosed() {
+        return contentStreamMonitor != null && !contentStreamMonitor.isUp();
     }
 
     @Override
@@ -185,6 +205,71 @@ public class HealthWorkerMonitor implements EngineObserver {
     }
 
     @Override
+    public Observation addingPage(ContentEvent content) {
+        if (!mine(content)) {
+            return Observation.NONE;
+        }
+        return new Written(() -> {
+            runContent.incrementPaginationDocumentCount();
+            runContent.addPaginationDocumentSize(content.bytes());
+        }, runContent::updateLastPaginationDocumentWriteDuration);
+    }
+
+    @Override
+    public void entryBuffered(ContentEvent content) {
+        if (mine(content)) {
+            runContent.incrementEntryBufferCount();
+            runContent.addEntryBufferSize(content.bytes());
+        }
+    }
+
+    @Override
+    public void documentBuffered(ContentEvent content) {
+        if (mine(content)) {
+            runContent.incrementDocumentBufferCount();
+            runContent.addDocumentBufferSize(content.bytes());
+        }
+    }
+
+    @Override
+    public Observation publishing(ContentEvent content, int positions) {
+        if (!mine(content)) {
+            return Observation.NONE;
+        }
+        return new Written(() -> {
+            runContent.addPublishedPositionCount(positions);
+            runContent.updateLastSeen();
+        }, runContent::updateLastPublishedPositionWriteDuration);
+    }
+
+    // a write of the run, counted once it is done, with how long it took; a write that failed is not counted
+    private static final class Written implements Observation {
+
+        private final Runnable done;
+        private final LongConsumer took;
+        private final long started = System.nanoTime();
+        private volatile boolean failed;
+
+        Written(Runnable done, LongConsumer took) {
+            this.done = done;
+            this.took = took;
+        }
+
+        @Override
+        public void failed(Throwable failure) {
+            failed = true;
+        }
+
+        @Override
+        public void close() {
+            if (!failed) {
+                done.run();
+                took.accept(Duration.ofNanos(System.nanoTime() - started).toMillis());
+            }
+        }
+    }
+
+    @Override
     public void positionsReleased(PositionEvent first, PositionEvent last) {
         if (!mine(first.workerId())) {
             return;
@@ -254,7 +339,7 @@ public class HealthWorkerMonitor implements EngineObserver {
                 run == null ? null : run.topic(),
                 startPositionRef.get(),
                 lastPositionRef.get(),
-                streamMonitor == null ? null : streamMonitor.build()
+                streamMonitor == null ? null : runContent.build()
         );
     }
 
@@ -548,16 +633,8 @@ public class HealthWorkerMonitor implements EngineObserver {
             put(properties, "avg-page-document-write-duration-millis", info.averagePaginationDocumentWriteDuration);
             put(properties, "page-entry-count", info.paginationEntryBufferCount);
             put(properties, "avg-page-entry-size-bytes", info.averagePaginationEntryBufferSize);
-            put(properties, "last-page-entry-write-duration-millis", info.lastEntryBufferWriteDuration);
-            put(properties, "avg-page-entry-write-duration-millis", info.averageEntryBufferWriteDuration);
             put(properties, "entry-document-count", info.documentBufferCount);
             put(properties, "avg-entry-document-size-bytes", info.averageDocumentBufferSize);
-            put(properties, "last-entry-document-write-duration-millis", info.lastDocumentBufferWriteDuration);
-            put(properties, "avg-entry-document-write-duration-millis", info.averageDocumentBufferWriteDuration);
-            put(properties, "active-position-count", info.activePositionCount);
-            put(properties, "active-buffer-count", info.activeBufferCount);
-            put(properties, "published-buffer-count", info.publishedBufferCount);
-            put(properties, "last-published-buffer-count", info.lastPublishedBufferCount);
             put(properties, "published-position-count", info.publishedPositionCount);
             put(properties, "last-published-position-write-duration-millis", info.lastPublishWriteDuration);
             put(properties, "avg-published-position-write-duration-millis", info.averagePublishWriteDuration);

@@ -262,10 +262,11 @@ over.
 
 **Resume.** `TopicState` holds what the worker read at its start: the page topic's last record, with its mark and
 state, and the topic's last message (`ContentStore.last`, so a store that keeps no content gives neither). A last
-record of another layout, and a topic with messages and no record, fail the run before anything is sent. The key of
-the last record, when it leaves its page open (its `pass`, or a `page` with a `next`), gets the topic's last message as
-its `open` entry in the state the run starts with; the entry stays with the key, record after record, until the key
-writes a record of its own.
+record of another layout, and a topic with messages and no record, fail the run before anything is sent, and so does a
+last record whose position is of this layout and whose mark is no JSON, as a store without the key gives an encrypted
+topic; its failure says so (`TopicState.unreadable`). The key of the last record, when it leaves its page open (its
+`pass`, or a `page` with a `next`), gets the topic's last message as its `open` entry in the state the run starts with;
+the entry stays with the key, record after record, until the key writes a record of its own.
 
 **Listings.** Every items step a run reaches is a `Listing`, of a feed or a list (a request function's or a journey's
 items), keyed by its kind and its call path from the start function (`Frame.path`: the start's id, then for each call

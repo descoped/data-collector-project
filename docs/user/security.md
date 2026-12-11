@@ -460,6 +460,17 @@ have fails the read, naming the key, and no other key is tried. A recovery (`/re
 was stored and encrypts it again with the newest key for the topic it is copied to, so a key must stay listed for as
 long as a topic it encrypted may be recovered.
 
+**A server without the keys.** A server with no `rawdata.encryption.*` key reads an encrypted topic as the bytes that
+are stored, so a task on it cannot read where the topic's last run stopped. It fails before it sends anything and
+writes nothing to the topic. A task on an encrypted topic, given to such a server, ended with:
+
+```text
+The last record of the page topic of enhetsregister cannot be read as dc wrote it: the content store gives it in
+  another form, such as encrypted content read without its key. Read the topic with the configuration that wrote it
+```
+
+Give the server the keys and send the task again; a new topic would be written in clear beside the encrypted one.
+
 ## Client certificates
 
 A specification that calls a service with a client certificate names a certificate bundle: the source's `certificate`,

@@ -162,4 +162,26 @@ class LmdbHostStateStoreTest extends HostStateStoreContract {
                 .build();
         assertThrows(RuntimeException.class, () -> TestServer.create(configuration));
     }
+
+    // a database that LMDB cannot read, as a damaged disk leaves it: the start fails with a message that names the
+    // store, its directory and the key of where it is, never the path, and says how to start without it
+    @Test
+    void thatADamagedStoreFailsTheStartSayingWhatToDo() throws IOException {
+        try (LmdbHostStateStore store = LmdbHostStateStore.open(configuration(Map.of()))) {
+            store.save("a.test", new StoredHost(1, null, null, null, null, 0, null, Instant.EPOCH, List.of(), null));
+        }
+        Path data = location.resolve("_host-limits").resolve("data.mdb");
+        byte[] damaged = Files.readAllBytes(data);
+        for (int i = 0; i < 8192 && i < damaged.length; i++) {
+            damaged[i] = (byte) (i * 31 + 7);
+        }
+        Files.write(data, damaged);
+        IllegalStateException refused = assertThrows(IllegalStateException.class,
+                () -> LmdbHostStateStore.open(configuration(Map.of())));
+        assertEquals("The store of host state local cannot be opened: _host-limits under"
+                + " data.collector.integrityCheck.database.location is not a database it can read"
+                + " (Env.FileInvalidException). Remove that directory to start without what the host limiter"
+                + " learned and without the blocks in force", refused.getMessage());
+        assertFalse(refused.getMessage().contains(location.toString()), "no configured value");
+    }
 }

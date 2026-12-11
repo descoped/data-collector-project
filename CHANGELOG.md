@@ -500,6 +500,15 @@ A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2
   restart; a failed recovery says `FAILED`.
 - Before the first integrity check, `GET /check-integrity` and `GET /recovery` list nothing (they answered `500` and
   `400`).
+- The `content-stream` section of a task in `/health` counts what that task wrote. It showed the content store's own
+  counts, which add up every task since the server started, so three tasks of 2858 entries each said 2858, 5716 and
+  9526. What only the store knows, how much it holds unpublished, the buffers of a publish and how long buffering
+  took, left the section. An engine observer's `ContentEvent` carries the size of what is written.
+- A task on an encrypted topic, sent to a server without the topic's key, fails saying that the page topic's last
+  record cannot be read as dc wrote it. It failed as well, but said the topic was of another layout of dc and to give
+  the run a new topic, which would have put a topic in clear beside the encrypted one.
+- A store of host state `local` that LMDB cannot read, as a damaged disk leaves it, stops the start saying which
+  directory it is and what removing it costs, no longer with LMDB's exception alone.
 
 ### Security
 

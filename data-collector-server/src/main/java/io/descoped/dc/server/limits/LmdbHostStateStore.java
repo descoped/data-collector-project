@@ -10,6 +10,7 @@ import io.descoped.dc.server.db.LmdbEnvironment;
 import io.descoped.dc.server.db.SequenceDbHelper;
 import org.lmdbjava.CursorIterable;
 import org.lmdbjava.Dbi;
+import org.lmdbjava.LmdbNativeException;
 import org.lmdbjava.Txn;
 
 import java.nio.ByteBuffer;
@@ -84,10 +85,25 @@ public final class LmdbHostStateStore implements HostStateStore {
             this.environment = onThread(() -> LmdbEnvironment.named(configuration, location, DIRECTORY, DATABASE));
             this.db = onThread(environment::open);
             this.leases = onThread(() -> environment.env().openDbi(LEASES, MDB_CREATE));
+        } catch (LmdbNativeException e) {
+            thread.shutdownNow();
+            throw unreadable(e);
         } catch (RuntimeException e) {
             thread.shutdownNow();
             throw e;
         }
+    }
+
+    // a database LMDB cannot read, as a damaged disk leaves it: the start fails, naming the store, its directory and
+    // the key of where it is (never the path), and what to do; the store is not made anew by itself, since it may
+    // hold a block in force
+    static IllegalStateException unreadable(LmdbNativeException e) {
+        String failure = e.getClass().getName().substring(e.getClass().getPackageName().length() + 1)
+                .replace('$', '.');
+        return new IllegalStateException("The store of host state local cannot be opened: " + DIRECTORY + " under"
+                + " data.collector.integrityCheck.database.location is not a database it can read (" + failure + ")."
+                + " Remove that directory to start without what the host limiter learned and without the blocks in"
+                + " force", e);
     }
 
     /**

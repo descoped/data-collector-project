@@ -314,6 +314,12 @@ Not finished: the log of a stop ends with `stopping server`. The logging library
 told to stop, at the same time as the server, so what the server does after that line, such as `Cancel worker` and
 `Leaving.. Bye!`, is not written to the console or to the file.
 
+**A full disk.** A task whose content store cannot write fails, and says why. In a run whose `/rawdata` filled up, a
+Brreg task ended `FAILED` with `No space left on device` after 980 entries and 49 complete pages. Not finished: once
+there was room again, every new task on that topic failed at once with `The writer of topic enhetsregister-f1 failed`,
+since the rawdata client keeps the topic's failed writer until the store is closed. Restart the server after you make
+room. The task then resumed after its last complete page, and the topic held each position once.
+
 ## The stack
 
 `data-collector-server/compose.yaml` is a whole dc on one machine, for development and for trying dc: the server,
@@ -521,6 +527,21 @@ It is written at once on a block and when a block is cleared (`DELETE /limits/<h
 minute for each host whose state changed, and when the server stops. A crash loses at most the last minute of what was
 learned, never a block. A store that cannot be opened stops the start. A write that fails later is logged with the
 host's name and counted in the health section `host-state-store`, and no task fails for it.
+
+A database that LMDB cannot read, as a damaged disk can leave it, stops the start too. dc does not make it anew by
+itself, since it may hold a block in force. In a run whose `data.mdb` was overwritten in part, the start ended with:
+
+```
+Exception in thread "main" java.lang.IllegalStateException: The store of host state local cannot be opened:
+  _host-limits under data.collector.integrityCheck.database.location is not a database it can read
+  (Env.FileInvalidException). Remove that directory to start without what the host limiter learned and without the
+  blocks in force
+```
+
+Removing `/var/lib/dc/lmdb/_host-limits` let the server start. It then learns each host anew, from one request at once,
+and a block it had kept is gone: wait out the cool-down of a host that blocked dc before you send it tasks again. The
+indexes of the integrity checks beside it are not touched; a damaged index is made anew by the next
+check of its topic ([Integrity check and recovery](#integrity-check-and-recovery)).
 `data.collector.limits.hosts-kept` is the most hosts it keeps; a host whose budget instances share now is never dropped
 for it.
 
