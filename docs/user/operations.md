@@ -401,7 +401,10 @@ image `/opt/dc/plugins`, when it starts. [Configuration](configuration.md) has t
 
 A plug-in is code that runs with the server's rights. Install only plug-ins you trust.
 
-Mount the plug-ins on the folder:
+Mount the plug-ins on the folder. The store of host state `postgres` is the example: its folder holds its jar alone,
+since the PostgreSQL driver it needs is in the image (rawdata's provider `postgres` brings it). A plug-in whose
+libraries dc does not have gets them in its folder beside its jar, and so would `postgres` on a server without the
+driver (`org.postgresql:postgresql`, the version of the root POM's `postgresql.version`):
 
 ```sh
 mkdir -p dc-plugins/limits-postgres

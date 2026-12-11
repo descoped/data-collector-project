@@ -56,15 +56,15 @@ by a name a specification gives.
 
 | Kind | Interface (`io.descoped.dc.api...`) | How dc chooses it | Contract (`io.descoped.dc.testkit.contract`; a connector's `io.descoped.dc.testkit.connector`) | Example in this repository |
 |---|---|---|---|---|
-| Query language | `query.QueryLanguage` | by its name, on the `uses` line and in each query | `QueryLanguageContract` | `css` (data-collector-query-css), `lines` (the samples) |
+| Query language | `query.QueryLanguage` | by its name, on the `uses` line and in each query | `QueryLanguageContract` | `css` (data-collector-query-css), `lines` ([the template](#write-a-plug-in)) |
 | Functions | `function.FunctionProvider` | by its name, on the `uses` line and in each call | `FunctionProviderContract` | `sign` (the samples) |
 | Request signers | `signing.SignerProvider` | by its name, on the `uses` line and in `signed by` | `SignerProviderContract` | `hmac`, `jws` (the samples) |
-| Fetcher | `fetch.FetcherProvider` | by its name, on the `uses` line and in `fetch with` | `FetcherContract` | `browser` (data-collector-fetcher-browser), `files` (data-collector-testutils) |
-| Connector | `connector.ConnectorProvider` | by its name, on the `uses` line and as its function's word | `ConnectorGrammarContract` (`io.descoped.dc.testkit.contract`, data-collector-testkit) | `sharepoint` (data-collector-connector-sharepoint), `catalog` (data-collector-testutils) |
+| Fetcher | `fetch.FetcherProvider` | by its name, on the `uses` line and in `fetch with` | `FetcherContract` | `browser` (data-collector-fetcher-browser) |
+| Connector | `connector.ConnectorProvider` | by its name, on the `uses` line and as its function's word | `ConnectorGrammarContract`, `ConnectorContract` (data-collector-testkit) | `sharepoint` (data-collector-connector-sharepoint) |
 | Content store | `content.ContentStoreInitializer` | by its name, `content.store` | `ContentStoreContract` | `rawdata`, `discarding` (the content stores) |
 | Store of host state | `limits.HostStateStoreInitializer` | by its name, `data.collector.limits.store` | `HostStateStoreContract` | `postgres` (data-collector-limits-postgres) |
 | Engine observer | `observer.EngineObserver` | every one found is called | `EngineObserverContract` | `PrometheusEngineObserver` (data-collector-core) |
-| Processor | `ProcessorProvider` and `Processor` | by its name, in a `process` step | none | `test-next-page` (data-collector-testutils' tests) |
+| Processor | `ProcessorProvider` and `Processor` | by its name, in a `process` step | none | the pair [below](#a-processor) |
 
 The first five are [features](../glossary.md#feature) of the specification language: a
 [specification](../glossary.md#specification) names each one it uses, with its version, on its
@@ -201,7 +201,8 @@ class CssDocumentsTest {
 ```
 
 The files are golden files: `-Dgolden.update=true` writes them, and a file that does not exist is written and fails
-the test once, so it is read before it is committed. A feature with no reference yet gets one with its front matter
+the test once, so it is read before it is committed; the three are checked or written in one run, each even when one
+before it fails. A feature with no reference yet gets one with its front matter
 (the feature and its version for `title`, its meaning for `description`) and every table in its place, to write the
 text around; a reference without front matter fails the test. The feature must also stand beside dc's built-in
 features as one language: a name or a word of theirs fails the test. dc's own documents link to a plug-in's reference
@@ -343,15 +344,20 @@ cause, since its message may show a part of the page:
 
 ### A small language
 
-The samples' `lines` language (`io.descoped.dc.samples.query.LinesLanguage`) is a whole query language in one class
-and one line of `META-INF/services`. A document is text; as a split, `lines 'book '` gives each line that starts with
-the text, and as a value the rest of the first such line. It is at version 1.2, so a text for `lines 1` reads:
+The template's `lines 1` (`org.example.dc.lines.LinesLanguage`, [Write a plug-in](#write-a-plug-in)) is a whole query
+language in one class, its `provides` line and one line of `META-INF/services`. A document is text; as a split,
+`lines 'book '` gives each line that starts with the text, and as a value the rest of the first such line:
 
 ```java
 @Override
 public CompiledQuery compile(String text) {
     if (text.isEmpty()) {
         throw new QuerySyntaxException("the start of a line is empty", null, null);
+    }
+    if (text.contains("\n") || text.contains("\r")) {
+        int at = Math.max(text.indexOf('\n'), text.indexOf('\r'));
+        throw new QuerySyntaxException("the start of a line holds a line break",
+                new QuerySyntaxException.Range(at, at + 1), null);
     }
     return new CompiledQuery() {
         @Override
@@ -368,16 +374,16 @@ public CompiledQuery compile(String text) {
 }
 ```
 
-A specification uses it as any other language (`QueryLanguageProviderTest`):
+A specification uses it as any other language (the template's `LinesSpecificationTest`):
 
 ```dc
-specification LINES "lines" {
-  uses api 1, regex 1, lines 1
-  topic "lines"
+specification BOOKS "Every book of the list" {
+  uses api 1, lines 1
+  topic "books"
 
-  get list "https://api.example.test/list" {
-    items lines 'book ' key lines 'book ' | regex '^[0-9]+' {
-      store item
+  get list "https://books.example.test/list" {
+    items lines 'book ' key lines 'book ' {
+      store book
     }
   }
 }
@@ -675,8 +681,8 @@ attempts and their waits, and what is stored stay dc's.
 | `session(request)` | Opens a browser session for a journey ([A journey's session](#a-journeys-session)). By default it throws `UnsupportedOperationException`. |
 | `close()` | Closes the fetcher and what it holds. By default nothing. |
 
-The test fetcher `files` (`io.descoped.dc.test.fetch.FilesFetcher`) is a whole fetcher in one class: it answers a
-request from a folder of files and gives no status.
+A fetcher that answers a request from a folder of files, and gives no status, is small enough to show here. Its one
+option names the folder, and its check refuses a folder that is not there:
 
 ```java
 @Override
@@ -740,7 +746,7 @@ the codings it can decode and decodes them. dc stores a body from a fetcher as i
 the same way. The manifest of a document from another fetcher has `fetch-info` (the fetcher's name, the final URL, the
 status when there is one, and the details) in place of `http-info`. The record is `FetchInfo`.
 
-`files` gives a body as bytes, no status, and the file's path in the details:
+The fetcher of a folder of files gives a body as bytes, no status, and the file's path in the details:
 
 ```java
 return Fetched.bytes(request.url(), OptionalInt.empty(), Map.of("Content-Type", List.of(contentType)),
@@ -886,7 +892,7 @@ thread at the timeout, and closes the fetcher when the run ends. It holds:
 
 The hook `options(ask, site)` gives the options that make the fetcher answer as each test asks (`Ask.PAGE`, `FILE`,
 `SLOW`, `FAIL`, `REDIRECT`), or empty when it cannot. `sendsRequests()` says whether the fetcher sends a request to the
-URL's origin (`files` does not). `configuration()` gives the keys a run gives the fetcher, such as a browser's
+URL's origin (a fetcher of a folder of files does not). `configuration()` gives the keys a run gives the fetcher, such as a browser's
 endpoint. `sessionOptions(site)` gives the options of a session at the site's session pages, and
 `sessionsTypeNothing()` says why a provider's sessions type nothing (a test's double that runs no browser). The
 `browser` fetcher runs its contract against scripted browsers of its own tests (`ScriptedBrowser`, `ScriptedChromium`,
@@ -1018,10 +1024,10 @@ event in more than one part. A position that a later pass gives again is written
 returns, dc writes a checkpoint of every part and the end of the pass, and the next run starts a new pass with the
 state the walk left. The records are in [the engine](engine.md#a-connectors-walk).
 
-The test connector `catalog 1` (`CatalogConnector`, data-collector-testutils) is a whole connector on the plug-in API
-alone, over a made-up catalog (`CatalogSource`): shelves as parts, pages of books as batches, a cursor of the changes
-since a listing as the state that a later pass goes on from, a shelf the catalog starts over (`catalog.reset`), and
-each book's content and pages fetched at once.
+The connector `sharepoint 1` (data-collector-connector-sharepoint) is a whole connector on the plug-in API alone:
+each drive and each list a part, walked by its delta link page by page, each page a batch, the delta link the state a
+later pass goes on from, and a delta Graph answers `410` read again from its start. Its tests run it on the test kit
+alone, against its own simulator of a tenant and its Entra ID login.
 
 ### The contracts
 
@@ -1395,7 +1401,7 @@ values:
 | `body` | The body, or empty when it was written to a file, as for an item stream. Each call of `body()` gives a new copy, so read it once. |
 | `variables` | The names the step sees, which the processor cannot change. |
 
-The tests of data-collector-testutils have the smallest pair:
+The smallest pair:
 
 ```java
 public static class NextPageProcessor implements Processor {

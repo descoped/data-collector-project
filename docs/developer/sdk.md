@@ -78,8 +78,8 @@ ships (`data-collector-query-css`, `data-collector-fetcher-browser`) are in the 
 | `data-collector-testkit` | the tests of a specification, or of a plug-in a specification uses | the packages `io.descoped.dc.testkit` (`SpecificationCase`, `Run`, `Ending`, `Message`, `StreamGuarantees`) and `io.descoped.dc.testkit.connector` (`ConnectorGrammarContract`, `ConnectorContract`) |
 | `data-collector-testkit-base` | the tests of a plug-in: the simulated sources and their host, the contracts, the documents of its feature, golden files, the captured log and the heap canary | the packages `io.descoped.dc.testkit.simulator`, `io.descoped.dc.testkit.contract`, `io.descoped.dc.testkit.language`, `io.descoped.dc.testkit.golden`, `io.descoped.dc.testkit.stream`, `io.descoped.dc.testkit.content`, `io.descoped.dc.testkit.log` and `io.descoped.dc.testkit.heap` |
 | `data-collector-content-store-rawdata` | the content store `rawdata`, which the test kit runs a case with and an application may write with | it exports nothing and is found as a provider; its provider name and configuration keys ([Configuration](../user/configuration.md)) |
-| `data-collector-content-store-discarding` | the content store `discarding`, the default of a `Worker` built without a content store setting; not on Central, built from the tag | it exports nothing; it is found as a provider |
-| `data-collector-query-css`, `data-collector-fetcher-browser`, `data-collector-limits-postgres` | the query language `css`, the fetcher `browser` and the store of host state `postgres`; not on Central (the first two are in the image) | they export nothing; they are found as providers |
+| `data-collector-content-store-discarding` | the content store `discarding`, the default of a `Worker` built without a content store setting; a SNAPSHOT, which the BOM does not manage | it exports nothing; it is found as a provider |
+| `data-collector-query-css`, `data-collector-fetcher-browser`, `data-collector-limits-postgres` | the query language `css`, the fetcher `browser` and the store of host state `postgres`; SNAPSHOTs, which the BOM does not manage (the first two are in the image) | they export nothing; they are found as providers |
 | `data-collector-server` | the server; in the image only | no part of the SDK |
 
 The text a reader of `data-collector-dsl-model` or the parser of `data-collector-dsl` accepts follows the features of
@@ -87,7 +87,8 @@ the language and their versions ([The specification language](../language/README
 
 Not finished: the Java packages of `data-collector-dsl` and `data-collector-dsl-model` do not yet say in their
 Javadoc whether they are stable, and no test holds their signatures as `PluginApiTest` and `EmbeddingApiTest` hold
-those of the plug-in API and the embedding API. The contracts of `io.descoped.dc.testkit.contract` and `io.descoped.dc.testkit.connector` do not say it either.
+those of the plug-in API and the embedding API. The packages of the test kit say in their Javadoc that they are
+stable, as the table says, and `TestKitApiTest` holds what they give.
 
 ## Depending on the SDK
 
@@ -147,7 +148,7 @@ that a `settings.xml` keeps for another id.
 That is what a plug-in depends on. A plug-in whose tests run no specification may take `data-collector-testkit-base`
 in place of the kit. An application that embeds dc depends on `data-collector-core`,
 `data-collector-dsl-model` and a content store instead ([Embedding dc](embedding.md)). The BOM manages the versions of
-the SDK's modules, the ones on Central, and nothing else: a plug-in names the versions of the libraries it brings
+the SDK's modules and nothing else: a plug-in names the versions of the libraries it brings
 itself.
 
 dc is built for JDK 27 and runs only on it. Its code uses the preview features of JDK 27, so every JVM that runs dc,

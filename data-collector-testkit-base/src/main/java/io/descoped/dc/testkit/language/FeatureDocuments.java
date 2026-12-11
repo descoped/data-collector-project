@@ -24,6 +24,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 
+import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
 
@@ -157,12 +158,11 @@ public final class FeatureDocuments {
 
     /**
      * Checks the three documents ({@link #assertJson()}, {@link #assertMarkdown()}, {@link #assertGrammar()}), or
-     * writes them.
+     * writes them: each is checked, or written, even when one before it fails, so a new feature gets all three in one
+     * run.
      */
     public void assertWritten() {
-        assertJson();
-        assertMarkdown();
-        assertGrammar();
+        assertAll(this::assertJson, this::assertMarkdown, this::assertGrammar);
     }
 
     /**

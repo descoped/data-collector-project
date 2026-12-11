@@ -149,8 +149,8 @@ flowchart BT
   (`LanguageFeatures`), and `dsl-model` for the feature each provider gives (`ProvidedFeatures`). It provides the query languages `jq`, `xpath` and `regex` and the Prometheus engine observer.
   Its exported packages are `executor` and `certificate` (stable, held by `EmbeddingApiTest`); `health`, `http`,
   `language`, `observer`, `security` and `util` are exported to the server only.
-- Each plug-in (`rawdata`, `discarding`, `css`, `browser`, `postgres`) requires the API and no other dc module. The
-  two content stores export their provider's package; `css`, `browser` and `postgres` export nothing. Each one's tests
+- Each plug-in (`rawdata`, `discarding`, `css`, `browser`, `postgres`, `sharepoint`) requires the API and no other dc
+  module, and exports nothing: dc finds it as a provider. Each one's tests
   depend on the test kit alone: `data-collector-testkit-base`, for the contract of its kind, and for `browser` its
   feature's documents; a connector's on `data-collector-testkit`, whose case runs a scripted source and the
   connector's own simulator (SharePoint's tenant and its Entra ID login) on a host of its own. No plug-in's tests name a

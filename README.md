@@ -75,15 +75,15 @@ server and its plug-ins are in the image only. Import `data-collector-bom` to al
 <dependency>
     <groupId>io.descoped.dc</groupId>
     <artifactId>data-collector-bom</artifactId>
-    <version>4.0.0</version>
+    <version>4.0.0-SNAPSHOT</version>
     <type>pom</type>
     <scope>import</scope>
 </dependency>
 ```
 
-4.0.0 is the first release on Central. SNAPSHOTs, for development across repositories, are at
-`https://maven.descoped.io/`, `X.Y.Z-SNAPSHOT` from `master` (see
-[SNAPSHOTs](docs/developer/build.md#snapshots)). Releases are made as [Releasing](docs/releasing.md) says.
+No jar of dc is released: the SNAPSHOTs are at `https://maven.descoped.io/`, `X.Y.Z-SNAPSHOT` from `master` (see
+[SNAPSHOTs](docs/developer/build.md#snapshots)), and how released versions of the libraries will be distributed is not
+decided yet. Releases of the image are made as [Releasing](docs/releasing.md) says.
 
 | Module | JPMS module | Role |
 |---|---|---|

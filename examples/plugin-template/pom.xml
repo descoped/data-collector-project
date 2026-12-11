@@ -18,7 +18,7 @@
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
     </properties>
 
-    <!-- dc's SNAPSHOTs, which CI publishes; a released version of dc needs none -->
+    <!-- dc's libraries, which CI publishes as SNAPSHOTs; dc releases only its server image -->
     <repositories>
         <repository>
             <id>descoped-snapshots-public</id>

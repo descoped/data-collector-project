@@ -174,13 +174,18 @@ jobs:
 
       # The plug-in template (examples/plugin-template), built as someone outside this repository builds a plug-in:
       # against the coordinates of the plug-in API, the test kit and the BOM, which this step installs from this build
-      # into the runner's local repository. Only CI installs; the template is no module of the reactor and is published
-      # nowhere. Its contract, its documents and a run of a text that uses it must pass with the kit alone.
+      # into a local repository of the step's own. Only CI installs; the template is no module of the reactor and is
+      # published nowhere. The template's build reads that repository and never asks for a newer SNAPSHOT
+      # (--no-snapshot-updates), so it builds on this branch's artifacts, never on one from maven.descoped.io. Its
+      # contract, its documents and a run of a text that uses it must pass with the kit alone.
       - name: Plug-in template
+        env:
+          TEMPLATE_REPOSITORY: ${{ runner.temp }}/template-repository
         run: |
-          ./mvnw --batch-mode --no-transfer-progress install -pl data-collector-bom,data-collector-testkit -am \
-            -DskipTests -Djacoco.skip=true
-          ./mvnw --batch-mode --no-transfer-progress -f examples/plugin-template/pom.xml verify
+          ./mvnw --batch-mode --no-transfer-progress --no-snapshot-updates -Dmaven.repo.local="$TEMPLATE_REPOSITORY" \
+            install -pl data-collector-bom,data-collector-testkit -am -DskipTests -Djacoco.skip=true
+          ./mvnw --batch-mode --no-transfer-progress --no-snapshot-updates -Dmaven.repo.local="$TEMPLATE_REPOSITORY" \
+            -f examples/plugin-template/pom.xml verify
 
       # the reports of any of the Maven steps above say which test failed and why, also when the step's log is cut
       # short or the job times out

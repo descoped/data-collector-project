@@ -228,12 +228,13 @@ A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2
   `./mvnw package -pl plugins/data-collector-limits-postgres -am`.
 - A plug-in template, `examples/plugin-template`: the query language `lines`, written as someone outside this
   repository writes a plug-in, on the published plug-in API, test kit and BOM alone, with its contract, its documents
-  and a run of a text that uses it. CI builds it after the reactor; [writing a plug-in] starts from it.
+  and a run of a text that uses it. CI builds it after the reactor, from a local repository of its own that holds the
+  branch's artifacts and with no SNAPSHOT updates; [writing a plug-in] starts from it.
 - A plug-in's feature has its documents written from its own tables, as dc's are: `ProvidedFeatures`
   (data-collector-dsl-model) makes the feature of a provider, `FeatureTables.fill` and `skeleton` write the tables of
   its Markdown document, and `TextMateGrammar.injection` its own TextMate grammar, `<name>.tmLanguage.json`, which an
   editor or Shiki adds beside `dc.tmLanguage.json`. A plug-in keeps these documents in its module's `docs`, and the
-  test kit's `FeatureDocuments` holds them to its tables: the references of `css 1`, `browser 1` and `sharepoint 1`
+  test kit's `FeatureDocuments` holds them to its tables, and writes every one that is missing in one run: the references of `css 1`, `browser 1` and `sharepoint 1`
   are there now (a connector's through `ConnectorGrammarContract.documents()`),
   and `docs/language` and `dc.tmLanguage.json` hold dc's own features only. A fetcher's reference has a table of its
   options.
@@ -266,6 +267,8 @@ A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2
   records) and `data-collector-dsl-model` (the reader and the printer) have a package for each of `api`, `crawl`,
   `journey` and `auth`, and the engine has a `journey` package. What the features of a module share is in a `core`
   package that is not exported. No behaviour changes.
+- The content stores `rawdata` and `discarding` export nothing and require their libraries plainly, as every other
+  plug-in: dc finds them as providers.
 
 - Java 27 (2.x ran on Java 17). Whoever starts the jars with their own `java` must give it `--enable-preview`, and
   `--enable-native-access=io.descoped.safe` where secrets are used.
