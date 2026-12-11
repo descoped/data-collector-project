@@ -105,9 +105,23 @@ A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2
   `existingAccess`) are left out, with `@sharepoint.withheld` saying so; `links keep-urls` stores them. A drive's delta
   asks for Graph's sharing changes (`Prefer: ... deltashowsharingchanges`); a later pass reads the permissions of the
   items it gives, and of the whole drive after a folder's sharing changed (`sweep:` part). A text without `permissions`
-  asks for none of it, and its stream is unchanged. Sites, lists and list items are not read: the block of a connector
-  has one login, and SharePoint's REST API, which lists them, needs a token for another resource. `docs/sharepoint.md`
-  has the cost, the open questions and what is missing.
+  asks for none of it, and its stream is unchanged. `docs/sharepoint.md` has the cost and the open questions.
+- `sharepoint 1` stores who has access to sites, lists and list items, when the text asks: `site-permissions sites`,
+  `lists` or `items` with `with auth name`, the role assignments SharePoint's own REST API gives
+  (`/_api/web/roleassignments?$expand=Member,RoleDefinitionBindings`, with `HasUniqueRoleAssignments` to read only the
+  objects that have their own), through the second login of the block, whose token is for the tenant's SharePoint host
+  and goes nowhere else. Microsoft says app-only access to that API takes a certificate; the example's login has
+  `client certificate`, and a client secret gives a token SharePoint refuses. Each document is at
+  `{site|list|listitem position}/permissions:{hash}`, a record `permissions-gone` where the object is gone or inherits
+  again, and `permissions-skipped` for a personal site. No delta covers role assignments, so each pass asks again and
+  writes only what changed; the hashes are kept in parts of at most a thousand items, so a list of any size works
+  across stops. A list Graph lists and the service says is not there is gone in that pass, with a record for each of its
+  items that had role assignments of their own, also when it is deleted during the scan. The share id in the name of the
+  hidden group of a sharing link (`SharingLinks.{item}.{kind}.{share id}`) is left out unless the link needs a sign-in
+  (the `Organization...` kinds) or the text says `links keep-urls`, and `@sharepoint.withheld` says so. `specs/sharepoint.dc`
+  has the REST host's budget, costs and login as a commented block to uncomment, since a login a text declares needs its
+  credentials bound before a run whether a line uses it or not. A text without the line asks for none of it, and its
+  stream is unchanged.
 - A connector's walk downloads a document larger than one message of the store holds (`WalkContext.download`): dc
   writes the body to a temporary file, at most `data.collector.http.max-stream-bytes` as the file of an item stream,
   and gives it in parts of at most `maxBodyBytes()` (`Download`), which the walk stores at places of their own.

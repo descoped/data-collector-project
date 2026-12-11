@@ -3,6 +3,7 @@ package io.descoped.dc.connector.sharepoint;
 import io.descoped.dc.api.grammar.Block;
 import io.descoped.dc.api.grammar.Code;
 import io.descoped.dc.api.grammar.FeatureGrammar;
+import io.descoped.dc.api.grammar.Part;
 import io.descoped.dc.api.grammar.SlotKind;
 import io.descoped.dc.api.grammar.Taken;
 import io.descoped.dc.api.grammar.TakenWord;
@@ -31,6 +32,7 @@ import static io.descoped.dc.api.grammar.Part.slot;
  *   versions latest                        (or: versions all)
  *   permissions none                       (or: permissions libraries, permissions files)
  *   links drop-anonymous-urls              (or: links keep-urls)
+ *   site-permissions none                  (or: site-permissions sites|lists|items with auth sharepoint-rest)
  * }
  * </pre>
  */
@@ -43,6 +45,11 @@ final class SharePointWords {
     private static final String SITES = "sites";
 
     private SharePointWords() {
+    }
+
+    // the login that asks SharePoint's REST API, which a slot of the kind login names
+    private static Part withLogin() {
+        return option(keyword("with"), keyword("auth"), slot("login", SlotKind.LOGIN, "login"));
     }
 
     static FeatureGrammar grammar() {
@@ -89,13 +96,27 @@ final class SharePointWords {
                 Word.of("links", NAME, "links", 2, "Whether the URL of a sharing link that needs no sign-in (scope"
                                 + " anonymous, or none) is stored with the permissions: it is a credential, so it is"
                                 + " left out unless the text keeps it; the URL of a link that needs a sign-in is"
-                                + " kept.",
+                                + " kept. The same holds for the share id in the name of the hidden group of a link, in"
+                                + " the role assignments of site-permissions.",
                         choice(List.of(List.of(keyword("drop-anonymous-urls")), List.of(keyword("keep-urls")))))
-                        .once().withDefault("drop-anonymous-urls").withCodes(Codes.LINKS_UNUSED));
+                        .once().withDefault("drop-anonymous-urls").withCodes(Codes.LINKS_UNUSED),
+                Word.of("site-permissions", NAME, "permissions", 2, "Whether who has access to the sites, lists and"
+                                + " list items is stored: their role assignments, as SharePoint's own REST API gives"
+                                + " them, which Microsoft Graph does not. It takes another login than the block's,"
+                                + " whose token is for the tenant's SharePoint host and which lists that host with"
+                                + " for: sites reads each site's, lists adds each list's, items adds each list item"
+                                + " that has role assignments of its own.",
+                        choice(List.of(List.of(keyword("none")), List.of(keyword("sites")),
+                                List.of(keyword("lists")), List.of(keyword("items")))), withLogin())
+                        .once().withDefault("none")
+                        .withCodes(Codes.SITE_PERMISSIONS_LOGIN));
         List<Code> codes = List.of(
+                new Code(Codes.SITE_PERMISSIONS_LOGIN, "The line site-permissions reads role assignments (sites,"
+                        + " lists or items) and names no login after with auth, which SharePoint's REST API needs"
+                        + " (it takes only a token for the tenant's SharePoint host), or it reads none and names one."),
                 new Code(Codes.NOT_A_SITE, "A listed site is not an https URL with a host and no query or fragment."),
                 new Code(Codes.SITE_TWICE, "A site listed twice."),
-                new Code(Codes.LINKS_UNUSED, "The line links is given and the text does not read permissions."),
+                new Code(Codes.LINKS_UNUSED, "The line links is given and the text reads no permissions or role assignments."),
                 new Code(Codes.OUT_OF_RANGE, "A number of megabytes of the line files that is 0 or above "
                         + MOST_MB + "."),
                 new Code(Codes.RESYNC, "Graph refused a drive's delta link and the changes since a time, or a"

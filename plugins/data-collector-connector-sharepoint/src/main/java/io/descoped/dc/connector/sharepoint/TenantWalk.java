@@ -17,6 +17,8 @@ import io.descoped.dc.connector.sharepoint.graph.Graph;
 import io.descoped.dc.connector.sharepoint.graph.Parts;
 import io.descoped.dc.connector.sharepoint.lists.ListWalk;
 import io.descoped.dc.connector.sharepoint.pages.SitePages;
+import io.descoped.dc.connector.sharepoint.rest.RestHeld;
+import io.descoped.dc.connector.sharepoint.rest.SitePermissions;
 import io.descoped.dc.connector.sharepoint.sites.Discovery;
 import io.descoped.dc.connector.sharepoint.sites.Held;
 import io.descoped.dc.connector.sharepoint.sites.SiteBatch;
@@ -44,6 +46,9 @@ import java.util.TreeSet;
  * <li>A site's pages the text no longer reads ({@code site-pages none}) get a record
  * {@code pages:{siteId}:unread:{pass}}, and their parts are removed.</li>
  * <li>With {@code permissions}, a drive's delta also gives who has access ({@link DriveWalk}).</li>
+ * <li>With {@code site-permissions}, after a site's pages, who has access to the site, its lists and their items is
+ * read from SharePoint's REST API with the login the text names ({@link SitePermissions}); a site that is gone has a
+ * record for what was stored of it.</li>
  * </ol>
  */
 final class TenantWalk implements Walk {
@@ -61,7 +66,7 @@ final class TenantWalk implements Walk {
 
     // what the text says
     private record Wanted(Discovery.Wanted sites, SiteBatch.Named drives, SiteBatch.Named lists, boolean pages,
-                          long most, boolean versions, Access.Wanted permissions) {
+                          long most, boolean versions, Access.Wanted permissions, SitePermissions.Wanted rest) {
     }
 
     @Override
@@ -71,6 +76,10 @@ final class TenantWalk implements Walk {
         long pass = context.state().pass();
         List<Discovery.Site> sites = Discovery.sites(graph, wanted.sites());
         Held held = Held.of(context.state());
+        RestHeld restHeld = RestHeld.of(context.state());
+        if (wanted.rest().level() == SitePermissions.Level.NONE) {
+            SitePermissions.dropAll(context, restHeld);
+        }
         Set<String> ids = new TreeSet<>();
         for (Discovery.Site site : sites) {
             ids.add(site.id());
@@ -86,13 +95,16 @@ final class TenantWalk implements Walk {
             } else {
                 SitePages.unread(context, site.id(), pass);
             }
+            if (wanted.rest().level() != SitePermissions.Level.NONE) {
+                SitePermissions.walk(graph, wanted.rest(), restHeld, site, contents.lists(), pass);
+            }
         }
-        leftSites(context, graph, held, ids, pass);
+        leftSites(context, graph, held, restHeld, wanted.rest().level(), ids, pass);
     }
 
     // the sites the state has and the pass did not find: each is read as gone, or as no longer read
-    private static void leftSites(WalkContext context, Graph graph, Held held, Set<String> ids, long pass)
-            throws InterruptedException {
+    private static void leftSites(WalkContext context, Graph graph, Held held, RestHeld restHeld,
+                                  SitePermissions.Level rest, Set<String> ids, long pass) throws InterruptedException {
         for (String part : new TreeSet<>(context.state().parts())) {
             String id = part.startsWith(Parts.SITE) ? part.substring(Parts.SITE.length()) : null;
             if (id == null || ids.contains(id)) {
@@ -112,6 +124,7 @@ final class TenantWalk implements Walk {
             for (String list : held.lists(id)) {
                 commits.remove(SiteBatch.left(context, Parts.list(id, list), pass, "list", list, exists));
             }
+            SitePermissions.leaving(context, commits, restHeld, id, rest, pass);
             commits.remove(part);
             commits.flush();
         }
@@ -154,6 +167,8 @@ final class TenantWalk implements Walk {
         boolean versions = false;
         Access.Level permissions = Access.Level.NONE;
         boolean keepUrls = false;
+        SitePermissions.Level level = SitePermissions.Level.NONE;
+        String login = null;
         for (Line line : connector.lines()) {
             switch (line.word()) {
                 case "sites" -> {
@@ -171,13 +186,20 @@ final class TenantWalk implements Walk {
                 case "permissions" -> permissions = line.has("files") ? Access.Level.FILES
                         : line.has("libraries") ? Access.Level.LIBRARIES : Access.Level.NONE;
                 case "links" -> keepUrls = line.has("keep-urls");
+                case "site-permissions" -> {
+                    level = line.has("none") ? SitePermissions.Level.NONE
+                            : line.has("items") ? SitePermissions.Level.ITEMS
+                            : line.has("lists") ? SitePermissions.Level.LISTS : SitePermissions.Level.SITES;
+                    login = line.has("none") ? null : line.login("login");
+                }
                 default -> {
                     // auth: the login is dc's
                 }
             }
         }
         return new Wanted(new Discovery.Wanted(all, exceptPersonal, urls), drives, lists, pages, most, versions,
-                new Access.Wanted(permissions, keepUrls));
+                new Access.Wanted(permissions, keepUrls), level == SitePermissions.Level.NONE
+                ? SitePermissions.Wanted.NONE : new SitePermissions.Wanted(level, login, keepUrls));
     }
 
     private static SiteBatch.Named named(Line line, String slot) {

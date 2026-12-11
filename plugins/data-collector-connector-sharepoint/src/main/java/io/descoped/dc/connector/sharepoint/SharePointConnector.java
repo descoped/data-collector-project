@@ -21,7 +21,9 @@ import java.util.Set;
  * The connector {@code sharepoint 1}: the sites of SharePoint Online, their document libraries and their files, read
  * through Microsoft Graph with the login of its block. Its source is Graph ({@code https://graph.microsoft.com/v1.0}),
  * and every request goes there; a file's download is Graph's redirect to the file's host, which dc follows without the
- * login. See {@link TenantWalk} for the walk, and {@code docs/sharepoint.md} of this module for an operator's setup.
+ * login. With {@code site-permissions} who has access to the sites, lists and list items is read from SharePoint's REST
+ * API on the tenant's host, with another login of the block, whose token is for that host. See {@link TenantWalk} for
+ * the walk, and {@code docs/sharepoint.md} of this module for an operator's setup.
  */
 public final class SharePointConnector implements ConnectorProvider {
 
@@ -50,7 +52,7 @@ public final class SharePointConnector implements ConnectorProvider {
     @Override
     public String meaning() {
         return "Reads the sites, document libraries and files of SharePoint Online through Microsoft Graph, by their"
-                + " delta links.";
+                + " delta links, and who has access to its sites, lists and list items through SharePoint's REST API.";
     }
 
     @Override
@@ -61,8 +63,8 @@ public final class SharePointConnector implements ConnectorProvider {
     @Override
     public List<Problem> check(Connector connector) {
         List<Problem> problems = new ArrayList<>();
-        boolean reads = connector.lines().stream().anyMatch(line -> line.word().equals("permissions")
-                && !line.has("none"));
+        boolean reads = connector.lines().stream().anyMatch(line -> (line.word().equals("permissions")
+                || line.word().equals("site-permissions")) && !line.has("none"));
         for (Line line : connector.lines()) {
             switch (line.word()) {
                 case "sites" -> sites(line, problems);
@@ -73,10 +75,19 @@ public final class SharePointConnector implements ConnectorProvider {
                                 + " line files is 0 or above " + SharePointWords.MOST_MB));
                     }
                 }
+                case "site-permissions" -> {
+                    if (!line.has("none") && !line.has("with")) {
+                        problems.add(new Problem(line, "login", Codes.SITE_PERMISSIONS_LOGIN, "The line"
+                                + " site-permissions reads role assignments and names no login after with auth"));
+                    } else if (line.has("none") && line.has("with")) {
+                        problems.add(new Problem(line, "login", Codes.SITE_PERMISSIONS_LOGIN, "The line"
+                                + " site-permissions reads none and names a login: leave it out"));
+                    }
+                }
                 case "links" -> {
                     if (!reads) {
                         problems.add(new Problem(line, null, Codes.LINKS_UNUSED, "The line links is given and the"
-                                + " text reads no permissions"));
+                                + " text reads no permissions or role assignments"));
                     }
                 }
                 default -> {

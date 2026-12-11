@@ -16,6 +16,7 @@ final class Codes {
     static final String SITE_NOT_FOUND = "sharepoint.site-not-found";
     static final String NO_LINK = "sharepoint.no-link";
     static final String REFUSED = "sharepoint.refused";
+    static final String SITE_PERMISSIONS_LOGIN = "sharepoint.site-permissions-login";
     static final String NOT_JSON = "sharepoint.not-json";
 
     private Codes() {

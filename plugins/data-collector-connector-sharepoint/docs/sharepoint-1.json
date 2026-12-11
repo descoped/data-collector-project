@@ -3,7 +3,7 @@
   "version": "1",
   "kind": "connector",
   "title": "SharePoint",
-  "meaning": "Reads the sites, document libraries and files of SharePoint Online through Microsoft Graph, by their delta links.",
+  "meaning": "Reads the sites, document libraries and files of SharePoint Online through Microsoft Graph, by their delta links, and who has access to its sites, lists and list items through SharePoint's REST API.",
   "buildsOn": ["api", "auth"],
   "blocks": [
     {
@@ -30,7 +30,7 @@
       "repeats": true,
       "excludes": [],
       "default": null,
-      "meaning": "Reads the sites, document libraries and files of SharePoint Online through Microsoft Graph, by their delta links.",
+      "meaning": "Reads the sites, document libraries and files of SharePoint Online through Microsoft Graph, by their delta links, and who has access to its sites, lists and list items through SharePoint's REST API.",
       "codes": []
     },
     {
@@ -255,8 +255,45 @@
       "repeats": false,
       "excludes": [],
       "default": "drop-anonymous-urls",
-      "meaning": "Whether the URL of a sharing link that needs no sign-in (scope anonymous, or none) is stored with the permissions: it is a credential, so it is left out unless the text keeps it; the URL of a link that needs a sign-in is kept.",
+      "meaning": "Whether the URL of a sharing link that needs no sign-in (scope anonymous, or none) is stored with the permissions: it is a credential, so it is left out unless the text keeps it; the URL of a link that needs a sign-in is kept. The same holds for the share id in the name of the hidden group of a link, in the role assignments of site-permissions.",
       "codes": ["sharepoint.links-unused"]
+    },
+    {
+      "word": "site-permissions",
+      "in": "sharepoint",
+      "group": "permissions",
+      "order": 2,
+      "follows": [
+        {
+          "choice": [
+            [
+              {"keyword": "none"}
+            ],
+            [
+              {"keyword": "sites"}
+            ],
+            [
+              {"keyword": "lists"}
+            ],
+            [
+              {"keyword": "items"}
+            ]
+          ]
+        },
+        {
+          "option": [
+            {"keyword": "with"},
+            {"keyword": "auth"},
+            {"slot": "login", "role": "login", "name": "login"}
+          ]
+        }
+      ],
+      "required": false,
+      "repeats": false,
+      "excludes": [],
+      "default": "none",
+      "meaning": "Whether who has access to the sites, lists and list items is stored: their role assignments, as SharePoint's own REST API gives them, which Microsoft Graph does not. It takes another login than the block's, whose token is for the tenant's SharePoint host and which lists that host with for: sites reads each site's, lists adds each list's, items adds each list item that has role assignments of its own.",
+      "codes": ["sharepoint.site-permissions-login"]
     }
   ],
   "takes": [
@@ -279,9 +316,10 @@
   ],
   "reserved": [],
   "codes": [
+    {"code": "sharepoint.site-permissions-login", "meaning": "The line site-permissions reads role assignments (sites, lists or items) and names no login after with auth, which SharePoint's REST API needs (it takes only a token for the tenant's SharePoint host), or it reads none and names one."},
     {"code": "sharepoint.not-a-site", "meaning": "A listed site is not an https URL with a host and no query or fragment."},
     {"code": "sharepoint.site-twice", "meaning": "A site listed twice."},
-    {"code": "sharepoint.links-unused", "meaning": "The line links is given and the text does not read permissions."},
+    {"code": "sharepoint.links-unused", "meaning": "The line links is given and the text reads no permissions or role assignments."},
     {"code": "sharepoint.out-of-range", "meaning": "A number of megabytes of the line files that is 0 or above 8192."},
     {"code": "sharepoint.resync", "meaning": "Graph refused a drive's delta link and the changes since a time, or a list's delta link: the drive or the list is listed again from its start."},
     {"code": "sharepoint.sites-all-refused", "meaning": "Graph refused the listing of every site (403): the app may read only the sites it was granted, which the text lists."},

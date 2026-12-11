@@ -21,6 +21,15 @@ class SharePointGrammarTest extends ConnectorGrammarContract {
                 grant client credentials
                 scope "https://graph.microsoft.com/.default"
               }
+              auth rest oauth {
+                issuer "https://login.microsoftonline.com/aaaabbbb-0000-cccc-1111-dddd2222eeee/v2.0"
+                client id "me"
+                client key "sharepoint-key"
+                audience token endpoint
+                grant client credentials
+                scope "https://contoso.sharepoint.com/.default"
+                for "https://contoso.sharepoint.com"
+              }
             """;
 
     private static String text(String block, boolean login) {
@@ -46,6 +55,7 @@ class SharePointGrammarTest extends ConnectorGrammarContract {
                     versions all
                     permissions files
                     links keep-urls
+                    site-permissions items with auth rest
                 """, true), text("""
                     sites "https://contoso.sharepoint.com/sites/hr", "https://contoso.sharepoint.com/sites/sales"
                     drives Documents, "Shared Documents"
@@ -60,7 +70,16 @@ class SharePointGrammarTest extends ConnectorGrammarContract {
                     lists none
                     site-pages none
                     permissions none
-                """, false));
+                    site-permissions none
+                """, false), text("""
+                    auth entra
+                    sites all
+                    site-permissions sites with auth rest
+                """, true), text("""
+                    auth entra
+                    sites all
+                    site-permissions lists with auth rest
+                """, true));
     }
 
     @Override
@@ -82,6 +101,10 @@ class SharePointGrammarTest extends ConnectorGrammarContract {
                     sites all
                     permissions none
                     links keep-urls
-                """, false));
+                """, false), Codes.SITE_PERMISSIONS_LOGIN, text("""
+                    auth entra
+                    sites all
+                    site-permissions items
+                """, true));
     }
 }

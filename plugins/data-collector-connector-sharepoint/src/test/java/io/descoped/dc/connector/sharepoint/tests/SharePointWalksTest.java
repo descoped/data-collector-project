@@ -1,6 +1,9 @@
 package io.descoped.dc.connector.sharepoint.tests;
 
+import io.descoped.dc.connector.sharepoint.simulator.EntraIssuer;
 import io.descoped.dc.connector.sharepoint.simulator.GraphTenant;
+import io.descoped.dc.connector.sharepoint.simulator.GraphTenant.Grant;
+import io.descoped.dc.testkit.key.TestKey;
 import io.descoped.dc.testkit.content.RefusingContentStore;
 import io.descoped.dc.testkit.Ending;
 import io.descoped.dc.testkit.Message;
@@ -9,7 +12,10 @@ import io.descoped.dc.testkit.StreamGuarantees;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -31,9 +37,11 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * delta link, and each perhaps stopped by a publish its store refuses; read with {@code versions latest} or
  * {@code versions all}, and with {@code permissions none}, {@code libraries} or {@code files}: with the last two,
  * the layout and the changes also give items permissions of their own, a sharing link, an invitation, and take them
- * away, a folder's and the library's too, which Graph's delta marks as {@code sharedChanged}. Each case is made from a
+ * away, a folder's and the library's too, which Graph's delta marks as {@code sharedChanged}; and with
+ * {@code site-permissions none}, {@code sites}, {@code lists} or {@code items}, the role assignments of sites, lists and
+ * list items change and are given up again, which SharePoint's REST API gives. Each case is made from a
  * {@link SplittableRandom} of the seed and its number; what the permissions add is made from a second one of its own,
- * so a walk without them is the walk it was.
+ * and what the role assignments add from a third, so a walk without them is the walk it was.
  * <p>
  * Each pass of a run nothing disturbed is held to what the tenant alone says it must write
  * ({@link GraphTenant#expected}), and each run that was stopped and resumed to that run
@@ -48,6 +56,22 @@ class SharePointWalksTest {
     static final String GRAPH = "https://graph.microsoft.com";
     static final String FILES = "https://contoso.sharepoint.com";
     static final String TOPIC = "sharepoint-walks";
+    static final String TENANT = "aaaabbbb-0000-cccc-1111-dddd2222eeee";
+    static final String CLIENT_ID = "11112222-bbbb-3333-cccc-4444dddd5555";
+    static final TestKey KEY = TestKey.ec();
+    // the login of SharePoint's REST API, which the walks that read role assignments declare
+    static final String REST_LOGIN = """
+              auth rest oauth {
+                issuer "https://login.microsoftonline.com/aaaabbbb-0000-cccc-1111-dddd2222eeee/v2.0"
+                client id "11112222-bbbb-3333-cccc-4444dddd5555"
+                client key "walks-key"
+                audience token endpoint
+                grant client credentials
+                scope "https://contoso.sharepoint.com/.default"
+                for "https://contoso.sharepoint.com"
+              }
+
+            """;
     static final String TEXT = """
             specification SHAREPOINT_WALKS "Made-up walks of a tenant" {
               uses api 1, sharepoint 1
@@ -73,7 +97,7 @@ class SharePointWalksTest {
     private record Pass(List<Op> changes, boolean resync, double stop) {
     }
 
-    private record WalkCase(long seed, int number, int pageSize, boolean versions, String permissions,
+    private record WalkCase(long seed, int number, int pageSize, boolean versions, String permissions, String rest,
                             List<Op> layout, List<Pass> passes) {
 
         // whether a site of the case has many drives and lists
@@ -83,13 +107,18 @@ class SharePointWalksTest {
 
         String text() {
             String more = (versions ? "\n    versions all" : "")
-                    + (permissions.equals("none") ? "" : "\n    permissions " + permissions);
-            return TEXT.replace("files up to 1 MB", "files up to 1 MB" + more);
+                    + (permissions.equals("none") ? "" : "\n    permissions " + permissions)
+                    + (rest.equals("none") ? "" : "\n    site-permissions " + rest + " with auth rest");
+            String text = TEXT.replace("files up to 1 MB", "files up to 1 MB" + more);
+            return rest.equals("none") ? text
+                    : text.replace("uses api 1, sharepoint 1", "uses api 1, auth 1, sharepoint 1")
+                    .replace("  sharepoint contoso {", REST_LOGIN + "  sharepoint contoso {");
         }
 
         String describe() {
             StringBuilder text = new StringBuilder("seed " + seed + " walk " + number + ", page size " + pageSize
-                    + (versions ? ", versions all" : "") + ", permissions " + permissions + "\n  layout: " + layout);
+                    + (versions ? ", versions all" : "") + ", permissions " + permissions
+                    + ", site-permissions " + rest + "\n  layout: " + layout);
             for (int n = 0; n < passes.size(); n++) {
                 Pass pass = passes.get(n);
                 text.append("\n  pass ").append(n + 1).append(": ").append(pass.changes())
@@ -111,13 +140,16 @@ class SharePointWalksTest {
         int goneDrives;
         int accesses;
         int gonePermissions;
+        int roles;
+        int goneRoles;
 
         @Override
         public String toString() {
             return "stops " + stops + ", resyncs " + resyncs + ", later passes " + laterPasses + ", gone sites "
                     + goneSites + ", gone drives " + goneDrives + ", big sites " + bigSites
                     + ", previous versions stored " + versions + ", permissions stored " + accesses
-                    + ", permissions gone with their item " + gonePermissions;
+                    + ", permissions gone with their item " + gonePermissions + ", role assignments stored " + roles
+                    + ", role assignments gone " + goneRoles;
         }
     }
 
@@ -135,15 +167,73 @@ class SharePointWalksTest {
         // what the permissions of the case add: its own random, so the rest of the case is the same without them
         final SplittableRandom sharing;
         final boolean shared;
+        // what the role assignments of SharePoint's REST API add: its own random, and its own counter of names
+        final SplittableRandom roles;
+        final String rest;
+        int given;
         final List<String> libraries = new ArrayList<>();
         final List<String> folders = new ArrayList<>();
         int made;
         boolean bigMade;
 
-        Model(SplittableRandom random, SplittableRandom sharing, boolean shared) {
+        Model(SplittableRandom random, SplittableRandom sharing, boolean shared, SplittableRandom roles, String rest) {
             this.random = random;
             this.sharing = sharing;
             this.shared = shared;
+            this.roles = roles;
+            this.rest = rest;
+        }
+
+        // a change of who has a role on a site, a list or a list item: its own given, or given up for its parent's
+        void restGrant() {
+            if (rest.equals("none")) {
+                return;
+            }
+            int n = given++;
+            String role = List.of("Read", "Edit", "Contribute", "Full Control").get(roles.nextInt(4));
+            switch (roles.nextInt(8)) {
+                case 0, 1 -> {
+                    if (!sites.isEmpty()) {
+                        String site = sites.get(roles.nextInt(sites.size()));
+                        op("site access " + site + " " + n, tenant -> tenant.siteAccess(site,
+                                Grant.group("Owners " + n, "Full Control"), Grant.user("user" + n, role)));
+                    }
+                }
+                case 2 -> {
+                    if (!sites.isEmpty()) {
+                        String site = sites.get(roles.nextInt(sites.size()));
+                        op("site inherits " + site, tenant -> tenant.inheritSite(site));
+                    }
+                }
+                case 3, 4 -> {
+                    if (!lists.isEmpty()) {
+                        String list = lists.get(roles.nextInt(lists.size()));
+                        op("list access " + list + " " + n, tenant -> tenant.listAccess(list,
+                                Grant.user("user" + n, role)));
+                    }
+                }
+                case 5 -> {
+                    if (!lists.isEmpty()) {
+                        String list = lists.get(roles.nextInt(lists.size()));
+                        op("list inherits " + list, tenant -> tenant.inheritList(list));
+                    }
+                }
+                case 6 -> {
+                    if (!items.isEmpty()) {
+                        String item = items.get(roles.nextInt(items.size()));
+                        op("item access " + item + " " + n, tenant -> tenant.itemAccess(item.substring(0,
+                                item.indexOf('/')), item.substring(item.indexOf('/') + 1), Grant.user("user" + n,
+                                role), Grant.group("Members " + n, "Read")));
+                    }
+                }
+                default -> {
+                    if (!items.isEmpty()) {
+                        String item = items.get(roles.nextInt(items.size()));
+                        op("item inherits " + item, tenant -> tenant.inheritItem(item.substring(0,
+                                item.indexOf('/')), item.substring(item.indexOf('/') + 1)));
+                    }
+                }
+            }
         }
 
         // something given to or taken from an item's access: a user, a link or an invitation, on a file, a folder or
@@ -388,7 +478,9 @@ class SharePointWalksTest {
         SplittableRandom random = new SplittableRandom(seed * 1_000_003L + number);
         SplittableRandom sharing = new SplittableRandom(seed * 7_000_001L + number);
         String permissions = List.of("none", "libraries", "files").get(sharing.nextInt(3));
-        Model model = new Model(random, sharing, !permissions.equals("none"));
+        SplittableRandom roles = new SplittableRandom(seed * 13_000_019L + number);
+        String rest = List.of("none", "sites", "lists", "items").get(roles.nextInt(4));
+        Model model = new Model(random, sharing, !permissions.equals("none"), roles, rest);
         int sites = 1 + random.nextInt(3);
         for (int n = 0; n < sites; n++) {
             model.site();
@@ -397,6 +489,9 @@ class SharePointWalksTest {
             String file = model.any(model.files);
             model.op("again " + file, tenant -> tenant.again(file.substring(0, file.indexOf('/')),
                     file.substring(file.indexOf('/') + 1)));
+        }
+        for (int c = roles.nextInt(4); c > 0; c--) {
+            model.restGrant();
         }
         List<Op> layout = model.take();
         List<Pass> passes = new ArrayList<>();
@@ -414,6 +509,11 @@ class SharePointWalksTest {
                     model.share();
                 }
             }
+            if (n > 0) {
+                for (int c = roles.nextInt(4); c > 0; c--) {
+                    model.restGrant();
+                }
+            }
             boolean resync = n > 0 && random.nextInt(4) == 0;
             double stop = random.nextBoolean() ? random.nextDouble() : -1;
             passes.add(new Pass(model.take(), resync, stop));
@@ -421,18 +521,33 @@ class SharePointWalksTest {
         // a site of 500 libraries would ask for the permissions of each, which the walks' minute has no room for
         boolean big = layout.size() > 600;
         return new WalkCase(seed, number, 1 + random.nextInt(3), random.nextBoolean(), big ? "none" : permissions,
-                layout, passes);
+                big ? "none" : rest, layout, passes);
     }
 
-    private SpecificationCase engineCase(GraphTenant tenant) {
+    // the case's source answers the tenant's Graph and its SharePoint host, and, for a text with a login of the REST API,
+    // the issuer
+    private static SpecificationCase engineCase(GraphTenant tenant, EntraIssuer entra, WalkCase walkCase) {
         SpecificationCase engineCase = SpecificationCase.open().scripted(GRAPH).scripted(FILES);
-        engineCase.source().script(tenant::answer);
-        engineCase.source().answerHeaders(request -> tenant.headers());
+        if (!walkCase.rest().equals("none")) {
+            try {
+                engineCase.scripted(EntraIssuer.HOST).bindIssuers("walks-key", entra.issuer())
+                        .secrets(Files.createTempDirectory("walks"), Map.of("walks-key", KEY.pem()));
+            } catch (IOException e) {
+                throw new UncheckedIOException(e);
+            }
+        }
+        engineCase.source().script(request -> entra.serves(request) ? entra.answer(request) : tenant.answer(request));
+        engineCase.source().answerHeaders(request -> entra.serves(request) ? entra.headers(request) : tenant.headers());
         return engineCase;
     }
 
-    private static GraphTenant tenant(WalkCase walkCase) {
-        GraphTenant tenant = new GraphTenant(GRAPH + "/v1.0", FILES).pageSize(walkCase.pageSize());
+    private static EntraIssuer issuer() {
+        return new EntraIssuer(TENANT).clientKey(CLIENT_ID, KEY.publicKey()).tokenEndpointAudience().sharePoint(FILES);
+    }
+
+    private static GraphTenant tenant(WalkCase walkCase, EntraIssuer entra) {
+        GraphTenant tenant = new GraphTenant(GRAPH + "/v1.0", FILES).pageSize(walkCase.pageSize())
+                .restPageSize(1 + walkCase.pageSize() % 3).restTokens(entra::sharePointToken);
         walkCase.layout().forEach(op -> op.apply().accept(tenant));
         return tenant;
     }
@@ -440,7 +555,9 @@ class SharePointWalksTest {
     // the positions a pass wrote, a record's hash of its JSON left out, sorted
     private static List<String> written(List<Message> before, List<Message> after) {
         return after.subList(before.size(), after.size()).stream().map(Message::position).map(position ->
-                        position.matches("(site|drive|list):.*") && !position.contains(":gone:")
+                        position.matches(".*/permissions:[0-9a-f]{16}")
+                                ? position.substring(0, position.lastIndexOf(':')) + ":*"
+                                : position.matches("(site|drive|list):.*") && !position.contains(":gone:")
                                 ? position.substring(0, position.lastIndexOf(':')) + ":*" : position)
                 .sorted().toList();
     }
@@ -449,15 +566,16 @@ class SharePointWalksTest {
     private List<String> broken(WalkCase walkCase, Coverage coverage) throws InterruptedException {
         List<String> wrong = new ArrayList<>();
         List<List<Message>> reference = new ArrayList<>();
-        GraphTenant tenant = tenant(walkCase);
+        EntraIssuer entra = issuer();
+        GraphTenant tenant = tenant(walkCase, entra);
         coverage.bigSites += walkCase.big() ? 1 : 0;
-        try (SpecificationCase engineCase = engineCase(tenant)) {
+        try (SpecificationCase engineCase = engineCase(tenant, entra, walkCase)) {
             GraphTenant.Mark mark = null;
             List<Message> before = List.of();
             for (int n = 0; n < walkCase.passes().size(); n++) {
                 Pass pass = walkCase.passes().get(n);
                 change(tenant, pass);
-                List<String> expected = tenant.expected(mark, n + 1L, walkCase.permissions());
+                List<String> expected = tenant.expected(mark, n + 1L, walkCase.permissions(), walkCase.rest());
                 Ending ending = engineCase.run(walkCase.text());
                 if (!ending.isCompleted()) {
                     wrong.add("pass " + (n + 1) + " ended " + ending);
@@ -487,6 +605,9 @@ class SharePointWalksTest {
                 coverage.goneDrives += (int) written.stream().filter(position -> position.startsWith("drive:")
                         && position.contains(":gone:")).count();
                 coverage.accesses += (int) written.stream().filter(position -> position.endsWith("/permissions")).count();
+                coverage.roles += (int) written.stream().filter(position -> position.endsWith("/permissions:*")).count();
+                coverage.goneRoles += (int) written.stream().filter(position -> position.matches(".*/permissions:gone:\\d+"))
+                        .count();
                 coverage.gonePermissions += (int) after.subList(before.size(), after.size()).stream()
                         .filter(message -> message.contents().containsKey("permissions-gone")).count();
                 coverage.versions += (int) after.subList(before.size(), after.size()).stream()
@@ -500,8 +621,9 @@ class SharePointWalksTest {
         if (!wrong.isEmpty() || walkCase.passes().stream().allMatch(pass -> pass.stop() < 0)) {
             return wrong;
         }
-        tenant = tenant(walkCase);
-        try (SpecificationCase engineCase = engineCase(tenant)) {
+        entra = issuer();
+        tenant = tenant(walkCase, entra);
+        try (SpecificationCase engineCase = engineCase(tenant, entra, walkCase)) {
             List<Message> before = List.of();
             for (int n = 0; n < walkCase.passes().size(); n++) {
                 Pass pass = walkCase.passes().get(n);
@@ -586,7 +708,8 @@ class SharePointWalksTest {
         if (numbers().size() == WALKS) {
             assertTrue(coverage.stops > 40 && coverage.resyncs > 8 && coverage.laterPasses > 70
                     && coverage.goneSites > 5 && coverage.versions > 25 && coverage.bigSites > 0
-                    && coverage.goneDrives > 10 && coverage.accesses > 500 && coverage.gonePermissions > 0,
+                    && coverage.goneDrives > 10 && coverage.accesses > 500 && coverage.gonePermissions > 0
+                    && coverage.roles > 100 && coverage.goneRoles > 8,
                     coverage.toString());
         }
     }
