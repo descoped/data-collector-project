@@ -176,7 +176,8 @@ jobs:
       # against the coordinates of the plug-in API, the test kit and the BOM, which this step installs from this build
       # into a local repository of the step's own. Only CI installs; the template is no module of the reactor and is
       # published nowhere. The template's build reads that repository and never asks for a newer SNAPSHOT
-      # (--no-snapshot-updates), so it builds on this branch's artifacts, never on one from maven.descoped.io. Its
+      # (--no-snapshot-updates), so it builds on this branch's artifacts, never on one from maven.descoped.io, of the
+      # reactor's version (-Ddc.version; SdkBoundaryTest holds the template's own dc.version to it). Its
       # contract, its documents and a run of a text that uses it must pass with the kit alone.
       - name: Plug-in template
         env:
@@ -184,8 +185,9 @@ jobs:
         run: |
           ./mvnw --batch-mode --no-transfer-progress --no-snapshot-updates -Dmaven.repo.local="$TEMPLATE_REPOSITORY" \
             install -pl data-collector-bom,data-collector-testkit -am -DskipTests -Djacoco.skip=true
+          version="$(./mvnw --batch-mode --quiet help:evaluate -Dexpression=project.version -DforceStdout)"
           ./mvnw --batch-mode --no-transfer-progress --no-snapshot-updates -Dmaven.repo.local="$TEMPLATE_REPOSITORY" \
-            -f examples/plugin-template/pom.xml verify
+            -f examples/plugin-template/pom.xml "-Ddc.version=$version" verify
 
       # the reports of any of the Maven steps above say which test failed and why, also when the step's log is cut
       # short or the job times out
@@ -213,6 +215,8 @@ jobs:
       # Nothing under /opt/dc, which holds what dc runs, may be another's than root's or writable by group or others.
       # The regular image also has a test plug-in mounted on /opt/dc/plugins, a function provider built here against
       # the jars of this build: the check must find its feature, and the started server must list it in GET /language.
+      # Its folder of plug-ins is one of its own, image-plugins, with the plug-in's jar alone: the repository's plugins
+      # holds the plug-ins' sources, which are no deployed plug-ins.
 
       - name: Images
         run: |
@@ -237,11 +241,11 @@ jobs:
           printf '%s\n' "$token" > secrets/bearer-token
           chmod 644 secrets/content-key secrets/bearer-token
           probe=data-collector-server/src/test/resources/image-plugin
-          mkdir -p plugin-classes plugins/probe
+          mkdir -p plugin-classes image-plugins/probe
           javac --release 27 -proc:none --module-path data-collector-server/target/dependency -d plugin-classes \
             "$probe/module-info.java" "$probe/ci/probe/Probe.java"
-          jar --create --file plugins/probe/probe.jar -C plugin-classes .
-          chmod -R a+rX plugins
+          jar --create --file image-plugins/probe/probe.jar -C plugin-classes .
+          chmod -R a+rX image-plugins
           for target in regular distroless debug; do
             docker build --quiet --target "$target" --tag "data-collector:$target" data-collector-server
             container="$(docker create "data-collector:$target")"
@@ -257,7 +261,7 @@ jobs:
               '/spec.dc: ERROR spec.unknown-feature (specification) (uses\[sign\]) at /spec.dc:2:15: The feature sign is not one dc has: *'
             mount=()
             if [ "$target" = regular ]; then
-              mount=(--volume "$PWD/plugins:/opt/dc/plugins:ro")
+              mount=(--volume "$PWD/image-plugins:/opt/dc/plugins:ro")
               check "$target" "$probe/probe.dc" 0 '/spec.dc: valid' "${mount[@]}"
             fi
             mkdir -p "image-$target" && chmod 777 "image-$target"

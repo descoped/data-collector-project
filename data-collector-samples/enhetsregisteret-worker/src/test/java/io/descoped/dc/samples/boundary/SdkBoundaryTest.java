@@ -185,6 +185,20 @@ class SdkBoundaryTest {
         assertEquals(List.of(), found, "every plug-in's tests hold its boundary and load it as the server does");
     }
 
+    // the template is built against the version of dc this repository builds, which CI's step gives it too
+    // (-Ddc.version), so a copy of it never names an older dc
+    @Test
+    void thatThePlugInTemplateIsBuiltAgainstThisVersionOfDc() throws IOException {
+        Path root = repository();
+        Matcher version = Pattern.compile(
+                "<artifactId>data-collector-project</artifactId>\\s*<version>([^<]+)</version>")
+                .matcher(Files.readString(root.resolve("pom.xml")));
+        Matcher template = Pattern.compile("<dc.version>([^<]+)</dc.version>")
+                .matcher(Files.readString(root.resolve("examples/plugin-template/pom.xml")));
+        assertTrue(version.find() && template.find(), "the versions are found");
+        assertEquals(version.group(1), template.group(1), "the template's dc.version is this build's version");
+    }
+
     // a test source whose class is missing or older than it: the tests were not built since it changed
     private static List<String> stale(String plugIn, Path sources, Path classes) throws IOException {
         if (!Files.isDirectory(classes)) {
