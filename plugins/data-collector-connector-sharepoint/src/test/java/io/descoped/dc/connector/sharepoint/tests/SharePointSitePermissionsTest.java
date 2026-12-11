@@ -73,11 +73,12 @@ class SharePointSitePermissionsTest {
                 .itemAccess("hr-news", "party", Grant.user("lee", "Edit"), Grant.group("HR Members", "Read"));
     }
 
-    // the example, with the key of a test where it names a certificate bundle (the test kit makes keys, not
-    // certificates), and what the walk reads of the tenant cut to its sites and lists
+    // the example with what it keeps commented out for site-permissions (the login and the host's limits) written, the
+    // key of a test where it names a certificate bundle (the test kit makes keys, not certificates), and what the walk
+    // reads of the tenant cut to its sites and lists
     private static String text(String level, String login) {
         try {
-            String text = Files.readString(Path.of("specs/sharepoint.dc"))
+            String text = Files.readString(Path.of("specs/sharepoint.dc")).replace("//~ ", "")
                     .replace("client certificate \"sharepoint-certificate\"", "client key \"sharepoint-key\"")
                     .replace("drives all", "drives none").replace("site-pages all", "site-pages none")
                     .replace("files up to 2048 MB", "files none");
@@ -90,6 +91,11 @@ class SharePointSitePermissionsTest {
 
     private static String text(String level) {
         return text(level, "sharepoint-rest");
+    }
+
+    private static String keeping(String level) {
+        String line = "    site-permissions " + level + " with auth sharepoint-rest";
+        return text(level).replace(line, line + "\n    links keep-urls");
     }
 
     private SpecificationCase engineCase() {
@@ -398,12 +404,12 @@ class SharePointSitePermissionsTest {
 
     // a run of two passes, the second after the changes, perhaps stopped by a publish its store refuses at a position,
     // and run again: the stream of the second
-    private List<Message> twoPasses(String stop, int[] firstPass) throws InterruptedException {
+    private List<Message> twoPasses(String stop, int[] firstPass, Runnable change) throws InterruptedException {
         layOut();
         try (SpecificationCase engineCase = engineCase()) {
             engineCase.run(text("items")).assertCompleted();
             firstPass[0] = engineCase.messages(TOPIC).size();
-            change();
+            change.run();
             if (stop != null) {
                 Ending refused = engineCase.run(text("items"), RefusingContentStore.refusingFrom(engineCase.store(),
                         TOPIC, stop));
@@ -417,17 +423,121 @@ class SharePointSitePermissionsTest {
     @Test
     void aPassStoppedAtAnyPositionAndResumedWritesWhatTheRunNothingDisturbedWrote() throws InterruptedException {
         int[] first = new int[1];
-        List<Message> reference = twoPasses(null, first);
+        List<Message> reference = twoPasses(null, first, this::change);
         // the pass that writes each kind of change: every position of the second pass
         List<String> positions = since(reference, first[0]).stream().map(Message::position)
                 .filter(position -> position.contains("/permissions:")).toList();
         assertTrue(positions.stream().anyMatch(position -> position.contains("/permissions:")), positions::toString);
         for (String stop : positions) {
             int[] earlier = new int[1];
-            List<Message> resumed = twoPasses(stop, earlier);
+            List<Message> resumed = twoPasses(stop, earlier, this::change);
             List<String> positions2 = since(resumed, earlier[0]).stream().map(Message::position).toList();
             assertEquals(positions2.size(), positions2.stream().distinct().count(), stop);
             assertEquals(stored(reference), stored(resumed), stop);
+        }
+    }
+
+    private static final String ITEM = "0f1e2d3c-4b5a-4968-8776-a5b4c3d2e1f0";
+
+    private static String linkGroup(String kind, String share) {
+        return "SharingLinks." + ITEM + "." + kind + "." + share;
+    }
+
+    private static final String ORG = "11111111-aaaa-4bbb-8ccc-111111111111";
+    private static final String ANON = "22222222-aaaa-4bbb-8ccc-222222222222";
+    private static final String FLEX = "33333333-aaaa-4bbb-8ccc-333333333333";
+
+    private void withSharingLinks() {
+        tenant.itemAccess("hr-news", "welcome", Grant.user("adele", "Read"),
+                Grant.group(linkGroup("OrganizationView", ORG), "Read"),
+                Grant.group(linkGroup("AnonymousEdit", ANON), "Edit"),
+                Grant.group(linkGroup("Flexible", FLEX), "Read"));
+    }
+
+    @Test
+    void theGroupsOfSharingLinksLoseTheirShareIdUnlessTheLinkNeedsASignInOrTheTextKeepsThem()
+            throws InterruptedException {
+        withSharingLinks();
+        try (SpecificationCase engineCase = engineCase()) {
+            engineCase.run(text("items")).assertCompleted();
+            List<Message> messages = engineCase.messages(TOPIC);
+            JsonNode value = document(messages, item("hr-news", "welcome")).get("value");
+            assertEquals(4, value.size());
+            // a user is as it is; the link that needs a sign-in keeps its share id; the others lose it, and say so
+            assertEquals("i:0#.f|membership|adele@contoso.com", value.get(0).path("Member").path("LoginName").asText());
+            assertTrue(value.get(0).path("@sharepoint.withheld").isMissingNode());
+            assertEquals(linkGroup("OrganizationView", ORG), value.get(1).path("Member").path("LoginName").asText());
+            assertTrue(value.get(1).path("@sharepoint.withheld").isMissingNode());
+            for (int n : new int[] {2, 3}) {
+                JsonNode assignment = value.get(n);
+                String kind = n == 2 ? "AnonymousEdit" : "Flexible";
+                assertEquals("SharingLinks." + ITEM + "." + kind + ".withheld",
+                        assignment.path("Member").path("LoginName").asText());
+                assertEquals("SharingLinks." + ITEM + "." + kind + ".withheld",
+                        assignment.path("Member").path("Title").asText());
+                assertEquals(List.of("Member.LoginName", "Member.Title"), List.of(
+                        assignment.path("@sharepoint.withheld").get(0).asText(),
+                        assignment.path("@sharepoint.withheld").get(1).asText()));
+            }
+            // no message of the stream holds the share ids that were left out; the one that needs a sign-in is kept
+            String all = messages.stream().flatMap(message -> message.contents().entrySet().stream()
+                    .filter(entry -> !entry.getKey().equals("manifest.json")).map(Map.Entry::getValue))
+                    .map(bytes -> new String(bytes, StandardCharsets.UTF_8)).collect(Collectors.joining());
+            assertFalse(all.contains(ANON) || all.contains(FLEX));
+            assertTrue(all.contains(ORG));
+        }
+    }
+
+    @Test
+    void keepUrlsStoresTheGroupsOfSharingLinksAsTheServiceGaveThem() throws InterruptedException {
+        withSharingLinks();
+        try (SpecificationCase engineCase = engineCase()) {
+            engineCase.run(keeping("items")).assertCompleted();
+            JsonNode value = document(engineCase.messages(TOPIC), item("hr-news", "welcome")).get("value");
+            assertEquals(linkGroup("AnonymousEdit", ANON), value.get(2).path("Member").path("LoginName").asText());
+            assertEquals(linkGroup("Flexible", FLEX), value.get(3).path("Member").path("Title").asText());
+            assertTrue(value.get(2).path("@sharepoint.withheld").isMissingNode());
+        }
+    }
+
+    @Test
+    void aListThatIsGoneHasItsItemsRecordsInThePassThatFoundItAndAStopDoesNotChangeThat()
+            throws InterruptedException {
+        int[] first = new int[1];
+        List<Message> reference = twoPasses(null, first, () -> tenant.restHides("hr-news"));
+        // the list and both its items with role assignments of their own, all in the second pass
+        assertEquals(List.of(item("hr-news", "party") + "gone:2", item("hr-news", "welcome") + "gone:2",
+                list("hr", "hr-news") + "gone:2").stream().sorted().toList(),
+                access(since(reference, first[0])));
+        List<String> stops = since(reference, first[0]).stream().map(Message::position)
+                .filter(position -> position.contains("/permissions:")).toList();
+        for (String stop : stops) {
+            List<Message> resumed = twoPasses(stop, new int[1], () -> tenant.restHides("hr-news"));
+            assertEquals(stored(reference), stored(resumed), stop);
+        }
+    }
+
+    @Test
+    void aListDeletedDuringTheScanOfItsItemsIsGoneWithTheItemsTheStateHeld() throws InterruptedException {
+        int[] first = new int[1];
+        // the page after item 2 is the second page: the list is deleted after the first
+        List<Message> reference = twoPasses(null, first, () -> tenant.restDeletesDuringScan("hr-news", 2));
+        assertEquals(List.of(item("hr-news", "party") + "gone:2", item("hr-news", "welcome") + "gone:2",
+                list("hr", "hr-news") + "gone:2").stream().sorted().toList(),
+                access(since(reference, first[0])));
+        for (String stop : since(reference, first[0]).stream().map(Message::position)
+                .filter(position -> position.contains("/permissions:")).toList()) {
+            List<Message> resumed = twoPasses(stop, new int[1], () -> tenant.restDeletesDuringScan("hr-news", 2));
+            assertEquals(stored(reference), stored(resumed), stop);
+        }
+        // and the pass after it asks again and writes nothing: the list's parts are gone
+        try (SpecificationCase engineCase = engineCase()) {
+            engineCase.run(text("items")).assertCompleted();
+            tenant.restHides("hr-news");
+            engineCase.run(text("items")).assertCompleted();
+            int second = engineCase.messages(TOPIC).size();
+            engineCase.run(text("items")).assertCompleted();
+            assertEquals(List.of(), access(since(engineCase.messages(TOPIC), second)));
         }
     }
 

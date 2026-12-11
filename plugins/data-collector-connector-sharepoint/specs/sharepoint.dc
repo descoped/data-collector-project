@@ -8,39 +8,39 @@ specification SHAREPOINT "Every site, library, file, list and page the collector
     // Microsoft asks a client to name itself: NONISV|company|app/version
     header User-Agent = "NONISV|Contoso|dc-sharepoint/1"
     // Microsoft's resource units of SharePoint, per app per tenant, for a tenant of up to 1,000 licences: 1,250 a
-    // minute and 1,200,000 a day, for Graph and SharePoint's REST API together. Graph takes 1,000 and 1,000,000 of
-    // them here and the REST API of the tenant's host the rest (below). A download costs 1, a listing and a delta 2
-    // (Microsoft counts a delta with a token as 1; dc counts every page as 2, which stays under the budget), and a
-    // permission request 5, as Microsoft counts "all permission resource operations" (this text reads none:
+    // minute and 1,200,000 a day, for Graph and SharePoint's REST API together; a download costs 1, a listing and a
+    // delta 2 (Microsoft counts a delta with a token as 1; dc counts every page as 2, which stays under the budget),
+    // and a permission request 5, as Microsoft counts "all permission resource operations" (this text reads none:
     // permissions none)
     limits {
       at most 4 at once
-      budget 1000 per 1m
-      budget 1000000 per 24h
+      budget 1250 per 1m
+      budget 1200000 per 24h
       cost 1 for get "/v1.0/drives/*/items/*/content"
       cost 1 for get "/v1.0/drives/*/items/*/versions/*/content"
       cost 5 for get "/v1.0/drives/*/items/*/permissions"
       cost 2
     }
 
-    // SharePoint's REST API is at the tenant's own host. Microsoft gives its calls no cost of their own (it estimates
-    // about 2 units for a request), so dc counts 2 for each, as for a listing of Graph's; the path of a site is
-    // /sites/{name} or /teams/{name}, a subsite's more segments below it (the lines go to three). The host also serves
-    // the downloads Graph redirects to, already counted at Graph's origin: they cost 0 here. This text reads no site
-    // role assignments (site-permissions none), so nothing is spent here.
-    limits for "https://contoso.sharepoint.com" {
-      at most 4 at once
-      budget 250 per 1m
-      budget 200000 per 24h
-      cost 2 for get "/_api/**"
-      cost 2 for get "/sites/*/_api/**"
-      cost 2 for get "/sites/*/*/_api/**"
-      cost 2 for get "/sites/*/*/*/_api/**"
-      cost 2 for get "/teams/*/_api/**"
-      cost 2 for get "/teams/*/*/_api/**"
-      cost 2 for get "/teams/*/*/*/_api/**"
-      cost 0
-    }
+    // To read the role assignments of sites, lists and list items (site-permissions below), the app's budget is shared
+    // with SharePoint's REST API at the tenant's host: write Graph's budget above as 1000 a minute and 1000000 a day,
+    // and uncomment the block here. Microsoft gives REST calls no cost of their own (an average of 2 units a request),
+    // so each counts 2, as a listing of Graph's. The host also serves the downloads Graph redirects to, which Graph's
+    // limits count: they cost 0 here. A path cannot say "at any depth below /_api/": a site is at /sites/{name} or
+    // /teams/{name} and its subsites below it, which the lines go to three segments of.
+    //~ limits for "https://contoso.sharepoint.com" {
+    //~   at most 4 at once
+    //~   budget 250 per 1m
+    //~   budget 200000 per 24h
+    //~   cost 2 for get "/_api/**"
+    //~   cost 2 for get "/sites/*/_api/**"
+    //~   cost 2 for get "/sites/*/*/_api/**"
+    //~   cost 2 for get "/sites/*/*/*/_api/**"
+    //~   cost 2 for get "/teams/*/_api/**"
+    //~   cost 2 for get "/teams/*/*/_api/**"
+    //~   cost 2 for get "/teams/*/*/*/_api/**"
+    //~   cost 0
+    //~ }
   }
 
   auth entra oauth {
@@ -51,18 +51,22 @@ specification SHAREPOINT "Every site, library, file, list and page the collector
     scope "https://graph.microsoft.com/.default"
   }
 
+  // A login the text declares needs its credentials bound by the operator (data.collector.credentials.<name>.issuers)
+  // before a run, whether a line uses it or not: so SharePoint's REST API's login is declared only where it is used.
+  // To read the role assignments of sites, lists and list items, uncomment this login and the limits above, bind the
+  // certificate "sharepoint-certificate" (data.collector.sslBundle.*) to the issuer, and write site-permissions below.
   // SharePoint's REST API takes an app-only token only for an app that proves itself with a certificate (a client
   // secret gives a token it refuses), and only for the tenant's own host, which the login lists with for: its token
-  // goes nowhere else, Graph's origin included
-  auth sharepoint-rest oauth {
-    issuer "https://login.microsoftonline.com/${tenant}/v2.0"
-    client id setting 'entra.clientId'
-    client certificate "sharepoint-certificate"
-    audience token endpoint
-    grant client credentials
-    scope "https://contoso.sharepoint.com/.default"
-    for "https://contoso.sharepoint.com"
-  }
+  // goes nowhere else, Graph's origin included.
+  //~ auth sharepoint-rest oauth {
+  //~   issuer "https://login.microsoftonline.com/${tenant}/v2.0"
+  //~   client id setting 'entra.clientId'
+  //~   client certificate "sharepoint-certificate"
+  //~   audience token endpoint
+  //~   grant client credentials
+  //~   scope "https://contoso.sharepoint.com/.default"
+  //~   for "https://contoso.sharepoint.com"
+  //~ }
 
   sharepoint contoso {
     auth entra
@@ -73,6 +77,7 @@ specification SHAREPOINT "Every site, library, file, list and page the collector
     files up to 2048 MB
     versions latest
     permissions none
+    // site-permissions items with auth sharepoint-rest
     site-permissions none
   }
 }

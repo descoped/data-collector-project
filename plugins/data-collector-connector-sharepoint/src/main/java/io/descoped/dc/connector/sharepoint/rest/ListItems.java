@@ -83,18 +83,20 @@ final class ListItems {
         final String listId;
         final long pass;
         final String at;
+        final boolean keepUrls;
         final TreeSet<Long> held;
         final Map<Long, ObjectNode> buckets = new HashMap<>();
         // the buckets the page being read changed
         final Set<Long> touched = new HashSet<>();
 
-        Scan(Rest rest, WalkContext context, String siteId, String listId, String at, long pass,
+        Scan(Rest rest, WalkContext context, String siteId, String listId, String at, boolean keepUrls, long pass,
              TreeSet<Long> held) {
             this.rest = rest;
             this.context = context;
             this.siteId = siteId;
             this.listId = listId;
             this.at = at;
+            this.keepUrls = keepUrls;
             this.pass = pass;
             this.held = held;
         }
@@ -128,26 +130,33 @@ final class ListItems {
      * @param siteId the site
      * @param listId the list
      * @param at     the list's URL: {@code {site}/_api/web/lists(guid'{id}')}
+     * @param keepUrls whether the groups of sharing links are stored as they are
      * @param pass   the pass
+     * @return {@code null} when the scan ended; when the service says the list is not there ({@code 404}, also partway
+     *         through), the numbers of the buckets the state has of its items, which the caller deals with
      * @throws InterruptedException when the run was stopped
      */
-    static void scan(Rest rest, WalkContext context, RestHeld.ListParts held, String siteId, String listId,
-                     String at, long pass) throws InterruptedException {
-        Scan scan = new Scan(rest, context, siteId, listId, at, pass, new TreeSet<>(held.buckets));
+    static Set<Long> scan(Rest rest, WalkContext context, RestHeld.ListParts held, String siteId, String listId,
+                          String at, boolean keepUrls, long pass) throws InterruptedException {
+        Scan scan = new Scan(rest, context, siteId, listId, at, keepUrls, pass, new TreeSet<>(held.buckets));
         String part = Parts.restScan(siteId, listId);
         ObjectNode state = SitePermissions.state(context, part);
         boolean here = state.path("pass").asLong() == pass;
         if (!(here && state.path("done").asBoolean())) {
             String start = at + "/items?$select=Id,HasUniqueRoleAssignments&$top=" + PAGE;
             boolean resumed = here && state.hasNonNull("link");
-            enumerate(scan, part, resumed ? state.get("link").asText() : start, resumed ? start : null);
+            if (!enumerate(scan, part, resumed ? state.get("link").asText() : start, resumed ? start : null)) {
+                return scan.held;
+            }
         }
         goneItems(scan);
+        return null;
     }
 
     // the pages of the items, each a batch
     // a link the state kept that the service refuses, which it may after a stop, starts the scan again at its start
-    private static void enumerate(Scan scan, String part, String first, String again) throws InterruptedException {
+    // false when the service says the list is not there
+    private static boolean enumerate(Scan scan, String part, String first, String again) throws InterruptedException {
         String url = first;
         String start = again;
         while (url != null) {
@@ -159,9 +168,7 @@ final class ListItems {
             }
             start = null;
             if (page.status() == 404) {
-                // the list is gone: no item has role assignments, and each the state has is gone
-                scan.context.commit(PartChanges.none().put(part, ended(scan.pass)));
-                return;
+                return false;
             }
             if (page.status() != 200) {
                 throw Rest.failed(Codes.REFUSED, "the items of a list", page);
@@ -183,6 +190,7 @@ final class ListItems {
             commits.flush();
             url = next;
         }
+        return true;
     }
 
     private static String ended(long pass) {
@@ -202,7 +210,7 @@ final class ListItems {
         try (WalkTasks tasks = scan.context.tasks()) {
             for (long id : unique) {
                 tasks.fork(() -> reads.put(id, Optional.ofNullable(Roles.assignments(scan.rest,
-                        scan.itemUrl(id)))));
+                        scan.itemUrl(id), scan.keepUrls))));
             }
             tasks.join();
         }

@@ -96,7 +96,8 @@ final class SharePointWords {
                 Word.of("links", NAME, "links", 2, "Whether the URL of a sharing link that needs no sign-in (scope"
                                 + " anonymous, or none) is stored with the permissions: it is a credential, so it is"
                                 + " left out unless the text keeps it; the URL of a link that needs a sign-in is"
-                                + " kept.",
+                                + " kept. The same holds for the share id in the name of the hidden group of a link, in"
+                                + " the role assignments of site-permissions.",
                         choice(List.of(List.of(keyword("drop-anonymous-urls")), List.of(keyword("keep-urls")))))
                         .once().withDefault("drop-anonymous-urls").withCodes(Codes.LINKS_UNUSED),
                 Word.of("site-permissions", NAME, "permissions", 2, "Whether who has access to the sites, lists and"
@@ -115,7 +116,7 @@ final class SharePointWords {
                         + " (it takes only a token for the tenant's SharePoint host), or it reads none and names one."),
                 new Code(Codes.NOT_A_SITE, "A listed site is not an https URL with a host and no query or fragment."),
                 new Code(Codes.SITE_TWICE, "A site listed twice."),
-                new Code(Codes.LINKS_UNUSED, "The line links is given and the text does not read permissions."),
+                new Code(Codes.LINKS_UNUSED, "The line links is given and the text reads no permissions or role assignments."),
                 new Code(Codes.OUT_OF_RANGE, "A number of megabytes of the line files that is 0 or above "
                         + MOST_MB + "."),
                 new Code(Codes.RESYNC, "Graph refused a drive's delta link and the changes since a time, or a"

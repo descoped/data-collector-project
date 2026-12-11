@@ -30,8 +30,10 @@ import java.util.Set;
  * <li>{@code items}: also each item of those lists that has its own, at
  * {@code listitem:{siteId}/{listId}/{itemId}/permissions:{hash}} ({@link ListItems}).</li>
  * </ul>
- * The {@code hash} is that of the document the position holds, so a position is written once: what changed has
- * another. A record that the role assignments are gone is at {@code .../permissions:gone:{pass}}.
+ * The {@code hash} is that of the document the position holds, so a position is written once in a pass and what
+ * changed has another. Across passes a document may come back to an earlier position (A, then B, then A again; or after
+ * a level is lowered and raised), so the latest message of a position in the stream is the current one. A record that
+ * the role assignments are gone is at {@code .../permissions:gone:{pass}}.
  * No REST API has a delta of role assignments, so each pass asks again for the site's and each list's, and for the list
  * items it enumerates a list's items with {@code Id} and {@code HasUniqueRoleAssignments}, and reads the role
  * assignments of those that have their own. What the pass stores of each is held to the hash the state has of what the
@@ -104,13 +106,14 @@ public final class SitePermissions {
      *
      * @param level the level
      * @param login the name of the login, {@code null} for {@link Level#NONE}
+     * @param keepUrls whether the groups of sharing links are stored as they are ({@code links keep-urls})
      */
-    public record Wanted(Level level, String login) {
+    public record Wanted(Level level, String login, boolean keepUrls) {
 
         /**
          * Nothing.
          */
-        public static final Wanted NONE = new Wanted(Level.NONE, null);
+        public static final Wanted NONE = new Wanted(Level.NONE, null, false);
     }
 
     private SitePermissions() {
@@ -161,10 +164,10 @@ public final class SitePermissions {
         }
         Level level = wanted.level();
         stale(context, held, site.id(), Set.copyOf(lists), level, pass);
-        siteLevel(rest, context, site, web, pass);
+        siteLevel(rest, context, site, web, wanted.keepUrls(), pass);
         if (level.atLeast(Level.LISTS)) {
             for (String list : lists) {
-                listLevel(rest, context, held, site, web, list, level.atLeast(Level.ITEMS), pass);
+                listLevel(rest, context, held, site, web, list, level.atLeast(Level.ITEMS), wanted.keepUrls(), pass);
             }
         }
     }
@@ -236,7 +239,8 @@ public final class SitePermissions {
     }
 
     // a site's own role assignments, when this pass has not read them
-    private static void siteLevel(Rest rest, WalkContext context, Discovery.Site site, String web, long pass)
+    private static void siteLevel(Rest rest, WalkContext context, Discovery.Site site, String web,
+                                  boolean keepUrls, long pass)
             throws InterruptedException {
         String part = Parts.restSite(site.id());
         ObjectNode state = state(context, part);
@@ -245,30 +249,71 @@ public final class SitePermissions {
         }
         String at = web + "/_api/web";
         Boolean unique = Roles.unique(rest, at);
-        Roles.Read read = Boolean.TRUE.equals(unique) ? Roles.assignments(rest, at) : null;
+        Roles.Read read = Boolean.TRUE.equals(unique) ? Roles.assignments(rest, at, keepUrls) : null;
         settle(context, part, state, read, Parts.site(site.id()), pass);
     }
 
     // a list's own role assignments, when this pass has not read them, and its items' as far as the level goes
     private static void listLevel(Rest rest, WalkContext context, RestHeld held, Discovery.Site site, String web,
-                                  String listId, boolean items, long pass) throws InterruptedException {
+                                  String listId, boolean items, boolean keepUrls, long pass)
+            throws InterruptedException {
         String part = Parts.restList(site.id(), listId);
         ObjectNode state = state(context, part);
         String at = web + "/_api/web/lists(guid'" + listId + "')";
+        if (state.path("gone").asLong() == pass) {
+            // a run stopped while it dealt with a list that is gone: what is left of it is dealt with
+            listGone(context, site.id(), listId, held.list(site.id(), listId).buckets, items, state, part, pass);
+            return;
+        }
         if (state.path("pass").asLong() != pass) {
             Boolean unique = Roles.unique(rest, at);
-            Roles.Read read = Boolean.TRUE.equals(unique) ? Roles.assignments(rest, at) : null;
-            state = settle(context, part, state, read, Parts.list(site.id(), listId), pass);
             if (unique == null) {
-                // the list is gone: the next pass finds it so, and its items go with it
+                listGone(context, site.id(), listId, held.list(site.id(), listId).buckets, items, state, part, pass);
                 return;
             }
+            Roles.Read read = unique ? Roles.assignments(rest, at, keepUrls) : null;
+            state = settle(context, part, state, read, Parts.list(site.id(), listId), pass);
         }
         if (items && state.path("items").asLong() != pass) {
-            ListItems.scan(rest, context, held.list(site.id(), listId), site.id(), listId, at, pass);
+            Set<Long> buckets = ListItems.scan(rest, context, held.list(site.id(), listId), site.id(), listId, at,
+                    keepUrls, pass);
+            if (buckets != null) {
+                // the list was deleted during the scan
+                listGone(context, site.id(), listId, buckets, true, state, part, pass);
+                return;
+            }
             state.put("items", pass);
             context.commit(PartChanges.none().put(part, state.toString()));
         }
+    }
+
+    // a list that Graph lists and the service says is not there (404, when its role assignments or its items are asked
+    // for): in this pass, the record that its role assignments are gone, a record for each of its items that had role
+    // assignments of their own, and its parts removed. The list's part says in the first commit that the list is gone in
+    // this pass (without its hash), with the first of the removals, so that a run that goes on after a stop at any place
+    // of it ends the same work, and writes what a run nothing stopped writes
+    private static void listGone(WalkContext context, String siteId, String listId, Set<Long> buckets, boolean items,
+                                 ObjectNode state, String part, long pass) {
+        if (Graph.text(state, "hash") != null) {
+            gone(context, goneAt(Parts.list(siteId, listId), pass));
+        }
+        ObjectNode marked = state.deepCopy();
+        marked.remove("hash");
+        marked.put("pass", pass).put("items", pass).put("gone", pass);
+        Commits commits = new Commits(context);
+        commits.put(part, marked.toString());
+        if (items) {
+            for (long bucket : buckets) {
+                String key = Parts.restItems(siteId, listId, bucket);
+                ListItems.goneIn(context, siteId, listId, state(context, key), pass);
+                commits.remove(key);
+            }
+            String scan = Parts.restScan(siteId, listId);
+            if (context.state().part(scan).isPresent()) {
+                commits.remove(scan);
+            }
+        }
+        commits.flush();
     }
 
     // what a read gives of a thing's role assignments, held to the hash the state has of the last: the document when

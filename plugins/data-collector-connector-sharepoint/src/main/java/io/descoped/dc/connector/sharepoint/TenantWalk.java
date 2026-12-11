@@ -167,7 +167,8 @@ final class TenantWalk implements Walk {
         boolean versions = false;
         Access.Level permissions = Access.Level.NONE;
         boolean keepUrls = false;
-        SitePermissions.Wanted rest = SitePermissions.Wanted.NONE;
+        SitePermissions.Level level = SitePermissions.Level.NONE;
+        String login = null;
         for (Line line : connector.lines()) {
             switch (line.word()) {
                 case "sites" -> {
@@ -185,17 +186,20 @@ final class TenantWalk implements Walk {
                 case "permissions" -> permissions = line.has("files") ? Access.Level.FILES
                         : line.has("libraries") ? Access.Level.LIBRARIES : Access.Level.NONE;
                 case "links" -> keepUrls = line.has("keep-urls");
-                case "site-permissions" -> rest = line.has("none") ? SitePermissions.Wanted.NONE
-                        : new SitePermissions.Wanted(line.has("items") ? SitePermissions.Level.ITEMS
-                        : line.has("lists") ? SitePermissions.Level.LISTS : SitePermissions.Level.SITES,
-                        line.login("login"));
+                case "site-permissions" -> {
+                    level = line.has("none") ? SitePermissions.Level.NONE
+                            : line.has("items") ? SitePermissions.Level.ITEMS
+                            : line.has("lists") ? SitePermissions.Level.LISTS : SitePermissions.Level.SITES;
+                    login = line.has("none") ? null : line.login("login");
+                }
                 default -> {
                     // auth: the login is dc's
                 }
             }
         }
         return new Wanted(new Discovery.Wanted(all, exceptPersonal, urls), drives, lists, pages, most, versions,
-                new Access.Wanted(permissions, keepUrls), rest);
+                new Access.Wanted(permissions, keepUrls), level == SitePermissions.Level.NONE
+                ? SitePermissions.Wanted.NONE : new SitePermissions.Wanted(level, login, keepUrls));
     }
 
     private static SiteBatch.Named named(Line line, String slot) {

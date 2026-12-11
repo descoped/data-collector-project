@@ -132,6 +132,8 @@ public final class GraphTenant {
     private boolean restRefuses;
     // the lists the REST service answers 404 for, though Graph still lists them
     private final Set<String> restHidden = new HashSet<>();
+    // the lists deleted while their items are enumerated: the page after this item's answers 404
+    private final Map<String, Long> deletedDuringScan = new LinkedHashMap<>();
     // the tenant's clock: minutes after EPOCH, one more for each change, so two runs over the same changes see the
     // same times
     private long minutes;
@@ -1080,6 +1082,19 @@ public final class GraphTenant {
     }
 
     /**
+     * Makes the REST service answer {@code 404} for the page of a list's items that follows the item with this id: the
+     * list is deleted while it is enumerated.
+     *
+     * @param list the list
+     * @param id   the id of the last item of the last page that is answered
+     * @return this tenant
+     */
+    public synchronized GraphTenant restDeletesDuringScan(String list, long id) {
+        deletedDuringScan.put(list, id);
+        return this;
+    }
+
+    /**
      * Makes the REST service refuse every request with {@code 403}, as it does an app that has no right to the site.
      *
      * @return this tenant
@@ -1736,6 +1751,9 @@ public final class GraphTenant {
         }
         String skip = request.query("$skiptoken");
         long after = skip == null ? 0 : Long.parseLong(skip.replaceAll(".*p_ID=(\\d+).*", "$1"));
+        if (skip != null && after >= deletedDuringScan.getOrDefault(list.key, Long.MAX_VALUE)) {
+            return restError(404, "-2147024809, System.ArgumentException", "The list does not exist.");
+        }
         String top = request.query("$top");
         int most = Math.min(restPageSize, top == null ? Integer.MAX_VALUE : Integer.parseInt(top));
         List<ListItem> all = list.items.values().stream().filter(item -> !item.deleted)

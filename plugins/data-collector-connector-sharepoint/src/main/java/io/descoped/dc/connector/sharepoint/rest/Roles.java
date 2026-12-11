@@ -72,10 +72,12 @@ public final class Roles {
      *
      * @param rest the REST API
      * @param at   the object's URL, as for {@link #unique}, or {@code {list}/items({id})}
+     * @param keepUrls whether the groups of sharing links are stored as they are ({@code links keep-urls}), and not
+     *                 less their share ids ({@link SharingLinks})
      * @return what the service gave, or {@code null} when it answers {@code 404}
      * @throws InterruptedException when the run was stopped
      */
-    public static Read assignments(Rest rest, String at) throws InterruptedException {
+    public static Read assignments(Rest rest, String at, boolean keepUrls) throws InterruptedException {
         Answer first = rest.get(at + EXPAND);
         if (first.status() == 404) {
             return null;
@@ -88,7 +90,7 @@ public final class Roles {
                 throw Rest.failed(Codes.REFUSED, "the role assignments of an object", page);
             }
             JsonNode json = Rest.json(page);
-            json.path("value").forEach(all::add);
+            json.path("value").forEach(each -> all.add(keepUrls ? each : SharingLinks.withhold(each)));
             String next = Rest.next(json);
             if (next == null) {
                 return new Read(document, first);

@@ -115,8 +115,13 @@ A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2
   `{site|list|listitem position}/permissions:{hash}`, a record `permissions-gone` where the object is gone or inherits
   again, and `permissions-skipped` for a personal site. No delta covers role assignments, so each pass asks again and
   writes only what changed; the hashes are kept in parts of at most a thousand items, so a list of any size works
-  across stops. `specs/sharepoint.dc` has the REST host's budget and costs. A text without the line asks for none of it,
-  and its stream is unchanged.
+  across stops. A list Graph lists and the service says is not there is gone in that pass, with a record for each of its
+  items that had role assignments of their own, also when it is deleted during the scan. The share id in the name of the
+  hidden group of a sharing link (`SharingLinks.{item}.{kind}.{share id}`) is left out unless the link needs a sign-in
+  (the `Organization...` kinds) or the text says `links keep-urls`, and `@sharepoint.withheld` says so. `specs/sharepoint.dc`
+  has the REST host's budget, costs and login as a commented block to uncomment, since a login a text declares needs its
+  credentials bound before a run whether a line uses it or not. A text without the line asks for none of it, and its
+  stream is unchanged.
 - A connector's walk downloads a document larger than one message of the store holds (`WalkContext.download`): dc
   writes the body to a temporary file, at most `data.collector.http.max-stream-bytes` as the file of an item stream,
   and gives it in parts of at most `maxBodyBytes()` (`Download`), which the walk stores at places of their own.

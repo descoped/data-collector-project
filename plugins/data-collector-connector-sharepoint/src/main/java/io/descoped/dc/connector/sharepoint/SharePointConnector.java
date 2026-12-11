@@ -63,8 +63,8 @@ public final class SharePointConnector implements ConnectorProvider {
     @Override
     public List<Problem> check(Connector connector) {
         List<Problem> problems = new ArrayList<>();
-        boolean reads = connector.lines().stream().anyMatch(line -> line.word().equals("permissions")
-                && !line.has("none"));
+        boolean reads = connector.lines().stream().anyMatch(line -> (line.word().equals("permissions")
+                || line.word().equals("site-permissions")) && !line.has("none"));
         for (Line line : connector.lines()) {
             switch (line.word()) {
                 case "sites" -> sites(line, problems);
@@ -87,7 +87,7 @@ public final class SharePointConnector implements ConnectorProvider {
                 case "links" -> {
                     if (!reads) {
                         problems.add(new Problem(line, null, Codes.LINKS_UNUSED, "The line links is given and the"
-                                + " text reads no permissions"));
+                                + " text reads no permissions or role assignments"));
                     }
                 }
                 default -> {
