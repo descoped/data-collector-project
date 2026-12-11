@@ -191,10 +191,10 @@ class SkippedEntryTest {
             scripted(engineCase);
             List<String> stopped = requests(engineCase, WorkerStatus.FAILED, () -> engineCase.run(DETAILS,
                     RefusingContentStore.refusingFrom(engineCase.store(), TOPIC, "e2")));
-            assertTrue(stopped.containsAll(List.of("GET /details/e1", "GET /details/e2", "GET /entries?page=0")),
-                    stopped::toString);
-            assertTrue(List.of("GET /details/e1", "GET /details/e2", "GET /details/e3", "GET /entries?page=0")
-                    .containsAll(stopped), stopped::toString);
+            // one of two outcomes, each request once
+            assertTrue(stopped.equals(List.of("GET /details/e1", "GET /details/e2", "GET /entries?page=0"))
+                    || stopped.equals(List.of("GET /details/e1", "GET /details/e2", "GET /details/e3",
+                    "GET /entries?page=0")), stopped::toString);
             assertEquals(List.of("e1"), engineCase.positions(TOPIC));
 
             assertEquals(List.of("GET /details/e2", "GET /details/e3", "GET /details/e4", "GET /details/e5",
