@@ -679,8 +679,9 @@ public final class GraphTenant {
      *
      * @param drive the drive
      * @param key   the item, {@code root} for the library
-     * @param type  {@code view} or {@code edit}
-     * @param scope {@code anonymous}, {@code organization} or {@code users}
+     * @param type  {@code view}, {@code edit} or {@code embed}, which has the HTML to embed it too
+     * @param scope {@code anonymous}, {@code organization} or {@code users}; {@code null} for a link with no scope,
+     *              as Microsoft's own example of a view link has
      * @return this tenant
      */
     public synchronized GraphTenant shareLink(String drive, String key, String type, String scope) {
@@ -689,9 +690,14 @@ public final class GraphTenant {
         String token = "link-token-" + ++links;
         ObjectNode link = permission.putObject("link");
         link.put("type", type);
-        link.put("scope", scope);
+        if (scope != null) {
+            link.put("scope", scope);
+        }
         link.put("webUrl", "https://contoso.sharepoint.com/:t:/s/" + drives.get(drive).key + "/E" + token + "?e="
                 + token);
+        if (type.equals("embed")) {
+            link.put("webHtml", "<iframe src=\"https://contoso.sharepoint.com/embed?e=" + token + "\"></iframe>");
+        }
         link.put("preventsDownload", false);
         permission.put("shareId", "u!" + token);
         return shared(drive, item, permission);

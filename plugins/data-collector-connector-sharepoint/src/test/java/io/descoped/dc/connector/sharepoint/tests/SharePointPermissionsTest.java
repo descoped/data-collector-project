@@ -15,6 +15,7 @@ import org.junit.jupiter.api.Test;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
@@ -395,6 +396,77 @@ class SharePointPermissionsTest {
             after(engineCase, asked).stream().filter(request -> request.path().endsWith("/root/delta"))
                     .skip(1).forEach(request -> assertNull(request.header("Prefer"), request::line));
         }
+    }
+
+    @Test
+    void aLinkWithNoScopeIsTakenAsAnonymousAndItsCredentialsAreWithheld() throws InterruptedException {
+        tenant.shareLink("docs", "leave.txt", "embed", null);
+        try (SpecificationCase engineCase = engineCase()) {
+            engineCase.run(text("permissions files")).assertCompleted();
+            List<Message> messages = engineCase.messages(TOPIC);
+            Message leave = at(messages, itemPosition(messages, item("leave.txt")) + "/permissions");
+            JsonNode permission = json(leave.text("permissions")).path("value").get(3);
+            JsonNode link = permission.path("link");
+            assertFalse(link.has("scope"));
+            assertEquals("embed", link.path("type").asText());
+            assertFalse(link.has("webUrl"));
+            assertFalse(link.has("webHtml"));
+            assertFalse(permission.has("shareId"));
+            assertEquals(List.of("link.webUrl", "link.webHtml", "shareId"), List.of(
+                    permission.path("@sharepoint.withheld").get(0).asText(),
+                    permission.path("@sharepoint.withheld").get(1).asText(),
+                    permission.path("@sharepoint.withheld").get(2).asText()));
+            assertTrue(messages.stream().flatMap(message -> message.contents().values().stream())
+                    .map(bytes -> new String(bytes, StandardCharsets.UTF_8))
+                    .noneMatch(content -> content.contains("link-token-1")));
+        }
+    }
+
+    @Test
+    void aSweepOwedWhenTheLevelDropsIsNotLeftToAnOldPassWhenItRisesAgain() throws InterruptedException {
+        tenant.pageSize(2);
+        try (SpecificationCase engineCase = engineCase()) {
+            engineCase.run(text("permissions files")).assertCompleted();
+            int written = engineCase.messages(TOPIC).size();
+            tenant.grant("docs", "forms", "Robin Danielsen", "write");
+            // the second pass is stopped in its sweep: at the last permissions it writes
+            String stop = itemPosition(engineCase.messages(TOPIC), item("forms/form1.txt")) + "/permissions";
+            Ending refused = engineCase.run(text("permissions files"), RefusingContentStore.refusingFrom(
+                    engineCase.store(), TOPIC, stop));
+            assertTrue(refused.isFailed());
+
+            // the level drops: this pass owes no sweep and the stopped one is dropped
+            engineCase.run(text("permissions libraries")).assertCompleted();
+            // and rises again: the drive is listed again once, with no sweep of the old pass beside it
+            int asked = engineCase.source().requests().size();
+            engineCase.run(text("permissions files")).assertCompleted();
+            List<ScriptedSource.Received> requests = after(engineCase, asked);
+            // each of the five items once (a list of permissions is two pages here)
+            assertEquals(5, permissionRequests(requests).stream().map(ScriptedSource.Received::path).distinct()
+                    .count());
+            // the five items, two a page, once
+            assertEquals(3, deltas(requests).size());
+            assertEquals(1, restarts(engineCase).stream().filter(restart -> restart.endsWith(" sharepoint.reread"))
+                    .count(), restarts(engineCase)::toString);
+            assertTrue(engineCase.messages(TOPIC).size() > written);
+
+            // and it is over: the next pass asks for the changes alone
+            asked = engineCase.source().requests().size();
+            engineCase.run(text("permissions files")).assertCompleted();
+            assertEquals(1, deltas(after(engineCase, asked)).size());
+            assertEquals(List.of(), permissionRequests(after(engineCase, asked)));
+        }
+    }
+
+    private static List<String> restarts(SpecificationCase engineCase) throws InterruptedException {
+        List<String> restarts = new ArrayList<>();
+        for (Message message : engineCase.messages(TOPIC + "-pages")) {
+            for (JsonNode restart : json(new String(message.contents().get("mark"), StandardCharsets.UTF_8))
+                    .path("restarts")) {
+                restarts.add(restart.path("part").asText() + " " + restart.path("code").asText());
+            }
+        }
+        return restarts;
     }
 
     // the changes of a second pass: a user for a file, a link for another, a folder's sharing, a file deleted

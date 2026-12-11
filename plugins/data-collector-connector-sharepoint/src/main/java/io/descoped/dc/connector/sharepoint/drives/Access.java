@@ -206,11 +206,18 @@ public final class Access {
         }
     }
 
+    // whether the link's scope needs a sign-in; a link with no scope (Microsoft's own example of a view link has none)
+    // is taken as anonymous
+    private static boolean needsSignIn(ObjectNode link) {
+        String scope = Graph.text(link, "scope");
+        return scope != null && SIGN_IN.contains(scope);
+    }
+
     // a permission less the properties that are a bearer credential: the URL and embed HTML of a link that needs no
     // sign-in, and the share's token of that permission
     private static JsonNode withoutCredentials(JsonNode permission) {
         if (permission instanceof ObjectNode object && object.get("link") instanceof ObjectNode link
-                && !SIGN_IN.contains(Graph.text(link, "scope"))) {
+                && !needsSignIn(link)) {
             ArrayNode withheld = Graph.object().putArray("withheld");
             for (String field : new String[] {"webUrl", "webHtml"}) {
                 if (link.remove(field) != null) {

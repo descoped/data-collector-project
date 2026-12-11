@@ -134,7 +134,7 @@ public final class DeltaPart {
     }
 
     /**
-     * Keeps a field in the part's state with each commit, from the next one: what the walk learns of the part while it
+     * Keeps a field in the part's state with each commit, from the commit of the page being handled: what the walk learns of the part while it
      * reads its pages and a pass that goes on needs.
      *
      * @param field the field

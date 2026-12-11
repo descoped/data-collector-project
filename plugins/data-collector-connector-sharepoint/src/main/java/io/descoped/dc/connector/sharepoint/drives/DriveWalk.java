@@ -111,8 +111,11 @@ public final class DriveWalk {
                 tasks.join();
             }
         });
-        if (walk.level == Access.Level.FILES) {
+        if (walk.level == Access.Level.FILES && !walk.delta.whole()) {
             Sweep.run(graph, driveId, pass, walk.urls);
+        } else {
+            // a pass that lists the drive reads every permission, and below the level files none is swept
+            Sweep.forget(graph, driveId, walk.level);
         }
     }
 
