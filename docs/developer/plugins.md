@@ -54,7 +54,7 @@ finds every provider of a service in one place, `io.descoped.dc.api.internal.Pro
 the module layer of each plug-in the server loaded. Nothing in a specification names a class, and dc loads no class
 by a name a specification gives.
 
-| Kind | Interface (`io.descoped.dc.api...`) | How dc chooses it | Contract (`io.descoped.dc.testkit.contract`) | Example in this repository |
+| Kind | Interface (`io.descoped.dc.api...`) | How dc chooses it | Contract (`io.descoped.dc.testkit.contract`; a connector's `io.descoped.dc.testkit.connector`) | Example in this repository |
 |---|---|---|---|---|
 | Query language | `query.QueryLanguage` | by its name, on the `uses` line and in each query | `QueryLanguageContract` | `css` (data-collector-query-css), `lines` (the samples) |
 | Functions | `function.FunctionProvider` | by its name, on the `uses` line and in each call | `FunctionProviderContract` | `sign` (the samples) |
@@ -227,9 +227,9 @@ by default. A plug-in that logs through a library adds that library's loggers.
 
 ## The contracts
 
-Each kind has a contract in the test kit, package `io.descoped.dc.testkit.contract`: in `data-collector-testkit-base`
-for the kinds whose contract runs no specification, and in `data-collector-testkit` for a connector, whose contracts
-read, print, check and run texts with dc (the base cannot depend on dc's engine, since core's tests use plug-ins that
+Each kind has a contract in the test kit: in `data-collector-testkit-base`, package `io.descoped.dc.testkit.contract`,
+for the kinds whose contract runs no specification, and in `data-collector-testkit`, package
+`io.descoped.dc.testkit.connector`, for a connector, whose contracts read, print, check and run texts with dc (the base cannot depend on dc's engine, since core's tests use plug-ins that
 test with it). Each is an abstract JUnit 6 class whose
 tests hold what dc relies on of every plug-in of that kind, from the caller's side. The plug-in's test
 class extends it, gives the plug-in and the few samples the contract asks for, and passes. A plug-in that cannot do
@@ -1020,7 +1020,7 @@ each book's content and pages fetched at once.
 ### The contracts
 
 `ConnectorGrammarContract` and `ConnectorContract` are in `data-collector-testkit`, package
-`io.descoped.dc.testkit.contract`, since they read, check and run texts with dc. The connector's tests have them on
+`io.descoped.dc.testkit.connector`, since they read, check and run texts with dc. The connector's tests have them on
 their path, registered as a deployment registers it.
 
 `ConnectorGrammarContract` holds its words. The hooks: `provider()`; `texts()`, specifications that together use

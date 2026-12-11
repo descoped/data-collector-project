@@ -4,7 +4,7 @@ import io.descoped.dc.api.connector.ConnectorProvider;
 import io.descoped.dc.connector.sharepoint.simulator.GraphTenant;
 import io.descoped.dc.testkit.simulator.ScriptedSource;
 import io.descoped.dc.testkit.SpecificationCase;
-import io.descoped.dc.testkit.contract.ConnectorContract;
+import io.descoped.dc.testkit.connector.ConnectorContract;
 
 import java.util.List;
 import java.util.Map;

@@ -2,7 +2,7 @@ package io.descoped.dc.connector.sharepoint;
 
 import io.descoped.dc.api.connector.ConnectorProvider;
 import io.descoped.dc.connector.sharepoint.graph.Codes;
-import io.descoped.dc.testkit.contract.ConnectorGrammarContract;
+import io.descoped.dc.testkit.connector.ConnectorGrammarContract;
 
 import java.util.List;
 import java.util.Map;

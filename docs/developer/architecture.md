@@ -403,7 +403,8 @@ These are the rules of dc. New and changed code meets them.
   collectors. `SdkBoundaryTest` reads this from the built modules' descriptors, classes and resources. Core names the
   language `css`, which a crawl's `follow links in` takes, and no class or module of it.
 - **Plug-ins behave the same.** Every plug-in's tests extend the contract of its kind in
-  `io.descoped.dc.testkit.contract` and pass. A plug-in that cannot meet a point says so through the contract's hook,
+  `io.descoped.dc.testkit.contract` (data-collector-testkit-base), or a connector's in `io.descoped.dc.testkit.connector`
+  (data-collector-testkit), and pass. No package of the kit is in two artifacts. A plug-in that cannot meet a point says so through the contract's hook,
   never by skipping a test ([Plug-ins](plugins.md)).
 - **One reactor, one version.** Every module inherits the root POM and is released with it. Modules depend on each
   other with `${project.version}`. Dependency versions are properties in the root POM, not `dependencyManagement`,

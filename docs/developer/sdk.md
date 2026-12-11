@@ -23,7 +23,8 @@ that is meant to be built on, and it has four parts.
   check and run a specification in its own JVM, without the server.
 - **The test kit**, the modules `data-collector-testkit` and `data-collector-testkit-base`. A test runs the text of a
   specification against a source the test answers for, and asserts on what a caller of dc can see. The kit holds the
-  contracts, abstract JUnit classes (`io.descoped.dc.testkit.contract`), one for each kind of plug-in: the tests of a
+  contracts, abstract JUnit classes (`io.descoped.dc.testkit.contract` in the base, `io.descoped.dc.testkit.connector`
+  for a connector), one for each kind of plug-in: the tests of a
   plug-in extend the contract of its kind and pass. It also writes and checks the documents of a plug-in's feature
   (`FeatureDocuments`). The base is the part that runs no specification, so it does not depend on dc's engine: the
   plug-ins that dc's own engine tests use (`css`, `rawdata`, `discarding`) test with it alone, and the rest of the kit
@@ -74,7 +75,7 @@ ships (`data-collector-query-css`, `data-collector-fetcher-browser`) are in the 
 | `data-collector-core` | an application that embeds dc | the packages `io.descoped.dc.core.executor` and `io.descoped.dc.core.certificate` ([The embedding API](#the-embedding-api)); nothing else |
 | `data-collector-dsl-model` | an application or a tool that reads the text of a specification into its model, or prints a model as text | see the note below the table |
 | `data-collector-dsl` | a tool that parses or formats the text of a specification without dc's model | see the note below the table |
-| `data-collector-testkit` | the tests of a specification, or of a plug-in a specification uses | the package `io.descoped.dc.testkit`: `SpecificationCase`, `Run`, `Ending`, `Message`, `StreamGuarantees` |
+| `data-collector-testkit` | the tests of a specification, or of a plug-in a specification uses | the packages `io.descoped.dc.testkit` (`SpecificationCase`, `Run`, `Ending`, `Message`, `StreamGuarantees`) and `io.descoped.dc.testkit.connector` (`ConnectorGrammarContract`, `ConnectorContract`) |
 | `data-collector-testkit-base` | the tests of a plug-in: the simulated sources and their host, the contracts, the documents of its feature, golden files, the captured log and the heap canary | the packages `io.descoped.dc.testkit.simulator`, `io.descoped.dc.testkit.contract`, `io.descoped.dc.testkit.language`, `io.descoped.dc.testkit.golden`, `io.descoped.dc.testkit.stream`, `io.descoped.dc.testkit.content`, `io.descoped.dc.testkit.log` and `io.descoped.dc.testkit.heap` |
 | `data-collector-content-store-rawdata` | the content store `rawdata`, which the test kit runs a case with and an application may write with | it exports nothing and is found as a provider; its provider name and configuration keys ([Configuration](../user/configuration.md)) |
 | `data-collector-content-store-discarding` | the content store `discarding`, the default of a `Worker` built without a content store setting; not on Central, built from the tag | it exports nothing; it is found as a provider |
@@ -86,7 +87,7 @@ the language and their versions ([The specification language](../language/README
 
 Not finished: the Java packages of `data-collector-dsl` and `data-collector-dsl-model` do not yet say in their
 Javadoc whether they are stable, and no test holds their signatures as `PluginApiTest` and `EmbeddingApiTest` hold
-those of the plug-in API and the embedding API. The contracts of `io.descoped.dc.testkit.contract` do not say it either.
+those of the plug-in API and the embedding API. The contracts of `io.descoped.dc.testkit.contract` and `io.descoped.dc.testkit.connector` do not say it either.
 
 ## Depending on the SDK
 

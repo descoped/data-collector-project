@@ -85,7 +85,7 @@ A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2
 - A connector's walk downloads a document larger than one message of the store holds (`WalkContext.download`): dc
   writes the body to a temporary file, at most `data.collector.http.max-stream-bytes` as the file of an item stream,
   and gives it in parts of at most `maxBodyBytes()` (`Download`), which the walk stores at places of their own.
-- `ConnectorGrammarContract` (data-collector-testkit, `io.descoped.dc.testkit.contract`) holds a connector's words:
+- `ConnectorGrammarContract` (data-collector-testkit, `io.descoped.dc.testkit.connector`) holds a connector's words:
   accepted beside dc's, its document, texts that use every word and print back to themselves, its codes (but those its
   walk gives, `walkCodes()`), conflicts refused, secrets and settings kept dc's, no value in a message or a log, a minor
   that only adds, and no other text changed. `ConnectorContract` holds its run: each position once across a run
@@ -214,7 +214,8 @@ A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2
   under its own key, a page beside it under another, or both in one message ([content stores]).
 - A test kit (`data-collector-testkit`) runs a specification against a scripted source on a host of the case's own
   (`SpecificationCase.open()`), or a simulator the test writes on the kit's `SimulatedSource` and `SourceHost`, and
-  there is a contract test for each kind of plug-in, in the kit (`io.descoped.dc.testkit.contract`). The part of the
+  there is a contract test for each kind of plug-in, in the kit (`io.descoped.dc.testkit.contract`, and a connector's
+  in `io.descoped.dc.testkit.connector`, each package in one artifact). The part of the
   kit that runs no specification, `data-collector-testkit-base`, depends on no engine: the simulated sources, the
   contracts, the documents of a plug-in's feature (`FeatureDocuments`), golden files and the golden file of a stream,
   a store that refuses a publish, the captured log and the heap canary. A plug-in's tests use the plug-in API, the kit

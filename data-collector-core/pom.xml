@@ -163,33 +163,6 @@
 
     <build>
         <plugins>
-            <!-- The sources of the test kit that core's tests compile: all but its contracts of connectors, which no test
-                 of core extends. Their package, io.descoped.dc.testkit.contract, is data-collector-testkit-base's too,
-                 a dependency of these tests on the class path, which a package of this module would hide. -->
-            <plugin>
-                <groupId>org.apache.maven.plugins</groupId>
-                <artifactId>maven-resources-plugin</artifactId>
-                <executions>
-                    <execution>
-                        <id>testkit-sources</id>
-                        <phase>generate-test-sources</phase>
-                        <goals>
-                            <goal>copy-resources</goal>
-                        </goals>
-                        <configuration>
-                            <outputDirectory>${project.build.directory}/testkit-sources</outputDirectory>
-                            <resources>
-                                <resource>
-                                    <directory>${project.basedir}/../data-collector-testkit/src/main/java</directory>
-                                    <excludes>
-                                        <exclude>io/descoped/dc/testkit/contract/**</exclude>
-                                    </excludes>
-                                </resource>
-                            </resources>
-                        </configuration>
-                    </execution>
-                </executions>
-            </plugin>
             <!-- A test that names TaskGroup, whose class file is marked as using a preview API (StructuredTaskScope),
                  gets javac's warning for that class file, which no annotation suppresses. The tests of this module are
                  compiled without the preview lint; its main code keeps it. -->
@@ -201,11 +174,10 @@
                         <id>default-testCompile</id>
                         <configuration>
                             <!-- The tests use the test kit (data-collector-testkit), which depends on core, so core
-                                 cannot depend on it: its sources are compiled into core's test classes, as
-                                 testkit-sources copies them. -->
+                                 cannot depend on it: its sources are compiled into core's test classes. -->
                             <compileSourceRoots>
                                 <compileSourceRoot>${project.build.testSourceDirectory}</compileSourceRoot>
-                                <compileSourceRoot>${project.build.directory}/testkit-sources</compileSourceRoot>
+                                <compileSourceRoot>${project.basedir}/../data-collector-testkit/src/main/java</compileSourceRoot>
                             </compileSourceRoots>
                             <compilerArgs combine.children="append">
                                 <arg>-Xlint:-preview</arg>

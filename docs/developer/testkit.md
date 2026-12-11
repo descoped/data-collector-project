@@ -447,8 +447,9 @@ such as shared host limiters and a resolver of its own. [The build](build.md) de
 ## What is stable
 
 The packages of the kit and its base are stable: from the first SDK release a minor version only adds to them, and a
-removal or a change needs a major. The contracts of the plug-ins (`io.descoped.dc.testkit.contract`: in the base, and
-in the kit for those that read, check and run texts with dc, `ConnectorGrammarContract` and `ConnectorContract`) are
+removal or a change needs a major. The contracts of the plug-ins (`io.descoped.dc.testkit.contract`, in the base, and
+`io.descoped.dc.testkit.connector`, in the kit, for those that read, check and run texts with dc,
+`ConnectorGrammarContract` and `ConnectorContract`) are
 described in [writing plug-ins](plugins.md). `data-collector-testutils` is the harness of dc's own tests, with the
 simulated web site, the scripted OAuth issuer and the recorded sources, and may change in any version; a case for a
 crawl or a journey that uses them, as the sample's `JourneyOAuthTest` does, depends on types that are not stable.

@@ -1,8 +1,8 @@
 package io.descoped.dc.testkit;
 
 import io.descoped.dc.testkit.content.RefusingContentStore;
-import io.descoped.dc.testkit.contract.ConnectorContract;
-import io.descoped.dc.testkit.contract.ConnectorGrammarContract;
+import io.descoped.dc.testkit.connector.ConnectorContract;
+import io.descoped.dc.testkit.connector.ConnectorGrammarContract;
 import io.descoped.dc.testkit.simulator.ScriptedSource;
 import io.descoped.dc.testkit.simulator.SimulatedSource;
 import io.descoped.dc.testkit.simulator.SourceExchange;

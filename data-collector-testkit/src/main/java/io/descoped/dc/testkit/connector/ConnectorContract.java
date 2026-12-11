@@ -1,4 +1,4 @@
-package io.descoped.dc.testkit.contract;
+package io.descoped.dc.testkit.connector;
 
 import io.descoped.dc.api.connector.ConnectorProvider;
 import io.descoped.dc.core.executor.WorkerStatus;

@@ -10,7 +10,8 @@
  * {@link io.descoped.dc.testkit.contract.ContentStoreContract} and
  * {@link io.descoped.dc.testkit.contract.HostStateStoreContract}), with what they need
  * ({@link io.descoped.dc.testkit.contract.ContractSite}, {@link io.descoped.dc.testkit.contract.ContractKey}); those
- * of a connector, which run texts with dc, are in data-collector-testkit, in this package too.
+ * of a connector, which run texts with dc, are in data-collector-testkit, package
+ * {@code io.descoped.dc.testkit.connector}.
  * <p>
  * This package is stable, as the kit is.
  */

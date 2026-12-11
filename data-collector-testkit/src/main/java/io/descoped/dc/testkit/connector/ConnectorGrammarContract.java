@@ -1,4 +1,4 @@
-package io.descoped.dc.testkit.contract;
+package io.descoped.dc.testkit.connector;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
