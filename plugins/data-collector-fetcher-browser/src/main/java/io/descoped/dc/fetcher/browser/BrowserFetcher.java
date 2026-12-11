@@ -17,13 +17,18 @@ import java.util.Map;
  * The browser fetcher of one run: each attempt takes a slot of the pool of Lightpanda, connects to its browser, renders
  * the page ({@link PageFetch}), and gives the slot back, however it ended. An attempt ends a little before the time dc
  * gives it ({@link FetcherContext#timeout()}), so that it fails with its reason before dc interrupts it; an interrupt
- * ends it at once. Closing the connection drops the browser's page, its requests and its cookies. A journey's session
- * is opened in a Chromium of its own ({@link ChromiumSession}), with {@code engine = 'chromium'}.
+ * ends it at once. Closing the connection drops the browser's page, its requests and its cookies. It is closed with the
+ * WebSocket's handshake ({@link Cdp#end(long)}), and the slot given back once the browser has answered the close, or a
+ * second after when it does not: Lightpanda frees its place of the connection only as its page ends, so a slot given
+ * back sooner can find the browser still full. A journey's session is opened in a Chromium of its own
+ * ({@link ChromiumSession}), with {@code engine = 'chromium'}.
  */
 final class BrowserFetcher implements Fetcher {
 
     // the most an attempt ends before dc's timeout, so that it says why
     private static final Duration MARGIN = Duration.ofSeconds(1);
+    // the most the browser's answer to the connection's close is waited for, before the connection is aborted
+    private static final Duration CLOSING = Duration.ofSeconds(1);
 
     private final SlotPool pool;
     private final SlotPool chromium;
@@ -73,8 +78,11 @@ final class BrowserFetcher implements Fetcher {
                 slot.failed();
                 throw e;
             }
-            try (cdp) {
+            try {
                 return new PageFetch(cdp, request, context, settings.pageRequests(), wait, selector, deadline).run();
+            } finally {
+                // the slot is given back once the browser has let go of the connection, or a while after
+                cdp.end(System.nanoTime() + CLOSING.toNanos());
             }
         }
     }

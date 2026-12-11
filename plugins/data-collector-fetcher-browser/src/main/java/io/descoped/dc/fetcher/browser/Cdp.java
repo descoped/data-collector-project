@@ -29,9 +29,11 @@ import java.util.function.Predicate;
  * One connection to a browser over the Chrome DevTools Protocol, with the JDK's WebSocket: commands sent with an id and
  * answered by it, and the events the browser sends, in order, for the one thread that renders the page. A message of
  * the browser longer than the most the connection takes (twice the most of a body, and a megabyte for the rest of the
- * message) ends the connection, and what waits on it fails with a {@link BodyTooLargeException}. Closing it aborts the
- * WebSocket at once: the browser drops the page and its requests. Nothing of a message is ever in a failure's
- * message: a page's text may hold anything. A connection of a browser session keeps only the events it is told to
+ * message) ends the connection, and what waits on it fails with a {@link BodyTooLargeException}. Ending it
+ * ({@link #end(long)}) closes the WebSocket with its handshake: it returns once the browser answered the close, or the
+ * connection ended, or a while after. Closing it aborts the WebSocket at once: the browser drops the page and its
+ * requests. Nothing of a message is ever in a failure's message: a page's text may hold anything. A connection of a
+ * browser session keeps only the events it is told to
  * ({@link #connect(HttpClient, URI, long, long, Predicate, Consumer)}): {@code Fetch.requestPaused} of the one pattern
  * of a login's redirect, and what else the browser sends unasked is dropped as it comes.
  */
@@ -276,6 +278,38 @@ final class Cdp implements AutoCloseable {
             return false;
         } catch (ExecutionException _) {
             return true;
+        }
+    }
+
+    /**
+     * Ends the connection with the WebSocket's closing handshake: sends a close and waits, until the deadline, for the
+     * browser to answer it or end the connection, then aborts what is left ({@link #close()}). Lightpanda frees the
+     * connection's place among those it takes at once ({@code --cdp-max-connections}) only once the page's worker has
+     * ended, after its loop has seen the close: it answers a close as that worker ends, while a connection only aborted
+     * is freed some time after dc has let go of it, so a slot given back at once can find the browser still full. A
+     * connection that has ended already is only closed. An interrupt while it waits aborts the connection at once and
+     * is kept on the thread.
+     *
+     * @param deadline the deadline of the wait, in {@link System#nanoTime()}
+     */
+    void end(long deadline) {
+        try {
+            if (!ended.isDone()) {
+                synchronized (sending) {
+                    sent = sent.handle((_, _) -> null)
+                            .thenCompose(_ -> socket.sendClose(WebSocket.NORMAL_CLOSURE, ""))
+                            .whenComplete((_, thrown) -> {
+                                if (thrown != null) {
+                                    fail(new FetchFailedException("The close could not be sent to the browser"));
+                                }
+                            });
+                }
+                awaitEnd(deadline);
+            }
+        } catch (InterruptedException _) {
+            Thread.currentThread().interrupt();
+        } finally {
+            close();
         }
     }
 

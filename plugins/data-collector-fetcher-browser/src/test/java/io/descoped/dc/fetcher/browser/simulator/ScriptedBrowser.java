@@ -8,6 +8,7 @@ import io.undertow.Handlers;
 import io.undertow.Undertow;
 import io.undertow.websockets.core.AbstractReceiveListener;
 import io.undertow.websockets.core.BufferedTextMessage;
+import io.undertow.websockets.core.CloseMessage;
 import io.undertow.websockets.core.WebSocketChannel;
 import io.undertow.websockets.core.WebSockets;
 
@@ -31,6 +32,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -117,14 +119,27 @@ public final class ScriptedBrowser implements AutoCloseable {
                     }
                     Page page = new Page(channel);
                     pages.add(page);
+                    // the connection's place is freed once: as its close is answered, or as it ends without one
+                    AtomicBoolean placed = new AtomicBoolean(true);
+                    Runnable free = () -> {
+                        if (placed.compareAndSet(true, false)) {
+                            open.decrementAndGet();
+                        }
+                    };
                     channel.addCloseTask(_ -> {
-                        open.decrementAndGet();
+                        free.run();
                         page.closed();
                     });
                     channel.getReceiveSetter().set(new AbstractReceiveListener() {
                         @Override
                         protected long getMaxTextBufferSize() {
                             return 16L << 20;
+                        }
+
+                        // before the close is answered, as Lightpanda's page ends and frees its place as it answers
+                        @Override
+                        protected void onCloseMessage(CloseMessage message, WebSocketChannel from) {
+                            free.run();
                         }
 
                         @Override
@@ -149,7 +164,8 @@ public final class ScriptedBrowser implements AutoCloseable {
 
     /**
      * Starts a browser that takes at most a number of connections at once, as Lightpanda with
-     * {@code --cdp-max-connections}: one more is closed at once.
+     * {@code --cdp-max-connections}: one more is closed at once. A connection's place is free again once the browser
+     * has answered its close, or once it ended without one.
      *
      * @param maxConnections the most connections open at once
      * @return the browser

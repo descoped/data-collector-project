@@ -487,6 +487,10 @@ A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2
 - Temporary files of large downloads are deleted, and a worker closes what it opened.
 - A response refused on every attempt fails the run, under `retry while` too, and the failure says why.
 - Splitting a large XML body into items (`xml-items`) works.
+- The fetcher `browser` closes its connection to Lightpanda with the WebSocket's handshake and gives the slot back
+  once Lightpanda has answered, or a second after. It aborted the connection and gave the slot back at once, before
+  Lightpanda had freed its place, so the next page could find a Lightpanda started with `--cdp-max-connections` of the
+  same number still full, and fail.
 - A SharePoint site may have any number of drives and lists. The hash of each one's record is kept in its own part of
   the walk's state, no longer in its site's part, which more than about 700 of them together made larger than the
   64 KiB dc allows a part, so the run failed.
