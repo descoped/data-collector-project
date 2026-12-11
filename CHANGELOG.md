@@ -218,10 +218,36 @@ A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2
   in `io.descoped.dc.testkit.connector`, each package in one artifact). The part of the
   kit that runs no specification, `data-collector-testkit-base`, depends on no engine: the simulated sources, the
   contracts, the documents of a plug-in's feature (`FeatureDocuments`), golden files and the golden file of a stream,
-  a store that refuses a publish, the captured log and the heap canary. A plug-in's tests use the plug-in API, the kit
-  and their own code only; a case gives a parameter (`parameter`) and tells how a run ended (`Ending.isFailed()`,
-  `isCompleted()`) without a class of core. SharePoint's tests run on the kit alone, against its own simulated tenant
-  and Entra ID login, and its guide and reference are in its module (`docs/sharepoint.md`).
+  a store that refuses a publish, the captured log (SLF4J and Log4j 2, java.util.logging and `System.Logger`) and the
+  heap canary. A plug-in's tests use the plug-in API, the kit and their own code only; a case gives a parameter
+  (`parameter`) and tells how a run ended (`Ending.isFailed()`, `isCompleted()`) without a class of core.
+  SharePoint's tests run on the kit alone, against its own simulated tenant and Entra ID login, and its guide and
+  reference are in its module (`docs/sharepoint.md`).
+- The test kit is two named modules, `io.descoped.dc.testkit` and `io.descoped.dc.testkit.base`, and a plug-in's
+  tests are a module of their own on the module path that requires it: they reach the plug-in through its `provides`
+  (`PluginCheck.provider`), and a class of dc's engine does not compile in them. The template, `css`, `discarding` and
+  `sharepoint` test so; `rawdata`, `browser` and `postgres` test package-private code and stay patched into their
+  module. The Surefire `argLine` of a plug-in's tests is `--enable-preview --enable-native-access=io.descoped.safe
+  --add-reads org.jboss.logging=undertow.core,xnio.api,xnio.nio` ([test kit]).
+- `PluginCheck.assertLoads(module)` (the test kit) loads a plug-in under test as the server loads it from its folder,
+  with the server's own loader (`PluginLoader`, which moved from the server to the API's internal package), and fails
+  as the server would refuse it: a module that requires a module of dc but the API, provides nothing, gives a name
+  another provider has or a feature named as one every server has, or a processor dc cannot make. Every plug-in of
+  this repository and the template call it.
+- `PluginBoundary.assertHeld(module)` (the test kit) holds, in a plug-in's own build, that it takes of dc the plug-in
+  API, and in its tests the kit, alone: its classes and resources and its tests' (a class file's names, a text with
+  dots, a `META-INF/services` file), the dependency tree the build resolved and the effective POM (a build plugin's
+  dependencies, Surefire's `additionalClasspath*`, every profile), which the POM writes before the tests run. Every
+  plug-in and the template call it; `SdkBoundaryTest` fails a plug-in that does not, or whose tests are not built
+  since a source changed.
+- What a plug-in's tests need of a login or a signer is in the test kit: `OAuthIssuer`, an OAuth 2.0 issuer a scripted
+  source answers for (its metadata, the client credentials grant by client secret or `private_key_jwt`), which
+  SharePoint's simulated Entra ID builds on; `TestKey`, a key made for the test whose PEM a case gives as a secret;
+  and `SpecificationCase.secrets` takes a value of more than one line, such as a PEM key, through the provider
+  `mounted`. A processor has a contract, `ProcessorContract`.
+- `TestKitApiTest` and `TestKitBaseApiTest` hold every class of the kit's exported packages, with its supertypes,
+  fields and nested types, to the types of the JDK, the plug-in API, core's embedding API, JUnit and the kit.
+  `CapturedLog` holds a Log4j appender instead of being one, so no logging library's type is in the kit's API.
 - The plug-ins of this repository are under `plugins/`: `plugins/data-collector-content-store-discarding`,
   `-content-store-rawdata`, `-query-css`, `-limits-postgres`, `-fetcher-browser` and `-connector-sharepoint`. Their
   module names, artifact ids and packages are the same; a build of one names its folder, as
@@ -262,6 +288,8 @@ A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2
 
 **Platform and image** ([administration])
 
+- The image's `wildfly-common` is 2.0.1, the version Undertow manages and `jboss-threads` requires as the module
+  `org.wildfly.common`, in place of 1.5.4, which has no module name.
 - The model of a specification is split by feature: `io.descoped.dc.api.model` holds the root, and `model.api`,
   `model.crawl`, `model.journey` and `model.auth` the records of each feature.
 - The code of the language is split by feature too. `data-collector-dsl` (the parser, the formatter and the syntax
@@ -432,6 +460,7 @@ A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2
 [REST API]: https://github.com/descoped/data-collector-project/blob/v4.0.0/docs/user/rest-api.md
 [administration]: https://github.com/descoped/data-collector-project/blob/v4.0.0/docs/user/operations.md
 [sdk]: https://github.com/descoped/data-collector-project/blob/v4.0.0/docs/developer/sdk.md#the-artifacts
+[test kit]: https://github.com/descoped/data-collector-project/blob/v4.0.0/docs/developer/testkit.md
 [check]: https://github.com/descoped/data-collector-project/blob/v4.0.0/docs/user/operations.md#checking-a-specification-file
 [instances]: https://github.com/descoped/data-collector-project/blob/v4.0.0/docs/user/operations.md#several-instances-postgres
 [storage]: https://github.com/descoped/data-collector-project/blob/v4.0.0/docs/user/configuration.md#the-content-store

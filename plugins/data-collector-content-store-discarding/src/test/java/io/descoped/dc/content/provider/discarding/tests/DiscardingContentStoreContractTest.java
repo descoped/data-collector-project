@@ -1,4 +1,4 @@
-package io.descoped.dc.content.provider.discarding;
+package io.descoped.dc.content.provider.discarding.tests;
 
 import io.descoped.dc.api.content.ContentStore;
 import io.descoped.dc.api.content.ContentStoreInitializer;

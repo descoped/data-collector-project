@@ -1,8 +1,7 @@
-package io.descoped.dc.connector.sharepoint;
+package io.descoped.dc.connector.sharepoint.tests;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import io.descoped.dc.connector.sharepoint.graph.Codes;
 import io.descoped.dc.connector.sharepoint.simulator.EntraIssuer;
 import io.descoped.dc.connector.sharepoint.simulator.GraphTenant;
 import io.descoped.dc.testkit.Ending;

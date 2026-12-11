@@ -33,20 +33,24 @@ the engine does inside. The kit is one package, `io.descoped.dc.testkit`, with f
 | `Message` | A message of a topic: its position and its contents by key. |
 | `StreamGuarantees` | What three streams of one specification (undisturbed, interrupted, resumed) break of dc's guarantees. |
 
-Beside the runner, the kit has a base, `data-collector-testkit-base`, which runs no specification and so depends on
-no engine: the simulated sources and their host (`io.descoped.dc.testkit.simulator`: `ScriptedSource`, the interface
+Beside the runner, the kit has a base, `data-collector-testkit-base`, which runs no specification and so depends on no
+engine: the simulated sources and their host (`io.descoped.dc.testkit.simulator`: `ScriptedSource`, the interface
 `SimulatedSource` a simulator of a test's own has, and `SourceHost`, which serves them on loopback), the contracts of
 the plug-ins (`io.descoped.dc.testkit.contract`), the documents of a plug-in's feature
 (`io.descoped.dc.testkit.language.FeatureDocuments`), golden files (`io.descoped.dc.testkit.golden.Golden`) and the
 golden file of a stream (`io.descoped.dc.testkit.stream.StreamSnapshot`), a content store that refuses a publish
-(`io.descoped.dc.testkit.content.RefusingContentStore`), the captured log (`io.descoped.dc.testkit.log.CapturedLog`)
-and the heap canary (`io.descoped.dc.testkit.heap`). The kit brings it; a plug-in whose tests run no specification
-depends on it alone. A test written with the kit needs nothing of `data-collector-testutils`, the harness of dc's own
-tests.
+(`io.descoped.dc.testkit.content.RefusingContentStore`), the captured log (`io.descoped.dc.testkit.log.CapturedLog`,
+which reads what is written through SLF4J or Log4j 2, through java.util.logging, and through `System.Logger`, which the
+JDK sends to java.util.logging), the check that a plug-in loads as the server loads it
+(`io.descoped.dc.testkit.plugin.PluginCheck`) and takes of dc the plug-in API and the kit alone (`PluginBoundary`), keys
+made for a test (`io.descoped.dc.testkit.key.TestKey`), an OAuth issuer (`OAuthIssuer`) and the heap canary
+(`io.descoped.dc.testkit.heap`). The kit brings it; a plug-in whose tests run no specification depends on it alone. A
+test written with the kit needs nothing of `data-collector-testutils`, the harness of dc's own tests.
 
 ## Adding the kit to a build
 
-The kit is a library for a test's class path. Add it with test scope:
+The kit is two named modules, `io.descoped.dc.testkit` and its base `io.descoped.dc.testkit.base`. Add it with test
+scope:
 
 ```xml
 <dependency>
@@ -65,12 +69,24 @@ SLF4J and JUnit Jupiter. It brings the content store `rawdata` with runtime scop
 
 The JVM of the tests needs the flags of every JVM that runs dc. JDK 27's preview features are on
 (`--enable-preview`), for the engine's structured concurrency. A text that reads a `secret '...'` needs native access
-for the secrets client, `--enable-native-access=ALL-UNNAMED` on the class path. This repository's samples set both in
-the Surefire `argLine` of `data-collector-samples/pom.xml`:
+for the secrets client, whose guarded memory is the module `io.descoped.safe`. Without it a login or a secret fails
+the run with `Guarded memory needs native access`.
+
+A plug-in's tests run on the module path, as a module of their own that requires the kit
+(`src/test/java/module-info.java`; [Loaded as the server loads it](plugins.md#loaded-as-the-server-loads-it)). The kit's
+host of sources is Undertow, which logs through jboss-logging, and on the module path jboss-logging must be let read
+Undertow's modules. The template's Surefire `argLine` is the one to copy:
 
 ```xml
-<argLine>@{argLine} --enable-preview --enable-native-access=ALL-UNNAMED</argLine>
+<argLine>
+    @{argLine} --enable-preview --enable-native-access=io.descoped.safe
+    --add-reads org.jboss.logging=undertow.core,xnio.api,xnio.nio
+</argLine>
 ```
+
+On the class path, where the kit and the secrets client are in the unnamed module, the native access is
+`--enable-native-access=ALL-UNNAMED` instead and the `--add-reads` is left out. This repository's samples run so
+(`data-collector-samples/pom.xml`).
 
 ## A first case
 
@@ -218,7 +234,7 @@ workers built after it is called.
 | `configure(key, value)` | a key of configuration, such as `data.collector.worker.threads`, or `spec.token`, which a text reads as `setting 'token'` |
 | `parameter(name, value)` | a value of a parameter of the text, as a task's `PUT /tasks?<name>=<value>` gives it |
 | `worker(builder -> ...)` | what the `Worker.WorkerBuilder` takes: a header, a topic, a processor, read-ahead, a limit on the stream |
-| `secrets(directory, secrets)` | a secrets provider `safe-configuration` that holds the secrets, written to the file `dc.secrets` in the directory, one line each |
+| `secrets(directory, secrets)` | a secrets provider that holds the secrets, written to files of the directory: `safe-configuration` (the file `dc.secrets`) when each is one line, which can write a rotated refresh token back; `mounted` (a file for each, held exactly) when one has more lines, such as a key as PEM, which cannot |
 | `bindOrigins(secret, origins...)` | `data.collector.credentials.<name>.origins`: the origins a `secret '...'` or a signer's key may go to |
 | `bindIssuers(credential, issuers...)` | `data.collector.credentials.<name>.issuers`: the issuers a credential of an `oauth` login may go to |
 
@@ -240,6 +256,35 @@ try (SpecificationCase events = events().worker(builder -> builder.parameter("ki
 `SpecificationCase.read(text)` reads a text into the model and fails the test with the
 [diagnostics](../glossary.md#diagnostic) when the text has errors. `build(text)` builds the worker and does not run
 it, for a test of what a build alone does or refuses.
+
+Two tools of the base serve a run with a login or a signer:
+
+- `TestKey` (`io.descoped.dc.testkit.key`) makes a private key for the test, never stored: `ec()` (P-256, `ES256`),
+  `rsa()` (2048 bits, `PS256` and `RS256`) or `ed25519()` (`EdDSA`). Its `pem()` is the secret a case gives for a
+  login's `client key` or a signer's argument of type `key`, and `TestKey.verifies(publicKey, algorithm, content,
+  signature)` checks what it signed.
+- `OAuthIssuer` (`io.descoped.dc.testkit.simulator`) is an OAuth 2.0 issuer a scripted source answers for: its
+  metadata by RFC 8414 or by OpenID Connect discovery, and the client credentials grant at its token endpoint, for a
+  client proven by a client secret (`client(id, secret)`) or by a key (`clientKey(id, publicKey)`,
+  `private_key_jwt`: the signature, `iss`, `sub`, the audience, the issuer or with `tokenEndpointAudience()` the
+  token endpoint, the time and a `jti` used once are checked). It counts the tokens it gave (`issued()`), the
+  refusals by their error codes (`refusals()`) and the assertions it took (`assertions()`). A simulator of a
+  particular issuer extends it and gives its own paths, metadata, errors, checks and answer: SharePoint's
+  `EntraIssuer` does.
+
+```java
+TestKey key = TestKey.ec();
+OAuthIssuer issuer = new OAuthIssuer("https://login.example.test", "/tenant")
+        .clientKey("dc-collector", key.publicKey());
+try (SpecificationCase login = SpecificationCase.open().scripted("https://login.example.test").scripted(API)
+        .secrets(directory, Map.of("client-key", key.pem())).bindIssuers("client-key", issuer.issuer())) {
+    login.source().script(request -> issuer.serves(request) ? issuer.answer(request) : api(request));
+    login.run(SPECIFICATION).assertCompleted();
+    assertEquals(List.of(), issuer.refusals());
+}
+```
+
+The kit's `OAuthIssuerTest` runs both proofs this way.
 
 ## Running a case
 
@@ -394,8 +439,10 @@ what differs between two runs of its source. dc's made-up cases (`GeneratedCases
 
 ## Testing a plug-in
 
-A plug-in under test is on the test's class path and registered in `META-INF/services`, as a deployment registers it,
-and a text names it on its `uses` line. The sample query language `lines` of `enhetsregisteret-worker` is one class,
+A plug-in under test is a module of the test, found through its `provides` as the server finds it
+(`PluginCheck.provider` gives it to a test), and a text names it on its `uses` line. The template's tests are a whole
+example ([Write a plug-in](plugins.md#write-a-plug-in)). A sample of this repository shows the same on the class
+path, where the provider is registered in `META-INF/services`. The sample query language `lines` of `enhetsregisteret-worker` is one class,
 `LinesLanguage`, and one line in `src/test/resources/META-INF/services/io.descoped.dc.api.query.QueryLanguage`. Its
 test, `QueryLanguageProviderTest`, runs a text that uses it:
 
@@ -428,7 +475,7 @@ try (SpecificationCase lines = SpecificationCase.open().scripted(ORIGIN)) {
 A plug-in's tests do two things. They extend the contract of the plug-in's kind, which holds what every plug-in of
 that kind does ([writing plug-ins](plugins.md) lists the contracts and their hooks). A case of the kit holds what a
 specification does with the plug-in. They use only the plug-in API, the kit and their own code: never
-`data-collector-testutils`, `data-collector-simulators` or a class of core (`SdkBoundaryTest`). What a test needs of a
+`data-collector-testutils`, `data-collector-simulators` or a class of core (`PluginBoundary`). What a test needs of a
 run is reached through the kit: `Ending.isFailed()` in place of the worker's status, `parameter(name, value)` in place
 of the worker's builder. `DestinationCheckFetcherTest` of the same sample is a case for a fetcher: it runs
 the test fetcher `scripted` with a destination check of its own and asserts that the request the fetcher is given is
@@ -438,7 +485,8 @@ A plug-in that dc's core tests use cannot test with the kit. The kit depends on 
 kit. Core's build compiles the kit's sources into its own test classes instead (`compileSourceRoots` in
 `data-collector-core/pom.xml`), and the kit uses no dependency that core's tests do not have. Core's tests use the
 query language `css` (`data-collector-query-css`, a test dependency of core), so a dependency of `css` on the kit would
-make a cycle in the reactor. `css` and the other plug-ins of this repository are tested with their contracts.
+make a cycle in the reactor. `css`, `discarding` and `rawdata` are tested with their contracts and `PluginCheck`, which
+are in the base.
 
 dc's own engine tests use the kit too. Core's `EngineCase` extends `SpecificationCase` through its protected
 constructor and its hooks `customize(builder, store)` and `runs()`. It adds what only dc's tests ask of the engine,
@@ -454,9 +502,10 @@ described in [writing plug-ins](plugins.md). `data-collector-testutils` is the h
 simulated web site, the scripted OAuth issuer and the recorded sources, and may change in any version; a case for a
 crawl or a journey that uses them, as the sample's `JourneyOAuthTest` does, depends on types that are not stable.
 
-`TestKitApiTest` holds the kit's signatures. Every public or protected method and constructor of the five types, of
-`ConnectorGrammarContract` and `ConnectorContract`, and of the simulated sources, `RefusingContentStore` and
-`StreamSnapshot` has
-only types of the JDK, of the plug-in API (`io.descoped.dc.api`), of core's embedding API
-(`io.descoped.dc.core.executor`) and of the kit. No class of the engine is in a signature, so the kit is held as stable
-as the plug-in API and the embedding API are.
+`TestKitApiTest` holds the kit's signatures and `TestKitBaseApiTest` its base's. Each reads every class of its
+module's exported packages as it was built, and every class a caller sees there (public, or protected in a class open
+to subclasses, nested ones too) has in its supertypes, fields, record components, methods and constructors only types
+of the JDK, of the plug-in API (`io.descoped.dc.api`, not its internal package), of JUnit, and of the kit; the kit's
+also of core's embedding API (`io.descoped.dc.core.executor`). No class of the engine, and no type of a logging
+library, of Undertow or of Jackson, is in a signature, so the kit is held as stable as the plug-in API and the
+embedding API are.

@@ -67,7 +67,7 @@ The root POM is the parent of every module and lists them in `<modules>` in the 
 | `data-collector-api` | `io.descoped.dc.api` | yes | yes |
 | `data-collector-dsl` | `io.descoped.dc.dsl` | yes | yes |
 | `data-collector-dsl-model` | `io.descoped.dc.dsl.model` | yes | yes |
-| `data-collector-testkit-base` | none (class path) | yes | yes |
+| `data-collector-testkit-base` | `io.descoped.dc.testkit.base` | yes | yes |
 | `data-collector-server-base` | `io.descoped.dc.application` | yes | yes |
 | `data-collector-testutils` | none (class path) | yes | yes |
 | `data-collector-simulators` | none (class path) | no | no |
@@ -77,7 +77,7 @@ The root POM is the parent of every module and lists them in `<modules>` in the 
 | `data-collector-limits-postgres` | `io.descoped.dc.limits.postgres` | no | yes |
 | `data-collector-fetcher-browser` | `io.descoped.dc.fetcher.browser` | no | yes |
 | `data-collector-core` | `io.descoped.dc.core` | yes | yes |
-| `data-collector-testkit` | none (class path) | yes | yes |
+| `data-collector-testkit` | `io.descoped.dc.testkit` | yes | yes |
 | `data-collector-server` | `io.descoped.dc.server` | no | yes |
 | `data-collector-samples` | its submodule `embedding` is `io.descoped.dc.samples.embedding`; the rest are on the class path | no | no |
 | `collectors` | none (class path) | no | no |
@@ -233,7 +233,8 @@ the Foreign Function and Memory API, and the client refuses to start without nat
 `${preview.argLine}` in every Surefire `argLine`. A module whose tests make no secrets client sets it empty: the
 API, the DSL, the DSL model, the discarding content store, the CSS query language, the browser fetcher, testutils, testkit-base,
 testkit, simulators and the sample `embedding`. The samples on the class path, where the secrets client is in the unnamed module,
-set it to `--enable-native-access=ALL-UNNAMED`.
+set it to `--enable-native-access=ALL-UNNAMED`. The tests of the connector `sharepoint` and of the template run on the
+module path and keep `io.descoped.safe`.
 
 The root POM's Surefire `argLine` is `@{argLine} ${preview.argLine} ${native-access.argLine} ${tmpdir.argLine}`, where
 `tmpdir.argLine` is `-Djava.io.tmpdir=${project.build.directory}/tmp`: the tests of a module have a temporary directory
@@ -279,18 +280,24 @@ The Javadoc plugin runs with doclint `all${doclint.exclusions}` and `failOnWarni
 `--enable-preview` and the release of the compiler. Every public element has Javadoc, and a fault in it fails the
 build. No module sets `doclint.exclusions` now. The Javadoc is not part of the lifecycle: it runs when
 `javadoc:javadoc` is named, as CI does (`verify javadoc:javadoc`), so a plain `./mvnw verify` does not check it.
-testutils, testkit-base, testkit and simulators, which run on the class path, set `detectOfflineLinks` to `false`.
+testutils and simulators, which run on the class path, set `detectOfflineLinks` to `false`.
 
 ### JPMS
 
-Every module but testutils, testkit-base, testkit and simulators is a named module, the sample `embedding` too. Which module
-requires which, and the rules of `requires transitive`, `provides`, `uses` and `META-INF/services`, are in
-[the architecture](architecture.md). The build checks them in four places: the compiler, which reads each descriptor;
+Every module but testutils and simulators is a named module, the sample `embedding` too, and the test kit's two:
+`io.descoped.dc.testkit.base` and `io.descoped.dc.testkit`, whose `module-info.java` is in `src/main/module`: core
+compiles the kit's `src/main/java` into its own tests, where javac would read a descriptor it found there. Which module
+requires which, and the rules of `requires transitive`, `provides`, `uses` and `META-INF/services`, are in [the
+architecture](architecture.md). The build checks them in four places: the compiler, which reads each descriptor;
 `PluginApiTest` (data-collector-api), which holds what the plug-in API may expose; `EmbeddingApiTest`
-(data-collector-core) and `TestKitApiTest` (data-collector-testkit), which hold the embedding API and the test kit; and
-`SdkBoundaryTest` (enhetsregisteret-worker), which reads the descriptor, classes and resources of every module from
-the built reactor and holds the boundary between the SDK and the plug-ins. `SdkBoundaryTest` also checks that every
-module of the repository with a `module-info.java` is on its class path, so a new module is read too.
+(data-collector-core), `TestKitApiTest` (data-collector-testkit) and `TestKitBaseApiTest` (data-collector-testkit-base),
+which hold the embedding API and the test kit; and `SdkBoundaryTest` (enhetsregisteret-worker), which reads the
+descriptor, classes and resources of every module from the built reactor and holds the boundary between the SDK and the
+plug-ins, with each plug-in's own `PluginBoundary` test, which reads the plug-in's classes, resolved dependencies and
+effective POM; a plug-in's POM sets `plugin-boundary.phase` to `generate-test-resources`, so the root POM's executions
+of the dependency plugin's `tree` and the help plugin's `effective-pom` write those two files before its tests run
+(`none` elsewhere). `SdkBoundaryTest` also checks that every module of the repository with a `module-info.java` is on
+its class path, so a new module is read too.
 
 ## The profiles
 
@@ -307,8 +314,20 @@ No profile is active by default, and nothing in the POM uploads anywhere: there 
 ### JUnit 6, in patch mode
 
 The tests are JUnit 6 (`junit.version`), run by Surefire 3.6.1. In a named module the tests are compiled into the
-module and run on the module path, patched into it. testutils, testkit-base, testkit, simulators and the samples other than
-`embedding` are not modules, and their tests run on the class path.
+module and run on the module path, patched into it. testutils, simulators and the samples other than `embedding` are
+not modules, and their tests run on the class path.
+
+The tests of a plug-in that need nothing but what the plug-in gives dc (the query language `css`, the content store
+`discarding`, the connector `sharepoint` and the template) are a module of their own instead:
+`src/test/java/module-info.java` names a module `<plug-in>.tests` that requires the test kit, Surefire puts every
+module on the module path, and the tests reach the plug-in through its `provides`, as dc does (`PluginCheck.provider`).
+A class of dc's engine is then not readable, so a test that imports one does not compile. Undertow, the host of the
+kit's sources, logs through jboss-logging, which reads it on the module path only with `--add-reads
+org.jboss.logging=undertow.core,xnio.api,xnio.nio` in the `argLine`. The other plug-ins test their package-private code
+(`rawdata`'s keys, `browser`'s DevTools frames, `postgres`'s forms and schema versions) and stay in patch mode; their
+`argLine` adds `--add-exports io.descoped.dc.api/io.descoped.dc.api.internal=ALL-UNNAMED`, so the kit's `PluginCheck`,
+on the class path there, reaches the API's loader. Every plug-in has a test that loads it as the server loads it
+(`PluginCheck.assertLoads`).
 
 The root POM gives every test a timeout of 5 minutes (`junit.jupiter.execution.timeout.default`, from
 `test.timeout`) and a thread dump when it runs out, so a hung test fails with its name and its threads. A test JVM that

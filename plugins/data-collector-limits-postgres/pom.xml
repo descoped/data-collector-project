@@ -17,6 +17,11 @@
     <description>Store of host state `postgres`: the host limiter's budgets and the leases of the instances of dc that share them, in PostgreSQL.</description>
 
 
+    <properties>
+        <!-- the dependency tree and the effective POM, which PluginBoundary reads in the tests -->
+        <plugin-boundary.phase>generate-test-resources</plugin-boundary.phase>
+    </properties>
+
     <dependencies>
         <dependency>
             <groupId>io.descoped.dc</groupId>
@@ -66,5 +71,24 @@
             <scope>test</scope>
         </dependency>
     </dependencies>
+
+    <build>
+        <plugins>
+            <!-- The tests reach the plug-in's package-private code, so they run in its module (patch mode), and the
+                 test kit, which its main module does not require, runs on the class path. PluginCheck loads the
+                 plug-in with the loader of the API's internal package, which the API exports to the kit's module
+                 alone. -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-surefire-plugin</artifactId>
+                <configuration>
+                    <argLine>
+                        @{argLine} ${preview.argLine} ${native-access.argLine} ${tmpdir.argLine}
+                        --add-exports io.descoped.dc.api/io.descoped.dc.api.internal=ALL-UNNAMED
+                    </argLine>
+                </configuration>
+            </plugin>
+        </plugins>
+    </build>
 
 </project>

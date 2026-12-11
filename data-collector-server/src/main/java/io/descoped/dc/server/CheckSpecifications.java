@@ -1,7 +1,7 @@
 package io.descoped.dc.server;
 
 import io.descoped.dc.api.plan.Diagnostic;
-import io.descoped.dc.server.plugins.PluginException;
+import io.descoped.dc.api.internal.PluginException;
 import io.descoped.dc.server.plugins.Plugins;
 import io.descoped.dc.server.specification.SpecificationBody;
 

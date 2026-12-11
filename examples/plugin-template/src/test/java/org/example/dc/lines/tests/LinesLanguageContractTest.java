@@ -1,4 +1,4 @@
-package org.example.dc.lines;
+package org.example.dc.lines.tests;
 
 import io.descoped.dc.api.query.QueryLanguage;
 import io.descoped.dc.api.query.QuerySyntaxException;
@@ -14,7 +14,7 @@ class LinesLanguageContractTest extends QueryLanguageContract {
 
     @Override
     protected QueryLanguage language() {
-        return new LinesLanguage();
+        return Lines.language();
     }
 
     @Override

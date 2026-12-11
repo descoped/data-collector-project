@@ -27,7 +27,7 @@ module io.descoped.dc.api {
 
     // not part of the plug-in API: dc's own modules only; the model's shared helpers (io.descoped.dc.api.model.core) are
     // not exported at all
-    exports io.descoped.dc.api.internal to io.descoped.dc.core, io.descoped.dc.server;
+    exports io.descoped.dc.api.internal to io.descoped.dc.core, io.descoped.dc.server, io.descoped.dc.testkit.base;
 
     // stable: the plug-in API
     exports io.descoped.dc.api;

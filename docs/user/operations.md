@@ -273,7 +273,7 @@ A start that fails ends the process with exit code 1, and the log ends with the 
 no jar:
 
 ```
-Exception in thread "main" io.descoped.dc.server.plugins.PluginException: Plug-in 'empty': holds no jar
+Exception in thread "main" io.descoped.dc.api.internal.PluginException: Plug-in 'empty': holds no jar
 ```
 
 A store of host state that the server does not have:
@@ -428,7 +428,7 @@ A plug-in that is loaded is one line of the log, with what it gives:
 A jar directly in the folder:
 
 ```
-Exception in thread "main" io.descoped.dc.server.plugins.PluginException: data.collector.plugins.dir holds the jar
+Exception in thread "main" io.descoped.dc.api.internal.PluginException: data.collector.plugins.dir holds the jar
   thing.jar outside a plug-in's folder: each plug-in is a folder of its own, with its jar and its libraries
 ```
 

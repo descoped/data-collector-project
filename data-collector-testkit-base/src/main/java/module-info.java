@@ -1,0 +1,35 @@
+/**
+ * The part of dc's test kit that runs no specification: the simulated sources and their host, the contracts each kind
+ * of plug-in passes, the documents of a plug-in's feature, golden files, the captured log and the heap canary. It
+ * reads the plug-in API and the language alone, never dc's engine. Open, since JUnit reaches the tests of its
+ * contracts by reflection.
+ */
+open module io.descoped.dc.testkit.base {
+
+    requires transitive io.descoped.dc.api;
+    requires transitive org.junit.jupiter.api;
+    requires io.descoped.dc.dsl;
+    requires io.descoped.dc.dsl.model;
+    requires com.fasterxml.jackson.databind;
+    requires undertow.core;
+    requires xnio.api;
+    requires org.slf4j;
+    requires org.apache.logging.log4j;
+    requires org.apache.logging.log4j.core;
+    requires java.logging;
+    requires java.xml;
+    requires java.management;
+    requires jdk.management;
+    requires jdk.httpserver;
+
+    exports io.descoped.dc.testkit.content;
+    exports io.descoped.dc.testkit.contract;
+    exports io.descoped.dc.testkit.golden;
+    exports io.descoped.dc.testkit.heap;
+    exports io.descoped.dc.testkit.key;
+    exports io.descoped.dc.testkit.language;
+    exports io.descoped.dc.testkit.log;
+    exports io.descoped.dc.testkit.plugin;
+    exports io.descoped.dc.testkit.simulator;
+    exports io.descoped.dc.testkit.stream;
+}

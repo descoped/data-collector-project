@@ -18,8 +18,8 @@
         walked by their delta links. A plug-in on the plug-in API alone, not in the image.</description>
 
     <properties>
-        <!-- the tests run on the class path, where the secrets client of a login is in the unnamed module -->
-        <native-access.argLine>--enable-native-access=ALL-UNNAMED</native-access.argLine>
+        <!-- the dependency tree and the effective POM, which PluginBoundary reads in the tests -->
+        <plugin-boundary.phase>generate-test-resources</plugin-boundary.phase>
     </properties>
 
     <dependencies>
@@ -61,10 +61,14 @@
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-surefire-plugin</artifactId>
                 <configuration>
-                    <!-- on the class path, as a deployment's tests with the test kit run: the kit and the harness
-                         have no module-info, and dc finds the connector by its services file -->
-                    <useModulePath>false</useModulePath>
-                    <argLine>@{argLine} ${preview.argLine} ${native-access.argLine} ${tmpdir.argLine}</argLine>
+                    <!-- on the module path, the tests a module of their own (src/test/java/module-info.java) beside
+                         the connector's, as an outsider's: dc finds the connector through its provides, and the tests
+                         reach dc through the kit alone. Undertow, the host of the kit's simulated sources, logs through
+                         jboss-logging, which must read it on a module path -->
+                    <argLine>
+                        @{argLine} ${preview.argLine} ${native-access.argLine} ${tmpdir.argLine}
+                        --add-reads org.jboss.logging=undertow.core,xnio.api,xnio.nio
+                    </argLine>
                 </configuration>
             </plugin>
         </plugins>

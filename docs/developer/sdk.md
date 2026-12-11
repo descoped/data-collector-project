@@ -269,16 +269,30 @@ So a plug-in takes and gives JDK types and dc's own records and interfaces, and 
 
 `SdkBoundaryTest` runs in `data-collector-samples/enhetsregisteret-worker`, which is built last and has every module
 of the reactor on its class path. It reads the module descriptor, the classes and the resources of each built module.
-The SDK's modules are `io.descoped.dc.api`, `.dsl`, `.dsl.model`, `.core`, `.application` and `.server`; every other
-module of dc is a plug-in, so a module added later is a plug-in unless the test names it. The test fails when
+The SDK's modules are `io.descoped.dc.api`, `.dsl`, `.dsl.model`, `.core`, `.application`, `.server` and the test
+kit's two, `.testkit.base` and `.testkit`; every other module of dc is a plug-in, so a module added later is a plug-in
+unless the test names it. The test fails when
 
 - a plug-in requires a module of dc other than `io.descoped.dc.api`;
 - the plug-in API, the language (`io.descoped.dc.dsl`, `io.descoped.dc.dsl.model`) or core requires a plug-in, or a
   class or resource of theirs holds the name of a plug-in's module or package;
 - a class or resource of the plug-in API, the language or core holds the name of an agency or vendor of the closed
   sources the samples simulate (a short list in the test); their tests may;
-- a module at the top of the repository with a `module-info.java` is not on the test's class path, so no module is
-  left unread.
+- a module at the top of the repository or under `plugins/` with a `module-info.java` is not on the test's class
+  path, so no module is left unread;
+- a plug-in has no test that calls the kit's `PluginBoundary` and `PluginCheck`, or its built tests are missing or
+  older than their sources, so the test never passes on an earlier build.
+
+What a plug-in takes of dc is held in the plug-in's own build, by `PluginBoundary.assertHeld(module)`
+(`io.descoped.dc.testkit.plugin`), the same assertion a plug-in written outside this repository calls
+([Loaded as the server loads it](plugins.md#loaded-as-the-server-loads-it)). It reads what the build made, never an
+earlier build: the classes and resources of the plug-in and of its tests name no class of dc but the plug-in API's
+(not its internal package), the kit's in the tests, and the plug-in's own (its packages and those under them, at a
+dot), whether a class file names it or a text with dots (a string for `Class.forName`, a `META-INF/services` file);
+the build's resolved dependency tree (`target/dc-dependencies.json`) takes of dc's artifacts the plug-in API and, in
+test scope, the kit, and any other of dc's only through those two; and the effective POM
+(`target/effective-pom.xml`) gives no build plugin's dependency, no Surefire `additionalClasspath*` and no profile a
+dc artifact beyond them.
 
 The embedding sample, `data-collector-samples/embedding`, is an application and lies below the top of the repository,
 so the test does not read it.
@@ -305,7 +319,9 @@ The server loads plug-ins from the folder the key `data.collector.plugins.dir` n
 `/opt/dc/plugins`, which is there and empty. The image's check of specification files loads them the same way. The
 operator's steps of adding a plug-in are in [Operations](../user/operations.md), and the key in
 [Configuration](../user/configuration.md). What a plug-in's author must know is below; the code is
-`io.descoped.dc.server.plugins.Plugins`.
+`io.descoped.dc.server.plugins.Plugins`, which reads the folder, and `io.descoped.dc.api.internal.PluginLoader`, which
+loads each plug-in and which the test kit's `PluginCheck` loads a plug-in under test with
+([Loaded as the server loads it](plugins.md#loaded-as-the-server-loads-it)).
 
 ### The folder and the module layer
 

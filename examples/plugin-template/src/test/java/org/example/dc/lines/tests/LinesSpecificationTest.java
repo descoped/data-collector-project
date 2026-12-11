@@ -1,4 +1,4 @@
-package org.example.dc.lines;
+package org.example.dc.lines.tests;
 
 import io.descoped.dc.testkit.SpecificationCase;
 import io.descoped.dc.testkit.simulator.ScriptedSource.Answer;

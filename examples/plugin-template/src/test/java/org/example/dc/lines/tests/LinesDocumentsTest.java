@@ -1,4 +1,4 @@
-package org.example.dc.lines;
+package org.example.dc.lines.tests;
 
 import io.descoped.dc.testkit.language.FeatureDocuments;
 import org.junit.jupiter.api.Test;
@@ -12,6 +12,6 @@ class LinesDocumentsTest {
 
     @Test
     void theDocumentsAreWrittenFromTheTables() {
-        FeatureDocuments.of(new LinesLanguage()).assertWritten();
+        FeatureDocuments.of(Lines.language()).assertWritten();
     }
 }

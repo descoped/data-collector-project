@@ -85,6 +85,9 @@
              ${native-access.argLine} ${tmpdir.argLine}; TestTmpDirTest in core and in testutils holds it there. -->
         <test.tmpdir>${project.build.directory}/tmp</test.tmpdir>
         <tmpdir.argLine>-Djava.io.tmpdir=${test.tmpdir}</tmpdir.argLine>
+        <!-- the phase in which a plug-in's build writes its dependency tree and its effective POM, which the test kit's
+             PluginBoundary reads: none in dc's own modules, generate-test-resources in a plug-in's -->
+        <plugin-boundary.phase>none</plugin-boundary.phase>
 
         <!-- Dependency versions. Kept as properties, not in dependencyManagement, so that importing
              data-collector-bom (which inherits this POM) manages the data collector modules only. -->
@@ -115,6 +118,10 @@
         <bouncycastle.version>1.87</bouncycastle.version>
         <nimbus-jose-jwt.version>10.11</nimbus-jose-jwt.version>
         <undertow.version>2.4.4.Final</undertow.version>
+        <!-- the version Undertow manages for itself and jboss-threads requires (the module org.wildfly.common); Maven's
+             nearest-wins would take xnio-api's older one, which is no named module and leaves jboss-threads
+             unresolved on a module path -->
+        <wildfly-common.version>2.0.1</wildfly-common.version>
         <freemarker.version>2.3.35</freemarker.version>
         <tika.version>4.3.0</tika.version>
         <lmdbjava.version>0.9.3</lmdbjava.version>
@@ -785,6 +792,43 @@
         </pluginManagement>
 
         <plugins>
+            <plugin>
+                <!-- a plug-in's dependency tree, every transitive dependency and active profile resolved, for the test
+                     kit's PluginBoundary (plugin-boundary.phase) -->
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-dependency-plugin</artifactId>
+                <executions>
+                    <execution>
+                        <id>plugin-boundary-dependencies</id>
+                        <phase>${plugin-boundary.phase}</phase>
+                        <goals>
+                            <goal>tree</goal>
+                        </goals>
+                        <configuration>
+                            <outputType>json</outputType>
+                            <outputFile>${project.build.directory}/dc-dependencies.json</outputFile>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
+            <plugin>
+                <!-- a plug-in's effective POM, its parents, properties and profiles applied, for the test kit's
+                     PluginBoundary (plugin-boundary.phase) -->
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-help-plugin</artifactId>
+                <executions>
+                    <execution>
+                        <id>plugin-boundary-effective-pom</id>
+                        <phase>${plugin-boundary.phase}</phase>
+                        <goals>
+                            <goal>effective-pom</goal>
+                        </goals>
+                        <configuration>
+                            <output>${project.build.directory}/effective-pom.xml</output>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
             <plugin>
                 <!-- makes the temporary directory of the tests (surefire's java.io.tmpdir), which the JDK does not create -->
                 <groupId>org.apache.maven.plugins</groupId>

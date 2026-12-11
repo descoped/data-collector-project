@@ -23,6 +23,8 @@
         <!-- no test of this module creates a secrets client, and io.descoped.safe is not a named module
              of its test JVM -->
         <native-access.argLine/>
+        <!-- Undertow is an automatic module: javac warns on its requires, which this module cannot change -->
+        <lint.exclusions>,-requires-automatic</lint.exclusions>
         <!-- what this module gives is test code, the harness of the tests of the plug-ins (and of their authors), so
              SonarCloud analyses its main code as tests -->
         <sonar.sources>pom.xml</sonar.sources>
@@ -56,6 +58,13 @@
             <groupId>io.undertow</groupId>
             <artifactId>undertow-core</artifactId>
             <version>${undertow.version}</version>
+        </dependency>
+        <!-- the version Undertow is built with, which jboss-threads requires (see wildfly-common.version) -->
+        <dependency>
+            <groupId>org.wildfly.common</groupId>
+            <artifactId>wildfly-common</artifactId>
+            <version>${wildfly-common.version}</version>
+            <scope>runtime</scope>
         </dependency>
         <dependency>
             <groupId>org.slf4j</groupId>
@@ -100,13 +109,31 @@
             </resource>
         </resources>
         <plugins>
-            <!-- on the class path, as the test kit; links to the named sibling modules' Javadoc would mix the unnamed
-                 and named modules, which Javadoc warns about -->
+            <!-- The tests call the simulated sources with java.net.http, which the module itself does not need. -->
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
-                <artifactId>maven-javadoc-plugin</artifactId>
+                <artifactId>maven-compiler-plugin</artifactId>
+                <executions>
+                    <execution>
+                        <id>default-testCompile</id>
+                        <configuration>
+                            <compilerArgs combine.children="append">
+                                <arg>--add-modules=java.net.http</arg>
+                                <arg>--add-reads=io.descoped.dc.testkit.base=java.net.http</arg>
+                            </compilerArgs>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-surefire-plugin</artifactId>
                 <configuration>
-                    <detectOfflineLinks>false</detectOfflineLinks>
+                    <argLine>
+                        @{argLine} ${preview.argLine} ${native-access.argLine} ${tmpdir.argLine}
+                        --add-modules java.net.http
+                        --add-reads io.descoped.dc.testkit.base=java.net.http
+                    </argLine>
                 </configuration>
             </plugin>
         </plugins>

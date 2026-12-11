@@ -258,21 +258,36 @@ public class SpecificationCase implements AutoCloseable {
     }
 
     /**
-     * Gives the workers a secrets provider ({@code safe-configuration}) that holds the secrets, written to a file of
-     * the directory, one line each. The test's JVM allows the secrets client its native access.
+     * Gives the workers a secrets provider that holds the secrets, written to files of the directory. The test's JVM
+     * allows the secrets client its native access. Secrets of one line each are one file of the provider
+     * {@code safe-configuration}, which can also write a secret back, as a login whose refresh token rotates needs. A
+     * value of more than one line, such as a key as PEM ({@link io.descoped.dc.testkit.key.TestKey#pem()}), makes the
+     * provider {@code mounted}, a file for each secret that holds it exactly as given, which cannot write one back.
      *
-     * @param directory where the file of secrets is written, such as a JUnit temporary directory
+     * @param directory where the files of secrets are written, such as a JUnit temporary directory
      * @param secrets   each secret's name and value
      * @return this case
      */
     public SpecificationCase secrets(Path directory, Map<String, String> secrets) {
-        StringBuilder text = new StringBuilder();
-        secrets.forEach((name, value) -> {
-            if (value.contains("\n")) {
-                throw new IllegalArgumentException("A secret of the file is one line: " + name);
+        if (secrets.values().stream().anyMatch(value -> value.contains("\n") || value.contains("\r"))) {
+            Path folder = directory.resolve("dc-secrets");
+            try {
+                Files.createDirectories(folder);
+                for (Map.Entry<String, String> secret : secrets.entrySet()) {
+                    Path file = folder.resolve(secret.getKey()).normalize();
+                    if (!file.getParent().equals(folder)) {
+                        throw new IllegalArgumentException("A secret's name is a file's: " + secret.getKey());
+                    }
+                    Files.writeString(file, secret.getValue(), StandardCharsets.UTF_8);
+                }
+            } catch (IOException e) {
+                throw new UncheckedIOException(e);
             }
-            text.append(name).append('=').append(value).append('\n');
-        });
+            configure("data.collector.secrets.provider", "mounted");
+            return configure("data.collector.secrets.mounted.directory", folder.toString());
+        }
+        StringBuilder text = new StringBuilder();
+        secrets.forEach((name, value) -> text.append(name).append('=').append(value).append('\n'));
         Path file = directory.resolve("dc.secrets");
         try {
             Files.writeString(file, text, StandardCharsets.UTF_8);

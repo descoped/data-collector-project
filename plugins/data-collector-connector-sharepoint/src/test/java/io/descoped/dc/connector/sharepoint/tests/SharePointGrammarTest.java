@@ -1,7 +1,6 @@
-package io.descoped.dc.connector.sharepoint;
+package io.descoped.dc.connector.sharepoint.tests;
 
 import io.descoped.dc.api.connector.ConnectorProvider;
-import io.descoped.dc.connector.sharepoint.graph.Codes;
 import io.descoped.dc.testkit.connector.ConnectorGrammarContract;
 
 import java.util.List;
@@ -32,7 +31,7 @@ class SharePointGrammarTest extends ConnectorGrammarContract {
 
     @Override
     protected ConnectorProvider provider() {
-        return new SharePointConnector();
+        return SharePoint.connector();
     }
 
     @Override

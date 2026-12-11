@@ -25,18 +25,21 @@ query language `lines`, where a query is the start of a line:
 
 | File | What it is |
 |---|---|
-| `pom.xml` | the group, artifact and version of the plug-in; `dc.version`, the version of dc it is built against; the BOM imported, `data-collector-api` in scope `provided` (the server that loads the plug-in has it) and `data-collector-testkit` in scope `test`; Surefire on the class path with `--enable-preview`, which dc's engine needs |
+| `pom.xml` | the group, artifact and version of the plug-in; `dc.version`, the version of dc it is built against; the BOM imported, `data-collector-api` in scope `provided` (the server that loads the plug-in has it) and `data-collector-testkit` in scope `test`; Surefire on the module path with `--enable-preview` (dc's engine), `--enable-native-access=io.descoped.safe` (the secrets client of a text that reads a `secret '...'`) and `--add-reads org.jboss.logging=undertow.core,xnio.api,xnio.nio` (the kit's host of sources); the dependency plugin's `tree` and the help plugin's `effective-pom`, which write the two files `PluginBoundary` reads |
 | `src/main/java/module-info.java` | the named module: it requires `io.descoped.dc.api` and provides `QueryLanguage` with `LinesLanguage` |
 | `src/main/java/org/example/dc/lines/LinesLanguage.java` | the language: its name, version and meaning, and the compile of a query |
 | `src/main/resources/META-INF/services/io.descoped.dc.api.query.QueryLanguage` | the same provider, for the class path |
-| `src/test/java/.../LinesLanguageContractTest.java` | the contract of a query language ([The contract](#the-contract)), which every query language passes |
-| `src/test/java/.../LinesDocumentsTest.java` | the documents of the feature, written from its tables ([The documents of a plug-in's feature](#the-documents-of-a-plug-ins-feature)) |
-| `src/test/java/.../LinesSpecificationTest.java` | a text that uses `lines 1`, run with dc against a scripted source of the test kit ([The test kit](testkit.md)), and resumed after a stop |
+| `src/test/java/module-info.java` | the tests, a module of their own, `org.example.dc.lines.tests`, which requires the test kit alone: a class of dc's engine does not compile in them |
+| `src/test/java/.../tests/Lines.java` | the language under test, found as dc finds it, through the plug-in's `provides` (`PluginCheck.provider`) |
+| `src/test/java/.../tests/LinesPluginTest.java` | the plug-in loaded as the server loads it from its folder, with the server's checks (`PluginCheck.assertLoads`), and what it takes of dc (`PluginBoundary.assertHeld`) |
+| `src/test/java/.../tests/LinesLanguageContractTest.java` | the contract of a query language ([The contract](#the-contract)), which every query language passes |
+| `src/test/java/.../tests/LinesDocumentsTest.java` | the documents of the feature, written from its tables ([The documents of a plug-in's feature](#the-documents-of-a-plug-ins-feature)) |
+| `src/test/java/.../tests/LinesSpecificationTest.java` | a text that uses `lines 1`, run with dc against a scripted source of the test kit ([The test kit](testkit.md)), and resumed after a stop |
 | `docs/lines.md`, `docs/lines-1.json`, `docs/lines.tmLanguage.json` | the reference, the JSON document for tools and the TextMate grammar of `lines 1` |
 
 To make a plug-in of it, copy the folder, rename the group, the artifact, the module and the package, replace
 `LinesLanguage` with your provider and its registration with your kind's (the kinds are below), and replace the
-contract test with your kind's. Run `-Dgolden.update=true` once to write the documents of your feature, write the
+contract test with your kind's, and the name in `LinesPluginTest` and `Lines`. Run `-Dgolden.update=true` once to write the documents of your feature, write the
 text of its reference around the tables, and build:
 
 ```sh
@@ -64,7 +67,7 @@ by a name a specification gives.
 | Content store | `content.ContentStoreInitializer` | by its name, `content.store` | `ContentStoreContract` | `rawdata`, `discarding` (the content stores) |
 | Store of host state | `limits.HostStateStoreInitializer` | by its name, `data.collector.limits.store` | `HostStateStoreContract` | `postgres` (data-collector-limits-postgres) |
 | Engine observer | `observer.EngineObserver` | every one found is called | `EngineObserverContract` | `PrometheusEngineObserver` (data-collector-core) |
-| Processor | `ProcessorProvider` and `Processor` | by its name, in a `process` step | none | the pair [below](#a-processor) |
+| Processor | `ProcessorProvider` and `Processor` | by its name, in a `process` step | `ProcessorContract` | the pair [below](#a-processor) |
 
 The first five are [features](../glossary.md#feature) of the specification language: a
 [specification](../glossary.md#specification) names each one it uses, with its version, on its
@@ -116,7 +119,7 @@ The POM of a plug-in depends on `data-collector-api`, on its own libraries, and,
 the contract of its kind. A plug-in whose tests run no specification takes the kit's base, `data-collector-testkit-base`;
 one that runs texts with dc (a connector) takes `data-collector-testkit`, which brings the base. A plug-in's tests use
 nothing else of dc: no class of core, of `data-collector-testutils` or of `data-collector-simulators`
-(`SdkBoundaryTest`):
+(`PluginBoundary`, [below](#loaded-as-the-server-loads-it)):
 
 ```xml
 <dependency>
@@ -142,8 +145,9 @@ Rules that hold for every kind:
   the choice of any provider (fail closed), with a `ServiceConfigurationError` that names its class
   (`NamedProviders`).
 - **A plug-in requires no module of dc but `io.descoped.dc.api`.** The server refuses a plug-in that does
-  (`Plugins.check`), and a jar without a `module-info` that provides a service of dc. `SdkBoundaryTest` holds the same
-  rule for the plug-ins of this repository.
+  (`PluginLoader`), and a jar without a `module-info` that provides a service of dc. `SdkBoundaryTest` holds the same
+  rule for the plug-ins of this repository, and a plug-in's own test holds it with `PluginCheck.assertLoads`
+  ([Loaded as the server loads it](#loaded-as-the-server-loads-it)).
 - **One name, one provider.** The server makes every provider of every plug-in and reads its name before it installs
   any. Two providers of one name in a namespace refuse the start. The features of the language share one namespace,
   so no query language, provider of functions or signers, or fetcher may have the name of another. Content stores have
@@ -151,6 +155,47 @@ Rules that hold for every kind:
 - **Loaded once, shared by every run.** Query languages, providers of functions and signers, fetcher providers and
   engine observers are loaded once in the process and serve every worker and every item at once. They are safe for
   threads.
+
+### Loaded as the server loads it
+
+A plug-in's tests run on the module path, its tests a module of their own beside it (`src/test/java/module-info.java`)
+that requires the test kit: the plug-in exports nothing, so the tests reach it as dc does, through its `provides`, and
+no class of dc's engine compiles in them. Two methods of `PluginCheck` (`io.descoped.dc.testkit.plugin`, in
+`data-collector-testkit-base`) take the plug-in's module by its name:
+
+- `PluginCheck.provider(QueryLanguage.class, "org.example.dc.lines")` gives the one provider of the service that the
+  module gives. A module that does not say `provides` has none, and the test fails.
+- `PluginCheck.assertLoads("org.example.dc.lines")` loads the module into a module layer of its own with the server's
+  own loader and checks, and gives what it gives dc as the server logs it (`query language lines`). It fails as the
+  server's start would: a module that requires a module of dc but the API, provides nothing, makes no provider, gives
+  a name another provider has, gives a feature that cannot stand beside dc's or has the name of one every server has
+  (`jq`, `xpath`, `regex`, `css`, `browser`), or a processor dc cannot make.
+
+- `PluginBoundary.assertHeld("org.example.dc.lines")` holds what the plug-in takes of dc: the plug-in API, and in
+  its tests the test kit, alone. It reads what the build made: the classes and resources of the plug-in and of its
+  tests (a class file's names, a text with dots, a `META-INF/services` file), the dependency tree the build resolved,
+  every transitive dependency and active profile in it, and the effective POM (a build plugin's dependencies,
+  Surefire's `additionalClasspath*`, every profile). The POM writes the two files before the tests run, with the
+  dependency plugin's `tree` (`outputType` `json`, `target/dc-dependencies.json`) and the help plugin's
+  `effective-pom` (`target/effective-pom.xml`), as the template's POM does.
+
+The template's `LinesPluginTest` is the whole test:
+
+```java
+@Test
+void itLoadsAsTheServerLoadsIt() {
+    assertEquals(List.of("query language lines"), PluginCheck.assertLoads("org.example.dc.lines"));
+}
+
+@Test
+void itTakesOfDcThePlugInApiAndTheTestKitAlone() {
+    PluginBoundary.assertHeld("org.example.dc.lines");
+}
+```
+
+The plug-in's libraries are read from the test's modules. The server reads them from the plug-in's folder or from its
+own modules, so a library the server does not have goes in the folder with the plug-in's jar
+([Operating dc](../user/operations.md)).
 
 ## Names, versions and meanings of features
 
@@ -257,6 +302,7 @@ weakens one.
 | `ContentStoreContract` | `store(limits)`, `keepsContent()`, `keepsPositionsAfterClose()` | `encrypts()` |
 | `HostStateStoreContract` | `store(hostsKept)`, `writeForm(store, host, form)`, `keepsAfterClose()` | `sameStorage(store)` |
 | `EngineObserverContract` | `observer(workerId)` | none |
+| `ProcessorContract` | `provider()`, `input(secret)` | `loggers()` |
 
 Each section below says what its contract holds. The contracts call a plug-in as dc does; they are not a test of dc.
 What dc does around a plug-in (an observer that throws changes nothing of a run, a fetcher's redirect is followed) is
@@ -1435,7 +1481,7 @@ public static class NextPageProcessorProvider implements ProcessorProvider {
 - dc makes a new processor for each `process` step that runs, with the class's public constructor. So the processor's
   class is public, and its package is exported or open to dc (`io.descoped.dc.core`). This is the one plug-in class
   that a module exports. The server checks it when it loads the plug-in, and refuses one that does not
-  (`Plugins.checkProcessor`).
+  (`PluginLoader`), as `PluginCheck.assertLoads` does in the plug-in's own test.
 - The processor runs on the thread of the step.
 
 ### Failures
@@ -1443,6 +1489,12 @@ public static class NextPageProcessorProvider implements ProcessorProvider {
 `process` returns a map, never `null`, and the map holds every name the step `yields`. A processor that gives `null`,
 or leaves out a name the step yields, fails the step. A processor that throws fails the step as any failure does.
 
-Not finished: a processor has no contract in `io.descoped.dc.testkit.contract`. No provider of processors exists outside
-the tests, and the rules a processor keeps (no state between steps, nothing of the answer or the variables in a log
-line or a message) are held by no shared test.
+### The contract
+
+`ProcessorContract` holds what dc relies on of a processor. The provider has a name that is not blank and the same
+each time, and its class is public and not abstract, with a public constructor without parameters, since dc makes a
+new processor for each step. `process` gives a map, never `null`, with no `null` name, and leaves its input as it was
+given. Processors run at once on many threads, each its own, give what each gives alone. And an input whose URL,
+headers, body and variables hold a secret (`input(secret)`) is processed with no line of the log, at any level,
+holding it. That the processor's package is exported or open to dc is held where the plug-in loads
+(`PluginCheck.assertLoads`).

@@ -1,4 +1,4 @@
-package io.descoped.dc.query.css;
+package io.descoped.dc.query.css.tests;
 
 import io.descoped.dc.api.query.CompiledQuery;
 import io.descoped.dc.api.query.QueryBinding;
@@ -32,6 +32,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class CssLanguageTest {
 
     static final List<QueryBinding> NONE = List.of();
+    // the provider the module names, which the tests reach only through the service
+    static final String CSS_LANGUAGE = "io.descoped.dc.query.css.CssLanguage";
     static final String PAGE = """
             <!doctype html>
             <html><head><title>Books</title><script>document.title = 'run';</script>
@@ -45,7 +47,7 @@ class CssLanguageTest {
             </body></html>
             """;
 
-    final CssLanguage css = new CssLanguage();
+    final QueryLanguage css = Css.language();
 
     Object page() {
         return css.parse(PAGE.getBytes(StandardCharsets.UTF_8));
@@ -54,14 +56,14 @@ class CssLanguageTest {
     // registered for the module path (provides) and for the class path (META-INF/services)
     @Test
     void thatTheLanguageIsRegisteredUnderItsName() throws Exception {
-        Module module = CssLanguage.class.getModule();
+        Module module = css.getClass().getModule();
         assertTrue(module.isNamed());
         assertTrue(module.getDescriptor().provides().stream().anyMatch(provides ->
                 provides.service().equals(QueryLanguage.class.getName())
-                        && provides.providers().equals(List.of(CssLanguage.class.getName()))));
-        try (InputStream services = CssLanguage.class.getResourceAsStream(
+                        && provides.providers().equals(List.of(CSS_LANGUAGE))));
+        try (InputStream services = css.getClass().getResourceAsStream(
                 "/META-INF/services/" + QueryLanguage.class.getName())) {
-            assertEquals(CssLanguage.class.getName(), new String(services.readAllBytes(), StandardCharsets.UTF_8).strip());
+            assertEquals(CSS_LANGUAGE, new String(services.readAllBytes(), StandardCharsets.UTF_8).strip());
         }
         assertEquals("css", css.name());
         assertEquals("CSS query", css.title());

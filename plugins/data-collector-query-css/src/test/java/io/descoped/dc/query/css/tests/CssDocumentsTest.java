@@ -1,4 +1,4 @@
-package io.descoped.dc.query.css;
+package io.descoped.dc.query.css.tests;
 
 import io.descoped.dc.testkit.language.FeatureDocuments;
 import org.junit.jupiter.api.Test;
@@ -11,6 +11,6 @@ class CssDocumentsTest {
 
     @Test
     void theDocumentsAreWrittenFromTheTables() {
-        FeatureDocuments.of(new CssLanguage()).assertWritten();
+        FeatureDocuments.of(Css.language()).assertWritten();
     }
 }

@@ -1,88 +1,52 @@
 package io.descoped.dc.testkit;
 
-import io.descoped.dc.testkit.content.RefusingContentStore;
-import io.descoped.dc.testkit.connector.ConnectorContract;
-import io.descoped.dc.testkit.connector.ConnectorGrammarContract;
-import io.descoped.dc.testkit.simulator.ScriptedSource;
-import io.descoped.dc.testkit.simulator.SimulatedSource;
-import io.descoped.dc.testkit.simulator.SourceExchange;
-import io.descoped.dc.testkit.simulator.SourceHost;
-import io.descoped.dc.testkit.stream.StreamSnapshot;
 import org.junit.jupiter.api.Test;
 
-import java.lang.reflect.Constructor;
-import java.lang.reflect.Method;
-import java.lang.reflect.Modifier;
-import java.lang.reflect.ParameterizedType;
-import java.lang.reflect.Type;
-import java.lang.reflect.WildcardType;
-import java.util.ArrayList;
 import java.util.List;
-import java.util.stream.Stream;
+import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /*
- * The signatures of the kit, which is stable (docs/developer/testkit.md): types of the JDK, of the plug-in API, of
- * the embedding API of core and of the kit, and no class of the engine.
+ * The signatures of the kit, which is stable (docs/developer/testkit.md): every class a caller sees in its exported
+ * packages, with its supertypes, fields, nested types, methods and constructors, has only types of the JDK, of the
+ * plug-in API (not its internal package), of the embedding API of core, of JUnit and of the kit and its base, and no
+ * class of the engine. The base's own test (TestKitBaseApiTest) holds the base.
  */
 class TestKitApiTest {
 
-    static final List<Class<?>> API = List.of(SpecificationCase.class, Run.class, Ending.class, Message.class,
-            StreamGuarantees.class, ConnectorGrammarContract.class, ConnectorContract.class, ScriptedSource.class,
-            ScriptedSource.Answer.class, ScriptedSource.Received.class, ScriptedSource.Hold.class, SimulatedSource.class,
-            SourceExchange.class, SourceHost.class, RefusingContentStore.class, StreamSnapshot.class);
-
-    static final List<String> PACKAGES = List.of("java.", "io.descoped.dc.api.", "io.descoped.dc.core.executor.",
-            "io.descoped.dc.testkit.");
+    static final String MODULE = "io.descoped.dc.testkit";
 
     @Test
     void thatNoSignatureHasATypeOfTheEngine() {
-        List<String> found = new ArrayList<>();
-        for (Class<?> type : API) {
-            for (Method method : type.getDeclaredMethods()) {
-                if (seen(method.getModifiers()) && !method.isSynthetic()) {
-                    Stream.concat(Stream.of(method.getGenericReturnType()),
-                            Stream.of(method.getGenericParameterTypes()))
-                            .forEach(of -> check(of, type.getSimpleName() + "." + method.getName(), found));
-                }
-            }
-            for (Constructor<?> constructor : type.getDeclaredConstructors()) {
-                if (seen(constructor.getModifiers())) {
-                    Stream.of(constructor.getGenericParameterTypes())
-                            .forEach(of -> check(of, type.getSimpleName(), found));
-                }
-            }
-        }
-        assertEquals(List.of(), found);
+        assertEquals(List.of(), ApiSignatures.outside(ApiSignatures.classes(MODULE), TestKitApiTest::allowed));
     }
 
-    private static boolean seen(int modifiers) {
-        return Modifier.isPublic(modifiers) || Modifier.isProtected(modifiers);
+    @Test
+    void thatEveryExportedPackageIsRead() {
+        List<Class<?>> classes = ApiSignatures.classes(MODULE);
+        assertEquals(Set.of("io.descoped.dc.testkit", "io.descoped.dc.testkit.connector"),
+                Set.copyOf(classes.stream().map(Class::getPackageName).toList()));
+        assertTrue(classes.containsAll(List.of(SpecificationCase.class, Run.class, Ending.class, Message.class,
+                StreamGuarantees.class)), classes::toString);
     }
 
-    private static void check(Type type, String where, List<String> found) {
-        switch (type) {
-            case Class<?> of when of.isArray() -> check(of.getComponentType(), where, found);
-            case Class<?> of when of.isPrimitive() -> {
-                // a primitive belongs to no library
-            }
-            case Class<?> of -> {
-                if (PACKAGES.stream().noneMatch(of.getName()::startsWith)) {
-                    found.add(where + " has " + of.getName());
-                }
-            }
-            case ParameterizedType of -> {
-                check(of.getRawType(), where, found);
-                Stream.of(of.getActualTypeArguments()).forEach(argument -> check(argument, where, found));
-            }
-            case WildcardType of -> {
-                Stream.of(of.getUpperBounds()).forEach(bound -> check(bound, where, found));
-                Stream.of(of.getLowerBounds()).forEach(bound -> check(bound, where, found));
-            }
-            default -> {
-                // a type variable of the method
-            }
-        }
+    // the scan sees an engine's type: with core's embedding API left out, a case's builder is reported
+    @Test
+    void thatTheScanReportsWhatIsNotAllowed() {
+        List<String> found = ApiSignatures.outside(ApiSignatures.classes(MODULE),
+                type -> allowed(type) && !type.getName().startsWith("io.descoped.dc.core."));
+        assertTrue(found.stream().anyMatch(line -> line.startsWith("io.descoped.dc.testkit.SpecificationCase")
+                && line.contains(" has io.descoped.dc.core.executor.")), found::toString);
+    }
+
+    static boolean allowed(Class<?> type) {
+        String name = type.getName();
+        return type.getModule().getName() != null && type.getModule().getName().startsWith("java.")
+                || name.startsWith("io.descoped.dc.api.") && !name.startsWith("io.descoped.dc.api.internal.")
+                || name.startsWith("io.descoped.dc.core.executor.")
+                || name.startsWith("org.junit.jupiter.api.")
+                || name.startsWith("io.descoped.dc.testkit.");
     }
 }

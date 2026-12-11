@@ -1,4 +1,4 @@
-package io.descoped.dc.query.css;
+package io.descoped.dc.query.css.tests;
 
 import io.descoped.dc.api.query.QueryLanguage;
 import io.descoped.dc.api.query.QuerySyntaxException;
@@ -14,7 +14,7 @@ class CssLanguageContractTest extends QueryLanguageContract {
 
     @Override
     protected QueryLanguage language() {
-        return new CssLanguage();
+        return Css.language();
     }
 
     @Override

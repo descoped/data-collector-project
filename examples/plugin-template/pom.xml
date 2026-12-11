@@ -73,15 +73,58 @@
                 </configuration>
             </plugin>
             <plugin>
+                <!-- the dependency tree the build resolved, which the test kit's PluginBoundary reads -->
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-dependency-plugin</artifactId>
+                <version>3.11.0</version>
+                <executions>
+                    <execution>
+                        <id>plugin-boundary-dependencies</id>
+                        <phase>generate-test-resources</phase>
+                        <goals>
+                            <goal>tree</goal>
+                        </goals>
+                        <configuration>
+                            <outputType>json</outputType>
+                            <outputFile>${project.build.directory}/dc-dependencies.json</outputFile>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
+            <plugin>
+                <!-- the effective POM, which the test kit's PluginBoundary reads -->
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-help-plugin</artifactId>
+                <version>3.6.0</version>
+                <executions>
+                    <execution>
+                        <id>plugin-boundary-effective-pom</id>
+                        <phase>generate-test-resources</phase>
+                        <goals>
+                            <goal>effective-pom</goal>
+                        </goals>
+                        <configuration>
+                            <output>${project.build.directory}/effective-pom.xml</output>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
+            <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-surefire-plugin</artifactId>
                 <version>3.6.1</version>
                 <configuration>
-                    <!-- the kit runs on the class path, and dc finds the plug-in by its services file, as a server
-                         finds it in a plug-in's folder -->
-                    <useModulePath>false</useModulePath>
-                    <!-- dc runs with JDK 27's preview features on, for the structured concurrency of its engine -->
-                    <argLine>--enable-preview</argLine>
+                    <!-- on the module path, the tests a module of their own (src/test/java/module-info.java) beside
+                         the plug-in's: dc finds the language through the plug-in's provides, as a server does, and
+                         the tests reach dc through the kit alone. dc runs with JDK 27's preview features on, for the
+                         structured concurrency of its engine, and its secrets client keeps secrets in native memory,
+                         which the module io.descoped.safe is let to reach. Undertow, the host of the kit's simulated
+                         sources, logs through jboss-logging, which must read it on a module path -->
+                    <argLine>
+                        --enable-preview
+                        --enable-native-access=io.descoped.safe
+                        --add-reads org.jboss.logging=undertow.core,xnio.api,xnio.nio
+                    </argLine>
                 </configuration>
             </plugin>
         </plugins>
