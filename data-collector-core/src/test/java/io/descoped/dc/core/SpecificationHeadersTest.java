@@ -1,6 +1,6 @@
 package io.descoped.dc.core;
 
-import io.descoped.dc.core.executor.WorkerStatus;
+import io.descoped.dc.testkit.RunStatus;
 import io.descoped.dc.test.server.TestServer;
 import io.descoped.dc.test.server.TestServerExtension;
 import io.descoped.dc.testkit.simulator.ScriptedSource.Answer;
@@ -116,7 +116,7 @@ class SpecificationHeadersTest {
     @Timeout(120)
     void thatASpecificationHeaderIsFilledAtEachRequest() throws Exception {
         try (EngineCase engineCase = headersCase()) {
-            assertEquals(WorkerStatus.COMPLETED, engineCase.run(TWO_ITEMS.formatted("""
+            assertEquals(RunStatus.COMPLETED, engineCase.run(TWO_ITEMS.formatted("""
                     header accept = "application/json"
                         header x-v = "v-${kind}"
                         header x-both = "spec-${kind}"
@@ -152,7 +152,7 @@ class SpecificationHeadersTest {
             Ending ending = engineCase.run(TWO_ITEMS.formatted("""
                     header Authorization = "Bearer ${token}${absent}\""""));
 
-            assertEquals(WorkerStatus.FAILED, ending.status());
+            assertEquals(RunStatus.FAILED, ending.status());
             List<String> chain = ending.causes();
             assertEquals("EvaluationException: The name absent in the source's headers[Authorization]"
                     + " is null: a null cannot be written into a text", chain.getLast(), chain::toString);
@@ -180,7 +180,7 @@ class SpecificationHeadersTest {
                     }
                     """);
 
-            assertEquals(WorkerStatus.FAILED, ending.status());
+            assertEquals(RunStatus.FAILED, ending.status());
             List<String> chain = ending.causes();
             assertTrue(chain.stream().anyMatch(message -> message.contains(AUTHORIZATION + ": ****")), chain::toString);
             assertTrue(chain.stream().noneMatch(message -> message.contains(SECRET)), chain::toString);
@@ -195,7 +195,7 @@ class SpecificationHeadersTest {
     void thatAHeaderGivenToTheWorkerIsSentAsWritten() throws Exception {
         try (EngineCase engineCase = headersCase()) {
             engineCase.settings().header(WORKER_HEADER, "w-${kind}");
-            assertEquals(WorkerStatus.COMPLETED, engineCase.run(TWO_ITEMS.formatted("")).status());
+            assertEquals(RunStatus.COMPLETED, engineCase.run(TWO_ITEMS.formatted("")).status());
 
             assertEquals(REQUESTS, engineCase.source().lines());
             for (Received request : engineCase.source().requests()) {
@@ -213,7 +213,7 @@ class SpecificationHeadersTest {
     void thatAHeaderGivenToTheWorkerIsNotSentBesideTheSpecifications() throws Exception {
         try (EngineCase engineCase = headersCase()) {
             engineCase.settings().header(WORKER_HEADER, "w");
-            assertEquals(WorkerStatus.COMPLETED, engineCase.run(TWO_ITEMS.formatted("""
+            assertEquals(RunStatus.COMPLETED, engineCase.run(TWO_ITEMS.formatted("""
                     header x-v = "v-${kind}\"""")).status());
 
             for (Received request : engineCase.source().requests()) {

@@ -3,7 +3,7 @@ package io.descoped.dc.core;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.descoped.dc.core.executor.DryRun;
-import io.descoped.dc.core.executor.WorkerStatus;
+import io.descoped.dc.testkit.RunStatus;
 import io.descoped.dc.core.limits.HostLimiters;
 import io.descoped.dc.core.limits.HostState;
 import io.descoped.dc.core.util.CommonUtils;
@@ -140,7 +140,7 @@ class RedirectsTest {
             Ending ending = engineCase.run(text("header x-source = \"the source\"", LOGIN.formatted(""), "get",
                     "/items", "auth api"));
 
-            assertEquals(WorkerStatus.COMPLETED, ending.status(), ending.causes()::toString);
+            assertEquals(RunStatus.COMPLETED, ending.status(), ending.causes()::toString);
             assertEquals(List.of("POST /token", "GET /items", "GET /moved?x=1", "GET /landing"),
                     engineCase.source().lines());
             Received landing = first(engineCase, "/landing");
@@ -160,7 +160,7 @@ class RedirectsTest {
         try (EngineCase engineCase = engineCase(_ -> items(), Map.of())) {
             Ending ending = engineCase.run(text("", "", "get", "/items", ""));
 
-            assertEquals(WorkerStatus.COMPLETED, ending.status(), ending.causes()::toString);
+            assertEquals(RunStatus.COMPLETED, ending.status(), ending.causes()::toString);
             JsonNode manifest = manifest(engineCase);
             assertFalse(manifest.has("final-url"), manifest::toString);
             assertFalse(manifest.has("redirects"), manifest::toString);
@@ -190,7 +190,7 @@ class RedirectsTest {
             engineCase.settings().debug();
             Ending ending = engineCase.run(text("", "", "get", "/items", ""));
 
-            assertEquals(WorkerStatus.COMPLETED, ending.status(), ending.causes()::toString);
+            assertEquals(RunStatus.COMPLETED, ending.status(), ending.causes()::toString);
             assertEquals(List.of("GET /items", "GET /other" + PRE_SIGNED), engineCase.source().lines(),
                     "the hop is sent as the Location says");
             JsonNode manifest = manifest(engineCase);
@@ -215,7 +215,7 @@ class RedirectsTest {
                      : Answer.json(403, "{}"), Map.of("/items", OTHER + PRE_SIGNED))) {
             Ending ending = engineCase.run(text("", "", "get", "/items", ""));
 
-            assertEquals(WorkerStatus.FAILED, ending.status());
+            assertEquals(RunStatus.FAILED, ending.status());
             String causes = ending.causes().toString();
             assertTrue(causes.contains(OTHER + "/**** [403]"), causes);
             assertFalse(signed(causes), causes);
@@ -232,7 +232,7 @@ class RedirectsTest {
                 Map.of("/items", "https://source.test" + PRE_SIGNED))) {
             Ending ending = engineCase.run(text("", "", "get", "/items", ""));
 
-            assertEquals(WorkerStatus.COMPLETED, ending.status(), ending.causes()::toString);
+            assertEquals(RunStatus.COMPLETED, ending.status(), ending.causes()::toString);
             assertEquals("https://source.test" + PRE_SIGNED, manifest(engineCase).get("final-url").asText());
         }
     }
@@ -246,7 +246,7 @@ class RedirectsTest {
                 : items(), Map.of("/form", "/result"))) {
             Ending ending = engineCase.run(text("", "", "post", "/form", "body form \"a=1\""));
 
-            assertEquals(WorkerStatus.COMPLETED, ending.status(), ending.causes()::toString);
+            assertEquals(RunStatus.COMPLETED, ending.status(), ending.causes()::toString);
             assertEquals(List.of("POST /form", method + " /result"), engineCase.source().lines());
             Received result = first(engineCase, "/result");
             if ("POST".equals(method)) {
@@ -271,7 +271,7 @@ class RedirectsTest {
             Ending ending = engineCase.run(text("header x-source = \"src-value\"", LOGIN.formatted(""), "get",
                     "/items", "auth api\n    header Authorization = \"Basic b3du\"\n    header x-own = \"mine\""));
 
-            assertEquals(WorkerStatus.COMPLETED, ending.status(), ending.causes()::toString);
+            assertEquals(RunStatus.COMPLETED, ending.status(), ending.causes()::toString);
             Received landing = first(engineCase, "/other/landing");
             assertNull(landing.header("x-source"));
             assertNull(landing.header("X-Session"));
@@ -298,7 +298,7 @@ class RedirectsTest {
             Ending ending = engineCase.run(text("header x-source = \"the source\"",
                     LOGIN.formatted("for \"" + OTHER + "\""), "get", "/items", "auth api"));
 
-            assertEquals(WorkerStatus.COMPLETED, ending.status(), ending.causes()::toString);
+            assertEquals(RunStatus.COMPLETED, ending.status(), ending.causes()::toString);
             Received landing = first(engineCase, "/other/landing");
             assertEquals("Bearer tok-1", landing.header("X-Session"));
             assertNull(landing.header("x-source"));
@@ -316,7 +316,7 @@ class RedirectsTest {
             Ending ending = engineCase.run(text("", "", "post", "/form", "body form \"key=${secret}\"")
                     .replace("parameter p = \"none\"", "parameter secret = secret 'k'"));
 
-            assertEquals(WorkerStatus.FAILED, ending.status());
+            assertEquals(RunStatus.FAILED, ending.status());
             assertEquals(List.of("POST /form"), engineCase.source().lines());
             String causes = ending.causes().toString();
             assertTrue(causes.contains("redirect.secret") && causes.contains(OTHER), causes);
@@ -336,7 +336,7 @@ class RedirectsTest {
             Ending ending = engineCase.run(text("", "", "get", "/items", "header x-ident = \"${secret}\"")
                     .replace("parameter p = \"none\"", "parameter secret = secret 'k'"));
 
-            assertEquals(WorkerStatus.COMPLETED, ending.status(), ending.causes()::toString);
+            assertEquals(RunStatus.COMPLETED, ending.status(), ending.causes()::toString);
             assertEquals(SECRET, first(engineCase, "/items").header("x-ident"));
             assertEquals(bound ? SECRET : null, first(engineCase, "/other/landing").header("x-ident"));
         }
@@ -352,7 +352,7 @@ class RedirectsTest {
             engineCase.settings().configure("spec.conf", "conf-value");
             Ending ending = engineCase.run(text("", "", "get", "/items", "header x-conf = setting 'conf'"));
 
-            assertEquals(WorkerStatus.COMPLETED, ending.status(), ending.causes()::toString);
+            assertEquals(RunStatus.COMPLETED, ending.status(), ending.causes()::toString);
             assertEquals("conf-value", first(engineCase, "/items").header("x-conf"));
             assertNull(first(engineCase, "/other/landing").header("x-conf"));
         }
@@ -382,7 +382,7 @@ class RedirectsTest {
                         header X-Session = "Bearer ${token}"
                       }""", "get", "/items", "auth api"));
 
-            assertEquals(WorkerStatus.COMPLETED, ending.status(), ending.causes()::toString);
+            assertEquals(RunStatus.COMPLETED, ending.status(), ending.causes()::toString);
             assertEquals(List.of("POST /login", "GET /login/done", "GET /items"), engineCase.source().lines());
             assertEquals("first=1", first(engineCase, "/login/done").header("Cookie"));
             String cookie = first(engineCase, "/items").header("Cookie");
@@ -404,7 +404,7 @@ class RedirectsTest {
         }, Map.of("/items", "/moved"))) {
             Ending ending = engineCase.run(text("", LOGIN.formatted(""), "get", "/items", "auth api"));
 
-            assertEquals(WorkerStatus.COMPLETED, ending.status(), ending.causes()::toString);
+            assertEquals(RunStatus.COMPLETED, ending.status(), ending.causes()::toString);
             assertEquals(List.of("POST /token", "GET /items", "GET /moved", "POST /token", "GET /items",
                     "GET /moved"), engineCase.source().lines());
         }
@@ -424,7 +424,7 @@ class RedirectsTest {
             engineCase.settings().configure("data.collector.http.redirects.max", "2");
             Ending ending = engineCase.run(text("", "", "get", "/items", ""));
 
-            assertEquals(WorkerStatus.FAILED, ending.status());
+            assertEquals(RunStatus.FAILED, ending.status());
             assertEquals(requests, engineCase.source().lines().size(), engineCase.source().lines()::toString);
             String causes = ending.causes().toString();
             assertTrue(causes.contains(code), causes);
@@ -452,7 +452,7 @@ class RedirectsTest {
             engineCase.settings().resolve("intranet.test", "10.1.2.3").resolve("sneaky.test", "169.254.169.254");
             Ending ending = engineCase.run(text(sourceLines, "", "get", "/items", ""));
 
-            assertEquals(WorkerStatus.FAILED, ending.status());
+            assertEquals(RunStatus.FAILED, ending.status());
             assertEquals(List.of("GET /items"), engineCase.source().lines());
             String causes = ending.causes().toString();
             assertTrue(causes.contains("address.refused") && causes.contains(kind), causes);
@@ -465,7 +465,7 @@ class RedirectsTest {
     @ParameterizedTest
     @CsvSource({"'', FAILED", "127.0.0.0/8, COMPLETED", "'10.0.0.0/8, 127.0.0.1', COMPLETED"})
     @Timeout(60)
-    void thatTheAllowListLetsAPrivateAddressPass(String allowed, WorkerStatus status) throws Exception {
+    void thatTheAllowListLetsAPrivateAddressPass(String allowed, RunStatus status) throws Exception {
         String landing = testServer.testURL(Simulator.CONTEXT_PATH + "/" + ScriptedSource.NAME + "/landing");
         try (EngineCase engineCase = engineCase(request -> "/items".equals(request.path()) ? redirect(302) : items(),
                 Map.of("/items", landing))) {
@@ -477,7 +477,7 @@ class RedirectsTest {
                     .replace("source \"https://source.test\"", "source \"http://plain.test\""));
 
             assertEquals(status, ending.status(), ending.causes()::toString);
-            if (status == WorkerStatus.COMPLETED) {
+            if (status == RunStatus.COMPLETED) {
                 assertEquals(List.of("GET /items", "GET /landing"), engineCase.source().lines());
             } else {
                 assertEquals(List.of("GET /items"), engineCase.source().lines());

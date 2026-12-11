@@ -1,7 +1,7 @@
 package io.descoped.dc.core;
 
 import io.descoped.dc.core.executor.DryRun;
-import io.descoped.dc.core.executor.WorkerStatus;
+import io.descoped.dc.testkit.RunStatus;
 import io.descoped.dc.test.server.TestServer;
 import io.descoped.dc.test.server.TestServerExtension;
 import io.descoped.dc.testkit.simulator.ScriptedSource.Answer;
@@ -122,7 +122,7 @@ class PolitenessTest {
 
             Ending ending = engineCase.run(list("source \"https://source.test\""));
 
-            assertEquals(WorkerStatus.COMPLETED, ending.status(), ending.causes()::toString);
+            assertEquals(RunStatus.COMPLETED, ending.status(), ending.causes()::toString);
             List<Received> requests = engineCase.source().requests();
             assertEquals(List.of(LIST, LIST), engineCase.source().lines());
             long waited = millisBetween(requests.get(0), requests.get(1));
@@ -147,7 +147,7 @@ class PolitenessTest {
 
             Ending ending = engineCase.run(list("source \"https://source.test\""));
 
-            assertEquals(WorkerStatus.COMPLETED, ending.status(), ending.causes()::toString);
+            assertEquals(RunStatus.COMPLETED, ending.status(), ending.causes()::toString);
             List<Received> requests = engineCase.source().requests();
             assertEquals(List.of(LIST, LIST), engineCase.source().lines());
             long waited = millisBetween(requests.get(0), requests.get(1));
@@ -170,7 +170,7 @@ class PolitenessTest {
 
             Ending ending = engineCase.run(list("source \"https://source.test\""));
 
-            assertEquals(WorkerStatus.FAILED, ending.status());
+            assertEquals(RunStatus.FAILED, ending.status());
             List<String> causes = ending.causes();
             assertTrue(causes.stream().anyMatch(cause -> cause.startsWith("IllegalStateException: No response"
                     + " received")), causes::toString);
@@ -197,7 +197,7 @@ class PolitenessTest {
 
             Ending ending = engineCase.run(list("source \"https://source.test\""));
 
-            assertEquals(WorkerStatus.FAILED, ending.status());
+            assertEquals(RunStatus.FAILED, ending.status());
             assertEquals(List.of(LIST), engineCase.source().lines(), "one attempt");
             List<String> causes = ending.causes();
             assertTrue(causes.stream().anyMatch(cause -> cause.startsWith("IllegalStateException: The source answered"
@@ -251,7 +251,7 @@ class PolitenessTest {
                     }
                     """);
 
-            assertEquals(WorkerStatus.COMPLETED, ending.status(), ending.causes()::toString);
+            assertEquals(RunStatus.COMPLETED, ending.status(), ending.causes()::toString);
             List<Received> retried = engineCase.source().requests().stream()
                     .filter(request -> request.path().endsWith("/retry")).toList();
             assertEquals(List.of("GET /docs/1", "GET /docs/2"), engineCase.source().lines().stream()
@@ -290,7 +290,7 @@ class PolitenessTest {
             run.stop();
             Ending ending = run.awaitEnd();
 
-            assertEquals(WorkerStatus.CANCELED, ending.status());
+            assertEquals(RunStatus.CANCELED, ending.status());
             assertTrue(Duration.ofNanos(System.nanoTime() - stopped).toSeconds() < 10, "the wait ended at the stop");
             assertEquals(List.of(LIST), engineCase.source().lines());
         }
@@ -310,7 +310,7 @@ class PolitenessTest {
 
             Ending ending = engineCase.run(documents("at most 2 at once", "/docs/${id}"));
 
-            assertEquals(WorkerStatus.COMPLETED, ending.status(), ending.causes()::toString);
+            assertEquals(RunStatus.COMPLETED, ending.status(), ending.causes()::toString);
             assertEquals(ITEMS + 1, engineCase.source().requests().size());
             assertEquals(2, engineCase.source().maxInFlight(), "at most two at once, and two");
             assertEquals(positions(ITEMS), engineCase.positions(TOPIC));
@@ -329,7 +329,7 @@ class PolitenessTest {
 
             Ending ending = engineCase.run(documents("at most 1 at once", "https://other.test/docs/${id}"));
 
-            assertEquals(WorkerStatus.COMPLETED, ending.status(), ending.causes()::toString);
+            assertEquals(RunStatus.COMPLETED, ending.status(), ending.causes()::toString);
             assertTrue(engineCase.source().maxInFlight() > 1, "another host is not held: "
                     + engineCase.source().maxInFlight());
             assertEquals(positions(ITEMS), engineCase.positions(TOPIC));
@@ -349,7 +349,7 @@ class PolitenessTest {
 
             Ending ending = engineCase.run(documents("at most 5 per second", "/docs/${id}"));
 
-            assertEquals(WorkerStatus.COMPLETED, ending.status(), ending.causes()::toString);
+            assertEquals(RunStatus.COMPLETED, ending.status(), ending.causes()::toString);
             List<Received> requests = engineCase.source().requests();
             assertEquals(11, requests.size());
             for (Received from : requests) {
@@ -374,7 +374,7 @@ class PolitenessTest {
 
             Ending ending = engineCase.run(list("source \"https://source.test\""));
 
-            assertEquals(WorkerStatus.COMPLETED, ending.status(), ending.causes()::toString);
+            assertEquals(RunStatus.COMPLETED, ending.status(), ending.causes()::toString);
             Received request = engineCase.source().requests().getFirst();
             String version = PolitenessTest.class.getModule().getDescriptor().rawVersion().orElseThrow();
             assertEquals(List.of("data-collector/" + version), request.headers().get("User-Agent"),
@@ -412,7 +412,7 @@ class PolitenessTest {
                     """);
 
             for (Ending ending : List.of(configured, bySource, byRequest)) {
-                assertEquals(WorkerStatus.COMPLETED, ending.status(), ending.causes()::toString);
+                assertEquals(RunStatus.COMPLETED, ending.status(), ending.causes()::toString);
             }
             List<String> agents = engineCase.source().requests().stream()
                     .map(request -> request.headers().entrySet().stream()

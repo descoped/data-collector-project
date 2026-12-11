@@ -1,7 +1,7 @@
 package io.descoped.dc.core;
 
 import io.descoped.dc.api.plan.PlanException;
-import io.descoped.dc.core.executor.WorkerStatus;
+import io.descoped.dc.testkit.RunStatus;
 import io.descoped.dc.test.server.TestServer;
 import io.descoped.dc.test.server.TestServerExtension;
 import io.descoped.dc.testkit.simulator.ScriptedSource.Answer;
@@ -72,7 +72,7 @@ class ValueRunPinsTest {
         try (EngineCase engineCase = engineCase()) {
             Ending ending = engineCase.run(SPECIFICATION.formatted(value));
 
-            assertEquals(WorkerStatus.COMPLETED, ending.status(), ending.causes()::toString);
+            assertEquals(RunStatus.COMPLETED, ending.status(), ending.causes()::toString);
             assertEquals("[" + text + "]", engineCase.source().requests().get(1).bodyText());
         }
     }

@@ -1,6 +1,6 @@
 package io.descoped.dc.core;
 
-import io.descoped.dc.core.executor.WorkerStatus;
+import io.descoped.dc.testkit.RunStatus;
 import io.descoped.dc.test.server.TestServer;
 import io.descoped.dc.test.server.TestServerExtension;
 import io.descoped.dc.testkit.simulator.ScriptedSource;
@@ -88,7 +88,7 @@ class StopPinsTest {
             } finally {
                 second.release();
             }
-            assertEquals(WorkerStatus.CANCELED, ending.status());
+            assertEquals(RunStatus.CANCELED, ending.status());
             assertEquals(List.of(TERMINATION), ending.kinds());
             assertEquals(get("/first", "/second"), engineCase.source().lines());
         }
@@ -132,7 +132,7 @@ class StopPinsTest {
             }
             Ending ending = run.awaitEnd();
 
-            assertEquals(WorkerStatus.CANCELED, ending.status());
+            assertEquals(RunStatus.CANCELED, ending.status());
             assertTrue(ending.isStopped(), ending.causes()::toString);
             assertEquals(List.of("1"), engineCase.positions(TOPIC));
         }
@@ -179,7 +179,7 @@ class StopPinsTest {
                 Ending ending = run.awaitEnd();
 
                 String message = "round " + round + ": " + ending.causes();
-                assertEquals(WorkerStatus.CANCELED, ending.status(), message);
+                assertEquals(RunStatus.CANCELED, ending.status(), message);
                 assertTrue(ending.isStopped(), message);
                 assertEquals(List.of(), engineCase.positions(TOPIC), message);
             }
@@ -212,7 +212,7 @@ class StopPinsTest {
                 slow.release();
             }
 
-            assertEquals(WorkerStatus.CANCELED, ending.status());
+            assertEquals(RunStatus.CANCELED, ending.status());
             assertEquals(List.of(TERMINATION), ending.kinds());
             assertEquals(get(SLOW), engineCase.source().lines());
         }
@@ -239,7 +239,7 @@ class StopPinsTest {
             EngineCase.await(() -> count(engineCase, POLL) >= 2, "the loop runs");
             run.stop();
             Ending ending = run.awaitEnd();
-            assertEquals(WorkerStatus.CANCELED, ending.status());
+            assertEquals(RunStatus.CANCELED, ending.status());
             assertEquals(List.of(TERMINATION), ending.kinds());
         }
     }
@@ -283,7 +283,7 @@ class StopPinsTest {
         EngineCase engineCase = EngineCase.of(testServer);
         engineCase.source().script(StopPinsTest::pagesOfTen);
         engineCase.settings().stopAtNumberOfIterations(limit);
-        assertEquals(WorkerStatus.COMPLETED, engineCase.run(LIMITED).status());
+        assertEquals(RunStatus.COMPLETED, engineCase.run(LIMITED).status());
         return engineCase;
     }
 
@@ -341,7 +341,7 @@ class StopPinsTest {
                     }
                     """);
 
-            assertEquals(WorkerStatus.COMPLETED, ending.status());
+            assertEquals(RunStatus.COMPLETED, ending.status());
             assertEquals(positions(1, 5), engineCase.positions(TOPIC));
         }
     }
@@ -391,7 +391,7 @@ class StopPinsTest {
             }
             Ending ending = run.awaitEnd();
 
-            assertEquals(WorkerStatus.CANCELED, ending.status());
+            assertEquals(RunStatus.CANCELED, ending.status());
             assertEquals(List.of(COMPLETION, TERMINATION), ending.kinds());
         }
     }
@@ -431,7 +431,7 @@ class StopPinsTest {
             }
             Ending ending = run.awaitEnd();
 
-            assertEquals(WorkerStatus.CANCELED, ending.status());
+            assertEquals(RunStatus.CANCELED, ending.status());
             assertEquals(List.of(COMPLETION, TERMINATION), ending.kinds());
         }
     }

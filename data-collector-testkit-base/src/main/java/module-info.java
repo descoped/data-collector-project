@@ -11,8 +11,6 @@ open module io.descoped.dc.testkit.base {
     requires io.descoped.dc.dsl;
     requires io.descoped.dc.dsl.model;
     requires com.fasterxml.jackson.databind;
-    requires undertow.core;
-    requires xnio.api;
     requires org.slf4j;
     requires org.apache.logging.log4j;
     requires org.apache.logging.log4j.core;
@@ -20,7 +18,6 @@ open module io.descoped.dc.testkit.base {
     requires java.xml;
     requires java.management;
     requires jdk.management;
-    requires jdk.httpserver;
 
     exports io.descoped.dc.testkit.content;
     exports io.descoped.dc.testkit.contract;
@@ -32,4 +29,6 @@ open module io.descoped.dc.testkit.base {
     exports io.descoped.dc.testkit.plugin;
     exports io.descoped.dc.testkit.simulator;
     exports io.descoped.dc.testkit.stream;
+    // not exported: io.descoped.dc.testkit.http, the kit's own HTTP/1.1 server on loopback, which the host of
+    // simulated sources and the site of the fetchers' contract are built on
 }

@@ -63,7 +63,8 @@ FROM gcr.io/distroless/base-debian13:debug@sha256:e7ac1ba6a544da5eb3086891db084c
 # their descriptors name; jlink links them all. Modules are added that no class names: jdk.charsets (character sets a
 # source may name that java.base lacks) and jdk.localedata; the debug runtime also has java.instrument, for a
 # diagnostic agent given with JAVA_TOOL_OPTIONS. Both runtimes also hold the modules a plug-in may need, whether dc uses
-# them or not (docs/developer/sdk.md lists them), and java resolves every module of the runtime (--add-modules ALL-SYSTEM, in
+# them or not (the API's PluginLoader.JDK_MODULES is their one list, which RuntimeModulesTest holds the plugins list
+# below to, and docs/developer/sdk.md lists them), and java resolves every module of the runtime (--add-modules ALL-SYSTEM, in
 # java.args and check.args), so a plug-in can require any of them. /jre, of the regular and the distroless image, has no debug information, and of the
 # archives of classes (CDS) that jlink writes only the one of the default settings of the JVM. /jre-debug, of the debug image, keeps the debug information and has the
 # modules of diagnostics.

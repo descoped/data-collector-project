@@ -7,7 +7,7 @@ import io.descoped.dc.api.observer.EngineObserver;
 import io.descoped.dc.core.executor.Worker;
 import io.descoped.dc.core.executor.WorkerInternals;
 import io.descoped.dc.core.executor.WorkerObserver;
-import io.descoped.dc.core.executor.WorkerStatus;
+import io.descoped.dc.testkit.RunStatus;
 import io.descoped.dc.core.health.HealthWorkerResource;
 import io.descoped.dc.core.limits.HostLimiters;
 import io.descoped.dc.core.observer.EngineObservers;
@@ -15,8 +15,10 @@ import io.descoped.dc.test.closed.MaskinportenSimulator;
 import io.descoped.dc.test.server.TestUriResolver;
 import io.descoped.dc.test.simulator.OAuthProvider;
 import io.descoped.dc.test.simulator.Simulator;
+import io.descoped.dc.testkit.BuiltWorker;
 import io.descoped.dc.testkit.Run;
 import io.descoped.dc.testkit.SpecificationCase;
+import io.descoped.dc.testkit.engine.CaseEngine;
 import io.descoped.dc.testkit.simulator.ScriptedSource;
 
 import java.net.InetAddress;
@@ -64,6 +66,14 @@ final class EngineCase extends SpecificationCase {
         // the scripted source of the test server, which can tell a request the client gave up on
         super(Simulator.scripted(), Simulator.baseURL(testServer, ScriptedSource.NAME));
         HostLimiters.shared().clear();
+        // what only dc's own tests give a worker, through what the kit gives them of it (CaseEngine), before what a
+        // test gives it
+        CaseEngine.customize(this, this::customize);
+        CaseEngine.onBuilt(this, worker -> {
+            if (health != null) {
+                healths.put(worker, health);
+            }
+        });
     }
 
     /**
@@ -99,24 +109,35 @@ final class EngineCase extends SpecificationCase {
         return this;
     }
 
-    @Override
-    public Worker build(Specification model, ContentStore store) {
+    // the runs share the JVM's host limiters, a run with health gets it, and the settings apply
+    private void customize(Worker.WorkerBuilder builder, ContentStore store) {
         health = settings.withHealth ? new AtomicReference<>() : null;
-        Worker worker = super.build(model, store);
-        if (health != null) {
-            healths.put(worker, health);
-        }
-        return worker;
-    }
-
-    @Override
-    protected void customize(Worker.WorkerBuilder builder, ContentStore store) {
         builder.shareHostLimits();
         if (health != null) {
             builder.workerObserver(healthObserver(store, health));
         }
         settings.applyTo(builder);
-        super.customize(builder, store);
+    }
+
+    /**
+     * Gives the builder of every worker the case builds from now on what a test gives it, such as a resolver or a
+     * destination check of its own.
+     *
+     * @param customization what it does with the builder
+     * @return this case
+     */
+    EngineCase worker(Consumer<Worker.WorkerBuilder> customization) {
+        return CaseEngine.worker(this, customization);
+    }
+
+    /**
+     * Builds dc's worker of a text, with what the case gives a worker, and does not run it.
+     *
+     * @param text the text of the specification
+     * @return the worker
+     */
+    Worker worker(String text) {
+        return CaseEngine.worker(build(text));
     }
 
     /**
@@ -129,8 +150,8 @@ final class EngineCase extends SpecificationCase {
      * @return the run
      */
     Run start(String text, Consumer<UUID> beforeStart) {
-        Worker worker = build(text);
-        beforeStart.accept(worker.getWorkerId());
+        BuiltWorker worker = build(text);
+        beforeStart.accept(worker.id());
         return start(worker);
     }
 
@@ -149,7 +170,7 @@ final class EngineCase extends SpecificationCase {
                     .forEach(resource -> EngineObservers.instance().remove(resource.getMonitor()));
         }
         // every run found each text and query it evaluated in the tables its worker compiled
-        runs().forEach(run -> CompiledRun.assertCompiledNothing(run.worker()));
+        runs().forEach(run -> CompiledRun.assertCompiledNothing(CaseEngine.worker(run)));
         // and gave back every place it took at a host
         assertEquals(0, HostLimiters.shared().openPasses(), "every place at a host is given back");
         // and left every host it joined, so no case's caps hold the next case's runs
@@ -176,7 +197,7 @@ final class EngineCase extends SpecificationCase {
      * @return the resource, or {@code null} when the run has not started or has no health
      */
     HealthWorkerResource health(Run run) {
-        AtomicReference<HealthWorkerResource> resource = healths.get(run.worker());
+        AtomicReference<HealthWorkerResource> resource = healths.get(CaseEngine.worker(run));
         return resource == null ? null : resource.get();
     }
 
@@ -199,7 +220,7 @@ final class EngineCase extends SpecificationCase {
      * @param start  what it does when the run starts
      * @param finish what it does when the run ends, given how it ended
      */
-    record Observer(Runnable start, Consumer<WorkerStatus> finish) {
+    record Observer(Runnable start, Consumer<RunStatus> finish) {
     }
 
     /**
@@ -504,7 +525,7 @@ final class EngineCase extends SpecificationCase {
             processors.forEach(builder::processor);
             for (Observer observer : observers) {
                 builder.workerObserver(new WorkerObserver(observable -> observer.start().run(),
-                        (observable, outcome) -> observer.finish().accept(outcome)));
+                        (observable, outcome) -> observer.finish().accept(RunStatus.valueOf(outcome.name()))));
             }
             if (topic != null) {
                 builder.topic(topic);

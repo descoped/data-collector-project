@@ -1,10 +1,11 @@
 package io.descoped.dc.samples.engine;
 
 import io.descoped.dc.core.executor.DestinationCheck;
-import io.descoped.dc.core.executor.WorkerStatus;
+import io.descoped.dc.testkit.RunStatus;
 import io.descoped.dc.test.fetch.ScriptedFetcher;
 import io.descoped.dc.testkit.Ending;
 import io.descoped.dc.testkit.SpecificationCase;
+import io.descoped.dc.testkit.engine.CaseEngine;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 
@@ -50,13 +51,12 @@ class DestinationCheckFetcherTest {
     };
 
     SpecificationCase fetching() {
-        return SpecificationCase.open()
-                .configure(ScriptedFetcher.JOURNAL_KEY, journal)
-                .worker(builder -> builder.destinationCheck(refusing));
+        return CaseEngine.worker(SpecificationCase.open().configure(ScriptedFetcher.JOURNAL_KEY, journal),
+                builder -> builder.destinationCheck(refusing));
     }
 
     static void assertRefused(Ending ending) {
-        assertEquals(WorkerStatus.FAILED, ending.status());
+        assertEquals(RunStatus.FAILED, ending.status());
         String causes = ending.causes().toString();
         assertTrue(causes.contains("address.refused: https://elsewhere.test may not be reached: the test says no"),
                 causes);

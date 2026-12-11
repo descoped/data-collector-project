@@ -23,13 +23,15 @@ back what a caller of dc can see:
 - how the run ended.
 
 A test written with the kit knows nothing of the engine's classes. It holds what a specification collects, whatever
-the engine does inside. The kit is one package, `io.descoped.dc.testkit`, with five types:
+the engine does inside. The kit is one package, `io.descoped.dc.testkit`, with these types:
 
 | Type | What it is |
 |---|---|
 | `SpecificationCase` | One case: a text, the sources the test answers for, and a content store in memory that the test reads back. It builds, runs and dry-runs workers. |
 | `Run` | A run of a worker on a thread of its own, which a test can stop and await. |
-| `Ending` | How a run ended: the worker's status and what it threw. |
+| `Ending` | How a run ended: its `RunStatus` (`COMPLETED`, `FAILED`, `CANCELED`) and what it threw. |
+| `BuiltWorker` | A worker a case built and has not run: its id and its topic. |
+| `TriedPage` | What one page would do, tried with nothing sent: the request, the entries, the next page. |
 | `Message` | A message of a topic: its position and its contents by key. |
 | `StreamGuarantees` | What three streams of one specification (undisturbed, interrupted, resumed) break of dc's guarantees. |
 
@@ -64,8 +66,9 @@ The version comes from the BOM, `data-collector-bom`, which manages the kit and 
 the SDK. [The SDK](sdk.md#the-artifacts) tells where the artifacts are published and how to import the BOM.
 
 The kit's POM brings, with compile scope, `data-collector-api`, `data-collector-core`, `data-collector-dsl-model` (the
-reader of a text), `data-collector-testkit-base` (which brings Undertow, the server of its host), Jackson's databind,
-SLF4J and JUnit Jupiter. It brings the content store `rawdata` with runtime scope, which a case keeps in memory.
+reader of a text), `data-collector-testkit-base`, Jackson's databind, SLF4J and JUnit Jupiter. The host of the kit's
+sources is an HTTP/1.1 server of the kit's own on loopback, a `ServerSocket` and a virtual thread for each
+connection, so no HTTP server of a library is on a plug-in's test path. It brings the content store `rawdata` with runtime scope, which a case keeps in memory.
 
 The JVM of the tests needs the flags of every JVM that runs dc. JDK 27's preview features are on
 (`--enable-preview`), for the engine's structured concurrency. A text that reads a `secret '...'` needs native access
@@ -73,20 +76,30 @@ for the secrets client, whose guarded memory is the module `io.descoped.safe`. W
 the run with `Guarded memory needs native access`.
 
 A plug-in's tests run on the module path, as a module of their own that requires the kit
-(`src/test/java/module-info.java`; [Loaded as the server loads it](plugins.md#loaded-as-the-server-loads-it)). The kit's
-host of sources is Undertow, which logs through jboss-logging, and on the module path jboss-logging must be let read
-Undertow's modules. The template's Surefire `argLine` is the one to copy:
+(`src/test/java/module-info.java`; [Loaded as the server loads it](plugins.md#loaded-as-the-server-loads-it)). The
+template's Surefire `argLine` is the one to copy:
 
 ```xml
 <argLine>
-    @{argLine} --enable-preview --enable-native-access=io.descoped.safe
-    --add-reads org.jboss.logging=undertow.core,xnio.api,xnio.nio
+    --enable-preview --enable-native-access=io.descoped.safe
 </argLine>
 ```
 
-On the class path, where the kit and the secrets client are in the unnamed module, the native access is
-`--enable-native-access=ALL-UNNAMED` instead and the `--add-reads` is left out. This repository's samples run so
-(`data-collector-samples/pom.xml`).
+A build that gives Surefire an agent through the property `argLine`, as JaCoCo's `prepare-agent` does, starts the
+line with `@{argLine}`, which Surefire fills in when it starts the tests; without such a plug-in, as in the template,
+`@{argLine}` is left out, since Surefire would pass it on as it is written. The `argLine` names no module of dc:
+`PluginBoundary` refuses an `--add-opens`, `--add-exports`, `--add-reads` or `--patch-module` of one, and dc's jars put
+on a path ([Testing a plug-in](#testing-a-plug-in)).
+
+A plug-in whose tests read its package-private code runs them in its own module instead (patch mode: no
+`module-info.java` under `src/test/java`), as `rawdata`, `browser` and `postgres` do. Surefire then puts on the module
+path what the plug-in's module requires, the plug-in API among them, and the kit on the class path, and it lets the
+class path read every package a module of the module path exports to another module by name (`--add-exports ...=ALL-UNNAMED`
+in the file of arguments it writes). The API exports its loader to the kit's module by name, so `PluginCheck` reaches
+it there too, and the `argLine` needs no flag of its own for it.
+
+On the class path alone, where the kit and the secrets client are in the unnamed module, the native access is
+`--enable-native-access=ALL-UNNAMED` instead. This repository's samples run so (`data-collector-samples/pom.xml`).
 
 ## A first case
 
@@ -221,8 +234,7 @@ assertEquals(List.of(), items.source().lines());
 The refusal is a `DestinationCheck` that the case gives its worker ([embedding dc](embedding.md) describes the check).
 It sees only dc's own requests. A fetcher of a plug-in that is given a mapped origin connects where it connects. A
 [journey](../glossary.md#journey)'s browser goes where its own redirects and pages lead. A function, a processor or
-another plug-in that opens a connection by itself is not asked. A test that gives the builder a destination check of
-its own, with `worker(builder -> builder.destinationCheck(...))`, replaces the case's, since the builder keeps one.
+another plug-in that opens a connection by itself is not asked.
 
 ## Giving the worker what a caller gives it
 
@@ -233,7 +245,10 @@ workers built after it is called.
 |---|---|
 | `configure(key, value)` | a key of configuration, such as `data.collector.worker.threads`, or `spec.token`, which a text reads as `setting 'token'` |
 | `parameter(name, value)` | a value of a parameter of the text, as a task's `PUT /tasks?<name>=<value>` gives it |
-| `worker(builder -> ...)` | what the `Worker.WorkerBuilder` takes: a header, a topic, a processor, read-ahead, a limit on the stream |
+| `header(name, value)` | a header of the worker's requests, beside the text's |
+| `topic(topic)` | the topic the worker writes to, in place of the text's |
+| `limit(entries)`, `readAhead(pages)`, `previous(topic)` | what a task's `limit`, `read-ahead` and `previous` give |
+| `processor(type)` | a processor's class, which a `process` step names, as an application that embeds dc registers one |
 | `secrets(directory, secrets)` | a secrets provider that holds the secrets, written to files of the directory: `safe-configuration` (the file `dc.secrets`) when each is one line, which can write a rotated refresh token back; `mounted` (a file for each, held exactly) when one has more lines, such as a key as PEM, which cannot |
 | `bindOrigins(secret, origins...)` | `data.collector.credentials.<name>.origins`: the origins a `secret '...'` or a signer's key may go to |
 | `bindIssuers(credential, issuers...)` | `data.collector.credentials.<name>.issuers`: the issuers a credential of an `oauth` login may go to |
@@ -243,8 +258,8 @@ A secret that is not bound to an origin refuses the run, in a case as in a deplo
 worker a value of the parameter `kind` and another topic, and builds the worker before it runs it:
 
 ```java
-try (SpecificationCase events = events().worker(builder -> builder.parameter("kind", "new").topic("other"))) {
-    Worker worker = events.build(EVENTS);
+try (SpecificationCase events = events().parameter("kind", "new").topic("other")) {
+    BuiltWorker worker = events.build(EVENTS);
     assertEquals("other", worker.topic());
     events.start(worker).awaitEnd().assertCompleted();
 
@@ -255,7 +270,7 @@ try (SpecificationCase events = events().worker(builder -> builder.parameter("ki
 
 `SpecificationCase.read(text)` reads a text into the model and fails the test with the
 [diagnostics](../glossary.md#diagnostic) when the text has errors. `build(text)` builds the worker and does not run
-it, for a test of what a build alone does or refuses.
+it, for a test of what a build alone does or refuses; it gives a `BuiltWorker`, which `start(worker)` runs.
 
 Two tools of the base serve a run with a login or a signer:
 
@@ -298,7 +313,7 @@ Every run of a case writes to the case's store, so a second run [resumes](../glo
 left off. Each worker has host limits of its own. One model can start many runs, also at once.
 
 A `Run` has `stop()`, which asks the worker to stop as the server stops a task, `hasEnded()`, `thread()` for a test
-that interrupts it, `worker()`, and `awaitEnd()`, which waits at most 30 seconds and fails the test when the run has
+that interrupts it, `workerId()`, by which an engine observer hears the run, and `awaitEnd()`, which waits at most 30 seconds and fails the test when the run has
 not ended. To act while a request is in flight, a test holds the request line on the scripted source, starts the run,
 waits until the request has come, and stops the run. `SpecificationCase.await(condition, what)` waits at most 20
 seconds for a state the test can see. Core's `StopPinsTest` stops a chain of three calls so (its `EngineCase` is a
@@ -315,7 +330,7 @@ try {
 } finally {
     second.release();
 }
-assertEquals(WorkerStatus.CANCELED, ending.status());
+assertEquals(RunStatus.CANCELED, ending.status());
 assertEquals(get("/first", "/second"), engineCase.source().lines());
 ```
 
@@ -327,8 +342,8 @@ Each case of `open()` has its own source and host, so cases may run in parallel.
 
 ## How the run ended
 
-An `Ending` is the status the worker's observer heard (`COMPLETED`, `FAILED` or `CANCELED`) and what the run threw, or
-`null`.
+An `Ending` is the status the worker's observer heard, a `RunStatus` (`COMPLETED`, `FAILED` or `CANCELED`), and what
+the run threw, or `null`.
 
 | Method | What it gives |
 |---|---|
@@ -373,21 +388,23 @@ fix. Two requests that two items send at once are compared sorted, or as a set a
 
 ## One page without a run
 
-`dryRun(text, function, answer)` tries one page of a request function or a feed against an answer, as the core's
-`DryRun` does. Nothing is sent and nothing is stored. The [dry run](../glossary.md#dry-run) reads the case's
-configuration. A second form takes values for the specification's parameters and for the function's:
+`dryRun(text, function, answer)` tries one page of a request function or a feed against an answer, as dc's dry run
+does. Nothing is sent and nothing is stored. The [dry run](../glossary.md#dry-run) reads the case's configuration. It
+gives a `TriedPage`: the request's method, URL and headers (a secret masked), the entries with what each would store,
+the next page as its text, whether the stream would end, and the failure. A second form takes values for the
+specification's parameters and for the function's:
 
 ```java
-DryRun.Result page = events.dryRun(EVENTS, "events", Answer.json(FIRST));
+TriedPage page = events.dryRun(EVENTS, "events", Answer.json(FIRST));
 
 assertNull(page.failure(), page.failure());
-assertEquals(API + "/events?kind=all&page=1", page.request().url());
-assertEquals(List.of("a", "b"), page.items().stream().map(DryRun.Item::position).toList());
-assertEquals("2", String.valueOf(page.next()));
+assertEquals(API + "/events?kind=all&page=1", page.url());
+assertEquals(List.of("a", "b"), page.positions());
+assertEquals("2", page.next());
 
-DryRun.Result second = events.dryRun(EVENTS, "events", Answer.json(LAST), Map.of("kind", "new"),
+TriedPage second = events.dryRun(EVENTS, "events", Answer.json(LAST), Map.of("kind", "new"),
         Map.of("page", 2));
-assertEquals(API + "/events?kind=new&page=2", second.request().url());
+assertEquals(API + "/events?kind=new&page=2", second.url());
 assertEquals(List.of(), events.source().lines());
 ```
 
@@ -476,8 +493,9 @@ A plug-in's tests do two things. They extend the contract of the plug-in's kind,
 that kind does ([writing plug-ins](plugins.md) lists the contracts and their hooks). A case of the kit holds what a
 specification does with the plug-in. They use only the plug-in API, the kit and their own code: never
 `data-collector-testutils`, `data-collector-simulators` or a class of core (`PluginBoundary`). What a test needs of a
-run is reached through the kit: `Ending.isFailed()` in place of the worker's status, `parameter(name, value)` in place
-of the worker's builder. `DestinationCheckFetcherTest` of the same sample is a case for a fetcher: it runs
+run is reached through the kit, whose signatures name no type of core (`TestKitApiTest`): `RunStatus` in place of the
+worker's status, `parameter(name, value)` and the other methods of a case in place of the worker's builder.
+`DestinationCheckFetcherTest` of the same sample is a case for a fetcher: it runs
 the test fetcher `scripted` with a destination check of its own and asserts that the request the fetcher is given is
 refused before the fetcher is called.
 
@@ -489,8 +507,11 @@ make a cycle in the reactor. `css`, `discarding` and `rawdata` are tested with t
 are in the base.
 
 dc's own engine tests use the kit too. Core's `EngineCase` extends `SpecificationCase` through its protected
-constructor and its hooks `customize(builder, store)` and `runs()`. It adds what only dc's tests ask of the engine,
-such as shared host limiters and a resolver of its own. [The build](build.md) describes those tests.
+constructor and `runs()`, and reaches the worker's builder and the worker through `CaseEngine`, a class of a package
+the kit's module does not export (`io.descoped.dc.testkit.engine`): core compiles the kit's sources into its own tests,
+and the samples run on the class path, so both reach it, and a plug-in's tests on the module path cannot. It adds what
+only dc's tests ask of the engine, such as shared host limiters and a resolver of its own. [The build](build.md)
+describes those tests.
 
 ## What is stable
 
@@ -505,7 +526,7 @@ crawl or a journey that uses them, as the sample's `JourneyOAuthTest` does, depe
 `TestKitApiTest` holds the kit's signatures and `TestKitBaseApiTest` its base's. Each reads every class of its
 module's exported packages as it was built, and every class a caller sees there (public, or protected in a class open
 to subclasses, nested ones too) has in its supertypes, fields, record components, methods and constructors only types
-of the JDK, of the plug-in API (`io.descoped.dc.api`, not its internal package), of JUnit, and of the kit; the kit's
-also of core's embedding API (`io.descoped.dc.core.executor`). No class of the engine, and no type of a logging
-library, of Undertow or of Jackson, is in a signature, so the kit is held as stable as the plug-in API and the
-embedding API are.
+of the JDK, of the plug-in API (`io.descoped.dc.api`, not its internal package), of JUnit, and of the kit. No type of
+core, not even of its embedding API, and no type of a logging library or of Jackson is in a signature, so a plug-in's
+tests name only the plug-in API and the kit, and the kit is held as stable as the plug-in API is. The kit's module
+requires core without `transitive`, so a plug-in's tests do not read it.

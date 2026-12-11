@@ -55,23 +55,4 @@
         </dependency>
     </dependencies>
 
-    <build>
-        <plugins>
-            <plugin>
-                <groupId>org.apache.maven.plugins</groupId>
-                <artifactId>maven-surefire-plugin</artifactId>
-                <configuration>
-                    <!-- on the module path, the tests a module of their own (src/test/java/module-info.java) beside
-                         the connector's, as an outsider's: dc finds the connector through its provides, and the tests
-                         reach dc through the kit alone. Undertow, the host of the kit's simulated sources, logs through
-                         jboss-logging, which must read it on a module path -->
-                    <argLine>
-                        @{argLine} ${preview.argLine} ${native-access.argLine} ${tmpdir.argLine}
-                        --add-reads org.jboss.logging=undertow.core,xnio.api,xnio.nio
-                    </argLine>
-                </configuration>
-            </plugin>
-        </plugins>
-    </build>
-
 </project>

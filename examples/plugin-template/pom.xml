@@ -118,12 +118,10 @@
                          the plug-in's: dc finds the language through the plug-in's provides, as a server does, and
                          the tests reach dc through the kit alone. dc runs with JDK 27's preview features on, for the
                          structured concurrency of its engine, and its secrets client keeps secrets in native memory,
-                         which the module io.descoped.safe is let to reach. Undertow, the host of the kit's simulated
-                         sources, logs through jboss-logging, which must read it on a module path -->
+                         which the module io.descoped.safe is let to reach -->
                     <argLine>
                         --enable-preview
                         --enable-native-access=io.descoped.safe
-                        --add-reads org.jboss.logging=undertow.core,xnio.api,xnio.nio
                     </argLine>
                 </configuration>
             </plugin>

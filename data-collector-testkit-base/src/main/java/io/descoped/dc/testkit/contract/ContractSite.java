@@ -1,13 +1,9 @@
 package io.descoped.dc.testkit.contract;
 
-import com.sun.net.httpserver.HttpExchange;
-import com.sun.net.httpserver.HttpServer;
+import io.descoped.dc.testkit.http.LoopbackServer;
 
 import java.io.IOException;
-import java.io.InputStream;
 import java.io.UncheckedIOException;
-import java.net.InetAddress;
-import java.net.InetSocketAddress;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.FileSystems;
@@ -21,8 +17,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Stream;
 
@@ -88,9 +82,8 @@ public final class ContractSite implements AutoCloseable {
     private static final long SLOW_SECONDS = 60;
     private static final String HTML = "text/html; charset=utf-8";
 
-    private final ExecutorService handlers = Executors.newCachedThreadPool();
-    private final HttpServer origin;
-    private final HttpServer other;
+    private final LoopbackServer origin;
+    private final LoopbackServer other;
     private final Path folder;
     private final List<Received> received = Collections.synchronizedList(new ArrayList<>());
 
@@ -116,17 +109,10 @@ public final class ContractSite implements AutoCloseable {
     }
 
     private ContractSite() throws IOException {
-        InetAddress loopback = InetAddress.getLoopbackAddress();
-        origin = HttpServer.create(new InetSocketAddress(loopback, 0), 0);
-        other = HttpServer.create(new InetSocketAddress(loopback, 0), 0);
-        origin.setExecutor(handlers);
-        other.setExecutor(handlers);
-        origin.createContext("/", exchange -> answer("origin", exchange));
-        other.createContext("/", exchange -> answer("other", exchange));
         folder = ownersOnly();
         Files.write(folder.resolve("page.json"), PAGE);
-        origin.start();
-        other.start();
+        origin = LoopbackServer.start(exchange -> answer("origin", exchange));
+        other = LoopbackServer.start(exchange -> answer("other", exchange));
     }
 
     /**
@@ -182,69 +168,41 @@ public final class ContractSite implements AutoCloseable {
         }
     }
 
-    private static URI url(HttpServer server, String path) {
-        InetSocketAddress address = server.getAddress();
-        return URI.create("http://" + address.getHostString() + ":" + address.getPort() + path);
+    private static URI url(LoopbackServer server, String path) {
+        return URI.create(server.url() + path);
     }
 
-    private void answer(String name, HttpExchange exchange) throws IOException {
+    private void answer(String name, LoopbackServer.Exchange exchange) throws IOException {
         Map<String, List<String>> headers = new LinkedHashMap<>();
-        exchange.getRequestHeaders().forEach((header, values) ->
-                headers.put(header.toLowerCase(Locale.ROOT), List.copyOf(values)));
-        String path = exchange.getRequestURI().getPath();
+        exchange.headers().forEach((header, values) -> headers.put(header.toLowerCase(Locale.ROOT), values));
+        String path = URI.create(exchange.target()).getPath();
         received.add(new Received(name, path, headers));
-        try (InputStream body = exchange.getRequestBody()) {
-            body.readAllBytes();
-        }
         switch (name + path) {
-            case "origin/page.json" -> {
-                exchange.getResponseHeaders().add("Content-Type", PAGE_TYPE);
-                send(exchange, 200, PAGE);
-            }
+            case "origin/page.json" -> exchange.answer(200, Map.of("Content-Type", PAGE_TYPE), PAGE);
             case "origin/slow" -> {
                 try {
                     TimeUnit.SECONDS.sleep(SLOW_SECONDS);
-                    send(exchange, 200, PAGE);
+                    exchange.answer(200, Map.of(), PAGE);
                 } catch (InterruptedException _) {
                     Thread.currentThread().interrupt();
-                    exchange.close();
+                    exchange.abort();
                 }
             }
-            case "origin/redirect" -> {
-                exchange.getResponseHeaders().add("Location", otherUrl("/landing").toString());
-                send(exchange, 302, new byte[0]);
-            }
-            case "origin/fail" -> exchange.close();
-            case "origin/session/login" -> {
-                exchange.getResponseHeaders().add("Content-Type", HTML);
-                send(exchange, 200, SESSION_LOGIN.getBytes(StandardCharsets.UTF_8));
-            }
-            case "origin/session/issuer" -> {
-                exchange.getResponseHeaders().add("Content-Type", HTML);
-                send(exchange, 200, SESSION_ISSUER.getBytes(StandardCharsets.UTF_8));
-            }
-            case "origin/session/callback" -> {
-                exchange.getResponseHeaders().add("Content-Type", "text/plain");
-                send(exchange, 200, new byte[0]);
-            }
-            case "origin/session/next" -> {
-                exchange.getResponseHeaders().add("Content-Type", HTML);
-                send(exchange, 200, SESSION_NEXT.getBytes(StandardCharsets.UTF_8));
-            }
-            case "other/landing" -> {
-                exchange.getResponseHeaders().add("Content-Type", "text/plain");
-                send(exchange, 200, "landed".getBytes(StandardCharsets.UTF_8));
-            }
-            default -> send(exchange, 404, new byte[0]);
+            case "origin/redirect" ->
+                    exchange.answer(302, Map.of("Location", otherUrl("/landing").toString()), new byte[0]);
+            case "origin/fail" -> exchange.abort();
+            case "origin/session/login" -> html(exchange, SESSION_LOGIN);
+            case "origin/session/issuer" -> html(exchange, SESSION_ISSUER);
+            case "origin/session/callback" -> exchange.answer(200, Map.of("Content-Type", "text/plain"), new byte[0]);
+            case "origin/session/next" -> html(exchange, SESSION_NEXT);
+            case "other/landing" -> exchange.answer(200, Map.of("Content-Type", "text/plain"),
+                    "landed".getBytes(StandardCharsets.UTF_8));
+            default -> exchange.answer(404, Map.of(), new byte[0]);
         }
     }
 
-    private static void send(HttpExchange exchange, int status, byte[] body) throws IOException {
-        exchange.sendResponseHeaders(status, body.length == 0 ? -1 : body.length);
-        if (body.length > 0) {
-            exchange.getResponseBody().write(body);
-        }
-        exchange.close();
+    private static void html(LoopbackServer.Exchange exchange, String page) throws IOException {
+        exchange.answer(200, Map.of("Content-Type", HTML), page.getBytes(StandardCharsets.UTF_8));
     }
 
     /**
@@ -252,9 +210,8 @@ public final class ContractSite implements AutoCloseable {
      */
     @Override
     public void close() {
-        origin.stop(0);
-        other.stop(0);
-        handlers.shutdownNow();
+        origin.close();
+        other.close();
         try (Stream<Path> files = Files.walk(folder)) {
             for (Path file : files.sorted(Comparator.reverseOrder()).toList()) {
                 Files.deleteIfExists(file);

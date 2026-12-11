@@ -1,6 +1,6 @@
 package io.descoped.dc.core;
 
-import io.descoped.dc.core.executor.WorkerStatus;
+import io.descoped.dc.testkit.RunStatus;
 import io.descoped.dc.test.server.TestServer;
 import io.descoped.dc.test.server.TestServerExtension;
 import io.descoped.dc.testkit.Message;
@@ -30,7 +30,7 @@ class MockDataTest {
     void thatAcceptXmlContent() throws Exception {
         try (EngineCase engineCase = EngineCase.of(server)) {
             engineCase.settings().header("Accept", "application/xml");
-            assertEquals(WorkerStatus.COMPLETED, engineCase.run("""
+            assertEquals(RunStatus.COMPLETED, engineCase.run("""
                     specification MOCK "the mock feed" {
                       uses api 1, jq 1, xpath 1, regex 1
                       topic "mock"

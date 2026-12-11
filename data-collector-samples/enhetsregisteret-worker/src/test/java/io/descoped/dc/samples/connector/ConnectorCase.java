@@ -1,11 +1,10 @@
 package io.descoped.dc.samples.connector;
 
-import io.descoped.dc.api.content.ContentStore;
-import io.descoped.dc.core.executor.Worker;
 import io.descoped.dc.core.executor.WorkerSeams;
 import io.descoped.dc.test.server.TestUriResolver;
 import io.descoped.dc.test.simulator.Simulator;
 import io.descoped.dc.testkit.SpecificationCase;
+import io.descoped.dc.testkit.engine.CaseEngine;
 import io.descoped.dc.testkit.simulator.ScriptedSource;
 
 import java.util.List;
@@ -23,6 +22,7 @@ final class ConnectorCase extends SpecificationCase {
         // the scripted source of the test server, as core's EngineCase serves it
         super(Simulator.scripted(), Simulator.baseURL(testServer, ScriptedSource.NAME));
         WorkerSeams.clearSharedHosts();
+        CaseEngine.customize(this, (builder, store) -> builder.shareHostLimits());
     }
 
     /**
@@ -33,12 +33,6 @@ final class ConnectorCase extends SpecificationCase {
      */
     public static ConnectorCase of(TestUriResolver testServer) {
         return new ConnectorCase(testServer);
-    }
-
-    @Override
-    protected void customize(Worker.WorkerBuilder builder, ContentStore store) {
-        builder.shareHostLimits();
-        super.customize(builder, store);
     }
 
     /**

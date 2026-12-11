@@ -12,7 +12,7 @@ import io.descoped.dc.api.connector.WalkContext;
 import io.descoped.dc.api.connector.WalkTasks;
 import io.descoped.dc.api.fetch.FetchInfo;
 import io.descoped.dc.api.model.Template;
-import io.descoped.dc.core.executor.WorkerStatus;
+import io.descoped.dc.testkit.RunStatus;
 import io.descoped.dc.test.connector.CatalogSource;
 import io.descoped.dc.testkit.SpecificationCase;
 import io.descoped.dc.test.connector.ProbeConnector;
@@ -180,7 +180,7 @@ class ConnectorRunTest {
                     engineCase.source().script(catalog()::answer);
                     Ending refused = engineCase.run(TEXT, RefusingContentStore.refusingFrom(engineCase.store(),
                             TOPIC, position));
-                    assertEquals(WorkerStatus.FAILED, refused.status(), position);
+                    assertEquals(RunStatus.FAILED, refused.status(), position);
                     assertEquals(whole.subList(0, whole.indexOf(position)), engineCase.positions(TOPIC), position);
                     engineCase.run(TEXT).assertCompleted();
                     assertEquals(whole, engineCase.positions(TOPIC), "stopped at " + position);
@@ -271,7 +271,7 @@ class ConnectorRunTest {
     private void assertRefused(Walk walk, String code) throws InterruptedException {
         try (ConnectorCase engineCase = ConnectorCase.of(testServer)) {
             Ending ending = probe(engineCase, walk);
-            assertEquals(WorkerStatus.FAILED, ending.status(), code);
+            assertEquals(RunStatus.FAILED, ending.status(), code);
             assertTrue(ending.causes().stream().anyMatch(cause -> cause.contains(code)), ending.causes().toString());
             assertEquals(List.of(), engineCase.positions("probe"));
         }
@@ -336,7 +336,7 @@ class ConnectorRunTest {
             });
             engineCase.source().script(request -> ScriptedSource.Answer.text(200, "x".repeat(2500)));
             Ending ending = engineCase.run(PROBE);
-            assertEquals(WorkerStatus.FAILED, ending.status());
+            assertEquals(RunStatus.FAILED, ending.status());
             assertTrue(ending.causes().stream().anyMatch(cause -> cause.contains("response.too-large")),
                     ending.causes().toString());
             assertEquals(List.of(), engineCase.positions("probe"));
@@ -407,7 +407,7 @@ class ConnectorRunTest {
                     after.add(e);
                 }
             });
-            assertEquals(WorkerStatus.FAILED, ending.status());
+            assertEquals(RunStatus.FAILED, ending.status());
             assertTrue(ending.causes().stream().anyMatch(cause -> cause.contains("connector.position")),
                     ending.causes().toString());
             assertEquals(4, after.size());
@@ -427,7 +427,7 @@ class ConnectorRunTest {
     void theLimitStopsTheWalkForGoodEvenWhenTheWalkCatchesIt() throws InterruptedException {
         AtomicReference<Throwable> after = new AtomicReference<>();
         try (ConnectorCase engineCase = ConnectorCase.of(testServer)) {
-            engineCase.worker(builder -> builder.stopAtNumberOfIterations(1));
+            engineCase.limit(1);
             Ending ending = probe(engineCase, context -> {
                 record(context.expect("a"), "a");
                 try {

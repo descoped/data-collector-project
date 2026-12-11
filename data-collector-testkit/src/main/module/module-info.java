@@ -12,8 +12,9 @@ open module io.descoped.dc.testkit {
     requires transitive io.descoped.dc.api;
     requires transitive io.descoped.dc.testkit.base;
     requires transitive org.junit.jupiter.api;
-    // its signatures give the worker, its builder and status, and the dry run of the embedding API (executor)
-    requires transitive io.descoped.dc.core;
+    // the engine that runs a case; no type of it is in the kit's signatures (TestKitApiTest), so a plug-in's tests do
+    // not read it
+    requires io.descoped.dc.core;
     requires io.descoped.dc.dsl;
     requires io.descoped.dc.dsl.model;
     requires com.fasterxml.jackson.databind;
@@ -21,4 +22,5 @@ open module io.descoped.dc.testkit {
 
     exports io.descoped.dc.testkit;
     exports io.descoped.dc.testkit.connector;
+    // not exported: io.descoped.dc.testkit.engine, what dc's own tests reach of a case's worker (CaseEngine)
 }

@@ -3,6 +3,7 @@ package io.descoped.dc.testkit;
 import io.descoped.dc.core.executor.Worker;
 import io.descoped.dc.core.executor.WorkerStatus;
 
+import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 
@@ -41,13 +42,18 @@ public final class Run {
         }
     }
 
-    /**
-     * The worker of the run.
-     *
-     * @return the worker
-     */
-    public Worker worker() {
+    // dc's worker of the run, which dc's own tests reach through CaseEngine
+    Worker worker() {
         return worker;
+    }
+
+    /**
+     * The id of the run's worker, by which an engine observer hears its events.
+     *
+     * @return the id
+     */
+    public UUID workerId() {
+        return worker.getWorkerId();
     }
 
     /**
@@ -84,6 +90,7 @@ public final class Run {
     public Ending awaitEnd() throws InterruptedException {
         thread.join(TimeUnit.SECONDS.toMillis(RUN_SECONDS));
         assertFalse(thread.isAlive(), "the run ends");
-        return new Ending(status.get(), failure.get());
+        WorkerStatus heard = status.get();
+        return new Ending(heard == null ? null : RunStatus.valueOf(heard.name()), failure.get());
     }
 }

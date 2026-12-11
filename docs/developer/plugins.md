@@ -25,7 +25,7 @@ query language `lines`, where a query is the start of a line:
 
 | File | What it is |
 |---|---|
-| `pom.xml` | the group, artifact and version of the plug-in; `dc.version`, the version of dc it is built against; the BOM imported, `data-collector-api` in scope `provided` (the server that loads the plug-in has it) and `data-collector-testkit` in scope `test`; Surefire on the module path with `--enable-preview` (dc's engine), `--enable-native-access=io.descoped.safe` (the secrets client of a text that reads a `secret '...'`) and `--add-reads org.jboss.logging=undertow.core,xnio.api,xnio.nio` (the kit's host of sources); the dependency plugin's `tree` and the help plugin's `effective-pom`, which write the two files `PluginBoundary` reads |
+| `pom.xml` | the group, artifact and version of the plug-in; `dc.version`, the version of dc it is built against; the BOM imported, `data-collector-api` in scope `provided` (the server that loads the plug-in has it) and `data-collector-testkit` in scope `test`; Surefire on the module path with `--enable-preview` (dc's engine), `--enable-native-access=io.descoped.safe` (the secrets client of a text that reads a `secret '...'`); the dependency plugin's `tree` and the help plugin's `effective-pom`, which write the two files `PluginBoundary` reads |
 | `src/main/java/module-info.java` | the named module: it requires `io.descoped.dc.api` and provides `QueryLanguage` with `LinesLanguage` |
 | `src/main/java/org/example/dc/lines/LinesLanguage.java` | the language: its name, version and meaning, and the compile of a query |
 | `src/main/resources/META-INF/services/io.descoped.dc.api.query.QueryLanguage` | the same provider, for the class path |
@@ -160,7 +160,8 @@ Rules that hold for every kind:
 
 A plug-in's tests run on the module path, its tests a module of their own beside it (`src/test/java/module-info.java`)
 that requires the test kit: the plug-in exports nothing, so the tests reach it as dc does, through its `provides`, and
-no class of dc's engine compiles in them. Two methods of `PluginCheck` (`io.descoped.dc.testkit.plugin`, in
+no class of dc's engine compiles in them. Tests that read the plug-in's package-private code run patched into its
+module instead, with no flag of their own ([the test kit](testkit.md#adding-the-kit-to-a-build) tells both setups). Two methods of `PluginCheck` (`io.descoped.dc.testkit.plugin`, in
 `data-collector-testkit-base`) take the plug-in's module by its name:
 
 - `PluginCheck.provider(QueryLanguage.class, "org.example.dc.lines")` gives the one provider of the service that the
@@ -169,13 +170,19 @@ no class of dc's engine compiles in them. Two methods of `PluginCheck` (`io.desc
   own loader and checks, and gives what it gives dc as the server logs it (`query language lines`). It fails as the
   server's start would: a module that requires a module of dc but the API, provides nothing, makes no provider, gives
   a name another provider has, gives a feature that cannot stand beside dc's or has the name of one every server has
-  (`jq`, `xpath`, `regex`, `css`, `browser`), or a processor dc cannot make.
+  (`jq`, `xpath`, `regex`, `css`, `browser`), or a processor dc cannot make. It also fails a module that requires a
+  module of the JDK the Java runtime of dc's image does not promise plug-ins (`PluginLoader.JDK_MODULES`, the list of
+  [the SDK](sdk.md#the-modules-of-the-jdk)): the server would not start with it.
 
 - `PluginBoundary.assertHeld("org.example.dc.lines")` holds what the plug-in takes of dc: the plug-in API, and in
   its tests the test kit, alone. It reads what the build made: the classes and resources of the plug-in and of its
   tests (a class file's names, a text with dots, a `META-INF/services` file), the dependency tree the build resolved,
   every transitive dependency and active profile in it, and the effective POM (a build plugin's dependencies,
-  Surefire's `additionalClasspath*`, every profile). The POM writes the two files before the tests run, with the
+  Surefire's `additionalClasspath*`, every profile, and the arguments of a JVM or a compiler: an `argLine`, a
+  compiler's `arg`, which may change no module of dc with `--add-opens`, `--add-exports`, `--add-reads` or
+  `--patch-module`, give one but the API and the kit with `--add-reads` or `--add-modules`, or put dc's jars on
+  `--module-path` or `--class-path`; the plug-in's own module is the one allowed, which may be opened, exported or
+  patched). The POM writes the two files before the tests run, with the
   dependency plugin's `tree` (`outputType` `json`, `target/dc-dependencies.json`) and the help plugin's
   `effective-pom` (`target/effective-pom.xml`), as the template's POM does.
 
@@ -297,7 +304,7 @@ weakens one.
 | `FunctionProviderContract` | `provider()`, `call(function, secret)` | `sameForSameArguments(function)`, `loggers()` |
 | `SignerProviderContract` | `provider()`, `signing(signer, secret, key)` | `loggers()` |
 | `FetcherContract` | `provider()`, `options(ask, site)`, `sendsRequests()` | `sessionOptions(site)`, `sessionsTypeNothing()`, `configuration()`, `loggers()` |
-| `ConnectorGrammarContract` | `provider()`, `texts()`, `refused()` | `walkCodes()`, `document()`, `earlierDocuments()`, `loggers()` |
+| `ConnectorGrammarContract` | `provider()`, `texts()`, `refused()` | `walkCodes()`, `documents()`, `earlierDocuments()`, `loggers()` |
 | `ConnectorContract` | `provider()`, `text()`, `layOut()`, `answer(request)`, `change()` | `answerHeaders(request)`, `origins()`, `settings()`, `incremental()`, `loggers()` |
 | `ContentStoreContract` | `store(limits)`, `keepsContent()`, `keepsPositionsAfterClose()` | `encrypts()` |
 | `HostStateStoreContract` | `store(hostsKept)`, `writeForm(store, host, form)`, `keepsAfterClose()` | `sameStorage(store)` |

@@ -321,12 +321,15 @@ The tests of a plug-in that need nothing but what the plug-in gives dc (the quer
 `discarding`, the connector `sharepoint` and the template) are a module of their own instead:
 `src/test/java/module-info.java` names a module `<plug-in>.tests` that requires the test kit, Surefire puts every
 module on the module path, and the tests reach the plug-in through its `provides`, as dc does (`PluginCheck.provider`).
-A class of dc's engine is then not readable, so a test that imports one does not compile. Undertow, the host of the
-kit's sources, logs through jboss-logging, which reads it on the module path only with `--add-reads
-org.jboss.logging=undertow.core,xnio.api,xnio.nio` in the `argLine`. The other plug-ins test their package-private code
-(`rawdata`'s keys, `browser`'s DevTools frames, `postgres`'s forms and schema versions) and stay in patch mode; their
-`argLine` adds `--add-exports io.descoped.dc.api/io.descoped.dc.api.internal=ALL-UNNAMED`, so the kit's `PluginCheck`,
-on the class path there, reaches the API's loader. Every plug-in has a test that loads it as the server loads it
+A class of dc's engine is then not readable, so a test that imports one does not compile; the kit's signatures name no
+type of core, and its module does not read core transitively. The host of the kit's sources is the kit's own HTTP/1.1
+server, so neither Undertow nor any other HTTP server is on that path, and the `argLine` is the root's. The other
+plug-ins test their package-private code (`rawdata`'s keys, `browser`'s DevTools frames, `postgres`'s forms and schema
+versions) and stay in patch mode, with the root's `argLine` too: Surefire puts the kit on the class path there and, in
+the file of arguments it writes, exports to the class path every package a module of the module path exports by name,
+the API's loader among them, so the kit's `PluginCheck` reaches it with no flag of the POM's. `PluginBoundary` refuses an
+`argLine` or a compiler's argument that changes a module of dc. Core opens four packages to every module, for its
+tests; `OpenPackagesTest` holds them to the tests' anchor class alone. Every plug-in has a test that loads it as the server loads it
 (`PluginCheck.assertLoads`).
 
 The root POM gives every test a timeout of 5 minutes (`junit.jupiter.execution.timeout.default`, from

@@ -1,12 +1,12 @@
 package io.descoped.dc.testkit.connector;
 
 import io.descoped.dc.api.connector.ConnectorProvider;
-import io.descoped.dc.core.executor.WorkerStatus;
 import io.descoped.dc.testkit.content.RefusingContentStore;
 import io.descoped.dc.testkit.log.CapturedLog;
 import io.descoped.dc.testkit.simulator.ScriptedSource;
 import io.descoped.dc.testkit.Ending;
 import io.descoped.dc.testkit.Message;
+import io.descoped.dc.testkit.RunStatus;
 import io.descoped.dc.testkit.Run;
 import io.descoped.dc.testkit.SpecificationCase;
 import io.descoped.dc.testkit.StreamGuarantees;
@@ -185,7 +185,7 @@ public abstract class ConnectorContract {
             try (SpecificationCase specificationCase = fresh()) {
                 Ending refused = specificationCase.run(text(), RefusingContentStore.refusingFrom(
                         specificationCase.store(), topic(), position));
-                assertEquals(WorkerStatus.FAILED, refused.status(), "the run fails where the store refuses " + position);
+                assertEquals(RunStatus.FAILED, refused.status(), "the run fails where the store refuses " + position);
                 List<Message> interrupted = specificationCase.messages(topic());
                 specificationCase.run(text()).assertCompleted();
                 assertEquals(List.of(), StreamGuarantees.broken(reference, interrupted,
@@ -203,7 +203,7 @@ public abstract class ConnectorContract {
                     "the run writes its first entry");
             run.stop();
             Ending stopped = run.awaitEnd();
-            assertTrue(stopped.isStopped() || stopped.status() == WorkerStatus.COMPLETED, stopped.toString());
+            assertTrue(stopped.isStopped() || stopped.status() == RunStatus.COMPLETED, stopped.toString());
             List<Message> interrupted = specificationCase.messages(topic());
             specificationCase.run(text()).assertCompleted();
             assertEquals(List.of(), StreamGuarantees.broken(reference, interrupted,

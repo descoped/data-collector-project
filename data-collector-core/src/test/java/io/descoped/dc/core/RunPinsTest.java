@@ -4,7 +4,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.descoped.dc.api.content.ContentStore;
 import io.descoped.dc.api.content.ContentStoreInitializer;
-import io.descoped.dc.core.executor.WorkerStatus;
+import io.descoped.dc.testkit.RunStatus;
 import io.descoped.dc.test.server.TestServer;
 import io.descoped.dc.test.server.TestServerExtension;
 import io.descoped.dc.testkit.simulator.ScriptedSource.Answer;
@@ -82,7 +82,7 @@ class RunPinsTest {
             engineCase.source().script(request -> Answer.xml(
                     "<feed><entry><id>1</id></entry><entry><id>2</id></entry><entry><id>3</id></entry></feed>"));
             engineCase.settings().header(ACCEPT, "application/xml");
-            assertEquals(WorkerStatus.COMPLETED, engineCase.run("""
+            assertEquals(RunStatus.COMPLETED, engineCase.run("""
                     specification test "page" {
                       uses api 1, xpath 1
                       topic "topic"
@@ -118,7 +118,7 @@ class RunPinsTest {
                     ? Answer.json(entries(10))
                     : Answer.json("{\"event\": \"" + request.path().substring(EVENTS.length() + 1) + "\"}"));
             engineCase.settings().header(ACCEPT, JSON);
-            assertEquals(WorkerStatus.COMPLETED, engineCase.run("""
+            assertEquals(RunStatus.COMPLETED, engineCase.run("""
                     specification test "page" {
                       uses api 1, jq 1
                       topic "topic"
@@ -171,7 +171,7 @@ class RunPinsTest {
                     }
                     """);
 
-            assertEquals(WorkerStatus.FAILED, ending.status());
+            assertEquals(RunStatus.FAILED, ending.status());
             assertTrue(ending.causes().getFirst().startsWith("IllegalStateException: No response received"), ending.causes()::toString);
             assertTrue(ending.causes().stream().anyMatch(cause -> cause.startsWith("ConnectException")), ending.causes()::toString);
         }
@@ -185,7 +185,7 @@ class RunPinsTest {
             byte[] page = gzip(entries(10));
             engineCase.source().script(request -> new Answer(200, JSON, page, Duration.ZERO));
             engineCase.settings().header(ACCEPT, JSON).parameter("fromPosition", 1);
-            assertEquals(WorkerStatus.COMPLETED, engineCase.run("""
+            assertEquals(RunStatus.COMPLETED, engineCase.run("""
                     specification test "getPage" {
                       uses api 1, jq 1
                       topic "topic"
@@ -233,7 +233,7 @@ class RunPinsTest {
                     """, dropping);
             run.thread().join(Duration.ofSeconds(3500).toMillis());
             Ending ending = run.awaitEnd();
-            assertEquals(WorkerStatus.COMPLETED, ending.status(), ending.causes()::toString);
+            assertEquals(RunStatus.COMPLETED, ending.status(), ending.causes()::toString);
             assertNotNull(dropping.lastPosition(TOPIC), "the download holds entries");
         }
     }
@@ -254,9 +254,9 @@ class RunPinsTest {
                 """;
         try (EngineCase engineCase = EngineCase.of(testServer)) {
             engineCase.source().script(request -> Answer.json("{}"));
-            assertEquals(WorkerStatus.COMPLETED, engineCase.run(text).status());
+            assertEquals(RunStatus.COMPLETED, engineCase.run(text).status());
             engineCase.settings().configure("data.collector.http.version", "http_1_1");
-            assertEquals(WorkerStatus.COMPLETED, engineCase.run(text).status());
+            assertEquals(RunStatus.COMPLETED, engineCase.run(text).status());
 
             List<Received> requests = engineCase.source().requests();
             assertEquals("h2c", requests.getFirst().header("Upgrade"), "HTTP/2 by default");

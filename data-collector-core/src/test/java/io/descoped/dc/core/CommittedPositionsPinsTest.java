@@ -1,7 +1,7 @@
 package io.descoped.dc.core;
 
 import io.descoped.dc.api.content.ContentStore;
-import io.descoped.dc.core.executor.WorkerStatus;
+import io.descoped.dc.testkit.RunStatus;
 import io.descoped.dc.test.server.TestServer;
 import io.descoped.dc.test.server.TestServerExtension;
 import io.descoped.dc.testkit.simulator.ScriptedSource.Answer;
@@ -77,7 +77,7 @@ class CommittedPositionsPinsTest {
         AtomicReference<Answer> answer = new AtomicReference<>(list(ids));
         engineCase.source().script(request -> answer.get());
         List<String> calls = new CopyOnWriteArrayList<>();
-        assertEquals(WorkerStatus.COMPLETED, engineCase.run(SPECIFICATION, recording(engineCase.store(), calls)).status());
+        assertEquals(RunStatus.COMPLETED, engineCase.run(SPECIFICATION, recording(engineCase.store(), calls)).status());
         return calls;
     }
 
@@ -159,12 +159,12 @@ class CommittedPositionsPinsTest {
             AtomicReference<Answer> answer = new AtomicReference<>(list("1", "2"));
             engineCase.source().script(request -> answer.get());
             engineCase.settings().stopAtNumberOfIterations(1);
-            assertEquals(WorkerStatus.COMPLETED, engineCase.run(feed).status());
+            assertEquals(RunStatus.COMPLETED, engineCase.run(feed).status());
             assertEquals(List.of("1"), engineCase.positions(TOPIC));
 
             answer.set(list("0", "1", "2"));
             engineCase.settings().stopAtNumberOfIterations(null);
-            assertEquals(WorkerStatus.COMPLETED, engineCase.run(feed).status());
+            assertEquals(RunStatus.COMPLETED, engineCase.run(feed).status());
 
             assertEquals(List.of("1", "2"), engineCase.positions(TOPIC));
         }

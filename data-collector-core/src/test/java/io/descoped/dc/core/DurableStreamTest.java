@@ -1,6 +1,6 @@
 package io.descoped.dc.core;
 
-import io.descoped.dc.core.executor.WorkerStatus;
+import io.descoped.dc.testkit.RunStatus;
 import io.descoped.dc.testkit.content.RefusingContentStore;
 import io.descoped.dc.test.server.TestServer;
 import io.descoped.dc.test.server.TestServerExtension;
@@ -141,11 +141,11 @@ class DurableStreamTest {
                 EngineCase.await(() -> last(engineCase) >= reached && engineCase.store().lastPosition(PAGES) != null,
                         "the stream holds " + reached + " entries and a page");
                 run.stop();
-                assertEquals(WorkerStatus.CANCELED, run.awaitEnd().status(), "the run is stopped");
+                assertEquals(RunStatus.CANCELED, run.awaitEnd().status(), "the run is stopped");
                 // what the stopped run buffered and did not publish is gone (#72)
                 assertEquals(0, engineCase.store().monitor().build().activePositionCount, POSITIONS_LEFT_BUFFERED);
             }
-            assertEquals(WorkerStatus.COMPLETED, engineCase.run(specification()).status());
+            assertEquals(RunStatus.COMPLETED, engineCase.run(specification()).status());
 
             // the feed gives a whole page of 10 from any position below its end and nothing from there on, and a
             // resumed run goes on at the next page of its last complete page. So the last page starts at
@@ -200,11 +200,11 @@ class DurableStreamTest {
         try (EngineCase engineCase = feed(EngineCase.of(testServer), new Feed(10, end))) {
             for (int limit : new int[]{26, 22}) {
                 engineCase.settings().stopAtNumberOfIterations(limit);
-                assertEquals(WorkerStatus.COMPLETED, engineCase.run(specification()).status());
+                assertEquals(RunStatus.COMPLETED, engineCase.run(specification()).status());
                 assertTrue(last(engineCase) < end, "the limit cuts the run before the feed's end");
             }
             engineCase.settings().stopAtNumberOfIterations(null);
-            assertEquals(WorkerStatus.COMPLETED, engineCase.run(specification()).status());
+            assertEquals(RunStatus.COMPLETED, engineCase.run(specification()).status());
 
             List<Long> entries = numbers(engineCase.positions(TOPIC));
             long last = entries.isEmpty() ? 0 : entries.getLast();
@@ -226,7 +226,7 @@ class DurableStreamTest {
     @Timeout(120)
     void thatARunFromAMultipleOfTenEndsOneBeforeTheFeedsEnd() throws Exception {
         try (EngineCase engineCase = feed(EngineCase.of(testServer), new Feed(10, ENTRIES))) {
-            assertEquals(WorkerStatus.COMPLETED, engineCase.run(specification(String.valueOf(ENTRIES - 10))).status());
+            assertEquals(RunStatus.COMPLETED, engineCase.run(specification(String.valueOf(ENTRIES - 10))).status());
             assertEquals(LongStream.rangeClosed(ENTRIES - 10, ENTRIES - 1).boxed().toList(), numbers(engineCase.positions(TOPIC)));
         }
     }
@@ -247,9 +247,9 @@ class DurableStreamTest {
         AtomicReference<Feed> feed = new AtomicReference<>(new Feed(10, 25, true));
         try (EngineCase engineCase = EngineCase.of(testServer)) {
             engineCase.source().script(request -> answer(request, feed.get()));
-            assertEquals(WorkerStatus.COMPLETED, engineCase.run(ENDS_AT_THE_LAST_PAGE).status());
+            assertEquals(RunStatus.COMPLETED, engineCase.run(ENDS_AT_THE_LAST_PAGE).status());
             feed.set(new Feed(20, 45, true));
-            assertEquals(WorkerStatus.COMPLETED, engineCase.run(ENDS_AT_THE_LAST_PAGE).status());
+            assertEquals(RunStatus.COMPLETED, engineCase.run(ENDS_AT_THE_LAST_PAGE).status());
 
             List<Long> entries = numbers(engineCase.positions(TOPIC));
             assertEquals(LongStream.rangeClosed(1, 44).boxed().toList(), entries, () -> EVERY_ENTRY_ONCE + difference(entries));
@@ -267,7 +267,7 @@ class DurableStreamTest {
                     get entry "https://source.test/does-not-exist" {
                         accept 200..299
                       }""");
-            assertEquals(WorkerStatus.FAILED, engineCase.run(failingEntries).status());
+            assertEquals(RunStatus.FAILED, engineCase.run(failingEntries).status());
             assertEquals(List.of(), engineCase.pages(TOPIC));
             assertEquals(List.of(), engineCase.positions(TOPIC));
             // the failed run's buffered content is gone, so a later run never publishes it (#72)
@@ -283,12 +283,12 @@ class DurableStreamTest {
     void thatNothingIsPublishedAfterARefusedPublish() throws Exception {
         try (EngineCase engineCase = feed(EngineCase.of(testServer), new Feed(10, 60))) {
             String specification = specification();
-            assertEquals(WorkerStatus.FAILED,
+            assertEquals(RunStatus.FAILED,
                     engineCase.run(specification, RefusingContentStore.refusingFrom(engineCase.store(), TOPIC, "25")).status());
             // the topic is read once, below, so here only its last position: the rest of the test shows 1-24 are there once
             assertEquals("24", engineCase.store().lastPosition(TOPIC), "exactly the positions before the refused one");
 
-            assertEquals(WorkerStatus.COMPLETED, engineCase.run(specification).status());
+            assertEquals(RunStatus.COMPLETED, engineCase.run(specification).status());
             // the feed gives a whole page from any position before its end, so the resumed run ends a few entries
             // after 60
             List<Long> entries = numbers(engineCase.positions(TOPIC));

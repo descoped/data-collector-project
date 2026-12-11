@@ -1,6 +1,6 @@
 package io.descoped.dc.core;
 
-import io.descoped.dc.core.executor.WorkerStatus;
+import io.descoped.dc.testkit.RunStatus;
 import io.descoped.dc.test.server.TestServer;
 import io.descoped.dc.test.server.TestServerExtension;
 import io.descoped.dc.testkit.simulator.ScriptedSource.Answer;
@@ -61,7 +61,7 @@ public class PostTest {
                     }
                     """);
 
-            assertEquals(WorkerStatus.COMPLETED, ending.status());
+            assertEquals(RunStatus.COMPLETED, ending.status());
             List<Received> requests = engineCase.source().requests();
             assertEquals(List.of("POST /api/authorize", "GET /api/events?position=1&pageSize=0"),
                     requests.stream().map(Received::line).toList());

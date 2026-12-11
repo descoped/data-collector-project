@@ -11,7 +11,7 @@ import io.descoped.dc.api.observer.RequestObservation;
 import io.descoped.dc.api.observer.RunEvent;
 import io.descoped.dc.api.observer.WorkerEvent;
 import io.descoped.dc.core.EngineCase.Observer;
-import io.descoped.dc.core.executor.WorkerStatus;
+import io.descoped.dc.testkit.RunStatus;
 import io.descoped.dc.test.server.TestServer;
 import io.descoped.dc.test.server.TestServerExtension;
 import io.descoped.dc.testkit.simulator.ScriptedSource.Answer;
@@ -263,7 +263,7 @@ class EngineEventsPinTest {
     }
 
     // the lines the recorder wrote down in one run, after every request has ended
-    List<String> recorded(String path, WorkerStatus expected, List<Ending> ending) throws InterruptedException {
+    List<String> recorded(String path, RunStatus expected, List<Ending> ending) throws InterruptedException {
         Recorder recorder = new Recorder();
         try (EngineCase engineCase = EngineCase.of(testServer)) {
             engineCase.source().script(EngineEventsPinTest::pages);
@@ -335,7 +335,7 @@ class EngineEventsPinTest {
     @Timeout(60)
     void thatARunOfTwoPagesGivesTheseEvents() throws Exception {
         List<Ending> ending = new ArrayList<>();
-        List<String> lines = recorded("/items", WorkerStatus.COMPLETED, ending);
+        List<String> lines = recorded("/items", RunStatus.COMPLETED, ending);
         String events = text(lines, ending.getFirst());
         assertBetweenStartAndEnd(events, lines);
         StreamSnapshot.assertGolden(events, GOLDEN.resolve("completed.txt"));
@@ -345,7 +345,7 @@ class EngineEventsPinTest {
     @Timeout(60)
     void thatARunWhoseSecondPageIsRefusedGivesTheseEvents() throws Exception {
         List<Ending> ending = new ArrayList<>();
-        String events = text(recorded("/refused/items", WorkerStatus.FAILED, ending), ending.getFirst());
+        String events = text(recorded("/refused/items", RunStatus.FAILED, ending), ending.getFirst());
         assertTrue(events.contains("workerFinished EVENTS FAILED"), "the run fails");
         StreamSnapshot.assertGolden(events, GOLDEN.resolve("failed.txt"));
     }
@@ -359,7 +359,7 @@ class EngineEventsPinTest {
     @Timeout(60)
     void thatARunWhoseTopicFailsToCloseIsHeardAsCompletedAndThrows() throws Exception {
         Recorder recorder = new Recorder();
-        List<WorkerStatus> finished = new CopyOnWriteArrayList<>();
+        List<RunStatus> finished = new CopyOnWriteArrayList<>();
         try (EngineCase engineCase = EngineCase.of(testServer)) {
             engineCase.source().script(EngineEventsPinTest::pages);
             engineCase.settings().closeTopicsAtEnd().health()
@@ -375,8 +375,8 @@ class EngineEventsPinTest {
             Run run = engineCase.start(SPECIFICATION.formatted("/items"), failingClose);
             Ending ending = run.awaitEnd();
 
-            assertEquals(WorkerStatus.COMPLETED, ending.status(), "the case's observer heard");
-            assertEquals(List.of(WorkerStatus.COMPLETED), finished, "the caller's observer heard");
+            assertEquals(RunStatus.COMPLETED, ending.status(), "the case's observer heard");
+            assertEquals(List.of(RunStatus.COMPLETED), finished, "the caller's observer heard");
             // both closes throw: the topic's failure is thrown, and the page topic's is suppressed under it
             assertEquals(List.of("IllegalStateException: the store fails to close events"), ending.causes());
             assertEquals(List.of("the store fails to close events-pages"), Arrays.stream(ending.failure().getSuppressed())

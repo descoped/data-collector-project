@@ -2,7 +2,7 @@ package io.descoped.dc.core;
 
 import io.descoped.dc.api.plan.Diagnostic;
 import io.descoped.dc.api.plan.PlanException;
-import io.descoped.dc.core.executor.WorkerStatus;
+import io.descoped.dc.testkit.RunStatus;
 import io.descoped.dc.test.server.TestServer;
 import io.descoped.dc.test.server.TestServerExtension;
 import io.descoped.dc.testkit.simulator.ScriptedSource;
@@ -141,7 +141,7 @@ class PaginationPinsTest {
                 EngineCase.await(() -> published.equals(engineCase.store().lastPosition(TOPIC)), published + " is published");
                 awaitPages(engineCase, expected, published);
             }
-            assertEquals(WorkerStatus.COMPLETED, run.awaitEnd().status());
+            assertEquals(RunStatus.COMPLETED, run.awaitEnd().status());
             assertEquals(List.of("1", "2", "3", "4", "5", "6", "7", "8", "9"), engineCase.positions(TOPIC));
         }
         return new TreeMap<>(lastPublishedAtRequest);
@@ -231,7 +231,7 @@ class PaginationPinsTest {
             } finally {
                 link.release();
             }
-            assertEquals(WorkerStatus.COMPLETED, run.awaitEnd().status());
+            assertEquals(RunStatus.COMPLETED, run.awaitEnd().status());
 
             assertEquals(get(pageTarget(0), "/link/a", PAGE_1), engineCase.source().lines());
             assertEquals(Boolean.TRUE, releasedAtRequest.get(PAGE_1), "page 1 is asked for after the link is answered");
@@ -247,7 +247,7 @@ class PaginationPinsTest {
         try (EngineCase engineCase = EngineCase.of(testServer).configure(THREADS, "1")) {
             engineCase.source().script(PaginationPinsTest::feed);
             engineCase.settings().readAhead(10);
-            assertEquals(WorkerStatus.COMPLETED, engineCase.run(FEED).status());
+            assertEquals(RunStatus.COMPLETED, engineCase.run(FEED).status());
             List<String> lines = engineCase.source().lines();
             assertEquals(get(DOC_1, DOC_2, DOC_3, "/doc/4", "/doc/5", "/doc/6", "/doc/7", "/doc/8", "/doc/9"),
                     lines.stream().filter(line -> line.contains("/doc/")).toList());
@@ -298,7 +298,7 @@ class PaginationPinsTest {
                     }
                     """);
 
-            assertEquals(WorkerStatus.COMPLETED, ending.status());
+            assertEquals(RunStatus.COMPLETED, ending.status());
             assertEquals(get("/start", pageTarget(0), pageTarget(1), "/after/0"), engineCase.source().lines());
         }
     }
@@ -326,7 +326,7 @@ class PaginationPinsTest {
             engineCase.source().script(request -> Answer.json("0".equals(request.query(PAGE)) ? """
                     {"next": "1"}""" : "{}"));
             Ending ending = engineCase.run(WITHOUT_ITEMS);
-            assertEquals(WorkerStatus.COMPLETED, ending.status(), ending.causes()::toString);
+            assertEquals(RunStatus.COMPLETED, ending.status(), ending.causes()::toString);
             assertEquals(get(pageTarget(0), pageTarget(1)), engineCase.source().lines());
         }
     }
@@ -338,7 +338,7 @@ class PaginationPinsTest {
         try (EngineCase engineCase = EngineCase.of(testServer)) {
             engineCase.source().script(request -> Answer.json("""
                     {"last": true, "next": "1"}"""));
-            assertEquals(WorkerStatus.COMPLETED, engineCase.run(WITHOUT_ITEMS.replace("next fromPage = jq '.next'",
+            assertEquals(RunStatus.COMPLETED, engineCase.run(WITHOUT_ITEMS.replace("next fromPage = jq '.next'",
                     "next fromPage = jq '.next'\n    stop when jq '.last' = true")).status());
             assertEquals(get(pageTarget(0)), engineCase.source().lines());
         }
@@ -389,7 +389,7 @@ class PaginationPinsTest {
                 List.of(first, second, third).forEach(ScriptedSource.Hold::release);
             }
             Ending ending = run.awaitEnd();
-            assertEquals(WorkerStatus.COMPLETED, ending.status(), ending.causes()::toString);
+            assertEquals(RunStatus.COMPLETED, ending.status(), ending.causes()::toString);
             assertEquals(List.of("1", "2", "3", "4", "5", "6", "7", "8", "9"), engineCase.positions(TOPIC));
             assertEquals(List.of("0", "1", "2"), engineCase.pages(TOPIC));
             assertEquals(3, engineCase.source().lines().stream().filter("GET /other"::equals).count());
@@ -420,7 +420,7 @@ class PaginationPinsTest {
     // X3: every position that stores is published, every page with items is kept
     static void assertEveryPositionThatStoresIsPublished(EngineCase engineCase, int readAhead) throws InterruptedException {
         engineCase.settings().readAhead(readAhead);
-        assertEquals(WorkerStatus.COMPLETED, engineCase.run(STORES_NOTHING).status());
+        assertEquals(RunStatus.COMPLETED, engineCase.run(STORES_NOTHING).status());
         assertEquals(get(pageTarget(0), pageTarget(1), pageTarget(2)), engineCase.source().lines());
         assertEquals(List.of("1", "3", "4", "5", "6"), engineCase.positions(TOPIC));
         assertEquals(List.of("0", "1"), engineCase.pages(TOPIC));
@@ -513,7 +513,7 @@ class PaginationPinsTest {
             engineCase.source().script(PaginationPinsTest::onePerPage);
             Ending ending = engineCase.run(STOP.formatted("jq '.last' = true"));
 
-            assertEquals(WorkerStatus.COMPLETED, ending.status(), ending.causes()::toString);
+            assertEquals(RunStatus.COMPLETED, ending.status(), ending.causes()::toString);
             assertEquals(get(pageTarget(0), pageTarget(1), pageTarget(2)), engineCase.source().lines());
             assertEquals(List.of("1", "2", "3"), engineCase.positions(TOPIC));
             assertEquals(List.of("0", "1", "2"), engineCase.pages(TOPIC));
@@ -531,7 +531,7 @@ class PaginationPinsTest {
                     {"items": [{"id": "1"}], "next": "1", "page": 0, "word": "secret-word"}"""));
             Ending ending = engineCase.run(STOP.formatted(stop));
 
-            assertEquals(WorkerStatus.FAILED, ending.status(), THE_RUN_FAILS);
+            assertEquals(RunStatus.FAILED, ending.status(), THE_RUN_FAILS);
             String causes = ending.causes().toString();
             String side = stop.startsWith("jq '.word'") ? "two values that are not numbers" : "a right value";
             assertTrue(causes.contains("The stop of the feed 'loop' orders " + side), causes);
@@ -555,7 +555,7 @@ class PaginationPinsTest {
             });
             Ending ending = engineCase.run(STOP.formatted("jq '.page' = 2"));
 
-            assertEquals(WorkerStatus.COMPLETED, ending.status(), ending.causes()::toString);
+            assertEquals(RunStatus.COMPLETED, ending.status(), ending.causes()::toString);
             assertEquals(get(pageTarget(0), pageTarget(1), pageTarget(2)), engineCase.source().lines());
             assertEquals(List.of("0", "1", "2"), engineCase.pages(TOPIC));
         }
@@ -592,7 +592,7 @@ class PaginationPinsTest {
                     """);
 
             List<String> pages = IntStream.rangeClosed(1, totalPages).mapToObj(Integer::toString).toList();
-            assertEquals(WorkerStatus.COMPLETED, ending.status(), ending.causes()::toString);
+            assertEquals(RunStatus.COMPLETED, ending.status(), ending.causes()::toString);
             assertEquals(get(pages.stream().map(page -> "/items?page=" + page).toArray(String[]::new)),
                     engineCase.source().lines());
             assertEquals(pages, engineCase.positions(TOPIC));
@@ -631,7 +631,7 @@ class PaginationPinsTest {
                     """);
 
             List<String> pages = IntStream.rangeClosed(1, totalPages).mapToObj(Integer::toString).toList();
-            assertEquals(WorkerStatus.COMPLETED, ending.status(), ending.causes()::toString);
+            assertEquals(RunStatus.COMPLETED, ending.status(), ending.causes()::toString);
             assertEquals(get(pages.stream().map(page -> "/items?page=" + page).toArray(String[]::new)),
                     engineCase.source().lines());
             assertEquals(pages, engineCase.positions(TOPIC));
@@ -650,7 +650,7 @@ class PaginationPinsTest {
 
             assertEquals(get(pageTarget(0)), engineCase.source().lines());
             assertEquals(List.of(), engineCase.positions(TOPIC));
-            assertEquals(WorkerStatus.COMPLETED, ending.status(), ending.causes()::toString);
+            assertEquals(RunStatus.COMPLETED, ending.status(), ending.causes()::toString);
         }
     }
 
@@ -678,7 +678,7 @@ class PaginationPinsTest {
             Ending ending = engineCase.run(STOP.formatted("jq '.last' = true").replace("start fromPage = 0",
                     "start fromPage = setting 'none'"));
 
-            assertEquals(WorkerStatus.COMPLETED, ending.status(), ending.causes()::toString);
+            assertEquals(RunStatus.COMPLETED, ending.status(), ending.causes()::toString);
             assertEquals(List.of(), engineCase.source().lines());
             assertEquals(List.of(), engineCase.positions(TOPIC));
         }
@@ -710,7 +710,7 @@ class PaginationPinsTest {
                     }
                     """);
 
-            assertEquals(WorkerStatus.COMPLETED, ending.status());
+            assertEquals(RunStatus.COMPLETED, ending.status());
             assertEquals(get(PAGE_1, "/items?page=2"), engineCase.source().lines());
             assertEquals(List.of("1"), engineCase.pages(TOPIC), "the page with items, under its paging value 1");
         }
@@ -777,7 +777,7 @@ class PaginationPinsTest {
                     }
                     """);
 
-            assertEquals(WorkerStatus.COMPLETED, ending.status());
+            assertEquals(RunStatus.COMPLETED, ending.status());
             assertEquals(get("/start", "/items?page=0&x=from-start", "/items?page=1&x=from-start"), engineCase.source().lines());
         }
     }

@@ -219,25 +219,30 @@ A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2
   kit that runs no specification, `data-collector-testkit-base`, depends on no engine: the simulated sources, the
   contracts, the documents of a plug-in's feature (`FeatureDocuments`), golden files and the golden file of a stream,
   a store that refuses a publish, the captured log (SLF4J and Log4j 2, java.util.logging and `System.Logger`) and the
-  heap canary. A plug-in's tests use the plug-in API, the kit and their own code only; a case gives a parameter
-  (`parameter`) and tells how a run ended (`Ending.isFailed()`, `isCompleted()`) without a class of core.
+  heap canary. A plug-in's tests use the plug-in API, the kit and their own code only. The kit's signatures name no
+  type of core: a case gives a worker what a caller does with `parameter`, `header`, `topic`, `limit`, `readAhead`,
+  `previous` and `processor`, `build` gives a `BuiltWorker` (its id and topic), `dryRun` a `TriedPage`, and an
+  `Ending` its `RunStatus`; its module reads core without `transitive`. The kit's sources are served by an HTTP/1.1
+  server of its own on loopback, so no HTTP server of a library is on a plug-in's test path.
   SharePoint's tests run on the kit alone, against its own simulated tenant and Entra ID login, and its guide and
   reference are in its module (`docs/sharepoint.md`).
 - The test kit is two named modules, `io.descoped.dc.testkit` and `io.descoped.dc.testkit.base`, and a plug-in's
   tests are a module of their own on the module path that requires it: they reach the plug-in through its `provides`
   (`PluginCheck.provider`), and a class of dc's engine does not compile in them. The template, `css`, `discarding` and
   `sharepoint` test so; `rawdata`, `browser` and `postgres` test package-private code and stay patched into their
-  module. The Surefire `argLine` of a plug-in's tests is `--enable-preview --enable-native-access=io.descoped.safe
-  --add-reads org.jboss.logging=undertow.core,xnio.api,xnio.nio` ([test kit]).
+  module, which Surefire lets reach the kit and the kit the API's loader, with no flag of their own. The Surefire
+  `argLine` of a plug-in's tests is `--enable-preview --enable-native-access=io.descoped.safe` ([test kit]).
 - `PluginCheck.assertLoads(module)` (the test kit) loads a plug-in under test as the server loads it from its folder,
   with the server's own loader (`PluginLoader`, which moved from the server to the API's internal package), and fails
   as the server would refuse it: a module that requires a module of dc but the API, provides nothing, gives a name
-  another provider has or a feature named as one every server has, or a processor dc cannot make. Every plug-in of
-  this repository and the template call it.
+  another provider has or a feature named as one every server has, a processor dc cannot make, or a module of the JDK
+  the image's runtime does not promise plug-ins (`PluginLoader.JDK_MODULES`, the one list, which a test holds the
+  image's `jlink` to). Every plug-in of this repository and the template call it.
 - `PluginBoundary.assertHeld(module)` (the test kit) holds, in a plug-in's own build, that it takes of dc the plug-in
   API, and in its tests the kit, alone: its classes and resources and its tests' (a class file's names, a text with
   dots, a `META-INF/services` file), the dependency tree the build resolved and the effective POM (a build plugin's
-  dependencies, Surefire's `additionalClasspath*`, every profile), which the POM writes before the tests run. Every
+  dependencies, Surefire's `additionalClasspath*`, every profile, and an `argLine` or a compiler's argument that
+  changes, gives or puts on a path a module of dc but the plug-in's own), which the POM writes before the tests run. Every
   plug-in and the template call it; `SdkBoundaryTest` fails a plug-in that does not, or whose tests are not built
   since a source changed.
 - What a plug-in's tests need of a login or a signer is in the test kit: `OAuthIssuer`, an OAuth 2.0 issuer a scripted

@@ -1,6 +1,6 @@
 package io.descoped.dc.core;
 
-import io.descoped.dc.core.executor.WorkerStatus;
+import io.descoped.dc.testkit.RunStatus;
 import io.descoped.dc.test.server.TestServer;
 import io.descoped.dc.test.server.TestServerExtension;
 import io.descoped.dc.testkit.simulator.ScriptedSource.Answer;
@@ -61,7 +61,7 @@ class TemplateNullTest {
     // cause holds the secret
     static String failure(EngineCase engineCase, String text) throws InterruptedException {
         Ending ending = engineCase.run(text);
-        assertEquals(WorkerStatus.FAILED, ending.status());
+        assertEquals(RunStatus.FAILED, ending.status());
         List<String> causes = ending.causes();
         assertFalse(causes.stream().anyMatch(cause -> cause.contains(SECRET)), causes::toString);
         return causes.stream()

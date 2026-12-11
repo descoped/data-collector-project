@@ -1,7 +1,7 @@
 package io.descoped.dc.core;
 
 import io.descoped.dc.core.executor.DestinationCheck;
-import io.descoped.dc.core.executor.WorkerStatus;
+import io.descoped.dc.testkit.RunStatus;
 import io.descoped.dc.test.server.TestServer;
 import io.descoped.dc.test.server.TestServerExtension;
 import io.descoped.dc.testkit.simulator.ScriptedSource.Answer;
@@ -70,7 +70,7 @@ class DestinationCheckTest {
     }
 
     static void assertRefused(Ending ending, String origin) {
-        assertEquals(WorkerStatus.FAILED, ending.status());
+        assertEquals(RunStatus.FAILED, ending.status());
         String causes = ending.causes().toString();
         assertTrue(causes.contains("address.refused: " + origin + " may not be reached: the test says no"), causes);
     }
@@ -151,7 +151,7 @@ class DestinationCheckTest {
 
             Ending ending = engineCase.run(PAGE.formatted("", ""));
 
-            assertEquals(WorkerStatus.FAILED, ending.status());
+            assertEquals(RunStatus.FAILED, ending.status());
             assertTrue(ending.causes().toString().contains("a private address"), ending.causes()::toString);
         }
     }
@@ -167,7 +167,7 @@ class DestinationCheckTest {
 
             Ending ending = engineCase.run(PAGE.formatted("", ""));
 
-            assertEquals(WorkerStatus.FAILED, ending.status());
+            assertEquals(RunStatus.FAILED, ending.status());
             String causes = ending.causes().toString();
             assertTrue(causes.contains("address.refused") && causes.contains("IllegalStateException"), causes);
             assertTrue(!causes.contains("a message of the application"), causes);
@@ -182,7 +182,7 @@ class DestinationCheckTest {
 
             Ending ending = engineCase.run(PAGE.formatted("", ""));
 
-            assertEquals(WorkerStatus.FAILED, ending.status());
+            assertEquals(RunStatus.FAILED, ending.status());
             String causes = ending.causes().toString();
             assertTrue(causes.contains("address.refused") && causes.contains("gave no answer"), causes);
         }

@@ -1,6 +1,6 @@
 package io.descoped.dc.core;
 
-import io.descoped.dc.core.executor.WorkerStatus;
+import io.descoped.dc.testkit.RunStatus;
 import io.descoped.dc.test.server.TestServer;
 import io.descoped.dc.test.server.TestServerExtension;
 import io.descoped.dc.testkit.simulator.ScriptedSource.Answer;
@@ -134,7 +134,7 @@ class RequestBodyPinsTest {
             engineCase.source().answerHeaders(request -> Map.of(CONTENT_ENCODING, "gzip"));
             Ending ending = run(engineCase, JSON, gzip(utf8(ONE_ITEM)), JSON_ITEMS, ID);
 
-            assertEquals(WorkerStatus.COMPLETED, ending.status(), ending.causes()::toString);
+            assertEquals(RunStatus.COMPLETED, ending.status(), ending.causes()::toString);
             List<Message> messages = engineCase.messages(TOPIC);
             assertEquals(1, messages.size());
             assertEquals("{\"id\":\"1\"}", messages.getFirst().text(ITEM));
@@ -150,7 +150,7 @@ class RequestBodyPinsTest {
             engineCase.source().answerHeaders(request -> Map.of(CONTENT_ENCODING, "deflate"));
             Ending ending = run(engineCase, JSON, deflate(utf8(ONE_ITEM)), JSON_ITEMS, ID);
 
-            assertEquals(WorkerStatus.COMPLETED, ending.status(), ending.causes()::toString);
+            assertEquals(RunStatus.COMPLETED, ending.status(), ending.causes()::toString);
             assertEquals("{\"id\":\"1\"}", engineCase.messages(TOPIC).getFirst().text(ITEM));
         }
     }
@@ -171,7 +171,7 @@ class RequestBodyPinsTest {
                     {"items": [{"id": "1", "name": "æøå"}]}""".getBytes(Charset.forName(charset));
             Ending ending = run(engineCase, contentType, body, ITEMS, ID);
 
-            assertEquals(read ? WorkerStatus.COMPLETED : WorkerStatus.FAILED, ending.status(), ending.causes()::toString);
+            assertEquals(read ? RunStatus.COMPLETED : RunStatus.FAILED, ending.status(), ending.causes()::toString);
             if (read) {
                 assertEquals("{\"id\":\"1\",\"name\":\"æøå\"}", engineCase.messages(TOPIC).getFirst().text(ITEM));
             } else {
@@ -190,7 +190,7 @@ class RequestBodyPinsTest {
         try (EngineCase engineCase = EngineCase.of(testServer)) {
             Ending ending = run(engineCase, null, utf8(PAGE_OF_ONE), ITEMS, ID);
 
-            assertEquals(WorkerStatus.COMPLETED, ending.status(), ending.causes()::toString);
+            assertEquals(RunStatus.COMPLETED, ending.status(), ending.causes()::toString);
             String manifest = engineCase.messages(TOPIC).getFirst().text(MANIFEST);
             assertTrue(manifest.contains("\"content-type\":\"application/octet-stream\""), manifest);
         }
@@ -213,7 +213,7 @@ class RequestBodyPinsTest {
         try (EngineCase engineCase = EngineCase.of(testServer)) {
             Ending ending = run(engineCase, JSON, utf8(body), ITEMS, ID);
 
-            assertEquals(WorkerStatus.FAILED, ending.status());
+            assertEquals(RunStatus.FAILED, ending.status());
             assertTrue(ending.causes().getFirst().startsWith(failure), ending.causes()::toString);
             assertEquals(List.of(PAGE_REQUEST), engineCase.source().lines());
         }
@@ -233,7 +233,7 @@ class RequestBodyPinsTest {
         try (EngineCase engineCase = EngineCase.of(testServer)) {
             Ending ending = run(engineCase, XML, utf8(body), "xpath '/feed/entry'", "xpath '/entry/id'");
 
-            assertEquals(WorkerStatus.FAILED, ending.status());
+            assertEquals(RunStatus.FAILED, ending.status());
             assertEquals(List.of(failure), ending.causes(), "the parser's failure by its class and place alone");
             assertEquals(List.of(PAGE_REQUEST), engineCase.source().lines());
         }
@@ -273,7 +273,7 @@ class RequestBodyPinsTest {
             };
             Ending ending = run(engineCase, json ? JSON : XML, body, query, json ? ID : "xpath '/entry/id'");
 
-            assertEquals(WorkerStatus.COMPLETED, ending.status(), ending.causes()::toString);
+            assertEquals(RunStatus.COMPLETED, ending.status(), ending.causes()::toString);
             List<Message> messages = engineCase.messages(TOPIC);
             assertEquals(IntStream.range(0, LARGE).mapToObj(String::valueOf).toList(), messages.stream().map(Message::position).toList());
             String last = messages.getLast().text(ITEM);
@@ -292,7 +292,7 @@ class RequestBodyPinsTest {
             Ending ending = run(engineCase, JSON, utf8("""
                     [{"id": "1"}, 2, {"id": "3"}]"""), JSON_ITEMS, ID);
 
-            assertEquals(WorkerStatus.COMPLETED, ending.status(), ending.causes()::toString);
+            assertEquals(RunStatus.COMPLETED, ending.status(), ending.causes()::toString);
             assertEquals(List.of("1"), engineCase.positions(TOPIC));
         }
     }
@@ -307,7 +307,7 @@ class RequestBodyPinsTest {
                     <feed xmlns="urn:a" xmlns:b="urn:b"><entry><id>1</id></entry><b:entry><id>2</id></b:entry></feed>"""),
                     XML_ITEMS, "xpath '/*/*[local-name()=\"id\"]'");
 
-            assertEquals(WorkerStatus.COMPLETED, ending.status(), ending.causes()::toString);
+            assertEquals(RunStatus.COMPLETED, ending.status(), ending.causes()::toString);
             List<Message> messages = engineCase.messages(TOPIC);
             assertEquals(List.of("1", "2"), messages.stream().map(Message::position).toList());
             assertEquals("""
@@ -341,7 +341,7 @@ class RequestBodyPinsTest {
                     }
                     """);
 
-            assertEquals(WorkerStatus.FAILED, ending.status());
+            assertEquals(RunStatus.FAILED, ending.status());
             assertEquals(List.of("NoSuchElementException: No value present"), ending.causes());
             assertEquals(List.of("POST /items"), engineCase.source().lines());
             assertEquals(List.of(), engineCase.positions(TOPIC));

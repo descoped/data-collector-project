@@ -1,7 +1,7 @@
 package io.descoped.dc.core;
 
 import io.descoped.dc.core.executor.DryRun;
-import io.descoped.dc.core.executor.WorkerStatus;
+import io.descoped.dc.testkit.RunStatus;
 import io.descoped.dc.test.server.TestServer;
 import io.descoped.dc.test.server.TestServerExtension;
 import io.descoped.dc.test.simulator.OAuthProvider;
@@ -126,7 +126,7 @@ class DefaultHeadersTest {
                     }
                     """.formatted(path, items));
 
-            assertEquals(WorkerStatus.COMPLETED, ending.status(), ending.causes()::toString);
+            assertEquals(RunStatus.COMPLETED, ending.status(), ending.causes()::toString);
             assertEquals(Map.of(path, accept), accepts(engineCase));
         }
     }
@@ -212,7 +212,7 @@ class DefaultHeadersTest {
                     }
                     """);
 
-            assertEquals(WorkerStatus.COMPLETED, ending.status(), ending.causes()::toString);
+            assertEquals(RunStatus.COMPLETED, ending.status(), ending.causes()::toString);
             Map<String, String> expected = new LinkedHashMap<>();
             expected.put("/list", JSON);
             expected.put("/jq", JSON);
@@ -254,7 +254,7 @@ class DefaultHeadersTest {
                     }
                     """);
 
-            assertEquals(WorkerStatus.COMPLETED, ending.status(), ending.causes()::toString);
+            assertEquals(RunStatus.COMPLETED, ending.status(), ending.causes()::toString);
             assertEquals(Map.of("/start.xml", XML, "/page", JSON), accepts(engineCase));
         }
     }
@@ -268,7 +268,7 @@ class DefaultHeadersTest {
 
             Ending ending = engineCase.run(SIMPLE.formatted("", ""));
 
-            assertEquals(WorkerStatus.COMPLETED, ending.status(), ending.causes()::toString);
+            assertEquals(RunStatus.COMPLETED, ending.status(), ending.causes()::toString);
             Received request = engineCase.source().requests().getFirst();
             assertEquals(version(), values(request, "User-Agent"));
             assertEquals(JSON, values(request, "Accept"));
@@ -306,7 +306,7 @@ class DefaultHeadersTest {
 
             Ending ending = engineCase.run(SIMPLE.formatted("", ""));
 
-            assertEquals(WorkerStatus.COMPLETED, ending.status(), ending.causes()::toString);
+            assertEquals(RunStatus.COMPLETED, ending.status(), ending.causes()::toString);
             Received request = engineCase.source().requests().getFirst();
             assertEquals(version() + " (+" + contact + ")", values(request, "User-Agent"));
             assertEquals("nb-NO, nb;q=0.9, en;q=0.8, *;q=0.1", values(request, "Accept-Language"));
@@ -324,7 +324,7 @@ class DefaultHeadersTest {
 
             Ending ending = engineCase.run(SIMPLE.formatted("", ""));
 
-            assertEquals(WorkerStatus.COMPLETED, ending.status(), ending.causes()::toString);
+            assertEquals(RunStatus.COMPLETED, ending.status(), ending.causes()::toString);
             assertEquals("a-crawler/1", values(engineCase.source().requests().getFirst(), "User-Agent"));
         }
     }
@@ -345,7 +345,7 @@ class DefaultHeadersTest {
 
             Ending ending = engineCase.run(SIMPLE.formatted(ofTheSource ? lines : "", ofTheSource ? "" : lines));
 
-            assertEquals(WorkerStatus.COMPLETED, ending.status(), ending.causes()::toString);
+            assertEquals(RunStatus.COMPLETED, ending.status(), ending.causes()::toString);
             Received request = engineCase.source().requests().getFirst();
             assertEquals("mine/2", values(request, "User-Agent"));
             assertEquals("application/vnd.mine+json", values(request, "Accept"));
@@ -392,7 +392,7 @@ class DefaultHeadersTest {
                     }
                     """);
 
-            assertEquals(WorkerStatus.COMPLETED, ending.status(), ending.causes()::toString);
+            assertEquals(RunStatus.COMPLETED, ending.status(), ending.causes()::toString);
             Map<String, String> sent = engineCase.source().requests().stream().collect(Collectors.toMap(
                     Received::path, request -> values(request, "User-Agent") + ", " + values(request, "Accept") + ", "
                             + values(request, "Accept-Language")));
@@ -422,7 +422,7 @@ class DefaultHeadersTest {
 
             Ending ending = engineCase.run(SIMPLE.formatted("header Accept = \"application/vnd.source+json\"", ""));
 
-            assertEquals(WorkerStatus.COMPLETED, ending.status(), ending.causes()::toString);
+            assertEquals(RunStatus.COMPLETED, ending.status(), ending.causes()::toString);
             assertEquals(List.of("application/vnd.source+json", "application/vnd.source+json", JSON),
                     engineCase.source().requests().stream().map(request -> values(request, "Accept")).toList());
             for (Received request : engineCase.source().requests()) {
@@ -463,7 +463,7 @@ class DefaultHeadersTest {
                     }
                     """);
 
-            assertEquals(WorkerStatus.COMPLETED, ending.status(), ending.causes()::toString);
+            assertEquals(RunStatus.COMPLETED, ending.status(), ending.causes()::toString);
             assertEquals(2, Simulator.oauth().requests().size(), "the metadata and the token");
             for (OAuthProvider.Received request : Simulator.oauth().requests()) {
                 assertEquals(JSON, values(request.headers(), "Accept"), request::line);
@@ -487,10 +487,10 @@ class DefaultHeadersTest {
             Ending page = engineCase.run(SIMPLE.formatted("", ""));
             Ending after = engineCase.run(SIMPLE.formatted("", ""));
 
-            assertEquals(WorkerStatus.FAILED, page.status());
+            assertEquals(RunStatus.FAILED, page.status());
             assertTrue(page.causes().stream().noneMatch(cause -> cause.startsWith("HostBlockedException")),
                     page.causes()::toString);
-            assertEquals(WorkerStatus.COMPLETED, after.status(), after.causes()::toString);
+            assertEquals(RunStatus.COMPLETED, after.status(), after.causes()::toString);
             assertEquals(List.of(JSON, JSON), engineCase.source().requests().stream()
                     .map(request -> values(request, "Accept")).toList());
         }
@@ -501,7 +501,7 @@ class DefaultHeadersTest {
     @ParameterizedTest
     @CsvSource({"false, COMPLETED", "true, FAILED"})
     @Timeout(60)
-    void thatXhtmlReadByXpathIsABlockOnlyByAWrittenAccept(boolean written, WorkerStatus status) throws Exception {
+    void thatXhtmlReadByXpathIsABlockOnlyByAWrittenAccept(boolean written, RunStatus status) throws Exception {
         try (EngineCase engineCase = EngineCase.of(testServer)) {
             engineCase.source().script(_ -> new Answer(200, "application/xhtml+xml",
                     "<html><body><p><id>1</id></p></body></html>".getBytes(StandardCharsets.UTF_8), Duration.ZERO));
@@ -547,7 +547,7 @@ class DefaultHeadersTest {
 
             Ending ending = engineCase.run(SIMPLE.formatted("", ""));
 
-            assertEquals(WorkerStatus.FAILED, ending.status());
+            assertEquals(RunStatus.FAILED, ending.status());
             assertTrue(ending.causes().stream().anyMatch(cause -> cause.startsWith("IllegalArgumentException: " + key
                     + " is not")), ending.causes()::toString);
             assertFalse(ending.causes().toString().contains("4711"), ending.causes()::toString);

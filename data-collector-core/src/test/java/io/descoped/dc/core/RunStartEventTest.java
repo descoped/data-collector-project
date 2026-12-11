@@ -2,7 +2,7 @@ package io.descoped.dc.core;
 
 import io.descoped.dc.api.observer.EngineObserver;
 import io.descoped.dc.api.observer.RunEvent;
-import io.descoped.dc.core.executor.WorkerStatus;
+import io.descoped.dc.testkit.RunStatus;
 import io.descoped.dc.core.security.Masking;
 import io.descoped.dc.test.server.TestServer;
 import io.descoped.dc.test.server.TestServerExtension;
@@ -74,7 +74,7 @@ class RunStartEventTest {
             engineCase.configure("data.collector.worker.threads", "3")
                     .configure("data.collector.http.client.timeout.seconds", "7");
 
-            assertEquals(WorkerStatus.COMPLETED, engineCase.run(TEXT).status());
+            assertEquals(RunStatus.COMPLETED, engineCase.run(TEXT).status());
 
             assertEquals(1, started.size());
             RunEvent event = started.getFirst();
@@ -96,7 +96,7 @@ class RunStartEventTest {
             engineCase.source().script(_ -> Answer.json("{\"items\":[]}"));
             engineCase.settings().header(ACCEPT, "application/xml");
 
-            assertEquals(WorkerStatus.COMPLETED, engineCase.run("""
+            assertEquals(RunStatus.COMPLETED, engineCase.run("""
                     specification start-event "a run without a feed" {
                       uses api 1, jq 1
                       topic "start-topic"

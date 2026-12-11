@@ -63,6 +63,18 @@ public final class PluginLoader {
                    List<FetcherProvider> fetchers, List<ConnectorProvider> connectors);
     }
 
+    /**
+     * The modules of the JDK that the Java runtime of dc's image holds for plug-ins, whether dc uses them or not: what
+     * a plug-in may require of the JDK. The runtime may hold more, but only these are promised. The one list of them:
+     * docs/developer/sdk.md (<em>The modules of the JDK</em>) names them, the image's {@code jlink} (the server's
+     * {@code Dockerfile}) links them, which a test of the server holds to this list, and the test kit's
+     * {@code PluginCheck} refuses a plug-in that requires another module of {@code java.*} or {@code jdk.*}.
+     */
+    public static final Set<String> JDK_MODULES = Set.of("java.base", "java.logging", "java.management",
+            "java.naming", "java.net.http", "java.security.jgss", "java.security.sasl", "java.sql",
+            "java.transaction.xa", "java.xml", "java.xml.crypto", "jdk.crypto.cryptoki", "jdk.crypto.ec",
+            "jdk.unsupported");
+
     // the modules of dc are named under this, and a plug-in requires the API of them alone
     private static final String DC = "io.descoped.dc.";
     private static final String API = "io.descoped.dc.api";

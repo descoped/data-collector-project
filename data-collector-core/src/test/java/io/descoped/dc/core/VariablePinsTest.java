@@ -1,6 +1,6 @@
 package io.descoped.dc.core;
 
-import io.descoped.dc.core.executor.WorkerStatus;
+import io.descoped.dc.testkit.RunStatus;
 import io.descoped.dc.test.server.TestServer;
 import io.descoped.dc.test.server.TestServerExtension;
 import io.descoped.dc.testkit.simulator.ScriptedSource.Answer;
@@ -68,7 +68,7 @@ class VariablePinsTest {
                     }
                     """);
 
-            assertEquals(WorkerStatus.COMPLETED, ending.status());
+            assertEquals(RunStatus.COMPLETED, ending.status());
             assertEquals(get(START, "/b", "/c/from-start"),
                     engineCase.source().lines());
         }
@@ -99,7 +99,7 @@ class VariablePinsTest {
                     }
                     """);
 
-            assertEquals(WorkerStatus.COMPLETED, ending.status());
+            assertEquals(RunStatus.COMPLETED, ending.status());
             assertEquals(get(LIST, "/other"), engineCase.source().lines());
             List<Message> messages = engineCase.messages(TOPIC);
             assertEquals(List.of("1", "2"), messages.stream().map(Message::position).toList());
@@ -137,7 +137,7 @@ class VariablePinsTest {
                     }
                     """);
 
-            assertEquals(WorkerStatus.COMPLETED, ending.status());
+            assertEquals(RunStatus.COMPLETED, ending.status());
             assertEquals(get("/items?page=0", "/items?page=1", "/other", "/other"),
                     engineCase.source().lines().stream().sorted().toList());
             assertEquals(List.of("1", "2", "3"), engineCase.positions(TOPIC));
@@ -178,7 +178,7 @@ class VariablePinsTest {
                     }
                     """);
 
-            assertEquals(WorkerStatus.COMPLETED, ending.status());
+            assertEquals(RunStatus.COMPLETED, ending.status());
             assertEquals(get(START, "/a/n1", "/d/from-a", "/b/unset/unset"),
                     engineCase.source().lines());
         }
@@ -222,7 +222,7 @@ class VariablePinsTest {
                     }
                     """);
 
-            assertEquals(WorkerStatus.COMPLETED, ending.status());
+            assertEquals(RunStatus.COMPLETED, ending.status());
             assertEquals(get(START, "/a/p1", "/d/from-a", "/b/unset", "/c/unset"), engineCase.source().lines());
         }
     }

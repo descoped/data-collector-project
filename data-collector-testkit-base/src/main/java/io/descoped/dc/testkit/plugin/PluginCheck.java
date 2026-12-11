@@ -16,6 +16,7 @@ import io.descoped.dc.dsl.language.Language;
 import io.descoped.dc.dsl.model.ProvidedFeatures;
 import io.descoped.dc.testkit.language.FeatureDocuments;
 
+import java.lang.module.ModuleDescriptor;
 import java.lang.module.ResolvedModule;
 import java.net.URI;
 import java.nio.file.Path;
@@ -33,7 +34,9 @@ import static org.junit.jupiter.api.Assertions.fail;
  * of the test, which stand for dc's, and checked by the server's own loader. The checks are the server's: the module
  * is a named module that requires no module of dc but the plug-in API; it says with {@code provides} what it gives,
  * and gives something; every provider is made and gives a name that no other provider has; and dc can make a
- * processor's class, which is public and whose package is exported or open to dc. The features of the language it
+ * processor's class, which is public and whose package is exported or open to dc. Of the JDK it requires only the
+ * modules the Java runtime of dc's image holds for plug-ins ({@code PluginLoader.JDK_MODULES}). The features of the
+ * language it
  * gives must stand beside dc's as one language, and none takes the name of a feature every server has
  * ({@link FeatureDocuments#dcFeatures()}).
  * <p>
@@ -68,6 +71,12 @@ public final class PluginCheck {
         if (location == null || !"file".equals(location.getScheme())) {
             return fail("The module " + module + " is not read from a file: " + location);
         }
+        List<String> beyond = beyondTheRuntime(resolved.reference().descriptor());
+        if (!beyond.isEmpty()) {
+            return fail("The server would refuse the plug-in: the module " + module + " requires " + beyond
+                    + ", which the Java runtime of dc's image does not promise; it holds of the JDK "
+                    + PluginLoader.JDK_MODULES.stream().sorted().toList());
+        }
         try {
             Plugin plugin = PluginLoader.underTest(Set.of(module), PluginCheck::checkFeatures)
                     .add(module, List.of(Path.of(location)));
@@ -98,6 +107,16 @@ public final class PluginCheck {
                     + " path");
         }
         return found.getFirst();
+    }
+
+    // the modules of the JDK a module requires that the runtime of dc's image does not promise a plug-in
+    static List<String> beyondTheRuntime(ModuleDescriptor descriptor) {
+        return descriptor.requires().stream()
+                .map(ModuleDescriptor.Requires::name)
+                .filter(name -> name.startsWith("java.") || name.startsWith("jdk."))
+                .filter(name -> !PluginLoader.JDK_MODULES.contains(name))
+                .sorted()
+                .toList();
     }
 
     // the features stand beside the built-in ones as one language, none named as a feature every server has but by

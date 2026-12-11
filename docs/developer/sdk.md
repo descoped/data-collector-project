@@ -75,7 +75,7 @@ ships (`data-collector-query-css`, `data-collector-fetcher-browser`) are in the 
 | `data-collector-core` | an application that embeds dc | the packages `io.descoped.dc.core.executor` and `io.descoped.dc.core.certificate` ([The embedding API](#the-embedding-api)); nothing else |
 | `data-collector-dsl-model` | an application or a tool that reads the text of a specification into its model, or prints a model as text | see the note below the table |
 | `data-collector-dsl` | a tool that parses or formats the text of a specification without dc's model | see the note below the table |
-| `data-collector-testkit` | the tests of a specification, or of a plug-in a specification uses | the packages `io.descoped.dc.testkit` (`SpecificationCase`, `Run`, `Ending`, `Message`, `StreamGuarantees`) and `io.descoped.dc.testkit.connector` (`ConnectorGrammarContract`, `ConnectorContract`) |
+| `data-collector-testkit` | the tests of a specification, or of a plug-in a specification uses | the packages `io.descoped.dc.testkit` (`SpecificationCase`, `Run`, `Ending` with `RunStatus`, `BuiltWorker`, `TriedPage`, `Message`, `StreamGuarantees`; no type of core in a signature) and `io.descoped.dc.testkit.connector` (`ConnectorGrammarContract`, `ConnectorContract`) |
 | `data-collector-testkit-base` | the tests of a plug-in: the simulated sources and their host, the contracts, the documents of its feature, golden files, the captured log and the heap canary | the packages `io.descoped.dc.testkit.simulator`, `io.descoped.dc.testkit.contract`, `io.descoped.dc.testkit.language`, `io.descoped.dc.testkit.golden`, `io.descoped.dc.testkit.stream`, `io.descoped.dc.testkit.content`, `io.descoped.dc.testkit.log` and `io.descoped.dc.testkit.heap` |
 | `data-collector-content-store-rawdata` | the content store `rawdata`, which the test kit runs a case with and an application may write with | it exports nothing and is found as a provider; its provider name and configuration keys ([Configuration](../user/configuration.md)) |
 | `data-collector-content-store-discarding` | the content store `discarding`, the default of a `Worker` built without a content store setting; a SNAPSHOT, which the BOM does not manage | it exports nothing; it is found as a provider |
@@ -384,7 +384,10 @@ that dc and its libraries use, as `jdeps` finds them, and these modules for plug
 `java.security.sasl`, `java.sql`, `java.transaction.xa`, `java.xml`, `java.xml.crypto`, `jdk.crypto.cryptoki`,
 `jdk.crypto.ec`, `jdk.unsupported`
 
-A plug-in may require any of them. The runtime may hold more, but only these are promised. `java` resolves every module
+A plug-in may require any of them. The runtime may hold more, but only these are promised. Their one list is
+`PluginLoader.JDK_MODULES`, in the API beside the loader: the server's `RuntimeModulesTest` holds the image's
+`jlink` list to it, and the test kit's `PluginCheck.assertLoads` fails a plug-in whose `module-info` requires another
+module of `java.*` or `jdk.*`. `java` resolves every module
 of the runtime (`--add-modules ALL-SYSTEM` in the image's `java.args` and `check.args`). A plug-in that requires a
 module the runtime does not hold is refused at start. A library without a `module-info` that uses such a module fails
 only when it uses it, so list in the plug-in's `module-info.java` the modules of the JDK its libraries need.

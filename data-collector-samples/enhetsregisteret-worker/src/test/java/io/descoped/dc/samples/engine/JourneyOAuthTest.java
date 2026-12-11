@@ -16,6 +16,7 @@ import io.descoped.dc.test.simulator.SimulatedSite;
 import io.descoped.dc.test.simulator.SimulatedSite.Page;
 import io.descoped.dc.test.simulator.Simulator;
 import io.descoped.dc.testkit.SpecificationCase;
+import io.descoped.dc.testkit.engine.CaseEngine;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -161,7 +162,7 @@ class JourneyOAuthTest {
                 .bindIssuers(KEY, OAuthProvider.ISSUER)
                 .configure("data.collector.http.request.timeout.seconds", "5")
                 .configure("data.collector.journey.allowed-origins", OAuthProvider.ISSUER)
-                .worker(builder -> builder.readAhead(0));
+                .readAhead(0);
     }
 
     private static List<Received> requests(String line) {
@@ -303,7 +304,7 @@ class JourneyOAuthTest {
         Simulator.site().serve(SITE + "/api/records", Page.status(401), Page.of("application/json", ITEMS));
         AtomicReference<WorkerSeams.Recording> recorded = new AtomicReference<>();
         try (SpecificationCase records = records()) {
-            records.worker(builder -> recorded.set(WorkerSeams.recording(builder)));
+            CaseEngine.worker(records, builder -> recorded.set(WorkerSeams.recording(builder)));
             records.run(RECORDS).assertCompleted();
             assertEquals(List.of("r1", "r2"), records.positions(TOPIC));
         }

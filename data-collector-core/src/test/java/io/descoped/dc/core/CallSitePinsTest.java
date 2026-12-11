@@ -3,7 +3,7 @@ package io.descoped.dc.core;
 import io.descoped.dc.api.plan.Diagnostic;
 import io.descoped.dc.api.plan.ModelCheckCodes;
 import io.descoped.dc.api.plan.PlanException;
-import io.descoped.dc.core.executor.WorkerStatus;
+import io.descoped.dc.testkit.RunStatus;
 import io.descoped.dc.test.server.TestServer;
 import io.descoped.dc.test.server.TestServerExtension;
 import io.descoped.dc.testkit.simulator.ScriptedSource.Answer;
@@ -56,7 +56,7 @@ class CallSitePinsTest {
     @Timeout(120)
     void thatEachCallSiteFillsItsText() throws Exception {
         try (EngineCase engineCase = pinsCase(testServer)) {
-            assertEquals(WorkerStatus.COMPLETED, engineCase.run("""
+            assertEquals(RunStatus.COMPLETED, engineCase.run("""
                     specification PINS "call sites" {
                       uses api 1, jq 1
                       topic "pins"
@@ -126,7 +126,7 @@ class CallSitePinsTest {
     @Timeout(120)
     void thatAFeedsStartSeesItsParametersAndTheSpecifications() throws Exception {
         try (EngineCase engineCase = pinsCase(testServer)) {
-            assertEquals(WorkerStatus.COMPLETED, engineCase.run("""
+            assertEquals(RunStatus.COMPLETED, engineCase.run("""
                     specification PINS "merge" {
                       uses api 1, jq 1
                       topic "pins"

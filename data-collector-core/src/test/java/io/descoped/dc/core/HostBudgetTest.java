@@ -1,6 +1,6 @@
 package io.descoped.dc.core;
 
-import io.descoped.dc.core.executor.WorkerStatus;
+import io.descoped.dc.testkit.RunStatus;
 import io.descoped.dc.test.server.TestServer;
 import io.descoped.dc.test.server.TestServerExtension;
 import io.descoped.dc.test.simulator.CapacityModel;
@@ -58,7 +58,7 @@ class HostBudgetTest {
 
             Ending ending = engineCase.run(HostLimiterTest.documents("quota", TOLD, "/docs/${id}"));
 
-            assertEquals(WorkerStatus.COMPLETED, ending.status(), ending.causes()::toString);
+            assertEquals(RunStatus.COMPLETED, ending.status(), ending.causes()::toString);
             assertEquals(0, host.throttled(), "the quota refused nothing");
             assertEquals(11, host.unitsSpent());
             assertEquals(10, engineCase.positions("quota").size());
@@ -80,7 +80,7 @@ class HostBudgetTest {
 
             Ending ending = engineCase.run(HostLimiterTest.documents("waited", TOLD, "/docs/${id}"));
 
-            assertEquals(WorkerStatus.FAILED, ending.status());
+            assertEquals(RunStatus.FAILED, ending.status());
             assertTrue(ending.causes().toString().contains("data.collector.limits.budget-wait"),
                     ending.causes()::toString);
             assertEquals(0, host.throttled(), "the quota refused nothing");
@@ -107,7 +107,7 @@ class HostBudgetTest {
             Ending ending = engineCase.run(HostLimiterTest.documents("held", HostLimiterTest.limits(
                     "at most 1 at once\n      budget 1000 per 1m"), "/docs/${id}"));
 
-            assertEquals(WorkerStatus.COMPLETED, ending.status(), ending.causes()::toString);
+            assertEquals(RunStatus.COMPLETED, ending.status(), ending.causes()::toString);
             assertEquals(5, engineCase.positions("held").size());
             assertTrue(host.throttled() >= 1, "the quota answered 429: " + host.throttled());
             assertEquals(List.of(), limits.paused, "no pause");
@@ -165,7 +165,7 @@ class HostBudgetTest {
                     }
                     """);
 
-            assertEquals(WorkerStatus.COMPLETED, ending.status(), ending.causes()::toString);
+            assertEquals(RunStatus.COMPLETED, ending.status(), ending.causes()::toString);
             assertEquals(4, engineCase.positions("login-cost").size());
         }
     }

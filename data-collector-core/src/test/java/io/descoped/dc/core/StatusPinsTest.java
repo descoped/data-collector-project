@@ -1,6 +1,6 @@
 package io.descoped.dc.core;
 
-import io.descoped.dc.core.executor.WorkerStatus;
+import io.descoped.dc.testkit.RunStatus;
 import io.descoped.dc.core.limits.HostLimiters;
 import io.descoped.dc.test.server.TestServer;
 import io.descoped.dc.test.server.TestServerExtension;
@@ -64,11 +64,11 @@ class StatusPinsTest {
         int before = engineCase.source().requests().size();
         Ending ending = engineCase.run(STATUS.formatted(code, error, accepts));
         int asked = engineCase.source().requests().size() - before;
-        assertEquals(ending.status() == WorkerStatus.COMPLETED ? 1 : 3, asked, () -> code + " " + error + ": " + ending.causes());
+        assertEquals(ending.status() == RunStatus.COMPLETED ? 1 : 3, asked, () -> code + " " + error + ": " + ending.causes());
         return ending;
     }
 
-    static WorkerStatus status(EngineCase engineCase, String accepts, int code, String error) throws InterruptedException {
+    static RunStatus status(EngineCase engineCase, String accepts, int code, String error) throws InterruptedException {
         return ending(engineCase, accepts, code, error).status();
     }
 
@@ -77,9 +77,9 @@ class StatusPinsTest {
     @Timeout(120)
     void thatWithoutAnAcceptOnly200IsAccepted() throws Exception {
         try (EngineCase engineCase = statusCase(testServer)) {
-            assertEquals(WorkerStatus.COMPLETED, status(engineCase, "", 200, NONE));
-            assertEquals(WorkerStatus.FAILED, status(engineCase, "", 201, NONE));
-            assertEquals(WorkerStatus.FAILED, status(engineCase, "", 404, NONE));
+            assertEquals(RunStatus.COMPLETED, status(engineCase, "", 200, NONE));
+            assertEquals(RunStatus.FAILED, status(engineCase, "", 201, NONE));
+            assertEquals(RunStatus.FAILED, status(engineCase, "", 404, NONE));
         }
     }
 
@@ -89,12 +89,12 @@ class StatusPinsTest {
     @Timeout(120)
     void thatARangeAcceptsEveryCodeInIt() throws Exception {
         try (EngineCase engineCase = statusCase(testServer)) {
-            assertEquals(WorkerStatus.COMPLETED, status(engineCase, RANGE, 200, NONE));
-            assertEquals(WorkerStatus.COMPLETED, status(engineCase, RANGE, 206, NONE));
-            assertEquals(WorkerStatus.COMPLETED, status(engineCase, RANGE, 207, NONE));
-            assertEquals(WorkerStatus.COMPLETED, status(engineCase, RANGE, 299, NONE));
+            assertEquals(RunStatus.COMPLETED, status(engineCase, RANGE, 200, NONE));
+            assertEquals(RunStatus.COMPLETED, status(engineCase, RANGE, 206, NONE));
+            assertEquals(RunStatus.COMPLETED, status(engineCase, RANGE, 207, NONE));
+            assertEquals(RunStatus.COMPLETED, status(engineCase, RANGE, 299, NONE));
             Ending serverError = ending(engineCase, RANGE, 500, NONE);
-            assertEquals(WorkerStatus.FAILED, serverError.status());
+            assertEquals(RunStatus.FAILED, serverError.status());
             assertTrue(serverError.causes().stream().anyMatch(cause -> cause.startsWith(HTTP_ERROR) && cause.contains("[500]")),
                     serverError.causes()::toString);
         }
@@ -110,10 +110,10 @@ class StatusPinsTest {
                     accept 404 when xpath '/feil/kode' is "SM-001", "SM-002"
                 """;
         try (EngineCase engineCase = statusCase(testServer)) {
-            assertEquals(WorkerStatus.COMPLETED, status(engineCase, accepts, 200, NONE));
-            assertEquals(WorkerStatus.COMPLETED, status(engineCase, accepts, 404, "SM-001"));
-            assertEquals(WorkerStatus.COMPLETED, status(engineCase, accepts, 404, "SM-002"));
-            assertEquals(WorkerStatus.FAILED, status(engineCase, accepts, 404, "SM-003"));
+            assertEquals(RunStatus.COMPLETED, status(engineCase, accepts, 200, NONE));
+            assertEquals(RunStatus.COMPLETED, status(engineCase, accepts, 404, "SM-001"));
+            assertEquals(RunStatus.COMPLETED, status(engineCase, accepts, 404, "SM-002"));
+            assertEquals(RunStatus.FAILED, status(engineCase, accepts, 404, "SM-003"));
         }
     }
 
@@ -128,9 +128,9 @@ class StatusPinsTest {
                     accept 410
                 """;
         try (EngineCase engineCase = statusCase(testServer)) {
-            assertEquals(WorkerStatus.COMPLETED, status(engineCase, accepts, 404, "A"));
-            assertEquals(WorkerStatus.FAILED, status(engineCase, accepts, 404, "C"));
-            assertEquals(WorkerStatus.COMPLETED, status(engineCase, accepts, 410, "C"));
+            assertEquals(RunStatus.COMPLETED, status(engineCase, accepts, 404, "A"));
+            assertEquals(RunStatus.FAILED, status(engineCase, accepts, 404, "C"));
+            assertEquals(RunStatus.COMPLETED, status(engineCase, accepts, 410, "C"));
         }
     }
 
@@ -142,7 +142,7 @@ class StatusPinsTest {
         try (EngineCase engineCase = statusCase(testServer)) {
             Ending ending = ending(engineCase, "accept 200", 429, NONE);
 
-            assertEquals(WorkerStatus.FAILED, ending.status());
+            assertEquals(RunStatus.FAILED, ending.status());
             List<String> causes = ending.causes();
             assertTrue(causes.stream().anyMatch(cause -> cause.startsWith(HTTP_ERROR) && cause.contains("[429]")), causes::toString);
         }

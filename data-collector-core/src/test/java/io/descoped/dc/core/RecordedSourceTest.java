@@ -1,6 +1,6 @@
 package io.descoped.dc.core;
 
-import io.descoped.dc.core.executor.WorkerStatus;
+import io.descoped.dc.testkit.RunStatus;
 import io.descoped.dc.test.recorded.RecordedSource;
 import io.descoped.dc.test.server.TestServer;
 import io.descoped.dc.test.server.TestServerExtension;
@@ -81,7 +81,7 @@ class RecordedSourceTest {
     @Timeout(120)
     void thatASpecificationRunsOfflineAgainstARecordingAndMatchesItsGoldenStream() throws Exception {
         try (EngineCase engineCase = recordedCase(testServer)) {
-            assertEquals(WorkerStatus.COMPLETED, engineCase.run(text()).status());
+            assertEquals(RunStatus.COMPLETED, engineCase.run(text()).status());
 
             assertEquals(List.of(
                     "GET /api/items?page=0&size=2",

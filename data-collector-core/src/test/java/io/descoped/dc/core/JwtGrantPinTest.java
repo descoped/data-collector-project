@@ -1,6 +1,6 @@
 package io.descoped.dc.core;
 
-import io.descoped.dc.core.executor.WorkerStatus;
+import io.descoped.dc.testkit.RunStatus;
 import io.descoped.dc.test.closed.TestCertificates;
 import io.descoped.dc.test.closed.ClosedSources;
 import io.descoped.dc.test.closed.MaskinportenSimulator;
@@ -148,7 +148,7 @@ class JwtGrantPinTest {
             Ending ending = engineCase.run(specification(CLIENT_ID_LINE, CLIENT, """
                     resource "https://resource.example/"
                         claim consumer_org = "999999999\""""));
-            assertEquals(WorkerStatus.COMPLETED, ending.status(), ending.causes()::toString);
+            assertEquals(RunStatus.COMPLETED, ending.status(), ending.causes()::toString);
             assertEquals(java.util.Optional.of(SCOPE), ClosedSources.maskinporten().scopeOf(engineCase.source().requests()
                     .getFirst().header("Authorization")), "the kind sets the header, Bearer and the token");
         }
@@ -182,7 +182,7 @@ class JwtGrantPinTest {
     @Test
     @Timeout(120)
     void thatTwoResourcesAreAnArray() throws Exception {
-        assertEquals(WorkerStatus.COMPLETED, run(specification(CLIENT_ID_LINE, CLIENT, """
+        assertEquals(RunStatus.COMPLETED, run(specification(CLIENT_ID_LINE, CLIENT, """
                 resource "https://one.example/"
                     resource "https://two.example/\"""")).status());
 
@@ -207,7 +207,7 @@ class JwtGrantPinTest {
 
             Ending ending = engineCase.run(specification(CLIENT_ID_LINE, "https://source.test/", CLIENT, ""));
 
-            assertEquals(WorkerStatus.FAILED, ending.status());
+            assertEquals(RunStatus.FAILED, ending.status());
             assertTrue(ending.causes().toString().contains("refused it: 400 invalid_grant"),
                     ending.causes()::toString);
             List<Received> requests = engineCase.source().requests();
@@ -228,7 +228,7 @@ class JwtGrantPinTest {
         try (EngineCase engineCase = grantCase()) {
             engineCase.settings().configure(BACKOFF, "PT0.01S");
             Ending ending = engineCase.run(specification(CLIENT_ID_LINE, CLIENT, ""));
-            assertEquals(WorkerStatus.COMPLETED, ending.status(), ending.causes()::toString);
+            assertEquals(RunStatus.COMPLETED, ending.status(), ending.causes()::toString);
         }
 
         grantedClaims(1);
@@ -245,7 +245,7 @@ class JwtGrantPinTest {
         try (EngineCase engineCase = grantCase()) {
             engineCase.settings().configure(BACKOFF, "PT0.01S");
             Ending ending = engineCase.run(specification(CLIENT_ID_LINE, CLIENT, ""));
-            assertEquals(WorkerStatus.FAILED, ending.status());
+            assertEquals(RunStatus.FAILED, ending.status());
             assertTrue(ending.causes().toString().contains("The login 'maskinporten' failed"),
                     ending.causes()::toString);
             assertEquals(List.of(), engineCase.source().lines(), "the page is not sent");
@@ -276,7 +276,7 @@ class JwtGrantPinTest {
 
             Ending ending = engineCase.run(specification(CLIENT_ID_LINE, "https://source.test/tenant", CLIENT, ""));
 
-            assertEquals(WorkerStatus.COMPLETED, ending.status(), ending.causes()::toString);
+            assertEquals(RunStatus.COMPLETED, ending.status(), ending.causes()::toString);
             assertEquals(List.of("GET " + METADATA + "/tenant", "GET " + OIDC, "POST /tenant/token", "GET /page"),
                     engineCase.source().lines());
             assertEquals("Bearer t-1", engineCase.source().requests().getLast().header("Authorization"));
@@ -298,7 +298,7 @@ class JwtGrantPinTest {
 
             Ending ending = engineCase.run(specification(CLIENT_ID_LINE, "https://source.test/tenant", CLIENT, ""));
 
-            assertEquals(WorkerStatus.FAILED, ending.status());
+            assertEquals(RunStatus.FAILED, ending.status());
             assertTrue(ending.causes().toString().contains("could not be read"), ending.causes()::toString);
             String rfc8414 = "GET " + METADATA + "/tenant";
             assertEquals(List.of(rfc8414, rfc8414, rfc8414), engineCase.source().lines());
@@ -319,7 +319,7 @@ class JwtGrantPinTest {
 
             Ending ending = engineCase.run(specification(CLIENT_ID_LINE, "https://source.test/", CLIENT, ""));
 
-            assertEquals(WorkerStatus.FAILED, ending.status());
+            assertEquals(RunStatus.FAILED, ending.status());
             String causes = ending.causes().toString();
             assertTrue(causes.contains("The login 'maskinporten' failed"), causes);
             assertTrue(causes.contains("is not a bearer token"), causes);
@@ -331,7 +331,7 @@ class JwtGrantPinTest {
     @Test
     @Timeout(120)
     void thatAClaimMaskinportenDoesNotTakeIsRefused() throws Exception {
-        assertEquals(WorkerStatus.FAILED, run(specification(CLIENT_ID_LINE, CLIENT, "claim tenant = \"t\"")).status());
+        assertEquals(RunStatus.FAILED, run(specification(CLIENT_ID_LINE, CLIENT, "claim tenant = \"t\"")).status());
 
         assertEquals(List.of(), ClosedSources.maskinporten().grants());
         List<String> refusals = ClosedSources.maskinporten().refusals();
@@ -353,7 +353,7 @@ class JwtGrantPinTest {
         Ending ending = run(specification(CLIENT_ID_LINE + "\n  parameter absent = setting 'absent'", clientId,
                 claim));
 
-        assertEquals(WorkerStatus.FAILED, ending.status());
+        assertEquals(RunStatus.FAILED, ending.status());
         assertEquals("EvaluationException: " + what + " in " + field + (what.startsWith("The setting")
                         ? " is not set" : " is null") + ": a null cannot be written into a text",
                 ending.causes().getLast(), ending.causes()::toString);
@@ -367,7 +367,7 @@ class JwtGrantPinTest {
     void thatADeclaredSettingIsRead() throws Exception {
         try (EngineCase engineCase = grantCase()) {
             engineCase.settings().configure("spec.maskinporten.clientId", OTHER_CLIENT_ID);
-            assertEquals(WorkerStatus.COMPLETED, engineCase.run(specification("", "setting 'maskinporten.clientId'", ""))
+            assertEquals(RunStatus.COMPLETED, engineCase.run(specification("", "setting 'maskinporten.clientId'", ""))
                     .status());
         }
 
@@ -383,7 +383,7 @@ class JwtGrantPinTest {
             engineCase.settings()
                     .configure("spec.worker.clientId", OTHER_CLIENT_ID)
                     .parameter("clientId", "${worker}");
-            assertEquals(WorkerStatus.COMPLETED, engineCase.run(specification(CLIENT_ID_LINE, CLIENT, "")).status());
+            assertEquals(RunStatus.COMPLETED, engineCase.run(specification(CLIENT_ID_LINE, CLIENT, "")).status());
         }
 
         assertEquals("${worker}", grantedClaims(1).getFirst().get(ISS));
@@ -396,7 +396,7 @@ class JwtGrantPinTest {
     void thatAVariableGivenToTheWorkerThatWouldNotParseIsSentAsItIs() throws Exception {
         try (EngineCase engineCase = grantCase()) {
             engineCase.settings().parameter("clientId", "${worker +}");
-            assertEquals(WorkerStatus.COMPLETED, engineCase.run(specification(CLIENT_ID_LINE, CLIENT, "")).status());
+            assertEquals(RunStatus.COMPLETED, engineCase.run(specification(CLIENT_ID_LINE, CLIENT, "")).status());
         }
 
         assertEquals("${worker +}", grantedClaims(1).getFirst().get(ISS));

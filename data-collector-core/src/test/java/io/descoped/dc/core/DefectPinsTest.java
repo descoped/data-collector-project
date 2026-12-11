@@ -1,7 +1,7 @@
 package io.descoped.dc.core;
 
 import io.descoped.dc.core.EngineCase.Observer;
-import io.descoped.dc.core.executor.WorkerStatus;
+import io.descoped.dc.testkit.RunStatus;
 import io.descoped.dc.core.metrics.MetricSamples;
 import io.descoped.dc.test.server.TestServer;
 import io.descoped.dc.test.server.TestServerExtension;
@@ -102,7 +102,7 @@ class DefectPinsTest {
     void thatAFeedWithoutReadAheadReadsOnePageAtATime() throws Exception {
         try (EngineCase engineCase = EngineCase.of(testServer)) {
             engineCase.source().script(DefectPinsTest::pages);
-            assertEquals(WorkerStatus.COMPLETED, engineCase.run(WITHOUT_READ_AHEAD).status());
+            assertEquals(RunStatus.COMPLETED, engineCase.run(WITHOUT_READ_AHEAD).status());
             assertEquals(List.of(FIRST_PAGE, "GET /items?page=1", "GET /items?page=2"), engineCase.source().lines());
             assertEquals(List.of("1001", "1002", "1003"), engineCase.positions("c3"));
             assertEquals(List.of("0", "1"), engineCase.pages("c3"));
@@ -137,7 +137,7 @@ class DefectPinsTest {
                     }
                     """);
 
-            assertEquals(WorkerStatus.COMPLETED, ending.status(), "the run reports COMPLETED");
+            assertEquals(RunStatus.COMPLETED, ending.status(), "the run reports COMPLETED");
             assertNull(ending.failure());
             List<String> requests = engineCase.source().lines();
             assertEquals(LIST_REQUEST, requests.getFirst());
@@ -174,7 +174,7 @@ class DefectPinsTest {
                     }
                     """);
 
-            assertEquals(WorkerStatus.FAILED, ending.status());
+            assertEquals(RunStatus.FAILED, ending.status());
             List<String> chain = ending.causes();
             assertEquals(2, chain.size(), chain::toString);
             assertTrue(chain.get(0).startsWith("IllegalStateException: No response received"), chain::toString);
@@ -226,7 +226,7 @@ class DefectPinsTest {
                     }, status -> events.add("second finish " + status)));
             Ending ending = engineCase.run(ONE_REQUEST.formatted(C10));
 
-            assertEquals(WorkerStatus.FAILED, ending.status(), "the case's observer hears the end");
+            assertEquals(RunStatus.FAILED, ending.status(), "the case's observer hears the end");
             assertEquals(List.of("IllegalStateException: the second start observer fails"), ending.causes());
             assertEquals(List.of(FIRST_START, "first finish FAILED"), events,
                     "the observer that started hears the end, the one that threw does not");
@@ -252,7 +252,7 @@ class DefectPinsTest {
                     }));
             Ending ending = engineCase.run(ONE_REQUEST.formatted("C10-ERROR"));
 
-            assertEquals(WorkerStatus.COMPLETED, ending.status(), "the case's observer hears the end");
+            assertEquals(RunStatus.COMPLETED, ending.status(), "the case's observer hears the end");
             assertEquals(List.of("LinkageError: the second finish observer fails"), ending.causes());
             assertEquals(List.of(FIRST_START, "second start", "first finish COMPLETED"), events,
                     "the first observer hears the end");

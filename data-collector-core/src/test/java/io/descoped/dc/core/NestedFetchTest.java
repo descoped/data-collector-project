@@ -1,6 +1,6 @@
 package io.descoped.dc.core;
 
-import io.descoped.dc.core.executor.WorkerStatus;
+import io.descoped.dc.testkit.RunStatus;
 import io.descoped.dc.test.server.TestServer;
 import io.descoped.dc.test.server.TestServerExtension;
 import io.descoped.dc.testkit.simulator.ScriptedSource.Answer;
@@ -90,7 +90,7 @@ class NestedFetchTest {
             engineCase.source().script(NestedFetchTest::answer);
             Ending ending = engineCase.run(FEED);
 
-            assertEquals(WorkerStatus.COMPLETED, ending.status(), () -> String.valueOf(ending.causes()));
+            assertEquals(RunStatus.COMPLETED, ending.status(), () -> String.valueOf(ending.causes()));
             assertEquals(Stream.of("/entities?page=0", "/entities?page=1",
                             "/documents/e1", "/referrals/r-e1", "/documents/e1-referred",
                             "/documents/e2", "/referrals/r-e2", "/documents/e2-referred")

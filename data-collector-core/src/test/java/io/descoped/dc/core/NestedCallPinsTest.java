@@ -1,6 +1,6 @@
 package io.descoped.dc.core;
 
-import io.descoped.dc.core.executor.WorkerStatus;
+import io.descoped.dc.testkit.RunStatus;
 import io.descoped.dc.test.server.TestServer;
 import io.descoped.dc.test.server.TestServerExtension;
 import io.descoped.dc.testkit.simulator.ScriptedSource.Answer;
@@ -95,7 +95,7 @@ class NestedCallPinsTest {
             engineCase.source().script(request -> entities(request, """
                     [{"id": "e1"}, {"id": "e2"}]"""));
             Ending ending = engineCase.run(ENTITIES_FEED);
-            assertEquals(WorkerStatus.COMPLETED, ending.status(), ending.causes()::toString);
+            assertEquals(RunStatus.COMPLETED, ending.status(), ending.causes()::toString);
             assertEquals(get(ENTITIES, DOCUMENT_E1, "/referrals/e1-in-document", DOCUMENT_E2, "/referrals/e2-in-document",
                     "/entities?page=1"), engineCase.source().lines());
             assertEquals(List.of("e1", "e2"), engineCase.positions(TOPIC));
@@ -113,7 +113,7 @@ class NestedCallPinsTest {
                     [{"id": "e1", "referral": "e1-in-entity"}, {"id": "e2", "referral": "e2-in-entity"}]"""));
             Ending ending = engineCase.run(ENTITIES_FEED);
 
-            assertEquals(WorkerStatus.COMPLETED, ending.status());
+            assertEquals(RunStatus.COMPLETED, ending.status());
             assertEquals(get(ENTITIES, DOCUMENT_E1, "/referrals/e1-in-document", DOCUMENT_E2, "/referrals/e2-in-document", "/entities?page=1"),
                     engineCase.source().lines());
             List<Message> messages = engineCase.messages(TOPIC);
@@ -165,7 +165,7 @@ class NestedCallPinsTest {
                     }
                     """);
 
-            assertEquals(WorkerStatus.COMPLETED, ending.status());
+            assertEquals(RunStatus.COMPLETED, ending.status());
             assertEquals(get("/list", "/doc/1", "/part/from-doc-a", "/part/from-doc-b", "/sub/1", "/deeper/from-doc-a",
                     "/deeper/from-doc-b"), engineCase.source().lines());
             assertEquals(List.of("1"), engineCase.positions(TOPIC));

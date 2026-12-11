@@ -2,7 +2,7 @@ package io.descoped.dc.core;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import io.descoped.dc.core.executor.WorkerStatus;
+import io.descoped.dc.testkit.RunStatus;
 import io.descoped.dc.test.server.TestServer;
 import io.descoped.dc.test.server.TestServerExtension;
 import io.descoped.dc.test.simulator.SimulatedSite;
@@ -132,7 +132,7 @@ class CrawlRunTest {
                     within "/"
                     sitemaps from robots
                     keep html, pdf"""));
-            assertEquals(WorkerStatus.COMPLETED, ending.status(), ending.causes()::toString);
+            assertEquals(RunStatus.COMPLETED, ending.status(), ending.causes()::toString);
             assertEquals(List.of("/ stored +document", "/a stored +document", "/b not-kept", "/doc.pdf stored +document",
                     "/gone gone", "/moved redirect crawl.left-scope"), stream(crawl));
             List<String> requests = site().requests();
@@ -177,7 +177,7 @@ class CrawlRunTest {
                     within "/"
                     within "https://files.site.test/"
                     sitemaps from "/sitemap.xml\""""));
-            assertEquals(WorkerStatus.COMPLETED, ending.status(), ending.causes()::toString);
+            assertEquals(RunStatus.COMPLETED, ending.status(), ending.causes()::toString);
             assertEquals(List.of("/ stored +document", "/jump redirect crawl.disallowed",
                     "/to-files redirect crawl.disallowed", "/fine stored +document"), stream(crawl));
             List<String> requests = site().requests();
@@ -204,7 +204,7 @@ class CrawlRunTest {
                     within "/"
                     within "https://files.site.test/"
                     sitemaps from "/sitemap.xml\""""));
-            assertEquals(WorkerStatus.COMPLETED, ending.status(), ending.causes()::toString);
+            assertEquals(RunStatus.COMPLETED, ending.status(), ending.causes()::toString);
             assertEquals(List.of("/ stored +document", "/fine stored +document"), stream(crawl));
             Message fine = crawl.messages("site").get(1);
             List<String> finalUrls = new ArrayList<>();
@@ -227,7 +227,7 @@ class CrawlRunTest {
                     within "https://files.site.test/"
                     sitemaps from "/sitemap.xml"
                     robots allow "/private/\""""));
-            assertEquals(WorkerStatus.COMPLETED, ending.status(), ending.causes()::toString);
+            assertEquals(RunStatus.COMPLETED, ending.status(), ending.causes()::toString);
             assertEquals(List.of("/ stored +document", "/jump stored +document",
                     "/to-files redirect crawl.disallowed", "/fine stored +document"), stream(crawl));
             assertTrue(site().requests().contains("GET " + SITE + "/private/hidden"));
@@ -250,7 +250,7 @@ class CrawlRunTest {
         try (EngineCase crawl = crawlCase()) {
             crawl.configure("data.collector.limits.crawl-default.spacing", "PT0.2S");
             crawl.configure("data.collector.worker.threads", "8");
-            assertEquals(WorkerStatus.COMPLETED, crawl.run(text).status());
+            assertEquals(RunStatus.COMPLETED, crawl.run(text).status());
             List<Long> starts = site().received().stream().map(SimulatedSite.Request::nanos).toList();
             for (int i = 1; i < starts.size(); i++) {
                 long gap = starts.get(i) - starts.get(i - 1);
@@ -263,7 +263,7 @@ class CrawlRunTest {
             crawl.configure("data.collector.worker.threads", "8");
             String limited = text.replace("source \"https://www.site.test\"",
                     "source \"https://www.site.test\" {\n    limits {\n      at most 8 at once\n    }\n  }");
-            assertEquals(WorkerStatus.COMPLETED, crawl.run(limited).status());
+            assertEquals(RunStatus.COMPLETED, crawl.run(limited).status());
             List<Long> starts = site().received().stream().map(SimulatedSite.Request::nanos).toList();
             long took = starts.getLast() - starts.getFirst();
             assertTrue(took < TimeUnit.MILLISECONDS.toNanos(190L * (starts.size() - 1)), "no default spacing: " + took);
@@ -277,11 +277,11 @@ class CrawlRunTest {
             String text = text("""
                     within "/"
                     sitemaps from robots""");
-            assertEquals(WorkerStatus.COMPLETED, crawl.run(text).status());
+            assertEquals(RunStatus.COMPLETED, crawl.run(text).status());
             int messages = crawl.messages("site").size();
             site().forgetRequests();
             Ending again = crawl.run(text);
-            assertEquals(WorkerStatus.COMPLETED, again.status(), again.causes()::toString);
+            assertEquals(RunStatus.COMPLETED, again.status(), again.causes()::toString);
             assertEquals(messages, crawl.messages("site").size());
             assertEquals(List.of(), site().requests(), "nothing is sent");
         }
@@ -291,7 +291,7 @@ class CrawlRunTest {
     void aCrawlOfOtherValuesIsRefusedOnTheTopic() throws InterruptedException {
         layOut();
         try (EngineCase crawl = crawlCase()) {
-            assertEquals(WorkerStatus.COMPLETED, crawl.run(text("""
+            assertEquals(RunStatus.COMPLETED, crawl.run(text("""
                     within "/"
                     sitemaps from robots""")).status());
             site().forgetRequests();
@@ -299,7 +299,7 @@ class CrawlRunTest {
                     within "/"
                     sitemaps from robots
                     pages at most 3"""));
-            assertEquals(WorkerStatus.FAILED, other.status());
+            assertEquals(RunStatus.FAILED, other.status());
             assertTrue(other.causes().toString().contains("give the run a new topic"), other.causes()::toString);
             assertEquals(List.of(), site().requests(), "refused before anything is sent");
         }
@@ -313,7 +313,7 @@ class CrawlRunTest {
             Ending ending = crawl.run(text("""
                     within "/"
                     sitemaps from robots"""));
-            assertEquals(WorkerStatus.FAILED, ending.status());
+            assertEquals(RunStatus.FAILED, ending.status());
             assertTrue(ending.causes().getFirst().contains("The robots.txt of www.site.test cannot be read"),
                     ending.causes()::toString);
             assertTrue(site().requests().stream().allMatch(line -> line.endsWith("/robots.txt")), site().requests()
@@ -338,7 +338,7 @@ class CrawlRunTest {
             Ending ending = crawl.run(text("""
                     within "/"
                     sitemaps from "/sitemap.xml\""""));
-            assertEquals(WorkerStatus.FAILED, ending.status(), "six redirects are one too many");
+            assertEquals(RunStatus.FAILED, ending.status(), "six redirects are one too many");
             assertTrue(ending.causes().getFirst().contains("cannot be read"), ending.causes()::toString);
         }
         site().forgetRequests();
@@ -348,7 +348,7 @@ class CrawlRunTest {
             Ending ending = crawl.run(text("""
                     within "/"
                     sitemaps from "/sitemap.xml\""""));
-            assertEquals(WorkerStatus.COMPLETED, ending.status(), ending.causes()::toString);
+            assertEquals(RunStatus.COMPLETED, ending.status(), ending.causes()::toString);
             // robots6 is a 404: no file, everything allowed, /private/x too
             List<String> stream = stream(crawl);
             assertTrue(stream.contains("/private/x gone"), stream::toString);
@@ -365,7 +365,7 @@ class CrawlRunTest {
                     within "/"
                     sitemaps from robots
                     robots allow "/private/\""""));
-            assertEquals(WorkerStatus.COMPLETED, ending.status(), ending.causes()::toString);
+            assertEquals(RunStatus.COMPLETED, ending.status(), ending.causes()::toString);
             assertTrue(stream(crawl).contains("/private/x stored +document"));
             JsonNode crawlRecord = crawl.messages("site").stream().map(message -> json(message.text("crawl")))
                     .filter(node -> node.get("url").asText().endsWith("/private/x")).findFirst().orElseThrow();
@@ -384,7 +384,7 @@ class CrawlRunTest {
                     within "/"
                     sitemaps from robots
                     robots allow "/private/\""""));
-            assertEquals(WorkerStatus.FAILED, ending.status());
+            assertEquals(RunStatus.FAILED, ending.status());
             assertTrue(ending.causes().toString().contains("does not list in data.collector.crawl"
                     + ".robots-override-hosts"), ending.causes()::toString);
             assertFalse(ending.causes().toString().contains("/private"), "no path in the message");
@@ -402,7 +402,7 @@ class CrawlRunTest {
                     within "/"
                     sitemaps from "/sitemap.xml"
                     robots allow "/\""""));
-            assertEquals(WorkerStatus.COMPLETED, ending.status(), ending.causes()::toString);
+            assertEquals(RunStatus.COMPLETED, ending.status(), ending.causes()::toString);
             assertTrue(crawl.messages("site").stream().map(message -> json(message.text("crawl")))
                     .allMatch(crawlRecord -> "overridden".equals(crawlRecord.path("robots").asText())));
         }
@@ -416,7 +416,7 @@ class CrawlRunTest {
             Ending ending = crawl.run(text("""
                     within "/"
                     sitemaps from "/sitemap.xml\""""));
-            assertEquals(WorkerStatus.FAILED, ending.status());
+            assertEquals(RunStatus.FAILED, ending.status());
             String causes = ending.causes().toString();
             assertTrue(causes.contains("www.site.test") && causes.contains("data.collector.crawl.max-crawl-delay"),
                     causes);
@@ -436,7 +436,7 @@ class CrawlRunTest {
             Ending ending = crawl.run(text("""
                     within "/"
                     sitemaps from "/sitemap.xml\""""));
-            assertEquals(WorkerStatus.FAILED, ending.status());
+            assertEquals(RunStatus.FAILED, ending.status());
             assertTrue(ending.causes().getFirst().contains("10 entries in a row that failed"), ending.causes()
                     ::toString);
             List<String> stream = stream(crawl);
@@ -465,7 +465,7 @@ class CrawlRunTest {
         try (EngineCase crawl = crawlCase()) {
             crawl.configure("data.collector.crawl.failures-in-a-row", "3");
             Ending failed = crawl.run(text);
-            assertEquals(WorkerStatus.FAILED, failed.status());
+            assertEquals(RunStatus.FAILED, failed.status());
             assertTrue(failed.causes().getFirst().contains("3 entries in a row that failed"), failed.causes()
                     ::toString);
             assertEquals(16, crawl.messages("site").size(), "the first batch, the third failed entry not released");
@@ -475,7 +475,7 @@ class CrawlRunTest {
 
             site().forgetRequests();
             Ending stillDown = crawl.run(text);
-            assertEquals(WorkerStatus.FAILED, stillDown.status(), "the count goes on from the commit");
+            assertEquals(RunStatus.FAILED, stillDown.status(), "the count goes on from the commit");
             assertTrue(stillDown.causes().getFirst().contains("3 entries in a row that failed"), stillDown.causes()
                     ::toString);
             assertEquals(16, crawl.messages("site").size(), "nothing more written");
@@ -483,7 +483,7 @@ class CrawlRunTest {
 
             site().serve(SITE + "/e15", Page.html("<html>/e15</html>"));
             Ending answered = crawl.run(text);
-            assertEquals(WorkerStatus.COMPLETED, answered.status(), answered.causes()::toString);
+            assertEquals(RunStatus.COMPLETED, answered.status(), answered.causes()::toString);
             List<String> stream = stream(crawl);
             assertEquals(List.of("/e13 failed", "/e14 failed", "/e15 stored +document", "/e16 stored +document"),
                     stream.subList(14, 18));
@@ -504,14 +504,14 @@ class CrawlRunTest {
                     within "/"
                     sitemaps from "/sitemap.xml\"""");
             Ending ending = crawl.run(text);
-            assertEquals(WorkerStatus.COMPLETED, ending.status(), ending.causes()::toString);
+            assertEquals(RunStatus.COMPLETED, ending.status(), ending.causes()::toString);
             assertEquals(20, crawl.messages("site").size(), "the limit counts the entries started");
             assertEquals(2, crawl.messages("site-pages").size(), "the seeding and the first batch: the second, cut,"
                     + " does not commit");
             crawl.settings().stopAtNumberOfIterations(null);
             site().forgetRequests();
             Ending rest = crawl.run(text);
-            assertEquals(WorkerStatus.COMPLETED, rest.status(), rest.causes()::toString);
+            assertEquals(RunStatus.COMPLETED, rest.status(), rest.causes()::toString);
             List<String> stream = stream(crawl);
             assertEquals(41, stream.size());
             assertEquals(41, stream.stream().distinct().count(), "each position once");
@@ -538,7 +538,7 @@ class CrawlRunTest {
         try (EngineCase crawl = crawlCase()) {
             crawl.configure("data.collector.crawl.max-pages", "20000");
             Ending stopped = crawl.run(text);
-            assertEquals(WorkerStatus.FAILED, stopped.status(), "the second sitemap cannot be read at first");
+            assertEquals(RunStatus.FAILED, stopped.status(), "the second sitemap cannot be read at first");
             List<JsonNode> records = commits(crawl);
             assertEquals(1, records.size());
             assertEquals(16_384, records.getFirst().get("appended").size());
@@ -548,7 +548,7 @@ class CrawlRunTest {
             site().serve(SITE + "/two.xml", Page.xml(urlset(second.toArray(String[]::new))));
             crawl.settings().stopAtNumberOfIterations(2);
             Ending resumed = crawl.run(text);
-            assertEquals(WorkerStatus.COMPLETED, resumed.status(), resumed.causes()::toString);
+            assertEquals(RunStatus.COMPLETED, resumed.status(), resumed.causes()::toString);
             records = commits(crawl);
             assertEquals(2, records.size(), "the seeding's second record; the limit cut the first batch");
             assertEquals(20_000 - 16_384, records.get(1).get("appended").size());

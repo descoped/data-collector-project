@@ -1,6 +1,5 @@
 package io.descoped.dc.testkit;
 
-import io.descoped.dc.core.executor.WorkerStatus;
 import io.descoped.dc.testkit.simulator.ScriptedSource.Answer;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
@@ -52,7 +51,7 @@ class RealServicesTest {
             String origin = at(items, "localhost").replaceFirst("(://[^/]+).*", "$1");
             Ending ending = items.run(specification(at(items, "localhost")));
 
-            assertEquals(WorkerStatus.FAILED, ending.status());
+            assertEquals(RunStatus.FAILED, ending.status());
             String causes = ending.causes().toString();
             assertTrue(causes.contains("address.refused: " + origin + " may not be reached"), causes);
             assertTrue(causes.contains("scripted(\"" + origin + "\")"), causes);
@@ -69,7 +68,7 @@ class RealServicesTest {
 
             Ending ending = items.run(specification(SpecificationCase.ORIGIN));
 
-            assertEquals(WorkerStatus.FAILED, ending.status());
+            assertEquals(RunStatus.FAILED, ending.status());
             assertTrue(ending.causes().toString().contains("https://unmapped.invalid may not be reached"),
                     ending.causes()::toString);
             assertEquals(List.of("GET /items"), items.source().lines());

@@ -3,7 +3,7 @@ package io.descoped.dc.core;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.descoped.dc.core.engine.RecordPosition;
-import io.descoped.dc.core.executor.WorkerStatus;
+import io.descoped.dc.testkit.RunStatus;
 import io.descoped.dc.test.server.TestServer;
 import io.descoped.dc.test.server.TestServerExtension;
 import io.descoped.dc.testkit.simulator.ScriptedSource.Answer;
@@ -105,7 +105,7 @@ class StorePinsTest {
                     }
                     """);
 
-            assertEquals(WorkerStatus.COMPLETED, ending.status());
+            assertEquals(RunStatus.COMPLETED, ending.status());
             Message message = engineCase.messages(TOPIC).getFirst();
             assertEquals(List.of(ITEM, DOCUMENT, MANIFEST), keys(message));
             assertEquals("{\"id\":\"1\"}", message.text(ITEM));
@@ -151,7 +151,7 @@ class StorePinsTest {
                     }
                     """);
 
-            assertEquals(WorkerStatus.COMPLETED, ending.status());
+            assertEquals(RunStatus.COMPLETED, ending.status());
             long nanos = manifest(engineCase.messages(TOPIC).getFirst()).get(DOCUMENT).get(METADATA)
                     .get("request-duration-nano-time").asLong();
             assertTrue(nanos >= 300_000_000L, "at least 300 ms in nanoseconds: " + nanos);
@@ -191,7 +191,7 @@ class StorePinsTest {
                     }
                     """);
 
-            assertEquals(WorkerStatus.COMPLETED, ending.status());
+            assertEquals(RunStatus.COMPLETED, ending.status());
             Message message = engineCase.messages(TOPIC).getFirst();
             assertEquals(PAGE_BODY, message.text(PART));
             Map<String, JsonNode> manifest = manifest(message);
@@ -229,7 +229,7 @@ class StorePinsTest {
                     }
                     """);
 
-            assertEquals(WorkerStatus.COMPLETED, ending.status());
+            assertEquals(RunStatus.COMPLETED, ending.status());
             assertEquals(PAGE_BODY, engineCase.messages(TOPIC).getFirst().text(PART));
         }
     }
@@ -264,7 +264,7 @@ class StorePinsTest {
                     }
                     """);
 
-            assertEquals(WorkerStatus.COMPLETED, ending.status());
+            assertEquals(RunStatus.COMPLETED, ending.status());
             List<Message> messages = engineCase.messages(TOPIC);
             assertEquals(List.of("1", "2", "2", "3"), messages.stream().map(Message::position).toList());
             assertEquals(List.of("{\"id\":\"1\",\"v\":\"a\"}", "{\"id\":\"2\",\"v\":\"b\"}", "{\"id\":\"2\",\"v\":\"c\"}",
@@ -294,7 +294,7 @@ class StorePinsTest {
                     }
                     """);
 
-            assertEquals(WorkerStatus.FAILED, ending.status());
+            assertEquals(RunStatus.FAILED, ending.status());
             assertEquals(List.of("1"), engineCase.positions(TOPIC));
             assertEquals(List.of("NullPointerException: position"), ending.causes());
         }
@@ -324,7 +324,7 @@ class StorePinsTest {
                     }
                     """);
 
-            assertEquals(WorkerStatus.FAILED, ending.status());
+            assertEquals(RunStatus.FAILED, ending.status());
             assertEquals(List.of(), engineCase.positions(TOPIC));
             // the 42 bytes of gzip, not the 24 of the JSON, and Jackson's failure by its class and place alone
             assertEquals(List.of("QueryException: Error parsing 42 bytes, application/json: JsonParseException at line 1,"
@@ -358,7 +358,7 @@ class StorePinsTest {
                     }
                     """);
 
-            assertEquals(WorkerStatus.COMPLETED, ending.status());
+            assertEquals(RunStatus.COMPLETED, ending.status());
             assertEquals(List.of("1", "2"), engineCase.positions(TOPIC));
             Message page = engineCase.messages(PAGES_TOPIC).stream()
                     .filter(message -> RecordPosition.PAGE.equals(RecordPosition.parse(message.position()).kind()))

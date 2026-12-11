@@ -1,6 +1,6 @@
 package io.descoped.dc.core;
 
-import io.descoped.dc.core.executor.WorkerStatus;
+import io.descoped.dc.testkit.RunStatus;
 import io.descoped.dc.test.server.TestServer;
 import io.descoped.dc.test.server.TestServerExtension;
 import io.descoped.dc.testkit.simulator.ScriptedSource;
@@ -144,7 +144,7 @@ class EngineEdgePinsTest {
             }
             Ending ending = run.awaitEnd();
 
-            assertEquals(WorkerStatus.FAILED, ending.status());
+            assertEquals(RunStatus.FAILED, ending.status());
             List<String> chain = ending.causes();
             assertEquals(3, chain.size(), chain::toString);
             assertTrue(chain.get(0).startsWith("CompletionException: java.lang.IllegalStateException: No response received"), chain::toString);
@@ -156,7 +156,7 @@ class EngineEdgePinsTest {
             assertEquals(List.of(FIRST), engineCase.positions(TOPIC));
             assertEquals(List.of(), engineCase.pages(TOPIC), "the failed page is not committed");
 
-            assertEquals(WorkerStatus.COMPLETED, engineCase.run(SPECIFICATION).status());
+            assertEquals(RunStatus.COMPLETED, engineCase.run(SPECIFICATION).status());
             assertEquals(RESUMED_RUN, requestsFrom(engineCase, failed),
                     "the resume asks the failed page again, not 1001's document");
             assertEquals(EVERY_POSITION, engineCase.positions(TOPIC), "each position once, in order");
@@ -182,7 +182,7 @@ class EngineEdgePinsTest {
         } finally {
             hold.release();
         }
-        assertEquals(WorkerStatus.CANCELED, ending.status());
+        assertEquals(RunStatus.CANCELED, ending.status());
         assertTrue(ending.isStopped(), () -> "the run is stopped: " + ending.causes());
     }
 
@@ -196,7 +196,7 @@ class EngineEdgePinsTest {
             assertEquals(List.of(), engineCase.positions(TOPIC));
             assertEquals(List.of(), engineCase.pages(TOPIC));
 
-            assertEquals(WorkerStatus.COMPLETED, engineCase.run(SPECIFICATION).status());
+            assertEquals(RunStatus.COMPLETED, engineCase.run(SPECIFICATION).status());
             assertEquals(WHOLE_RUN, requestsFrom(engineCase, stopped.size()));
             assertEquals(EVERY_POSITION, engineCase.positions(TOPIC));
             assertEquals(EVERY_PAGE, engineCase.pages(TOPIC));
@@ -215,7 +215,7 @@ class EngineEdgePinsTest {
             assertEquals(List.of(FIRST, SECOND, "1003"), engineCase.positions(TOPIC));
             assertEquals(List.of("0"), engineCase.pages(TOPIC));
 
-            assertEquals(WorkerStatus.COMPLETED, engineCase.run(SPECIFICATION).status());
+            assertEquals(RunStatus.COMPLETED, engineCase.run(SPECIFICATION).status());
             assertEquals(List.of("GET /doc/1004", SECOND_PAGE_REQUEST, "GET /items?page=2"),
                     requestsFrom(engineCase, stopped.size()), "the resume starts at the page after the last complete page");
             assertEquals(EVERY_POSITION, engineCase.positions(TOPIC));
@@ -236,7 +236,7 @@ class EngineEdgePinsTest {
             assertEquals(List.of(FIRST), engineCase.positions(TOPIC));
             assertEquals(List.of(), engineCase.pages(TOPIC));
 
-            assertEquals(WorkerStatus.COMPLETED, engineCase.run(SPECIFICATION).status());
+            assertEquals(RunStatus.COMPLETED, engineCase.run(SPECIFICATION).status());
             assertEquals(RESUMED_RUN, requestsFrom(engineCase, stopped.size()),
                     "the resume fetches the stopped page again, not 1001's document");
             assertEquals(EVERY_POSITION, engineCase.positions(TOPIC), "each position once, in order");
@@ -280,7 +280,7 @@ class EngineEdgePinsTest {
             } finally {
                 hold.release();
             }
-            assertEquals(WorkerStatus.COMPLETED, run.awaitEnd().status());
+            assertEquals(RunStatus.COMPLETED, run.awaitEnd().status());
 
             List<Message> messages = engineCase.messages(TOPIC);
             assertEquals(List.of(FIRST, SECOND, FIRST), messages.stream().map(Message::position).toList());

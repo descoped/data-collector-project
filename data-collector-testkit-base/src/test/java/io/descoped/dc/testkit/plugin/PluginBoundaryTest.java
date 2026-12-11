@@ -10,6 +10,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -105,6 +106,55 @@ class PluginBoundaryTest {
                 "project/profiles/profile/dependencies/dependency is data-collector-core in scope test")) {
             assertTrue(message.contains(expected), () -> expected + " in " + message);
         }
+    }
+
+    // the arguments of a JVM or a compiler change no module of dc but the plug-in's own, give none but the API and
+    // the kit, and put no artifact of dc on a path
+    @Test
+    void anArgumentThatReachesIntoDcIsReported(@TempDir Path build) throws IOException {
+        String own = "io.descoped.dc.example";
+        layOut(build, """
+                <build><plugins><plugin><artifactId>maven-surefire-plugin</artifactId><configuration><argLine>
+                  @{argLine} --enable-preview --enable-native-access=io.descoped.safe
+                  --add-exports io.descoped.dc.api/io.descoped.dc.api.internal=ALL-UNNAMED
+                  --add-opens=io.descoped.dc.core/io.descoped.dc.core.engine=ALL-UNNAMED
+                  --add-reads io.descoped.dc.example=io.descoped.dc.core
+                  --patch-module io.descoped.dc.core=target/test-classes
+                  --add-modules io.descoped.dc.server
+                  --module-path /m2/io/descoped/dc/data-collector-core/4.0.0/data-collector-core-4.0.0.jar
+                  -cp ../data-collector-server/target/classes
+                  --add-opens io.descoped.dc.example/io.descoped.dc.example.lines=io.descoped.dc.core
+                  --add-reads io.descoped.dc.example=io.descoped.dc.api,io.descoped.dc.testkit
+                  --patch-module io.descoped.dc.example=target/test-classes
+                </argLine></configuration></plugin>
+                <plugin><artifactId>maven-compiler-plugin</artifactId><configuration><compilerArgs>
+                  <arg>--add-exports=io.descoped.dc.dsl/io.descoped.dc.dsl.core=io.descoped.dc.example</arg>
+                </compilerArgs></configuration></plugin></plugins></build>
+                """, "");
+
+        AssertionFailedError failed = assertThrows(AssertionFailedError.class,
+                () -> PluginBoundary.assertHeld(MODULE, build));
+        List<String> refused = PluginBoundary.arguments("""
+                --add-opens io.descoped.dc.example/io.descoped.dc.example.lines=io.descoped.dc.core
+                --add-reads io.descoped.dc.example=io.descoped.dc.api,io.descoped.dc.testkit
+                --patch-module io.descoped.dc.example=target/test-classes --enable-native-access=io.descoped.safe
+                """, own);
+
+        assertEquals(List.of(), refused, "the plug-in's own module is the one allowed");
+        String message = failed.getMessage();
+        for (String expected : List.of(
+                "argLine changes a module of dc: --add-exports io.descoped.dc.api/io.descoped.dc.api.internal",
+                "argLine changes a module of dc: --add-opens io.descoped.dc.core/io.descoped.dc.core.engine",
+                "argLine changes a module of dc: --add-reads io.descoped.dc.example=io.descoped.dc.core",
+                "argLine changes a module of dc: --patch-module io.descoped.dc.core=target/test-classes",
+                "argLine gives a module of dc: --add-modules io.descoped.dc.server",
+                "argLine puts dc on a path: --module-path /m2/io/descoped/dc/data-collector-core",
+                "argLine puts dc on a path: -cp ../data-collector-server/target/classes",
+                "arg changes a module of dc: --add-exports io.descoped.dc.dsl/io.descoped.dc.dsl.core")) {
+            assertTrue(message.contains(expected), () -> expected + " in " + message);
+        }
+        assertEquals(List.of("gives a module of dc: --add-reads io.descoped.dc.example=io.descoped.dc.core"),
+                PluginBoundary.arguments("--add-reads io.descoped.dc.example=io.descoped.dc.core", own));
     }
 
     // a build of several projects writes the effective POM of each: the plug-in's is the one the tree is of

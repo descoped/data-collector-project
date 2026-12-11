@@ -4,7 +4,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.descoped.dc.core.crawl.CrawlEntry;
 import io.descoped.dc.core.executor.ParameterException;
-import io.descoped.dc.core.executor.WorkerStatus;
+import io.descoped.dc.testkit.RunStatus;
 import io.descoped.dc.test.server.TestServer;
 import io.descoped.dc.test.server.TestServerExtension;
 import io.descoped.dc.test.simulator.SimulatedSite;
@@ -83,7 +83,7 @@ class CrawlRecrawlTest {
     private static void completes(EngineCase crawl, String text, String topic, String previous)
             throws InterruptedException {
         Ending ending = crawl(crawl, text, topic, previous);
-        assertEquals(WorkerStatus.COMPLETED, ending.status(), ending.causes()::toString);
+        assertEquals(RunStatus.COMPLETED, ending.status(), ending.causes()::toString);
     }
 
     private static Page html(String body) {
@@ -448,7 +448,7 @@ class CrawlRecrawlTest {
             at(crawl, 1);
             Ending ending = crawl(crawl, text(lines), "two", "one");
             // / and /x1 failed, /rests says nothing, /x2 is the third
-            assertEquals(WorkerStatus.FAILED, ending.status());
+            assertEquals(RunStatus.FAILED, ending.status());
             assertEquals(List.of("/ failed", "/x1 failed", "/rests unchanged in one"), stream(crawl, "two"));
         }
     }
@@ -578,7 +578,7 @@ class CrawlRecrawlTest {
     private static void fails(EngineCase crawl, String text, String topic, String previous, String why)
             throws InterruptedException {
         Ending ending = crawl(crawl, text, topic, previous);
-        assertEquals(WorkerStatus.FAILED, ending.status(), ending.causes()::toString);
+        assertEquals(RunStatus.FAILED, ending.status(), ending.causes()::toString);
         assertTrue(ending.causes().toString().contains(why), ending.causes()::toString);
         assertEquals(List.of(), site().requests(), "nothing is sent");
     }

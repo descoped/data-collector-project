@@ -1,6 +1,6 @@
 package io.descoped.dc.core;
 
-import io.descoped.dc.core.executor.WorkerStatus;
+import io.descoped.dc.testkit.RunStatus;
 import io.descoped.dc.test.server.TestServer;
 import io.descoped.dc.test.server.TestServerExtension;
 import io.descoped.dc.testkit.simulator.ScriptedSource;
@@ -126,9 +126,9 @@ class LeftBehindPinsTest {
             Ending ending = run.awaitEnd();
 
             assertEquals(switch (end) {
-                case COMPLETED -> WorkerStatus.COMPLETED;
-                case FAILED -> WorkerStatus.FAILED;
-                case STOPPED -> WorkerStatus.CANCELED;
+                case COMPLETED -> RunStatus.COMPLETED;
+                case FAILED -> RunStatus.FAILED;
+                case STOPPED -> RunStatus.CANCELED;
             }, ending.status(), ending.causes()::toString);
             EngineCase.await(() -> started(before).isEmpty(), "every thread the run started has ended");
             assertEquals(Set.of(), engineCase.store().contentKeys(TOPIC, "3"), "nothing stays buffered");
@@ -166,7 +166,7 @@ class LeftBehindPinsTest {
             Ending ending = engineCase.run(SPECIFICATION.formatted("xml-items", "xpath '/entry/id'", "xpath '/entry/id'"));
             left = LeftBehindFiles.holding(before, body);
 
-            assertEquals(WorkerStatus.COMPLETED, ending.status(), ending.causes()::toString);
+            assertEquals(RunStatus.COMPLETED, ending.status(), ending.causes()::toString);
             assertEquals(List.of(), left);
         } finally {
             LeftBehindFiles.delete(left);
@@ -196,7 +196,7 @@ class LeftBehindPinsTest {
             Ending ending = run.awaitEnd();
             left = LeftBehindFiles.holding(before, body);
 
-            assertEquals(WorkerStatus.CANCELED, ending.status(), ending.causes()::toString);
+            assertEquals(RunStatus.CANCELED, ending.status(), ending.causes()::toString);
             assertEquals(List.of(), left);
         } finally {
             LeftBehindFiles.delete(left);
