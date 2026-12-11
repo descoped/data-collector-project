@@ -240,6 +240,23 @@ public final class TopicState {
      * @param manifest the manifest, or {@code null} when the message has none
      */
     record Kept(byte[] content, byte[] manifest) {
+
+        @Override
+        public boolean equals(Object other) {
+            return other instanceof Kept kept && Arrays.equals(content, kept.content)
+                    && Arrays.equals(manifest, kept.manifest);
+        }
+
+        @Override
+        public int hashCode() {
+            return 31 * Arrays.hashCode(content) + Arrays.hashCode(manifest);
+        }
+
+        @Override
+        public String toString() {
+            return "Kept[content=" + (content == null ? "null" : content.length + " bytes") + ", manifest="
+                    + (manifest == null ? "null" : manifest.length + " bytes") + "]";
+        }
     }
 
     /**
