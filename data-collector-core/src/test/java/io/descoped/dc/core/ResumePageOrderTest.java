@@ -1,11 +1,11 @@
 package io.descoped.dc.core;
 
-import io.descoped.dc.core.executor.WorkerStatus;
+import io.descoped.dc.testkit.RunStatus;
 import io.descoped.dc.test.server.TestServer;
 import io.descoped.dc.test.server.TestServerExtension;
-import io.descoped.dc.test.simulator.ScriptedSource;
-import io.descoped.dc.test.simulator.ScriptedSource.Answer;
-import io.descoped.dc.test.simulator.ScriptedSource.Received;
+import io.descoped.dc.testkit.simulator.ScriptedSource;
+import io.descoped.dc.testkit.simulator.ScriptedSource.Answer;
+import io.descoped.dc.testkit.simulator.ScriptedSource.Received;
 import io.descoped.dc.testkit.Ending;
 import io.descoped.dc.testkit.Run;
 import org.junit.jupiter.api.Test;
@@ -92,11 +92,11 @@ class ResumePageOrderTest {
                 fourth.release();
             }
             stopped = run.get().awaitEnd();
-            assertEquals(WorkerStatus.CANCELED, stopped.status(), stopped.causes()::toString);
+            assertEquals(RunStatus.CANCELED, stopped.status(), stopped.causes()::toString);
 
             Ending resumed = engineCase.run(SPECIFICATION);
 
-            assertEquals(WorkerStatus.COMPLETED, resumed.status(), resumed.causes()::toString);
+            assertEquals(RunStatus.COMPLETED, resumed.status(), resumed.causes()::toString);
             assertEquals(List.of("1", "2", "3", "4", "5", "6"), engineCase.positions(TOPIC));
             assertEquals(List.of("0", "1", "2"), engineCase.pages(TOPIC));
         }

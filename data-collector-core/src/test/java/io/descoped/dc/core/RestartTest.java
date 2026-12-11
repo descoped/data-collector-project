@@ -3,12 +3,12 @@ package io.descoped.dc.core;
 import com.fasterxml.jackson.databind.JsonNode;
 import io.descoped.dc.api.plan.Diagnostic;
 import io.descoped.dc.core.executor.SpecificationCheck;
-import io.descoped.dc.core.executor.WorkerStatus;
-import io.descoped.dc.test.content.RefusingContentStore;
+import io.descoped.dc.testkit.RunStatus;
+import io.descoped.dc.testkit.content.RefusingContentStore;
 import io.descoped.dc.test.server.TestServer;
 import io.descoped.dc.test.server.TestServerExtension;
-import io.descoped.dc.test.simulator.ScriptedSource.Answer;
-import io.descoped.dc.test.simulator.ScriptedSource.Received;
+import io.descoped.dc.testkit.simulator.ScriptedSource.Answer;
+import io.descoped.dc.testkit.simulator.ScriptedSource.Received;
 import io.descoped.dc.testkit.Ending;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
@@ -83,7 +83,7 @@ class RestartTest {
 
     static void completed(EngineCase engineCase) throws InterruptedException {
         Ending ending = engineCase.run(DELTA);
-        assertEquals(WorkerStatus.COMPLETED, ending.status(), ending.causes()::toString);
+        assertEquals(RunStatus.COMPLETED, ending.status(), ending.causes()::toString);
     }
 
     // the pass records: where each is from, the page it starts at, and the status of a restart
@@ -125,10 +125,10 @@ class RestartTest {
         try (EngineCase engineCase = EngineCase.of(testServer)) {
             Source source = scripted(engineCase);
             Ending refused = engineCase.run(DELTA, RefusingContentStore.refusingFrom(engineCase.store(), TOPIC, "d3"));
-            assertEquals(WorkerStatus.FAILED, refused.status(), refused.causes()::toString);
+            assertEquals(RunStatus.FAILED, refused.status(), refused.causes()::toString);
             source.pageExpired = true;
             Ending again = engineCase.run(DELTA);
-            assertEquals(WorkerStatus.FAILED, again.status(), "p2 is refused again after the start over");
+            assertEquals(RunStatus.FAILED, again.status(), "p2 is refused again after the start over");
 
             source.pageExpired = false;
             completed(engineCase);
@@ -172,7 +172,7 @@ class RestartTest {
             source.allExpired = true;
             Ending ending = engineCase.run(DELTA);
 
-            assertEquals(WorkerStatus.FAILED, ending.status());
+            assertEquals(RunStatus.FAILED, ending.status());
             assertTrue(ending.causes().toString().contains("410"), ending.causes()::toString);
             assertEquals(List.of("start start", "carried t1", "restart start 410"), passes(engineCase));
         }
@@ -189,7 +189,7 @@ class RestartTest {
             source.status = 404;
             Ending ending = engineCase.run(DELTA);
 
-            assertEquals(WorkerStatus.FAILED, ending.status());
+            assertEquals(RunStatus.FAILED, ending.status());
             assertEquals(List.of("start start", "carried t1"), passes(engineCase));
         }
     }

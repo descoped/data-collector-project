@@ -3,7 +3,7 @@ package io.descoped.dc.samples.functions;
 import io.descoped.dc.core.language.LanguageFeatures;
 import io.descoped.dc.dsl.language.Feature;
 import io.descoped.dc.dsl.language.FeatureDocument;
-import io.descoped.dc.test.language.LanguageDocuments;
+import io.descoped.dc.testkit.language.FeatureDocuments;
 import org.junit.jupiter.api.Test;
 
 import java.nio.file.Path;
@@ -22,6 +22,6 @@ class FunctionsDocumentTest {
     void theProviderOfTheSamplesHasItsDocument() {
         Feature sign = LanguageFeatures.installed().find("sign").orElseThrow();
         assertEquals("sign-1.json", FeatureDocument.fileName(sign));
-        LanguageDocuments.assertDocument(FeatureDocument.json(sign), Path.of("src/test/resources/language/sign-1.json"));
+        FeatureDocuments.assertDocument(FeatureDocument.json(sign), Path.of("src/test/resources/language/sign-1.json"));
     }
 }

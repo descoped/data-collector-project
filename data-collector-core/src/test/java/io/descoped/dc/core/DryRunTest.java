@@ -5,11 +5,11 @@ import io.descoped.dc.api.plan.PlanException;
 import io.descoped.dc.core.engine.MarkValues;
 import io.descoped.dc.core.executor.DryRun;
 import io.descoped.dc.core.executor.DryRunRefusedException;
-import io.descoped.dc.core.executor.WorkerStatus;
+import io.descoped.dc.testkit.RunStatus;
 import io.descoped.dc.core.security.Masking;
 import io.descoped.dc.test.server.TestServer;
 import io.descoped.dc.test.server.TestServerExtension;
-import io.descoped.dc.test.simulator.ScriptedSource.Answer;
+import io.descoped.dc.testkit.simulator.ScriptedSource.Answer;
 import io.descoped.dc.testkit.Ending;
 import io.descoped.dc.testkit.Message;
 import org.junit.jupiter.api.Test;
@@ -232,7 +232,7 @@ class DryRunTest {
         try (EngineCase engineCase = EngineCase.of(testServer)) {
             engineCase.source().script(_ -> Answer.json(body));
             Ending ending = engineCase.run(text);
-            assertEquals(WorkerStatus.COMPLETED, ending.status(), () -> String.valueOf(ending.causes()));
+            assertEquals(RunStatus.COMPLETED, ending.status(), () -> String.valueOf(ending.causes()));
             List<Message> messages = engineCase.messages("compare");
             int requests = engineCase.source().requests().size();
 

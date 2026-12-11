@@ -132,6 +132,100 @@ public final class TextMateGrammar {
         return Json.write(grammar);
     }
 
+    /**
+     * The name of the file of a feature's own grammar, which a plug-in ships: the feature's name,
+     * {@code css.tmLanguage.json}.
+     *
+     * @param feature the feature
+     * @return the name of the file
+     */
+    public static String fileName(Feature feature) {
+        return feature.name() + ".tmLanguage.json";
+    }
+
+    /**
+     * The scope name of a feature's own grammar: {@code dc.injection.css}.
+     *
+     * @param feature the feature
+     * @return the scope name
+     */
+    public static String scopeName(Feature feature) {
+        return LANGUAGE + ".injection." + feature.name();
+    }
+
+    /**
+     * The grammar of one feature that a plug-in gives, which an editor or a highlighter adds beside the language's own
+     * ({@link #FILE_NAME}, the grammar of dc's features): an injection grammar into {@code source.dc}, which colours
+     * what the feature adds as the language's grammar colours dc's own. A query language's name before a raw literal,
+     * and that literal as the query; a word of a connector that starts a statement, at the start of a line, and the
+     * name a function is declared with after it; a word that only stands inside a statement wherever it stands, but
+     * not where it is a name; and a fetcher's options before their {@code =}. A word of another feature that the
+     * feature's blocks take is its owner's, and coloured by its owner's grammar. The grammar names the scope it goes
+     * into twice: as its {@code injectionSelector}, which editors read, and in {@code injectTo}, which Shiki reads.
+     *
+     * @param feature the feature, as the language has it
+     * @return the grammar as JSON, ending with a line feed
+     */
+    public static String injection(Feature feature) {
+        Set<String> statements = new LinkedHashSet<>();
+        Set<String> declarations = new LinkedHashSet<>();
+        Set<String> inner = new LinkedHashSet<>();
+        // a connector's words are its own; every other kind has one word, its name, which the language's grammar
+        // colours where it stands (a call, a provided function, a signer) or this one does (a query)
+        if (feature.kind() == Feature.Kind.CONNECTOR) {
+            for (Word word : feature.words()) {
+                if (word.in().equals(Language.QUERY)) {
+                    inner.add(word.word());
+                } else if (!word.in().equals(CoreFeature.VALUE)) {
+                    statements.add(word.word());
+                    if (word.group().equals("function")) {
+                        declarations.add(word.word());
+                    }
+                }
+                keywords(word.follows(), inner);
+            }
+        }
+        Set<String> options = new LinkedHashSet<>();
+        feature.options().forEach(option -> options.add(option.name()));
+        String scope = "." + LANGUAGE + "." + feature.name();
+
+        Map<String, Object> repository = new LinkedHashMap<>();
+        List<Object> patterns = new ArrayList<>();
+        if (!declarations.isEmpty()) {
+            repository.put("declaration", captures("^\\s*" + words(declarations) + "\\s+(" + NAME + ")",
+                    "keyword.control" + scope, "entity.name.function" + scope));
+            patterns.add(Map.of("include", "#declaration"));
+        }
+        if (!statements.isEmpty()) {
+            repository.put("statement", captures("^\\s*" + words(statements) + AFTER, "keyword.control" + scope));
+            patterns.add(Map.of("include", "#statement"));
+        }
+        if (feature.kind() == Feature.Kind.QUERY_LANGUAGE) {
+            repository.put("query", raw(BEFORE + words(Set.of(feature.name())) + "\\s*(')",
+                    "support.function.query" + scope, "meta.query" + scope, "string.regexp.query" + scope));
+            patterns.add(Map.of("include", "#query"));
+        }
+        if (!inner.isEmpty()) {
+            repository.put("keyword", match(BEFORE + "(?<![(,])(?<![(,] )" + words(inner) + AFTER + "(?!\\s*[=(])",
+                    "keyword.other" + scope));
+            patterns.add(Map.of("include", "#keyword"));
+        }
+        if (!options.isEmpty()) {
+            repository.put("option", match(BEFORE + words(options) + "(?=\\s*=)", "variable.parameter" + scope));
+            patterns.add(Map.of("include", "#option"));
+        }
+
+        Map<String, Object> grammar = new LinkedHashMap<>();
+        grammar.put("$schema", "https://raw.githubusercontent.com/martinring/tmlanguage/master/tmlanguage.json");
+        grammar.put("name", LANGUAGE + "-" + feature.name());
+        grammar.put("scopeName", scopeName(feature));
+        grammar.put("injectionSelector", "L:" + SCOPE + " -comment -string -meta.query -meta.named");
+        grammar.put("injectTo", List.of(SCOPE));
+        grammar.put("patterns", patterns);
+        grammar.put("repository", repository);
+        return Json.write(grammar);
+    }
+
     // the words written as they are in what follows a word, at any depth
     private static void keywords(List<Part> parts, Set<String> into) {
         for (Part part : parts) {

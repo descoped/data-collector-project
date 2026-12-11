@@ -1,10 +1,10 @@
 package io.descoped.dc.core;
 
-import io.descoped.dc.core.executor.WorkerStatus;
+import io.descoped.dc.testkit.RunStatus;
 import io.descoped.dc.test.server.TestServer;
 import io.descoped.dc.test.server.TestServerExtension;
-import io.descoped.dc.test.simulator.ScriptedSource;
-import io.descoped.dc.test.simulator.ScriptedSource.Answer;
+import io.descoped.dc.testkit.simulator.ScriptedSource;
+import io.descoped.dc.testkit.simulator.ScriptedSource.Answer;
 import io.descoped.dc.testkit.Ending;
 import io.descoped.dc.testkit.Run;
 import org.junit.jupiter.api.Test;
@@ -97,10 +97,10 @@ class LimitPinsTest {
             Ending ending = run.awaitEnd();
 
             if (bytes == 0) {
-                assertEquals(WorkerStatus.COMPLETED, ending.status(), ending.causes()::toString);
+                assertEquals(RunStatus.COMPLETED, ending.status(), ending.causes()::toString);
                 assertEquals(List.of("1", longKey, "3"), engineCase.positions(TOPIC));
             } else {
-                assertEquals(WorkerStatus.FAILED, ending.status());
+                assertEquals(RunStatus.FAILED, ending.status());
                 List<String> causes = ending.causes();
                 assertEquals("IllegalArgumentException: A position is at most 2000 bytes in UTF-8 ('rawdata.limits.max-position-bytes'): " + bytes,
                         causes.getLast());
@@ -132,7 +132,7 @@ class LimitPinsTest {
                 hold.release();
             }
 
-            assertEquals(WorkerStatus.COMPLETED, run.awaitEnd().status());
+            assertEquals(RunStatus.COMPLETED, run.awaitEnd().status());
             assertEquals(List.of("1", "2", "3", "4", "5"), engineCase.positions(TOPIC));
             assertTrue(IntStream.rangeClosed(1, 5).allMatch(item -> engineCase.store().contentKeys(TOPIC, String.valueOf(item)).isEmpty()),
                     "nothing stays buffered");

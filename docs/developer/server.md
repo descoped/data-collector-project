@@ -58,7 +58,7 @@ specification, and the application. Through its runtime dependencies it puts on 
 | `data-collector-server/.../server/specification/` | `SpecificationController`, `SpecificationBody`, `DryRunBody`, the answers and `DiagnosticPlaces`. |
 | `data-collector-server/.../server/language/LanguageController.java` | `/language`. |
 | `data-collector-server/.../server/limits/` | `LimitsController`, `HostStateComponent`, `LmdbHostStateStore`. |
-| `data-collector-server/.../server/plugins/` | `Plugins`, `PluginException`. |
+| `data-collector-server/.../server/plugins/` | `Plugins`, the folder of plug-ins; the API's `PluginLoader` loads each. |
 | `data-collector-server/.../server/content/` | `ContentStoreComponent`, `TopicClaims`, `RawdataFileSystemService`. |
 | `data-collector-server/.../server/integrity/`, `.../server/recovery/` | The integrity check and the recovery of topics. |
 | `data-collector-server/.../server/db/` | `LmdbEnvironment` and the helpers of the LMDB indexes. |
@@ -532,7 +532,10 @@ are loaded when the key is not set, blank, or names a folder that is not there. 
 jar and the libraries it brings, directly in the folder. Hidden entries are skipped and the folders are taken in the
 order of their names.
 
-`Plugins.load` makes everything before anything is installed, so dc starts with every plug-in or with none:
+`Plugins.load` makes everything before anything is installed, so dc starts with every plug-in or with none. It reads
+the folders and hands each plug-in's jars to `PluginLoader` (`io.descoped.dc.api.internal`, which the API exports to
+core, the server and the test kit's base alone), the loader the test kit's `PluginCheck` loads a plug-in under test
+with, so a plug-in's own test fails where the server would refuse it:
 
 1. The folder must be a folder. A jar directly in it, outside a plug-in's folder, is refused.
 2. For each plug-in folder, every jar must be a module. Two jars of one module are refused. A module that dc's boot
@@ -547,7 +550,10 @@ order of their names.
    among dc's own and the other plug-ins' providers of its namespace (the features of the language, content stores,
    stores of host state, processors); `local` is dc's store of host state. A processor's class must be public and its
    package exported or open to core. A plug-in that gives no provider is refused.
-6. `LanguageFeatures.check` checks the providers of the language's features together, by core's rules.
+6. `LanguageFeatures.check`, which the server gives the loader, checks the providers of the language's features
+   together, by core's rules. `PluginCheck` gives a check of its own that needs no engine: the features stand beside
+   the built-in ones as one language, none has the name of a feature every server has, and each one's document can be
+   written.
 
 Each refusal is a `PluginException` that names the plug-in and the reason, the class of what a provider threw and
 never its message. `install()` then hands the layers to `Providers.install`, the one lookup of the plug-in API's

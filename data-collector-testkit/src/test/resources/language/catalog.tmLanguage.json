@@ -1,0 +1,28 @@
+{
+  "$schema": "https://raw.githubusercontent.com/martinring/tmlanguage/master/tmlanguage.json",
+  "name": "dc-catalog",
+  "scopeName": "dc.injection.catalog",
+  "injectionSelector": "L:source.dc -comment -string -meta.query -meta.named",
+  "injectTo": ["source.dc"],
+  "patterns": [
+    {"include": "#declaration"},
+    {"include": "#statement"},
+    {"include": "#keyword"}
+  ],
+  "repository": {
+    "declaration": {
+      "match": "^\\s*(catalog)\\s+([A-Za-z_][A-Za-z0-9_-]*)",
+      "captures": {
+        "1": {"name": "keyword.control.dc.catalog"},
+        "2": {"name": "entity.name.function.dc.catalog"}
+      }
+    },
+    "statement": {
+      "match": "^\\s*(catalog|shelves|books|every|files|pages|tag)(?![A-Za-z0-9_-])",
+      "captures": {
+        "1": {"name": "keyword.control.dc.catalog"}
+      }
+    },
+    "keyword": {"match": "(?<![A-Za-z0-9_-])(?<![(,])(?<![(,] )(from|none|all|MB|to|up)(?![A-Za-z0-9_-])(?!\\s*[=(])", "name": "keyword.other.dc.catalog"}
+  }
+}

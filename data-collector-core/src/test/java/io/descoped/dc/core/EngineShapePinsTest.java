@@ -1,10 +1,10 @@
 package io.descoped.dc.core;
 
-import io.descoped.dc.core.executor.WorkerStatus;
+import io.descoped.dc.testkit.RunStatus;
 import io.descoped.dc.test.server.TestServer;
 import io.descoped.dc.test.server.TestServerExtension;
-import io.descoped.dc.test.simulator.ScriptedSource.Answer;
-import io.descoped.dc.test.simulator.ScriptedSource.Received;
+import io.descoped.dc.testkit.simulator.ScriptedSource.Answer;
+import io.descoped.dc.testkit.simulator.ScriptedSource.Received;
 import io.descoped.dc.testkit.Ending;
 import io.descoped.dc.testkit.Message;
 import org.junit.jupiter.api.Tag;
@@ -107,7 +107,7 @@ class EngineShapePinsTest {
                     }
                     """);
 
-            assertEquals(WorkerStatus.FAILED, ending.status());
+            assertEquals(RunStatus.FAILED, ending.status());
             List<String> chain = ending.causes();
             assertEquals(2, chain.size(), chain::toString);
             assertTrue(chain.get(0).startsWith("IllegalStateException: No response received"), chain::toString);
@@ -151,7 +151,7 @@ class EngineShapePinsTest {
                     }
                     """);
 
-            assertEquals(WorkerStatus.COMPLETED, ending.status());
+            assertEquals(RunStatus.COMPLETED, ending.status());
             assertEquals(List.of(FROM_LAST), engineCase.source().lines(), "the step after the items is not run");
             assertEquals(List.of(), engineCase.positions("eos"));
         }
@@ -179,7 +179,7 @@ class EngineShapePinsTest {
                     }
                     """);
 
-            assertEquals(WorkerStatus.COMPLETED, ending.status());
+            assertEquals(RunStatus.COMPLETED, ending.status());
             assertEquals(List.of("GET /n5/list?page=0"), engineCase.source().lines());
             List<Message> messages = engineCase.messages("n5-feed");
             assertEquals(BOTH, messages.stream().map(Message::position).toList());
@@ -213,8 +213,8 @@ class EngineShapePinsTest {
                       }
                     }
                     """;
-            assertEquals(WorkerStatus.COMPLETED, engineCase.run(specification).status());
-            assertEquals(WorkerStatus.COMPLETED, engineCase.run(specification).status());
+            assertEquals(RunStatus.COMPLETED, engineCase.run(specification).status());
+            assertEquals(RunStatus.COMPLETED, engineCase.run(specification).status());
 
             assertEquals(List.of(FROM_ZERO, FROM_LAST, FROM_LAST), engineCase.source().lines());
             assertEquals(List.of("0"), engineCase.pages("c11-feed-worker"));

@@ -1,7 +1,7 @@
 package io.descoped.dc.core;
 
-import io.descoped.dc.test.simulator.ScriptedSource.Answer;
-import io.descoped.dc.test.simulator.ScriptedSource.Received;
+import io.descoped.dc.testkit.simulator.ScriptedSource.Answer;
+import io.descoped.dc.testkit.simulator.ScriptedSource.Received;
 
 import java.util.ArrayList;
 import java.util.List;

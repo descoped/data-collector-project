@@ -84,7 +84,7 @@
       ]
     },
     "query": {
-      "begin": "(?<![A-Za-z0-9_-])(regex|xpath|css|jq)\\s*(')",
+      "begin": "(?<![A-Za-z0-9_-])(regex|xpath|jq)\\s*(')",
       "beginCaptures": {
         "1": {"name": "support.function.query.dc"},
         "2": {"name": "punctuation.definition.string.begin.dc"}

@@ -1,10 +1,11 @@
 package io.descoped.dc.samples.connector;
 
-import io.descoped.dc.api.content.ContentStore;
-import io.descoped.dc.core.executor.Worker;
 import io.descoped.dc.core.executor.WorkerSeams;
 import io.descoped.dc.test.server.TestUriResolver;
+import io.descoped.dc.test.simulator.Simulator;
 import io.descoped.dc.testkit.SpecificationCase;
+import io.descoped.dc.testkit.engine.CaseEngine;
+import io.descoped.dc.testkit.simulator.ScriptedSource;
 
 import java.util.List;
 
@@ -18,8 +19,10 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 final class ConnectorCase extends SpecificationCase {
 
     private ConnectorCase(TestUriResolver testServer) {
-        super(testServer);
+        // the scripted source of the test server, as core's EngineCase serves it
+        super(Simulator.scripted(), Simulator.baseURL(testServer, ScriptedSource.NAME));
         WorkerSeams.clearSharedHosts();
+        CaseEngine.customize(this, (builder, store) -> builder.shareHostLimits());
     }
 
     /**
@@ -32,19 +35,17 @@ final class ConnectorCase extends SpecificationCase {
         return new ConnectorCase(testServer);
     }
 
-    @Override
-    protected void customize(Worker.WorkerBuilder builder, ContentStore store) {
-        builder.shareHostLimits();
-        super.customize(builder, store);
-    }
-
     /**
      * Closes the case as the kit does, then asserts that every run gave back every place it took at a host and left
      * its hosts.
      */
     @Override
     public void close() {
-        super.close();
+        try {
+            super.close();
+        } finally {
+            CaseEngine.forget(this);
+        }
         assertEquals(List.of(), WorkerSeams.hostsLeft(), "every run gave back its places and left its hosts");
     }
 }

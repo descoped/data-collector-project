@@ -27,11 +27,16 @@ https://dc.descoped.io (`krantho.config.ts`), which every canonical link, the si
 | `/docs/user/<name>/` | `../docs/user/<name>.md`, for those who run dc and write specifications |
 | `/docs/language/` | `../docs/language/README.md` |
 | `/docs/language/<name>/` | `../docs/language/<name>.md`, the reference of each feature of the language |
+| `/docs/extensions/` | `../docs/extensions/README.md`, what an extension language is, and below it the list of the plug-ins' references, made at build (`app/docs/extensions/page.tsx`) |
+| `/docs/extensions/<feature>/` | `../plugins/<module>/docs/<feature>.md`, the reference of a plug-in's language, which the plug-in keeps in its module |
 | `/docs/developer/<name>/` | `../docs/developer/<name>.md`, for those who build on dc or change it |
 
-Each folder of `docs/` is a collection of its own, because a collection reads one folder. The sidebar shows them in
-the order of `docCollections` in `lib/krantho.ts`, under the headings "Start here", "Using dc", "The specification
-language" and "Developing with dc". Every page in `docs/` starts with front matter: `title` (the name in the sidebar
+Each folder of `docs/` is a collection of its own, because a collection reads one folder, and so is the `docs` folder
+of each module of `../plugins` that holds a reference (`extensions.ts`, read at build): a plug-in added there with its
+reference joins the site with no change here. The sidebar shows them in the order of `docCollections` in
+`lib/krantho.ts`, under the headings "Start here", "Using dc", "The specification language", "Extension languages"
+(`docs/extensions/` and the plug-ins' references, by `order`, then title) and "Developing with dc". Every page starts
+with front matter (a plug-in's reference too: the test kit's `FeatureDocuments` fails a reference without it): `title` (the name in the sidebar
 and the browser tab), `description` (the page's description for search engines, `llms.txt` and the sitemap), `order`
 (its place in the sidebar's group) and, in the folders, `section` (the subgroup of the sidebar it is indented under).
 The `# Title` of the file is the heading of the page.

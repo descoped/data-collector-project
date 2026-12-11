@@ -620,22 +620,36 @@ The documents a tool and an author read are written from the same tables the par
   `docs/language/feature.schema.json`. The server serves the same documents at `GET /language` and
   `GET /language/<feature>/<version>`.
 - **`FeatureTables.section(section, feature, language)`** writes a table of a feature in Markdown: `about`, `blocks`, `slots`,
-  `words`, `takes`, `reserved`, `queries` and `codes` (`FeatureTables.SECTIONS`). In a document of `docs/language`, a
+  `words`, `takes`, `reserved`, `queries`, `options` (a fetcher's) and `codes` (`FeatureTables.SECTIONS`). In a document of `docs/language`, a
   table stands between the lines `<!-- generated NAME -->` and `<!-- end generated NAME -->`
   (`FeatureTables.start`, `FeatureTables.end`). The prose around the tables is written by hand: the rules, the
-  examples, and the grammar under the heading `## Grammar`.
+  examples, and the grammar under the heading `## Grammar`. `FeatureTables.fill(document, feature, language)` writes
+  every table of a document anew and keeps the text around them, and refuses a document that misses a table the
+  feature has (`FeatureTables.sections`) or holds one it has nothing for; `FeatureTables.skeleton(feature, language)`
+  is a new document with its front matter and every table in its place, for a plug-in whose feature has none yet.
 - **`TextMateGrammar.json(features)`** writes the TextMate grammar of the language, `docs/language/dc.tmLanguage.json`,
   which the documentation site's Shiki and an editor colour a text with (a Markdown code block names it `dc` or
   `dcl`). It reads the tables: the words that start a statement (any word not of a query or a value), the words that
   declare a function (the group `function`), the words written inside a statement (each `Part.Keyword`), and the
   names of the query languages. It reads lines by patterns, so a word is coloured by where it stands.
+- **`TextMateGrammar.injection(feature)`** writes the grammar of one feature a plug-in gives,
+  `<name>.tmLanguage.json` (`TextMateGrammar.fileName`): an injection grammar into `source.dc`, which an editor or
+  Shiki adds beside the language's own. It colours what the feature adds as the language's grammar colours dc's own
+  words: a query language's name before its query, a connector's words, and a fetcher's options before their `=`.
+- **`ProvidedFeatures`** (data-collector-dsl-model) makes the feature of a provider of the plug-in API: a query
+  language, a provider of functions or of signers, a fetcher or a connector. Core's `LanguageFeatures` makes the
+  features of the providers it installs with it, once it has checked them, and a plug-in's tests write the documents
+  of its own feature with it, through the test kit.
 
-`LanguageDocumentsTest` (data-collector-core) holds the documents to the tables, for every feature of
-`LanguageFeatures.installed()`. data-collector-query-css is on the path of core's tests, so the features are `core`,
-`api`, `crawl`, `journey`, `auth`, `css`, `jq`, `regex` and `xpath`.
+`LanguageDocumentsTest` (data-collector-core) holds the documents to the tables, for every feature of dc itself:
+those of `LanguageFeatures.installed()` that are built in or given by core, `core`, `api`, `crawl`, `journey`, `auth`,
+`jq`, `regex` and `xpath`. A plug-in's feature is documented in the plug-in's module: its tests hold its documents
+to its tables with the test kit's `FeatureDocuments` ([Plug-ins](plugins.md#the-documents-of-a-plug-ins-feature)),
+as `css` and `browser` do. data-collector-query-css is on the path of core's tests, so `dc.tmLanguage.json` is written
+from dc's features without it, and `css.tmLanguage.json`, in its module, colours its queries.
 
 - `everyFeatureOfDcHasItsJsonDocument`: each `<name>-<version>.json` is the document `FeatureDocument` writes, and
-  has the form of the schema (`LanguageDocuments.assertDocument`, data-collector-testutils, with `JsonSchemaCheck`).
+  has the form of the schema (`FeatureDocuments.assertDocument`, data-collector-testkit-base, with `JsonSchemaCheck`).
 - `noJsonDocumentIsLeftOfAFeatureDcDoesNotHave`: the JSON files of `docs/language` are those documents, the
   schema and the TextMate grammar, nothing else.
 - `theGrammarOfTheColoursIsWrittenFromTheTables`: `dc.tmLanguage.json` is the grammar `TextMateGrammar` writes.

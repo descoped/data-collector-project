@@ -33,6 +33,12 @@
             <artifactId>data-collector-dsl</artifactId>
             <version>${project.version}</version>
         </dependency>
+        <!-- the features the providers give (ProvidedFeatures); the tests read each example's text into the model -->
+        <dependency>
+            <groupId>io.descoped.dc</groupId>
+            <artifactId>data-collector-dsl-model</artifactId>
+            <version>${project.version}</version>
+        </dependency>
         <dependency>
             <groupId>io.descoped.secrets</groupId>
             <artifactId>secrets-client-api</artifactId>
@@ -123,6 +129,12 @@
         </dependency>
         <dependency>
             <groupId>io.descoped.dc</groupId>
+            <artifactId>data-collector-testkit-base</artifactId>
+            <version>${project.version}</version>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>io.descoped.dc</groupId>
             <artifactId>data-collector-testutils</artifactId>
             <version>${project.version}</version>
             <scope>test</scope>
@@ -131,13 +143,6 @@
         <dependency>
             <groupId>io.descoped.dc</groupId>
             <artifactId>data-collector-simulators</artifactId>
-            <version>${project.version}</version>
-            <scope>test</scope>
-        </dependency>
-        <!-- the tests read each example's text into the model -->
-        <dependency>
-            <groupId>io.descoped.dc</groupId>
-            <artifactId>data-collector-dsl-model</artifactId>
             <version>${project.version}</version>
             <scope>test</scope>
         </dependency>
@@ -158,6 +163,33 @@
 
     <build>
         <plugins>
+            <!-- The kit's sources, which the tests compile (below), without the kit's own CaseWorkers: dc's tests
+                 compile the variant of data-collector-testkit/src/engine/java in its place, which gives them the
+                 worker and its builder (CaseEngine); the kit's jar has no such way in. -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-resources-plugin</artifactId>
+                <executions>
+                    <execution>
+                        <id>testkit-sources</id>
+                        <phase>generate-test-sources</phase>
+                        <goals>
+                            <goal>copy-resources</goal>
+                        </goals>
+                        <configuration>
+                            <outputDirectory>${project.build.directory}/testkit-sources</outputDirectory>
+                            <resources>
+                                <resource>
+                                    <directory>${project.basedir}/../data-collector-testkit/src/main/java</directory>
+                                    <excludes>
+                                        <exclude>io/descoped/dc/testkit/CaseWorkers.java</exclude>
+                                    </excludes>
+                                </resource>
+                            </resources>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
             <!-- A test that names TaskGroup, whose class file is marked as using a preview API (StructuredTaskScope),
                  gets javac's warning for that class file, which no annotation suppresses. The tests of this module are
                  compiled without the preview lint; its main code keeps it. -->
@@ -169,10 +201,12 @@
                         <id>default-testCompile</id>
                         <configuration>
                             <!-- The tests use the test kit (data-collector-testkit), which depends on core, so core
-                                 cannot depend on it: its sources are compiled into core's test classes. -->
+                                 cannot depend on it: its sources are compiled into core's test classes, with the
+                                 variant of its CaseWorkers that only dc's tests have (above). -->
                             <compileSourceRoots>
                                 <compileSourceRoot>${project.build.testSourceDirectory}</compileSourceRoot>
-                                <compileSourceRoot>${project.basedir}/../data-collector-testkit/src/main/java</compileSourceRoot>
+                                <compileSourceRoot>${project.build.directory}/testkit-sources</compileSourceRoot>
+                                <compileSourceRoot>${project.basedir}/../data-collector-testkit/src/engine/java</compileSourceRoot>
                             </compileSourceRoots>
                             <compilerArgs combine.children="append">
                                 <arg>-Xlint:-preview</arg>

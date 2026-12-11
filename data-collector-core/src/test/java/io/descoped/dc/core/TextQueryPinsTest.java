@@ -1,9 +1,9 @@
 package io.descoped.dc.core;
 
-import io.descoped.dc.core.executor.WorkerStatus;
+import io.descoped.dc.testkit.RunStatus;
 import io.descoped.dc.test.server.TestServer;
 import io.descoped.dc.test.server.TestServerExtension;
-import io.descoped.dc.test.simulator.ScriptedSource.Answer;
+import io.descoped.dc.testkit.simulator.ScriptedSource.Answer;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -35,7 +35,7 @@ class TextQueryPinsTest {
                     {"link": "http://example.com/events?position=42&pageSize=10&position=43", "items": [{"id": "1"}]}"""
                     : """
                     {"link": "http://example.com/events", "items": [{"id": "42"}]}"""));
-            assertEquals(WorkerStatus.COMPLETED, engineCase.run("""
+            assertEquals(RunStatus.COMPLETED, engineCase.run("""
                     specification QUERIES "regex" {
                       uses api 1, jq 1, regex 1
                       topic "queries"
@@ -70,7 +70,7 @@ class TextQueryPinsTest {
                         <melding>Fant ikke noen skattemelding for gitt år og personidentifikator</melding>
                     </feil>""")
                     : Answer.json("{}"));
-            assertEquals(WorkerStatus.COMPLETED, engineCase.run("""
+            assertEquals(RunStatus.COMPLETED, engineCase.run("""
                     specification QUERIES "namespace" {
                       uses api 1, xpath 1
                       topic "queries"

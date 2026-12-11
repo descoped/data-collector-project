@@ -3,12 +3,12 @@ package io.descoped.dc.core;
 import com.fasterxml.jackson.databind.JsonNode;
 import io.descoped.dc.api.plan.Diagnostic;
 import io.descoped.dc.core.executor.SpecificationCheck;
-import io.descoped.dc.core.executor.WorkerStatus;
-import io.descoped.dc.test.content.RefusingContentStore;
+import io.descoped.dc.testkit.RunStatus;
+import io.descoped.dc.testkit.content.RefusingContentStore;
 import io.descoped.dc.test.server.TestServer;
 import io.descoped.dc.test.server.TestServerExtension;
-import io.descoped.dc.test.simulator.ScriptedSource.Answer;
-import io.descoped.dc.test.simulator.ScriptedSource.Received;
+import io.descoped.dc.testkit.simulator.ScriptedSource.Answer;
+import io.descoped.dc.testkit.simulator.ScriptedSource.Received;
 import io.descoped.dc.testkit.Ending;
 import io.descoped.dc.testkit.Message;
 import org.junit.jupiter.api.Test;
@@ -180,7 +180,7 @@ class CarryTest {
 
     static void completed(EngineCase engineCase, String text) throws InterruptedException {
         Ending ending = engineCase.run(text);
-        assertEquals(WorkerStatus.COMPLETED, ending.status(), ending.causes()::toString);
+        assertEquals(RunStatus.COMPLETED, ending.status(), ending.causes()::toString);
     }
 
     // the kinds of the records of the page topic, each with where its pass is from or what it carries
@@ -284,7 +284,7 @@ class CarryTest {
             source.grow();
             Ending refused = engineCase.run(WINDOW, RefusingContentStore.refusingFrom(engineCase.store(), TOPIC,
                     "w4"));
-            assertEquals(WorkerStatus.FAILED, refused.status(), refused.causes()::toString);
+            assertEquals(RunStatus.FAILED, refused.status(), refused.causes()::toString);
 
             completed(engineCase, WINDOW);
 
@@ -304,7 +304,7 @@ class CarryTest {
             scripted(engineCase);
             Ending ending = engineCase.run(missing);
 
-            assertEquals(WorkerStatus.FAILED, ending.status());
+            assertEquals(RunStatus.FAILED, ending.status());
             assertTrue(ending.causes().toString().contains("carry.missing: The feed 'changes' finds no value of its"
                     + " carry token"), ending.causes()::toString);
             assertEquals(List.of("pass start start", "page start"), records(engineCase),
@@ -323,7 +323,7 @@ class CarryTest {
             engineCase.source().script(times::answer);
             for (int minutes : new int[]{0, 4, 8}) {
                 Ending ending = at(engineCase, times, EIGHT.plus(Duration.ofMinutes(minutes)));
-                assertEquals(WorkerStatus.COMPLETED, ending.status(), ending.causes()::toString);
+                assertEquals(RunStatus.COMPLETED, ending.status(), ending.causes()::toString);
             }
 
             assertEquals(List.of("a", "b", "c", "d"), engineCase.positions(TOPIC));
@@ -349,10 +349,10 @@ class CarryTest {
             engineCase.settings().clock(Clock.fixed(EIGHT, ZoneOffset.UTC));
             Ending refused = engineCase.run(STARTED, RefusingContentStore.refusingFrom(engineCase.store(), TOPIC,
                     "b"));
-            assertEquals(WorkerStatus.FAILED, refused.status(), refused.causes()::toString);
+            assertEquals(RunStatus.FAILED, refused.status(), refused.causes()::toString);
 
             Ending ending = at(engineCase, times, EIGHT.plus(Duration.ofMinutes(30)));
-            assertEquals(WorkerStatus.COMPLETED, ending.status(), ending.causes()::toString);
+            assertEquals(RunStatus.COMPLETED, ending.status(), ending.causes()::toString);
 
             assertEquals("end carry {\"since\":\"2026-12-10T07:50\"}", records(engineCase).getLast());
         }

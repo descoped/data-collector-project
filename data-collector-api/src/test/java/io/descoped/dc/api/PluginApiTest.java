@@ -60,13 +60,15 @@ class PluginApiTest {
 
     static final Module MODULE = Processor.class.getModule();
 
-    // what finds the providers for dc: exported to dc's own modules, so no part of the plug-in API
+    // what finds and loads the providers for dc: exported to dc's own modules and the test kit's base, which loads a
+    // plug-in under test as the server does, so no part of the plug-in API
     static final String INTERNAL = "io.descoped.dc.api.internal";
 
     @Test
     void thatTheModuleExportsTheStablePackagesOnly() {
         ModuleDescriptor descriptor = MODULE.getDescriptor();
-        assertEquals(List.of(INTERNAL + " to [io.descoped.dc.core, io.descoped.dc.server]"), descriptor.exports()
+        assertEquals(List.of(INTERNAL + " to [io.descoped.dc.core, io.descoped.dc.server, io.descoped.dc.testkit.base]"),
+                descriptor.exports()
                 .stream()
                 .filter(ModuleDescriptor.Exports::isQualified)
                 .map(export -> export.source() + " to " + new TreeSet<>(export.targets()))

@@ -551,7 +551,7 @@ server's Prometheus metrics are one. Code: `EngineObserver`.
 
 The tests that every plug-in of a kind extends and passes, so that plug-ins of one kind behave the same. There is one
 for fetchers, query languages, function providers, signers, engine observers, content stores and stores of host state.
-See [Writing plug-ins](developer/plugins.md). Code: `io.descoped.dc.test.contract`.
+See [Writing plug-ins](developer/plugins.md). Code: `io.descoped.dc.testkit.contract`.
 
 ### Integrity check
 

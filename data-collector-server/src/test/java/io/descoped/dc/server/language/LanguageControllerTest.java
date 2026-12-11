@@ -6,9 +6,9 @@ import io.descoped.dc.core.language.LanguageFeatures;
 import io.descoped.dc.dsl.language.Feature;
 import io.descoped.dc.dsl.language.FeatureDocument;
 import io.descoped.dc.test.client.TestClient;
-import io.descoped.dc.test.language.LanguageDocuments;
 import io.descoped.dc.test.server.TestServer;
 import io.descoped.dc.test.server.TestServerExtension;
+import io.descoped.dc.testkit.language.FeatureDocuments;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 
@@ -82,7 +82,7 @@ class LanguageControllerTest {
             String document = client.get("/language/" + feature.name() + "/" + feature.version().written())
                     .expect200Ok().body();
             assertEquals(FeatureDocument.json(feature), document);
-            assertEquals(List.of(), LanguageDocuments.schema().errors(document), feature.use());
+            assertEquals(List.of(), FeatureDocuments.schema().errors(document), feature.use());
         }
         // a version is the same written with its minor
         assertEquals(FeatureDocument.json(LanguageFeatures.installed().find("api").orElseThrow()),

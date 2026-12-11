@@ -5,7 +5,7 @@ import io.descoped.dc.api.limits.HostStateStore;
 import io.descoped.dc.api.limits.StoredHost;
 import io.descoped.dc.api.observer.LimitWindow;
 import io.descoped.dc.test.simulator.CapacityModel;
-import io.descoped.dc.test.simulator.ScriptedSource;
+import io.descoped.dc.testkit.simulator.ScriptedSource;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 

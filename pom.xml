@@ -29,17 +29,18 @@
         <module>data-collector-api</module>
         <module>data-collector-dsl</module>
         <module>data-collector-dsl-model</module>
+        <module>data-collector-testkit-base</module>
         <module>data-collector-server-base</module>
         <module>data-collector-testutils</module>
         <module>data-collector-simulators</module>
-        <module>data-collector-content-store-discarding</module>
-        <module>data-collector-content-store-rawdata</module>
-        <module>data-collector-query-css</module>
-        <module>data-collector-limits-postgres</module>
-        <module>data-collector-fetcher-browser</module>
+        <module>plugins/data-collector-content-store-discarding</module>
+        <module>plugins/data-collector-content-store-rawdata</module>
+        <module>plugins/data-collector-query-css</module>
+        <module>plugins/data-collector-limits-postgres</module>
+        <module>plugins/data-collector-fetcher-browser</module>
         <module>data-collector-core</module>
         <module>data-collector-testkit</module>
-        <module>data-collector-connector-sharepoint</module>
+        <module>plugins/data-collector-connector-sharepoint</module>
         <module>data-collector-server</module>
         <module>data-collector-samples</module>
         <!-- the specifications of one domain each, with the simulators of their sources; no part of dc -->
@@ -84,6 +85,9 @@
              ${native-access.argLine} ${tmpdir.argLine}; TestTmpDirTest in core and in testutils holds it there. -->
         <test.tmpdir>${project.build.directory}/tmp</test.tmpdir>
         <tmpdir.argLine>-Djava.io.tmpdir=${test.tmpdir}</tmpdir.argLine>
+        <!-- the phase in which a plug-in's build writes its dependency tree and its effective POM, which the test kit's
+             PluginBoundary reads: none in dc's own modules, generate-test-resources in a plug-in's -->
+        <plugin-boundary.phase>none</plugin-boundary.phase>
 
         <!-- Dependency versions. Kept as properties, not in dependencyManagement, so that importing
              data-collector-bom (which inherits this POM) manages the data collector modules only. -->
@@ -114,6 +118,10 @@
         <bouncycastle.version>1.87</bouncycastle.version>
         <nimbus-jose-jwt.version>10.11</nimbus-jose-jwt.version>
         <undertow.version>2.4.4.Final</undertow.version>
+        <!-- the version Undertow manages for itself and jboss-threads requires (the module org.wildfly.common); Maven's
+             nearest-wins would take xnio-api's older one, which is no named module and leaves jboss-threads
+             unresolved on a module path -->
+        <wildfly-common.version>2.0.1</wildfly-common.version>
         <freemarker.version>2.3.35</freemarker.version>
         <tika.version>4.3.0</tika.version>
         <lmdbjava.version>0.9.3</lmdbjava.version>
@@ -228,7 +236,7 @@
                 <!-- the code uses JDK 27's preview features (StructuredTaskScope) -->
                 <sonar.java.enablePreview>true</sonar.java.enablePreview>
                 <!-- what dc does on purpose; each entry is a rule and the files it does not hold for, with the reason -->
-                <sonar.issue.ignore.multicriteria>e1,e2,e3,e4,e5,e6,e7,e8,e9,e10,e11,e12,e13,e14,e15,e16,e17,e18,e19,e20,e21,e22,e23,e24,e25,e26,e27,e28,e29,e30,e31,e32,e33,e34,e35,e36,e37,e38,e39,e40,e41,e42,e43,e44,e45,e46,e47,e48,e49,e50,e51,e52,e53,e54,e55,e56,e57,e58,e59,e60,e61,e62,e63,e64,e65,e66,e67,e68,e69,e70,e71,e72,e73,e74,e75,e76,e77,e78,e79,e80,e81,e82,e83,e84,e85,e86,e87,e88,e89,e90,e91,e92,e93,e94,e95,e96,e97,e98,e99,e100,e101,e102,e103,e104,e105,e106,e107,e108,e109,e110,e111,e112,e113,e114,e115,e116,e117,e118,e119,e120,e121,e122,e123,e124,e125,e126,e127,e128,e129,e130,e131,e132,e133,e134,e135,e136,e137,e138,e139,e140,e141,e142,e143,e144,e145,e146,e147,e148,e149,e150,e151,e152,e153,e154,e155,e156,e157,e158,e159,e160,e161,e162,e163,e164,e165,e166,e167,e168,e169,e170,e171,e172,e173,e174,e175,e176,e177,e178</sonar.issue.ignore.multicriteria>
+                <sonar.issue.ignore.multicriteria>e1,e2,e3,e5,e6,e7,e8,e9,e10,e11,e12,e13,e14,e15,e16,e17,e18,e19,e20,e21,e22,e23,e24,e25,e26,e27,e28,e29,e30,e31,e32,e33,e34,e35,e36,e37,e38,e39,e40,e41,e42,e43,e44,e45,e46,e47,e48,e49,e50,e51,e52,e53,e54,e55,e56,e57,e58,e59,e60,e61,e62,e63,e64,e65,e66,e67,e68,e69,e70,e71,e72,e73,e74,e75,e76,e77,e78,e79,e80,e81,e82,e83,e84,e85,e86,e87,e88,e89,e90,e91,e92,e93,e94,e95,e96,e97,e98,e99,e100,e101,e102,e103,e104,e105,e106,e107,e108,e109,e110,e111,e112,e113,e114,e115,e116,e117,e118,e119,e120,e121,e122,e123,e124,e125,e126,e127,e128,e129,e130,e131,e132,e133,e134,e135,e136,e137,e138,e139,e140,e141,e142,e143,e144,e145,e146,e147,e148,e149,e150,e151,e152,e153,e154,e155,e156,e157,e158,e159,e160,e161,e162,e163,e164,e165,e166,e167,e168,e169,e170,e171,e172,e173,e174,e175,e176,e177,e178</sonar.issue.ignore.multicriteria>
                 <!-- A volatile field that holds an object that is immutable, or not changed after it is published, is a safe publication: the bytes of a document, a page's response, paging value and failure, a page mark, a run's variables (an unmodifiable copy), a login's session (a record of unmodifiable headers), and the setup and engine of a run -->
                 <sonar.issue.ignore.multicriteria.e1.ruleKey>java:S3077</sonar.issue.ignore.multicriteria.e1.ruleKey>
                 <sonar.issue.ignore.multicriteria.e1.resourceKey>**/io/descoped/dc/core/engine/Doc.java</sonar.issue.ignore.multicriteria.e1.resourceKey>
@@ -236,8 +244,6 @@
                 <sonar.issue.ignore.multicriteria.e2.resourceKey>**/io/descoped/dc/core/engine/Page.java</sonar.issue.ignore.multicriteria.e2.resourceKey>
                 <sonar.issue.ignore.multicriteria.e3.ruleKey>java:S3077</sonar.issue.ignore.multicriteria.e3.ruleKey>
                 <sonar.issue.ignore.multicriteria.e3.resourceKey>**/io/descoped/dc/core/engine/Logins.java</sonar.issue.ignore.multicriteria.e3.resourceKey>
-                <sonar.issue.ignore.multicriteria.e4.ruleKey>java:S3077</sonar.issue.ignore.multicriteria.e4.ruleKey>
-                <sonar.issue.ignore.multicriteria.e4.resourceKey>**/io/descoped/dc/core/engine/CommittedPositions.java</sonar.issue.ignore.multicriteria.e4.resourceKey>
                 <sonar.issue.ignore.multicriteria.e5.ruleKey>java:S3077</sonar.issue.ignore.multicriteria.e5.ruleKey>
                 <sonar.issue.ignore.multicriteria.e5.resourceKey>**/io/descoped/dc/core/executor/ModelEngineRun.java</sonar.issue.ignore.multicriteria.e5.resourceKey>
                 <!-- The rawdata client is closed on every failure path (the catch closes it and rethrows), and on success the store it is given to owns it and closes it -->
@@ -253,7 +259,7 @@
                 <sonar.issue.ignore.multicriteria.e10.ruleKey>java:S1192</sonar.issue.ignore.multicriteria.e10.ruleKey>
                 <sonar.issue.ignore.multicriteria.e10.resourceKey>**/io/descoped/dc/core/engine/GrantSigner.java</sonar.issue.ignore.multicriteria.e10.resourceKey>
                 <sonar.issue.ignore.multicriteria.e11.ruleKey>java:S1192</sonar.issue.ignore.multicriteria.e11.ruleKey>
-                <sonar.issue.ignore.multicriteria.e11.resourceKey>**/io/descoped/dc/test/language/JsonSchemaCheck.java</sonar.issue.ignore.multicriteria.e11.resourceKey>
+                <sonar.issue.ignore.multicriteria.e11.resourceKey>**/io/descoped/dc/testkit/language/JsonSchemaCheck.java</sonar.issue.ignore.multicriteria.e11.resourceKey>
                 <!-- A constant is named for the field, method, key or setting it names (FEED for feed, NAP for nap), on purpose -->
                 <sonar.issue.ignore.multicriteria.e12.ruleKey>java:S1845</sonar.issue.ignore.multicriteria.e12.ruleKey>
                 <sonar.issue.ignore.multicriteria.e12.resourceKey>**/src/main/java/**/*.java</sonar.issue.ignore.multicriteria.e12.resourceKey>
@@ -480,7 +486,7 @@
                 <sonar.issue.ignore.multicriteria.e110.resourceKey>**/io/descoped/dc/test/simulator/OAuthProviderTest.java</sonar.issue.ignore.multicriteria.e110.resourceKey>
                 <!-- The comment shows the syntax a method reads, the JSON a command is, or the answer a source gives, not code -->
                 <sonar.issue.ignore.multicriteria.e111.ruleKey>java:S125</sonar.issue.ignore.multicriteria.e111.ruleKey>
-                <sonar.issue.ignore.multicriteria.e111.resourceKey>**/io/descoped/dc/dsl/*Grammar.java</sonar.issue.ignore.multicriteria.e111.resourceKey>
+                <sonar.issue.ignore.multicriteria.e111.resourceKey>**/io/descoped/dc/dsl/**/*Grammar.java</sonar.issue.ignore.multicriteria.e111.resourceKey>
                 <sonar.issue.ignore.multicriteria.e112.ruleKey>java:S125</sonar.issue.ignore.multicriteria.e112.ruleKey>
                 <sonar.issue.ignore.multicriteria.e112.resourceKey>**/io/descoped/dc/fetcher/browser/TypingConnection.java</sonar.issue.ignore.multicriteria.e112.resourceKey>
                 <sonar.issue.ignore.multicriteria.e113.ruleKey>java:S125</sonar.issue.ignore.multicriteria.e113.ruleKey>
@@ -557,18 +563,18 @@
                 <sonar.issue.ignore.multicriteria.e141.resourceKey>**/Collect.java</sonar.issue.ignore.multicriteria.e141.resourceKey>
                 <!-- The scripted source, browser and fetcher, and a contract's site, wait as the source they stand in for would -->
                 <sonar.issue.ignore.multicriteria.e142.ruleKey>java:S2925</sonar.issue.ignore.multicriteria.e142.ruleKey>
-                <sonar.issue.ignore.multicriteria.e142.resourceKey>**/io/descoped/dc/test/simulator/ScriptedSource.java</sonar.issue.ignore.multicriteria.e142.resourceKey>
+                <sonar.issue.ignore.multicriteria.e142.resourceKey>**/io/descoped/dc/testkit/simulator/ScriptedSource.java</sonar.issue.ignore.multicriteria.e142.resourceKey>
                 <sonar.issue.ignore.multicriteria.e170.ruleKey>java:S2925</sonar.issue.ignore.multicriteria.e170.ruleKey>
-                <sonar.issue.ignore.multicriteria.e170.resourceKey>**/io/descoped/dc/test/browser/ScriptedBrowser.java</sonar.issue.ignore.multicriteria.e170.resourceKey>
+                <sonar.issue.ignore.multicriteria.e170.resourceKey>**/io/descoped/dc/fetcher/browser/simulator/ScriptedBrowser.java</sonar.issue.ignore.multicriteria.e170.resourceKey>
                 <sonar.issue.ignore.multicriteria.e171.ruleKey>java:S2925</sonar.issue.ignore.multicriteria.e171.ruleKey>
                 <sonar.issue.ignore.multicriteria.e171.resourceKey>**/io/descoped/dc/test/fetch/ScriptedFetcher.java</sonar.issue.ignore.multicriteria.e171.resourceKey>
                 <sonar.issue.ignore.multicriteria.e172.ruleKey>java:S2925</sonar.issue.ignore.multicriteria.e172.ruleKey>
-                <sonar.issue.ignore.multicriteria.e172.resourceKey>**/io/descoped/dc/test/contract/ContractSite.java</sonar.issue.ignore.multicriteria.e172.resourceKey>
+                <sonar.issue.ignore.multicriteria.e172.resourceKey>**/io/descoped/dc/testkit/contract/ContractSite.java</sonar.issue.ignore.multicriteria.e172.resourceKey>
                 <!-- A contract's case keeps its own failure message for the plug-in's author, and makes its input inside the case it reports -->
                 <sonar.issue.ignore.multicriteria.e143.ruleKey>java:S8714</sonar.issue.ignore.multicriteria.e143.ruleKey>
-                <sonar.issue.ignore.multicriteria.e143.resourceKey>**/io/descoped/dc/test/contract/*.java</sonar.issue.ignore.multicriteria.e143.resourceKey>
+                <sonar.issue.ignore.multicriteria.e143.resourceKey>**/io/descoped/dc/testkit/contract/*.java</sonar.issue.ignore.multicriteria.e143.resourceKey>
                 <sonar.issue.ignore.multicriteria.e144.ruleKey>java:S5778</sonar.issue.ignore.multicriteria.e144.ruleKey>
-                <sonar.issue.ignore.multicriteria.e144.resourceKey>**/io/descoped/dc/test/contract/QueryLanguageContract.java</sonar.issue.ignore.multicriteria.e144.resourceKey>
+                <sonar.issue.ignore.multicriteria.e144.resourceKey>**/io/descoped/dc/testkit/contract/QueryLanguageContract.java</sonar.issue.ignore.multicriteria.e144.resourceKey>
                 <!-- nimbus-jose-jwt's JWT claims take and give java.util.Date; they become an Instant at once -->
                 <sonar.issue.ignore.multicriteria.e145.ruleKey>java:S2143</sonar.issue.ignore.multicriteria.e145.ruleKey>
                 <sonar.issue.ignore.multicriteria.e145.resourceKey>**/io/descoped/dc/core/engine/Dpop.java</sonar.issue.ignore.multicriteria.e145.resourceKey>
@@ -784,6 +790,43 @@
         </pluginManagement>
 
         <plugins>
+            <plugin>
+                <!-- a plug-in's dependency tree, every transitive dependency and active profile resolved, for the test
+                     kit's PluginBoundary (plugin-boundary.phase) -->
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-dependency-plugin</artifactId>
+                <executions>
+                    <execution>
+                        <id>plugin-boundary-dependencies</id>
+                        <phase>${plugin-boundary.phase}</phase>
+                        <goals>
+                            <goal>tree</goal>
+                        </goals>
+                        <configuration>
+                            <outputType>json</outputType>
+                            <outputFile>${project.build.directory}/dc-dependencies.json</outputFile>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
+            <plugin>
+                <!-- a plug-in's effective POM, its parents, properties and profiles applied, for the test kit's
+                     PluginBoundary (plugin-boundary.phase) -->
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-help-plugin</artifactId>
+                <executions>
+                    <execution>
+                        <id>plugin-boundary-effective-pom</id>
+                        <phase>${plugin-boundary.phase}</phase>
+                        <goals>
+                            <goal>effective-pom</goal>
+                        </goals>
+                        <configuration>
+                            <output>${project.build.directory}/effective-pom.xml</output>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
             <plugin>
                 <!-- makes the temporary directory of the tests (surefire's java.io.tmpdir), which the JDK does not create -->
                 <groupId>org.apache.maven.plugins</groupId>

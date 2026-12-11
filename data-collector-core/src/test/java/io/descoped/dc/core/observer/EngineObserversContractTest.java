@@ -1,7 +1,7 @@
 package io.descoped.dc.core.observer;
 
 import io.descoped.dc.api.observer.EngineObserver;
-import io.descoped.dc.test.contract.EngineObserverContract;
+import io.descoped.dc.testkit.contract.EngineObserverContract;
 
 import java.util.UUID;
 

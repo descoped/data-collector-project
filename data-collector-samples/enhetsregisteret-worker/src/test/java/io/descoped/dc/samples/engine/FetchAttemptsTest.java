@@ -9,7 +9,7 @@ import io.descoped.dc.samples.ExampleSpecifications;
 import io.descoped.dc.test.fetch.ScriptedFetcher;
 import io.descoped.dc.test.fetch.ScriptedFetcher.Call;
 import io.descoped.dc.test.fetch.ScriptedFetcher.Journal;
-import io.descoped.dc.test.stream.StreamSnapshot;
+import io.descoped.dc.testkit.stream.StreamSnapshot;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.io.TempDir;

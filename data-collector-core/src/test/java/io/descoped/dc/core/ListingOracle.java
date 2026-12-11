@@ -2,8 +2,8 @@ package io.descoped.dc.core;
 
 import io.descoped.dc.core.ListingGenerator.ListingCase;
 import io.descoped.dc.core.ListingGenerator.Shape;
-import io.descoped.dc.core.executor.WorkerStatus;
-import io.descoped.dc.test.content.RefusingContentStore;
+import io.descoped.dc.testkit.RunStatus;
+import io.descoped.dc.testkit.content.RefusingContentStore;
 import io.descoped.dc.test.server.TestUriResolver;
 import io.descoped.dc.testkit.Ending;
 
@@ -116,21 +116,21 @@ final class ListingOracle {
             Ending first = listingCase.fault() < 0 ? engineCase.run(text)
                     : engineCase.run(text, RefusingContentStore.refusingFrom(engineCase.store(), topic,
                     whole.get(listingCase.fault())));
-            WorkerStatus firstEnd = listingCase.fault() < 0 ? WorkerStatus.COMPLETED : WorkerStatus.FAILED;
+            RunStatus firstEnd = listingCase.fault() < 0 ? RunStatus.COMPLETED : RunStatus.FAILED;
             check(broken, firstEnd == first.status(), "the run with the fault ends " + firstEnd + ": "
                     + first.status() + " " + first.causes());
             check(broken, first(listingCase).equals(engineCase.positions(topic)), "the run with the fault writes "
                     + first(listingCase) + ": " + engineCase.positions(topic));
 
             Ending resumed = engineCase.run(text);
-            check(broken, resumed.status() == WorkerStatus.COMPLETED, "the resume completes: " + resumed.status()
+            check(broken, resumed.status() == RunStatus.COMPLETED, "the resume completes: " + resumed.status()
                     + " " + resumed.causes());
             check(broken, second(listingCase).equals(engineCase.positions(topic)), "the resume completes the stream,"
                     + " each entry once, " + second(listingCase) + ": " + engineCase.positions(topic));
 
             source.grow();
             Ending again = engineCase.run(text);
-            check(broken, again.status() == WorkerStatus.COMPLETED, "the run after the source grew completes: "
+            check(broken, again.status() == RunStatus.COMPLETED, "the run after the source grew completes: "
                     + again.status() + " " + again.causes());
             check(broken, grown(listingCase).equals(engineCase.positions(topic)), "the run after the source grew"
                     + " writes what it gained, " + grown(listingCase) + ": " + engineCase.positions(topic));

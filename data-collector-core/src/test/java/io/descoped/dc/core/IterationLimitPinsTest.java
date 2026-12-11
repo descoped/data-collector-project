@@ -1,10 +1,10 @@
 package io.descoped.dc.core;
 
-import io.descoped.dc.core.executor.WorkerStatus;
+import io.descoped.dc.testkit.RunStatus;
 import io.descoped.dc.test.server.TestServer;
 import io.descoped.dc.test.server.TestServerExtension;
-import io.descoped.dc.test.simulator.ScriptedSource.Answer;
-import io.descoped.dc.test.simulator.ScriptedSource.Received;
+import io.descoped.dc.testkit.simulator.ScriptedSource.Answer;
+import io.descoped.dc.testkit.simulator.ScriptedSource.Received;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
@@ -80,7 +80,7 @@ class IterationLimitPinsTest {
             if (byDefault != null) {
                 engineCase.settings().configure("data.collector.task.limit", byDefault);
             }
-            assertEquals(WorkerStatus.COMPLETED, engineCase.run(SPECIFICATION).status());
+            assertEquals(RunStatus.COMPLETED, engineCase.run(SPECIFICATION).status());
             return engineCase;
         } catch (InterruptedException | RuntimeException | Error e) {
             engineCase.close();

@@ -21,10 +21,14 @@ that is meant to be built on, and it has four parts.
   plug-in implements and the plain values they take and give. A plug-in requires this module and nothing else of dc.
 - **The embedding API**, two packages of `data-collector-core` (`io.descoped.dc.core`). An application uses them to
   check and run a specification in its own JVM, without the server.
-- **The test kit**, the module `data-collector-testkit`. A test runs the text of a specification against a source the
-  test answers for, and asserts on what a caller of dc can see.
-- **The contracts**, abstract JUnit classes in `data-collector-testutils` (`io.descoped.dc.test.contract`), one for
-  each kind of plug-in. The tests of a plug-in extend the contract of its kind and pass.
+- **The test kit**, the modules `data-collector-testkit` and `data-collector-testkit-base`. A test runs the text of a
+  specification against a source the test answers for, and asserts on what a caller of dc can see. The kit holds the
+  contracts, abstract JUnit classes (`io.descoped.dc.testkit.contract` in the base, `io.descoped.dc.testkit.connector`
+  for a connector), one for each kind of plug-in: the tests of a
+  plug-in extend the contract of its kind and pass. It also writes and checks the documents of a plug-in's feature
+  (`FeatureDocuments`). The base is the part that runs no specification, so it does not depend on dc's engine: the
+  plug-ins that dc's own engine tests use (`css`, `rawdata`, `discarding`) test with it alone, and the rest of the kit
+  builds on it. A plug-in's tests need the plug-in API, the test kit and their own code, nothing else of dc.
 
 The kinds of plug-in and how to write each are in [Plug-ins](plugins.md). The embedding API in use is in
 [Embedding dc](embedding.md), the test kit in [The test kit](testkit.md).
@@ -42,8 +46,9 @@ flowchart BT
     app --> model
     testkit["data-collector-testkit"] --> core
     testkit --> model
-    testkit --> testutils["data-collector-testutils<br/>the contracts"]
-    plugintest["a plug-in's tests"] -.-> testutils
+    testkit --> base["data-collector-testkit-base<br/>the contracts, the documents"]
+    base --> model
+    plugintest["a plug-in's tests"] -.-> base
     plugintest -.-> testkit
 ```
 
@@ -55,13 +60,13 @@ a plug-in or an application is built against one version of dc, and all the arti
 The SDK's artifacts are published as SNAPSHOTs, by CI, to <https://maven.descoped.io/>, which a build reads as a
 repository of its own ([The build](build.md#snapshots)); how released versions of them will be distributed is not
 decided yet. The SDK is the BOM and the artifacts it manages: `data-collector-api`, `data-collector-dsl`,
-`data-collector-dsl-model`, `data-collector-core`, `data-collector-testkit`, `data-collector-testutils`, and what
-their POMs need: the parent POM `data-collector-project`, `data-collector-server-base` (testutils depends on it) and
-`data-collector-content-store-rawdata` (the test kit's content store). The server and the plug-ins it
+`data-collector-dsl-model`, `data-collector-core`, `data-collector-testkit`, `data-collector-testkit-base`, and what
+their POMs need: the parent POM `data-collector-project` and `data-collector-content-store-rawdata` (the test kit's
+content store). The server and the plug-ins it
 ships (`data-collector-query-css`, `data-collector-fetcher-browser`) are in the image,
 `descoped/data-collector` on Docker Hub ([Running dc](../user/operations.md#the-image)). The content store
 `discarding` and the store of host state `postgres` are built from the tag of the version, for example
-`./mvnw package -pl data-collector-limits-postgres -am`. How a release is made is in [Releasing](../releasing.md).
+`./mvnw package -pl plugins/data-collector-limits-postgres -am`. How a release is made is in [Releasing](../releasing.md).
 
 | Artifact | For | What is stable in it |
 |---|---|---|
@@ -70,12 +75,11 @@ ships (`data-collector-query-css`, `data-collector-fetcher-browser`) are in the 
 | `data-collector-core` | an application that embeds dc | the packages `io.descoped.dc.core.executor` and `io.descoped.dc.core.certificate` ([The embedding API](#the-embedding-api)); nothing else |
 | `data-collector-dsl-model` | an application or a tool that reads the text of a specification into its model, or prints a model as text | see the note below the table |
 | `data-collector-dsl` | a tool that parses or formats the text of a specification without dc's model | see the note below the table |
-| `data-collector-testkit` | the tests of a specification, or of a plug-in a specification uses | the package `io.descoped.dc.testkit`: `SpecificationCase`, `Run`, `Ending`, `Message`, `StreamGuarantees` |
-| `data-collector-testutils` | the tests of a plug-in: the contracts | the classes whose Javadoc says they are stable as part of the test kit (`ScriptedSource`, `RecordedSource`, `RefusingContentStore`, `TestServer`, `TestServerExtension`, `TestUriResolver`); the rest is what dc's own tests need |
+| `data-collector-testkit` | the tests of a specification, or of a plug-in a specification uses | the packages `io.descoped.dc.testkit` (`SpecificationCase`, `Run`, `Ending` with `RunStatus`, `BuiltWorker`, `TriedPage`, `Message`, `StreamGuarantees`; no type of core in a signature) and `io.descoped.dc.testkit.connector` (`ConnectorGrammarContract`, `ConnectorContract`) |
+| `data-collector-testkit-base` | the tests of a plug-in: the simulated sources and their host, the contracts, the documents of its feature, golden files, the captured log and the heap canary | the packages `io.descoped.dc.testkit.simulator`, `io.descoped.dc.testkit.contract`, `io.descoped.dc.testkit.language`, `io.descoped.dc.testkit.golden`, `io.descoped.dc.testkit.stream`, `io.descoped.dc.testkit.content`, `io.descoped.dc.testkit.log` and `io.descoped.dc.testkit.heap` |
 | `data-collector-content-store-rawdata` | the content store `rawdata`, which the test kit runs a case with and an application may write with | it exports nothing and is found as a provider; its provider name and configuration keys ([Configuration](../user/configuration.md)) |
-| `data-collector-server-base` | the Undertow application that the test server of testutils runs on | no part of the SDK; not stable in 4.x |
-| `data-collector-content-store-discarding` | the content store `discarding`, the default of a `Worker` built without a content store setting; not on Central, built from the tag | it exports nothing; it is found as a provider |
-| `data-collector-query-css`, `data-collector-fetcher-browser`, `data-collector-limits-postgres` | the query language `css`, the fetcher `browser` and the store of host state `postgres`; not on Central (the first two are in the image) | they export nothing; they are found as providers |
+| `data-collector-content-store-discarding` | the content store `discarding`, the default of a `Worker` built without a content store setting; a SNAPSHOT, which the BOM does not manage | it exports nothing; it is found as a provider |
+| `data-collector-query-css`, `data-collector-fetcher-browser`, `data-collector-limits-postgres` | the query language `css`, the fetcher `browser` and the store of host state `postgres`; SNAPSHOTs, which the BOM does not manage (the first two are in the image) | they export nothing; they are found as providers |
 | `data-collector-server` | the server; in the image only | no part of the SDK |
 
 The text a reader of `data-collector-dsl-model` or the parser of `data-collector-dsl` accepts follows the features of
@@ -83,7 +87,8 @@ the language and their versions ([The specification language](../language/README
 
 Not finished: the Java packages of `data-collector-dsl` and `data-collector-dsl-model` do not yet say in their
 Javadoc whether they are stable, and no test holds their signatures as `PluginApiTest` and `EmbeddingApiTest` hold
-those of the plug-in API and the embedding API. The contracts of `io.descoped.dc.test.contract` do not say it either.
+those of the plug-in API and the embedding API. The packages of the test kit say in their Javadoc that they are
+stable, as the table says, and `TestKitApiTest` holds what they give.
 
 ## Depending on the SDK
 
@@ -134,15 +139,16 @@ that a `settings.xml` keeps for another id.
     </dependency>
     <dependency>
         <groupId>io.descoped.dc</groupId>
-        <artifactId>data-collector-testutils</artifactId>
+        <artifactId>data-collector-testkit</artifactId>
         <scope>test</scope>
     </dependency>
 </dependencies>
 ```
 
-That is what a plug-in depends on. An application that embeds dc depends on `data-collector-core`,
+That is what a plug-in depends on. A plug-in whose tests run no specification may take `data-collector-testkit-base`
+in place of the kit. An application that embeds dc depends on `data-collector-core`,
 `data-collector-dsl-model` and a content store instead ([Embedding dc](embedding.md)). The BOM manages the versions of
-the SDK's modules, the ones on Central, and nothing else: a plug-in names the versions of the libraries it brings
+the SDK's modules and nothing else: a plug-in names the versions of the libraries it brings
 itself.
 
 dc is built for JDK 27 and runs only on it. Its code uses the preview features of JDK 27, so every JVM that runs dc,
@@ -233,8 +239,8 @@ interfaces of the plug-ins and their contracts.
 
 A feature that exists for one vendor, product or domain is a plug-in on those interfaces, in a module of its own. A
 browser engine, a vault, a vendor's signer or protocol, an agency's functions and a customer's fetcher are such
-plug-ins. A plug-in depends on the plug-in API alone, and in its tests on `data-collector-testutils` and the test kit.
-It never depends on core.
+plug-ins. A plug-in depends on the plug-in API alone, and in its tests on the test kit alone. It never depends on core,
+nor names a class of it, not even in its tests: what a test needs of a run is reached through the kit.
 
 The direction is one way. Core never depends on a plug-in, never names one, and knows no domain. When it is unclear
 where a thing goes, ask whether a second, unrelated source would use it as it is. If it would, it is the SDK's. If it
@@ -263,16 +269,30 @@ So a plug-in takes and gives JDK types and dc's own records and interfaces, and 
 
 `SdkBoundaryTest` runs in `data-collector-samples/enhetsregisteret-worker`, which is built last and has every module
 of the reactor on its class path. It reads the module descriptor, the classes and the resources of each built module.
-The SDK's modules are `io.descoped.dc.api`, `.dsl`, `.dsl.model`, `.core`, `.application` and `.server`; every other
-module of dc is a plug-in, so a module added later is a plug-in unless the test names it. The test fails when
+The SDK's modules are `io.descoped.dc.api`, `.dsl`, `.dsl.model`, `.core`, `.application`, `.server` and the test
+kit's two, `.testkit.base` and `.testkit`; every other module of dc is a plug-in, so a module added later is a plug-in
+unless the test names it. The test fails when
 
 - a plug-in requires a module of dc other than `io.descoped.dc.api`;
 - the plug-in API, the language (`io.descoped.dc.dsl`, `io.descoped.dc.dsl.model`) or core requires a plug-in, or a
   class or resource of theirs holds the name of a plug-in's module or package;
 - a class or resource of the plug-in API, the language or core holds the name of an agency or vendor of the closed
   sources the samples simulate (a short list in the test); their tests may;
-- a module at the top of the repository with a `module-info.java` is not on the test's class path, so no module is
-  left unread.
+- a module at the top of the repository or under `plugins/` with a `module-info.java` is not on the test's class
+  path, so no module is left unread;
+- a plug-in has no test that calls the kit's `PluginBoundary` and `PluginCheck`, or its built tests are missing or
+  older than their sources, so the test never passes on an earlier build.
+
+What a plug-in takes of dc is held in the plug-in's own build, by `PluginBoundary.assertHeld(module)`
+(`io.descoped.dc.testkit.plugin`), the same assertion a plug-in written outside this repository calls
+([Loaded as the server loads it](plugins.md#loaded-as-the-server-loads-it)). It reads what the build made, never an
+earlier build: the classes and resources of the plug-in and of its tests name no class of dc but the plug-in API's
+(not its internal package), the kit's in the tests, and the plug-in's own (its packages and those under them, at a
+dot), whether a class file names it or a text with dots (a string for `Class.forName`, a `META-INF/services` file);
+the build's resolved dependency tree (`target/dc-dependencies.json`) takes of dc's artifacts the plug-in API and, in
+test scope, the kit, and any other of dc's only through those two; and the effective POM
+(`target/effective-pom.xml`) gives no build plugin's dependency, no Surefire `additionalClasspath*` and no profile a
+dc artifact beyond them.
 
 The embedding sample, `data-collector-samples/embedding`, is an application and lies below the top of the repository,
 so the test does not read it.
@@ -299,7 +319,9 @@ The server loads plug-ins from the folder the key `data.collector.plugins.dir` n
 `/opt/dc/plugins`, which is there and empty. The image's check of specification files loads them the same way. The
 operator's steps of adding a plug-in are in [Operations](../user/operations.md), and the key in
 [Configuration](../user/configuration.md). What a plug-in's author must know is below; the code is
-`io.descoped.dc.server.plugins.Plugins`.
+`io.descoped.dc.server.plugins.Plugins`, which reads the folder, and `io.descoped.dc.api.internal.PluginLoader`, which
+loads each plug-in and which the test kit's `PluginCheck` loads a plug-in under test with
+([Loaded as the server loads it](plugins.md#loaded-as-the-server-loads-it)).
 
 ### The folder and the module layer
 
@@ -362,7 +384,10 @@ that dc and its libraries use, as `jdeps` finds them, and these modules for plug
 `java.security.sasl`, `java.sql`, `java.transaction.xa`, `java.xml`, `java.xml.crypto`, `jdk.crypto.cryptoki`,
 `jdk.crypto.ec`, `jdk.unsupported`
 
-A plug-in may require any of them. The runtime may hold more, but only these are promised. `java` resolves every module
+A plug-in may require any of them. The runtime may hold more, but only these are promised. Their one list is
+`PluginLoader.JDK_MODULES`, in the API beside the loader: the server's `RuntimeModulesTest` holds the image's
+`jlink` list to it, and the test kit's `PluginCheck.assertLoads` fails a plug-in whose `module-info` requires another
+module of `java.*` or `jdk.*`. `java` resolves every module
 of the runtime (`--add-modules ALL-SYSTEM` in the image's `java.args` and `check.args`). A plug-in that requires a
 module the runtime does not hold is refused at start. A library without a `module-info` that uses such a module fails
 only when it uses it, so list in the plug-in's `module-info.java` the modules of the JDK its libraries need.

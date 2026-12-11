@@ -4,6 +4,8 @@ import io.descoped.config.DynamicConfiguration;
 import io.descoped.dc.api.function.FunctionProvider;
 import io.descoped.dc.api.internal.Providers;
 import io.descoped.dc.application.server.Configurations;
+import io.descoped.dc.api.internal.Plugin;
+import io.descoped.dc.api.internal.PluginException;
 import org.junit.jupiter.api.Test;
 
 import java.io.IOException;
@@ -53,7 +55,7 @@ class PluginsTest {
         return message;
     }
 
-    private static String call(Plugins.Plugin plugin) {
+    private static String call(Plugin plugin) {
         FunctionProvider provider = Providers.of(plugin.layer(), FunctionProvider.class).stream()
                 .map(ServiceLoader.Provider::get)
                 .findFirst()
@@ -82,7 +84,7 @@ class PluginsTest {
 
         Plugins plugins = Plugins.load(configuration(Map.of(Plugins.DIRECTORY, directory.toString())));
 
-        assertEquals(List.of("functions", "probe", "words"), plugins.plugins().stream().map(Plugins.Plugin::name)
+        assertEquals(List.of("functions", "probe", "words"), plugins.plugins().stream().map(Plugin::name)
                 .toList());
         assertEquals(List.of("provider of functions probed"), plugins.plugins().get(0).gives());
         assertEquals(List.of("provider of signers mark", "fetcher canned", "content store probe",
@@ -91,7 +93,7 @@ class PluginsTest {
         assertEquals(List.of("query language words"), plugins.plugins().get(2).gives());
         assertEquals("probed", call(plugins.plugins().get(0)));
         // each in a layer of its own, above dc's
-        assertEquals(3, plugins.plugins().stream().map(Plugins.Plugin::layer).distinct().count());
+        assertEquals(3, plugins.plugins().stream().map(Plugin::layer).distinct().count());
         plugins.plugins().forEach(plugin -> assertEquals(List.of(ModuleLayer.boot()), plugin.layer().parents()));
     }
 

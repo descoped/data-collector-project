@@ -1,10 +1,10 @@
 package io.descoped.dc.core;
 
-import io.descoped.dc.core.executor.WorkerStatus;
+import io.descoped.dc.testkit.RunStatus;
 import io.descoped.dc.test.server.TestServer;
 import io.descoped.dc.test.server.TestServerExtension;
-import io.descoped.dc.test.simulator.ScriptedSource.Answer;
-import io.descoped.dc.test.simulator.ScriptedSource.Received;
+import io.descoped.dc.testkit.simulator.ScriptedSource.Answer;
+import io.descoped.dc.testkit.simulator.ScriptedSource.Received;
 import io.descoped.dc.testkit.Ending;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -115,7 +115,7 @@ class RequestPinsTest {
                     }
                     """);
 
-            assertEquals(WorkerStatus.COMPLETED, ending.status(), ending.causes()::toString);
+            assertEquals(RunStatus.COMPLETED, ending.status(), ending.causes()::toString);
             List<Received> requests = engineCase.source().requests();
             assertEquals(List.of("GET /items?q=A", "GET /doc/1"), engineCase.source().lines());
             assertEquals(clientHeadersWith(Map.of("Accept", List.of("application/json"), "x-pin", List.of("pin"),
@@ -145,7 +145,7 @@ class RequestPinsTest {
                     }
                     """);
 
-            assertEquals(WorkerStatus.COMPLETED, ending.status(), ending.causes()::toString);
+            assertEquals(RunStatus.COMPLETED, ending.status(), ending.causes()::toString);
             Received request = engineCase.source().requests().getFirst();
             assertEquals("POST /send", request.line());
             byte[] body = "hello a b&c=d æ\n".getBytes(StandardCharsets.UTF_8);
@@ -170,7 +170,7 @@ class RequestPinsTest {
                     }
                     """);
 
-            assertEquals(WorkerStatus.COMPLETED, ending.status(), ending.causes()::toString);
+            assertEquals(RunStatus.COMPLETED, ending.status(), ending.causes()::toString);
             Received request = engineCase.source().requests().getFirst();
             assertEquals("POST /send", request.line());
             assertEquals(0, request.body().length);
@@ -200,7 +200,7 @@ class RequestPinsTest {
                     }
                     """);
 
-            assertEquals(WorkerStatus.COMPLETED, ending.status(), ending.causes()::toString);
+            assertEquals(RunStatus.COMPLETED, ending.status(), ending.causes()::toString);
             Received request = engineCase.source().requests().getFirst();
             String contentType = request.header(CONTENT_TYPE);
             assertTrue(contentType.matches("multipart/form-data;boundary=[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"), contentType);

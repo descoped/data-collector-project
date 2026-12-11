@@ -18,6 +18,8 @@ module io.descoped.dc.core {
     requires transitive io.descoped.dc.api;
     // the tables of the language: its features, words and codes; SpecificationCheck.language() gives its Language
     requires transitive io.descoped.dc.dsl;
+    // the feature of the language each provider gives (ProvidedFeatures)
+    requires io.descoped.dc.dsl.model;
     requires io.descoped.service.provider.api;
     requires io.descoped.safe;
     requires io.descoped.secrets.api;

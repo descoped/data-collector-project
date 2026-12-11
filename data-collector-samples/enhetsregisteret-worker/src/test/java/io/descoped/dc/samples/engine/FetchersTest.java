@@ -10,7 +10,7 @@ import io.descoped.dc.core.executor.SpecificationCheck;
 import io.descoped.dc.core.executor.Worker;
 import io.descoped.dc.samples.ExampleSpecifications;
 import io.descoped.dc.test.fetch.FilesFetcher;
-import io.descoped.dc.test.stream.StreamSnapshot;
+import io.descoped.dc.testkit.stream.StreamSnapshot;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.io.TempDir;
@@ -180,7 +180,7 @@ class FetchersTest {
                   }
                 }
                 """;
-        try (io.descoped.dc.test.log.CapturedLog log = io.descoped.dc.test.log.CapturedLog.open(
+        try (io.descoped.dc.testkit.log.CapturedLog log = io.descoped.dc.testkit.log.CapturedLog.open(
                 "io.descoped.dc.core.engine")) {
             Worker.newBuilder()
                     .specification(ExampleSpecifications.read("retried.dc", text))

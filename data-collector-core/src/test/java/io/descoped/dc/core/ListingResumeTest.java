@@ -1,11 +1,11 @@
 package io.descoped.dc.core;
 
-import io.descoped.dc.core.executor.WorkerStatus;
-import io.descoped.dc.test.content.RefusingContentStore;
+import io.descoped.dc.testkit.RunStatus;
+import io.descoped.dc.testkit.content.RefusingContentStore;
 import io.descoped.dc.test.server.TestServer;
 import io.descoped.dc.test.server.TestServerExtension;
-import io.descoped.dc.test.simulator.ScriptedSource.Answer;
-import io.descoped.dc.test.simulator.ScriptedSource.Received;
+import io.descoped.dc.testkit.simulator.ScriptedSource.Answer;
+import io.descoped.dc.testkit.simulator.ScriptedSource.Received;
 import io.descoped.dc.testkit.Ending;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
@@ -168,12 +168,12 @@ class ListingResumeTest {
     // a run whose store refuses the publish of a position, which fails there
     static void interrupted(EngineCase engineCase, String text, String position) throws InterruptedException {
         Ending refused = engineCase.run(text, RefusingContentStore.refusingFrom(engineCase.store(), TOPIC, position));
-        assertEquals(WorkerStatus.FAILED, refused.status(), refused.causes()::toString);
+        assertEquals(RunStatus.FAILED, refused.status(), refused.causes()::toString);
     }
 
     static void completed(EngineCase engineCase, String text) throws InterruptedException {
         Ending ending = engineCase.run(text);
-        assertEquals(WorkerStatus.COMPLETED, ending.status(), ending.causes()::toString);
+        assertEquals(RunStatus.COMPLETED, ending.status(), ending.causes()::toString);
     }
 
     // F3: the resumed run creates a second job, whose id gives the feed new values: its pass replaces the one the

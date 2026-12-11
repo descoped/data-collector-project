@@ -1,11 +1,14 @@
 import { join } from 'node:path'
 import { defineCollection, defineDocumentArchetype } from '@krantho/schema'
 import { z } from 'zod'
+import { extensions } from './extensions'
 
 // The documentation is the markdown in the repository's docs/ folder, the same files GitHub shows. A collection reads
 // one folder, so each folder of docs/ is a collection of its own: docs/ itself (README.md is the documentation's home
-// page, glossary.md the glossary), docs/user/, docs/language/ (README.md its home page) and docs/developer/. Each path
-// ends in a slash: every page is a folder in the static output.
+// page, glossary.md the glossary), docs/user/, docs/language/ (README.md its home page), docs/extensions/ (README.md
+// the home page of the extension languages) and docs/developer/. The reference of each plug-in's language is in its
+// module, plugins/<module>/docs/<feature>.md, a collection of its own under /docs/extensions/ (extensions.ts). Each
+// path ends in a slash: every page is a folder in the static output.
 const fields = z.object({
   title: z.string(),
   description: z.string(),
@@ -13,20 +16,27 @@ const fields = z.object({
   section: z.string().describe("The group of the sidebar the page is indented under, in its folder's group").optional(),
 })
 
-const docsCollection = (name: string, folder: string, path: string, indexFile?: string) =>
+const docsCollection = (name: string, directory: string, path: string, indexFile?: string) =>
   defineCollection({
     name,
     source: 'filesystem',
-    directory: join(process.cwd(), '..', 'docs', folder),
+    directory,
     ...(indexFile ? { indexFile } : {}),
     path,
     archetype: defineDocumentArchetype({ id: `site/${name}`, label: name, fields }),
   })
 
-const docs = docsCollection('docs', '', '/docs/:slug/', 'README.md')
-const user = docsCollection('user', 'user', '/docs/user/:slug/')
-const language = docsCollection('language', 'language', '/docs/language/:slug/', 'README.md')
-const developer = docsCollection('developer', 'developer', '/docs/developer/:slug/')
+const folder = (name: string): string => join(process.cwd(), '..', 'docs', name)
+const docs = docsCollection('docs', folder(''), '/docs/:slug/', 'README.md')
+const user = docsCollection('user', folder('user'), '/docs/user/:slug/')
+const language = docsCollection('language', folder('language'), '/docs/language/:slug/', 'README.md')
+const extensionsHome = docsCollection('extensions', folder('extensions'), '/docs/extensions/:slug/', 'README.md')
+const developer = docsCollection('developer', folder('developer'), '/docs/developer/:slug/')
+const plugins = Object.fromEntries(
+  extensions().map((extension) =>
+    [extension.name, docsCollection(extension.name, extension.directory, '/docs/extensions/:slug/')],
+  ),
+)
 
 // The landing page, one document (home), rendered at /: its fields are the hero, and the `##` sections of its body
 // the rows below it, in the order of the section contract. The `###` headings of a section are its columns. The first
@@ -68,4 +78,4 @@ const landing = defineCollection({
   }),
 })
 
-export const collections = { docs, user, language, developer, landing }
+export const collections = { docs, user, language, extensions: extensionsHome, ...plugins, developer, landing }

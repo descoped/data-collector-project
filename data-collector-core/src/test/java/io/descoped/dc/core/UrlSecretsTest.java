@@ -1,12 +1,12 @@
 package io.descoped.dc.core;
 
-import io.descoped.dc.core.executor.WorkerStatus;
+import io.descoped.dc.testkit.RunStatus;
 import io.descoped.dc.core.util.CommonUtils;
-import io.descoped.dc.test.log.CapturedLog;
+import io.descoped.dc.testkit.log.CapturedLog;
 import io.descoped.dc.test.server.TestServer;
 import io.descoped.dc.test.server.TestServerExtension;
-import io.descoped.dc.test.simulator.ScriptedSource.Answer;
-import io.descoped.dc.test.simulator.ScriptedSource.Received;
+import io.descoped.dc.testkit.simulator.ScriptedSource.Answer;
+import io.descoped.dc.testkit.simulator.ScriptedSource.Received;
 import io.descoped.dc.testkit.Ending;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
@@ -74,7 +74,7 @@ class UrlSecretsTest {
 
             Ending ending = engineCase.run(SPECIFICATION.formatted(url));
 
-            assertEquals(WorkerStatus.COMPLETED, ending.status(), ending.causes()::toString);
+            assertEquals(RunStatus.COMPLETED, ending.status(), ending.causes()::toString);
             assertTrue(engineCase.source().lines().getFirst().contains(SECRET), "it is sent");
             String manifest = engineCase.messages(TOPIC).getFirst().text("manifest.json");
             assertFalse(manifest.contains(SECRET), manifest);
@@ -94,7 +94,7 @@ class UrlSecretsTest {
 
             Ending ending = engineCase.run(SPECIFICATION.formatted("/list?api_key=${p}"));
 
-            assertEquals(WorkerStatus.COMPLETED, ending.status(), ending.causes()::toString);
+            assertEquals(RunStatus.COMPLETED, ending.status(), ending.causes()::toString);
             assertEquals(List.of("/list", "/landing"),
                     engineCase.source().requests().stream().map(Received::path).toList());
             String manifest = engineCase.messages(TOPIC).getFirst().text("manifest.json");
@@ -113,7 +113,7 @@ class UrlSecretsTest {
 
             Ending ending = engineCase.run(SPECIFICATION.formatted(url));
 
-            assertEquals(WorkerStatus.FAILED, ending.status());
+            assertEquals(RunStatus.FAILED, ending.status());
             assertFalse(ending.causes().toString().contains(SECRET), ending.causes()::toString);
             assertFalse(CommonUtils.captureStackTrace(ending.failure()).contains(SECRET));
         }
@@ -131,7 +131,7 @@ class UrlSecretsTest {
             Ending ending = engineCase.run(SPECIFICATION.replace("parameter p = secret 'k'",
                     "parameter p = setting 'tenant'").formatted("/v1/${p}/list"));
 
-            assertEquals(WorkerStatus.COMPLETED, ending.status(), ending.causes()::toString);
+            assertEquals(RunStatus.COMPLETED, ending.status(), ending.causes()::toString);
             List<String> state = log.lines().stream().filter(line -> line.contains("State:")).toList();
             assertTrue(state.stream().anyMatch(line -> line.contains(SOURCE + "/v1/****/list")), state::toString);
             assertTrue(log.lines().stream().noneMatch(line -> line.contains("a-tenant-of-the-operator")),
@@ -148,7 +148,7 @@ class UrlSecretsTest {
 
             Ending ending = engineCase.run(SPECIFICATION.formatted("/list?page=2"));
 
-            assertEquals(WorkerStatus.COMPLETED, ending.status(), ending.causes()::toString);
+            assertEquals(RunStatus.COMPLETED, ending.status(), ending.causes()::toString);
             String manifest = engineCase.messages(TOPIC).getFirst().text("manifest.json");
             assertTrue(manifest.contains(SOURCE + "/list?page=2"), manifest);
         }

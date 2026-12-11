@@ -1,16 +1,16 @@
 package io.descoped.dc.core;
 
-import io.descoped.dc.core.executor.WorkerStatus;
+import io.descoped.dc.testkit.RunStatus;
 import io.descoped.dc.core.http.BodyHandler;
 import io.descoped.dc.core.http.Client;
 import io.descoped.dc.core.http.Request;
 import io.descoped.dc.core.http.Response;
-import io.descoped.dc.test.heap.HeapCanary;
+import io.descoped.dc.testkit.heap.HeapCanary;
 import io.descoped.dc.test.server.TestServer;
 import io.descoped.dc.test.server.TestServerExtension;
 import io.descoped.dc.test.simulator.OAuthProvider;
-import io.descoped.dc.test.simulator.ScriptedSource;
-import io.descoped.dc.test.simulator.ScriptedSource.Answer;
+import io.descoped.dc.testkit.simulator.ScriptedSource;
+import io.descoped.dc.testkit.simulator.ScriptedSource.Answer;
 import io.descoped.dc.test.simulator.Simulator;
 import io.descoped.dc.testkit.Ending;
 import org.junit.jupiter.api.BeforeEach;
@@ -101,7 +101,7 @@ class SecretsWipedTest {
                     }
                     """);
 
-            assertEquals(WorkerStatus.COMPLETED, ending.status(), ending.causes()::toString);
+            assertEquals(RunStatus.COMPLETED, ending.status(), ending.causes()::toString);
             assertEquals(List.of(), Simulator.oauth().refusals());
             // the issuer got the form as it is
             assertEquals(FIRST_REFRESH, Simulator.oauth().requests().stream()
@@ -155,7 +155,7 @@ class SecretsWipedTest {
                     }
                     """);
 
-            assertEquals(WorkerStatus.COMPLETED, ending.status(), ending.causes()::toString);
+            assertEquals(RunStatus.COMPLETED, ending.status(), ending.causes()::toString);
             // the source got both bodies, the login's token and the secret header as they are
             assertEquals(List.of("password=pa55word", "key=pa55word&other=1", ""), engineCase.source().requests()
                     .stream().map(ScriptedSource.Received::bodyText).toList());

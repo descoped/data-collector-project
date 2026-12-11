@@ -36,6 +36,12 @@
             <artifactId>data-collector-server-base</artifactId>
             <version>${project.version}</version>
         </dependency>
+        <!-- the golden files' property; the contracts its test fetchers pass -->
+        <dependency>
+            <groupId>io.descoped.dc</groupId>
+            <artifactId>data-collector-testkit-base</artifactId>
+            <version>${project.version}</version>
+        </dependency>
         <dependency>
             <groupId>org.freemarker</groupId>
             <artifactId>freemarker</artifactId>

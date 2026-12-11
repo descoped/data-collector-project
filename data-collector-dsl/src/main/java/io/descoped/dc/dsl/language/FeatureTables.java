@@ -14,11 +14,11 @@ public final class FeatureTables {
     /**
      * The tables a document may hold: {@code about} (the feature, its version and kind, its uses line, the features it
      * builds on and its JSON document), {@code blocks}, {@code slots}, {@code words}, {@code takes} (the words of
-     * features it builds on that its blocks take), {@code reserved}, {@code queries} (a query language only) and
-     * {@code codes}.
+     * features it builds on that its blocks take), {@code reserved}, {@code queries} (a query language only),
+     * {@code options} (a fetcher only) and {@code codes}.
      */
     public static final List<String> SECTIONS = List.of("about", "blocks", "slots", "words", "takes", "reserved",
-            "queries", "codes");
+            "queries", "options", "codes");
 
     private FeatureTables() {
     }
@@ -63,10 +63,109 @@ public final class FeatureTables {
             case "takes" -> takes(feature, language);
             case "reserved" -> reserved(feature);
             case "queries" -> queries(feature);
+            case "options" -> options(feature);
             case "codes" -> codes(feature);
             default -> throw new IllegalArgumentException("no table is named " + section + ": the tables are "
                     + SECTIONS);
         };
+    }
+
+    /**
+     * The tables a feature's document holds, in the order of {@link #SECTIONS}: {@code about}, {@code words} and
+     * {@code codes} always, and each other one the feature has something for.
+     *
+     * @param feature the feature
+     * @return the names of the tables
+     */
+    public static List<String> sections(Feature feature) {
+        List<String> sections = new ArrayList<>(List.of("about"));
+        if (!feature.blocks().isEmpty()) {
+            sections.add("blocks");
+        }
+        if (!feature.slots().isEmpty()) {
+            sections.add("slots");
+        }
+        sections.add("words");
+        if (!feature.takes().isEmpty()) {
+            sections.add("takes");
+        }
+        if (!feature.reserved().isEmpty()) {
+            sections.add("reserved");
+        }
+        if (feature.queries() != null) {
+            sections.add("queries");
+        }
+        if (!feature.options().isEmpty()) {
+            sections.add("options");
+        }
+        sections.add("codes");
+        return List.copyOf(sections);
+    }
+
+    /**
+     * A feature's document with each of its tables written anew from the feature, between its {@link #start} and
+     * {@link #end} lines; the text around them is kept as it is.
+     *
+     * @param document the document, as it is
+     * @param feature  the feature
+     * @param language the language the feature is read in
+     * @return the document with its tables as the feature gives them
+     * @throws IllegalArgumentException if a table the feature has ({@link #sections}) does not stand in the document,
+     *                                  or one it has nothing for does
+     */
+    public static String fill(String document, Feature feature, Language language) {
+        String text = document;
+        List<String> sections = sections(feature);
+        for (String section : sections) {
+            String start = start(section) + "\n";
+            String end = end(section);
+            int from = text.indexOf(start);
+            int to = from < 0 ? -1 : text.indexOf(end, from);
+            if (from < 0 || to < from) {
+                throw new IllegalArgumentException("the document has no table " + section + " between the lines "
+                        + start.strip() + " and " + end);
+            }
+            text = text.substring(0, from + start.length()) + section(section, feature, language) + text.substring(to);
+        }
+        for (String section : SECTIONS) {
+            if (!sections.contains(section) && text.contains(start(section))) {
+                throw new IllegalArgumentException("the document has a table " + section + ", which "
+                        + feature.use() + " has nothing for");
+            }
+        }
+        return text;
+    }
+
+    /**
+     * A new document of a feature, for a plug-in that has none yet: its front matter (a {@code title}, the feature
+     * and its version, and a {@code description}, its meaning), which a site of documents reads, a title, and each of
+     * its tables in its place, to write the reference around.
+     *
+     * @param feature  the feature
+     * @param language the language the feature is read in
+     * @return the document, ending with a line feed
+     */
+    public static String skeleton(Feature feature, Language language) {
+        StringBuilder out = new StringBuilder(frontMatter(feature)).append("\n# ").append(feature.use()).append(": ")
+                .append(feature.title()).append("\n");
+        for (String section : sections(feature)) {
+            out.append('\n').append(start(section)).append('\n').append(section(section, feature, language))
+                    .append(end(section)).append('\n');
+        }
+        return out.toString();
+    }
+
+    private static String frontMatter(Feature feature) {
+        StringBuilder out = new StringBuilder("---\ntitle: \"").append(feature.use()).append("\"\ndescription: >-\n");
+        StringBuilder line = new StringBuilder();
+        for (String word : feature.meaning().strip().split("\\s+")) {
+            if (!line.isEmpty() && line.length() + 1 + word.length() > 116) {
+                out.append("  ").append(line).append('\n');
+                line.setLength(0);
+            }
+            line.append(line.isEmpty() ? "" : " ").append(word);
+        }
+        return out.append("  ").append(line).append("\n---\n").toString();
     }
 
     private static String about(Feature feature) {
@@ -161,6 +260,16 @@ public final class FeatureTables {
         row(out, "Bindings", queries.takesBindings() ? "yes: `with { name }`, read as `$name`" : "no");
         row(out, "Splits", queries.splits() ? "yes: it can be the split of `items` and `each`"
                 : "no: it gives one value");
+        return out.toString();
+    }
+
+    private static String options(Feature feature) {
+        notEmpty(feature.options(), "options", feature);
+        StringBuilder out = new StringBuilder("| Option | Type | Required | What it is |\n|---|---|---|---|\n");
+        for (FeatureOption option : feature.options()) {
+            row(out, code(option.name()), cell(option.type()), option.required() ? "yes" : "no",
+                    cell(option.meaning()));
+        }
         return out.toString();
     }
 

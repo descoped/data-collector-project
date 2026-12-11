@@ -1,0 +1,13 @@
+{
+  "$schema": "https://raw.githubusercontent.com/martinring/tmlanguage/master/tmlanguage.json",
+  "name": "dc-browser",
+  "scopeName": "dc.injection.browser",
+  "injectionSelector": "L:source.dc -comment -string -meta.query -meta.named",
+  "injectTo": ["source.dc"],
+  "patterns": [
+    {"include": "#option"}
+  ],
+  "repository": {
+    "option": {"match": "(?<![A-Za-z0-9_-])(selector|engine|wait)(?=\\s*=)", "name": "variable.parameter.dc.browser"}
+  }
+}

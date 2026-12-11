@@ -12,10 +12,10 @@ import io.descoped.dc.core.executor.Worker;
 import io.descoped.dc.core.executor.WorkerInternals;
 import io.descoped.dc.core.executor.WorkerObserver;
 import io.descoped.dc.core.limits.HostLimiters;
-import io.descoped.dc.test.content.RefusingContentStore;
+import io.descoped.dc.testkit.content.RefusingContentStore;
 import io.descoped.dc.test.server.TestUriResolver;
-import io.descoped.dc.test.simulator.ScriptedSource;
-import io.descoped.dc.test.simulator.ScriptedSource.Received;
+import io.descoped.dc.testkit.simulator.ScriptedSource;
+import io.descoped.dc.testkit.simulator.ScriptedSource.Received;
 import io.descoped.dc.test.simulator.Simulator;
 import io.descoped.dc.testkit.Message;
 

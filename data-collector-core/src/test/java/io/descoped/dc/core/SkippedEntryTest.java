@@ -1,11 +1,11 @@
 package io.descoped.dc.core;
 
-import io.descoped.dc.core.executor.WorkerStatus;
-import io.descoped.dc.test.content.RefusingContentStore;
+import io.descoped.dc.testkit.RunStatus;
+import io.descoped.dc.testkit.content.RefusingContentStore;
 import io.descoped.dc.test.server.TestServer;
 import io.descoped.dc.test.server.TestServerExtension;
-import io.descoped.dc.test.simulator.ScriptedSource.Answer;
-import io.descoped.dc.test.simulator.ScriptedSource.Received;
+import io.descoped.dc.testkit.simulator.ScriptedSource.Answer;
+import io.descoped.dc.testkit.simulator.ScriptedSource.Received;
 import io.descoped.dc.testkit.Ending;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
@@ -163,11 +163,11 @@ class SkippedEntryTest {
     }
 
     // the requests of a run that ends as it should: the lines the source got in it, sorted
-    static List<String> requests(EngineCase engineCase, String text, WorkerStatus status) throws InterruptedException {
+    static List<String> requests(EngineCase engineCase, String text, RunStatus status) throws InterruptedException {
         return requests(engineCase, status, () -> engineCase.run(text));
     }
 
-    static List<String> requests(EngineCase engineCase, WorkerStatus status, Run run) throws InterruptedException {
+    static List<String> requests(EngineCase engineCase, RunStatus status, Run run) throws InterruptedException {
         int before = engineCase.source().lines().size();
         Ending ending = run.run();
         assertEquals(status, ending.status(), ending.causes()::toString);
@@ -189,7 +189,7 @@ class SkippedEntryTest {
     void thatAResumedRunAsksNoDetailOfAnEntryItSkips() throws Exception {
         try (EngineCase engineCase = EngineCase.of(testServer)) {
             scripted(engineCase);
-            List<String> stopped = requests(engineCase, WorkerStatus.FAILED, () -> engineCase.run(DETAILS,
+            List<String> stopped = requests(engineCase, RunStatus.FAILED, () -> engineCase.run(DETAILS,
                     RefusingContentStore.refusingFrom(engineCase.store(), TOPIC, "e2")));
             // one of two outcomes, each request once
             assertTrue(stopped.equals(List.of("GET /details/e1", "GET /details/e2", "GET /entries?page=0"))
@@ -199,8 +199,8 @@ class SkippedEntryTest {
 
             assertEquals(List.of("GET /details/e2", "GET /details/e3", "GET /details/e4", "GET /details/e5",
                     "GET /entries?page=0", "GET /entries?page=1"),
-                    requests(engineCase, DETAILS, WorkerStatus.COMPLETED));
-            assertEquals(List.of("GET /entries?page=1"), requests(engineCase, DETAILS, WorkerStatus.COMPLETED));
+                    requests(engineCase, DETAILS, RunStatus.COMPLETED));
+            assertEquals(List.of("GET /entries?page=1"), requests(engineCase, DETAILS, RunStatus.COMPLETED));
             assertEquals(List.of("e1", "e2", "e3", "e4", "e5"), engineCase.positions(TOPIC));
         }
     }
@@ -217,7 +217,7 @@ class SkippedEntryTest {
                 Instant now = EIGHT.plus(Duration.ofMinutes(minutes));
                 source.now = now;
                 engineCase.settings().clock(Clock.fixed(now, ZoneOffset.UTC));
-                runs.add(requests(engineCase, CARRIED, WorkerStatus.COMPLETED));
+                runs.add(requests(engineCase, CARRIED, RunStatus.COMPLETED));
             }
 
             assertEquals(List.of(
@@ -235,11 +235,11 @@ class SkippedEntryTest {
     void thatASkippedEntryWithAListingOfItsOwnStillRunsIt() throws Exception {
         try (EngineCase engineCase = EngineCase.of(testServer)) {
             scripted(engineCase);
-            List<String> first = requests(engineCase, NESTED, WorkerStatus.COMPLETED);
+            List<String> first = requests(engineCase, NESTED, RunStatus.COMPLETED);
             assertEquals(List.of("GET /accounts", "GET /accounts/a1/history?page=0", "GET /accounts/a1/history?page=1",
                     "GET /accounts/a2/history?page=0", "GET /accounts/a2/history?page=1"), first);
 
-            assertEquals(first, requests(engineCase, NESTED, WorkerStatus.COMPLETED));
+            assertEquals(first, requests(engineCase, NESTED, RunStatus.COMPLETED));
             assertEquals(List.of("a1", "a2"), engineCase.positions(TOPIC));
         }
     }

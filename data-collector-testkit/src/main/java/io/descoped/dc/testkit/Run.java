@@ -1,8 +1,6 @@
 package io.descoped.dc.testkit;
 
-import io.descoped.dc.core.executor.Worker;
-import io.descoped.dc.core.executor.WorkerStatus;
-
+import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 
@@ -15,20 +13,18 @@ public final class Run {
 
     private static final long RUN_SECONDS = 30;
 
-    private final Worker worker;
+    private final BuiltWorker worker;
     private final Thread thread;
-    private final AtomicReference<WorkerStatus> status;
     private final AtomicReference<Throwable> failure = new AtomicReference<>();
 
-    private Run(Worker worker, AtomicReference<WorkerStatus> status) {
+    private Run(BuiltWorker worker) {
         this.worker = worker;
-        this.status = status;
         this.thread = new Thread(this::run, "specification-case-run");
     }
 
-    // starts a worker whose observer gives its status
-    static Run start(Worker worker, AtomicReference<WorkerStatus> status) {
-        Run run = new Run(worker, status);
+    // starts a worker the case built
+    static Run start(BuiltWorker worker) {
+        Run run = new Run(worker);
         run.thread.start();
         return run;
     }
@@ -41,13 +37,18 @@ public final class Run {
         }
     }
 
-    /**
-     * The worker of the run.
-     *
-     * @return the worker
-     */
-    public Worker worker() {
+    // the worker the case built for the run
+    BuiltWorker built() {
         return worker;
+    }
+
+    /**
+     * The id of the run's worker, by which an engine observer hears its events.
+     *
+     * @return the id
+     */
+    public UUID workerId() {
+        return worker.id();
     }
 
     /**
@@ -63,7 +64,7 @@ public final class Run {
      * Asks the run to stop, as the server stops a task.
      */
     public void stop() {
-        worker.terminate();
+        worker.stop();
     }
 
     /**
@@ -72,7 +73,7 @@ public final class Run {
      * @return whether it has ended
      */
     public boolean hasEnded() {
-        return status.get() != null;
+        return worker.status() != null;
     }
 
     /**
@@ -84,6 +85,6 @@ public final class Run {
     public Ending awaitEnd() throws InterruptedException {
         thread.join(TimeUnit.SECONDS.toMillis(RUN_SECONDS));
         assertFalse(thread.isAlive(), "the run ends");
-        return new Ending(status.get(), failure.get());
+        return new Ending(worker.status(), failure.get());
     }
 }

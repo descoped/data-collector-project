@@ -1,10 +1,10 @@
 package io.descoped.dc.core;
 
-import io.descoped.dc.core.executor.WorkerStatus;
+import io.descoped.dc.testkit.RunStatus;
 import io.descoped.dc.test.server.TestServer;
 import io.descoped.dc.test.server.TestServerExtension;
-import io.descoped.dc.test.simulator.ScriptedSource.Answer;
-import io.descoped.dc.test.simulator.ScriptedSource.Received;
+import io.descoped.dc.testkit.simulator.ScriptedSource.Answer;
+import io.descoped.dc.testkit.simulator.ScriptedSource.Received;
 import io.descoped.dc.testkit.Ending;
 import io.descoped.dc.testkit.Run;
 import org.junit.jupiter.api.Test;
@@ -62,7 +62,7 @@ class LimitsLanguageTest {
 
             Ending ending = engineCase.run(documents("busy", limits("busy when status 420"), "/docs/${id}"));
 
-            assertEquals(WorkerStatus.COMPLETED, ending.status(), ending.causes()::toString);
+            assertEquals(RunStatus.COMPLETED, ending.status(), ending.causes()::toString);
             Instant told = documentRequests(engineCase, "/docs/5").getFirst().at();
             for (Received request : engineCase.source().requests()) {
                 long after = Duration.between(told, request.at()).toMillis();
@@ -94,7 +94,7 @@ class LimitsLanguageTest {
 
             Ending ending = engineCase.run(documents("not-busy", "", "/docs/${id}"));
 
-            assertEquals(WorkerStatus.FAILED, ending.status());
+            assertEquals(RunStatus.FAILED, ending.status());
             assertEquals(List.of(), limits.paused);
         }
     }
@@ -115,7 +115,7 @@ class LimitsLanguageTest {
             Ending ending = engineCase.run(documents("blocked-status", limits("blocked when status 451"),
                     "/docs/${id}"));
 
-            assertEquals(WorkerStatus.FAILED, ending.status());
+            assertEquals(RunStatus.FAILED, ending.status());
             // the request that met the block, or one that came to the host after it, which also says when it ends
             assertTrue(ending.causes().stream().anyMatch(cause -> cause.startsWith("HostBlockedException: The host"
                     + " source.test blocked dc (status 451, which the text says is a block): its requests are not"
@@ -147,7 +147,7 @@ class LimitsLanguageTest {
             Ending ending = engineCase.run(documents("blocked-size", limits("blocked when body under 1 KB"),
                     "/docs/${id}"));
 
-            assertEquals(WorkerStatus.FAILED, ending.status());
+            assertEquals(RunStatus.FAILED, ending.status());
             assertTrue(ending.causes().stream().anyMatch(cause -> cause.startsWith("HostBlockedException: The host"
                     + " source.test blocked dc (an answer 200 smaller than the text says content is)")),
                     ending.causes()::toString);
@@ -204,7 +204,7 @@ class LimitsLanguageTest {
                     }
                     """);
 
-            assertEquals(WorkerStatus.COMPLETED, ending.status(), ending.causes()::toString);
+            assertEquals(RunStatus.COMPLETED, ending.status(), ending.causes()::toString);
             assertEquals(List.of(), limits.blocked);
             assertEquals(1, documentRequests(engineCase, "/token").size());
             assertEquals(positions(6), engineCase.positions("size"));
@@ -224,7 +224,7 @@ class LimitsLanguageTest {
                     at most 4 at once
                           start with 1 at once"""), "/docs/${id}"));
 
-            assertEquals(WorkerStatus.COMPLETED, ending.status(), ending.causes()::toString);
+            assertEquals(RunStatus.COMPLETED, ending.status(), ending.causes()::toString);
             List<Received> documents = documentRequests(engineCase, "/docs/");
             assertEquals(List.of(1, 1, 1, 1), documents.subList(0, 4).stream().map(Received::inFlight).toList(),
                     "one at a time while the first window is answered");
@@ -303,7 +303,7 @@ class LimitsLanguageTest {
                     }
                     """);
 
-            assertEquals(WorkerStatus.COMPLETED, ending.status(), ending.causes()::toString);
+            assertEquals(RunStatus.COMPLETED, ending.status(), ending.causes()::toString);
             assertEquals(1, mostAtAuth.get(), "auth.test one at a time");
             assertTrue(mostAtSource.get() >= 2 && mostAtSource.get() <= 4, "the source up to four: "
                     + mostAtSource.get());
@@ -336,12 +336,12 @@ class LimitsLanguageTest {
             Ending ofB = engineCase.run(documentsAt("allowance-b", "", "b"));
             Ending ofA = a.awaitEnd();
 
-            assertEquals(WorkerStatus.FAILED, ofB.status());
+            assertEquals(RunStatus.FAILED, ofB.status());
             assertEquals(7, documentRequests(engineCase, "/b/items").size(),
                     () -> "one attempt and six retries: " + engineCase.source().lines());
             assertTrue(ofB.causes().getFirst().startsWith("IllegalStateException: No response received. The retry"
                     + " budget of the host is spent"), ofB.causes()::toString);
-            assertEquals(WorkerStatus.COMPLETED, ofA.status(), ofA.causes()::toString);
+            assertEquals(RunStatus.COMPLETED, ofA.status(), ofA.causes()::toString);
             assertEquals(List.of("1"), engineCase.positions("allowance-a"));
         }
     }

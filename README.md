@@ -75,15 +75,15 @@ server and its plug-ins are in the image only. Import `data-collector-bom` to al
 <dependency>
     <groupId>io.descoped.dc</groupId>
     <artifactId>data-collector-bom</artifactId>
-    <version>4.0.0</version>
+    <version>4.0.0-SNAPSHOT</version>
     <type>pom</type>
     <scope>import</scope>
 </dependency>
 ```
 
-4.0.0 is the first release on Central. SNAPSHOTs, for development across repositories, are at
-`https://maven.descoped.io/`, `X.Y.Z-SNAPSHOT` from `master` (see
-[SNAPSHOTs](docs/developer/build.md#snapshots)). Releases are made as [Releasing](docs/releasing.md) says.
+No jar of dc is released: the SNAPSHOTs are at `https://maven.descoped.io/`, `X.Y.Z-SNAPSHOT` from `master` (see
+[SNAPSHOTs](docs/developer/build.md#snapshots)), and how released versions of the libraries will be distributed is not
+decided yet. Releases of the image are made as [Releasing](docs/releasing.md) says.
 
 | Module | JPMS module | Role |
 |---|---|---|
@@ -91,15 +91,16 @@ server and its plug-ins are in the image only. Import `data-collector-bom` to al
 | [data-collector-dsl](data-collector-dsl) | `io.descoped.dc.dsl` | The text language of specifications: the parser, its syntax tree and its diagnostics |
 | [data-collector-dsl-model](data-collector-dsl-model) | `io.descoped.dc.dsl.model` | The text of a specification read into the model, with its diagnostics and a source map, and a model printed as text |
 | [data-collector-core](data-collector-core) | `io.descoped.dc.core` | The engine: `Worker`, the check of a specification, the engine, which runs its model, the values of a specification, the functions and the request signers a deployment gives, the query languages jq, XPath and regex, HTTP client, client certificates, Maskinporten JWT, metrics |
-| [data-collector-content-store-discarding](data-collector-content-store-discarding) | `io.descoped.dc.content.discarding` | Content store `discarding`, the default of a `Worker` built without a content store setting: behaves as `rawdata`, drops the content |
-| [data-collector-content-store-rawdata](data-collector-content-store-rawdata) | `io.descoped.dc.content.rawdata` | Content store `rawdata`: content to rawdata-client topics, optionally encrypted |
-| [data-collector-query-css](data-collector-query-css) | `io.descoped.dc.query.css` | Query language `css`: CSS selectors for HTML, with jsoup |
-| [data-collector-limits-postgres](data-collector-limits-postgres) | `io.descoped.dc.limits.postgres` | Store of host state `postgres`: several instances of dc share each host's limits; not in the image ([Running dc](docs/user/operations.md#several-instances-postgres)) |
-| [data-collector-fetcher-browser](data-collector-fetcher-browser) | `io.descoped.dc.fetcher.browser` | Fetcher `browser`: pages rendered by Lightpanda, a headless browser in containers of its own |
-| [data-collector-connector-sharepoint](data-collector-connector-sharepoint) | `io.descoped.dc.connector.sharepoint` | Connector `sharepoint`: the sites, drives and files of SharePoint Online through Microsoft Graph; not in the image ([Reading SharePoint](docs/user/sharepoint.md)) |
+| [data-collector-content-store-discarding](plugins/data-collector-content-store-discarding) | `io.descoped.dc.content.discarding` | Content store `discarding`, the default of a `Worker` built without a content store setting: behaves as `rawdata`, drops the content |
+| [data-collector-content-store-rawdata](plugins/data-collector-content-store-rawdata) | `io.descoped.dc.content.rawdata` | Content store `rawdata`: content to rawdata-client topics, optionally encrypted |
+| [data-collector-query-css](plugins/data-collector-query-css) | `io.descoped.dc.query.css` | Query language `css`: CSS selectors for HTML, with jsoup |
+| [data-collector-limits-postgres](plugins/data-collector-limits-postgres) | `io.descoped.dc.limits.postgres` | Store of host state `postgres`: several instances of dc share each host's limits; not in the image ([Running dc](docs/user/operations.md#several-instances-postgres)) |
+| [data-collector-fetcher-browser](plugins/data-collector-fetcher-browser) | `io.descoped.dc.fetcher.browser` | Fetcher `browser`: pages rendered by Lightpanda, a headless browser in containers of its own |
+| [data-collector-connector-sharepoint](plugins/data-collector-connector-sharepoint) | `io.descoped.dc.connector.sharepoint` | Connector `sharepoint`: the sites, drives and files of SharePoint Online through Microsoft Graph; not in the image ([`sharepoint 1`](plugins/data-collector-connector-sharepoint/docs/sharepoint.md)) |
 | [data-collector-server-base](data-collector-server-base) | `io.descoped.dc.application` | The Undertow application: configuration, authentication, routing, CORS, health, Prometheus metrics |
 | [data-collector-server](data-collector-server) | `io.descoped.dc.server` | The server: tasks, integrity check (LMDB) and recovery; the Docker image |
-| [data-collector-testutils](data-collector-testutils) | (class path) | JUnit harness: embedded test server with mock data, test client, simulated sources, the contracts of the plug-ins |
+| [data-collector-testutils](data-collector-testutils) | (class path) | JUnit harness of dc's own tests: embedded test server with mock data, test client, simulated sources |
+| [data-collector-testkit-base](data-collector-testkit-base) | (class path) | The part of the test kit that runs no specification: the contracts of the plug-ins, the documents of a plug-in's feature, the captured log |
 | [data-collector-testkit](data-collector-testkit) | (class path) | The test kit: run a specification against a scripted or recorded source and assert on what it did ([The test kit](docs/developer/testkit.md)) |
 | [data-collector-simulators](data-collector-simulators) | (class path) | Maskinporten and the shape of one issuer (HelseID), simulated for dc's tests and the collectors'; not published |
 | [data-collector-samples](data-collector-samples) | (class path) | Example specifications run as tests; not published |

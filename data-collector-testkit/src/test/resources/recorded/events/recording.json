@@ -1,4 +1,0 @@
-[
-  {"method": "GET", "target": "/events?kind=all&page=1", "status": 200, "headers": {"Content-Type": ["application/json"]}, "body": "page-1.json"},
-  {"method": "GET", "target": "/events?kind=all&page=2", "status": 200, "headers": {"Content-Type": ["application/json"]}, "body": "page-2.json"}
-]

@@ -31,11 +31,16 @@ document for people, listed below, and a JSON document for tools, written from t
 | [jq](jq.md) | 1 | Queries in jq, on JSON | [`jq-1.json`](jq-1.json) |
 | [xpath](xpath.md) | 1 | Queries in XPath, on XML | [`xpath-1.json`](xpath-1.json) |
 | [regex](regex.md) | 1 | Regular expressions, on the text of the query before | [`regex-1.json`](regex-1.json) |
-| [css](css.md) | 1 | CSS selectors, on HTML | [`css-1.json`](css-1.json) |
 | a provider of functions | its own | The functions a deployment adds, called as `name.function(...)` ([core](core.md#functions-of-a-deployment)) | from the server, `GET /language/<name>/<version>` |
 | a provider of signers | its own | The signers a deployment adds, named as `signed by name.signer(...)` ([api](api.md#signers)) | from the server, `GET /language/<name>/<version>` |
 | a fetcher | its own | A way to fetch a request that a deployment adds, named as `fetch with name(...)` ([api](api.md#fetchers)) | from the server, `GET /language/<name>/<version>` |
 | a connector | its own | The words of one product's API that a deployment adds: a function `name id { ... }` whose lines are words of its own ([Connectors](#connectors)). Builds on `api` | from the server, `GET /language/<name>/<version>` |
+
+A plug-in that adds a feature keeps the feature's documents in its own module, in its `docs` folder, written from its
+own tables as dc's are: its reference, its JSON document, and its TextMate grammar, `<name>.tmLanguage.json`, which an
+editor or a highlighter adds beside `dc.tmLanguage.json` to colour what the plug-in adds. The references of the
+plug-ins of this repository, among them `css`, `browser` and `sharepoint`, are the section
+[Extension languages](../extensions/README.md).
 
 `core`, `api`, `crawl`, `journey`, `auth`, `jq`, `xpath` and `regex` are built into dc. `css` is a
 [plug-in](../glossary.md#plug-in) that the server image ships, and so is the fetcher `browser 1`. A deployment adds

@@ -1,11 +1,11 @@
 package io.descoped.dc.core;
 
-import io.descoped.dc.core.executor.WorkerStatus;
+import io.descoped.dc.testkit.RunStatus;
 import io.descoped.dc.test.server.TestServer;
 import io.descoped.dc.test.server.TestServerExtension;
-import io.descoped.dc.test.simulator.ScriptedSource;
-import io.descoped.dc.test.simulator.ScriptedSource.Answer;
-import io.descoped.dc.test.simulator.ScriptedSource.Received;
+import io.descoped.dc.testkit.simulator.ScriptedSource;
+import io.descoped.dc.testkit.simulator.ScriptedSource.Answer;
+import io.descoped.dc.testkit.simulator.ScriptedSource.Received;
 import io.descoped.dc.test.simulator.Simulator;
 import io.descoped.dc.testkit.Ending;
 import io.descoped.dc.testkit.Run;
@@ -182,7 +182,7 @@ class ConcurrencyPinsTest {
             }
             Ending ending = run.awaitEnd();
 
-            assertEquals(WorkerStatus.COMPLETED, ending.status(), ending.causes()::toString);
+            assertEquals(RunStatus.COMPLETED, ending.status(), ending.causes()::toString);
             assertEquals(count + 1, engineCase.source().requests().size());
             assertEquals(positions(0, count), engineCase.positions(TOPIC));
         }
@@ -205,7 +205,7 @@ class ConcurrencyPinsTest {
                 hold.release();
             }
 
-            assertEquals(WorkerStatus.COMPLETED, run.awaitEnd().status());
+            assertEquals(RunStatus.COMPLETED, run.awaitEnd().status());
             assertEquals(positions(0, 20), engineCase.positions(TOPIC));
         }
     }
@@ -237,7 +237,7 @@ class ConcurrencyPinsTest {
                         IntStream.range(0, pages).mapToObj(page -> PAGE_REQUEST + page)).sorted().toList();
                 assertEquals(expected, whileHeld, "read-ahead " + readAhead);
 
-                assertEquals(WorkerStatus.COMPLETED, run.awaitEnd().status());
+                assertEquals(RunStatus.COMPLETED, run.awaitEnd().status());
                 assertEquals(IntStream.rangeClosed(0, 20).mapToObj(page -> PAGE_REQUEST + page).toList(),
                         engineCase.source().lines().stream().filter(line -> line.startsWith("GET /items")).toList());
                 assertEquals(positions(0, 40), engineCase.positions(TOPIC));
@@ -265,7 +265,7 @@ class ConcurrencyPinsTest {
                 hold.release();
             }
 
-            assertEquals(WorkerStatus.COMPLETED, run.awaitEnd().status());
+            assertEquals(RunStatus.COMPLETED, run.awaitEnd().status());
             assertEquals(positions(0, 40), engineCase.positions(TOPIC));
         }
     }
@@ -287,7 +287,7 @@ class ConcurrencyPinsTest {
             } finally {
                 hold.release();
             }
-            assertEquals(WorkerStatus.COMPLETED, run.awaitEnd().status());
+            assertEquals(RunStatus.COMPLETED, run.awaitEnd().status());
             assertEquals(positions(0, 20), engineCase.positions(TOPIC));
         }
         try (EngineCase engineCase = quietCase()) {
@@ -302,7 +302,7 @@ class ConcurrencyPinsTest {
             } finally {
                 hold.release();
             }
-            assertEquals(WorkerStatus.COMPLETED, run.awaitEnd().status());
+            assertEquals(RunStatus.COMPLETED, run.awaitEnd().status());
             assertEquals(positions(0, 20), engineCase.positions(TOPIC));
         }
     }
@@ -317,7 +317,7 @@ class ConcurrencyPinsTest {
             engineCase.source().script(request -> items(request, ids(0, 2), true));
             Ending ending = engineCase.start(PAGES.formatted(JSON_ITEMS, NO_NEXT)).awaitEnd();
 
-            assertEquals(WorkerStatus.COMPLETED, ending.status(), ending.causes()::toString);
+            assertEquals(RunStatus.COMPLETED, ending.status(), ending.causes()::toString);
             assertEquals(List.of(PAGE_REQUEST + 0, DOC + 0, DOC + 1), engineCase.source().lines());
             assertEquals(positions(0, 2), engineCase.positions(TOPIC));
             assertEquals(1, engineCase.source().maxInFlight(), "one place, one request at once");
@@ -345,7 +345,7 @@ class ConcurrencyPinsTest {
             }
             Ending ending = run.awaitEnd();
 
-            assertEquals(WorkerStatus.COMPLETED, ending.status(), ending.causes()::toString);
+            assertEquals(RunStatus.COMPLETED, ending.status(), ending.causes()::toString);
             assertEquals(2501, engineCase.source().lines().size());
             assertEquals(positions(1, 2501), engineCase.positions(TOPIC));
         }
@@ -370,7 +370,7 @@ class ConcurrencyPinsTest {
             }
             Ending ending = run.awaitEnd();
 
-            assertEquals(WorkerStatus.CANCELED, ending.status());
+            assertEquals(RunStatus.CANCELED, ending.status());
             assertTrue(ending.isStopped(), ending.causes()::toString);
             assertEquals(1001, engineCase.source().lines().size(), "no item after the first thousand is asked for");
             assertEquals(List.of(), engineCase.positions(TOPIC));

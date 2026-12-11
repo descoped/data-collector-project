@@ -1,7 +1,7 @@
 package io.descoped.dc.core.limits;
 
 import io.descoped.dc.api.limits.HostStateStore;
-import io.descoped.dc.test.contract.HostStateStoreContract;
+import io.descoped.dc.testkit.contract.HostStateStoreContract;
 
 /*
  * The store of host state in memory keeps the contract of every store; what it keeps lives as long as it does.

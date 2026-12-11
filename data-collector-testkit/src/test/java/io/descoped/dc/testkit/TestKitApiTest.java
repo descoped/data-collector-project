@@ -1,86 +1,79 @@
 package io.descoped.dc.testkit;
 
-import io.descoped.dc.test.server.TestUriResolver;
-import io.descoped.dc.test.simulator.ScriptedSource;
-import io.descoped.dc.testkit.contract.ConnectorContract;
-import io.descoped.dc.testkit.contract.ConnectorGrammarContract;
+import io.descoped.dc.core.executor.Worker;
 import org.junit.jupiter.api.Test;
 
-import java.lang.reflect.Constructor;
-import java.lang.reflect.Method;
-import java.lang.reflect.Modifier;
-import java.lang.reflect.ParameterizedType;
-import java.lang.reflect.Type;
-import java.lang.reflect.WildcardType;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
-import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /*
- * The signatures of the kit, which is stable (docs/developer/testkit.md): types of the JDK, of the plug-in API, of
- * the embedding API of core, of the kit and the types of testutils the kit gives, and no class of the engine.
+ * The signatures of the kit, which is stable (docs/developer/testkit.md): every class a caller sees in its exported
+ * packages, with its supertypes, fields, nested types, methods and constructors, has only types of the JDK, of the
+ * plug-in API (not its internal package), of JUnit and of the kit and its base, and no class of dc's core, so a
+ * plug-in's tests name only the API and the kit. The base's own test (TestKitBaseApiTest) holds the base.
  */
 class TestKitApiTest {
 
-    static final List<Class<?>> API = List.of(SpecificationCase.class, Run.class, Ending.class, Message.class,
-            StreamGuarantees.class, ConnectorGrammarContract.class, ConnectorContract.class);
-
-    static final List<String> PACKAGES = List.of("java.", "io.descoped.dc.api.", "io.descoped.dc.core.executor.",
-            "io.descoped.dc.testkit.");
-
-    static final Set<String> OF_TESTUTILS = Set.of(TestUriResolver.class.getName(), ScriptedSource.class.getName(),
-            ScriptedSource.Answer.class.getName(), ScriptedSource.Received.class.getName());
+    static final String MODULE = "io.descoped.dc.testkit";
 
     @Test
-    void thatNoSignatureHasATypeOfTheEngine() {
-        List<String> found = new ArrayList<>();
-        for (Class<?> type : API) {
-            for (Method method : type.getDeclaredMethods()) {
-                if (seen(method.getModifiers()) && !method.isSynthetic()) {
-                    Stream.concat(Stream.of(method.getGenericReturnType()),
-                            Stream.of(method.getGenericParameterTypes()))
-                            .forEach(of -> check(of, type.getSimpleName() + "." + method.getName(), found));
-                }
-            }
-            for (Constructor<?> constructor : type.getDeclaredConstructors()) {
-                if (seen(constructor.getModifiers())) {
-                    Stream.of(constructor.getGenericParameterTypes())
-                            .forEach(of -> check(of, type.getSimpleName(), found));
-                }
-            }
-        }
-        assertEquals(List.of(), found);
+    void thatNoSignatureHasATypeOfCore() {
+        assertEquals(List.of(), ApiSignatures.outside(ApiSignatures.classes(MODULE), TestKitApiTest::allowed));
     }
 
-    private static boolean seen(int modifiers) {
-        return Modifier.isPublic(modifiers) || Modifier.isProtected(modifiers);
+    @Test
+    void thatEveryExportedPackageIsRead() {
+        List<Class<?>> classes = ApiSignatures.classes(MODULE);
+        assertEquals(Set.of("io.descoped.dc.testkit", "io.descoped.dc.testkit.connector"),
+                Set.copyOf(classes.stream().map(Class::getPackageName).toList()));
+        assertTrue(classes.containsAll(List.of(SpecificationCase.class, Run.class, Ending.class, Message.class,
+                StreamGuarantees.class)), classes::toString);
     }
 
-    private static void check(Type type, String where, List<String> found) {
-        switch (type) {
-            case Class<?> of when of.isArray() -> check(of.getComponentType(), where, found);
-            case Class<?> of when of.isPrimitive() -> {
-                // a primitive belongs to no library
-            }
-            case Class<?> of -> {
-                if (PACKAGES.stream().noneMatch(of.getName()::startsWith) && !OF_TESTUTILS.contains(of.getName())) {
-                    found.add(where + " has " + of.getName());
-                }
-            }
-            case ParameterizedType of -> {
-                check(of.getRawType(), where, found);
-                Stream.of(of.getActualTypeArguments()).forEach(argument -> check(argument, where, found));
-            }
-            case WildcardType of -> {
-                Stream.of(of.getUpperBounds()).forEach(bound -> check(bound, where, found));
-                Stream.of(of.getLowerBounds()).forEach(bound -> check(bound, where, found));
-            }
-            default -> {
-                // a type variable of the method
-            }
+    // the scan sees what it is to hold: with the kit's own types left out, a case's run and its ending are reported
+    @Test
+    void thatTheScanReportsWhatIsNotAllowed() {
+        List<String> found = ApiSignatures.outside(ApiSignatures.classes(MODULE),
+                type -> allowed(type) && !type.getName().startsWith("io.descoped.dc.testkit."));
+        assertTrue(found.contains("io.descoped.dc.testkit.SpecificationCase.start() has io.descoped.dc.testkit.Run"),
+                found::toString);
+        assertTrue(found.contains("io.descoped.dc.testkit.Ending.status() has io.descoped.dc.testkit.RunStatus"),
+                found::toString);
+    }
+
+    // nothing in the kit's jars gives out a type of core, whatever its visibility, since on the class path (patch mode)
+    // reflection reaches every member: what dc's own tests reach of a case's worker (CaseEngine, and the variant of
+    // CaseWorkers that keeps the worker) is in data-collector-testkit/src/engine/java, which only dc's tests compile
+    @Test
+    void thatNoClassOfTheKitsJarsHandsOutATypeOfCore() {
+        for (String module : List.of(MODULE, "io.descoped.dc.testkit.base")) {
+            List<Class<?>> classes = ApiSignatures.allClasses(module);
+            assertEquals(List.of(), ApiSignatures.handingOut(classes, TestKitApiTest::core), module);
+            assertEquals(List.of(), classes.stream().map(Class::getName)
+                    .filter(name -> name.startsWith("io.descoped.dc.testkit.engine.")).toList(), module);
         }
+    }
+
+    // the scan sees what it is to hold: dc's worker hands out its builder
+    @Test
+    void thatTheScanReportsWhatHandsOutATypeOfCore() {
+        List<String> found = ApiSignatures.handingOut(List.of(Worker.class), TestKitApiTest::core);
+        assertTrue(found.contains("io.descoped.dc.core.executor.Worker.newBuilder() has "
+                + "io.descoped.dc.core.executor.Worker$WorkerBuilder"), found::toString);
+    }
+
+    static boolean core(Class<?> type) {
+        return type.getName().startsWith("io.descoped.dc.core.");
+    }
+
+    static boolean allowed(Class<?> type) {
+        String name = type.getName();
+        return type.getModule().getName() != null && type.getModule().getName().startsWith("java.")
+                || name.startsWith("io.descoped.dc.api.") && !name.startsWith("io.descoped.dc.api.internal.")
+                || name.startsWith("org.junit.jupiter.api.")
+                || name.startsWith("io.descoped.dc.testkit.");
     }
 }

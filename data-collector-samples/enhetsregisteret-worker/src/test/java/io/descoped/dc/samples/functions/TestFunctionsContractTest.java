@@ -1,7 +1,7 @@
 package io.descoped.dc.samples.functions;
 
 import io.descoped.dc.api.function.FunctionProvider;
-import io.descoped.dc.test.contract.FunctionProviderContract;
+import io.descoped.dc.testkit.contract.FunctionProviderContract;
 
 /*
  * The sample provider of functions, sign 1, holds to the contract of a provider of functions: sign.hmac gives its

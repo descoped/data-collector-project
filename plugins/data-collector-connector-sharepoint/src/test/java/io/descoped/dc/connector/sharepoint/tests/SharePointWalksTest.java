@@ -1,0 +1,484 @@
+package io.descoped.dc.connector.sharepoint.tests;
+
+import io.descoped.dc.connector.sharepoint.simulator.GraphTenant;
+import io.descoped.dc.testkit.content.RefusingContentStore;
+import io.descoped.dc.testkit.Ending;
+import io.descoped.dc.testkit.Message;
+import io.descoped.dc.testkit.SpecificationCase;
+import io.descoped.dc.testkit.StreamGuarantees;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
+
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.SplittableRandom;
+import java.util.concurrent.TimeUnit;
+import java.util.function.Consumer;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/**
+ * Made-up walks of {@code sharepoint 1} over the simulated tenant: a tenant of one to three sites, each with drives,
+ * files and folders, perhaps a list with items and pages, a page size of one to three, and one to three passes, each
+ * after changes (files added, changed and deleted, list items added, changed and deleted, pages added, changed and
+ * removed, lists and sites added and removed, an item given again on a later page), perhaps after Graph forgot every
+ * delta link, and each perhaps stopped by a publish its store refuses; read with {@code versions latest} or
+ * {@code versions all}. Each case is made from a
+ * {@link SplittableRandom} of the seed and its number.
+ * <p>
+ * Each pass of a run nothing disturbed is held to what the tenant alone says it must write
+ * ({@link GraphTenant#expected}), and each run that was stopped and resumed to that run
+ * ({@link StreamGuarantees}). {@code -Dsharepoint.seed=... -Dsharepoint.walk=...} runs one case again alone,
+ * {@code -Dsharepoint.walks=...} more.
+ */
+class SharePointWalksTest {
+
+    static final int WALKS = 100;
+    static final String GRAPH = "https://graph.microsoft.com";
+    static final String FILES = "https://contoso.sharepoint.com";
+    static final String TOPIC = "sharepoint-walks";
+    static final String TEXT = """
+            specification SHAREPOINT_WALKS "Made-up walks of a tenant" {
+              uses api 1, sharepoint 1
+              topic "sharepoint-walks"
+              source "https://graph.microsoft.com/v1.0"
+
+              sharepoint contoso {
+                sites all
+                files up to 1 MB
+              }
+            }
+            """;
+
+    // a step of the tenant's layout or a change between passes
+    private record Op(String text, Consumer<GraphTenant> apply) {
+        @Override
+        public String toString() {
+            return text;
+        }
+    }
+
+    // a pass: the changes before it, whether Graph forgot its delta links, and where it stops (below 0: nowhere)
+    private record Pass(List<Op> changes, boolean resync, double stop) {
+    }
+
+    private record WalkCase(long seed, int number, int pageSize, boolean versions, List<Op> layout,
+                            List<Pass> passes) {
+
+        String text() {
+            return versions ? TEXT.replace("files up to 1 MB", "files up to 1 MB\n    versions all") : TEXT;
+        }
+
+        String describe() {
+            StringBuilder text = new StringBuilder("seed " + seed + " walk " + number + ", page size " + pageSize
+                    + (versions ? ", versions all" : "") + "\n  layout: " + layout);
+            for (int n = 0; n < passes.size(); n++) {
+                Pass pass = passes.get(n);
+                text.append("\n  pass ").append(n + 1).append(": ").append(pass.changes())
+                        .append(pass.resync() ? ", delta links forgotten" : "")
+                        .append(pass.stop() < 0 ? "" : ", stopped at " + pass.stop());
+            }
+            return text.toString();
+        }
+    }
+
+    // what the cases covered
+    private static final class Coverage {
+        int stops;
+        int resyncs;
+        int laterPasses;
+        int goneSites;
+        int versions;
+
+        @Override
+        public String toString() {
+            return "stops " + stops + ", resyncs " + resyncs + ", later passes " + laterPasses + ", gone sites "
+                    + goneSites + ", previous versions stored " + versions;
+        }
+    }
+
+    // the generator's view of the tenant, to choose what a change touches
+    private static final class Model {
+        final SplittableRandom random;
+        final List<Op> ops = new ArrayList<>();
+        final List<String> sites = new ArrayList<>();
+        final List<String> files = new ArrayList<>();
+        final List<String> lists = new ArrayList<>();
+        final List<String> items = new ArrayList<>();
+        final List<String> pages = new ArrayList<>();
+        int made;
+
+        Model(SplittableRandom random) {
+            this.random = random;
+        }
+
+        void op(String text, Consumer<GraphTenant> apply) {
+            ops.add(new Op(text, apply));
+        }
+
+        <T> T any(List<T> from) {
+            return from.get(random.nextInt(from.size()));
+        }
+
+        void site() {
+            String site = "s" + made++;
+            sites.add(site);
+            op("site " + site, tenant -> tenant.site(site, "/sites/" + site));
+            int drives = 1 + random.nextInt(2);
+            for (int d = 0; d < drives; d++) {
+                String drive = site + "-d" + d;
+                op("drive " + drive, tenant -> tenant.drive(site, drive, "Documents " + drive));
+                if (random.nextInt(3) == 0) {
+                    op("folder " + drive + "/folder", tenant -> tenant.folder(drive, "folder"));
+                }
+                int count = random.nextInt(5);
+                for (int f = 0; f < count; f++) {
+                    String file = drive + "/f" + made++;
+                    file(file);
+                    if (random.nextInt(3) == 0) {
+                        // a file edited before the first pass: its first version is a previous one
+                        file(file);
+                    }
+                }
+            }
+            if (random.nextBoolean()) {
+                list(site);
+            }
+            int count = random.nextInt(3);
+            for (int p = 0; p < count; p++) {
+                page(site + "/P" + made++);
+            }
+        }
+
+        void file(String file) {
+            String drive = file.substring(0, file.indexOf('/'));
+            String name = file.substring(file.indexOf('/') + 1);
+            String content = "content " + made++;
+            if (!files.contains(file)) {
+                files.add(file);
+            }
+            op("file " + file + " '" + content + "'", tenant -> tenant.file(drive, name, content));
+        }
+
+        void list(String site) {
+            String list = site + "-l";
+            lists.add(list);
+            op("list " + list, tenant -> tenant.list(site, list, "List " + list));
+            int count = random.nextInt(4);
+            for (int n = 0; n < count; n++) {
+                item(list + "/i" + made++);
+            }
+        }
+
+        void item(String item) {
+            String list = item.substring(0, item.indexOf('/'));
+            String key = item.substring(item.indexOf('/') + 1);
+            String title = "title " + made++;
+            if (!items.contains(item)) {
+                items.add(item);
+            }
+            op("item " + item + " '" + title + "'", tenant -> tenant.listItem(list, key, title));
+        }
+
+        void page(String page) {
+            String site = page.substring(0, page.indexOf('/'));
+            String key = page.substring(page.indexOf('/') + 1);
+            String html = "<p>" + made++ + "</p>";
+            if (!pages.contains(page)) {
+                pages.add(page);
+            }
+            op("page " + page + " " + html, tenant -> tenant.page(site, key, html));
+        }
+
+        void change() {
+            switch (random.nextInt(12)) {
+                case 0, 1 -> {
+                    if (!files.isEmpty()) {
+                        file(any(files));
+                    }
+                }
+                case 2 -> {
+                    List<String> drives = sites.stream().map(site -> site + "-d0").toList();
+                    if (!drives.isEmpty()) {
+                        file(any(drives) + "/f" + made++);
+                    }
+                }
+                case 3 -> {
+                    if (!files.isEmpty()) {
+                        String file = any(files);
+                        files.remove(file);
+                        op("delete " + file, tenant -> tenant.delete(file.substring(0, file.indexOf('/')),
+                                file.substring(file.indexOf('/') + 1)));
+                    }
+                }
+                case 4 -> {
+                    if (!items.isEmpty()) {
+                        item(any(items));
+                    }
+                }
+                case 5 -> {
+                    if (!lists.isEmpty()) {
+                        item(any(lists) + "/i" + made++);
+                    }
+                }
+                case 6 -> {
+                    if (!items.isEmpty()) {
+                        String item = any(items);
+                        items.remove(item);
+                        op("delete item " + item, tenant -> tenant.deleteListItem(item.substring(0,
+                                item.indexOf('/')), item.substring(item.indexOf('/') + 1)));
+                    }
+                }
+                case 7 -> {
+                    if (!pages.isEmpty() && random.nextBoolean()) {
+                        page(any(pages));
+                    } else if (!sites.isEmpty()) {
+                        page(any(sites) + "/P" + made++);
+                    }
+                }
+                case 8 -> {
+                    if (!pages.isEmpty()) {
+                        String page = any(pages);
+                        pages.remove(page);
+                        op("remove page " + page, tenant -> tenant.removePage(page.substring(0, page.indexOf('/')),
+                                page.substring(page.indexOf('/') + 1)));
+                    }
+                }
+                case 9 -> site();
+                case 10 -> {
+                    if (sites.size() > 1) {
+                        String site = any(sites);
+                        sites.remove(site);
+                        files.removeIf(file -> file.startsWith(site + "-"));
+                        lists.removeIf(list -> list.startsWith(site + "-"));
+                        items.removeIf(item -> item.startsWith(site + "-"));
+                        pages.removeIf(page -> page.startsWith(site + "/"));
+                        op("remove site " + site, tenant -> tenant.removeSite(site));
+                    } else if (!lists.isEmpty()) {
+                        String list = any(lists);
+                        lists.remove(list);
+                        items.removeIf(item -> item.startsWith(list + "/"));
+                        op("remove list " + list, tenant -> tenant.removeList(list));
+                    }
+                }
+                default -> {
+                    if (!files.isEmpty()) {
+                        String file = any(files);
+                        op("again " + file, tenant -> tenant.again(file.substring(0, file.indexOf('/')),
+                                file.substring(file.indexOf('/') + 1)));
+                    }
+                }
+            }
+        }
+
+        List<Op> take() {
+            List<Op> taken = List.copyOf(ops);
+            ops.clear();
+            return taken;
+        }
+    }
+
+    private static long seed() {
+        return Long.getLong("sharepoint.seed", 1);
+    }
+
+    private static List<Integer> numbers() {
+        Integer one = Integer.getInteger("sharepoint.walk");
+        return one != null ? List.of(one)
+                : IntStream.range(0, Integer.getInteger("sharepoint.walks", WALKS)).boxed().toList();
+    }
+
+    private static WalkCase generate(long seed, int number) {
+        SplittableRandom random = new SplittableRandom(seed * 1_000_003L + number);
+        Model model = new Model(random);
+        int sites = 1 + random.nextInt(3);
+        for (int n = 0; n < sites; n++) {
+            model.site();
+        }
+        if (!model.files.isEmpty() && random.nextInt(3) == 0) {
+            String file = model.any(model.files);
+            model.op("again " + file, tenant -> tenant.again(file.substring(0, file.indexOf('/')),
+                    file.substring(file.indexOf('/') + 1)));
+        }
+        List<Op> layout = model.take();
+        List<Pass> passes = new ArrayList<>();
+        int count = 1 + random.nextInt(3);
+        for (int n = 0; n < count; n++) {
+            if (n > 0) {
+                int changes = 1 + random.nextInt(4);
+                for (int c = 0; c < changes; c++) {
+                    model.change();
+                }
+            }
+            boolean resync = n > 0 && random.nextInt(4) == 0;
+            double stop = random.nextBoolean() ? random.nextDouble() : -1;
+            passes.add(new Pass(model.take(), resync, stop));
+        }
+        return new WalkCase(seed, number, 1 + random.nextInt(3), random.nextBoolean(), layout, passes);
+    }
+
+    private SpecificationCase engineCase(GraphTenant tenant) {
+        SpecificationCase engineCase = SpecificationCase.open().scripted(GRAPH).scripted(FILES);
+        engineCase.source().script(tenant::answer);
+        engineCase.source().answerHeaders(tenant::headers);
+        return engineCase;
+    }
+
+    private static GraphTenant tenant(WalkCase walkCase) {
+        GraphTenant tenant = new GraphTenant(GRAPH + "/v1.0", FILES).pageSize(walkCase.pageSize());
+        walkCase.layout().forEach(op -> op.apply().accept(tenant));
+        return tenant;
+    }
+
+    // the positions a pass wrote, a record's hash of its JSON left out, sorted
+    private static List<String> written(List<Message> before, List<Message> after) {
+        return after.subList(before.size(), after.size()).stream().map(Message::position).map(position ->
+                        position.matches("(site|drive|list):.*") && !position.contains(":gone:")
+                                ? position.substring(0, position.lastIndexOf(':')) + ":*" : position)
+                .sorted().toList();
+    }
+
+    // what a case breaks: each pass of its undisturbed run to the tenant, and its stopped runs to the undisturbed one
+    private List<String> broken(WalkCase walkCase, Coverage coverage) throws InterruptedException {
+        List<String> wrong = new ArrayList<>();
+        List<List<Message>> reference = new ArrayList<>();
+        GraphTenant tenant = tenant(walkCase);
+        try (SpecificationCase engineCase = engineCase(tenant)) {
+            GraphTenant.Mark mark = null;
+            List<Message> before = List.of();
+            for (int n = 0; n < walkCase.passes().size(); n++) {
+                Pass pass = walkCase.passes().get(n);
+                change(tenant, pass);
+                List<String> expected = tenant.expected(mark, n + 1L);
+                Ending ending = engineCase.run(walkCase.text());
+                if (!ending.isCompleted()) {
+                    wrong.add("pass " + (n + 1) + " ended " + ending);
+                    return wrong;
+                }
+                List<Message> after = engineCase.messages(TOPIC);
+                List<String> written = written(before, after);
+                if (!written.equals(expected)) {
+                    List<String> missing = new ArrayList<>(expected);
+                    missing.removeAll(written);
+                    List<String> extra = new ArrayList<>(written);
+                    extra.removeAll(expected);
+                    wrong.add("pass " + (n + 1) + " wrote " + extra + " and not " + missing);
+                }
+                List<String> positions = after.subList(before.size(), after.size()).stream()
+                        .map(Message::position).toList();
+                if (new HashSet<>(positions).size() != positions.size()) {
+                    wrong.add("pass " + (n + 1) + " wrote a position twice in a pass");
+                }
+                if (pass.resync()) {
+                    tenant.rememberDeltaLinks();
+                }
+                coverage.laterPasses += n > 0 ? 1 : 0;
+                coverage.resyncs += pass.resync() ? 1 : 0;
+                coverage.goneSites += (int) written.stream().filter(position -> position.startsWith("site:")
+                        && position.contains(":gone:")).count();
+                coverage.versions += (int) after.subList(before.size(), after.size()).stream()
+                        .flatMap(message -> message.contents().keySet().stream())
+                        .filter(key -> key.startsWith("version/")).count();
+                mark = tenant.mark();
+                reference.add(after);
+                before = after;
+            }
+        }
+        if (!wrong.isEmpty() || walkCase.passes().stream().allMatch(pass -> pass.stop() < 0)) {
+            return wrong;
+        }
+        tenant = tenant(walkCase);
+        try (SpecificationCase engineCase = engineCase(tenant)) {
+            List<Message> before = List.of();
+            for (int n = 0; n < walkCase.passes().size(); n++) {
+                Pass pass = walkCase.passes().get(n);
+                change(tenant, pass);
+                List<Message> undisturbed = reference.get(n);
+                if (pass.stop() >= 0 && undisturbed.size() > before.size()) {
+                    int at = before.size() + (int) (pass.stop() * (undisturbed.size() - before.size()));
+                    String stop = undisturbed.get(at).position();
+                    Ending refused = engineCase.run(walkCase.text(),
+                            RefusingContentStore.refusingFrom(engineCase.store(), TOPIC, stop));
+                    if (!refused.isFailed()) {
+                        wrong.add("pass " + (n + 1) + " stopped at " + stop + " ended " + refused);
+                        return wrong;
+                    }
+                    coverage.stops++;
+                    List<Message> interrupted = engineCase.messages(TOPIC);
+                    Ending resumed = engineCase.run(walkCase.text());
+                    if (!resumed.isCompleted()) {
+                        wrong.add("pass " + (n + 1) + " resumed after " + stop + " ended " + resumed);
+                        return wrong;
+                    }
+                    List<Message> after = engineCase.messages(TOPIC);
+                    for (String broken : StreamGuarantees.broken(from(undisturbed, before.size()),
+                            from(interrupted, before.size()), from(after, before.size()))) {
+                        wrong.add("pass " + (n + 1) + " stopped at " + stop + ": " + broken);
+                    }
+                    if (!stored(after).equals(stored(undisturbed))) {
+                        wrong.add("pass " + (n + 1) + " stopped at " + stop + " and resumed is not the stream");
+                    }
+                } else {
+                    engineCase.run(walkCase.text()).assertCompleted();
+                    if (!stored(engineCase.messages(TOPIC)).equals(stored(undisturbed))) {
+                        wrong.add("pass " + (n + 1) + " is not the stream of the run nothing disturbed");
+                    }
+                }
+                if (pass.resync()) {
+                    tenant.rememberDeltaLinks();
+                }
+                if (!wrong.isEmpty()) {
+                    return wrong;
+                }
+                before = undisturbed;
+            }
+        }
+        return wrong;
+    }
+
+    // the messages of a topic a pass wrote: a later pass may write a position an earlier one did, after a restart
+    private static List<Message> from(List<Message> messages, int earlier) {
+        return messages.subList(Math.min(earlier, messages.size()), messages.size());
+    }
+
+    // what a run stored of each message: its position and its contents, less the manifest, which holds the times of
+    // its requests
+    private static List<String> stored(List<Message> messages) {
+        return messages.stream().map(message -> message.position() + message.contents().entrySet().stream()
+                .filter(entry -> !entry.getKey().equals("manifest.json")).sorted(Map.Entry.comparingByKey())
+                .map(entry -> " " + entry.getKey() + "=" + new String(entry.getValue(), StandardCharsets.ISO_8859_1))
+                .collect(Collectors.joining())).toList();
+    }
+
+    private static void change(GraphTenant tenant, Pass pass) {
+        pass.changes().forEach(op -> op.apply().accept(tenant));
+        if (pass.resync()) {
+            tenant.forgetDeltaLinks().refuseTimes();
+        }
+    }
+
+    @Test
+    @Timeout(value = 20, unit = TimeUnit.MINUTES)
+    void eachPassWritesWhatTheTenantSaysAndAStoppedPassResumesToTheSameStream() throws InterruptedException {
+        List<String> broken = new ArrayList<>();
+        Coverage coverage = new Coverage();
+        for (int number : numbers()) {
+            WalkCase walkCase = generate(seed(), number);
+            List<String> wrong = broken(walkCase, coverage);
+            if (!wrong.isEmpty() && broken.add(number + " " + wrong.getFirst()) && broken.size() == 1) {
+                broken.add(walkCase.describe() + "\n" + wrong.stream().collect(Collectors.joining("\n")));
+            }
+        }
+        assertEquals(List.of(), broken);
+        if (numbers().size() == WALKS) {
+            assertTrue(coverage.stops > 40 && coverage.resyncs > 8 && coverage.laterPasses > 70
+                    && coverage.goneSites > 5 && coverage.versions > 25, coverage.toString());
+        }
+    }
+}

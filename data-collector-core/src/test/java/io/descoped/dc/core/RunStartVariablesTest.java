@@ -5,12 +5,12 @@ import io.descoped.dc.api.plan.Diagnostic;
 import io.descoped.dc.api.plan.PlanException;
 import io.descoped.dc.core.executor.ParameterException;
 import io.descoped.dc.core.executor.Worker;
-import io.descoped.dc.core.executor.WorkerStatus;
+import io.descoped.dc.testkit.RunStatus;
 import io.descoped.dc.core.util.CommonUtils;
 import io.descoped.dc.test.server.TestServer;
 import io.descoped.dc.test.server.TestServerExtension;
-import io.descoped.dc.test.simulator.ScriptedSource.Answer;
-import io.descoped.dc.test.simulator.ScriptedSource.Received;
+import io.descoped.dc.testkit.simulator.ScriptedSource.Answer;
+import io.descoped.dc.testkit.simulator.ScriptedSource.Received;
 import io.descoped.dc.testkit.Message;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
@@ -63,7 +63,7 @@ class RunStartVariablesTest {
     @Timeout(120)
     void thatAStepBeforeAnyFeedSeesTheEvaluatedValuesAndALaterVariableReadsAnEarlierOne() throws Exception {
         try (EngineCase engineCase = variablesCase(testServer)) {
-            assertEquals(WorkerStatus.COMPLETED, engineCase.run("""
+            assertEquals(RunStatus.COMPLETED, engineCase.run("""
                     specification VARIABLES "evaluated at the start" {
                       uses api 1
                       topic "variables"
@@ -88,7 +88,7 @@ class RunStartVariablesTest {
     void thatAParameterATaskGivesWinsAndIsNotEvaluated() throws Exception {
         try (EngineCase engineCase = variablesCase(testServer)) {
             engineCase.settings().parameter("v", "${worker}").parameter("kind", "w");
-            assertEquals(WorkerStatus.COMPLETED, engineCase.run("""
+            assertEquals(RunStatus.COMPLETED, engineCase.run("""
                     specification VARIABLES "worker variables" {
                       uses api 1, jq 1
                       topic "variables"
@@ -211,7 +211,7 @@ class RunStartVariablesTest {
     @Timeout(120)
     void thatTwoFeedsStartFromTheVariablesOfTheRunsStart() throws Exception {
         try (EngineCase engineCase = variablesCase(testServer)) {
-            assertEquals(WorkerStatus.COMPLETED, engineCase.run("""
+            assertEquals(RunStatus.COMPLETED, engineCase.run("""
                     specification VARIABLES "two feeds" {
                       uses api 1, jq 1
                       topic "variables"

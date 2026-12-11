@@ -5,13 +5,14 @@ import io.descoped.dc.samples.connector.WalkGenerator.Pass;
 import io.descoped.dc.samples.connector.WalkGenerator.Stop;
 import io.descoped.dc.samples.connector.WalkGenerator.StopKind;
 import io.descoped.dc.samples.connector.WalkGenerator.WalkCase;
-import io.descoped.dc.core.executor.WorkerStatus;
+import io.descoped.dc.testkit.RunStatus;
 import io.descoped.dc.test.connector.CatalogSource;
-import io.descoped.dc.test.content.RefusingContentStore;
+import io.descoped.dc.testkit.content.RefusingContentStore;
 import io.descoped.dc.test.server.TestUriResolver;
 import io.descoped.dc.testkit.Ending;
 import io.descoped.dc.testkit.Message;
 import io.descoped.dc.testkit.SpecificationCase;
+import io.descoped.dc.testkit.engine.CaseEngine;
 
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -307,7 +308,7 @@ final class WalkOracle {
         List<Place> expected = new ArrayList<>();
         AtomicReference<Integer> limit = new AtomicReference<>();
         try (ConnectorCase engineCase = ConnectorCase.of(testServer)) {
-            engineCase.worker(builder -> {
+            CaseEngine.worker(engineCase, builder -> {
                 if (limit.get() != null) {
                     builder.stopAtNumberOfIterations(limit.get());
                 }
@@ -344,7 +345,7 @@ final class WalkOracle {
                 List<Place> passStream;
                 if (stop == null || whole.asked.isEmpty()) {
                     Ending ending = engineCase.run(text);
-                    check(broken, ending.status() == WorkerStatus.COMPLETED, "pass " + pass + " completes: "
+                    check(broken, ending.status() == RunStatus.COMPLETED, "pass " + pass + " completes: "
                             + ending.status() + " " + ending.causes());
                     passStream = whole.written;
                     parts = whole.parts;
@@ -367,13 +368,13 @@ final class WalkOracle {
                     if (stop.kind() == StopKind.REFUSED) {
                         ending = engineCase.run(text, RefusingContentStore.refusingFrom(engineCase.store(), topic,
                                 whole.asked.get(cut)));
-                        check(broken, ending.status() == WorkerStatus.FAILED, "pass " + pass + " stopped at "
+                        check(broken, ending.status() == RunStatus.FAILED, "pass " + pass + " stopped at "
                                 + whole.asked.get(cut) + " fails: " + ending.status() + " " + ending.causes());
                     } else {
                         limit.set(cut);
                         ending = engineCase.run(text);
                         limit.set(null);
-                        check(broken, ending.status() == WorkerStatus.COMPLETED, "pass " + pass + " stopped by the"
+                        check(broken, ending.status() == RunStatus.COMPLETED, "pass " + pass + " stopped by the"
                                 + " limit before " + whole.asked.get(cut) + " completes: " + ending.status() + " "
                                 + ending.causes());
                     }
@@ -401,7 +402,7 @@ final class WalkOracle {
                         return broken;
                     }
                     Ending again = engineCase.run(text);
-                    check(broken, again.status() == WorkerStatus.COMPLETED, "pass " + pass + " goes on and completes: "
+                    check(broken, again.status() == RunStatus.COMPLETED, "pass " + pass + " goes on and completes: "
                             + again.status() + " " + again.causes());
                     passStream = new ArrayList<>(stopped.written.subList(0, written.size()));
                     passStream.addAll(resumed.written);

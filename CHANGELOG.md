@@ -80,12 +80,12 @@ A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2
   of the stored list, and with `files none` the list only. What a text no longer reads that Graph still gives gets
   a record `unread`, and only what Graph no longer gives (a site asked for by its id) `gone`. A page Graph lists and
   answers `404` for is asked for again in the next pass. `specs/sharepoint.dc` is the example, with Graph's budgets
-  and costs; `docs/user/sharepoint.md` the guide. Made-up walks of a simulated tenant, each pass held to what the
+  and costs; `docs/sharepoint.md` of the module its guide and reference. Made-up walks of a simulated tenant, each pass held to what the
   tenant says it must write and each stopped pass resumed to the same stream, test it.
 - A connector's walk downloads a document larger than one message of the store holds (`WalkContext.download`): dc
   writes the body to a temporary file, at most `data.collector.http.max-stream-bytes` as the file of an item stream,
   and gives it in parts of at most `maxBodyBytes()` (`Download`), which the walk stores at places of their own.
-- `ConnectorGrammarContract` (data-collector-testkit, `io.descoped.dc.testkit.contract`) holds a connector's words:
+- `ConnectorGrammarContract` (data-collector-testkit, `io.descoped.dc.testkit.connector`) holds a connector's words:
   accepted beside dc's, its document, texts that use every word and print back to themselves, its codes (but those its
   walk gives, `walkCodes()`), conflicts refused, secrets and settings kept dc's, no value in a message or a log, a minor
   that only adds, and no other text changed. `ConnectorContract` holds its run: each position once across a run
@@ -212,8 +212,76 @@ A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2
 - A content store gives a topic's last message (`last`) and the messages between two message ids (`read`), each
   decrypted, as soon as the publish returns; `discarding` has none. `addPaginationDocument` takes a record dc writes
   under its own key, a page beside it under another, or both in one message ([content stores]).
-- A test kit (`data-collector-testkit`) runs a specification against a scripted or recorded source, and there is a
-  contract test for each kind of plug-in.
+- A test kit (`data-collector-testkit`) runs a specification against a scripted source on a host of the case's own
+  (`SpecificationCase.open()`), or a simulator the test writes on the kit's `SimulatedSource` and `SourceHost`, and
+  there is a contract test for each kind of plug-in, in the kit (`io.descoped.dc.testkit.contract`, and a connector's
+  in `io.descoped.dc.testkit.connector`, each package in one artifact). The part of the
+  kit that runs no specification, `data-collector-testkit-base`, depends on no engine: the simulated sources, the
+  contracts, the documents of a plug-in's feature (`FeatureDocuments`), golden files and the golden file of a stream,
+  a store that refuses a publish, the captured log (SLF4J and Log4j 2, java.util.logging and `System.Logger`) and the
+  heap canary. A plug-in's tests use the plug-in API, the kit and their own code only. The kit's signatures name no
+  type of core: a case gives a worker what a caller does with `parameter`, `header`, `topic`, `limit`, `readAhead`,
+  `previous` and `processor`, `build` gives a `BuiltWorker` (its id and topic), `dryRun` a `TriedPage`, and an
+  `Ending` its `RunStatus`; its module reads core without `transitive`. No class of the kit's jars gives out a type
+  of core, whatever its visibility, so a test on the class path finds no worker to reach by reflection either: what
+  dc's own tests reach of a case's worker is not in the jars. The kit's modules are not open: only the
+  packages of the contracts are, for JUnit. The kit's sources are served by an HTTP/1.1 server of its own on
+  loopback, so no HTTP server of a library is on a plug-in's test path. A scripted answer can carry a header twice
+  (`header`), be no answer (`Answer.noAnswer()`), trickle in chunks (`chunked`) or be cut short in its body
+  (`cutShortAfter`), and a `SourceExchange` streams a body (`stream`) or ends the connection (`abort`).
+  SharePoint's tests run on the kit alone, against its own simulated tenant and Entra ID login, and its guide and
+  reference are in its module (`docs/sharepoint.md`).
+- The test kit is two named modules, `io.descoped.dc.testkit` and `io.descoped.dc.testkit.base`, and a plug-in's
+  tests are a module of their own on the module path that requires it: they reach the plug-in through its `provides`
+  (`PluginCheck.provider`), and a class of dc's engine does not compile in them. The template, `css`, `discarding` and
+  `sharepoint` test so; `rawdata`, `browser` and `postgres` test package-private code and stay patched into their
+  module, which Surefire lets reach the kit and the kit the API's loader, with no flag of their own. The Surefire
+  `argLine` of a plug-in's tests is `--enable-preview --enable-native-access=io.descoped.safe` ([test kit]).
+- `PluginCheck.assertLoads(module)` (the test kit) loads a plug-in under test as the server loads it from its folder,
+  with the server's own loader (`PluginLoader`, which moved from the server to the API's internal package), and fails
+  as the server would refuse it: a module that requires a module of dc but the API, provides nothing, gives a name
+  another provider has or a feature named as one every server has, a processor dc cannot make, or a module of the JDK
+  the image's runtime does not promise plug-ins (`PluginLoader.JDK_MODULES`, the one list, which a test holds the
+  image's `jlink` to). Every plug-in of this repository and the template call it.
+- `PluginBoundary.assertHeld(module)` (the test kit) holds, in a plug-in's own build, that it takes of dc the plug-in
+  API, and in its tests the kit, alone: its classes and resources and its tests' (a class file's names, a text with
+  dots, a `META-INF/services` file), the dependency tree the build resolved and the effective POM (a build plugin's
+  dependencies, Surefire's `additionalClasspath*`, every profile, and an `argLine` or a compiler's argument that
+  changes, gives or puts on a path a module of dc but the plug-in's own, Surefire's `JDK_JAVA_OPTIONS` and
+  `JAVA_TOOL_OPTIONS` too), which the POM writes before the tests run; the API and the kit by the packages their
+  descriptors export, and the libraries the tests run with by the same rule. Every
+  plug-in and the template call it; `SdkBoundaryTest` fails a plug-in that does not, or whose tests are not built
+  since a source changed.
+- What a plug-in's tests need of a login or a signer is in the test kit: `OAuthIssuer`, an OAuth 2.0 issuer a scripted
+  source answers for (its metadata, the client credentials grant by client secret or `private_key_jwt`), which
+  SharePoint's simulated Entra ID builds on; `TestKey`, a key made for the test whose PEM a case gives as a secret;
+  and `SpecificationCase.secrets` takes a value of more than one line, such as a PEM key, through the provider
+  `mounted`. A processor has a contract, `ProcessorContract`.
+- `TestKitApiTest` and `TestKitBaseApiTest` hold every class of the kit's exported packages, with its supertypes,
+  fields and nested types, to the types of the JDK, the plug-in API, core's embedding API, JUnit and the kit.
+  `CapturedLog` holds a Log4j appender instead of being one, so no logging library's type is in the kit's API.
+- The plug-ins of this repository are under `plugins/`: `plugins/data-collector-content-store-discarding`,
+  `-content-store-rawdata`, `-query-css`, `-limits-postgres`, `-fetcher-browser` and `-connector-sharepoint`. Their
+  module names, artifact ids and packages are the same; a build of one names its folder, as
+  `./mvnw package -pl plugins/data-collector-limits-postgres -am`.
+- A plug-in template, `examples/plugin-template`: the query language `lines`, written as someone outside this
+  repository writes a plug-in, on the published plug-in API, test kit and BOM alone, with its contract, its documents
+  and a run of a text that uses it. CI builds it after the reactor, from a local repository of its own that holds the
+  branch's artifacts and with no SNAPSHOT updates; [writing a plug-in] starts from it.
+- A plug-in's feature has its documents written from its own tables, as dc's are: `ProvidedFeatures`
+  (data-collector-dsl-model) makes the feature of a provider, `FeatureTables.fill` and `skeleton` write the tables of
+  its Markdown document, and `TextMateGrammar.injection` its own TextMate grammar, `<name>.tmLanguage.json`, which an
+  editor or Shiki adds beside `dc.tmLanguage.json`. A plug-in keeps these documents in its module's `docs`, and the
+  test kit's `FeatureDocuments` holds them to its tables, writes every one that is missing in one run, and refuses a
+  feature named as one every server has (`jq`, `xpath`, `regex`, `css`, `browser`, `dcFeatures()`): the references of `css 1`, `browser 1` and `sharepoint 1`
+  are there now (a connector's through `ConnectorGrammarContract.documents()`),
+  and `docs/language` and `dc.tmLanguage.json` hold dc's own features only. A fetcher's reference has a table of its
+  options.
+- The documentation site has a section Extension languages, beside The specification language: what an extension
+  language is (`docs/extensions/README.md`), and the reference of each plug-in of `plugins/`, which the site shows
+  from the plug-in's module at `/docs/extensions/<feature>/`, so a new plug-in's reference joins it with no change to
+  dc's documents. A plug-in's reference starts with front matter (`title`, `description`): `FeatureTables.skeleton`
+  writes it, and `FeatureDocuments` fails a reference without it.
 - The examples in `examples/specs` collect from public or made-up sources only. The specifications of particular
   sources (MOVEit, Confluence Cloud, and FREG, Sirius, Toll TVINN and Altinn 3, kept as deprecated prior art) are in `collectors/`, each
   with a simulator of its source and its golden runs ([collectors]). Confluence collects a site into one topic, in
@@ -232,12 +300,16 @@ A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2
 
 **Platform and image** ([administration])
 
+- The image's `wildfly-common` is 2.0.1, the version Undertow manages and `jboss-threads` requires as the module
+  `org.wildfly.common`, in place of 1.5.4, which has no module name.
 - The model of a specification is split by feature: `io.descoped.dc.api.model` holds the root, and `model.api`,
   `model.crawl`, `model.journey` and `model.auth` the records of each feature.
 - The code of the language is split by feature too. `data-collector-dsl` (the parser, the formatter and the syntax
   records) and `data-collector-dsl-model` (the reader and the printer) have a package for each of `api`, `crawl`,
   `journey` and `auth`, and the engine has a `journey` package. What the features of a module share is in a `core`
   package that is not exported. No behaviour changes.
+- The content stores `rawdata` and `discarding` export nothing and require their libraries plainly, as every other
+  plug-in: dc finds them as providers.
 
 - Java 27 (2.x ran on Java 17). Whoever starts the jars with their own `java` must give it `--enable-preview`, and
   `--enable-native-access=io.descoped.safe` where secrets are used.
@@ -380,6 +452,7 @@ A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2
   `DOCTYPE` is refused.
 - **A plug-in is code with the server's rights.** Install only plug-ins you trust.
 
+[writing a plug-in]: https://github.com/descoped/data-collector-project/blob/v4.0.0/docs/developer/plugins.md#write-a-plug-in
 [documentation]: https://github.com/descoped/data-collector-project/blob/v4.0.0/docs/README.md
 [concepts]: https://github.com/descoped/data-collector-project/blob/v4.0.0/docs/user/concepts.md#what-the-stream-guarantees
 [Getting started]: https://github.com/descoped/data-collector-project/blob/v4.0.0/docs/user/getting-started.md
@@ -399,6 +472,7 @@ A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2
 [REST API]: https://github.com/descoped/data-collector-project/blob/v4.0.0/docs/user/rest-api.md
 [administration]: https://github.com/descoped/data-collector-project/blob/v4.0.0/docs/user/operations.md
 [sdk]: https://github.com/descoped/data-collector-project/blob/v4.0.0/docs/developer/sdk.md#the-artifacts
+[test kit]: https://github.com/descoped/data-collector-project/blob/v4.0.0/docs/developer/testkit.md
 [check]: https://github.com/descoped/data-collector-project/blob/v4.0.0/docs/user/operations.md#checking-a-specification-file
 [instances]: https://github.com/descoped/data-collector-project/blob/v4.0.0/docs/user/operations.md#several-instances-postgres
 [storage]: https://github.com/descoped/data-collector-project/blob/v4.0.0/docs/user/configuration.md#the-content-store

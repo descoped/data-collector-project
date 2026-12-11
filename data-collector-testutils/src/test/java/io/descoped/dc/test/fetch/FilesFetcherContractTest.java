@@ -1,8 +1,8 @@
 package io.descoped.dc.test.fetch;
 
 import io.descoped.dc.api.fetch.FetcherProvider;
-import io.descoped.dc.test.contract.ContractSite;
-import io.descoped.dc.test.contract.FetcherContract;
+import io.descoped.dc.testkit.contract.ContractSite;
+import io.descoped.dc.testkit.contract.FetcherContract;
 
 import java.util.Map;
 import java.util.Optional;

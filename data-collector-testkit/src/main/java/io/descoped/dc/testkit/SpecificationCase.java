@@ -4,20 +4,16 @@ import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.descoped.dc.api.content.ContentStore;
+import io.descoped.dc.api.Processor;
 import io.descoped.dc.api.content.ContentStoreInitializer;
 import io.descoped.dc.api.model.Specification;
 import io.descoped.dc.core.executor.DryRun;
 import io.descoped.dc.core.executor.SpecificationCheck;
-import io.descoped.dc.core.executor.Worker;
-import io.descoped.dc.core.executor.WorkerObserver;
-import io.descoped.dc.core.executor.WorkerStatus;
 import io.descoped.dc.dsl.model.ReadResult;
 import io.descoped.dc.dsl.model.SpecificationReader;
-import io.descoped.dc.test.content.RefusingContentStore;
-import io.descoped.dc.test.recorded.RecordedSource;
-import io.descoped.dc.test.server.TestUriResolver;
-import io.descoped.dc.test.simulator.ScriptedSource;
-import io.descoped.dc.test.simulator.Simulator;
+import io.descoped.dc.testkit.content.RefusingContentStore;
+import io.descoped.dc.testkit.simulator.ScriptedSource;
+import io.descoped.dc.testkit.simulator.SourceHost;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -30,6 +26,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
@@ -39,10 +36,8 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicReference;
 import java.util.concurrent.locks.LockSupport;
 import java.util.function.BooleanSupplier;
-import java.util.function.Consumer;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -54,15 +49,11 @@ import static org.junit.jupiter.api.Assertions.fail;
  * the test answers for, and a content store the test reads back. A test asserts what a caller of dc can see: the
  * stream and its pages, the requests the source got, and how each run ended.
  * <pre>{@code
- * @ExtendWith(TestServerExtension.class)
  * class EventsTest {
- *
- *     @Inject
- *     TestServer testServer;
  *
  *     @Test
  *     void thatEveryEventIsCollected() throws InterruptedException {
- *         try (SpecificationCase events = SpecificationCase.of(testServer)) {
+ *         try (SpecificationCase events = SpecificationCase.open()) {
  *             events.scripted("https://api.example.com");
  *             events.source().script(request -> Answer.json("""
  *                     {"entries": [{"id": "a"}], "next": null}"""));
@@ -74,16 +65,16 @@ import static org.junit.jupiter.api.Assertions.fail;
  * }
  * }</pre>
  * <p>
- * The source is the scripted source of the test server ({@link #source()}), a recording
- * ({@link #recorded(String, String)}), or any URL the test names ({@link #map(String)}). A request goes there when its
- * origin is mapped: {@link #ORIGIN} is mapped to the scripted source from the start, and every other origin a text
- * names is mapped with {@link #scripted(String)}, {@link #recorded(String, String)} or {@link #map(String)}.
+ * The source is the case's scripted source ({@link #source()}), which a {@link SourceHost} of the case serves on the
+ * loopback address, or any URL the test names ({@link #map(String)}), such as a simulator of the test's own on a host
+ * of its own. A request goes there when its origin is mapped: {@link #ORIGIN} is mapped to the scripted source from
+ * the start, and every other origin a text names is mapped with {@link #scripted(String)} or {@link #map(String)}.
  * <p>
  * <strong>A run of a case reaches no real service by accident.</strong> A request for an origin that is not mapped,
  * and whose host is not a loopback address written as one ({@code 127.0.0.1}, {@code [::1]}; {@code localhost} is a
  * name), fails with {@code address.refused} before anything is sent or its name resolved, and the message names the
  * origin. {@link #allowRealRequests()} lifts this for a case that means to call the real service. The refusal is the
- * case's {@link io.descoped.dc.core.executor.DestinationCheck}, which says what it does not see: a mapping is of dc's
+ * case's destination check of dc, which says what it does not see: a mapping is of dc's
  * own requests, so a fetcher of a plug-in that is given a mapped origin connects where it connects; a journey's browser
  * goes where its own redirects and pages lead; and a function, a processor or another plug-in that connects by itself
  * is not asked about.
@@ -94,7 +85,7 @@ import static org.junit.jupiter.api.Assertions.fail;
  * Nothing waits without a bound: a run is awaited for at most 30 seconds, and {@link #await} for at most 20. Closing
  * the case stops the runs that have not ended and answers every held request.
  * <p>
- * The scripted source is one in the JVM, so test classes that use it run one at a time; a new case resets it.
+ * Each case of {@link #open()} has a scripted source and a host of its own, which close with it.
  * <p>
  * A run needs the flags of the JVM dc needs: {@code --enable-preview}, and native access for a secrets client where a
  * text reads a secret.
@@ -116,41 +107,56 @@ public class SpecificationCase implements AutoCloseable {
     private static final ObjectMapper MAPPER = new ObjectMapper()
             .enable(DeserializationFeature.USE_BIG_DECIMAL_FOR_FLOATS);
 
-    private final TestUriResolver testServer;
+    private final ScriptedSource source;
+    private final String sourceUrl;
+    // the host the case started, which it closes; null when the test hosts the source
+    private SourceHost host;
     private final Map<String, String> configuration = new LinkedHashMap<>();
     private final List<String> mappings = new ArrayList<>();
-    private final List<Consumer<Worker.WorkerBuilder>> customizations = new ArrayList<>();
+    private final WorkerSettings settings = new WorkerSettings();
     private final ContentStore store;
     private boolean realRequests;
     // each worker the case built, with the status its observer hears; held until the case closes, as a server holds a
     // task it has not started
-    private final Map<Worker, AtomicReference<WorkerStatus>> built = new IdentityHashMap<>();
+    private final Set<BuiltWorker> built = Collections.newSetFromMap(new IdentityHashMap<>());
     private final List<Run> runs = new ArrayList<>();
 
     /**
-     * Creates a case: the scripted source is reset and a store is opened. A test uses {@link #of(TestUriResolver)}; a
-     * subclass may add to what a case does.
+     * Creates a case on a scripted source that the test hosts itself: the source is reset and a store is opened. A test
+     * uses {@link #open()}; a subclass may add to what a case does, and may serve its source on a host of its own.
      *
-     * @param testServer the test server
+     * @param source    the scripted source
+     * @param sourceUrl the base URL the source is served at, such as {@code http://127.0.0.1:8080/scripted}
      */
-    protected SpecificationCase(TestUriResolver testServer) {
-        this.testServer = Objects.requireNonNull(testServer, "testServer");
-        Simulator.scripted().reset();
+    protected SpecificationCase(ScriptedSource source, String sourceUrl) {
+        this.source = Objects.requireNonNull(source, "source");
+        this.sourceUrl = Objects.requireNonNull(sourceUrl, "sourceUrl");
+        source.reset();
         configuration.put("content.store", "rawdata");
         configuration.put("rawdata.client.provider", "memory");
         configuration.put("data.collector.http.request.napOnRetryInMillis", "0");
-        configuration.put(HOST_MAPPING, Simulator.hostMapping(testServer, ORIGIN, ScriptedSource.NAME));
+        configuration.put(HOST_MAPPING, ORIGIN + "=" + sourceUrl);
         store = ContentStoreInitializer.open("rawdata", configuration);
     }
 
     /**
-     * Starts a case.
+     * Starts a case, with a scripted source of its own served by a {@link SourceHost} of its own.
      *
-     * @param testServer the test server, which {@code TestServerExtension} gives a test
      * @return the case
      */
-    public static SpecificationCase of(TestUriResolver testServer) {
-        return new SpecificationCase(testServer);
+    public static SpecificationCase open() {
+        SourceHost host = SourceHost.start();
+        try {
+            ScriptedSource source = new ScriptedSource();
+            host.serve(ScriptedSource.NAME, source);
+            SpecificationCase opened = new SpecificationCase(source, host.url(ScriptedSource.NAME));
+            opened.host = host;
+            return opened;
+        } catch (RuntimeException | Error e) {
+            // the store did not open, or the host could not serve: the host started is stopped, not left behind
+            host.close();
+            throw e;
+        }
     }
 
     /**
@@ -159,7 +165,17 @@ public class SpecificationCase implements AutoCloseable {
      * @return the source
      */
     public ScriptedSource source() {
-        return Simulator.scripted();
+        return source;
+    }
+
+    /**
+     * The base URL the scripted source is served at, which a text may name itself: on the loopback address, written
+     * as one, so a run reaches it without a mapping.
+     *
+     * @return the URL, such as {@code http://127.0.0.1:8080/scripted}
+     */
+    public String sourceUrl() {
+        return sourceUrl;
     }
 
     /**
@@ -178,21 +194,7 @@ public class SpecificationCase implements AutoCloseable {
      * @return this case
      */
     public SpecificationCase scripted(String origin) {
-        return map(Simulator.hostMapping(testServer, origin, ScriptedSource.NAME));
-    }
-
-    /**
-     * Sends the requests for an origin to a recording ({@link RecordedSource}), the folder
-     * {@code recorded/<recording>/} on the test's class path, which starts from its first answers.
-     * {@link RecordedSource#requests} gives the requests it got.
-     *
-     * @param origin    the origin a text names
-     * @param recording the recording's name
-     * @return this case
-     */
-    public SpecificationCase recorded(String origin, String recording) {
-        RecordedSource.reset(recording);
-        return map(RecordedSource.hostMapping(testServer, origin, recording));
+        return map(Objects.requireNonNull(origin, "origin") + "=" + sourceUrl);
     }
 
     /**
@@ -232,34 +234,127 @@ public class SpecificationCase implements AutoCloseable {
     }
 
     /**
-     * Gives the builder of every worker built from now on what a caller gives a worker beside the text, such as a
-     * parameter, a header, a topic, a processor or a limit on the stream:
-     * {@code worker(builder -> builder.parameter("year", "2026"))}.
+     * Gives a parameter of the text a value, for every worker built from now on, as a task's
+     * {@code PUT /tasks?<name>=<value>} does.
      *
-     * @param customization what it does with the builder
+     * @param name  the parameter's name
+     * @param value its value
      * @return this case
      */
-    public SpecificationCase worker(Consumer<Worker.WorkerBuilder> customization) {
-        customizations.add(Objects.requireNonNull(customization, "customization"));
+    public SpecificationCase parameter(String name, String value) {
+        Objects.requireNonNull(name, "name");
+        Objects.requireNonNull(value, "value");
+        settings.parameters.put(name, value);
         return this;
     }
 
     /**
-     * Gives the workers a secrets provider ({@code safe-configuration}) that holds the secrets, written to a file of
-     * the directory, one line each. The test's JVM allows the secrets client its native access.
+     * Gives every worker built from now on a header of its requests, as a caller of dc gives a worker one beside the
+     * text.
      *
-     * @param directory where the file of secrets is written, such as a JUnit temporary directory
+     * @param name  the header's name
+     * @param value its value
+     * @return this case
+     */
+    public SpecificationCase header(String name, String value) {
+        Objects.requireNonNull(name, "name");
+        Objects.requireNonNull(value, "value");
+        settings.headers.put(name, value);
+        return this;
+    }
+
+    /**
+     * Gives every worker built from now on the topic it writes to, in place of the text's.
+     *
+     * @param topic the topic
+     * @return this case
+     */
+    public SpecificationCase topic(String topic) {
+        Objects.requireNonNull(topic, "topic");
+        settings.topic = topic;
+        return this;
+    }
+
+    /**
+     * Stops every run built from now on after a number of entries, as a task's {@code limit} does.
+     *
+     * @param entries how many entries a run writes at most
+     * @return this case
+     */
+    public SpecificationCase limit(int entries) {
+        settings.limit = entries;
+        return this;
+    }
+
+    /**
+     * Gives every worker built from now on how many pages of a feed it reads ahead, as a task's {@code read-ahead}
+     * does.
+     *
+     * @param pages the pages, from 0
+     * @return this case
+     */
+    public SpecificationCase readAhead(int pages) {
+        settings.readAhead = pages;
+        return this;
+    }
+
+    /**
+     * Gives every crawl built from now on the topic of an earlier crawl, which it compares with, as a task's
+     * {@code previous} does.
+     *
+     * @param topic the earlier crawl's topic
+     * @return this case
+     */
+    public SpecificationCase previous(String topic) {
+        Objects.requireNonNull(topic, "topic");
+        settings.previous = topic;
+        return this;
+    }
+
+    /**
+     * Registers a processor's class with every worker built from now on, which a {@code process} step names by its
+     * qualified name, as an application that embeds dc registers one.
+     *
+     * @param processor the processor's class
+     * @return this case
+     */
+    public SpecificationCase processor(Class<? extends Processor> processor) {
+        Objects.requireNonNull(processor, "processor");
+        settings.processors.add(processor);
+        return this;
+    }
+
+    /**
+     * Gives the workers a secrets provider that holds the secrets, written to files of the directory. The test's JVM
+     * allows the secrets client its native access. Secrets of one line each are one file of the provider
+     * {@code safe-configuration}, which can also write a secret back, as a login whose refresh token rotates needs. A
+     * value of more than one line, such as a key as PEM ({@link io.descoped.dc.testkit.key.TestKey#pem()}), makes the
+     * provider {@code mounted}, a file for each secret that holds it exactly as given, which cannot write one back.
+     *
+     * @param directory where the files of secrets are written, such as a JUnit temporary directory
      * @param secrets   each secret's name and value
      * @return this case
      */
     public SpecificationCase secrets(Path directory, Map<String, String> secrets) {
-        StringBuilder text = new StringBuilder();
-        secrets.forEach((name, value) -> {
-            if (value.contains("\n")) {
-                throw new IllegalArgumentException("A secret of the file is one line: " + name);
+        if (secrets.values().stream().anyMatch(value -> value.contains("\n") || value.contains("\r"))) {
+            Path folder = directory.resolve("dc-secrets");
+            try {
+                Files.createDirectories(folder);
+                for (Map.Entry<String, String> secret : secrets.entrySet()) {
+                    Path file = folder.resolve(secret.getKey()).normalize();
+                    if (!file.getParent().equals(folder)) {
+                        throw new IllegalArgumentException("A secret's name is a file's: " + secret.getKey());
+                    }
+                    Files.writeString(file, secret.getValue(), StandardCharsets.UTF_8);
+                }
+            } catch (IOException e) {
+                throw new UncheckedIOException(e);
             }
-            text.append(name).append('=').append(value).append('\n');
-        });
+            configure("data.collector.secrets.provider", "mounted");
+            return configure("data.collector.secrets.mounted.directory", folder.toString());
+        }
+        StringBuilder text = new StringBuilder();
+        secrets.forEach((name, value) -> text.append(name).append('=').append(value).append('\n'));
         Path file = directory.resolve("dc.secrets");
         try {
             Files.writeString(file, text, StandardCharsets.UTF_8);
@@ -309,7 +404,7 @@ public class SpecificationCase implements AutoCloseable {
     }
 
     /**
-     * Tries one page of a request function or a feed against an answer, as {@link DryRun} does: nothing is sent and
+     * Tries one page of a request function or a feed against an answer, as dc's dry run does: nothing is sent and
      * nothing stored. The dry run reads the case's configuration.
      *
      * @param text     the text of the specification
@@ -317,7 +412,7 @@ public class SpecificationCase implements AutoCloseable {
      * @param answer   what the function's request is answered with, such as {@code Answer.json(page)}
      * @return what the page would do
      */
-    public DryRun.Result dryRun(String text, String function, ScriptedSource.Answer answer) {
+    public TriedPage dryRun(String text, String function, ScriptedSource.Answer answer) {
         return dryRun(text, function, answer, Map.of(), Map.of());
     }
 
@@ -331,12 +426,22 @@ public class SpecificationCase implements AutoCloseable {
      * @param arguments  the values of the function's parameters, as a call gives them
      * @return what the page would do
      */
-    public DryRun.Result dryRun(String text, String function, ScriptedSource.Answer answer,
-                                Map<String, String> parameters, Map<String, ?> arguments) {
+    public TriedPage dryRun(String text, String function, ScriptedSource.Answer answer,
+                            Map<String, String> parameters, Map<String, ?> arguments) {
         Map<String, List<String>> headers = answer.contentType() == null
                 ? Map.of() : Map.of("Content-Type", List.of(answer.contentType()));
-        return DryRun.run(read(text), function, new DryRun.SavedResponse(answer.status(), headers, answer.body()),
-                parameters, arguments, configuration());
+        DryRun.Result result = DryRun.run(read(text), function,
+                new DryRun.SavedResponse(answer.status(), headers, answer.body()), parameters, arguments,
+                configuration());
+        List<TriedPage.Item> items = result.items().stream().map(item -> {
+            Map<String, String> stored = new LinkedHashMap<>();
+            item.stored().forEach(content -> stored.put(content.key(), content.text()));
+            return new TriedPage.Item(item.position(), stored);
+        }).toList();
+        DryRun.SentRequest request = result.request();
+        return new TriedPage(request == null ? null : request.method(), request == null ? null : request.url(),
+                request == null ? Map.of() : request.headers(), items,
+                result.next() == null ? null : String.valueOf(result.next()), result.endOfStream(), result.failure());
     }
 
     /**
@@ -344,9 +449,9 @@ public class SpecificationCase implements AutoCloseable {
      * what a build alone does or refuses.
      *
      * @param text the text of the specification
-     * @return the worker, which {@link #start(Worker)} runs
+     * @return the worker, which {@link #start(BuiltWorker)} runs
      */
-    public Worker build(String text) {
+    public BuiltWorker build(String text) {
         return build(read(text), store);
     }
 
@@ -357,33 +462,10 @@ public class SpecificationCase implements AutoCloseable {
      * @param store the store the worker writes to
      * @return the worker
      */
-    public Worker build(Specification model, ContentStore store) {
-        AtomicReference<WorkerStatus> status = new AtomicReference<>();
-        Worker.WorkerBuilder builder = Worker.newBuilder()
-                .specification(model)
-                .configuration(configuration())
-                .contentStore(store)
-                .keepContentStoreOpenOnWorkerCompletion(true)
-                .workerObserver(new WorkerObserver(observable -> {
-                }, (observable, outcome) -> status.set(outcome)));
-        if (!realRequests) {
-            builder.destinationCheck(SpecificationCase::unmapped);
-        }
-        customize(builder, store);
-        Worker worker = builder.build();
-        built.put(worker, status);
+    public BuiltWorker build(Specification model, ContentStore store) {
+        BuiltWorker worker = CaseWorkers.build(this, model, store);
+        built.add(worker);
         return worker;
-    }
-
-    /**
-     * Gives a builder what {@link #worker(Consumer)} says, after the case's own settings and before the worker is
-     * built. A subclass may give it more.
-     *
-     * @param builder the builder
-     * @param store   the store the worker writes to
-     */
-    protected void customize(Worker.WorkerBuilder builder, ContentStore store) {
-        customizations.forEach(customization -> customization.accept(builder));
     }
 
     /**
@@ -392,12 +474,11 @@ public class SpecificationCase implements AutoCloseable {
      * @param worker the worker
      * @return the run
      */
-    public Run start(Worker worker) {
-        AtomicReference<WorkerStatus> status = built.get(worker);
-        if (status == null) {
+    public Run start(BuiltWorker worker) {
+        if (!built.contains(worker)) {
             throw new IllegalArgumentException("The case did not build this worker, or is closed");
         }
-        Run run = Run.start(worker, status);
+        Run run = Run.start(worker);
         runs.add(run);
         return run;
     }
@@ -539,7 +620,7 @@ public class SpecificationCase implements AutoCloseable {
                 () -> "the specification writes the position " + position + " to " + topic);
 
         Ending refused = run(text, RefusingContentStore.refusingFrom(store, topic, position));
-        assertEquals(WorkerStatus.FAILED, refused.status(), "the run fails where the store refuses the publish");
+        assertEquals(RunStatus.FAILED, refused.status(), "the run fails where the store refuses the publish");
         List<Message> interrupted = Message.read(store, topic, Duration.ZERO);
         assertFalse(interrupted.stream().anyMatch(message -> message.position().equals(position)),
                 "nothing at or after a refused publish is written");
@@ -604,18 +685,20 @@ public class SpecificationCase implements AutoCloseable {
             Thread.currentThread().interrupt();
         } finally {
             store.close();
+            if (host != null) {
+                host.close();
+            }
         }
     }
 
     // dc asks about the origins that are not mapped: the case refuses each but a loopback address, and logs it, as a
     // crawl or a fetcher may go on without the request
-    private static Optional<String> unmapped(URI origin) {
+    static Optional<String> unmapped(URI origin) {
         if (loopback(origin.getHost())) {
             return Optional.empty();
         }
-        String reason = "the test case maps no source for it. Map it, with scripted(\"" + origin + "\"),"
-                + " recorded(\"" + origin + "\", name) or map(...), or call allowRealRequests() to send to the real"
-                + " service";
+        String reason = "the test case maps no source for it. Map it, with scripted(\"" + origin + "\") or"
+                + " map(...), or call allowRealRequests() to send to the real service";
         LOG.warn("A request for {} is refused: {}", origin, reason);
         return Optional.of(reason);
     }
@@ -632,8 +715,18 @@ public class SpecificationCase implements AutoCloseable {
         }
     }
 
+    // what the case gives each worker it builds beside the text
+    WorkerSettings settings() {
+        return settings;
+    }
+
+    // whether the case lets its workers reach origins it did not map
+    boolean allowsRealRequests() {
+        return realRequests;
+    }
+
     // the configuration of a worker built now: the keys, and the pairs of the host mapping joined
-    private Map<String, String> configuration() {
+    Map<String, String> configuration() {
         Map<String, String> all = new LinkedHashMap<>(configuration);
         for (String pairs : mappings) {
             all.merge(HOST_MAPPING, pairs, (mapping, more) -> mapping + ";" + more);

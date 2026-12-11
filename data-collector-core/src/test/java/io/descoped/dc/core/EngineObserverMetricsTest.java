@@ -4,12 +4,12 @@ import io.descoped.dc.api.content.ContentStore;
 import io.descoped.dc.api.observer.EngineObserver;
 import io.descoped.dc.api.observer.NodeEvent;
 import io.descoped.dc.api.observer.RequestEvent;
-import io.descoped.dc.core.executor.WorkerStatus;
+import io.descoped.dc.testkit.RunStatus;
 import io.descoped.dc.core.metrics.MetricSamples;
-import io.descoped.dc.test.content.RefusingContentStore;
+import io.descoped.dc.testkit.content.RefusingContentStore;
 import io.descoped.dc.test.server.TestServer;
 import io.descoped.dc.test.server.TestServerExtension;
-import io.descoped.dc.test.simulator.ScriptedSource.Answer;
+import io.descoped.dc.testkit.simulator.ScriptedSource.Answer;
 import io.descoped.dc.testkit.Ending;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -120,7 +120,7 @@ class EngineObserverMetricsTest {
         Map<String, Double> rise;
         try (EngineCase engineCase = EngineCase.of(testServer)) {
             engineCase.source().script(WorkerHealthEventsTest::events);
-            rise = rise(samples, () -> assertEquals(WorkerStatus.COMPLETED, engineCase.run("""
+            rise = rise(samples, () -> assertEquals(RunStatus.COMPLETED, engineCase.run("""
                     specification observer-feed "feed" {
                       uses api 1, jq 1
                       topic "observer-topic"
@@ -197,7 +197,7 @@ class EngineObserverMetricsTest {
                           }
                         }
                         """.formatted(specification, method));
-                assertEquals(WorkerStatus.FAILED, ending.status(), ending.causes()::toString);
+                assertEquals(RunStatus.FAILED, ending.status(), ending.causes()::toString);
             });
             lines = engineCase.source().lines();
         }
@@ -256,7 +256,7 @@ class EngineObserverMetricsTest {
             engineCase.source().script(request -> Answer.json("""
                     {"items": [{"id": "1"}, {"id": "2"}, {"id": "3"}]}"""));
             ContentStore refusing = RefusingContentStore.refusingFrom(engineCase.store(), topic, "2");
-            rise = rise(samples, () -> assertEquals(WorkerStatus.FAILED, engineCase.run("""
+            rise = rise(samples, () -> assertEquals(RunStatus.FAILED, engineCase.run("""
                     specification observer-refused "refused" {
                       uses api 1, jq 1
                       topic "observer-refused"

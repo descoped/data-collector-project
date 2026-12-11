@@ -5,7 +5,7 @@ import com.nimbusds.jose.jwk.ECKey;
 import io.descoped.dc.core.executor.WorkerSeams;
 import io.descoped.dc.core.executor.WorkerSeams.Exchange;
 import io.descoped.dc.core.http.Request;
-import io.descoped.dc.test.browser.ScriptedChromium;
+import io.descoped.dc.fetcher.browser.simulator.ScriptedChromium;
 import io.descoped.dc.test.closed.HelseIdShape;
 import io.descoped.dc.test.server.TestServer;
 import io.descoped.dc.test.server.TestServerExtension;
@@ -16,6 +16,7 @@ import io.descoped.dc.test.simulator.SimulatedSite;
 import io.descoped.dc.test.simulator.SimulatedSite.Page;
 import io.descoped.dc.test.simulator.Simulator;
 import io.descoped.dc.testkit.SpecificationCase;
+import io.descoped.dc.testkit.engine.CaseEngine;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -150,7 +151,7 @@ class JourneyOAuthTest {
         Path mounted = Files.createDirectories(folder.resolve("mounted"));
         Files.writeString(mounted.resolve(KEY), new ECKey.Builder(Curve.P_256, (ECPublicKey) ec.getPublic())
                 .privateKey((ECPrivateKey) ec.getPrivate()).keyID(KID).build().toJSONString(), StandardCharsets.UTF_8);
-        return SpecificationCase.of(testServer)
+        return SpecificationCase.open()
                 .map(SimulatedSite.hostMapping(testServer, SITE))
                 .map(OAuthProvider.hostMapping(testServer))
                 .configure("rawdata.encryption.secrets.provider", "safe-configuration")
@@ -161,7 +162,7 @@ class JourneyOAuthTest {
                 .bindIssuers(KEY, OAuthProvider.ISSUER)
                 .configure("data.collector.http.request.timeout.seconds", "5")
                 .configure("data.collector.journey.allowed-origins", OAuthProvider.ISSUER)
-                .worker(builder -> builder.readAhead(0));
+                .readAhead(0);
     }
 
     private static List<Received> requests(String line) {
@@ -303,7 +304,7 @@ class JourneyOAuthTest {
         Simulator.site().serve(SITE + "/api/records", Page.status(401), Page.of("application/json", ITEMS));
         AtomicReference<WorkerSeams.Recording> recorded = new AtomicReference<>();
         try (SpecificationCase records = records()) {
-            records.worker(builder -> recorded.set(WorkerSeams.recording(builder)));
+            CaseEngine.worker(records, builder -> recorded.set(WorkerSeams.recording(builder)));
             records.run(RECORDS).assertCompleted();
             assertEquals(List.of("r1", "r2"), records.positions(TOPIC));
         }

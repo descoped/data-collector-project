@@ -1,11 +1,13 @@
 import { defineKranthoConfig } from '@krantho/config'
+import { extensions } from './extensions'
 
 const description =
   'A server that runs specifications, short texts that say how to page through an API or crawl a web site, and stores each entry it collects in a topic, in the order of the source and once.'
 
 /**
  * The site of Data Collector: a landing page and the documentation. The documentation pages are the markdown files in
- * ../docs, the same files GitHub shows in the repository. The site is served at the root of its own domain,
+ * ../docs, the same files GitHub shows in the repository, and the reference each plug-in of ../plugins keeps in its
+ * module's docs/. The site is served at the root of its own domain,
  * https://dc.descoped.io, which every page's canonical link, the sitemap, robots.txt and llms.txt name, so every build
  * is for that address (KRANTHO_SITE_BASE_URL overrides it); `pnpm dev` still serves it on localhost.
  */
@@ -47,6 +49,8 @@ export default defineKranthoConfig({
       docs: ['TechArticle'],
       user: ['TechArticle'],
       language: ['TechArticle'],
+      extensions: ['TechArticle'],
+      ...Object.fromEntries(extensions().map((extension) => [extension.name, ['TechArticle']])),
       developer: ['TechArticle'],
     },
   },

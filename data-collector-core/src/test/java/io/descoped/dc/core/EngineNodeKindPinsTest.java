@@ -1,11 +1,11 @@
 package io.descoped.dc.core;
 
 import io.descoped.dc.core.TestProcessors.Recorder;
-import io.descoped.dc.core.executor.WorkerStatus;
+import io.descoped.dc.testkit.RunStatus;
 import io.descoped.dc.test.server.TestServer;
 import io.descoped.dc.test.server.TestServerExtension;
-import io.descoped.dc.test.simulator.ScriptedSource.Answer;
-import io.descoped.dc.test.simulator.ScriptedSource.Received;
+import io.descoped.dc.testkit.simulator.ScriptedSource.Answer;
+import io.descoped.dc.testkit.simulator.ScriptedSource.Received;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -76,7 +76,7 @@ class EngineNodeKindPinsTest {
     @Timeout(120)
     void thatAPutSendsItsBodyAndADeleteNoneAndTheStepAfterEachReadsItsAnswer() throws Exception {
         try (EngineCase engineCase = captureCase()) {
-            assertEquals(WorkerStatus.COMPLETED, engineCase.run("""
+            assertEquals(RunStatus.COMPLETED, engineCase.run("""
                     specification KINDS "put and delete" {
                       uses api 1, jq 1
                       topic "kinds"
@@ -113,7 +113,7 @@ class EngineNodeKindPinsTest {
     @Timeout(120)
     void thatAFormBodyAndAMultipartBodyAreFilledIn() throws Exception {
         try (EngineCase engineCase = captureCase()) {
-            assertEquals(WorkerStatus.COMPLETED, engineCase.run("""
+            assertEquals(RunStatus.COMPLETED, engineCase.run("""
                     specification KINDS "form and multipart" {
                       uses api 1
                       topic "kinds"
@@ -148,7 +148,7 @@ class EngineNodeKindPinsTest {
     void thatAProcessIsGivenTheResponseAndItsOutputReachesTheStepsAfterIt() throws Exception {
         try (EngineCase engineCase = captureCase()) {
             engineCase.settings().processor(Recorder.class);
-            assertEquals(WorkerStatus.COMPLETED, engineCase.run("""
+            assertEquals(RunStatus.COMPLETED, engineCase.run("""
                     specification KINDS "process" {
                       uses api 1, jq 1
                       topic "kinds"
@@ -180,7 +180,7 @@ class EngineNodeKindPinsTest {
     void thatACalledFunctionDoesNotGiveBackWhatItsProcessSets() throws Exception {
         try (EngineCase engineCase = captureCase()) {
             engineCase.settings().processor(Recorder.class);
-            assertEquals(WorkerStatus.COMPLETED, engineCase.run("""
+            assertEquals(RunStatus.COMPLETED, engineCase.run("""
                     specification KINDS "process given back" {
                       uses api 1
                       topic "kinds"

@@ -2,11 +2,11 @@ package io.descoped.dc.core;
 
 import io.descoped.dc.core.engine.MarkValues;
 import io.descoped.dc.core.engine.RecordPosition;
-import io.descoped.dc.core.executor.WorkerStatus;
+import io.descoped.dc.testkit.RunStatus;
 import io.descoped.dc.test.server.TestServer;
 import io.descoped.dc.test.server.TestServerExtension;
-import io.descoped.dc.test.simulator.ScriptedSource.Answer;
-import io.descoped.dc.test.simulator.ScriptedSource.Received;
+import io.descoped.dc.testkit.simulator.ScriptedSource.Answer;
+import io.descoped.dc.testkit.simulator.ScriptedSource.Received;
 import io.descoped.dc.testkit.Ending;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
@@ -123,7 +123,7 @@ class PageMarkPinsTest {
     static List<String> run(EngineCase engineCase, String text) throws InterruptedException {
         int before = engineCase.source().lines().size();
         Ending ending = engineCase.run(text);
-        assertEquals(WorkerStatus.COMPLETED, ending.status(), ending.causes()::toString);
+        assertEquals(RunStatus.COMPLETED, ending.status(), ending.causes()::toString);
         List<String> lines = engineCase.source().lines();
         return lines.subList(before, lines.size()).stream()
                 .map(line -> line.replaceAll("&key=[^ ]*", ""))
@@ -282,7 +282,7 @@ class PageMarkPinsTest {
                     }
                     """);
 
-            assertEquals(WorkerStatus.COMPLETED, ending.status(), ending.causes()::toString);
+            assertEquals(RunStatus.COMPLETED, ending.status(), ending.causes()::toString);
             assertEquals(List.of("1", "2"), engineCase.positions(TOPIC));
             List<PageRecords> records = PageRecords.of(engineCase.store(), TOPIC);
             assertEquals(List.of(token, token), records.stream()

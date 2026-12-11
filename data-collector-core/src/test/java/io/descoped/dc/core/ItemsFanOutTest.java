@@ -1,11 +1,11 @@
 package io.descoped.dc.core;
 
-import io.descoped.dc.core.executor.WorkerStatus;
+import io.descoped.dc.testkit.RunStatus;
 import io.descoped.dc.test.server.TestServer;
 import io.descoped.dc.test.server.TestServerExtension;
-import io.descoped.dc.test.simulator.ScriptedSource;
-import io.descoped.dc.test.simulator.ScriptedSource.Answer;
-import io.descoped.dc.test.simulator.ScriptedSource.Received;
+import io.descoped.dc.testkit.simulator.ScriptedSource;
+import io.descoped.dc.testkit.simulator.ScriptedSource.Answer;
+import io.descoped.dc.testkit.simulator.ScriptedSource.Received;
 import io.descoped.dc.testkit.Ending;
 import io.descoped.dc.testkit.Run;
 import org.junit.jupiter.api.Tag;
@@ -115,7 +115,7 @@ class ItemsFanOutTest {
             } finally {
                 hold.release();
             }
-            assertEquals(WorkerStatus.COMPLETED, run.awaitEnd().status());
+            assertEquals(RunStatus.COMPLETED, run.awaitEnd().status());
 
             List<String> requests = engineCase.source().lines();
             assertEquals(FIRST_PAGE, requests.getFirst());
@@ -172,7 +172,7 @@ class ItemsFanOutTest {
 
     // the run failed with the refusal of an entry, as the last cause; in a feed the failure is wrapped once more
     static void assertEveryEntryFailed(EngineCase engineCase, Ending ending, boolean inAFeed) throws InterruptedException {
-        assertEquals(WorkerStatus.FAILED, ending.status());
+        assertEquals(RunStatus.FAILED, ending.status());
         List<String> chain = ending.causes();
         assertEquals(inAFeed ? 3 : 2, chain.size(), chain::toString);
         assertEquals(inAFeed, chain.getFirst().startsWith("CompletionException: java.lang.IllegalStateException: No response received"),
@@ -234,7 +234,7 @@ class ItemsFanOutTest {
     List<String> limitedRun() throws InterruptedException {
         try (EngineCase engineCase = feedCase()) {
             engineCase.settings().stopAtNumberOfIterations(12).readAhead(5);
-            assertEquals(WorkerStatus.COMPLETED, engineCase.run(LIMITED).status());
+            assertEquals(RunStatus.COMPLETED, engineCase.run(LIMITED).status());
             return engineCase.positions(TOPIC);
         }
     }
