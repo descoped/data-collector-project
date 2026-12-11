@@ -9,13 +9,9 @@ import io.descoped.dc.api.content.ContentStoreInitializer;
 import io.descoped.dc.api.model.Specification;
 import io.descoped.dc.core.executor.DryRun;
 import io.descoped.dc.core.executor.SpecificationCheck;
-import io.descoped.dc.core.executor.Worker;
-import io.descoped.dc.core.executor.WorkerObserver;
-import io.descoped.dc.core.executor.WorkerStatus;
 import io.descoped.dc.dsl.model.ReadResult;
 import io.descoped.dc.dsl.model.SpecificationReader;
 import io.descoped.dc.testkit.content.RefusingContentStore;
-import io.descoped.dc.testkit.engine.CaseEngine;
 import io.descoped.dc.testkit.simulator.ScriptedSource;
 import io.descoped.dc.testkit.simulator.SourceHost;
 import org.slf4j.Logger;
@@ -30,6 +26,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
@@ -39,11 +36,8 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicReference;
 import java.util.concurrent.locks.LockSupport;
-import java.util.function.BiConsumer;
 import java.util.function.BooleanSupplier;
-import java.util.function.Consumer;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -119,18 +113,13 @@ public class SpecificationCase implements AutoCloseable {
     private SourceHost host;
     private final Map<String, String> configuration = new LinkedHashMap<>();
     private final List<String> mappings = new ArrayList<>();
-    private final List<BiConsumer<Worker.WorkerBuilder, ContentStore>> customizations = new ArrayList<>();
-    private final List<Consumer<Worker>> onBuilt = new ArrayList<>();
+    private final WorkerSettings settings = new WorkerSettings();
     private final ContentStore store;
     private boolean realRequests;
     // each worker the case built, with the status its observer hears; held until the case closes, as a server holds a
     // task it has not started
-    private final Map<Worker, AtomicReference<WorkerStatus>> built = new IdentityHashMap<>();
+    private final Set<BuiltWorker> built = Collections.newSetFromMap(new IdentityHashMap<>());
     private final List<Run> runs = new ArrayList<>();
-
-    static {
-        CaseEngine.access(new Engine());
-    }
 
     /**
      * Creates a case on a scripted source that the test hosts itself: the source is reset and a store is opened. A test
@@ -244,12 +233,6 @@ public class SpecificationCase implements AutoCloseable {
         return this;
     }
 
-    // what is done with the builder of every worker built from now on, after the case's own settings
-    private SpecificationCase customize(Consumer<Worker.WorkerBuilder> customization) {
-        customizations.add((builder, store) -> customization.accept(builder));
-        return this;
-    }
-
     /**
      * Gives a parameter of the text a value, for every worker built from now on, as a task's
      * {@code PUT /tasks?<name>=<value>} does.
@@ -261,7 +244,8 @@ public class SpecificationCase implements AutoCloseable {
     public SpecificationCase parameter(String name, String value) {
         Objects.requireNonNull(name, "name");
         Objects.requireNonNull(value, "value");
-        return customize(builder -> builder.parameter(name, value));
+        settings.parameters.put(name, value);
+        return this;
     }
 
     /**
@@ -275,7 +259,8 @@ public class SpecificationCase implements AutoCloseable {
     public SpecificationCase header(String name, String value) {
         Objects.requireNonNull(name, "name");
         Objects.requireNonNull(value, "value");
-        return customize(builder -> builder.header(name, value));
+        settings.headers.put(name, value);
+        return this;
     }
 
     /**
@@ -286,7 +271,8 @@ public class SpecificationCase implements AutoCloseable {
      */
     public SpecificationCase topic(String topic) {
         Objects.requireNonNull(topic, "topic");
-        return customize(builder -> builder.topic(topic));
+        settings.topic = topic;
+        return this;
     }
 
     /**
@@ -296,7 +282,8 @@ public class SpecificationCase implements AutoCloseable {
      * @return this case
      */
     public SpecificationCase limit(int entries) {
-        return customize(builder -> builder.stopAtNumberOfIterations(entries));
+        settings.limit = entries;
+        return this;
     }
 
     /**
@@ -307,7 +294,8 @@ public class SpecificationCase implements AutoCloseable {
      * @return this case
      */
     public SpecificationCase readAhead(int pages) {
-        return customize(builder -> builder.readAhead(pages));
+        settings.readAhead = pages;
+        return this;
     }
 
     /**
@@ -319,7 +307,8 @@ public class SpecificationCase implements AutoCloseable {
      */
     public SpecificationCase previous(String topic) {
         Objects.requireNonNull(topic, "topic");
-        return customize(builder -> builder.previous(topic));
+        settings.previous = topic;
+        return this;
     }
 
     /**
@@ -331,7 +320,8 @@ public class SpecificationCase implements AutoCloseable {
      */
     public SpecificationCase processor(Class<? extends Processor> processor) {
         Objects.requireNonNull(processor, "processor");
-        return customize(builder -> builder.processor(processor));
+        settings.processors.add(processor);
+        return this;
     }
 
     /**
@@ -473,27 +463,8 @@ public class SpecificationCase implements AutoCloseable {
      * @return the worker
      */
     public BuiltWorker build(Specification model, ContentStore store) {
-        Worker worker = worker(model, store);
-        return new BuiltWorker(worker, worker.getWorkerId(), worker.topic());
-    }
-
-    // dc's worker of a model on a store, with what the case gives a worker
-    private Worker worker(Specification model, ContentStore store) {
-        AtomicReference<WorkerStatus> status = new AtomicReference<>();
-        Worker.WorkerBuilder builder = Worker.newBuilder()
-                .specification(model)
-                .configuration(configuration())
-                .contentStore(store)
-                .keepContentStoreOpenOnWorkerCompletion(true)
-                .workerObserver(new WorkerObserver(observable -> {
-                }, (observable, outcome) -> status.set(outcome)));
-        if (!realRequests) {
-            builder.destinationCheck(SpecificationCase::unmapped);
-        }
-        customizations.forEach(customization -> customization.accept(builder, store));
-        Worker worker = builder.build();
-        built.put(worker, status);
-        onBuilt.forEach(each -> each.accept(worker));
+        BuiltWorker worker = CaseWorkers.build(this, model, store, configuration(), !realRequests, settings);
+        built.add(worker);
         return worker;
     }
 
@@ -504,15 +475,10 @@ public class SpecificationCase implements AutoCloseable {
      * @return the run
      */
     public Run start(BuiltWorker worker) {
-        return start((Worker) worker.worker());
-    }
-
-    private Run start(Worker worker) {
-        AtomicReference<WorkerStatus> status = built.get(worker);
-        if (status == null) {
+        if (!built.contains(worker)) {
             throw new IllegalArgumentException("The case did not build this worker, or is closed");
         }
-        Run run = Run.start(worker, status);
+        Run run = Run.start(worker);
         runs.add(run);
         return run;
     }
@@ -524,7 +490,7 @@ public class SpecificationCase implements AutoCloseable {
      * @return the run
      */
     public Run start(String text) {
-        return start(worker(read(text), store));
+        return start(build(read(text), store));
     }
 
     /**
@@ -535,7 +501,7 @@ public class SpecificationCase implements AutoCloseable {
      * @return the run
      */
     public Run start(String text, ContentStore store) {
-        return start(worker(read(text), store));
+        return start(build(read(text), store));
     }
 
     /**
@@ -546,7 +512,7 @@ public class SpecificationCase implements AutoCloseable {
      * @return the run
      */
     public Run start(Specification model) {
-        return start(worker(model, store));
+        return start(build(model, store));
     }
 
     /**
@@ -727,7 +693,7 @@ public class SpecificationCase implements AutoCloseable {
 
     // dc asks about the origins that are not mapped: the case refuses each but a loopback address, and logs it, as a
     // crawl or a fetcher may go on without the request
-    private static Optional<String> unmapped(URI origin) {
+    static Optional<String> unmapped(URI origin) {
         if (loopback(origin.getHost())) {
             return Optional.empty();
         }
@@ -746,31 +712,6 @@ public class SpecificationCase implements AutoCloseable {
         } catch (IllegalArgumentException _) {
             // a name, which is not resolved here
             return false;
-        }
-    }
-
-    // what dc's own tests reach of a case's worker (CaseEngine), which the kit's API never names
-    private static final class Engine implements CaseEngine.Access {
-
-        @Override
-        public void customize(SpecificationCase specificationCase,
-                              BiConsumer<Worker.WorkerBuilder, ContentStore> customization) {
-            specificationCase.customizations.add(customization);
-        }
-
-        @Override
-        public void onBuilt(SpecificationCase specificationCase, Consumer<Worker> built) {
-            specificationCase.onBuilt.add(built);
-        }
-
-        @Override
-        public Worker worker(BuiltWorker built) {
-            return (Worker) built.worker();
-        }
-
-        @Override
-        public Worker worker(Run run) {
-            return run.worker();
         }
     }
 

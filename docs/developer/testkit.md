@@ -99,10 +99,13 @@ ones it exports. And Surefire exports to the class path every package a module o
 module by name (`--add-exports ...=ALL-UNNAMED` in the file of arguments it writes), the API's internal package among
 them, which is how `PluginCheck` reaches the API's loader there with no flag of the `argLine`'s. What holds a patched
 test to the boundary is then `PluginBoundary` alone, which reads what the build made and what the tests run with
-rather than what the module system allows: a test that names a class of a package the kit does not export, such as
-`CaseEngine`, or a library of the test's that does, fails it. On the module path the kit's modules are not open:
-only the packages of the contracts are, for JUnit, and a package the kit does not export cannot be reached, by
-reflection either.
+rather than what the module system allows: a test that names a class of a package the kit does not export, or a
+library of the test's that does, fails it. On the module path the kit's modules are not open: only the packages of the
+contracts are, for JUnit, and a package the kit does not export cannot be reached, by reflection either. On the class
+path reflection reaches every member of the kit, so the kit's jars hold nothing that gives out a class of dc's engine,
+whatever its visibility: a case keeps its worker behind what runs it, stops it and tells how it ended, and what only
+dc's own tests reach of it is not in the jars ([below](#testing-a-plug-in)). `TestKitApiTest` holds every class of both
+jars to that.
 
 On the class path alone, where the kit and the secrets client are in the unnamed module, the native access is
 `--enable-native-access=ALL-UNNAMED` instead. This repository's samples run so (`data-collector-samples/pom.xml`).
@@ -521,10 +524,13 @@ make a cycle in the reactor. `css`, `discarding` and `rawdata` are tested with t
 are in the base.
 
 dc's own engine tests use the kit too. Core's `EngineCase` extends `SpecificationCase` through its protected
-constructor and `runs()`, and reaches the worker's builder and the worker through `CaseEngine`, a class of a package
-the kit's module does not export (`io.descoped.dc.testkit.engine`): core compiles the kit's sources into its own tests,
-and the samples run on the class path, so both reach it, and a plug-in's tests on the module path cannot. It adds what
-only dc's tests ask of the engine, such as shared host limiters and a resolver of its own. [The build](build.md)
+constructor and `runs()`, and reaches the worker's builder and the worker through `CaseEngine`, which is not in the
+kit's jars: it is in `data-collector-testkit/src/engine/java`, with a variant of the kit's package-private
+`CaseWorkers`, the class that builds a case's worker, which also gives the builder what a test gives it and keeps the
+worker. Core compiles the kit's sources without the kit's `CaseWorkers` and with that folder; the samples, on the class
+path, compile the folder into their tests, whose classes come before the kit's jar. A plug-in's tests have nothing of it
+to reach, on the module path or the class path. It adds what only dc's tests ask of the engine, such as shared host
+limiters and a resolver of its own. [The build](build.md)
 describes those tests.
 
 ## What is stable

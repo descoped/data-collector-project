@@ -178,7 +178,7 @@ kit](testkit.md#adding-the-kit-to-a-build) tells both setups). Two methods of `P
 
 - `PluginBoundary.assertHeld("org.example.dc.lines")` holds what the plug-in takes of dc: the plug-in API, and in
   its tests the test kit, alone, each by the packages its module descriptor exports to every module (a package of the
-  kit it does not export, as `io.descoped.dc.testkit.engine`, is refused). It reads what the build made and what the
+  kit it does not export is refused). It reads what the build made and what the
   tests run with: the classes and resources of the plug-in and of its tests (a class file's names, a text with dots,
   a `META-INF/services` file), the libraries of the tests' class path and module path that are not dc's artifacts,
   which may name no more of dc than the tests may, the dependency tree the build resolved,

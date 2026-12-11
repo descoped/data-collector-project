@@ -41,7 +41,11 @@ final class ConnectorCase extends SpecificationCase {
      */
     @Override
     public void close() {
-        super.close();
+        try {
+            super.close();
+        } finally {
+            CaseEngine.forget(this);
+        }
         assertEquals(List.of(), WorkerSeams.hostsLeft(), "every run gave back its places and left its hosts");
     }
 }

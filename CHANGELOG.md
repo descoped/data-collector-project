@@ -222,7 +222,9 @@ A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2
   heap canary. A plug-in's tests use the plug-in API, the kit and their own code only. The kit's signatures name no
   type of core: a case gives a worker what a caller does with `parameter`, `header`, `topic`, `limit`, `readAhead`,
   `previous` and `processor`, `build` gives a `BuiltWorker` (its id and topic), `dryRun` a `TriedPage`, and an
-  `Ending` its `RunStatus`; its module reads core without `transitive`. The kit's modules are not open: only the
+  `Ending` its `RunStatus`; its module reads core without `transitive`. No class of the kit's jars gives out a type
+  of core, whatever its visibility, so a test on the class path finds no worker to reach by reflection either: what
+  dc's own tests reach of a case's worker is not in the jars. The kit's modules are not open: only the
   packages of the contracts are, for JUnit. The kit's sources are served by an HTTP/1.1 server of its own on
   loopback, so no HTTP server of a library is on a plug-in's test path. A scripted answer can carry a header twice
   (`header`), be no answer (`Answer.noAnswer()`), trickle in chunks (`chunked`) or be cut short in its body

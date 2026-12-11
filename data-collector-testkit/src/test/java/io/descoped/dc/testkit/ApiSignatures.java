@@ -34,6 +34,15 @@ final class ApiSignatures {
 
     // the classes of the module's exported packages, by name, as its built classes hold them (not its tests)
     static List<Class<?>> classes(String moduleName) {
+        return classes(moduleName, true);
+    }
+
+    // every class the module's jar holds, in every package, nested, local and anonymous ones too (not its tests)
+    static List<Class<?>> allClasses(String moduleName) {
+        return classes(moduleName, false);
+    }
+
+    private static List<Class<?>> classes(String moduleName, boolean exportedOnly) {
         ResolvedModule resolved = ModuleLayer.boot().configuration().findModule(moduleName)
                 .orElseThrow(() -> new AssertionError("The tests do not run in the module " + moduleName));
         Module module = ModuleLayer.boot().findModule(moduleName).orElseThrow();
@@ -45,7 +54,10 @@ final class ApiSignatures {
             for (String name : names.filter(name -> name.endsWith(".class")).sorted().toList()) {
                 String className = name.substring(0, name.length() - ".class".length()).replace('/', '.');
                 int dot = className.lastIndexOf('.');
-                if (dot > 0 && exported.contains(className.substring(0, dot))) {
+                if (className.endsWith("module-info")) {
+                    continue;
+                }
+                if (!exportedOnly || dot > 0 && exported.contains(className.substring(0, dot))) {
                     classes.add(Class.forName(className, false, module.getClassLoader()));
                 }
             }
@@ -123,6 +135,37 @@ final class ApiSignatures {
             }
         }
         return found;
+    }
+
+    // what of the classes hands out a type the predicate names, whatever its visibility, as reflection on the class
+    // path reaches every member: a field of the type, a method whose result is or holds it, and a parameter of a
+    // method or constructor that holds it as a type argument (a callback the class would give it to)
+    static List<String> handingOut(List<Class<?>> classes, Predicate<Class<?>> named) {
+        List<String> found = new ArrayList<>();
+        Predicate<Class<?>> allowed = named.negate();
+        for (Class<?> type : classes) {
+            String name = type.getName();
+            for (Field field : type.getDeclaredFields()) {
+                check(field.getGenericType(), name + "." + field.getName(), allowed, found);
+            }
+            for (Method method : type.getDeclaredMethods()) {
+                String where = name + "." + method.getName() + "()";
+                check(method.getGenericReturnType(), where, allowed, found);
+                callbacks(method.getGenericParameterTypes(), where, allowed, found);
+            }
+            for (Constructor<?> constructor : type.getDeclaredConstructors()) {
+                callbacks(constructor.getGenericParameterTypes(), name + "(new)", allowed, found);
+            }
+        }
+        return found;
+    }
+
+    private static void callbacks(Type[] parameters, String where, Predicate<Class<?>> allowed, List<String> found) {
+        for (Type parameter : parameters) {
+            if (parameter instanceof ParameterizedType generic) {
+                Stream.of(generic.getActualTypeArguments()).forEach(of -> check(of, where, allowed, found));
+            }
+        }
     }
 
     private static boolean visible(int modifiers, boolean subclassed) {

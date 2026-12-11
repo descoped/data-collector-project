@@ -327,7 +327,10 @@ server, so neither Undertow nor any other HTTP server is on that path, and the `
 plug-ins test their package-private code (`rawdata`'s keys, `browser`'s DevTools frames, `postgres`'s forms and schema
 versions) and stay in patch mode, with the root's `argLine` too: Surefire puts the kit on the class path there and, in
 the file of arguments it writes, exports to the class path every package a module of the module path exports by name,
-the API's loader among them, so the kit's `PluginCheck` reaches it with no flag of the POM's. `PluginBoundary` refuses an
+the API's loader among them, so the kit's `PluginCheck` reaches it with no flag of the POM's. There reflection reaches
+every member of the kit, so the kit's jars hold no class that gives out a type of core, whatever its visibility
+(`TestKitApiTest`): what dc's own tests reach of a case's worker (`CaseEngine`) is in
+`data-collector-testkit/src/engine/java`, which core and the samples compile into their tests. `PluginBoundary` refuses an
 `argLine` or a compiler's argument that changes a module of dc. Core opens four packages to every module, for its
 tests; `OpenPackagesTest` holds them to the tests' anchor class alone. Every plug-in has a test that loads it as the server loads it
 (`PluginCheck.assertLoads`).

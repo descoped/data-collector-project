@@ -1,5 +1,6 @@
 package io.descoped.dc.testkit;
 
+import io.descoped.dc.core.executor.Worker;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
@@ -41,6 +42,31 @@ class TestKitApiTest {
                 found::toString);
         assertTrue(found.contains("io.descoped.dc.testkit.Ending.status() has io.descoped.dc.testkit.RunStatus"),
                 found::toString);
+    }
+
+    // nothing in the kit's jars gives out a type of core, whatever its visibility, since on the class path (patch mode)
+    // reflection reaches every member: what dc's own tests reach of a case's worker (CaseEngine, and the variant of
+    // CaseWorkers that keeps the worker) is in data-collector-testkit/src/engine/java, which only dc's tests compile
+    @Test
+    void thatNoClassOfTheKitsJarsHandsOutATypeOfCore() {
+        for (String module : List.of(MODULE, "io.descoped.dc.testkit.base")) {
+            List<Class<?>> classes = ApiSignatures.allClasses(module);
+            assertEquals(List.of(), ApiSignatures.handingOut(classes, TestKitApiTest::core), module);
+            assertEquals(List.of(), classes.stream().map(Class::getName)
+                    .filter(name -> name.startsWith("io.descoped.dc.testkit.engine.")).toList(), module);
+        }
+    }
+
+    // the scan sees what it is to hold: dc's worker hands out its builder
+    @Test
+    void thatTheScanReportsWhatHandsOutATypeOfCore() {
+        List<String> found = ApiSignatures.handingOut(List.of(Worker.class), TestKitApiTest::core);
+        assertTrue(found.contains("io.descoped.dc.core.executor.Worker.newBuilder() has "
+                + "io.descoped.dc.core.executor.Worker$WorkerBuilder"), found::toString);
+    }
+
+    static boolean core(Class<?> type) {
+        return type.getName().startsWith("io.descoped.dc.core.");
     }
 
     static boolean allowed(Class<?> type) {

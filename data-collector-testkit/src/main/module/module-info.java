@@ -24,5 +24,4 @@ module io.descoped.dc.testkit {
     exports io.descoped.dc.testkit.connector;
     // JUnit calls the tests a connector's contract declares, by reflection
     opens io.descoped.dc.testkit.connector;
-    // not exported: io.descoped.dc.testkit.engine, what dc's own tests reach of a case's worker (CaseEngine)
 }

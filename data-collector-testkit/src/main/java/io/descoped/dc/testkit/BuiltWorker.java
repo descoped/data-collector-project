@@ -1,22 +1,28 @@
 package io.descoped.dc.testkit;
 
+import java.util.Objects;
 import java.util.UUID;
+import java.util.function.Supplier;
 
 /**
  * A worker a case built and has not run, as {@link SpecificationCase#build(String)} gives it: what a test can see of it
- * before {@link SpecificationCase#start(BuiltWorker)} runs it. The worker itself is dc's engine's, which a test does not
- * name.
+ * before {@link SpecificationCase#start(BuiltWorker)} runs it. The worker itself is dc's engine's, which the kit never
+ * gives out: it holds only what runs it, stops it and tells how it ended.
  */
 public final class BuiltWorker {
 
-    private final Object worker;
     private final UUID id;
     private final String topic;
+    private final Runnable run;
+    private final Runnable stop;
+    private final Supplier<RunStatus> status;
 
-    BuiltWorker(Object worker, UUID id, String topic) {
-        this.worker = worker;
-        this.id = id;
+    BuiltWorker(UUID id, String topic, Runnable run, Runnable stop, Supplier<RunStatus> status) {
+        this.id = Objects.requireNonNull(id, "id");
         this.topic = topic;
+        this.run = Objects.requireNonNull(run, "run");
+        this.stop = Objects.requireNonNull(stop, "stop");
+        this.status = Objects.requireNonNull(status, "status");
     }
 
     /**
@@ -37,9 +43,19 @@ public final class BuiltWorker {
         return topic;
     }
 
-    // dc's worker, which the case runs
-    Object worker() {
-        return worker;
+    // runs the worker on the calling thread, until it ends
+    void run() {
+        run.run();
+    }
+
+    // asks the worker to stop, as the server stops a task
+    void stop() {
+        stop.run();
+    }
+
+    // the status the worker's observers heard, or null before it ended
+    RunStatus status() {
+        return status.get();
     }
 
     /**

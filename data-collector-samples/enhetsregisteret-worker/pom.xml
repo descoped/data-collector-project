@@ -78,4 +78,26 @@
         </dependency>
     </dependencies>
 
+    <build>
+        <plugins>
+            <!-- what dc's own tests reach of a case's worker (CaseEngine), which the kit's jar does not hold: its sources
+                 are compiled into the tests here, whose classes come before the kit's jar on the class path -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-compiler-plugin</artifactId>
+                <executions>
+                    <execution>
+                        <id>default-testCompile</id>
+                        <configuration>
+                            <compileSourceRoots>
+                                <compileSourceRoot>${project.build.testSourceDirectory}</compileSourceRoot>
+                                <compileSourceRoot>${project.basedir}/../../data-collector-testkit/src/engine/java</compileSourceRoot>
+                            </compileSourceRoots>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
+        </plugins>
+    </build>
+
 </project>

@@ -164,6 +164,7 @@ final class EngineCase extends SpecificationCase {
         try {
             super.close();
         } finally {
+            CaseEngine.forget(this);
             listeners.forEach(EngineObservers.instance()::remove);
             // the health monitor of a run that never reported its end is still among the engine's observers
             healths.values().stream().map(AtomicReference::get).filter(Objects::nonNull)
