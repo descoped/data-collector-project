@@ -649,9 +649,9 @@ spend now, and `store` is what the store keeps of the budget, read once for the 
 ```json
 "budgets": [
   {
-    "window": "1h", "units": 100, "spent": 30, "left": 70,
-    "allotment": { "granted": 0, "spent": 0, "left": 0, "renewedAgoMillis": 640, "expiresInMillis": 29360 },
-    "store": { "counted": 30, "ended": 0, "others": 1, "othersGranted": 70, "unallotted": 0 }
+    "window": "1m", "units": 600, "spent": 410, "left": 190,
+    "allotment": { "granted": 10, "spent": 10, "left": 0, "renewedAgoMillis": 640, "expiresInMillis": 29360 },
+    "store": { "counted": 400, "ended": 0, "others": 1, "othersGranted": 190, "unallotted": 0 }
   }
 ]
 ```
@@ -665,8 +665,12 @@ Read it in this order:
    is also `true`, the instance cannot renew its lease and spends only what is left of its allotment. A `false`
    `storeRead` with `fallback` `false` is a read that failed alone (the renewals still work). Look at the store,
    `/health` section `host-state-store`, and the `WARN` of `HostLimiters`.
-3. **`allotment.left` is 0 and the lease is live:** the instance spent what it was granted, or was granted none. A
-   waiting request asks for a renewal about a second after the last. `store.unallotted` says what a renewal may grant:
+3. **`allotment.left` is 0 and the lease is live:** the instance spent what it was granted, or was granted none. Every
+   live instance is owed a floor of each budget (a sixtieth of it, or an equal part among the instances and one more,
+   if that is less), and the others leave it free, so an instance that is granted none, or is granted less than its
+   floor, is on a budget with no unit left to give: it is spent, held, or every unit of it is in the allotments.
+   An instance that has spent its floor, or whose request costs more than its floor, waits for a renewal: it asks
+   for one about a second after the last, and it is granted more only of what the others do not hold. `store.unallotted` says what a renewal may grant:
    when it is 0, the units are held. `store.counted` is what every instance has spent in the window, and
    `store.othersGranted` is what the other instances hold now (`store.others` of them). A budget that `counted` has
    used up renews as `renewsInMillis` says; one that other instances hold is divided at their next renewals, by what

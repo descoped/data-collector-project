@@ -1037,15 +1037,18 @@ Content-Type: application/json
 #### A budget on a shared store
 
 When instances of dc share a store of host state, each instance spends a budget only from its
-[allotment](../glossary.md#allotment) of it, and a request whose allotment is spent waits for the next renewal. Each
-budget then holds two more sections, which tell why an instance waits for units. `allotment` is what this instance
+[allotment](../glossary.md#allotment) of it, and a request whose allotment is spent waits for the next renewal. Every
+live instance is owed a small floor of each budget (a burst, a sixtieth of it, or an equal part of what is left among
+the instances and one more, if that is less), which the others leave free, so an instance that gets work starts at
+once; one that waits has spent its floor, or its request costs more than the floor, or the budget is spent or held.
+Each budget then holds two more sections, which tell why an instance waits for units. `allotment` is what this instance
 holds, from its memory; `store` is what the store keeps of the budget's window, read with one read of the host's units
 for the whole host, which renews, grants and counts nothing.
 
 | Field | Meaning |
 |---|---|
 | `left` (of the budget) | It does not subtract the allotments: with the instances' allotments in force it can be above `allotment.left`, the units this instance may start on. |
-| `allotment.granted` | The units the last renewal granted this instance, `0` before the first. |
+| `allotment.granted` | The units the last renewal granted this instance, `0` before the first. At least its floor, when the budget has units that no other instance holds. |
 | `allotment.spent` | The units spent of them since, the requests in flight included. |
 | `allotment.left` | The units a request may still start on: `0` when they are spent, and once the lease ended. |
 | `allotment.renewedAgoMillis` | How long ago the last renewal granted them, in milliseconds, or `null` before the first. |
@@ -1056,7 +1059,8 @@ for the whole host, which renews, grants and counts nothing.
 | `store.othersGranted` | The units those allotments hold together. Their instances are not named. |
 | `store.unallotted` | `units`, less `store.counted`, `store.ended` and every live allotment, this instance's included, and never below 0: what a renewal may still grant, before the cap of the budget's rate. |
 
-On an instance that waits for units of an `1h` budget of 100, with another instance that spent 30 and holds 70 more:
+On an instance that waits for units of a `1m` budget of 600, which the instances spent 400 of in the minute, with this
+instance's floor of 10 spent and another instance holding 190:
 
 ```http
 HTTP/1.1 200 OK
@@ -1082,26 +1086,26 @@ Content-Type: application/json
   "storeRead": true,
   "budgets": [
     {
-      "window": "1h",
+      "window": "1m",
       "fixed": false,
-      "units": 100,
-      "spent": 30,
-      "left": 70,
-      "renewsInMillis": 2150000,
+      "units": 600,
+      "spent": 410,
+      "left": 190,
+      "renewsInMillis": 4200,
       "sourceLeft": null,
       "heldForMillis": null,
       "allotment": {
-        "granted": 0,
-        "spent": 0,
+        "granted": 10,
+        "spent": 10,
         "left": 0,
         "renewedAgoMillis": 640,
         "expiresInMillis": 29360
       },
       "store": {
-        "counted": 30,
+        "counted": 400,
         "ended": 0,
         "others": 1,
-        "othersGranted": 70,
+        "othersGranted": 190,
         "unallotted": 0
       }
     }
