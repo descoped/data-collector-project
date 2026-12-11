@@ -1006,6 +1006,9 @@ Content-Type: application/json
   "share": null,
   "instances": 1,
   "fallback": false,
+  "shared": false,
+  "egress": null,
+  "storeRead": null,
   "budgets": []
 }
 ```
@@ -1026,7 +1029,90 @@ Content-Type: application/json
 | `share` | When instances of dc share a store of host state: this instance's share of the requests at once, `0` while it holds no part. `null` when it holds the whole. |
 | `instances` | The instances of dc that hold a lease on the host, this one included: 1 alone, 0 for a host only stored. |
 | `fallback` | `true` when this instance could not renew its lease and holds the safe share, one request at once. |
-| `budgets` | The [budgets](../language/api.md#budgets-and-costs) the running tasks declare of the host, each with its `window` (such as `1h`), `fixed`, `units`, `spent` (the units that count in its window now), `left` (the units less what was spent and what the requests in flight hold back), `renewsInMillis` (until units of it come free next, or `null`), `sourceLeft` (what the source last said is left, less what was spent since, or `null`) and `heldForMillis` (how long a `Retry-After` still holds it, or `null`). Empty when no task declares one. |
+| `shared` | `true` when the store of host state is shared by instances of dc: then the host's requests at once, and its [budgets](../language/api.md#budgets-and-costs) of units, are divided among the instances. `false` when this instance holds each budget whole. |
+| `egress` | This instance's `data.collector.limits.egress` when the store is shared and it sets one, else `null`. |
+| `storeRead` | `true` when the answer's `store` sections were read from the shared store for this host. `false` when the store could not be read for the host: the answer still holds everything this instance holds, and the `store` sections are `null`. `null` when nothing was read: the store is not shared, the host has no budget, or the answer is the health section `host-limits`, which never reads the store. |
+| `budgets` | The [budgets](../language/api.md#budgets-and-costs) the running tasks declare of the host, each with its `window` (such as `1h`), `fixed`, `units`, `spent` (the units that count in its window now), `left` (the units less what was spent and what the requests in flight hold back), `renewsInMillis` (until units of it come free next, or `null`), `sourceLeft` (what the source last said is left, less what was spent since, or `null`), `heldForMillis` (how long a `Retry-After` still holds it, or `null`) and, when the store is shared, `allotment` and `store`, told below. Empty when no task declares one. |
+
+#### A budget on a shared store
+
+When instances of dc share a store of host state, each instance spends a budget only from its
+[allotment](../glossary.md#allotment) of it, and a request whose allotment is spent waits for the next renewal. Each
+budget then holds two more sections, which tell why an instance waits for units. `allotment` is what this instance
+holds, from its memory; `store` is what the store keeps of the budget's window, read with one read of the host's units
+for the whole host, which renews, grants and counts nothing.
+
+| Field | Meaning |
+|---|---|
+| `left` (of the budget) | It does not subtract the allotments: with the instances' allotments in force it can be above `allotment.left`, the units this instance may start on. |
+| `allotment.granted` | The units the last renewal granted this instance, `0` before the first. |
+| `allotment.spent` | The units spent of them since, the requests in flight included. |
+| `allotment.left` | The units a request may still start on: `0` when they are spent, and once the lease ended. |
+| `allotment.renewedAgoMillis` | How long ago the last renewal granted them, in milliseconds, or `null` before the first. |
+| `allotment.expiresInMillis` | How long until they end unless the lease is renewed (`0` once ended), or `null` before the first renewal. A lease lasts three lease periods (`data.collector.limits.lease`). |
+| `store.counted` | The units every instance spent that count in the window now, before the allotments. What this instance spent since its last renewal is not in it yet. |
+| `store.ended` | The units of allotments whose lease ended: the next renewal of any instance counts them as spent, as an instance that crashed may have spent them. |
+| `store.others` | The live allotments of the other instances (one for each instance that holds one). |
+| `store.othersGranted` | The units those allotments hold together. Their instances are not named. |
+| `store.unallotted` | `units`, less `store.counted`, `store.ended` and every live allotment, this instance's included, and never below 0: what a renewal may still grant, before the cap of the budget's rate. |
+
+On an instance that waits for units of an `1h` budget of 100, with another instance that spent 30 and holds 70 more:
+
+```http
+HTTP/1.1 200 OK
+Content-Type: application/json
+
+{
+  "host": "api.example.org",
+  "limit": 8,
+  "inFlight": 0,
+  "waiting": 1,
+  "spacingMillis": 0,
+  "pauseMillis": 0,
+  "block": null,
+  "tasks": 1,
+  "tasksEnded": 0,
+  "ceiling": null,
+  "stored": false,
+  "share": null,
+  "instances": 2,
+  "fallback": false,
+  "shared": true,
+  "egress": "nat-east",
+  "storeRead": true,
+  "budgets": [
+    {
+      "window": "1h",
+      "fixed": false,
+      "units": 100,
+      "spent": 30,
+      "left": 70,
+      "renewsInMillis": 2150000,
+      "sourceLeft": null,
+      "heldForMillis": null,
+      "allotment": {
+        "granted": 0,
+        "spent": 0,
+        "left": 0,
+        "renewedAgoMillis": 640,
+        "expiresInMillis": 29360
+      },
+      "store": {
+        "counted": 30,
+        "ended": 0,
+        "others": 1,
+        "othersGranted": 70,
+        "unallotted": 0
+      }
+    }
+  ]
+}
+```
+
+A host that has no budget in force shows `"storeRead": null` and no budgets. A store that cannot be reached shows
+`"storeRead": false`, each budget's `store` as `null`, and the `allotment` this instance still holds; the answer is
+still 200. The read is for display only: what the limiter does does not change. [Operations](operations.md) tells how
+to read it when an instance waits.
 
 ```console
 $ curl -i -H "$AUTH" $DC/limits/example.org
@@ -1050,7 +1136,7 @@ block and the hold are ended in memory and in the store of host state, and the s
 
 | Status | Body | When |
 |---|---|---|
-| 200 OK | the host's state, as `GET /limits/{host}` gives it | A block or a hold was in force and is ended. |
+| 200 OK | the host's state, as `GET /limits/{host}` gives it, the [shares of a shared store](#a-budget-on-a-shared-store) (`shared`, `egress`, `storeRead`, and each budget's `allotment` and `store`) too | A block or a hold was in force and is ended. |
 | 404 Not Found | `{"message": "The host limiter holds nothing for that host"}` | The limiter and its store hold nothing for the host. |
 | 409 Conflict | `{"message": "The host has no block or hold in force"}` | The host has no block, and no hold of its budgets, in force. |
 

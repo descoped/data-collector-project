@@ -222,6 +222,11 @@ class RenewalsTest {
         }
 
         @Override
+        public Budget read(String key) {
+            throw new IllegalStateException("down");
+        }
+
+        @Override
         public void close() {
             // nothing to close
         }

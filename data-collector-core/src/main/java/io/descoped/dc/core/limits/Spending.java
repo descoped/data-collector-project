@@ -172,9 +172,24 @@ final class Spending {
      *                   nothing that holds now
      * @param holdUntil  until when a hold stops every start, or {@code null}
      * @param total      the units spent of it since the gate was made, as a counter counts them
+     * @param allot      this instance's allotment of it when the budgets are shared, else {@code null}
      */
     record View(Key key, long units, long spent, long reserved, long left, Long renews, Long sourceLeft,
-                Long holdUntil, long total) {
+                Long holdUntil, long total, Allot allot) {
+    }
+
+    /**
+     * This instance's allotment of a budget, as it holds it now.
+     *
+     * @param granted   the units the last renewal granted (0 before the first)
+     * @param spent     the units spent of them since: what was spent, and what the attempts in flight hold
+     * @param left      what an attempt may still start on: the units not spent, 0 once the lease ended
+     * @param grantedAt when the last renewal granted them, in milliseconds since the epoch, or {@code null} before
+     *                  the first
+     * @param until     when they end unless the lease is renewed, in milliseconds since the epoch, or {@code null}
+     *                  before the first renewal
+     */
+    record Allot(long granted, long spent, long left, Long grantedAt, Long until) {
     }
 
     /**
@@ -774,9 +789,22 @@ final class Spending {
             views.add(new View(each.getKey(), count.units, spent, held, Math.max(0, count.units - spent - held),
                     renews == Long.MAX_VALUE ? null : renews,
                     count.sourceLeft < 0 ? null : Math.max(0, count.sourceLeft - count.sourceSpent),
-                    holdUntil > now ? holdUntil : null, count.total));
+                    holdUntil > now ? holdUntil : null, count.total, allotmentOf(count, now)));
         }
         return views;
+    }
+
+    // this instance's allotment of a budget now, or null when the budgets are not shared; changes nothing
+    private Allot allotmentOf(Count count, long now) {
+        if (!shared || count.allotted < 0) {
+            return null;
+        }
+        long open = Math.max(0, held - prepaid);
+        long spent = Math.max(0, count.allotSpent + open);
+        boolean granted = allottedAt != NONE;
+        boolean live = granted && now < allotUntil;
+        return new Allot(count.allotted, spent, live ? Math.max(0, count.allotted - spent) : 0,
+                granted ? allottedAt : null, granted ? allotUntil : null);
     }
 
     /**

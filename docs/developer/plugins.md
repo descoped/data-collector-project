@@ -1301,8 +1301,10 @@ without the rest. A form of a version this dc does not read is ignored and logge
 and never stale, since a later dc may read it.
 
 On a shared store dc also keeps the units of a host's budgets under the key `units <host>`, which the store keeps as it
-keeps a host: `update` changes it, `hosts()` lists it and `deleteStale` forgets it when stale. Its leases carry the
-allotments of the instances.
+keeps a host: `update` changes it, `read` reads it and everything under it without changing anything, `hosts()` lists it
+and `deleteStale` forgets it when stale. Its leases carry the allotments of the instances. `read` is how the server's
+`GET /limits` shows how the instances share a host's units: one call for a host's state and all its leases, never a
+write, a renewal or a lock past the read. A store that refuses calls at once for a while after its storage could not be reached (as `postgres` does, for a lease period) refuses a `read` too while that lasts, and a `read` that fails never starts that period: only a call the limiter's leases depend on does.
 
 ### How dc calls it
 
@@ -1346,7 +1348,8 @@ reaches a log or a message. How an operator deploys `postgres` is in [Operations
 ignored, that the bound drops the host written longest ago, that a stale host is forgotten unless its block holds,
 that saves from many threads are all kept, and, for leases, that an update grants and renews one instance's lease and
 keeps the others', that a lease past its expiry is given back as it was written, that the state an update gives is
-kept as given, that a change that throws changes nothing, and that concurrent renewals lose nothing. The hooks:
+kept as given, that a change that throws changes nothing, and that concurrent renewals lose nothing, and that a read gives what is kept, the leases past their expiry too, and
+changes nothing. The hooks:
 `store(hostsKept)` makes a store, `writeForm(store, host, form)` puts a form in it as it is, as a later dc might have
 written it, `keepsAfterClose()` says whether a store made after it is closed reads what it kept, and
 `sameStorage(store)` gives a second store on the same storage, as another instance opens it, or `null` for a store of

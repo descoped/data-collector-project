@@ -19,7 +19,10 @@ import java.util.Set;
  * holds with its state (the limit at once, the requests in flight and waiting, the spacing, a pause, a block in force
  * and why, the tasks on the host and those whose work there its blocks ended, the ceiling a block left, and, when
  * instances of dc share a store of host state, this instance's share, the instances holding a lease and whether it
- * holds the safe share), and each host
+ * holds the safe share, whether the store is shared, this instance's egress and, for each budget of units, this
+ * instance's allotment and what the store keeps of the budget: the count and the allotments of the other instances,
+ * read with one read of the host's units key that renews, grants and counts nothing; a store that cannot be read for
+ * a host is shown as {@code "storeRead": false} and the answer still holds what this instance holds), and each host
  * the store of host state keeps that it holds no gate for, marked {@code "stored": true}, as the health section
  * {@code host-limits} does; {@code GET /limits/<host>} gives one host, or {@code 404} when the limiter and its store
  * hold nothing for it. {@code DELETE /limits/<host>} ends the block in force of a host now, as its cool-down would (the
@@ -66,7 +69,7 @@ public class LimitsController implements Controller {
             }
             ObjectNode answer = JSON.createObjectNode();
             ArrayNode hosts = answer.putArray("hosts");
-            HostLimits.hosts().forEach(host -> host(hosts.addObject(), host));
+            HostLimits.hosts(true).forEach(host -> host(hosts.addObject(), host));
             send(exchange, 200, answer);
             return;
         }
@@ -76,7 +79,7 @@ public class LimitsController implements Controller {
             return;
         }
         if ("get".equalsIgnoreCase(method)) {
-            Optional<HostStatus> host = HostLimits.host(name);
+            Optional<HostStatus> host = HostLimits.host(name, true);
             if (host.isEmpty()) {
                 message(exchange, 404, "The host limiter holds nothing for that host");
                 return;
@@ -89,7 +92,7 @@ public class LimitsController implements Controller {
         if ("delete".equalsIgnoreCase(method)) {
             // cleared first, then the host read once, so the answer is one state: gone, no block, or cleared
             boolean cleared = HostLimits.clearBlock(name);
-            Optional<HostStatus> host = HostLimits.host(name);
+            Optional<HostStatus> host = HostLimits.host(name, true);
             if (host.isEmpty()) {
                 message(exchange, 404, "The host limiter holds nothing for that host");
                 return;
@@ -143,6 +146,19 @@ public class LimitsController implements Controller {
         }
         node.put("instances", host.instances());
         node.put("fallback", host.fallback());
+        HostStatus.Sharing sharing = host.sharing();
+        node.put("shared", sharing != null);
+        if (sharing == null) {
+            node.putNull("egress");
+            node.putNull("storeRead");
+        } else {
+            node.put("egress", sharing.egress().isEmpty() ? null : sharing.egress());
+            if (sharing.read() == null) {
+                node.putNull("storeRead");
+            } else {
+                node.put("storeRead", sharing.read().booleanValue());
+            }
+        }
         ArrayNode budgets = node.putArray("budgets");
         for (HostStatus.Budget budget : host.budgets()) {
             ObjectNode one = budgets.addObject();
@@ -154,7 +170,37 @@ public class LimitsController implements Controller {
             nullable(one, "renewsInMillis", budget.renewsInMillis());
             nullable(one, "sourceLeft", budget.sourceLeft());
             nullable(one, "heldForMillis", budget.heldForMillis());
+            allotment(one, budget.allotment());
+            store(one, budget.store());
         }
+    }
+
+    // this instance's allotment of a budget, or null when the store is not shared
+    private static void allotment(ObjectNode budget, HostStatus.Allotment allotment) {
+        if (allotment == null) {
+            budget.putNull("allotment");
+            return;
+        }
+        ObjectNode node = budget.putObject("allotment");
+        node.put("granted", allotment.granted());
+        node.put("spent", allotment.spent());
+        node.put("left", allotment.left());
+        nullable(node, "renewedAgoMillis", allotment.renewedAgoMillis());
+        nullable(node, "expiresInMillis", allotment.expiresInMillis());
+    }
+
+    // what the shared store keeps of a budget's window, or null when it was not read
+    private static void store(ObjectNode budget, HostStatus.Store store) {
+        if (store == null) {
+            budget.putNull("store");
+            return;
+        }
+        ObjectNode node = budget.putObject("store");
+        node.put("counted", store.counted());
+        node.put("ended", store.ended());
+        node.put("others", store.others());
+        node.put("othersGranted", store.othersGranted());
+        node.put("unallotted", store.unallotted());
     }
 
     private static void nullable(ObjectNode node, String name, Long value) {

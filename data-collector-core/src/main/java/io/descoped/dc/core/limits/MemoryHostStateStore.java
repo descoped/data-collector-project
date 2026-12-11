@@ -169,6 +169,11 @@ public final class MemoryHostStateStore implements HostStateStore {
         return budget(key);
     }
 
+    @Override
+    public synchronized Budget read(String key) {
+        return budget(key);
+    }
+
     private Budget budget(String key) {
         return new Budget(load(key).orElse(null), leases.getOrDefault(key, List.of()));
     }

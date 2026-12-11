@@ -1,8 +1,11 @@
 package io.descoped.dc.core.limits;
 
 import io.descoped.dc.api.ids.TimeOrderedIds;
+import io.descoped.dc.api.limits.Allotment;
 import io.descoped.dc.api.limits.Budget;
 import io.descoped.dc.api.limits.HostStateStore;
+import io.descoped.dc.api.limits.Lease;
+import io.descoped.dc.api.limits.Spent;
 import io.descoped.dc.api.limits.StoredHost;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -423,13 +426,28 @@ public final class HostLimiters {
      * @return its state, or empty when the registry has no gate for it and the store keeps nothing of it
      */
     public Optional<HostState> host(String host) {
+        return host(host, false);
+    }
+
+    /**
+     * What the registry holds for one host now, as {@link #host(String)} does, and, when the store is shared and the
+     * host has budgets of units in force, what the store keeps of them: the count and the allotments of the other
+     * instances ({@link HostState.Kept}), by one read of the host's units key. The read renews, grants and counts
+     * nothing, and a read that fails is counted and logged as every failure of the store is, and shown as not read:
+     * the limiter itself goes on as it did.
+     *
+     * @param host   the host, in any case
+     * @param shares whether to read how the budgets are shared
+     * @return its state, or empty when the registry has no gate for it and the store keeps nothing of it
+     */
+    public Optional<HostState> host(String host, boolean shares) {
         Optional<Gate> gate = gate(host);
         if (gate.isPresent()) {
-            return gate.map(Gate::state);
+            return gate.map(Gate::state).map(state -> shared(state, shares));
         }
         Pending handed = handed(lower(host));
         return (handed != null ? fresh(handed.state()) : read(lower(host), false))
-                .map(state -> view(lower(host), state));
+                .map(state -> shared(view(lower(host), state), false));
     }
 
     /**
@@ -590,11 +608,24 @@ public final class HostLimiters {
      * @return the states
      */
     public List<HostState> hosts() {
+        return hosts(false);
+    }
+
+    /**
+     * What the registry holds for each host it has a gate for now, as {@link #hosts()} does, and, when the store is
+     * shared, how each host's budgets are shared ({@link #host(String, boolean)}): one read of the store for each
+     * host with a budget in force, never one for each budget.
+     *
+     * @param shares whether to read how the budgets are shared
+     * @return the states
+     */
+    public List<HostState> hosts(boolean shares) {
         List<Gate> all;
         synchronized (this) {
             all = new ArrayList<>(gates.values());
         }
-        return all.stream().map(Gate::state).sorted(Comparator.comparing(HostState::host)).toList();
+        return all.stream().map(Gate::state).sorted(Comparator.comparing(HostState::host))
+                .map(state -> shared(state, shares)).toList();
     }
 
     /**
@@ -626,7 +657,7 @@ public final class HostLimiters {
             }
             String host = on == null ? name : on.host(name);
             if (host != null && !inMemory.contains(host)) {
-                read(host, false).ifPresent(state -> kept.add(view(host, state)));
+                read(host, false).ifPresent(state -> kept.add(shared(view(host, state), false)));
             }
         }
         return kept;
@@ -1233,6 +1264,88 @@ public final class HostLimiters {
                 keep.holdUntil() == Long.MIN_VALUE ? null : Instant.ofEpochMilli(keep.holdUntil()));
     }
 
+    // a host's state with how its budgets are shared, when the store is shared: this instance's egress, and, when asked
+    // and the host has a budget in force, what the store keeps of them, by one read that changes nothing (never under
+    // the registry's monitor)
+    private HostState shared(HostState state, boolean read) {
+        Sharing on = sharing.get();
+        if (on == null) {
+            return state;
+        }
+        if (!read || state.budgets().isEmpty()) {
+            return withShared(state, new HostState.Shared(on.egress(), null), state.budgets());
+        }
+        Budget kept;
+        try {
+            kept = store.get().read(Allotments.key(state.host()));
+        } catch (RuntimeException e) {
+            failed("The shares of the units of the host {} cannot be read: {}", state.host(), e);
+            return withShared(state, new HostState.Shared(on.egress(), false), state.budgets());
+        }
+        Instant now = clocks.wall().instant();
+        try {
+            List<HostState.BudgetState> budgets = new ArrayList<>();
+            for (HostState.BudgetState budget : state.budgets()) {
+                budgets.add(withKept(budget, keptOf(kept, budget, now)));
+            }
+            return withShared(state, new HostState.Shared(on.egress(), true), budgets);
+        } catch (RuntimeException e) {
+            // what the store keeps does not fit a window of this dc: shown as not read
+            failed("The shares of the units of the host {} cannot be read: {}", state.host(), e);
+            return withShared(state, new HostState.Shared(on.egress(), false), state.budgets());
+        }
+    }
+
+    private static HostState withShared(HostState state, HostState.Shared shared, List<HostState.BudgetState> budgets) {
+        return new HostState(state.host(), state.limit(), state.inFlight(), state.waiting(), state.spacing(),
+                state.pause(), state.block(), state.runs(), state.ended(), state.ceiling(), state.stored(),
+                state.share(), state.instances(), state.fallback(), budgets, shared);
+    }
+
+    private static HostState.BudgetState withKept(HostState.BudgetState budget, HostState.Kept kept) {
+        return new HostState.BudgetState(budget.window(), budget.fixed(), budget.units(), budget.spent(),
+                budget.left(), budget.renewsIn(), budget.sourceLeft(), budget.heldFor(), budget.total(),
+                budget.allotment(), kept);
+    }
+
+    // what the host's units key holds of one budget's window now: the count of every instance, the units of allotments
+    // whose lease ended (the next renewal counts them as spent), and the live allotments of the other instances
+    private HostState.Kept keptOf(Budget kept, HostState.BudgetState budget, Instant now) {
+        UnitWindow window = new UnitWindow(budget.window(), budget.fixed());
+        Spending.Key key = new Spending.Key(budget.window(), budget.fixed());
+        if (kept.state() != null) {
+            for (Spent spent : kept.state().spent()) {
+                Spending.Kept each = Spending.Kept.of(spent);
+                if (each.key().equals(key)) {
+                    window.restore(each.buckets());
+                }
+            }
+        }
+        long counted = window.spent(now.toEpochMilli());
+        long ended = 0;
+        long held = 0;
+        long othersGranted = 0;
+        int others = 0;
+        for (Lease lease : kept.leases()) {
+            for (Allotment one : lease.allotments()) {
+                if (!one.window().equals(budget.window()) || one.fixed() != budget.fixed()) {
+                    continue;
+                }
+                if (!lease.liveAt(now)) {
+                    ended = Spending.plus(ended, one.granted());
+                    continue;
+                }
+                held = Spending.plus(held, one.granted());
+                if (!lease.instance().equals(instance)) {
+                    others++;
+                    othersGranted = Spending.plus(othersGranted, one.granted());
+                }
+            }
+        }
+        long taken = Spending.plus(Spending.plus(counted, ended), held);
+        return new HostState.Kept(counted, ended, others, othersGranted, Math.max(0, budget.units() - taken));
+    }
+
     // what the store keeps of a host, as the health shows it: nothing in flight, no run
     private HostState view(String host, StoredHost state) {
         Instant now = clocks.wall().instant();
@@ -1240,7 +1353,7 @@ public final class HostLimiters {
         HostState.BlockState blocked = block == null || !block.until().isAfter(now) ? null
                 : new HostState.BlockState(block.why(), Duration.between(now, block.until()), block.count());
         return new HostState(host, state.limit(), 0, 0, Duration.ZERO, Duration.ZERO, blocked, 0, 0,
-                state.ceiling(), true, null, 0, false, List.of());
+                state.ceiling(), true, null, 0, false, List.of(), null);
     }
 
     private static String lower(String host) {

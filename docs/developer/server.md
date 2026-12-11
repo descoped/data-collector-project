@@ -492,7 +492,12 @@ the one asked for (`LanguageFeatures.reading`), written by `FeatureDocument`. A 
 
 `LimitsController` serves `GET /limits`, `GET /limits/<host>` and `DELETE /limits/<host>`: the state of the host
 limiter the tasks share, the hosts its store keeps, and the end of a block in force. Its answers hold host names and
-numbers only. The host limiter itself is in [the engine](engine.md).
+numbers only. On a shared store, each host with a budget in force also shows how the budgets are divided: this
+instance's allotment from its memory, and what the store keeps of the budget's window (`HostStateStore.read`, one read of
+the host's units key for the whole host, which renews, grants and counts nothing); a read that fails is shown as
+`"storeRead": false` and counted as any failure of the store is. The health section `host-limits` never reads the store
+for it (`HostLimits.hosts()`; the controller asks `HostLimits.hosts(true)`). The host limiter itself is in
+[the engine](engine.md).
 
 Both controllers take no constructor argument and read their state for each request.
 

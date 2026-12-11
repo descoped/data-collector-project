@@ -162,6 +162,13 @@ A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2
   budget, the allotment of an instance that crashes counts as spent, one that cannot reach the store spends only
   what is left of its allotment, and what the source says is left counts each unit once ([instances]). A store of
   host state never drops a host whose budget instances share now to keep `data.collector.limits.hosts-kept`.
+- `GET /limits` and `GET /limits/<host>` show how a host's budgets are shared when the store is shared: whether it is
+  shared, this instance's egress, and for each budget this instance's allotment (granted, spent, left, when it was
+  renewed and when it expires) and what the store keeps of it (the count, the units of leases that ended, and the
+  allotments the other instances hold), which tells why an instance waits for units ([REST API],
+  [instances]). The store is read once for each host, changes nothing, and a store that cannot be read is shown as
+  such. For store providers, `HostStateStore.read(key)` reads what a store keeps under a key without changing it;
+  every store gives it, and `HostStateStoreContract` holds each to it.
 
 **Crawling** ([crawl], [crawl guide])
 

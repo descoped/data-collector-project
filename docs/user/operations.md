@@ -636,6 +636,43 @@ While the database was away, the task ended `COMPLETED`, `/health/ready` answere
 `fallback` is the number of hosts in their safe share, and `hosts` is `-1` when the store cannot count them.
 `GET /limits` shows each host's `share`, `instances` and `fallback` ([REST API](rest-api.md)).
 
+### Why an instance waits for units
+
+`GET /limits/<host>` on the waiting instance tells how the store shares a host's budgets. The host says
+`"shared": true` and its `egress` when one is set. For each `budgets` entry, `allotment` is what this instance may
+spend now, and `store` is what the store keeps of the budget, read once for the whole host without changing it:
+
+```json
+"budgets": [
+  {
+    "window": "1h", "units": 100, "spent": 30, "left": 70,
+    "allotment": { "granted": 0, "spent": 0, "left": 0, "renewedAgoMillis": 640, "expiresInMillis": 29360 },
+    "store": { "counted": 30, "ended": 0, "others": 1, "othersGranted": 70, "unallotted": 0 }
+  }
+]
+```
+
+Read it in this order:
+
+1. **`allotment.left` is above 0:** the instance is not waiting for units. Look at `waiting`, `limit` and `share`
+   for the requests at once, and at `block` and `pauseMillis`.
+2. **`allotment.left` is 0 and `expiresInMillis` is 0 or `null`:** the lease ended or was never granted. Two signals
+   say why, and they differ. `storeRead` is `false` when the store could not be read for this answer. If `fallback`
+   is also `true`, the instance cannot renew its lease and spends only what is left of its allotment. A `false`
+   `storeRead` with `fallback` `false` is a read that failed alone (the renewals still work). Look at the store,
+   `/health` section `host-state-store`, and the `WARN` of `HostLimiters`.
+3. **`allotment.left` is 0 and the lease is live:** the instance spent what it was granted, or was granted none. A
+   waiting request asks for a renewal about a second after the last. `store.unallotted` says what a renewal may grant:
+   when it is 0, the units are held. `store.counted` is what every instance has spent in the window, and
+   `store.othersGranted` is what the other instances hold now (`store.others` of them). A budget that `counted` has
+   used up renews as `renewsInMillis` says; one that other instances hold is divided at their next renewals, by what
+   each wants, so an instance that spends nothing gives its part up within a few lease periods.
+4. **`store.ended` is above 0:** an instance's lease ended. Its allotment counts as spent at the next renewal of any
+   instance, so those units are gone from the window even when that instance did not spend them.
+
+The numbers hold for one window: `store.counted`, `store.ended` and the live allotments (this instance's
+`allotment.granted` and `store.othersGranted`) never add up to more than `units`. The instances' names are not shown.
+
 ## Health
 
 | Endpoint | Answer | What it says |

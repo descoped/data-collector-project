@@ -28,10 +28,12 @@ import java.util.List;
  *                      for a host only stored)
  * @param fallback      whether this instance could not renew its lease and holds the safe share, one at once
  * @param budgets       the budgets of units the tasks on the host declare now ({@code budget n per window})
+ * @param sharing       how the host's budgets are shared when the store of host state is shared by instances of dc,
+ *                      or {@code null} when it is not (then this instance holds each budget whole)
  */
 public record HostStatus(String host, int limit, int inFlight, int waiting, long spacingMillis, long pauseMillis,
                          Block block, int tasks, int tasksEnded, Integer ceiling, boolean stored, Integer share,
-                         int instances, boolean fallback, List<Budget> budgets) {
+                         int instances, boolean fallback, List<Budget> budgets, Sharing sharing) {
 
     /**
      * Checks the status.
@@ -55,9 +57,52 @@ public record HostStatus(String host, int limit, int inFlight, int waiting, long
      * @param sourceLeft     what the source last said is left, less what was spent since, or {@code null}
      * @param heldForMillis  how long a hold (a long {@code Retry-After}) still stops every request, in milliseconds,
      *                       or {@code null}
+     * @param allotment      this instance's allotment of the budget when the store is shared, else {@code null}
+     * @param store          what the store keeps of the budget when it is shared and was read for the host, else
+     *                       {@code null}
      */
     public record Budget(String window, boolean fixed, long units, long spent, long left, Long renewsInMillis,
-                         Long sourceLeft, Long heldForMillis) {
+                         Long sourceLeft, Long heldForMillis, Allotment allotment, Store store) {
+    }
+
+    /**
+     * The units of a budget that this instance may spend until its lease on the host's units ends: what a shared
+     * store granted it. When none is left, an attempt waits for the next renewal.
+     *
+     * @param granted         the units the last renewal granted, 0 before the first
+     * @param spent           the units spent of them since (what the requests in flight hold included)
+     * @param left            the units a request may still start on: 0 when they are spent or the lease ended
+     * @param renewedAgoMillis how long ago the last renewal granted them, in milliseconds, or {@code null} before the
+     *                        first
+     * @param expiresInMillis how long until they end unless the lease is renewed, in milliseconds (0 once ended), or
+     *                        {@code null} before the first renewal
+     */
+    public record Allotment(long granted, long spent, long left, Long renewedAgoMillis, Long expiresInMillis) {
+    }
+
+    /**
+     * What a shared store of host state keeps of one budget's window, read without changing it.
+     *
+     * @param counted       the units every instance spent that count in the window, before the allotments
+     * @param ended         the units of allotments whose lease ended: the next renewal of any instance counts them as
+     *                      spent
+     * @param others        the live allotments of the other instances
+     * @param othersGranted the units those allotments hold together
+     * @param unallotted    the units neither counted nor held by a live allotment (this instance's included) nor in
+     *                      {@code ended}: what a renewal may still grant, before the cap of its rate
+     */
+    public record Store(long counted, long ended, int others, long othersGranted, long unallotted) {
+    }
+
+    /**
+     * How the budgets of a host are shared through a shared store of host state.
+     *
+     * @param egress the egress of this instance ({@code data.collector.limits.egress}), or empty for none
+     * @param read   {@code true} when the store was read for the host and each budget's {@link Budget#store()} is what
+     *               it keeps; {@code false} when it could not be read (only what this instance holds is shown);
+     *               {@code null} when it was not read: the listing of the health, or a host with no budget in force
+     */
+    public record Sharing(String egress, Boolean read) {
     }
 
     /**

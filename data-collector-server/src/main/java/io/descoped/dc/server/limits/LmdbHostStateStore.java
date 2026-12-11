@@ -289,6 +289,16 @@ public final class LmdbHostStateStore implements HostStateStore {
         });
     }
 
+    @Override
+    public Budget read(String host) {
+        ByteBuffer key = key(host);
+        return onThread(() -> {
+            try (Txn<ByteBuffer> txn = environment.env().txnRead()) {
+                return budget(txn, host, key);
+            }
+        });
+    }
+
     // what the store keeps under a key, in a transaction
     private Budget budget(Txn<ByteBuffer> txn, String host, ByteBuffer key) {
         ByteBuffer form = db.get(txn, key);

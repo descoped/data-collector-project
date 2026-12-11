@@ -110,6 +110,12 @@ class SharedHostsTest {
         }
 
         @Override
+        public Budget read(String key) {
+            reach();
+            return kept.read(key);
+        }
+
+        @Override
         public void close() {
             // nothing held
         }
