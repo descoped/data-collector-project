@@ -25,6 +25,7 @@ import java.util.Map;
 import java.util.stream.Collectors;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /*
  * An entry a run skips as an earlier run's makes no request: its detail is not asked again, whether a resume skips it
@@ -179,16 +180,21 @@ class SkippedEntryTest {
         Ending run() throws InterruptedException;
     }
 
-    // the run that stops at e2 wrote e1; the resumed run goes on in page 0 and asks e2's and e3's details, not e1's;
-    // the run after it reads the feed's last page again and asks no detail, as it skips e4 and e5
+    // the run that stops at e2 wrote e1: it asked page 0 and the details of e1 and e2, and of e3 or not, as e3 may
+    // start before the refused publish stops the run; page 0 never completes, so it asks for no page after it. The
+    // resumed run goes on in page 0 and asks e2's and e3's details, not e1's; the run after it reads the feed's last
+    // page again and asks no detail, as it skips e4 and e5
     @Test
     @Timeout(60)
     void thatAResumedRunAsksNoDetailOfAnEntryItSkips() throws Exception {
         try (EngineCase engineCase = EngineCase.of(testServer)) {
             scripted(engineCase);
-            assertEquals(List.of("GET /details/e1", "GET /details/e2", "GET /details/e3", "GET /entries?page=0"),
-                    requests(engineCase, WorkerStatus.FAILED, () -> engineCase.run(DETAILS,
-                            RefusingContentStore.refusingFrom(engineCase.store(), TOPIC, "e2"))));
+            List<String> stopped = requests(engineCase, WorkerStatus.FAILED, () -> engineCase.run(DETAILS,
+                    RefusingContentStore.refusingFrom(engineCase.store(), TOPIC, "e2")));
+            // one of two outcomes, each request once
+            assertTrue(stopped.equals(List.of("GET /details/e1", "GET /details/e2", "GET /entries?page=0"))
+                    || stopped.equals(List.of("GET /details/e1", "GET /details/e2", "GET /details/e3",
+                    "GET /entries?page=0")), stopped::toString);
             assertEquals(List.of("e1"), engineCase.positions(TOPIC));
 
             assertEquals(List.of("GET /details/e2", "GET /details/e3", "GET /details/e4", "GET /details/e5",
