@@ -29,6 +29,7 @@ import java.util.stream.IntStream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /*
@@ -134,10 +135,8 @@ class HostLimiterTest {
 
     // A host that takes 3 at once, answering in 20 ms when idle, and 503 to a fourth: dc starts at its 6 threads, cuts
     // on the first 503s, and settles where the host answers: after the first third of the run, few requests come
-    // above the capacity, and every cut after the first lands in a band below it. Once cut, the limit passes the
-    // capacity only by the one a clean window adds, a probe, which the host's 503s cut; a probe the run ends in stands,
-    // as the last entries are too few to press the host. Where the run ends among the windows is a matter of time, so
-    // the band is read from the cuts and the probes, not from the last limit told
+    // above the capacity, and the limit's cuts keep it in a band below it (see assertBand). Where the run ends among
+    // the windows is a matter of time, so the band is read from the cuts and the probes, not from the last limit told
     @Test
     @Timeout(120)
     void thatTheLimitSettlesInABandBelowTheCapacity() throws Exception {
@@ -166,15 +165,49 @@ class HostLimiterTest {
                 from = List.copyOf(limits.from);
                 to = List.copyOf(limits.to);
             }
-            List<Integer> cuts = IntStream.range(0, to.size()).filter(i -> to.get(i) < from.get(i)).boxed().toList();
-            assertFalse(cuts.isEmpty(), "the limit was cut: " + to);
-            for (int cut : cuts.subList(1, cuts.size())) {
-                assertTrue(to.get(cut) >= 1 && to.get(cut) <= 3, "every later cut is to a band below the capacity: "
-                        + from + " to " + to);
-            }
-            assertTrue(to.subList(cuts.getFirst(), to.size()).stream().allMatch(limit -> limit <= 3 + 1),
-                    "once cut, the limit passes the capacity only by a probe: " + from + " to " + to);
+            assertBand(3, 6, from, to);
         }
+    }
+
+    // The band of a limit below a host's capacity, read from the limits a run told, each with the limit it replaced,
+    // for a run that starts at {@code start}. Each fact is about one event, never about the order of two: a gate tells
+    // what it decided after it leaves its lock, so two answers handled at once, on a loaded machine, may be told in
+    // the other order. The limit is cut; every cut but the one that leaves the start lands in 1..capacity; the limit
+    // grows by one a window and passes the capacity only by a probe, which the host's 503s cut. A window ends after its
+    // own answers, and a cut follows the 503 that is answered: a 503 of the probe's window that is answered after the
+    // window ended finds the limit one step on, at the capacity and two, and cuts it from there. The limit goes no
+    // further. It cannot say more, as the host sees only the attempts that come at once and a client that is slow to
+    // send them leaves a probe clean; what the host sees is held beside it, by the requests above its capacity once
+    // settled
+    static void assertBand(int capacity, int start, List<Integer> from, List<Integer> to) {
+        String told = from + " to " + to;
+        List<Integer> cuts = IntStream.range(0, to.size()).filter(i -> to.get(i) < from.get(i)).boxed().toList();
+        assertFalse(cuts.isEmpty(), "the limit was cut: " + told);
+        for (int cut : cuts) {
+            assertTrue(from.get(cut) == start || to.get(cut) >= 1 && to.get(cut) <= capacity, "every cut but the "
+                    + "first is to a band below the capacity: " + told);
+        }
+        for (int i = 0; i < to.size(); i++) {
+            assertTrue(to.get(i) - from.get(i) <= 1, "a clean window adds one: " + told);
+            assertTrue(to.get(i) <= capacity + 2, "the limit passes the capacity by a probe and the step a late 503 "
+                    + "finds it at, no further: " + told);
+        }
+    }
+
+    // what assertBand holds, on limits a run told: the run a loaded machine made (the probe's 503 came after its
+    // window ended: 4 to 5, then cut to 3) is in the band, told in either order, as are a probe the run ends in and a
+    // run that ends at the step past it; a limit that is never cut, one cut by too little to land in the band, and one
+    // that grows by more than one or climbs past the step a late 503 finds it at are not
+    @Test
+    void thatTheBandIsReadFromTheCutsAndTheProbes() {
+        assertBand(3, 6, List.of(6, 4, 2, 3, 4, 2, 3, 4, 5), List.of(4, 2, 3, 4, 2, 3, 4, 5, 3));
+        assertBand(3, 6, List.of(4, 6, 2, 3, 4, 2, 3, 4, 5), List.of(2, 4, 3, 4, 2, 3, 4, 5, 3));
+        assertBand(3, 6, List.of(6, 4, 2, 3, 4, 2, 3), List.of(4, 2, 3, 4, 2, 3, 4));
+        assertBand(3, 6, List.of(6, 4, 2, 3, 4), List.of(4, 2, 3, 4, 5));
+        assertThrows(AssertionError.class, () -> assertBand(3, 6, List.of(3, 4), List.of(4, 5)));
+        assertThrows(AssertionError.class, () -> assertBand(3, 6, List.of(6, 5, 4), List.of(5, 4, 4)));
+        assertThrows(AssertionError.class, () -> assertBand(3, 6, List.of(6, 4, 2), List.of(4, 2, 5)));
+        assertThrows(AssertionError.class, () -> assertBand(3, 6, List.of(6, 4, 5, 6), List.of(4, 5, 6, 5)));
     }
 
     // at most 3 at once and 20 per second: thirty documents with 8 threads, each answered in 30 ms; the source never
