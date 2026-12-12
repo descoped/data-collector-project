@@ -425,8 +425,8 @@ These are the rules of dc. New and changed code meets them.
 - **No compatibility code.** No backward-compatibility shims, deprecated aliases, data-migration code or migration
   guides. What a change replaces is removed in the same pull request.
 - **What dc collects is held, how it is said is not.** The golden runs (`*GoldenRunTest` in core, their files in
-  `src/test/resources/golden`) run every specification in core's `src/test/specs` and the server's `page-test.dc` from its text and
-  hold what it collects. A pull request that moves a golden file says why. Java names, the words of the language,
+  `src/test/resources/golden`) run every specification in core's `src/test/specs` and the server's `page-test.dc`,
+  and each collector's golden runs its own, from its text, and hold what it collects. A pull request that moves a golden file says why. Java names, the words of the language,
   configuration keys, endpoints and the layout of the stream may change where that makes dc simpler.
 - **Features change with their documents.** A change to a feature's words changes its JSON document and its Markdown
   tables in the same pull request; both are written from the tables, never by hand.

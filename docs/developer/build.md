@@ -449,21 +449,24 @@ counts from its own start.
 
 | Test | Examples |
 |---|---|
-| `BrregGoldenRunTest` | the three Enhetsregisteret examples, against answers recorded from the public API |
 | `HtmlListGoldenRunTest` | `html-list-spec.dc`, the example of the query language `css` |
 | `ExtractJobGoldenRunTest` | `extract-job-spec.dc`, an extract job made by a journey by requests, against a recorded register of a made-up company; a run stopped after the hand-over goes on without making the job again |
 | `ChangedRecordsGoldenRunTest` | `changed-records-spec.dc`, three runs four minutes apart on the worker's clock, each asking from when the pass before started less ten minutes, against a recorded made-up source of records |
-| `DriveDeltaGoldenRunTest` | `drive-delta-spec.dc`, a delta of a drive simulated from Microsoft Graph's public documentation: a run, the drive changes, a run from the carried delta link; and with `drive-delta-resync`, a third run whose delta link has expired (`410`), so the drive is listed again |
 | `SiteCrawlGoldenRunTest` | `site-crawl-spec.dc`, a crawl |
 | `PageTestGoldenRunTest` | the server's `page-test.dc` |
 
-Each collector has golden runs of its own specifications, against its simulator, in the same form
-(`collectors/<collector>/src/test/resources/golden`). They run on the class path, where dc's `User-Agent` names no
-version, so their files have `data-collector` where core's have `data-collector/*`.
+Each collector has golden runs of its own specifications, against recordings or a simulator of its source, in the same
+form (`collectors/<collector>/src/test/resources/golden`): `brreg` the three Enhetsregisteret specifications against
+answers recorded from the public API, `graph` the delta of a drive simulated from Microsoft Graph's public
+documentation (a run, the drive changes, a run from the carried delta link; and a third run whose delta link has
+expired, `410`, so the drive is listed again). A collector whose tests are a named module (`brreg`, `graph`) runs on
+the module path through the test kit, and its files have `data-collector/*` as core's do; the others still run on the
+class path, where dc's `User-Agent` names no version, so their files have `data-collector`. The golden runs of a
+collector do not see core's compile of the queries (`CompiledRun`), which core's own golden runs assert.
 
 `-Dgolden.update=true` rewrites every golden file a run compares, after a deliberate change. A pull request that moves
 a golden file shows the difference and says why. The answers of Enhetsregisteret are recorded again with
-`python3 data-collector-core/src/test/recording/record-brreg.py`, run from the repository root.
+`python3 collectors/brreg/src/test/recording/record-brreg.py`, run from the repository root.
 
 The tests of data-collector-dsl and data-collector-dsl-model read every example too (each module's `DocumentsTest`,
 against its golden syntax tree or model), and core checks every example with no diagnostic
@@ -558,15 +561,14 @@ gives to Surefire's `groups` and `excludedGroups`; the profile `live` sets the f
 
 | Test | Module |
 |---|---|
-| `EnhetsregisteretWorkerTest`, `EnhetsregisteretUpdatesWorkerTest`, `DownloadEnhetregisterWorkerTest` | `data-collector-samples/enhetsregisteret-worker` |
-| `HostLimiterSoakTest` | `data-collector-samples/enhetsregisteret-worker` |
-| `RunPinsTest.thatTheBrregDownloadIsReadWithJsonItems` | `data-collector-core` |
+| `EnhetsregisteretWorkerTest`, `EnhetsregisteretUpdatesWorkerTest`, `DownloadEnhetsregisteretWorkerTest` | `collectors/brreg` |
+| `HostLimiterSoakTest` | `collectors/brreg` |
 
 To run one live test, keep `-P live`, or the tag filter leaves it out and the build passes without running it:
 
 ```sh
-./mvnw verify -P live -pl data-collector-core -am \
-    -Dtest='RunPinsTest#thatTheBrregDownloadIsReadWithJsonItems' -Dsurefire.failIfNoSpecifiedTests=false
+./mvnw verify -P live -pl collectors/brreg -am \
+    -Dtest=DownloadEnhetsregisteretWorkerTest -Dsurefire.failIfNoSpecifiedTests=false
 ```
 
 The bulk download of Enhetsregisteret alone takes over an hour.
@@ -586,12 +588,13 @@ limits {
 
 It runs for a bounded time, `-Dsoak.duration` (an ISO-8601 duration, `PT20M` by default and at most `PT30M`), and is
 then stopped. It asserts only what a real host cannot make flaky: the run ends by its stop or completes, no
-[block](../glossary.md#block), the limit never above the caps nor the spacing of the rate, and every place given back.
-It never asserts a latency. Every decision of the limiter is written to `target/limits-soak/<host>.jsonl`, one JSON
-object a line, with numbers and the host only (`LimitsRecord`). A short run:
+[block](../glossary.md#block), the limit never above the caps nor the spacing of the rate, and every request the run
+sent ended, answered or failed. It never asserts a latency. Every decision of the limiter is written to
+`target/limits-soak/<host>.jsonl`, one JSON object a line, with numbers and the host only (`LimitsRecord`, heard
+through the engine observer the collector's tests provide, `LimitsObserver`). A short run:
 
 ```sh
-./mvnw verify -P live -pl data-collector-samples/enhetsregisteret-worker -am -Dtest=HostLimiterSoakTest \
+./mvnw verify -P live -pl collectors/brreg -am -Dtest=HostLimiterSoakTest \
     -Dsurefire.failIfNoSpecifiedTests=false -Dsoak.duration=PT2M
 ```
 
@@ -661,7 +664,7 @@ The job `Images` checks, for each of the three images, that:
 
 - it has OpenSSL 3 (`libssl.so.3`), which the Google and AWS secret stores need;
 - nothing under `/opt/dc` belongs to another user than root or can be written by group or others;
-- its check command (`java @/opt/dc/check.args`) finds `examples/specs/enhetsregisteret-test-spec.dc`,
+- its check command (`java @/opt/dc/check.args`) finds `collectors/brreg/specs/enhetsregisteret-test-spec.dc`,
   `data-collector-server/src/test/resources/check/browser.dc` and the example of the connector sharepoint valid and
   ends with 0, and prints the diagnostic `spec.unknown-feature` for `check/unknown-feature.dc` and ends with 1, each
   on one line;
@@ -694,7 +697,7 @@ the workflows. One job per language:
 |---|---|
 | `java-kotlin` | Manual: `./mvnw --batch-mode --no-transfer-progress --update-snapshots test-compile` on JDK 27, so the class path is Maven's and each module is extracted as it compiles, preview features included. |
 | `actions` | None: the workflows. |
-| `python` | None: `data-collector-core/src/test/recording/record-brreg.py`. |
+| `python` | None: `collectors/brreg/src/test/recording/record-brreg.py`. |
 
 The default setup extracts Java without a build on another JDK, guesses the class path, and scans every source file at
 once, so the `module-info.java` files of the modules clash and only one of each is scanned. That is why the build is

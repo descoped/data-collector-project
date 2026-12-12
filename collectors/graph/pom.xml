@@ -1,0 +1,69 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+
+    <modelVersion>4.0.0</modelVersion>
+
+    <!-- the root POM, as the collectors' POM still hands out the dependencies of the collectors on the class path -->
+    <parent>
+        <groupId>io.descoped.dc</groupId>
+        <artifactId>data-collector-project</artifactId>
+        <version>4.0.0-SNAPSHOT</version>
+        <relativePath>../../pom.xml</relativePath>
+    </parent>
+    <groupId>io.descoped.dc.collectors</groupId>
+
+    <artifactId>data-collector-collectors-graph</artifactId>
+    <packaging>jar</packaging>
+
+    <name>Data Collector Collectors Graph</name>
+    <description>The collector of Microsoft Graph: the changes of a drive by its delta link, its golden runs against a
+        delta simulated from Microsoft's public documentation, and the draft of the same from Graph's metadata. A
+        module of tests alone, on the test kit. Not published, and no part of dc.</description>
+
+    <properties>
+        <!-- never published, not even as a SNAPSHOT (docs/releasing.md) -->
+        <maven.deploy.skip>true</maven.deploy.skip>
+        <maven.install.skip>true</maven.install.skip>
+        <maven.javadoc.skip>true</maven.javadoc.skip>
+        <!-- the dependency tree and the effective POM, which PluginBoundary reads in the tests -->
+        <plugin-boundary.phase>generate-test-resources</plugin-boundary.phase>
+    </properties>
+
+    <dependencies>
+        <!-- the test kit: the case that runs a specification on dc's engine as a deployment does, the recorded source,
+             the drafts and the boundary -->
+        <dependency>
+            <groupId>io.descoped.dc</groupId>
+            <artifactId>data-collector-testkit-base</artifactId>
+            <version>${project.version}</version>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>io.descoped.dc</groupId>
+            <artifactId>data-collector-testkit</artifactId>
+            <version>${project.version}</version>
+            <scope>test</scope>
+        </dependency>
+        <!-- the simulated tenant of Microsoft Graph, which the draft and the written text run against -->
+        <dependency>
+            <groupId>io.descoped.dc</groupId>
+            <artifactId>data-collector-simulator-graph</artifactId>
+            <version>${project.version}</version>
+            <scope>test</scope>
+        </dependency>
+        <!-- the reader of OData documents, which drafts from Graph's metadata -->
+        <dependency>
+            <groupId>io.descoped.dc</groupId>
+            <artifactId>data-collector-draft-odata</artifactId>
+            <version>${project.version}</version>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.junit.jupiter</groupId>
+            <artifactId>junit-jupiter</artifactId>
+            <version>${junit.version}</version>
+            <scope>test</scope>
+        </dependency>
+    </dependencies>
+
+</project>

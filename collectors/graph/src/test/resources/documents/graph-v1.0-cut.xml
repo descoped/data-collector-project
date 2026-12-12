@@ -1,0 +1,745 @@
+﻿<edmx:Edmx Version="4.0" xmlns:edmx="http://docs.oasis-open.org/odata/ns/edmx">
+  <edmx:DataServices>
+    <Schema Namespace="microsoft.graph" Alias="graph" xmlns="http://docs.oasis-open.org/odata/ns/edm">
+      <EntityType Name="entity" Abstract="true">
+        <Key>
+          <PropertyRef Name="id" />
+        </Key>
+        <Property Name="id" Type="Edm.String" Nullable="false" />
+      </EntityType>
+      <EntityType Name="directoryObject" BaseType="graph.entity" OpenType="true">
+        <Property Name="deletedDateTime" Type="Edm.DateTimeOffset" />
+      </EntityType>
+      <EntityType Name="user" BaseType="graph.directoryObject" OpenType="true">
+        <Property Name="aboutMe" Type="Edm.String" />
+        <Property Name="accountEnabled" Type="Edm.Boolean" />
+        <Property Name="ageGroup" Type="Edm.String" />
+        <Property Name="assignedLicenses" Type="Collection(graph.assignedLicense)" Nullable="false" />
+        <Property Name="assignedPlans" Type="Collection(graph.assignedPlan)" Nullable="false" />
+        <Property Name="authorizationInfo" Type="graph.authorizationInfo" />
+        <Property Name="birthday" Type="Edm.DateTimeOffset" Nullable="false" />
+        <Property Name="businessPhones" Type="Collection(Edm.String)" Nullable="false" />
+        <Property Name="city" Type="Edm.String" />
+        <Property Name="companyName" Type="Edm.String" />
+        <Property Name="consentProvidedForMinor" Type="Edm.String" />
+        <Property Name="country" Type="Edm.String" />
+        <Property Name="createdDateTime" Type="Edm.DateTimeOffset" />
+        <Property Name="creationType" Type="Edm.String" />
+        <Property Name="customSecurityAttributes" Type="graph.customSecurityAttributeValue" />
+        <Property Name="department" Type="Edm.String" />
+        <Property Name="deviceEnrollmentLimit" Type="Edm.Int32" Nullable="false" />
+        <Property Name="displayName" Type="Edm.String" />
+        <Property Name="employeeHireDate" Type="Edm.DateTimeOffset" />
+        <Property Name="employeeId" Type="Edm.String" />
+        <Property Name="employeeLeaveDateTime" Type="Edm.DateTimeOffset" />
+        <Property Name="employeeOrgData" Type="graph.employeeOrgData" />
+        <Property Name="employeeType" Type="Edm.String" />
+        <Property Name="externalUserState" Type="Edm.String" />
+        <Property Name="externalUserStateChangeDateTime" Type="Edm.DateTimeOffset" />
+        <Property Name="faxNumber" Type="Edm.String" />
+        <Property Name="givenName" Type="Edm.String" />
+        <Property Name="hireDate" Type="Edm.DateTimeOffset" Nullable="false" />
+        <Property Name="identities" Type="Collection(graph.objectIdentity)" />
+        <Property Name="identityParentId" Type="Edm.String" />
+        <Property Name="imAddresses" Type="Collection(Edm.String)" />
+        <Property Name="interests" Type="Collection(Edm.String)" />
+        <Property Name="isManagementRestricted" Type="Edm.Boolean" />
+        <Property Name="isResourceAccount" Type="Edm.Boolean" />
+        <Property Name="jobTitle" Type="Edm.String" />
+        <Property Name="lastPasswordChangeDateTime" Type="Edm.DateTimeOffset" />
+        <Property Name="legalAgeGroupClassification" Type="Edm.String" />
+        <Property Name="licenseAssignmentStates" Type="Collection(graph.licenseAssignmentState)" />
+        <Property Name="mail" Type="Edm.String" />
+        <Property Name="mailboxSettings" Type="graph.mailboxSettings">
+          <Annotation Term="Org.OData.Capabilities.V1.ReadRestrictions">
+            <Record>
+              <PropertyValue Property="Readable" Bool="true" />
+            </Record>
+          </Annotation>
+          <Annotation Term="Org.OData.Capabilities.V1.UpdateRestrictions">
+            <Record>
+              <PropertyValue Property="Updatable" Bool="true" />
+            </Record>
+          </Annotation>
+        </Property>
+        <Property Name="mailNickname" Type="Edm.String" />
+        <Property Name="mobilePhone" Type="Edm.String" />
+        <Property Name="mySite" Type="Edm.String" />
+        <Property Name="officeLocation" Type="Edm.String" />
+        <Property Name="onPremisesDistinguishedName" Type="Edm.String" />
+        <Property Name="onPremisesDomainName" Type="Edm.String" />
+        <Property Name="onPremisesExtensionAttributes" Type="graph.onPremisesExtensionAttributes" />
+        <Property Name="onPremisesImmutableId" Type="Edm.String" />
+        <Property Name="onPremisesLastSyncDateTime" Type="Edm.DateTimeOffset" />
+        <Property Name="onPremisesProvisioningErrors" Type="Collection(graph.onPremisesProvisioningError)" />
+        <Property Name="onPremisesSamAccountName" Type="Edm.String" />
+        <Property Name="onPremisesSecurityIdentifier" Type="Edm.String" />
+        <Property Name="onPremisesSyncEnabled" Type="Edm.Boolean" />
+        <Property Name="onPremisesUserPrincipalName" Type="Edm.String" />
+        <Property Name="otherMails" Type="Collection(Edm.String)" Nullable="false" />
+        <Property Name="passwordPolicies" Type="Edm.String" />
+        <Property Name="passwordProfile" Type="graph.passwordProfile" />
+        <Property Name="pastProjects" Type="Collection(Edm.String)" />
+        <Property Name="postalCode" Type="Edm.String" />
+        <Property Name="preferredDataLocation" Type="Edm.String" />
+        <Property Name="preferredLanguage" Type="Edm.String" />
+        <Property Name="preferredName" Type="Edm.String" />
+        <Property Name="print" Type="graph.userPrint" />
+        <Property Name="provisionedPlans" Type="Collection(graph.provisionedPlan)" Nullable="false" />
+        <Property Name="proxyAddresses" Type="Collection(Edm.String)" Nullable="false" />
+        <Property Name="responsibilities" Type="Collection(Edm.String)" />
+        <Property Name="schools" Type="Collection(Edm.String)" />
+        <Property Name="securityIdentifier" Type="Edm.String" />
+        <Property Name="serviceProvisioningErrors" Type="Collection(graph.serviceProvisioningError)">
+          <Annotation Term="Org.OData.Capabilities.V1.ReadRestrictions">
+            <Record>
+              <PropertyValue Property="Readable" Bool="true" />
+            </Record>
+          </Annotation>
+        </Property>
+        <Property Name="showInAddressList" Type="Edm.Boolean" />
+        <Property Name="signInActivity" Type="graph.signInActivity" />
+        <Property Name="signInSessionsValidFromDateTime" Type="Edm.DateTimeOffset" />
+        <Property Name="skills" Type="Collection(Edm.String)" />
+        <Property Name="state" Type="Edm.String" />
+        <Property Name="streetAddress" Type="Edm.String" />
+        <Property Name="surname" Type="Edm.String" />
+        <Property Name="usageLocation" Type="Edm.String" />
+        <Property Name="userPrincipalName" Type="Edm.String" />
+        <Property Name="userType" Type="Edm.String" />
+        <NavigationProperty Name="activities" Type="Collection(graph.userActivity)" ContainsTarget="true" />
+        <NavigationProperty Name="adhocCalls" Type="Collection(graph.adhocCall)" ContainsTarget="true" />
+        <NavigationProperty Name="agreementAcceptances" Type="Collection(graph.agreementAcceptance)" />
+        <NavigationProperty Name="appRoleAssignments" Type="Collection(graph.appRoleAssignment)" ContainsTarget="true">
+          <Annotation Term="Org.OData.Capabilities.V1.ReadRestrictions">
+            <Record>
+              <PropertyValue Property="CustomHeaders">
+                <Collection>
+                  <Record>
+                    <PropertyValue Property="Name" String="ConsistencyLevel" />
+                    <PropertyValue Property="Description" String="Indicates the requested consistency level." />
+                    <PropertyValue Property="DocumentationURL" String="https://docs.microsoft.com/graph/aad-advanced-queries" />
+                    <PropertyValue Property="Required" Bool="false" />
+                    <PropertyValue Property="ExampleValues">
+                      <Collection>
+                        <Record>
+                          <PropertyValue Property="Value" String="eventual" />
+                          <PropertyValue Property="Description" String="$search and $count queries require the client to set the ConsistencyLevel HTTP header to 'eventual'." />
+                        </Record>
+                      </Collection>
+                    </PropertyValue>
+                  </Record>
+                </Collection>
+              </PropertyValue>
+            </Record>
+          </Annotation>
+        </NavigationProperty>
+        <NavigationProperty Name="authentication" Type="graph.authentication" ContainsTarget="true" />
+        <NavigationProperty Name="calendar" Type="graph.calendar" ContainsTarget="true" />
+        <NavigationProperty Name="calendarGroups" Type="Collection(graph.calendarGroup)" ContainsTarget="true" />
+        <NavigationProperty Name="calendars" Type="Collection(graph.calendar)" ContainsTarget="true" />
+        <NavigationProperty Name="calendarView" Type="Collection(graph.event)" ContainsTarget="true">
+          <Annotation Term="Org.OData.Capabilities.V1.ReadRestrictions">
+            <Record>
+              <PropertyValue Property="Readable" Bool="true" />
+              <PropertyValue Property="ReadByKeyRestrictions">
+                <Record>
+                  <PropertyValue Property="Readable" Bool="false" />
+                </Record>
+              </PropertyValue>
+            </Record>
+          </Annotation>
+          <Annotation Term="Org.OData.Capabilities.V1.IndexableByKey" Bool="false" />
+        </NavigationProperty>
+        <NavigationProperty Name="chats" Type="Collection(graph.chat)" ContainsTarget="true" />
+        <NavigationProperty Name="cloudClipboard" Type="graph.cloudClipboardRoot" ContainsTarget="true" />
+        <NavigationProperty Name="cloudPCs" Type="Collection(graph.cloudPC)" ContainsTarget="true" />
+        <NavigationProperty Name="contactFolders" Type="Collection(graph.contactFolder)" ContainsTarget="true" />
+        <NavigationProperty Name="contacts" Type="Collection(graph.contact)" ContainsTarget="true" />
+        <NavigationProperty Name="createdObjects" Type="Collection(graph.directoryObject)">
+          <Annotation Term="Org.OData.Validation.V1.DerivedTypeConstraint" xmlns:edm="http://docs.oasis-open.org/odata/ns/edm">
+            <Collection>
+              <String>microsoft.graph.servicePrincipal</String>
+            </Collection>
+          </Annotation>
+        </NavigationProperty>
+        <NavigationProperty Name="dataSecurityAndGovernance" Type="graph.userDataSecurityAndGovernance" ContainsTarget="true" />
+        <NavigationProperty Name="deviceManagementTroubleshootingEvents" Type="Collection(graph.deviceManagementTroubleshootingEvent)" ContainsTarget="true" />
+        <NavigationProperty Name="directReports" Type="Collection(graph.directoryObject)">
+          <Annotation Term="Org.OData.Validation.V1.DerivedTypeConstraint" xmlns:edm="http://docs.oasis-open.org/odata/ns/edm">
+            <Collection>
+              <String>microsoft.graph.user</String>
+              <String>microsoft.graph.orgContact</String>
+            </Collection>
+          </Annotation>
+          <Annotation Term="Org.OData.Capabilities.V1.ReadRestrictions">
+            <Record>
+              <PropertyValue Property="CustomHeaders">
+                <Collection>
+                  <Record>
+                    <PropertyValue Property="Name" String="ConsistencyLevel" />
+                    <PropertyValue Property="Description" String="Indicates the requested consistency level." />
+                    <PropertyValue Property="DocumentationURL" String="https://docs.microsoft.com/graph/aad-advanced-queries" />
+                    <PropertyValue Property="Required" Bool="false" />
+                    <PropertyValue Property="ExampleValues">
+                      <Collection>
+                        <Record>
+                          <PropertyValue Property="Value" String="eventual" />
+                          <PropertyValue Property="Description" String="$search and $count queries require the client to set the ConsistencyLevel HTTP header to 'eventual'." />
+                        </Record>
+                      </Collection>
+                    </PropertyValue>
+                  </Record>
+                </Collection>
+              </PropertyValue>
+            </Record>
+          </Annotation>
+        </NavigationProperty>
+        <NavigationProperty Name="distributionLists" Type="Collection(graph.distributionList)" ContainsTarget="true" />
+        <NavigationProperty Name="drive" Type="graph.drive" />
+        <NavigationProperty Name="drives" Type="Collection(graph.drive)" />
+        <NavigationProperty Name="employeeExperience" Type="graph.employeeExperienceUser" ContainsTarget="true" />
+        <NavigationProperty Name="events" Type="Collection(graph.event)" ContainsTarget="true" />
+        <NavigationProperty Name="extensions" Type="Collection(graph.extension)" ContainsTarget="true" />
+        <NavigationProperty Name="followedSites" Type="Collection(graph.site)">
+          <Annotation Term="Org.OData.Core.V1.ExplicitOperationBindings" xmlns:edm="http://docs.oasis-open.org/odata/ns/edm">
+            <Collection>
+              <String>microsoft.graph.add</String>
+              <String>microsoft.graph.remove</String>
+            </Collection>
+          </Annotation>
+        </NavigationProperty>
+        <NavigationProperty Name="inferenceClassification" Type="graph.inferenceClassification" ContainsTarget="true" />
+        <NavigationProperty Name="insights" Type="graph.itemInsights" ContainsTarget="true" />
+        <NavigationProperty Name="joinedTeams" Type="Collection(graph.team)" ContainsTarget="true" />
+        <NavigationProperty Name="licenseDetails" Type="Collection(graph.licenseDetails)" ContainsTarget="true" />
+        <NavigationProperty Name="lifecycle" Type="microsoft.graph.identityGovernance.userIdentityLifecycle" ContainsTarget="true" />
+        <NavigationProperty Name="mailFolders" Type="Collection(graph.mailFolder)" ContainsTarget="true">
+          <Annotation Term="Org.OData.Capabilities.V1.NavigationRestrictions">
+            <Record>
+              <PropertyValue Property="RestrictedProperties">
+                <Collection>
+                  <Record>
+                    <PropertyValue Property="ReadRestrictions">
+                      <Record>
+                        <PropertyValue Property="CustomQueryOptions">
+                          <Collection>
+                            <Record>
+                              <PropertyValue Property="Name" String="includeHiddenFolders" />
+                              <PropertyValue Property="Description" String="Include Hidden Folders" />
+                              <PropertyValue Property="Required" Bool="false" />
+                            </Record>
+                          </Collection>
+                        </PropertyValue>
+                      </Record>
+                    </PropertyValue>
+                  </Record>
+                </Collection>
+              </PropertyValue>
+            </Record>
+          </Annotation>
+        </NavigationProperty>
+        <NavigationProperty Name="managedAppRegistrations" Type="Collection(graph.managedAppRegistration)" />
+        <NavigationProperty Name="managedDevices" Type="Collection(graph.managedDevice)" ContainsTarget="true" />
+        <NavigationProperty Name="manager" Type="graph.directoryObject">
+          <Annotation Term="Org.OData.Capabilities.V1.ReadRestrictions">
+            <Record>
+              <PropertyValue Property="CustomHeaders">
+                <Collection>
+                  <Record>
+                    <PropertyValue Property="Name" String="ConsistencyLevel" />
+                    <PropertyValue Property="Description" String="Indicates the requested consistency level." />
+                    <PropertyValue Property="DocumentationURL" String="https://docs.microsoft.com/graph/aad-advanced-queries" />
+                    <PropertyValue Property="Required" Bool="false" />
+                    <PropertyValue Property="ExampleValues">
+                      <Collection>
+                        <Record>
+                          <PropertyValue Property="Value" String="eventual" />
+                          <PropertyValue Property="Description" String="$search and $count queries require the client to set the ConsistencyLevel HTTP header to 'eventual'." />
+                        </Record>
+                      </Collection>
+                    </PropertyValue>
+                  </Record>
+                </Collection>
+              </PropertyValue>
+            </Record>
+          </Annotation>
+          <Annotation Term="Org.OData.Capabilities.V1.NavigationRestrictions">
+            <Record>
+              <PropertyValue Property="Referenceable" Bool="true" />
+            </Record>
+          </Annotation>
+        </NavigationProperty>
+        <NavigationProperty Name="memberOf" Type="Collection(graph.directoryObject)">
+          <Annotation Term="Org.OData.Validation.V1.DerivedTypeConstraint" xmlns:edm="http://docs.oasis-open.org/odata/ns/edm">
+            <Collection>
+              <String>microsoft.graph.group</String>
+              <String>microsoft.graph.administrativeUnit</String>
+              <String>microsoft.graph.directoryRole</String>
+            </Collection>
+          </Annotation>
+          <Annotation Term="Org.OData.Capabilities.V1.ReadRestrictions">
+            <Record>
+              <PropertyValue Property="CustomHeaders">
+                <Collection>
+                  <Record>
+                    <PropertyValue Property="Name" String="ConsistencyLevel" />
+                    <PropertyValue Property="Description" String="Indicates the requested consistency level." />
+                    <PropertyValue Property="DocumentationURL" String="https://docs.microsoft.com/graph/aad-advanced-queries" />
+                    <PropertyValue Property="Required" Bool="false" />
+                    <PropertyValue Property="ExampleValues">
+                      <Collection>
+                        <Record>
+                          <PropertyValue Property="Value" String="eventual" />
+                          <PropertyValue Property="Description" String="$search and $count queries require the client to set the ConsistencyLevel HTTP header to 'eventual'." />
+                        </Record>
+                      </Collection>
+                    </PropertyValue>
+                  </Record>
+                </Collection>
+              </PropertyValue>
+            </Record>
+          </Annotation>
+        </NavigationProperty>
+        <NavigationProperty Name="messages" Type="Collection(graph.message)" ContainsTarget="true">
+          <Annotation Term="Org.OData.Capabilities.V1.NavigationRestrictions">
+            <Record>
+              <PropertyValue Property="RestrictedProperties">
+                <Collection>
+                  <Record>
+                    <PropertyValue Property="ReadRestrictions">
+                      <Record>
+                        <PropertyValue Property="CustomQueryOptions">
+                          <Collection>
+                            <Record>
+                              <PropertyValue Property="Name" String="includeHiddenMessages" />
+                              <PropertyValue Property="Description" String="Include Hidden Messages" />
+                              <PropertyValue Property="Required" Bool="false" />
+                            </Record>
+                          </Collection>
+                        </PropertyValue>
+                      </Record>
+                    </PropertyValue>
+                  </Record>
+                </Collection>
+              </PropertyValue>
+            </Record>
+          </Annotation>
+        </NavigationProperty>
+        <NavigationProperty Name="notes" Type="Collection(graph.note)" ContainsTarget="true" />
+        <NavigationProperty Name="oauth2PermissionGrants" Type="Collection(graph.oAuth2PermissionGrant)" />
+        <NavigationProperty Name="onenote" Type="graph.onenote" ContainsTarget="true" />
+        <NavigationProperty Name="onlineMeetings" Type="Collection(graph.onlineMeeting)" ContainsTarget="true" />
+        <NavigationProperty Name="onPremisesSyncBehavior" Type="graph.onPremisesSyncBehavior" ContainsTarget="true" />
+        <NavigationProperty Name="outlook" Type="graph.outlookUser" ContainsTarget="true" />
+        <NavigationProperty Name="ownedDevices" Type="Collection(graph.directoryObject)">
+          <Annotation Term="Org.OData.Validation.V1.DerivedTypeConstraint" xmlns:edm="http://docs.oasis-open.org/odata/ns/edm">
+            <Collection>
+              <String>microsoft.graph.device</String>
+              <String>microsoft.graph.appRoleAssignment</String>
+              <String>microsoft.graph.endpoint</String>
+            </Collection>
+          </Annotation>
+          <Annotation Term="Org.OData.Capabilities.V1.ReadRestrictions">
+            <Record>
+              <PropertyValue Property="CustomHeaders">
+                <Collection>
+                  <Record>
+                    <PropertyValue Property="Name" String="ConsistencyLevel" />
+                    <PropertyValue Property="Description" String="Indicates the requested consistency level." />
+                    <PropertyValue Property="DocumentationURL" String="https://docs.microsoft.com/graph/aad-advanced-queries" />
+                    <PropertyValue Property="Required" Bool="false" />
+                    <PropertyValue Property="ExampleValues">
+                      <Collection>
+                        <Record>
+                          <PropertyValue Property="Value" String="eventual" />
+                          <PropertyValue Property="Description" String="$search and $count queries require the client to set the ConsistencyLevel HTTP header to 'eventual'." />
+                        </Record>
+                      </Collection>
+                    </PropertyValue>
+                  </Record>
+                </Collection>
+              </PropertyValue>
+            </Record>
+          </Annotation>
+        </NavigationProperty>
+        <NavigationProperty Name="ownedObjects" Type="Collection(graph.directoryObject)">
+          <Annotation Term="Org.OData.Validation.V1.DerivedTypeConstraint" xmlns:edm="http://docs.oasis-open.org/odata/ns/edm">
+            <Collection>
+              <String>microsoft.graph.application</String>
+              <String>microsoft.graph.group</String>
+              <String>microsoft.graph.servicePrincipal</String>
+            </Collection>
+          </Annotation>
+          <Annotation Term="Org.OData.Capabilities.V1.ReadRestrictions">
+            <Record>
+              <PropertyValue Property="CustomHeaders">
+                <Collection>
+                  <Record>
+                    <PropertyValue Property="Name" String="ConsistencyLevel" />
+                    <PropertyValue Property="Description" String="Indicates the requested consistency level." />
+                    <PropertyValue Property="DocumentationURL" String="https://docs.microsoft.com/graph/aad-advanced-queries" />
+                    <PropertyValue Property="Required" Bool="false" />
+                    <PropertyValue Property="ExampleValues">
+                      <Collection>
+                        <Record>
+                          <PropertyValue Property="Value" String="eventual" />
+                          <PropertyValue Property="Description" String="$search and $count queries require the client to set the ConsistencyLevel HTTP header to 'eventual'." />
+                        </Record>
+                      </Collection>
+                    </PropertyValue>
+                  </Record>
+                </Collection>
+              </PropertyValue>
+            </Record>
+          </Annotation>
+        </NavigationProperty>
+        <NavigationProperty Name="people" Type="Collection(graph.person)" ContainsTarget="true" />
+        <NavigationProperty Name="permissionGrants" Type="Collection(graph.resourceSpecificPermissionGrant)" ContainsTarget="true" />
+        <NavigationProperty Name="photo" Type="graph.profilePhoto" ContainsTarget="true" />
+        <NavigationProperty Name="photos" Type="Collection(graph.profilePhoto)" ContainsTarget="true" />
+        <NavigationProperty Name="planner" Type="graph.plannerUser" ContainsTarget="true">
+          <Annotation Term="Org.OData.Capabilities.V1.UpdateRestrictions">
+            <Record>
+              <PropertyValue Property="CustomHeaders">
+                <Collection>
+                  <Record>
+                    <PropertyValue Property="Name" String="If-Match" />
+                    <PropertyValue Property="Description" String="ETag value." />
+                    <PropertyValue Property="Required" Bool="true" />
+                  </Record>
+                </Collection>
+              </PropertyValue>
+            </Record>
+          </Annotation>
+        </NavigationProperty>
+        <NavigationProperty Name="presence" Type="graph.presence" ContainsTarget="true" />
+        <NavigationProperty Name="registeredDevices" Type="Collection(graph.directoryObject)">
+          <Annotation Term="Org.OData.Validation.V1.DerivedTypeConstraint" xmlns:edm="http://docs.oasis-open.org/odata/ns/edm">
+            <Collection>
+              <String>microsoft.graph.device</String>
+              <String>microsoft.graph.appRoleAssignment</String>
+              <String>microsoft.graph.endpoint</String>
+            </Collection>
+          </Annotation>
+          <Annotation Term="Org.OData.Capabilities.V1.ReadRestrictions">
+            <Record>
+              <PropertyValue Property="CustomHeaders">
+                <Collection>
+                  <Record>
+                    <PropertyValue Property="Name" String="ConsistencyLevel" />
+                    <PropertyValue Property="Description" String="Indicates the requested consistency level." />
+                    <PropertyValue Property="DocumentationURL" String="https://docs.microsoft.com/graph/aad-advanced-queries" />
+                    <PropertyValue Property="Required" Bool="false" />
+                    <PropertyValue Property="ExampleValues">
+                      <Collection>
+                        <Record>
+                          <PropertyValue Property="Value" String="eventual" />
+                          <PropertyValue Property="Description" String="$search and $count queries require the client to set the ConsistencyLevel HTTP header to 'eventual'." />
+                        </Record>
+                      </Collection>
+                    </PropertyValue>
+                  </Record>
+                </Collection>
+              </PropertyValue>
+            </Record>
+          </Annotation>
+        </NavigationProperty>
+        <NavigationProperty Name="scopedRoleMemberOf" Type="Collection(graph.scopedRoleMembership)" ContainsTarget="true" />
+        <NavigationProperty Name="settings" Type="graph.userSettings" ContainsTarget="true" />
+        <NavigationProperty Name="solutions" Type="graph.userSolutionRoot" ContainsTarget="true" />
+        <NavigationProperty Name="sponsorOf" Type="Collection(graph.directoryObject)" />
+        <NavigationProperty Name="sponsors" Type="Collection(graph.directoryObject)">
+          <Annotation Term="Org.OData.Capabilities.V1.NavigationRestrictions">
+            <Record>
+              <PropertyValue Property="Referenceable" Bool="true" />
+            </Record>
+          </Annotation>
+        </NavigationProperty>
+        <NavigationProperty Name="teamwork" Type="graph.userTeamwork" ContainsTarget="true" />
+        <NavigationProperty Name="todo" Type="graph.todo" ContainsTarget="true" />
+        <NavigationProperty Name="transitiveMemberOf" Type="Collection(graph.directoryObject)">
+          <Annotation Term="Org.OData.Validation.V1.DerivedTypeConstraint" xmlns:edm="http://docs.oasis-open.org/odata/ns/edm">
+            <Collection>
+              <String>microsoft.graph.group</String>
+              <String>microsoft.graph.administrativeUnit</String>
+              <String>microsoft.graph.directoryRole</String>
+            </Collection>
+          </Annotation>
+          <Annotation Term="Org.OData.Capabilities.V1.ReadRestrictions">
+            <Record>
+              <PropertyValue Property="CustomHeaders">
+                <Collection>
+                  <Record>
+                    <PropertyValue Property="Name" String="ConsistencyLevel" />
+                    <PropertyValue Property="Description" String="Indicates the requested consistency level." />
+                    <PropertyValue Property="DocumentationURL" String="https://docs.microsoft.com/graph/aad-advanced-queries" />
+                    <PropertyValue Property="Required" Bool="false" />
+                    <PropertyValue Property="ExampleValues">
+                      <Collection>
+                        <Record>
+                          <PropertyValue Property="Value" String="eventual" />
+                          <PropertyValue Property="Description" String="$search and $count queries require the client to set the ConsistencyLevel HTTP header to 'eventual'." />
+                        </Record>
+                      </Collection>
+                    </PropertyValue>
+                  </Record>
+                </Collection>
+              </PropertyValue>
+            </Record>
+          </Annotation>
+        </NavigationProperty>
+        <Annotation Term="Org.OData.Core.V1.AlternateKeys">
+          <Collection>
+            <Record Type="Org.OData.Core.V1.AlternateKey">
+              <PropertyValue Property="Key">
+                <Collection>
+                  <Record Type="Org.OData.Core.V1.PropertyRef">
+                    <PropertyValue Property="Alias" String="userPrincipalName" />
+                    <PropertyValue Property="Name" PropertyPath="userPrincipalName" />
+                  </Record>
+                </Collection>
+              </PropertyValue>
+            </Record>
+          </Collection>
+        </Annotation>
+      </EntityType>
+      <EntityType Name="baseItem" BaseType="graph.entity" Abstract="true">
+        <Property Name="createdBy" Type="graph.identitySet" />
+        <Property Name="createdDateTime" Type="Edm.DateTimeOffset" Nullable="false" />
+        <Property Name="description" Type="Edm.String" />
+        <Property Name="eTag" Type="Edm.String" />
+        <Property Name="lastModifiedBy" Type="graph.identitySet" />
+        <Property Name="lastModifiedDateTime" Type="Edm.DateTimeOffset" Nullable="false" />
+        <Property Name="name" Type="Edm.String" />
+        <Property Name="parentReference" Type="graph.itemReference" />
+        <Property Name="webUrl" Type="Edm.String" />
+        <NavigationProperty Name="createdByUser" Type="graph.user" />
+        <NavigationProperty Name="lastModifiedByUser" Type="graph.user" />
+      </EntityType>
+      <EntityType Name="drive" BaseType="graph.baseItem">
+        <Property Name="driveType" Type="Edm.String" />
+        <Property Name="owner" Type="graph.identitySet" />
+        <Property Name="quota" Type="graph.quota" />
+        <Property Name="sharePointIds" Type="graph.sharepointIds" />
+        <Property Name="system" Type="graph.systemFacet" />
+        <NavigationProperty Name="bundles" Type="Collection(graph.driveItem)" />
+        <NavigationProperty Name="following" Type="Collection(graph.driveItem)" />
+        <NavigationProperty Name="items" Type="Collection(graph.driveItem)" ContainsTarget="true" />
+        <NavigationProperty Name="list" Type="graph.list" ContainsTarget="true" />
+        <NavigationProperty Name="root" Type="graph.driveItem" />
+        <NavigationProperty Name="special" Type="Collection(graph.driveItem)" />
+      </EntityType>
+      <EntityType Name="driveItem" BaseType="graph.baseItem" OpenType="true">
+        <Property Name="audio" Type="graph.audio" />
+        <Property Name="bundle" Type="graph.bundle" />
+        <Property Name="content" Type="Edm.Stream">
+          <Annotation Term="Org.OData.Capabilities.V1.ReadRestrictions">
+            <Record>
+              <PropertyValue Property="CustomQueryOptions" xmlns:edm="http://docs.oasis-open.org/odata/ns/edm">
+                <Collection>
+                  <Record>
+                    <PropertyValue Property="Name" String="$format" />
+                    <PropertyValue Property="Description" String="Format of the content" />
+                    <PropertyValue Property="Required" Bool="false" />
+                  </Record>
+                </Collection>
+              </PropertyValue>
+            </Record>
+          </Annotation>
+        </Property>
+        <Property Name="cTag" Type="Edm.String" />
+        <Property Name="deleted" Type="graph.deleted" />
+        <Property Name="file" Type="graph.file" />
+        <Property Name="fileSystemInfo" Type="graph.fileSystemInfo" />
+        <Property Name="folder" Type="graph.folder" />
+        <Property Name="image" Type="graph.image" />
+        <Property Name="location" Type="graph.geoCoordinates" />
+        <Property Name="malware" Type="graph.malware" />
+        <Property Name="package" Type="graph.package" />
+        <Property Name="pendingOperations" Type="graph.pendingOperations" />
+        <Property Name="photo" Type="graph.photo" />
+        <Property Name="publication" Type="graph.publicationFacet" />
+        <Property Name="remoteItem" Type="graph.remoteItem" />
+        <Property Name="root" Type="graph.root" />
+        <Property Name="searchResult" Type="graph.searchResult" />
+        <Property Name="shared" Type="graph.shared" />
+        <Property Name="sharepointIds" Type="graph.sharepointIds" />
+        <Property Name="size" Type="Edm.Int64" />
+        <Property Name="specialFolder" Type="graph.specialFolder" />
+        <Property Name="video" Type="graph.video" />
+        <Property Name="webDavUrl" Type="Edm.String" />
+        <NavigationProperty Name="analytics" Type="graph.itemAnalytics" ContainsTarget="true" />
+        <NavigationProperty Name="children" Type="Collection(graph.driveItem)" />
+        <NavigationProperty Name="listItem" Type="graph.listItem" />
+        <NavigationProperty Name="permissions" Type="Collection(graph.permission)" ContainsTarget="true" />
+        <NavigationProperty Name="retentionLabel" Type="graph.itemRetentionLabel" ContainsTarget="true" />
+        <NavigationProperty Name="subscriptions" Type="Collection(graph.subscription)" ContainsTarget="true" />
+        <NavigationProperty Name="thumbnails" Type="Collection(graph.thumbnailSet)" ContainsTarget="true" />
+        <NavigationProperty Name="versions" Type="Collection(graph.driveItemVersion)" ContainsTarget="true" />
+        <NavigationProperty Name="workbook" Type="graph.workbook" ContainsTarget="true" />
+      </EntityType>
+      <Function Name="delta" IsBound="true">
+        <Parameter Name="bindingParameter" Type="Collection(graph.user)" />
+        <ReturnType Type="Collection(graph.user)" />
+      </Function>
+      <Function Name="delta" IsBound="true">
+        <Parameter Name="bindingParameter" Type="graph.driveItem" />
+        <ReturnType Type="Collection(graph.driveItem)" />
+      </Function>
+      <Function Name="delta" IsBound="true">
+        <Parameter Name="bindingParameter" Type="graph.driveItem" />
+        <Parameter Name="token" Type="Edm.String" Unicode="false" />
+        <ReturnType Type="Collection(graph.driveItem)" />
+      </Function>
+      <EntityContainer Name="GraphService">
+        <EntitySet Name="users" EntityType="microsoft.graph.user">
+          <NavigationPropertyBinding Path="createdObjects" Target="directoryObjects" />
+          <NavigationPropertyBinding Path="directReports" Target="directoryObjects" />
+          <NavigationPropertyBinding Path="employeeExperience/learningCourseActivities" Target="employeeExperience/learningCourseActivities" />
+          <NavigationPropertyBinding Path="manager" Target="directoryObjects" />
+          <NavigationPropertyBinding Path="memberOf" Target="directoryObjects" />
+          <NavigationPropertyBinding Path="ownedDevices" Target="directoryObjects" />
+          <NavigationPropertyBinding Path="ownedObjects" Target="directoryObjects" />
+          <NavigationPropertyBinding Path="registeredDevices" Target="directoryObjects" />
+          <NavigationPropertyBinding Path="sponsorOf" Target="directoryObjects" />
+          <NavigationPropertyBinding Path="sponsors" Target="directoryObjects" />
+          <NavigationPropertyBinding Path="transitiveMemberOf" Target="directoryObjects" />
+          <Annotation Term="Org.OData.Capabilities.V1.NavigationRestrictions">
+            <Record>
+              <PropertyValue Property="RestrictedProperties">
+                <Collection>
+                  <Record>
+                    <PropertyValue Property="NavigationProperty">
+                      <PropertyPath>calendarView</PropertyPath>
+                    </PropertyValue>
+                    <PropertyValue Property="ReadRestrictions">
+                      <Record>
+                        <PropertyValue Property="CustomQueryOptions">
+                          <Collection>
+                            <Record>
+                              <PropertyValue Property="Name" String="startDateTime" />
+                              <PropertyValue Property="Description" String="The start date and time of the time range, represented in ISO 8601 format. For example, 2019-11-08T19:00:00-08:00" />
+                              <PropertyValue Property="Required" Bool="true" />
+                            </Record>
+                            <Record>
+                              <PropertyValue Property="Name" String="endDateTime" />
+                              <PropertyValue Property="Description" String="The end date and time of the time range, represented in ISO 8601 format. For example, 2019-11-08T20:00:00-08:00" />
+                              <PropertyValue Property="Required" Bool="true" />
+                            </Record>
+                          </Collection>
+                        </PropertyValue>
+                      </Record>
+                    </PropertyValue>
+                  </Record>
+                  <Record>
+                    <PropertyValue Property="NavigationProperty">
+                      <PropertyPath>calendar/calendarView</PropertyPath>
+                    </PropertyValue>
+                    <PropertyValue Property="ReadRestrictions">
+                      <Record>
+                        <PropertyValue Property="CustomQueryOptions">
+                          <Collection>
+                            <Record>
+                              <PropertyValue Property="Name" String="startDateTime" />
+                              <PropertyValue Property="Description" String="The start date and time of the time range, represented in ISO 8601 format. For example, 2019-11-08T19:00:00-08:00" />
+                              <PropertyValue Property="Required" Bool="true" />
+                            </Record>
+                            <Record>
+                              <PropertyValue Property="Name" String="endDateTime" />
+                              <PropertyValue Property="Description" String="The end date and time of the time range, represented in ISO 8601 format. For example, 2019-11-08T20:00:00-08:00" />
+                              <PropertyValue Property="Required" Bool="true" />
+                            </Record>
+                          </Collection>
+                        </PropertyValue>
+                      </Record>
+                    </PropertyValue>
+                  </Record>
+                  <Record>
+                    <PropertyValue Property="NavigationProperty">
+                      <PropertyPath>calendars/calendarView</PropertyPath>
+                    </PropertyValue>
+                    <PropertyValue Property="ReadRestrictions">
+                      <Record>
+                        <PropertyValue Property="CustomQueryOptions">
+                          <Collection>
+                            <Record>
+                              <PropertyValue Property="Name" String="startDateTime" />
+                              <PropertyValue Property="Description" String="The start date and time of the time range, represented in ISO 8601 format. For example, 2019-11-08T19:00:00-08:00" />
+                              <PropertyValue Property="Required" Bool="true" />
+                            </Record>
+                            <Record>
+                              <PropertyValue Property="Name" String="endDateTime" />
+                              <PropertyValue Property="Description" String="The end date and time of the time range, represented in ISO 8601 format. For example, 2019-11-08T20:00:00-08:00" />
+                              <PropertyValue Property="Required" Bool="true" />
+                            </Record>
+                          </Collection>
+                        </PropertyValue>
+                      </Record>
+                    </PropertyValue>
+                  </Record>
+                  <Record>
+                    <PropertyValue Property="NavigationProperty">
+                      <PropertyPath>calendarGroups/calendars/calendarView</PropertyPath>
+                    </PropertyValue>
+                    <PropertyValue Property="ReadRestrictions">
+                      <Record>
+                        <PropertyValue Property="CustomQueryOptions">
+                          <Collection>
+                            <Record>
+                              <PropertyValue Property="Name" String="startDateTime" />
+                              <PropertyValue Property="Description" String="The start date and time of the time range, represented in ISO 8601 format. For example, 2019-11-08T19:00:00-08:00" />
+                              <PropertyValue Property="Required" Bool="true" />
+                            </Record>
+                            <Record>
+                              <PropertyValue Property="Name" String="endDateTime" />
+                              <PropertyValue Property="Description" String="The end date and time of the time range, represented in ISO 8601 format. For example, 2019-11-08T20:00:00-08:00" />
+                              <PropertyValue Property="Required" Bool="true" />
+                            </Record>
+                          </Collection>
+                        </PropertyValue>
+                      </Record>
+                    </PropertyValue>
+                  </Record>
+                </Collection>
+              </PropertyValue>
+            </Record>
+          </Annotation>
+          <Annotation Term="Org.OData.Capabilities.V1.ReadRestrictions">
+            <Record>
+              <PropertyValue Property="CustomHeaders">
+                <Collection>
+                  <Record>
+                    <PropertyValue Property="Name" String="ConsistencyLevel" />
+                    <PropertyValue Property="Description" String="Indicates the requested consistency level." />
+                    <PropertyValue Property="DocumentationURL" String="https://docs.microsoft.com/graph/aad-advanced-queries" />
+                    <PropertyValue Property="Required" Bool="false" />
+                    <PropertyValue Property="ExampleValues">
+                      <Collection>
+                        <Record>
+                          <PropertyValue Property="Value" String="eventual" />
+                          <PropertyValue Property="Description" String="$search and $count queries require the client to set the ConsistencyLevel HTTP header to 'eventual'." />
+                        </Record>
+                      </Collection>
+                    </PropertyValue>
+                  </Record>
+                </Collection>
+              </PropertyValue>
+            </Record>
+          </Annotation>
+        </EntitySet>
+        <EntitySet Name="drives" EntityType="microsoft.graph.drive" />
+      </EntityContainer>
+      <Annotations Target="microsoft.graph.GraphService/users">
+        <Annotation Term="Org.OData.Capabilities.V1.SkipSupported" Bool="false" />
+      </Annotations>
+      <Annotations Target="microsoft.graph.GraphService/drives">
+        <Annotation Term="Org.OData.Capabilities.V1.CountRestrictions">
+          <Record>
+            <PropertyValue Property="Countable" Bool="false" />
+          </Record>
+        </Annotation>
+      </Annotations>
+    </Schema>
+  </edmx:DataServices>
+</edmx:Edmx>

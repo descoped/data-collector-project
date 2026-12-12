@@ -33,7 +33,7 @@ just up
 
 # Run a specification: the public Enhetsregisteret API (data.brreg.no). The task's setting limit ends the run early;
 # without it, the task fails after 10 000 organisations, where the API stops paging
-just run examples/specs/enhetsregisteret-test-spec.dc limit=499
+just run collectors/brreg/specs/enhetsregisteret-test-spec.dc limit=499
 just tasks
 just health
 

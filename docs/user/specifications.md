@@ -21,9 +21,10 @@ site is told in [Crawling](crawling.md), and a login in [Logins](logins.md).
 ## About the examples
 
 The guide builds one specification for the public API of Enhetsregisteret, the Norwegian register of legal entities.
-It collects the updates of the register since a date, and for each update the entity it is about. It is the example
-`examples/specs/enhetsregisteret-updates-spec.dc` of the repository, with limits added. The build of dc reads, checks
-and runs every file of `examples/specs`, so those files are correct; the guide links to them where they show more.
+It collects the updates of the register since a date, and for each update the entity it is about. It is
+`collectors/brreg/specs/enhetsregisteret-updates-spec.dc` of the Brreg collector, with limits added. The build of dc reads, checks and
+runs every specification of core's examples (`data-collector-core/src/test/specs`) and of the collectors, so those files
+are correct; the guide links to them where they show more.
 Two other specifications in the guide are made up, for an API that is not public. They are marked so.
 
 Every specification shown was checked with the server's `POST /specifications/validate`, and every command was run
@@ -147,13 +148,13 @@ several contents, one for each `store` with its own key, and they become one mes
 
 - **`var name = query`** lines at the top of an `items` block read values from the item, which the steps after them
   can use. `store name with { field = value }` gives the stored item a state of its own, a set of fields written to
-  its manifest ([What a position stores](#what-a-position-stores)). `examples/specs/html-list-spec.dc` shows both.
+  its manifest ([What a position stores](#what-a-position-stores)). `data-collector-core/src/test/specs/html-list-spec.dc` shows both.
 - The items of a page run at once, at most `data.collector.worker.threads` of them. They are still written to the
   topic in the order the page gives them, and the pages in the order they come.
 - A page with no items ends the stream.
 - A large download, one JSON array or one XML document of many items, is split as it is read, without holding it in
   memory: `items json-items` or `items xml-items`, directly in a `get`.
-  `examples/specs/enhetsregisteret-download-spec.dc` shows it.
+  `collectors/brreg/specs/enhetsregisteret-download-spec.dc` shows it.
 
 [Steps](../language/api.md#steps) has the rules of `items`, `store` and `var`, and
 [Publishing order](../language/api.md#publishing-order) the order of the stream.
@@ -167,7 +168,7 @@ Without an `accept` line a request accepts a `200` only. Any other answer fails 
 - **`accept 404 when xpath '/feil/kode' is "SM-001", "SM-002"`** accepts a status only when a query of the body gives
   one of the values. The Sirius collector's `collectors/sirius/specs/ske-sirius-person-spec.dc` uses it.
 - **`retry while 202 every 10s`**, in a `get`, sends the request again after the wait for as long as the answer has
-  that status. It is for a source that answers "not ready yet". `examples/specs/extract-job-spec.dc` waits so,
+  that status. It is for a source that answers "not ready yet". `data-collector-core/src/test/specs/extract-job-spec.dc` waits so,
   with `retry while 404 every 1s`, for a batch to be made.
 
 A request that fails is tried again by dc. An attempt fails when no answer comes within
@@ -197,7 +198,7 @@ with three lines of its own:
 - **The steps** run on each page, as in a `get`.
 - **`next page = query`** reads the paging value of the next page from the page. `+ 1` adds one to a whole number.
 
-This feed is the one of `examples/specs/enhetsregisteret-test-spec.dc`. The same three lines page an API in each of
+This feed is the one of `collectors/brreg/specs/enhetsregisteret-test-spec.dc`. The same three lines page an API in each of
 the usual ways:
 
 | The source pages by | `start` | `next` |
@@ -209,8 +210,8 @@ the usual ways:
 | a counter of its own | `start batch = 0` | `next batch = batch + 1` |
 | a value the source gives first | `start id = get "/..." jq '...'` | `next id = jq '...' + 1` |
 
-The rows come from `html-list-spec.dc`, `extract-job-spec.dc` and `enhetsregisteret-updates-spec.dc` in
-`examples/specs`, the server's `page-test.dc`, and the Sirius collector's `ske-sirius-person-spec.dc`.
+The rows come from `html-list-spec.dc` and `extract-job-spec.dc` of core's examples, the Brreg collector's
+`enhetsregisteret-updates-spec.dc`, the server's `page-test.dc`, and the Sirius collector's `ske-sirius-person-spec.dc`.
 
 The updates of Enhetsregisteret page by the id of an update. The first id is not known. It is the id of the first
 update since a date, and **`start id = get "url" query`** asks the source for it, once, before the first page:
@@ -986,21 +987,24 @@ across runs.
 
 ## Further examples
 
-Each file of `examples/specs` is a specification the build of dc checks and runs. Those for an API:
+Each file of core's examples, `data-collector-core/src/test/specs`, is a specification against a made-up source
+that the build of dc checks and runs. Those for an API:
 
 | File | Shows |
 |---|---|
-| `enhetsregisteret-test-spec.dc` | a JSON feed paged by the number of the page |
-| `enhetsregisteret-updates-spec.dc` | a feed whose start is a request, and a call for each item |
-| `enhetsregisteret-download-spec.dc` | one large JSON array split as it is read, with `json-items` |
 | `html-list-spec.dc` | an HTML list read with CSS, `var` lines and the state of a `store`, and limits |
 | `extract-job-spec.dc` | a journey by requests that starts a job once and hands its id over to a feed, `retry while`, a feed with a counter of its own, and an item's key given to a call |
+| `changed-records-spec.dc` | the records changed since the pass before started, carried from pass to pass |
 
-The [collectors](../../collectors/README.md) hold the specifications of one domain each, with a simulator of its
-source:
+The [collectors](../../collectors/README.md) hold the specifications of one source each, with its recordings or a
+simulator of it:
 
 | File | Shows |
 |---|---|
+| `brreg/specs/enhetsregisteret-test-spec.dc` | a JSON feed paged by the number of the page |
+| `brreg/specs/enhetsregisteret-updates-spec.dc` | a feed whose start is a request, and a call for each item |
+| `brreg/specs/enhetsregisteret-download-spec.dc` | one large JSON array split as it is read, with `json-items` |
+| `graph/specs/drive-delta-spec.dc` | the changes of a drive by its delta link, carried from pass to pass, and `restart when status 410` |
 | `freg/specs/ske-freg-playground-spec.dc` | an XML feed paged by a value in its next link, with XPath and regex |
 | `sirius/specs/ske-sirius-person-spec.dc` | a parameter in the topic and the source, and `accept ... when` |
 | `moveit/specs/moveit-test-spec.dc` | a login, a setting and a secret, a binding of a query, and `stop when` |

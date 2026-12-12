@@ -20,7 +20,8 @@ to start the server.
 Every request in this document was run against the server image built from this repository, started as the stack of the
 repository starts it (`just up`, see [Operations](operations.md#the-stack)): the content store `rawdata` on the
 filesystem provider, the bearer token read from a mounted file, and nothing else changed. A section that needs another
-start says so. The specifications of the examples are those of `examples/specs`, and the tasks read Enhetsregisteret,
+start says so. The specifications of the examples are those of the Brreg collector (`collectors/brreg/specs`), and the tasks read
+Enhetsregisteret,
 the public register of Norwegian businesses at `data.brreg.no`.
 
 In the examples `$DC` is the address of the server and `$AUTH` is the header that carries the server's token. With the

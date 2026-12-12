@@ -1,0 +1,29 @@
+graph-v1.0-cut.xml is a cut of Microsoft Graph's v1.0 metadata, clean_v10_metadata/cleanMetadata.xml of
+https://github.com/microsoftgraph/msgraph-metadata at commit 060cc9c14be4c609042c96681794009353d936a6. It keeps, of the
+schema microsoft.graph, the entity types entity, directoryObject, user, baseItem, drive and driveItem as published, the
+functions delta bound to a collection of user and to driveItem, the entity container GraphService with its entity sets
+users and drives, and the annotations whose targets are users, drives and user. Nothing else was changed.
+
+The repository is published under the MIT License, whose notice follows.
+
+MIT License
+
+Copyright (c) 2018 Microsoft Graph
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.

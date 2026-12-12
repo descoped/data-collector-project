@@ -20,7 +20,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 
 /**
- * The texts of the collector, held as the language's tests hold those of {@code examples/specs}: each is in the
+ * The texts of the collector, held as the language's tests hold dc's own examples: each is in the
  * formatter's layout, and its model prints to a text that reads back to the same model.
  */
 class SpecificationTextsTest {

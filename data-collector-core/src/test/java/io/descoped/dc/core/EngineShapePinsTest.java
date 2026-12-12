@@ -24,7 +24,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * later row that changes one of them changes its pin on purpose. Each test is the text of a specification
  * (EngineCase) against a source it scripts. Other shapes of the row are pinned by golden runs: a feed whose start
  * is a request, and a feed that resumes from its page mark (TollGoldenRunTest, MoveItGoldenRunTest), a feed called
- * from a step of a GET, stopped and resumed (BrregGoldenRunTest), the JWT grant (JwtGrantPinTest).
+ * from a step of a GET, stopped and resumed (Brreg's UpdatesGoldenRunTest), the JWT grant (JwtGrantPinTest).
  *
  * - N2 (F15, X17): a request with "retry while" passes its rule to every request under it, so a request of a function
  *   called from its items follows the rule too. The test also shows C4 fixed: an answer that fails validation on

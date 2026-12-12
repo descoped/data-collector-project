@@ -5,21 +5,27 @@ its source with made-up data, so that its golden runs run on every build without
 not part of dc. They build on its specification language and its engine as any user's specifications do, and they
 are never published.
 
-Each collector is a Maven module of its own. Its golden runs replay its specifications against its simulator and
-compare what they publish with the files in `src/test/resources/golden`, as dc's own golden runs do. Its tests against
-the real source need access to it, and are disabled.
+Each collector is a Maven module of its own. Its golden runs replay its specifications against its simulator, or
+against answers recorded from its source, and compare what they publish with the files in `src/test/resources/golden`,
+as dc's own golden runs do. Its tests against the real source need access to it, and are disabled; those of a public
+source are tagged `live` and run weekly (`live.yml`).
+
+A collector whose tests are a named module (`src/test/java/module-info.java`; `brreg` and `graph` so far) is a module
+of tests alone on dc's test kit, read in its one folder: its README, its `specs/`, its tests by feature, its recordings
+or simulator and its golden files. It takes of dc the test kit, the simulators of `simulators/` and, in its tests, dc's
+plug-ins, and holds that with the kit's `PluginBoundary`. The others still run on the class path with dc's own test
+server, until each moves onto the kit.
 
 | Collector | Source | Status |
 |---|---|---|
+| [`brreg`](brreg/README.md) | Brønnøysundregistrene, Enhetsregisteret, a public register | active |
+| [`graph`](graph/README.md) | Microsoft Graph, the changes of a drive by its delta | active |
 | [`moveit`](moveit/README.md) | MOVEit Transfer, a product with a public REST API | active |
 | [`confluence`](confluence/README.md) | Confluence Cloud, a product with a public REST API | active |
 | [`freg`](freg/README.md) | Skatteetaten, Folkeregisteret (FREG) | deprecated |
 | [`sirius`](sirius/README.md) | Skatteetaten, Sirius tax return sharing | deprecated |
 | [`toll-tvinn`](toll-tvinn/README.md) | Tolletaten, Tvinn clearance feed | deprecated |
 | [`altinn3`](altinn3/README.md) | Altinn 3 storage | deprecated |
-
-The specifications for Brønnøysundregistrene's Enhetsregisteret, a public source, are dc's own examples, in
-[`examples/specs`](../examples/specs).
 
 ## Active and deprecated
 

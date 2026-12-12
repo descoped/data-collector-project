@@ -428,10 +428,20 @@ A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2
   `site-crawl`) are in `data-collector-core/src/test/specs`, which core's golden runs run and the language's tests
   read. `page-test.dc`, the text the server's tests run against the test server, is in the server's test resources:
   the server's jar no longer carries it, and its module opens no package of resources.
-- The examples in `examples/specs` collect from public or made-up sources only. The specifications of particular
-  sources (MOVEit, Confluence Cloud, and FREG, Sirius, Toll TVINN and Altinn 3, kept as deprecated prior art) are in `collectors/`, each
-  with a simulator of its source and its golden runs ([collectors]). Confluence collects a site into one topic, in
-  full and then by what changed since each listing's run before.
+- The specifications of real sources are in `collectors/`, each with its recordings or a simulator of its source and
+  its golden runs ([collectors]): Brønnøysundregistrene's Enhetsregisteret (`collectors/brreg`, its three
+  specifications, their golden runs against answers recorded from the register, the dry runs of a page, the pins of
+  the updates feed's queries, the live tests and the host limiter's soak run), Microsoft Graph (`collectors/graph`, the
+  delta of a drive, its golden runs, and the draft of the same from Graph's metadata with the reader `odata`), MOVEit,
+  Confluence Cloud, and FREG, Sirius, Toll TVINN and Altinn 3, kept as deprecated prior art. `examples/specs` is gone.
+  `brreg` and `graph` are modules of tests alone on the test kit (an open test module of their own, its boundary held
+  by `PluginBoundary`), each read in its one folder; their golden runs run on the module path, where the kit's host
+  sends no `Connection: keep-alive`, and no longer assert core's compile of the queries (`CompiledRun`). The soak run
+  records the limiter through an engine observer its module provides, as a deployment adds one, and asserts that
+  every request the run sent ended in place of reading the JVM's host limiters. Confluence collects a site into one
+  topic, in full and then by what changed since each listing's run before.
+- A case lifts its entry limit for the runs built after it (`SpecificationCase.noLimit()`), and a tried page gives the
+  mark of the page it would keep (`TriedPage.keptPage()`).
 
 **Operating**
 

@@ -49,6 +49,10 @@
         <module>plugins/data-collector-draft-odata</module>
         <module>plugins/data-collector-draft-openapi</module>
         <module>data-collector-server</module>
+        <!-- the collectors whose tests are a named module on the test kit, before the samples, whose SdkBoundaryTest
+             reads their built tests; until the collectors' POM hands out no dependencies, their parent is this one -->
+        <module>collectors/brreg</module>
+        <module>collectors/graph</module>
         <module>data-collector-samples</module>
         <!-- the specifications of one domain each, with the simulators of their sources; no part of dc -->
         <module>collectors</module>

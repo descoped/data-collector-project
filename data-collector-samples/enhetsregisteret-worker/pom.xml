@@ -50,7 +50,7 @@
             <version>${project.version}</version>
             <scope>test</scope>
         </dependency>
-        <!-- the reader of OData documents, which the drafts of the samples are made with -->
+        <!-- the reader of OData documents, on the path so that SdkBoundaryTest reads it -->
         <dependency>
             <groupId>io.descoped.dc</groupId>
             <artifactId>data-collector-draft-odata</artifactId>
@@ -71,8 +71,8 @@
             <version>${project.version}</version>
             <scope>test</scope>
         </dependency>
-        <!-- the simulators of closed sources: HelseID's issuer for the journeys, Graph's tenant and Entra's login for
-             the draft of a drive's delta, and every one on the path so that SdkBoundaryTest reads it -->
+        <!-- the simulators of closed sources: HelseID's issuer for the journeys, and every one on the path so that
+             SdkBoundaryTest reads it -->
         <dependency>
             <groupId>io.descoped.dc</groupId>
             <artifactId>data-collector-simulator-maskinporten</artifactId>
@@ -95,6 +95,22 @@
             <groupId>io.descoped.dc</groupId>
             <artifactId>data-collector-simulator-graph</artifactId>
             <version>${project.version}</version>
+            <scope>test</scope>
+        </dependency>
+        <!-- the collectors whose tests are a named module: SdkBoundaryTest reads what their tests built, so they are
+             built before it, in a parallel build too; their POMs alone, which bring nothing to the path -->
+        <dependency>
+            <groupId>io.descoped.dc.collectors</groupId>
+            <artifactId>data-collector-collectors-brreg</artifactId>
+            <version>${project.version}</version>
+            <type>pom</type>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>io.descoped.dc.collectors</groupId>
+            <artifactId>data-collector-collectors-graph</artifactId>
+            <version>${project.version}</version>
+            <type>pom</type>
             <scope>test</scope>
         </dependency>
         <dependency>

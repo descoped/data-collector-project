@@ -296,7 +296,7 @@ workers built after it is called.
 | `parameter(name, value)` | a value of a parameter of the text, as a task's `PUT /tasks?<name>=<value>` gives it |
 | `header(name, value)` | a header of the worker's requests, beside the text's |
 | `topic(topic)` | the topic the worker writes to, in place of the text's |
-| `limit(entries)`, `readAhead(pages)`, `previous(topic)` | what a task's `limit`, `read-ahead` and `previous` give |
+| `limit(entries)`, `readAhead(pages)`, `previous(topic)` | what a task's `limit`, `read-ahead` and `previous` give; `noLimit()` lifts the limit again |
 | `processor(type)` | a processor's class, which a `process` step names, as an application that embeds dc registers one |
 | `secrets(directory, secrets)` | a secrets provider that holds the secrets, written to files of the directory: `safe-configuration` (the file `dc.secrets`) when each is one line, which can write a rotated refresh token back; `mounted` (a file for each, held exactly) when one has more lines, such as a key as PEM, which cannot |
 | `bindOrigins(secret, origins...)` | `data.collector.credentials.<name>.origins`: the origins a `secret '...'` or a signer's key may go to |
@@ -469,7 +469,8 @@ fix. Two requests that two items send at once are compared sorted, or as a set a
 `dryRun(text, function, answer)` tries one page of a request function or a feed against an answer, as dc's dry run
 does. Nothing is sent and nothing is stored. The [dry run](../glossary.md#dry-run) reads the case's configuration. It
 gives a `TriedPage`: the request's method, URL and headers (a secret masked), the entries with what each would store,
-the next page as its text, whether the stream would end, and the failure. A second form takes values for the
+the next page as its text, whether the stream would end, the mark of the page it would keep in `<topic>-pages`, and
+the failure. A second form takes values for the
 specification's parameters and for the function's:
 
 ```java

@@ -434,6 +434,17 @@ public class SpecificationCase implements AutoCloseable {
     }
 
     /**
+     * Lets every run built from now on write every entry, as a task without a {@code limit} does: what
+     * {@link #limit(int)} set no longer holds.
+     *
+     * @return this case
+     */
+    public SpecificationCase noLimit() {
+        settings.limit = null;
+        return this;
+    }
+
+    /**
      * Gives every worker built from now on how many pages of a feed it reads ahead, as a task's {@code read-ahead}
      * does.
      *
@@ -588,7 +599,8 @@ public class SpecificationCase implements AutoCloseable {
         DryRun.SentRequest request = result.request();
         return new TriedPage(request == null ? null : request.method(), request == null ? null : request.url(),
                 request == null ? Map.of() : request.headers(), items,
-                result.next() == null ? null : String.valueOf(result.next()), result.endOfStream(), result.failure());
+                result.next() == null ? null : String.valueOf(result.next()), result.endOfStream(), result.keptPage(),
+                result.failure());
     }
 
     /**
