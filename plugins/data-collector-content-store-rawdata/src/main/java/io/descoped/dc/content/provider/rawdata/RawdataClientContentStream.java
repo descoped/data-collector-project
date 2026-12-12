@@ -10,6 +10,7 @@ import io.descoped.rawdata.api.RawdataClient;
 import io.descoped.rawdata.api.RawdataMessage;
 import io.descoped.rawdata.api.spi.RawdataLimits;
 
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.ConcurrentHashMap;
@@ -95,8 +96,20 @@ public class RawdataClientContentStream implements ContentStream {
         if (isClosed()) {
             throw new ClosedContentStreamException();
         }
-        return producerMap.computeIfAbsent(topic, p -> new RawdataClientContentStreamProducer(client.producer(topic), this::closeAndRemoveProducer, keys, limits,
+        // a producer whose write the client failed has left, so the topic gets a new one here, and the client a new
+        // writer when its writer failed; while the cause lasts, client.producer throws and nothing is kept
+        return producerMap.computeIfAbsent(topic, p -> new RawdataClientContentStreamProducer(client.producer(topic), this::left, keys, limits,
                 lastPositions::put));
+    }
+
+    // a producer that ended leaves the map, and a newer producer of its topic stays. After a failed write the topic's
+    // last position is the client's again: a call that failed may have left complete blocks on disk, which the next
+    // writer uploads before its producer is given, and the client's last message after that is exact
+    private void left(RawdataClientContentStreamProducer producer, boolean failed) {
+        if (failed) {
+            lastPositions.remove(producer.topic());
+        }
+        producerMap.remove(producer.topic(), producer);
     }
 
     @Override
@@ -132,18 +145,37 @@ public class RawdataClientContentStream implements ContentStream {
         return closed.get();
     }
 
+    // each producer and consumer is closed, and the client last, whatever failed before: the first failure is thrown,
+    // the others suppressed in it, so a producer whose writer failed never keeps the client, and its folder lock, open
     @Override
     public void close() {
         if (closed.compareAndSet(false, true)) {
-            for (RawdataClientContentStreamProducer producer : producerMap.values()) {
-                producer.close();
+            RuntimeException failure = null;
+            for (RawdataClientContentStreamProducer producer : List.copyOf(producerMap.values())) {
+                failure = closed(producer::close, failure);
             }
-            for (RawdataClientContentStreamConsumer consumer : consumerMap.values()) {
-                consumer.close();
+            for (RawdataClientContentStreamConsumer consumer : List.copyOf(consumerMap.values())) {
+                failure = closed(consumer::close, failure);
             }
             producerMap.clear();
             consumerMap.clear();
-            client.close();
+            failure = closed(client::close, failure);
+            if (failure != null) {
+                throw failure;
+            }
+        }
+    }
+
+    private static RuntimeException closed(Runnable close, RuntimeException failure) {
+        try {
+            close.run();
+            return failure;
+        } catch (RuntimeException e) {
+            if (failure == null) {
+                return e;
+            }
+            failure.addSuppressed(e);
+            return failure;
         }
     }
 }
