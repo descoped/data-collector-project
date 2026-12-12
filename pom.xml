@@ -230,6 +230,55 @@
                 <sharepoint.walks>100</sharepoint.walks>
             </properties>
         </profile>
+        <!-- release:prepare only, whose builds set the property (the release plugin's arguments, below): the outside
+             builds, the plug-in template and the embedding example, are no modules of the reactor, so the release
+             plugin does not change their dc.version. In each of its builds (the release's, then the step back to the
+             next development version) this sets their dc.version to the reactor's version and stages them, and the
+             release plugin's commit takes what is staged with its POMs. SdkBoundaryTest holds them to the version. -->
+        <profile>
+            <id>outside-builds</id>
+            <activation>
+                <property>
+                    <name>outside-builds</name>
+                </property>
+            </activation>
+            <build>
+                <plugins>
+                    <plugin>
+                        <groupId>org.apache.maven.plugins</groupId>
+                        <artifactId>maven-antrun-plugin</artifactId>
+                        <version>3.2.0</version>
+                        <executions>
+                            <execution>
+                                <id>outside-builds</id>
+                                <phase>validate</phase>
+                                <goals>
+                                    <goal>run</goal>
+                                </goals>
+                                <!-- the root alone: the files are the repository's, not a module's -->
+                                <inherited>false</inherited>
+                                <configuration>
+                                    <target>
+                                        <replaceregexp match="&lt;dc\.version&gt;[^&lt;]*&lt;/dc\.version&gt;"
+                                                       replace="&lt;dc.version&gt;${project.version}&lt;/dc.version&gt;">
+                                            <fileset dir="${project.basedir}">
+                                                <include name="examples/plugin-template/pom.xml"/>
+                                                <include name="examples/embedding/pom.xml"/>
+                                            </fileset>
+                                        </replaceregexp>
+                                        <exec executable="git" dir="${project.basedir}" failonerror="true">
+                                            <arg value="add"/>
+                                            <arg value="examples/plugin-template/pom.xml"/>
+                                            <arg value="examples/embedding/pom.xml"/>
+                                        </exec>
+                                    </target>
+                                </configuration>
+                            </execution>
+                        </executions>
+                    </plugin>
+                </plugins>
+            </build>
+        </profile>
         <profile>
             <id>coverage</id>
             <build>
@@ -941,6 +990,10 @@
                     <!-- release:prepare builds and tests the release; that is its one test run. [skip ci] keeps GitHub
                          from starting the workflows again for its two commits. -->
                     <scmCommentPrefix>[maven-release-plugin] [skip ci]</scmCommentPrefix>
+                    <!-- the profile outside-builds, in the build of the release (clean verify) and in the step back to
+                         the next development version (validate): the outside builds follow the reactor's version -->
+                    <arguments>-Doutside-builds</arguments>
+                    <completionGoals>validate</completionGoals>
                 </configuration>
             </plugin>
             <plugin>

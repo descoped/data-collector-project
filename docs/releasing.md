@@ -85,6 +85,13 @@ time of the release), tags it `v$version`, commits the next SNAPSHOT, and pushes
 run: its commits carry the release plugin's `[skip ci]` prefix, and CI does not run on tags. `release:perform` is never
 used. `release:clean` removes the files `release:prepare` leaves (`release.properties`, `pom.xml.releaseBackup`).
 
+The outside builds, `examples/plugin-template` and `examples/embedding`, are no modules of the reactor, so the release
+plugin does not change their `dc.version` by itself. Its builds activate the root POM's profile `outside-builds` (the
+plugin's `arguments`, `-Doutside-builds`): before the build of the release, and in the step back to the next
+SNAPSHOT (`completionGoals`, `validate`), it sets their `dc.version` to the reactor's version and stages them with
+`git add`, and each of the plugin's two commits takes them with its POMs. `SdkBoundaryTest` holds them to the
+reactor's version.
+
 ### 2. Docker Hub and the GitHub release
 
 ```sh
@@ -123,7 +130,10 @@ gh workflow run ci.yml --ref master
 
 ## If something goes wrong
 
-- **`release:prepare` fails before it pushes**: run `./mvnw release:rollback`, fix the cause, and prepare again.
+- **`release:prepare` fails before it pushes**: first unstage and restore the outside builds, which its build may
+  have staged at the release version (`git restore --staged --worktree examples/plugin-template/pom.xml
+  examples/embedding/pom.xml`), so that the rollback's commit does not take them; then run `./mvnw release:rollback`,
+  fix the cause, and prepare again.
 - **A check of the workflow fails**: nothing was pushed or published. Fix the cause on `master`. If the tag must move,
   delete it (`git push origin :refs/tags/v<version>`) and revert the release's two commits, then prepare again.
 - **The job `images` fails**: run the failed jobs again, `gh run rerun <run> --failed`. The job is safe to run again:

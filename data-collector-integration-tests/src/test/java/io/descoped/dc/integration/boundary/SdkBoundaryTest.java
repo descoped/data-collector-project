@@ -258,7 +258,7 @@ class SdkBoundaryTest {
 
     // the plug-in template and the embedding example, built as outside builds, are built against the version of dc
     // this repository builds, which CI's steps give them too (-Ddc.version), so a copy of either never names an
-    // older dc
+    // older dc; release:prepare sets it in both its commits (the root POM's profile outside-builds)
     @Test
     void thatTheOutsideBuildsAreBuiltAgainstThisVersionOfDc() throws IOException {
         Path root = repository();
