@@ -175,10 +175,10 @@ flowchart BT
   this repository builds, against the published coordinates ([Embedding dc](embedding.md)).
 
 The Descoped libraries the modules require are service-provider-api (`io.descoped.service.provider.api`: core,
-`rawdata`, the application), secrets-client (`io.descoped.secrets.api`: core, `rawdata`, `postgres`, the
-application), safe-buffers (`io.descoped.safe`, guarded memory: core, `rawdata`, `postgres`, the application),
-rawdata-client (`io.descoped.rawdata.api`: `rawdata`, the server), encryption-util (`rawdata`) and
-dynamic-configuration (`io.descoped.dynamic.config`: the application and the server, transitively).
+`rawdata`, server-base), secrets-client (`io.descoped.secrets.api`: core, `rawdata`, `postgres`, server-base),
+safe-buffers (`io.descoped.safe`, guarded memory: core, `rawdata`, `postgres`, server-base), rawdata-client
+(`io.descoped.rawdata.api`: `rawdata`), encryption-util (`rawdata`) and dynamic-configuration
+(`io.descoped.dynamic.config`: server-base and the server, transitively).
 
 ## The path of a specification
 
@@ -307,7 +307,7 @@ its first path segment, and answers `/ping` itself.
 | Kind | Classes of the server |
 |---|---|
 | Component | `BusinessSSLResourceComponent`, `ContentStoreComponent`, `RecoveryContentStoreComponent`, `HostStateComponent` |
-| Service | `WorkerService`, `RawdataFileSystemService`, `IntegrityCheckService`, `RecoveryService` |
+| Service | `WorkerService`, `TopicDumpService`, `IntegrityCheckService`, `RecoveryService` |
 | Controller | `TaskController` (`/tasks`), `SpecificationController` (`/specifications`), `LanguageController` (`/language`), `LimitsController` (`/limits`), `IntegrityCheckController` (`/check-integrity`), `RecoveryController` (`/recovery`) |
 
 server-base adds `HealthController` (`/health`) and `MetricsController` (`/metrics`). A task takes the path above:

@@ -1,10 +1,10 @@
 package io.descoped.dc.server.integrity;
 
 import io.descoped.config.DynamicConfiguration;
+import io.descoped.dc.api.content.ContentTopics;
 import io.descoped.dc.server.PrettyJson;
 import io.descoped.dc.server.base.spi.Controller;
 import io.descoped.dc.server.base.spi.HttpMethod;
-import io.descoped.rawdata.api.RawdataTopics;
 import io.undertow.server.HttpServerExchange;
 import io.undertow.util.Headers;
 
@@ -97,7 +97,7 @@ public class IntegrityCheckController implements Controller {
         Deque<String> pathElements = parseRequestPath(exchange, 3);
         if (pathElements == null) return;
         String topic = pathElements.pollLast();
-        if (!RawdataTopics.isValid(topic)) {
+        if (!ContentTopics.isValid(topic)) {
             exchange.setStatusCode(400);
             return;
         }
@@ -125,7 +125,7 @@ public class IntegrityCheckController implements Controller {
         Deque<String> pathElements = parseRequestPath(exchange, 3);
         if (pathElements == null) return;
         String topic = pathElements.pollLast();
-        if (!RawdataTopics.isValid(topic)) {
+        if (!ContentTopics.isValid(topic)) {
             exchange.setStatusCode(400);
             return;
         }
@@ -151,7 +151,7 @@ public class IntegrityCheckController implements Controller {
         if (pathElements == null) return;
         pathElements.pollLast();
         String topic = pathElements.pollLast();
-        if (!RawdataTopics.isValid(topic)) {
+        if (!ContentTopics.isValid(topic)) {
             exchange.setStatusCode(400);
             return;
         }
@@ -190,7 +190,7 @@ public class IntegrityCheckController implements Controller {
         Deque<String> pathElements = parseRequestPath(exchange, 3);
         if (pathElements == null) return;
         String topic = pathElements.pollLast();
-        if (!RawdataTopics.isValid(topic)) {
+        if (!ContentTopics.isValid(topic)) {
             exchange.setStatusCode(400);
             return;
         }

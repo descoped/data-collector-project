@@ -60,7 +60,7 @@ specification, and the application. Through its runtime dependencies it puts on 
 | `data-collector-server/.../server/language/LanguageController.java` | `/language`. |
 | `data-collector-server/.../server/limits/` | `LimitsController`, `HostStateComponent`, `LmdbHostStateStore`. |
 | `data-collector-server/.../server/plugins/` | `Plugins`, the folder of plug-ins; the API's `PluginLoader` loads each. |
-| `data-collector-server/.../server/content/` | `ContentStoreComponent`, `TopicClaims`, `RawdataFileSystemService`. |
+| `data-collector-server/.../server/content/` | `ContentStoreComponent`, `TopicClaims`, `TopicDumpService`. |
 | `data-collector-server/.../server/integrity/`, `.../server/recovery/` | The integrity check and the recovery of topics. |
 | `data-collector-server/.../server/db/` | `LmdbEnvironment` and the helpers of the LMDB indexes. |
 | `data-collector-server/.../server/ssl/` | `BusinessSSLResourceComponent`, the certificate bundle of a secrets provider. |
@@ -230,11 +230,11 @@ components made before it.
 | File | Classes, in order |
 |---|---|
 | `io.descoped.dc.server.base.spi.Component` | `BusinessSSLResourceComponent`, `ContentStoreComponent`, `RecoveryContentStoreComponent`, `HostStateComponent` |
-| `io.descoped.dc.server.base.spi.Service` | `WorkerService`, `RawdataFileSystemService`, `IntegrityCheckService`, `RecoveryService` |
+| `io.descoped.dc.server.base.spi.Service` | `WorkerService`, `TopicDumpService`, `IntegrityCheckService`, `RecoveryService` |
 | `io.descoped.dc.server.base.spi.Controller` | `HealthController`, `MetricsController` (in the base), then `TaskController`, `IntegrityCheckController`, `RecoveryController`, `SpecificationController`, `LanguageController`, `LimitsController` |
 | `io.descoped.dc.server.base.spi.Authenticator` | `BearerTokenAuthenticator` (in the base) |
 
-`RawdataFileSystemService` is enabled only when `data.collector.rawdata.dump.enabled` is `true`, which is why the log
+`TopicDumpService` is enabled only when `data.collector.dump.enabled` is `true`, which is why the log
 above has three services.
 
 ### What a constructor is given
@@ -407,7 +407,7 @@ once in the JVM, so a second application in a JVM (tests) adds none.
 | `RecoveryContentStoreComponent` | component | A second content store with the same keys, which a recovery writes to. A `local-temp-folder` gets `-recovery` after it. |
 | `HostStateComponent` | component | The store of host state, given to the host limiter the tasks share. |
 | `WorkerService` | service | Runs tasks. |
-| `RawdataFileSystemService` | service | When `data.collector.rawdata.dump.enabled` is `true`, writes the messages of the topic `data.collector.rawdata.dump.topic` to files under `data.collector.rawdata.dump.location`. |
+| `TopicDumpService` | service | When `data.collector.dump.enabled` is `true`, writes the messages of the topic `data.collector.dump.topic` to files under `data.collector.dump.location`. |
 | `IntegrityCheckService` | service | Runs integrity checks of topics, one job per topic. |
 | `RecoveryService` | service | Copies a checked topic to another, one message per position. |
 | `TaskController` | controller | `/tasks` |
@@ -793,7 +793,7 @@ The `app` stage puts in `/opt/dc` the jars (`lib`, `classpath`), `java.args`, `c
 ```properties
 data.collector.plugins.dir=/opt/dc/plugins
 data.collector.integrityCheck.database.location=/var/lib/dc/lmdb
-data.collector.rawdata.dump.location=/var/lib/dc/storage
+data.collector.dump.location=/var/lib/dc/storage
 ```
 
 Each image sets `JAVA_HOME=/opt/java`, `DC_HOME=/opt/dc`, `HOME=/var/lib/dc` and
@@ -861,7 +861,7 @@ package:
 | `specification` | `SpecificationAnswerTest`, `DryRunEndpointTest`, `BodyLimitTest`, `DiagnosticPlacesTest` |
 | `language`, `limits` | `LanguageControllerTest`, `LimitsControllerTest`, `LmdbHostStateStoreContractTest`, `HostStateRestartTest` |
 | `plugins` | `PluginsTest`, `PluginServerTest` |
-| `content` | `CrashResumeTest`, `StopDuringPublishTest`, `InterruptedThreadTest`, `WorkerClosesWhatItOpenedTest`, `TopicClaimsTest`, `RawdataFileSystemServiceTest` and others |
+| `content` | `CrashResumeTest`, `StopDuringPublishTest`, `InterruptedThreadTest`, `WorkerClosesWhatItOpenedTest`, `TopicClaimsTest`, `TopicDumpServiceTest` and others |
 | `integrity`, `recovery` | `IntegrityCheckTest`, `IntegrityCheckServiceTest`, `IntegrityCheckJobsTest`, `RecoveryTest`, `RecoveryServiceTest` |
 
 The test servers keep their LMDB under `target/test-server`, and the first of them in a JVM removes `_host-limits`

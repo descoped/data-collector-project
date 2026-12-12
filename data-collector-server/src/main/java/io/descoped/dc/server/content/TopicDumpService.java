@@ -5,10 +5,10 @@ import io.descoped.dc.api.content.ContentStore;
 import io.descoped.dc.api.content.ContentStream;
 import io.descoped.dc.api.content.ContentStreamBuffer;
 import io.descoped.dc.api.content.ContentStreamConsumer;
+import io.descoped.dc.api.content.ContentTopics;
 import io.descoped.dc.core.util.CommonUtils;
 import io.descoped.dc.core.util.OwnThread;
 import io.descoped.dc.server.base.spi.Service;
-import io.descoped.rawdata.api.RawdataTopics;
 import org.apache.tika.detect.DefaultDetector;
 import org.apache.tika.detect.Detector;
 import org.apache.tika.io.TikaInputStream;
@@ -30,11 +30,11 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
- * Exports a topic's messages to files, when {@code data.collector.rawdata.dump.enabled} is set.
+ * Exports a topic's messages to files, when {@code data.collector.dump.enabled} is set.
  */
-public class RawdataFileSystemService implements Service {
+public class TopicDumpService implements Service {
 
-    private static final Logger LOG = LoggerFactory.getLogger(RawdataFileSystemService.class);
+    private static final Logger LOG = LoggerFactory.getLogger(TopicDumpService.class);
 
     private final DynamicConfiguration configuration;
     private final ContentStream contentStream;
@@ -48,7 +48,7 @@ public class RawdataFileSystemService implements Service {
      * @param configuration the configuration
      * @param contentStoreComponent the content store
      */
-    public RawdataFileSystemService(DynamicConfiguration configuration, ContentStoreComponent contentStoreComponent) {
+    public TopicDumpService(DynamicConfiguration configuration, ContentStoreComponent contentStoreComponent) {
         this.configuration = configuration;
         ContentStore contentStore = contentStoreComponent.getDelegate();
         this.contentStream = contentStore.contentStream();
@@ -56,7 +56,7 @@ public class RawdataFileSystemService implements Service {
 
     @Override
     public boolean isEnabled() {
-        return Boolean.parseBoolean(configuration.find("data.collector.rawdata.dump.enabled").orElse(null));
+        return Boolean.parseBoolean(configuration.find("data.collector.dump.enabled").orElse(null));
     }
 
     @Override
@@ -65,11 +65,11 @@ public class RawdataFileSystemService implements Service {
             return;
         }
 
-        if (!Boolean.parseBoolean(configuration.find("data.collector.rawdata.dump.enabled").orElse(null))) {
+        if (!Boolean.parseBoolean(configuration.find("data.collector.dump.enabled").orElse(null))) {
             return;
         }
 
-        String location = configuration.find("data.collector.rawdata.dump.location").orElse(null);
+        String location = configuration.find("data.collector.dump.location").orElse(null);
         if (location == null) {
             LOG.warn("Unable to start file exporter. No location is defined");
             return;
@@ -82,8 +82,8 @@ public class RawdataFileSystemService implements Service {
             targetPath = Paths.get(location).toAbsolutePath().normalize();
         }
 
-        String topic = configuration.find("data.collector.rawdata.dump.topic").orElse(null);
-        if (!RawdataTopics.isValid(topic)) {
+        String topic = configuration.find("data.collector.dump.topic").orElse(null);
+        if (!ContentTopics.isValid(topic)) {
             LOG.warn("Unable to start file exporter. No valid topic is defined");
             return;
         }

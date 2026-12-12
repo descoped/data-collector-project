@@ -24,16 +24,16 @@ import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
-class RawdataFileSystemServiceTest {
+class TopicDumpServiceTest {
 
     static int EXPECTED_MESSAGES = 100;
 
     static DynamicConfiguration configuration = DynamicConfiguration.builder()
             .value("content.store", "rawdata")
             .value("rawdata.client.provider", "memory")
-            .value("data.collector.rawdata.dump.enabled", "true")
-            .value("data.collector.rawdata.dump.location", CommonUtils.currentPath().resolve("target").resolve("storage").toFile().getAbsolutePath())
-            .value("data.collector.rawdata.dump.topic", "test-stream")
+            .value("data.collector.dump.enabled", "true")
+            .value("data.collector.dump.location", CommonUtils.currentPath().resolve("target").resolve("storage").toFile().getAbsolutePath())
+            .value("data.collector.dump.topic", "test-stream")
             .value("data.collector.consumer.timeoutInSeconds", "1")
             .value("data.collector.integrityCheck.database.location", "./target/test-server")
             .build();
@@ -64,7 +64,7 @@ class RawdataFileSystemServiceTest {
 
     static void produceMessages(ContentStoreComponent contentStoreComponent) {
         ContentStore contentStore = contentStoreComponent.getDelegate();
-        try (ContentStreamProducer producer = contentStore.contentStream().producer(configuration.find("data.collector.rawdata.dump.topic").orElse(null))) {
+        try (ContentStreamProducer producer = contentStore.contentStream().producer(configuration.find("data.collector.dump.topic").orElse(null))) {
             for (int n = 0; n < EXPECTED_MESSAGES; n++) {
                 producer.publishBuilders(producer.builder().position(String.valueOf(n)).put("entry", "DATA".getBytes(StandardCharsets.UTF_8)));
             }
@@ -80,7 +80,7 @@ class RawdataFileSystemServiceTest {
         CompletableFuture<Void> producerFuture = CompletableFuture.runAsync(() -> produceMessages(contentStoreComponent),
                 OwnThread.named("test-producer"));
 
-        RawdataFileSystemService service = server.getApplication().unwrap(RawdataFileSystemService.class);
+        TopicDumpService service = server.getApplication().unwrap(TopicDumpService.class);
 
         // wait at most 30 seconds for the exporter, so a missing export fails instead of hanging
         long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(30);

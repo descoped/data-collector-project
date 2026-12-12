@@ -7,12 +7,12 @@ import io.descoped.dc.api.content.ContentStream;
 import io.descoped.dc.api.content.ContentStreamBuffer;
 import io.descoped.dc.api.content.ContentStreamConsumer;
 import io.descoped.dc.api.content.ContentStreamProducer;
+import io.descoped.dc.api.content.ContentTopics;
 import io.descoped.dc.api.ids.TimeOrderedIds;
 import io.descoped.dc.server.content.ContentStoreComponent;
 import io.descoped.dc.server.db.LmdbEnvironment;
 import io.descoped.dc.server.db.SequenceDbHelper;
 import io.descoped.dc.server.integrity.JsonArrayWriter;
-import io.descoped.rawdata.api.RawdataTopics;
 import org.lmdbjava.Dbi;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -66,8 +66,8 @@ public class RecoveryWorker {
      * @throws IllegalStateException when the source topic's integrity check index has no duplicate position
      */
     public void recover(String sourceTopic, String targetTopic) {
-        RawdataTopics.requireValid(sourceTopic);
-        RawdataTopics.requireValid(targetTopic);
+        ContentTopics.requireValid(sourceTopic);
+        ContentTopics.requireValid(targetTopic);
         LOG.info("Copy from {} to {}", sourceTopic, targetTopic);
         monitor.setStarted();
         Path dbLocation = getSequenceDatabaseLocation(configuration);

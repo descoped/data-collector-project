@@ -13,7 +13,6 @@ module io.descoped.dc.server {
     requires io.descoped.dc.dsl;
     requires io.descoped.dc.dsl.model;
     requires transitive io.descoped.dc.server.base;
-    requires io.descoped.rawdata.api;
     // The content store provider `rawdata` and the rawdata and secrets providers are on the module path without being
     // required: the API modules declare `uses` (io.descoped.dc.api of ContentStoreProvider), so they resolve.
 

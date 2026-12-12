@@ -632,6 +632,10 @@ A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2
   `.spi`, `.controller`, `.health`, `.metrics` and `.security` under it. The services files of the server's
   components, services, controllers and authenticators are named for `io.descoped.dc.server.base.spi`, and `/health`
   lists the module by its new name.
+- The server's export of a topic to files is `TopicDumpService` (was `RawdataFileSystemService`), configured by
+  `data.collector.dump.enabled`, `.location` and `.topic` (were `data.collector.rawdata.dump.*`): it reads any
+  content store. The server checks topic names with the API's `ContentTopics` and no longer requires
+  rawdata-client's API; the rawdata providers stay in the image.
 
 ### Removed
 
@@ -731,7 +735,7 @@ A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2
   in its path or its query, that gives the file to anyone who holds it while it lasts. A redirect to the request's own
   origin is kept as it is, and a crawl keeps its final URL whole: it is the document's identity, which a recrawl reads
   back. A journey's page at another origin than the journey's is kept the same way.
-- Topic names are checked, and a rawdata dump writes positions and content keys as safe file names. XML with a
+- Topic names are checked, and the dump of a topic writes positions and content keys as safe file names. XML with a
   `DOCTYPE` is refused.
 - **A plug-in is code with the server's rights.** Install only plug-ins you trust.
 

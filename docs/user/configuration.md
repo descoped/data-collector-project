@@ -191,7 +191,7 @@ everything in `/conf`, the variables and the system properties:
 |---|---|---|
 | `data.collector.plugins.dir` | `/opt/dc/plugins` | The folder of the [plug-ins](../glossary.md#plug-in). It is empty in the image. |
 | `data.collector.integrityCheck.database.location` | `/var/lib/dc/lmdb` | The indexes of the integrity check and the server's local store of host state. |
-| `data.collector.rawdata.dump.location` | `/var/lib/dc/storage` | Where a dump of a topic to files goes, when one is turned on. |
+| `data.collector.dump.location` | `/var/lib/dc/storage` | Where a dump of a topic to files goes, when one is turned on. |
 
 `/opt/dc` belongs to root and the server cannot write there. What the server writes goes under `/var/lib/dc` or
 `/rawdata`. A server started from the build, outside the image, has no such file in its working directory: it loads
@@ -496,9 +496,9 @@ A specification that names a bundle when neither `data.collector.certs.directory
 | `data.collector.integrityCheck.database.location` | `/var/lib/dc/lmdb` in the image; `lmdb` in the working directory outside it | The folder of the topics' indexes, which also holds the local store of host state. A path that starts with `.` is under the working directory, with `lmdb` added. | `/data/lmdb` |
 | `data.collector.integrityCheck.dbSizeInMb` | `50` | The largest size of each index, in MiB, under 2048. The local store of host state is opened with it too. | `200` |
 | `data.collector.integrityCheck.consumer.timeoutInSeconds` | `15` | How long the check waits for the next message of a topic before it ends, in seconds. | `60` |
-| `data.collector.rawdata.dump.enabled` | `false` | `true` writes the messages of one topic to files as they are stored. Any value but `true`, in any case, is `false`. | `true` |
-| `data.collector.rawdata.dump.topic` | none | The topic to write to files. Without a valid topic name nothing is written, and a warning is logged. | `demo-site` |
-| `data.collector.rawdata.dump.location` | `/var/lib/dc/storage` in the image | The folder the files go to, one folder for the topic. Empty is `storage` in the working directory. | `/rawdata/files` |
+| `data.collector.dump.enabled` | `false` | `true` writes the messages of one topic to files as they are stored. Any value but `true`, in any case, is `false`. | `true` |
+| `data.collector.dump.topic` | none | The topic to write to files. Without a valid topic name nothing is written, and a warning is logged. | `demo-site` |
+| `data.collector.dump.location` | `/var/lib/dc/storage` in the image | The folder the files go to, one folder for the topic. Empty is `storage` in the working directory. | `/rawdata/files` |
 
 Not finished: a value of `data.collector.integrityCheck.dbSizeInMb` of 2048 or more is not read as a larger size.
 The server turns it into bytes as a 32-bit number, which overflows.

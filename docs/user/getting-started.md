@@ -383,9 +383,9 @@ The server reads keys of your own from `/conf/application.properties`, which is 
 `data-collector-server/local/conf/application.properties`. Write it with these lines:
 
 ```properties
-data.collector.rawdata.dump.enabled=true
-data.collector.rawdata.dump.topic=enhetsregister
-data.collector.rawdata.dump.location=/rawdata/dump
+data.collector.dump.enabled=true
+data.collector.dump.topic=enhetsregister
+data.collector.dump.location=/rawdata/dump
 ```
 
 The server reads the keys when it starts, so restart it:

@@ -122,12 +122,12 @@ What is in each image:
 | `/opt/dc/plugins` | The folder of the plug-ins of others, empty. See [Adding plug-ins](#adding-plug-ins). | root only |
 | `/conf` | The configuration files, a declared volume. | the user `dc` |
 | `/certs` | Certificate bundles, a declared volume. | the user `dc` |
-| `/var/lib/dc` | The server's data directory and home: the log file `application.log`, the integrity check indexes and the local store of host state in `lmdb`, and the files of the rawdata dump in `storage`. | the user `dc` and the group root |
+| `/var/lib/dc` | The server's data directory and home: the log file `application.log`, the integrity check indexes and the local store of host state in `lmdb`, and the files of the dump of a topic in `storage`. | the user `dc` and the group root |
 | `/rawdata` | A directory for the files of a content store. No key points at it by default. | the user `dc` and the group root |
 
 The image's defaults, in `/opt/dc/application-defaults.properties`, name the folder of the plug-ins
 (`data.collector.plugins.dir`), the directory of the indexes (`data.collector.integrityCheck.database.location`) and
-the directory of the dump (`data.collector.rawdata.dump.location`).
+the directory of the dump (`data.collector.dump.location`).
 
 This is the image as it ran:
 
@@ -379,7 +379,7 @@ opened. A setup is a file next to `compose.yaml` that changes it, named after `j
 `examples/compose/crawl` runs dc built from the repository, two Lightpanda browsers of 5 pages each and a small site,
 and a container that runs once: it submits `crawl.dc`, waits until its task has ended and lists what was collected.
 The configuration in `conf/application.properties` writes the topics as Avro files in the volume `rawdata`, names the
-two browsers, and writes the messages of the topic `demo-site` as files too (`data.collector.rawdata.dump.*`).
+two browsers, and writes the messages of the topic `demo-site` as files too (`data.collector.dump.*`).
 
 ```sh
 ./mvnw -pl data-collector-server -am clean package -DskipTests
