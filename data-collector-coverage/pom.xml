@@ -206,7 +206,7 @@
         </dependency>
         <dependency>
             <groupId>io.descoped.dc.collectors</groupId>
-            <artifactId>data-collector-collector-altinn3</artifactId>
+            <artifactId>data-collector-collectors-altinn3</artifactId>
             <version>${project.version}</version>
             <scope>test</scope>
         </dependency>

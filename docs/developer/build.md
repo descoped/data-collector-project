@@ -100,7 +100,7 @@ nothing more. The samples and both kinds of simulators are neither installed nor
 `sirius`, `toll-tvinn`, `altinn3`, `moveit` and `confluence`. A collector is the specifications of one domain, in its `specs`
 folder, with their tests, the simulator of the source and its golden runs
 ([the collectors](../../collectors/README.md)). A collector whose tests are a named module on the test kit
-(`moveit`, `sirius`, `toll-tvinn`; `brreg` and `graph`, which the root POM lists) takes the root POM as its parent, and its artifact is
+(`moveit`, `sirius`, `toll-tvinn`, `altinn3`; `brreg` and `graph`, which the root POM lists) takes the root POM as its parent, and its artifact is
 `data-collector-collectors-<name>`.
 The collectors are tests only and no part of dc: they are neither installed, deployed nor published, as the samples.
 
