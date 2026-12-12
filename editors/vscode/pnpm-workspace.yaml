@@ -5,3 +5,6 @@ minimumReleaseAge: 1440
 # vsce-sign fetches a program that signs a package for the Marketplace; nothing is published, so it is not run
 allowBuilds:
   '@vscode/vsce-sign': false
+# minimatch, which @vscode/vsce uses, has advisories up to 11.0.7 (GHSA: minimatch.escape, globparts amplification)
+overrides:
+  minimatch: ^11.0.8
