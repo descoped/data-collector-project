@@ -653,7 +653,7 @@ The jobs, in the order they start:
 | `Plug-in template` | Builds `examples/plugin-template` with `-f` and `--no-snapshot-updates`, as an outsider builds a plug-in, on the plug-in API, the test kit and the BOM that `Compile` installed: on the branch's artifacts, never on a newer SNAPSHOT of maven.descoped.io. On a machine of your own, install them into a folder you throw away: `-Dmaven.repo.local=<folder> --no-snapshot-updates install -pl data-collector-bom,data-collector-testkit -am -DskipTests`, then the template's build with the same two options. |
 | `Embedding` | Builds `examples/embedding` in the same way, on core, dsl-model, the content store `rawdata`, the test kit and the BOM that `Compile` installed; on a machine of your own, as the template, with `data-collector-core,data-collector-dsl-model,plugins/content-store-rawdata` beside the BOM and the kit in `-pl`. |
 | `Images` | Builds the three images (`regular`, `distroless`, `debug`) from the build's jars for the runner's platform, pushes none, checks each (below), and starts the stack. |
-| `SonarCloud` (`sonar`) | After the test jobs, on a pull request and a push to `master`: their JaCoCo data put back at each module (core's two jobs' joined), then `verify -DskipTests` with `-P sonar,coverage`, which writes each module's report and the reactor's (`data-collector-coverage`) without compiling again, and the scanner with the secret `SONARCLOUD_TOKEN`. On a pull request it waits for the quality gate (`sonar.qualitygate.wait`) and fails the build when the gate fails. On `master` it has `continue-on-error`, so an outage or a fault of the token does not fail master's build. A pull request from a fork gets no secrets, so it is built and tested but not analysed. |
+| `SonarCloud` (`sonar`) | After the test jobs, on a push to `master` only: their JaCoCo data put back at each module (core's two jobs' joined), then `verify -DskipTests` with `-P sonar,coverage`, which writes each module's report and the reactor's (`data-collector-coverage`) without compiling again, and the scanner with the secret `SONARCLOUD_TOKEN`. It records only: it does not wait for the quality gate, and it has `continue-on-error`, so an outage or a fault of the token does not fail master's build. |
 | `Build (JDK 27)` (`build`) | Passes when every job above passed or was left out on purpose (`SonarCloud`; `Made-up cases on one processor` in the fast tier, which in the full tier must pass); the check `release.yml` asks for by name. |
 | `Publish SNAPSHOTs` (`snapshot`) | After `Build (JDK 27)`; see [SNAPSHOTs](#snapshots). |
 
@@ -662,9 +662,10 @@ cache, and the artifact, its `target` folders unpacked with the time of the unpa
 sources of the checkout and the compiler finds them up to date. No job after `Compile` compiles a module of dc
 again. Every job that runs tests uploads every `target/surefire-reports/` for 7 days on a failure or a cancel.
 
-A pull request gets coverage and the analysis, so SonarCloud's findings are fixed before the merge, in the same pull
-request, rather than in another one after it. The analysis of `master` keeps the base that a pull request's new code is
-compared with.
+A pull request gets neither coverage nor the analysis: while dc is being refactored, moves and renames count as new
+code and would fail the gate's coverage of new code without a defect. `master`'s analysis records SonarCloud's
+findings on its dashboard, and they are fixed in one sweep pull request (bugs, vulnerabilities and hotspots), when the
+gate's conditions are decided again.
 
 Lightpanda runs from its official image by digest: telemetry off, `--block-private-networks` with the one exception
 of the address of Docker's bridge, where the test's site listens, and its DevTools port on 127.0.0.1:9222 only.
@@ -737,7 +738,7 @@ never overlap.
 - `review` reads a pull request when it is opened or reopened, and posts one review against the invariants of
   `.claude/CLAUDE.md`. It reviews documentation too: only a pull request that changes nothing but `LICENSE`,
   `.claude/`, `claude.yml`, `renovate.json` or `.gitignore` is not reviewed, and neither is one that `claude[bot]`
-  or Renovate opened: a version bump gives a review nothing to read, and CI's build and the quality gate check it.
+  or Renovate opened: a version bump gives a review nothing to read, and CI's build checks it.
   Its token cannot write to the repository, and it runs no test. The job fails when the review was not posted, which
   shows as a box left unticked in the comment it fills in. Reopening a pull request is the way to have it reviewed
   again.
