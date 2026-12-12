@@ -50,7 +50,7 @@ jobs:
     # The instruction is the fixed text below (the pull request's own text
     # never becomes the instruction). Renovate's pull requests are not
     # reviewed: a version bump gives a review nothing to read, and CI's build
-    # and SonarCloud's quality gate check it.
+    # checks it.
     if: >-
       github.event_name == 'pull_request'
       && github.event.pull_request.user.login != 'claude[bot]'

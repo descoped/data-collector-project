@@ -276,8 +276,9 @@ class ConnectorLoginsTest {
     @Test
     void aDryRunRefusesTheConnectorAndShowsNeitherLogin() {
         try (ConnectorCase engineCase = loginCase(ConnectorLoginsTest::ok)) {
+            ScriptedSource.Answer saved = ScriptedSource.Answer.json("{}");
             RuntimeException refused = assertThrows(RuntimeException.class,
-                    () -> engineCase.dryRun(TEXT, "walk", ScriptedSource.Answer.json("{}")));
+                    () -> engineCase.dryRun(TEXT, "walk", saved));
             assertTrue(refused.getMessage().contains("connector"), refused.getMessage());
             assertTrue(!refused.getMessage().contains(GRAPH_SECRET) && !refused.getMessage().contains(REST_SECRET),
                     refused.getMessage());

@@ -108,10 +108,9 @@ public final class JourneyChecks {
                 Next next = request.next().get(j);
                 if (readsHidden(next.query())) {
                     error(JourneyCodes.SECRET, at.part("requests").index(i).part("next").index(j), "query",
-                            "The next " + next.name() + " of the request " + (i + 1) + " of the journey "
-                                    + journey.id() + " reads a name that reads a secret, a setting or a call: the"
-                                    + " values of a journey are kept with what it has done, so they read its answers"
-                                    + " only");
+                            "The next " + next.name() + of + " reads a name that reads a secret, a setting or a"
+                                    + " call: the values of a journey are kept with what it has done, so they read"
+                                    + " its answers only");
                 }
             }
         }

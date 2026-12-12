@@ -17,9 +17,6 @@ public final class SimulatedClock extends Clock {
     private volatile Duration offset = Duration.ZERO;
     private volatile Instant standing;
 
-    public SimulatedClock() {
-    }
-
     /**
      * The simulator's time now.
      *

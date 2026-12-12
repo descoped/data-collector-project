@@ -339,26 +339,33 @@ final class ApiJourneyRun implements StartRun {
             if (restarts && walk.restart().statuses().contains(answered)) {
                 throw new JourneyRestarted(answered);
             }
-            Doc document = fetched.document();
-            for (Next next : request.next()) {
-                Object value = queries.next(next, "the journey '" + journey.id() + "'", document, document,
-                        variables);
-                fits(next.name(), value);
-                journeyValues.put(next.name(), value);
-                variables.put(next.name(), value);
-            }
+            readNext(request, fetched.document(), variables);
             last = fetched;
-            ObjectNode fields = fields(i);
-            if (i < requests.size() - 1) {
-                writer.writeRecord(new PageRecord(RecordPosition.JOURNEY, key, fields, summary(fields), null, null,
-                        null));
-            } else {
-                // the hand-over, with the answer its steps run on, which a run that goes on from it gives them again
-                fields.put(HANDED_OVER, true);
-                fields.set(ANSWERED, answered(fetched));
-                writer.writeRecord(new PageRecord(RecordPosition.JOURNEY, key, fields, summary(fields), ANSWER,
-                        fetched.body(), kept(fetched.info())));
-            }
+            writeRecord(i, i == requests.size() - 1, fetched);
+        }
+    }
+
+    // the values a request's next lines read from its answer, kept as the journey's values and seen by what follows
+    private void readNext(JourneyRequest request, Doc document, Map<String, Object> variables) {
+        for (Next next : request.next()) {
+            Object value = queries.next(next, "the journey '" + journey.id() + "'", document, document, variables);
+            fits(next.name(), value);
+            journeyValues.put(next.name(), value);
+            variables.put(next.name(), value);
+        }
+    }
+
+    // the record of a request once its answer is read; the last request's is the hand-over
+    private void writeRecord(int step, boolean handOver, Fetched fetched) {
+        ObjectNode fields = fields(step);
+        if (!handOver) {
+            writer.writeRecord(new PageRecord(RecordPosition.JOURNEY, key, fields, summary(fields), null, null, null));
+        } else {
+            // the hand-over, with the answer its steps run on, which a run that goes on from it gives them again
+            fields.put(HANDED_OVER, true);
+            fields.set(ANSWERED, answered(fetched));
+            writer.writeRecord(new PageRecord(RecordPosition.JOURNEY, key, fields, summary(fields), ANSWER,
+                    fetched.body(), kept(fetched.info())));
         }
     }
 

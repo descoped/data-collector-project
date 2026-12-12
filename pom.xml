@@ -275,7 +275,7 @@
                 <!-- the code uses JDK 27's preview features (StructuredTaskScope) -->
                 <sonar.java.enablePreview>true</sonar.java.enablePreview>
                 <!-- what dc does on purpose; each entry is a rule and the files it does not hold for, with the reason -->
-                <sonar.issue.ignore.multicriteria>e1,e2,e3,e5,e6,e7,e8,e9,e10,e11,e12,e13,e14,e15,e16,e17,e18,e19,e20,e21,e22,e23,e24,e25,e26,e27,e28,e29,e30,e31,e32,e33,e34,e35,e36,e37,e38,e39,e40,e41,e42,e43,e44,e45,e46,e47,e48,e49,e50,e51,e52,e53,e54,e55,e56,e57,e58,e59,e60,e61,e62,e63,e64,e65,e66,e67,e68,e69,e70,e71,e72,e73,e74,e75,e76,e77,e78,e79,e80,e81,e82,e83,e84,e85,e86,e87,e88,e89,e90,e91,e92,e93,e94,e95,e96,e97,e98,e99,e100,e101,e102,e103,e104,e105,e106,e107,e108,e109,e110,e111,e112,e114,e115,e116,e117,e118,e119,e120,e121,e122,e123,e124,e125,e126,e127,e128,e129,e130,e131,e132,e133,e134,e135,e136,e137,e138,e139,e140,e141,e142,e143,e144,e145,e146,e147,e148,e149,e150,e151,e152,e153,e154,e155,e156,e157,e158,e159,e160,e161,e162,e163,e164,e165,e166,e167,e168,e169,e170,e171,e172,e173,e174,e175,e176,e177,e178,e179,e180,e181</sonar.issue.ignore.multicriteria>
+                <sonar.issue.ignore.multicriteria>e1,e2,e3,e5,e6,e7,e8,e9,e10,e11,e12,e13,e14,e15,e16,e17,e18,e19,e20,e21,e22,e23,e24,e25,e26,e27,e28,e29,e30,e31,e32,e33,e34,e35,e36,e37,e38,e39,e40,e41,e42,e43,e44,e45,e46,e47,e48,e49,e50,e51,e52,e53,e54,e55,e56,e57,e58,e59,e60,e61,e62,e63,e64,e65,e66,e67,e68,e69,e70,e71,e72,e73,e74,e75,e76,e77,e78,e79,e80,e81,e82,e83,e84,e85,e86,e87,e88,e89,e90,e91,e92,e93,e94,e95,e96,e97,e98,e99,e100,e101,e102,e103,e104,e105,e106,e107,e108,e109,e110,e111,e112,e114,e115,e116,e117,e118,e119,e120,e121,e122,e123,e124,e125,e126,e127,e128,e129,e130,e131,e132,e133,e134,e135,e136,e137,e138,e139,e140,e141,e142,e143,e144,e145,e146,e147,e148,e149,e150,e151,e152,e153,e154,e155,e156,e157,e158,e159,e160,e161,e162,e163,e164,e165,e166,e167,e168,e169,e170,e171,e172,e173,e174,e175,e176,e177,e178,e179,e180,e181,e182,e183,e184,e185,e186,e187,e188</sonar.issue.ignore.multicriteria>
                 <!-- A volatile field that holds an object that is immutable, or not changed after it is published, is a safe publication: the bytes of a document, a page's response, paging value and failure, a page mark, a run's variables (an unmodifiable copy), a login's session (a record of unmodifiable headers), and the setup and engine of a run -->
                 <sonar.issue.ignore.multicriteria.e1.ruleKey>java:S3077</sonar.issue.ignore.multicriteria.e1.ruleKey>
                 <sonar.issue.ignore.multicriteria.e1.resourceKey>**/io/descoped/dc/core/engine/Doc.java</sonar.issue.ignore.multicriteria.e1.resourceKey>
@@ -392,7 +392,7 @@
                 <sonar.issue.ignore.multicriteria.e46.resourceKey>**/io/descoped/dc/core/limits/Leases.java</sonar.issue.ignore.multicriteria.e46.resourceKey>
                 <sonar.issue.ignore.multicriteria.e47.ruleKey>java:S135</sonar.issue.ignore.multicriteria.e47.ruleKey>
                 <sonar.issue.ignore.multicriteria.e47.resourceKey>**/io/descoped/dc/fetch/browser/ChromiumBrowser.java</sonar.issue.ignore.multicriteria.e47.resourceKey>
-                <!-- Each method below reads top to bottom as it stands: a flat switch over the kinds of a line, a list of rules each with its message, a parser or a standard's algorithm step by step, a teardown or a wiring in its order; its score counts cases, not tangles, and splitting it would scatter what is read in one place. A method whose complexity is real is not listed: it stays open until it is fixed -->
+                <!-- Each method below reads top to bottom as it stands: a flat switch over the kinds of a line, a list of rules each with its message, a parser or a standard's algorithm step by step, a teardown or a wiring in its order; its score counts cases, not tangles, and splitting it would scatter what is read in one place. A method that a split makes easier to read is split, not listed -->
                 <sonar.issue.ignore.multicriteria.e48.ruleKey>java:S3776</sonar.issue.ignore.multicriteria.e48.ruleKey>
                 <sonar.issue.ignore.multicriteria.e48.resourceKey>**/io/descoped/dc/api/plan/FunctionShape.java</sonar.issue.ignore.multicriteria.e48.resourceKey>
                 <sonar.issue.ignore.multicriteria.e49.ruleKey>java:S3776</sonar.issue.ignore.multicriteria.e49.ruleKey>
@@ -453,6 +453,8 @@
                 <sonar.issue.ignore.multicriteria.e76.resourceKey>**/io/descoped/dc/core/journey/JourneyRun.java</sonar.issue.ignore.multicriteria.e76.resourceKey>
                 <sonar.issue.ignore.multicriteria.e77.ruleKey>java:S3776</sonar.issue.ignore.multicriteria.e77.ruleKey>
                 <sonar.issue.ignore.multicriteria.e77.resourceKey>**/io/descoped/dc/core/engine/ModelEngine.java</sonar.issue.ignore.multicriteria.e77.resourceKey>
+                <sonar.issue.ignore.multicriteria.e182.ruleKey>java:S3776</sonar.issue.ignore.multicriteria.e182.ruleKey>
+                <sonar.issue.ignore.multicriteria.e182.resourceKey>**/io/descoped/dc/dsl/model/journey/JourneyReader.java</sonar.issue.ignore.multicriteria.e182.resourceKey>
                 <!-- The loop steps its counter where it reads a character more: a %XX escape, a surrogate pair, a run of zeros of an IPv6 address -->
                 <sonar.issue.ignore.multicriteria.e78.ruleKey>java:S127</sonar.issue.ignore.multicriteria.e78.ruleKey>
                 <sonar.issue.ignore.multicriteria.e78.resourceKey>**/io/descoped/dc/core/crawl/CanonicalUrl.java</sonar.issue.ignore.multicriteria.e78.resourceKey>
@@ -704,6 +706,27 @@
                      the case, and a guard would need an empty case beside it for the switch to be exhaustive. -->
                 <sonar.issue.ignore.multicriteria.e180.ruleKey>java:S6916</sonar.issue.ignore.multicriteria.e180.ruleKey>
                 <sonar.issue.ignore.multicriteria.e180.resourceKey>**/io/descoped/dc/dsl/language/Language.java</sonar.issue.ignore.multicriteria.e180.resourceKey>
+                <!-- The method holds one rule of concurrency, accounting or credentials whole: the gate's wait, which
+                     looks at every condition again under its lock after each wake; a budget's earliest start and an
+                     answer's units, through each of a budget's limits in their order; an instance's fair part of the
+                     budgets' units; a request's attempts, an exchange of a hop, and what the next hop of a redirect may
+                     carry. Split, each method would hold a part of the rule and none would show it. -->
+                <sonar.issue.ignore.multicriteria.e183.ruleKey>java:S3776</sonar.issue.ignore.multicriteria.e183.ruleKey>
+                <sonar.issue.ignore.multicriteria.e183.resourceKey>**/io/descoped/dc/core/limits/Gate.java</sonar.issue.ignore.multicriteria.e183.resourceKey>
+                <sonar.issue.ignore.multicriteria.e184.ruleKey>java:S3776</sonar.issue.ignore.multicriteria.e184.ruleKey>
+                <sonar.issue.ignore.multicriteria.e184.resourceKey>**/io/descoped/dc/core/limits/Spending.java</sonar.issue.ignore.multicriteria.e184.resourceKey>
+                <sonar.issue.ignore.multicriteria.e185.ruleKey>java:S3776</sonar.issue.ignore.multicriteria.e185.ruleKey>
+                <sonar.issue.ignore.multicriteria.e185.resourceKey>**/io/descoped/dc/core/limits/Allotments.java</sonar.issue.ignore.multicriteria.e185.resourceKey>
+                <sonar.issue.ignore.multicriteria.e186.ruleKey>java:S3776</sonar.issue.ignore.multicriteria.e186.ruleKey>
+                <sonar.issue.ignore.multicriteria.e186.resourceKey>**/io/descoped/dc/core/engine/RequestSender.java</sonar.issue.ignore.multicriteria.e186.resourceKey>
+                <!-- The gate's await is called only from its wait loop, which looks at every condition again after
+                     each wake, a spurious one too -->
+                <sonar.issue.ignore.multicriteria.e187.ruleKey>java:S2274</sonar.issue.ignore.multicriteria.e187.ruleKey>
+                <sonar.issue.ignore.multicriteria.e187.resourceKey>**/io/descoped/dc/core/limits/Gate.java</sonar.issue.ignore.multicriteria.e187.resourceKey>
+                <!-- The test factory gives the kit's dynamic tests, each of which asserts (SpecificationTexts.assertHeld);
+                     the rule does not look into them -->
+                <sonar.issue.ignore.multicriteria.e188.ruleKey>java:S2699</sonar.issue.ignore.multicriteria.e188.ruleKey>
+                <sonar.issue.ignore.multicriteria.e188.resourceKey>**/io/descoped/dc/collectors/*/SpecificationTextsTest.java</sonar.issue.ignore.multicriteria.e188.resourceKey>
             </properties>
             <build>
                 <plugins>

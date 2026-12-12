@@ -98,7 +98,8 @@ class SimulatedSiteTest {
         site.serve(new Told("https://other.site.test", "/a?b=1", statuses));
         assertEquals(List.of(200, 404), statuses);
         assertEquals(List.of("GET https://www.site.test/a?b=1", "GET https://other.site.test/a?b=1"), site.requests());
-        assertThrows(IllegalArgumentException.class, () -> site.page("/relative", Page.text("a")));
+        Page page = Page.text("a");
+        assertThrows(IllegalArgumentException.class, () -> site.page("/relative", page));
         site.reset();
         assertEquals(List.of(), site.origins());
     }

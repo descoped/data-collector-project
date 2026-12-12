@@ -56,6 +56,7 @@ import java.util.List;
 public final class DriveWalk {
 
     private static final String VALUE = "value";
+    private static final String DRIVES = "/drives/";
 
     private final Graph graph;
     private final WalkContext context;
@@ -76,7 +77,7 @@ public final class DriveWalk {
         this.versions = versions;
         this.level = access.level();
         this.urls = access.urls();
-        this.delta = new DeltaPart(graph, Parts.drive(driveId), "/drives/" + driveId + "/root/delta", pass, true,
+        this.delta = new DeltaPart(graph, Parts.drive(driveId), DRIVES + driveId + "/root/delta", pass, true,
                 "a drive's delta").mode(level.mode());
         if (level != Access.Level.NONE) {
             delta.header("Prefer", Access.PREFER);
@@ -149,7 +150,7 @@ public final class DriveWalk {
         // repeated: asked for before in this run. A position a run before wrote in the pass is a place as it was
         // then, not repeated: a resumed run downloads the file again and asks for its parts again, which dc does not
         // write twice
-        String at = "/drives/" + driveId + "/items/" + id;
+        String at = DRIVES + driveId + "/items/" + id;
         if (slot.repeated() || deleted || !item.has("file")) {
             slot.done();
             return;
@@ -200,7 +201,7 @@ public final class DriveWalk {
             // permissions are read again for each of them, after the delta
             delta.keep(Sweep.OWED, pass);
         }
-        Access.store(context, tasks, graph, "/drives/" + driveId + "/items/" + id, position, urls);
+        Access.store(context, tasks, graph, DRIVES + driveId + "/items/" + id, position, urls);
     }
 
     // files none: no document, but versions all still stores the list of versions, which needs no download

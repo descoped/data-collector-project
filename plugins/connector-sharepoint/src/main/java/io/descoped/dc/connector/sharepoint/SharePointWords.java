@@ -43,6 +43,8 @@ final class SharePointWords {
     // the most megabytes of the line files: 8 GiB, the default most of a body dc writes to a file
     static final long MOST_MB = 8192;
     private static final String SITES = "sites";
+    private static final String LISTS = "lists";
+    private static final String PERMISSIONS = "permissions";
 
     private SharePointWords() {
     }
@@ -66,7 +68,7 @@ final class SharePointWords {
                         choice(List.of(List.of(keyword("all")), List.of(keyword("none")),
                                 List.of(repeat(slot("drive", SlotKind.DATA_NAME, "drive")))))).once()
                         .withDefault("all"),
-                Word.of("lists", NAME, "lists", 1, "The lists of each site that are read, by name, each with its"
+                Word.of(LISTS, NAME, LISTS, 1, "The lists of each site that are read, by name, each with its"
                                 + " items: neither a document library, which is a drive, nor the library of the"
                                 + " site's pages.",
                         choice(List.of(List.of(keyword("all")), List.of(keyword("none")),
@@ -87,7 +89,7 @@ final class SharePointWords {
                                 + " new to the pass.",
                         choice(List.of(List.of(keyword("latest")), List.of(keyword("all"))))).once()
                         .withDefault("latest"),
-                Word.of("permissions", NAME, "permissions", 2, "Whether who has access is stored: the permissions of"
+                Word.of(PERMISSIONS, NAME, PERMISSIONS, 2, "Whether who has access is stored: the permissions of"
                                 + " each document library, or of each library and each folder and file in it, as"
                                 + " Graph lists them, less the URL of a sharing link that needs no sign-in, which is"
                                 + " a credential (see links).",
@@ -100,14 +102,14 @@ final class SharePointWords {
                                 + " the role assignments of site-permissions.",
                         choice(List.of(List.of(keyword("drop-anonymous-urls")), List.of(keyword("keep-urls")))))
                         .once().withDefault("drop-anonymous-urls").withCodes(Codes.LINKS_UNUSED),
-                Word.of("site-permissions", NAME, "permissions", 2, "Whether who has access to the sites, lists and"
+                Word.of("site-permissions", NAME, PERMISSIONS, 2, "Whether who has access to the sites, lists and"
                                 + " list items is stored: their role assignments, as SharePoint's own REST API gives"
                                 + " them, which Microsoft Graph does not. It takes another login than the block's,"
                                 + " whose token is for the tenant's SharePoint host and which lists that host with"
                                 + " for: sites reads each site's, lists adds each list's, items adds each list item"
                                 + " that has role assignments of its own.",
-                        choice(List.of(List.of(keyword("none")), List.of(keyword("sites")),
-                                List.of(keyword("lists")), List.of(keyword("items")))), withLogin())
+                        choice(List.of(List.of(keyword("none")), List.of(keyword(SITES)),
+                                List.of(keyword(LISTS)), List.of(keyword("items")))), withLogin())
                         .once().withDefault("none")
                         .withCodes(Codes.SITE_PERMISSIONS_LOGIN));
         List<Code> codes = List.of(

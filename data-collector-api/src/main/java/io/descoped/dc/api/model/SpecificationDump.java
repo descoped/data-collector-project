@@ -104,6 +104,7 @@ public final class SpecificationDump {
     private static final String QUERY = "query";
     private static final String INPUT = "input";
     private static final String HEADERS = "headers";
+    private static final String REQUESTS = "requests";
     private static final String VARIABLES = "variables";
     private static final String PARAMETERS = "parameters";
     private static final String SIGNER = "signer";
@@ -267,7 +268,7 @@ public final class SpecificationDump {
 
     private void rate(Rate rate, int depth) {
         line(depth, "Rate");
-        property(depth + 1, "requests", rate.requests());
+        property(depth + 1, REQUESTS, rate.requests());
         property(depth + 1, "per", rate.per());
     }
 
@@ -288,7 +289,7 @@ public final class SpecificationDump {
         line(depth, "RequestLogin");
         int field = depth + 1;
         property(field, ID, login.id());
-        list(field, "requests", login.requests(), this::loginRequest);
+        list(field, REQUESTS, login.requests(), this::loginRequest);
         valueLists(field, HEADERS, login.headers());
         list(field, ORIGINS, login.origins(), this::value);
     }
@@ -386,7 +387,7 @@ public final class SpecificationDump {
                 list(field, STEPS, steps, this::browserStep);
             }
             case ByRequests(var requests, var restart) -> {
-                list(field, "requests", requests, this::journeyRequest);
+                list(field, REQUESTS, requests, this::journeyRequest);
                 node(field, "restart", restart, this::restart);
             }
         }

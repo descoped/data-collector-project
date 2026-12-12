@@ -407,8 +407,9 @@ class GateTest {
         RunLimits.Pass other = run.enterOwn("https://other.test/lib.js", "GET", URL, Duration.ofSeconds(5));
         page.close();
         run.close();
-        assertThrows(IllegalStateException.class, () -> run.enterOwn("https://third.test/x.js", "GET", URL,
-                Duration.ofSeconds(5)), "a run that left joins no host");
+        Duration wait = Duration.ofSeconds(5);
+        assertThrows(IllegalStateException.class, () -> run.enterOwn("https://third.test/x.js", "GET", URL, wait),
+                "a run that left joins no host");
 
         clock.addAndGet(Duration.ofMinutes(11).toNanos());
         RunLimits second = RunLimits.of(registry, Map.of(), 4, settings, new Recorded());

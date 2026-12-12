@@ -38,6 +38,10 @@ class ScriptedFetcherContractTest extends FetcherContract {
             case FAIL -> options.put("failures", 1_000L);
             // it answers with the redirect, and follows nothing
             case REDIRECT -> options.put("location", site.otherUrl("/landing").toString());
+            case OWN -> {
+                // it makes no request of its own, so it answers no page that asks for one
+                return Optional.empty();
+            }
         }
         return Optional.of(options);
     }

@@ -182,8 +182,9 @@ class LmdbHostStateStoreContractTest extends HostStateStoreContract {
             damaged[i] = (byte) (i * 31 + 7);
         }
         Files.write(data, damaged);
+        DynamicConfiguration configured = configuration(Map.of());
         IllegalStateException refused = assertThrows(IllegalStateException.class,
-                () -> LmdbHostStateStore.open(configuration(Map.of())));
+                () -> LmdbHostStateStore.open(configured));
         assertEquals("The store of host state local cannot be opened: _host-limits under"
                 + " data.collector.lmdb.directory is not a database it can read"
                 + " (Env.FileInvalidException). Remove that directory to start without what the host limiter"
@@ -201,9 +202,10 @@ class LmdbHostStateStoreContractTest extends HostStateStoreContract {
         Path data = location.resolve("_host-limits").resolve("data.mdb");
         Set<PosixFilePermission> before = Files.getPosixFilePermissions(data);
         Files.setPosixFilePermissions(data, Set.of());
+        DynamicConfiguration configured = configuration(Map.of());
         try {
             RuntimeException refused = assertThrows(RuntimeException.class,
-                    () -> LmdbHostStateStore.open(configuration(Map.of())));
+                    () -> LmdbHostStateStore.open(configured));
             assertFalse(String.valueOf(refused.getMessage()).contains("Remove that directory"),
                     "a store it may not open is not called damaged: " + refused);
         } finally {

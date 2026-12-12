@@ -212,14 +212,8 @@ final class Listing {
                                  boolean inPass) {
         boolean feed = FEED.equals(kind);
         Listing listing = new Listing(kind, key, function, values, summary, inPass ? From.RESUMES : From.END);
-        if (inPass && summary.get(CARRIED) instanceof ObjectNode carried) {
-            listing.carried.putAll(values(carried));
-        }
-        if (inPass && summary.path(STARTED).isTextual()) {
-            listing.started = Instant.parse(summary.get(STARTED).asText());
-        }
-        if (inPass && summary.has(START)) {
-            listing.passStart = MarkValues.value(summary.get(START));
+        if (inPass) {
+            listing.goesOnInPass(summary);
         }
         if (summary.path(TopicState.OPEN).isTextual()) {
             listing.upTo.add(summary.get(TopicState.OPEN).asText());
@@ -236,6 +230,20 @@ final class Listing {
             listing.lastPage = pageFields(summary);
         }
         return listing;
+    }
+
+    // what a listing that goes on in its pass takes from its summary: the values carried from the pass before, when
+    // the pass started, and the paging value it started at
+    private void goesOnInPass(ObjectNode summary) {
+        if (summary.get(CARRIED) instanceof ObjectNode carriedValues) {
+            carried.putAll(values(carriedValues));
+        }
+        if (summary.path(STARTED).isTextual()) {
+            started = Instant.parse(summary.get(STARTED).asText());
+        }
+        if (summary.has(START)) {
+            passStart = MarkValues.value(summary.get(START));
+        }
     }
 
     // the values of a mark's object, by name

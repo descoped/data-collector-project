@@ -40,6 +40,7 @@ public class LimitsController implements Controller {
     private static final String LIMITS = "/limits";
     private static final String JSON_TYPE = "application/json";
     private static final String MESSAGE = "message";
+    private static final String STORE_READ = "storeRead";
 
     /**
      * Creates the controller.
@@ -150,13 +151,13 @@ public class LimitsController implements Controller {
         node.put("shared", sharing != null);
         if (sharing == null) {
             node.putNull("egress");
-            node.putNull("storeRead");
+            node.putNull(STORE_READ);
         } else {
             node.put("egress", sharing.egress().isEmpty() ? null : sharing.egress());
             if (sharing.read() == null) {
-                node.putNull("storeRead");
+                node.putNull(STORE_READ);
             } else {
-                node.put("storeRead", sharing.read().booleanValue());
+                node.put(STORE_READ, sharing.read().booleanValue());
             }
         }
         ArrayNode budgets = node.putArray("budgets");

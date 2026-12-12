@@ -1,8 +1,8 @@
 # Data Collector
 
 [![CI](https://github.com/descoped/data-collector-project/actions/workflows/ci.yml/badge.svg)](https://github.com/descoped/data-collector-project/actions/workflows/ci.yml)
-[![Quality Gate Status](https://sonarcloud.io/api/project_badges/measure?project=descoped_data-collector-project&metric=alert_status)](https://sonarcloud.io/summary/new_code?id=descoped_data-collector-project)
-[![Coverage](https://sonarcloud.io/api/project_badges/measure?project=descoped_data-collector-project&metric=coverage)](https://sonarcloud.io/summary/new_code?id=descoped_data-collector-project)
+[![Quality Gate Status](https://sonarcloud.io/api/project_badges/measure?project=descoped_data-collector-project&metric=alert_status)](https://sonarcloud.io/summary/overall?id=descoped_data-collector-project)
+[![Coverage](https://sonarcloud.io/api/project_badges/measure?project=descoped_data-collector-project&metric=coverage)](https://sonarcloud.io/summary/overall?id=descoped_data-collector-project)
 [![License](https://img.shields.io/badge/license-Apache%202.0-blue.svg)](LICENSE)
 
 Data Collector (dc) is a specification-driven HTTP crawler. A specification describes how to page through an API:
