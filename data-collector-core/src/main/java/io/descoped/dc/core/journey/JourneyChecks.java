@@ -135,7 +135,8 @@ public final class JourneyChecks {
                     return true;
                 }
                 default -> {
-                    // the response body, an item stream and a literal read no name, and a name may read none of them
+                    // the response body, an item stream and a literal read no name, and this name reads no secret,
+                    // setting or call
                 }
             }
             current = input;

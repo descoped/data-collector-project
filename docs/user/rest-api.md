@@ -1292,6 +1292,10 @@ HTTP/1.1 200 OK
 
 ```
 
+A task's `request-info` shows the HTTP timeouts its run is set up with, as the ISO-8601 durations of
+`data.collector.http.connect-timeout` and `data.collector.http.request-timeout` (`http-connect-timeout`,
+`http-request-timeout`), and `null` for each in the moment before its run has started.
+
 Not finished: the health report names fields in two styles (`worker-id` and `specificationId`), and a running task
 has a section `thread-pool`, though a run works on virtual threads.
 

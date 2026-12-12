@@ -234,7 +234,9 @@
              builds, the plug-in template and the embedding example, are no modules of the reactor, so the release
              plugin does not change their dc.version. In each of its builds (the release's, then the step back to the
              next development version) this sets their dc.version to the reactor's version and stages them, and the
-             release plugin's commit takes what is staged with its POMs. SdkBoundaryTest holds them to the version. -->
+             release plugin's commit takes what is staged with its POMs: its git provider gitexe adds the POMs and
+             commits the whole index, which is why the plugin's providerImplementations names it (as git). SdkBoundaryTest
+             holds them to the version. -->
         <profile>
             <id>outside-builds</id>
             <activation>
@@ -1038,6 +1040,11 @@
                          the next development version (validate): the outside builds follow the reactor's version -->
                     <arguments>-Doutside-builds</arguments>
                     <completionGoals>validate</completionGoals>
+                    <!-- the git provider that commits the whole index, the outside builds' POMs with the reactor's:
+                         gitexe, which runs git itself, and whose name is git (jgit is the other) -->
+                    <providerImplementations>
+                        <git>git</git>
+                    </providerImplementations>
                 </configuration>
             </plugin>
             <plugin>

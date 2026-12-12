@@ -89,8 +89,11 @@ The outside builds, `examples/plugin-template` and `examples/embedding`, are no 
 plugin does not change their `dc.version` by itself. Its builds activate the root POM's profile `outside-builds` (the
 plugin's `arguments`, `-Doutside-builds`): before the build of the release, and in the step back to the next
 SNAPSHOT (`completionGoals`, `validate`), it sets their `dc.version` to the reactor's version and stages them with
-`git add`, and each of the plugin's two commits takes them with its POMs. `SdkBoundaryTest` holds them to the
-reactor's version.
+`git add`, and each of the plugin's two commits takes them with its POMs: the plugin's git provider, `gitexe`, which
+the root POM names (`providerImplementations`, as `git`; not `jgit`), commits the whole index. `SdkBoundaryTest` holds them to the reactor's version. A
+`-Darguments=...` on the command line replaces the plugin's `arguments`, so it must keep `-Doutside-builds`, or the
+build of the release fails in `SdkBoundaryTest`. A `release:prepare -DdryRun=true` runs the step too and leaves both
+POMs changed and staged: restore them as below.
 
 ### 2. Docker Hub and the GitHub release
 
