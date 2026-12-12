@@ -27,7 +27,8 @@ class TestKitApiTest {
     @Test
     void thatEveryExportedPackageIsRead() {
         List<Class<?>> classes = ApiSignatures.classes(MODULE);
-        assertEquals(Set.of("io.descoped.dc.testkit", "io.descoped.dc.testkit.connector"),
+        assertEquals(Set.of("io.descoped.dc.testkit", "io.descoped.dc.testkit.connector",
+                        "io.descoped.dc.testkit.draft"),
                 Set.copyOf(classes.stream().map(Class::getPackageName).toList()));
         assertTrue(classes.containsAll(List.of(SpecificationCase.class, Run.class, Ending.class, Message.class,
                 StreamGuarantees.class)), classes::toString);
