@@ -47,8 +47,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * of the topic, the topics closed, a close of the store); an observer writes down when it hears the end. When the
  * topic is discarded, the test also writes down whether the threads the run started (its HTTP client's) have
  * ended. A store the worker makes itself is made through the service loader, which in this module (a
- * named module) cannot be given a recording provider: its place in the order is pinned in data-collector-samples
- * (RunEndMadeStorePinTest); that it is closed is pinned in data-collector-server (WorkerClosesWhatItOpenedTest).
+ * named module) cannot be given a recording provider: its place in the order is pinned in
+ * data-collector-integration-tests (RunEndMadeStorePinTest); that it is closed is pinned in data-collector-server
+ * (WorkerClosesWhatItOpenedTest).
  *
  * A response body streamed to a file (items split with json-items) is deleted when the steps of its function have
  * ended, or when its request fails (K1, X4), so a long-running server does not fill its disk with the feeds it

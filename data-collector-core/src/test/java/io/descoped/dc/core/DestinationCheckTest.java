@@ -28,7 +28,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * before anything is sent there, on each of the ways dc reaches one, it is not asked about an origin the host mapping
  * sends elsewhere (here https://source.test), and it can only refuse. The origins it refuses here resolve nowhere: the
  * case's resolver gives a name no address but the one a test gives it, and a refused one is never sent to. Where a
- * fetcher of a plug-in connects, it is DestinationCheckFetcherTest of the samples, which have the scripted fetcher.
+ * fetcher of a plug-in connects, it is DestinationCheckFetcherTest of the integration
+ * tests, which have the scripted fetcher.
  */
 @ExtendWith(TestServerExtension.class)
 @Timeout(value = 60, unit = TimeUnit.SECONDS)

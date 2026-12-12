@@ -172,7 +172,6 @@
     <modules>
         <!-- its parent is the root: it depends on what an application that embeds dc does, and nothing here -->
         <module>embedding</module>
-        <module>enhetsregisteret-worker</module>
     </modules>
 
     <build>

@@ -65,8 +65,8 @@
 
     <build>
         <plugins>
-            <!-- the scripted browsers (simulator), which the journeys of the samples run against: a jar of the tests'
-                 simulator package alone -->
+            <!-- the scripted browsers (simulator), which the journeys and the browser's limits of
+                 data-collector-integration-tests run against: a jar of the tests' simulator package alone -->
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-jar-plugin</artifactId>

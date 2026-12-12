@@ -39,8 +39,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * for its admission before it is sent, on a thread of its own, so a slow one holds up neither the others nor the page's
  * events; one refused is failed in the browser and the page renders without it; each answer is told, a block is
  * failed, a failed connection is told as one; a wait is bounded by the attempt's deadline; and every place is given
- * back before the fetch returns. What the real limiter does with them is held by the samples' {@code
- * BrowserLimitsTest}, on dc's engine.
+ * back before the fetch returns. What the real limiter does with them is held by the integration tests'
+ * {@code BrowserLimitsTest}, on dc's engine.
  */
 @Timeout(60)
 class PageRequestsAdmittedTest {

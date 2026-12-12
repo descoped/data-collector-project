@@ -96,7 +96,7 @@ jobs:
   # (-pl, without -am) and finds the others in the local repository. The install goes to the runner's repository
   # only, which is thrown away with the runner, and never into the Maven cache (the step "Pack the build" takes the
   # installed modules out of it first); -Dmaven.install.skip=false installs too the modules that are never published
-  # (the simulators, the samples, the collectors), which later jobs need. On a developer's machine dc is never
+  # (the simulators, the integration tests, the collectors), which later jobs need. On a developer's machine dc is never
   # installed: there, ./mvnw verify -pl <module> -am.
   # This job also saves the Maven cache that every job restores, once for each set of POMs; a pull request reads
   # master's when its POMs are master's.
@@ -205,13 +205,13 @@ jobs:
             key: services
             services: true
             modules: plugins/data-collector-fetcher-browser,plugins/data-collector-limits-postgres
-          - name: samples
-            key: samples
-            modules: data-collector-samples,data-collector-samples/embedding,data-collector-samples/enhetsregisteret-worker
+          - name: integration tests
+            key: integration-tests
+            modules: data-collector-integration-tests,data-collector-samples,data-collector-samples/embedding
           - name: the language, the test kit, the collectors and the rest
             key: rest
             modules: >-
-              !data-collector-core,!plugins/data-collector-connector-sharepoint,!data-collector-server,!plugins/data-collector-fetcher-browser,!plugins/data-collector-limits-postgres,!data-collector-samples,!data-collector-samples/embedding,!data-collector-samples/enhetsregisteret-worker,!data-collector-coverage
+              !data-collector-core,!plugins/data-collector-connector-sharepoint,!data-collector-server,!plugins/data-collector-fetcher-browser,!plugins/data-collector-limits-postgres,!data-collector-integration-tests,!data-collector-samples,!data-collector-samples/embedding,!data-collector-coverage
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
@@ -701,7 +701,7 @@ jobs:
   # role is taken through GitHub's OIDC token; its ARN is an organization secret. The POM has no distributionManagement
   # and the deploy names only a SNAPSHOT target, so a release version has no repository. A safeguard: the release
   # plugin's commits carry [skip ci], but should a release version still be built (a run by hand), the job skips the
-  # deploy and takes no credentials. The samples and the simulators are not published.
+  # deploy and takes no credentials. The integration tests, the collectors and the simulators are not published.
   snapshot:
     name: Publish SNAPSHOTs
     needs: [build]

@@ -14,7 +14,8 @@ import java.util.function.Consumer;
 /**
  * What dc's own tests reach of a case's worker, which the kit never gives out: the worker's builder and the worker.
  * Not in the kit's jar: compiled only where dc's tests use it (data-collector-testkit/src/engine/java, which core and
- * the samples compile), so a plug-in's tests have nothing of it to reach, on the module path or the class path.
+ * the integration tests compile), so a plug-in's tests have nothing of it to reach, on the module path or the class
+ * path.
  */
 public final class CaseEngine {
 

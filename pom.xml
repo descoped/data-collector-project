@@ -49,8 +49,9 @@
         <module>plugins/data-collector-draft-openapi</module>
         <module>data-collector-server</module>
         <!-- the collectors, the specifications of one domain each with the simulators of their sources and their
-             tests, no part of dc; before the samples, whose SdkBoundaryTest reads their built tests -->
+             tests, no part of dc; before the integration tests, whose SdkBoundaryTest reads their built tests -->
         <module>collectors</module>
+        <module>data-collector-integration-tests</module>
         <module>data-collector-samples</module>
         <!-- last: it reads the coverage of every module before it -->
         <module>data-collector-coverage</module>
@@ -199,7 +200,8 @@
 
     <!-- No <distributionManagement>, here or in a profile: CI's job snapshot names maven.descoped.io on its command
          line (altSnapshotDeploymentRepository), which applies to SNAPSHOTs only, so a release version has no
-         repository to deploy to. The samples and the simulators are not published (maven.deploy.skip). -->
+         repository to deploy to. The integration tests, the collectors and the simulators are not published
+         (maven.deploy.skip). -->
 
     <profiles>
         <!-- The tests tagged "live", against real public APIs, and only those: ./mvnw verify -P live. A module
@@ -259,8 +261,8 @@
         </profile>
 
         <!-- One SonarCloud project for the whole reactor. Its coverage is one report, data-collector-coverage's
-             aggregate of every module's classes from every module's tests (core's and the samples' tests run the API,
-             the language and the plug-ins), imported once for the project by SonarCloud's aggregate importer, which
+             aggregate of every module's classes from every module's tests (core's and the integration tests run the
+             API, the language and the plug-ins), imported once for the project by SonarCloud's aggregate importer, which
              matches it against every module's sources. A module's own importer is left at its default,
              target/site/jacoco/jacoco.xml: a module with sources has its own report there, the others (this POM, the
              BOM, the test harness, which SonarCloud analyses as tests, and the coverage module) none. -->
@@ -305,7 +307,7 @@
                 <!-- A class that wraps one collection names its field for what it holds (Headers.headers, Logins.logins) -->
                 <sonar.issue.ignore.multicriteria.e13.ruleKey>java:S1700</sonar.issue.ignore.multicriteria.e13.ruleKey>
                 <sonar.issue.ignore.multicriteria.e13.resourceKey>**/src/main/java/**/*.java</sonar.issue.ignore.multicriteria.e13.resourceKey>
-                <!-- A test that sleeps polls a condition, waits out a time the test is about, or gives a server's background work time before it stops; the samples' sleeps are in disabled developer tools against closed sources -->
+                <!-- A test that sleeps polls a condition, waits out a time the test is about, or gives a server's background work time before it stops -->
                 <sonar.issue.ignore.multicriteria.e14.ruleKey>java:S2925</sonar.issue.ignore.multicriteria.e14.ruleKey>
                 <sonar.issue.ignore.multicriteria.e14.resourceKey>**/src/test/java/**/*.java</sonar.issue.ignore.multicriteria.e14.resourceKey>
                 <!-- The request builder's methods are named as the HTTP methods and as java.net.http names them (GET, POST) -->

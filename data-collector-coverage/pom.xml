@@ -26,8 +26,8 @@
     <!-- report-aggregate takes the classes, sources and execution data of the compile, runtime and provided
          dependencies, and only the execution data of the test ones. Every module whose main code SonarCloud analyses
          as sources is provided, so a class is covered by the tests of any module that runs it (core's and the
-         samples' tests run the API, the language and the plug-ins). The test harness (testutils, testkit-base, testkit,
-         simulators), which SonarCloud analyses as tests, and the samples and the collectors, which are tests only, add the execution data
+         integration tests run the API, the language and the plug-ins). The test harness (testutils, testkit-base, testkit,
+         simulators), which SonarCloud analyses as tests, and the integration tests and the collectors, which are tests only, add the execution data
          of their tests. A module added to the reactor is added here too, or its coverage drops out of the report. -->
     <dependencies>
         <dependency>
@@ -163,8 +163,8 @@
             <scope>test</scope>
         </dependency>
         <dependency>
-            <groupId>io.descoped.dc.samples</groupId>
-            <artifactId>enhetsregisteret-worker</artifactId>
+            <groupId>io.descoped.dc</groupId>
+            <artifactId>data-collector-integration-tests</artifactId>
             <version>${project.version}</version>
             <scope>test</scope>
         </dependency>

@@ -1,0 +1,3 @@
+io.descoped.dc.integration.signing.TestSigners
+io.descoped.dc.integration.signing.TestKeySigners
+io.descoped.dc.integration.signing.TestAcceptSigners

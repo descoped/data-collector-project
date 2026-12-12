@@ -17,8 +17,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /*
  * The issuer of HelseID's shape: its metadata, a change of the metadata after it, and a token request
- * without a DPoP proof. dc's logins against it are in data-collector-core's OAuthBoundTest and the samples'
- * JourneyOAuthTest.
+ * without a DPoP proof. dc's logins against it are in data-collector-core's OAuthBoundTest and the integration
+ * tests' JourneyOAuthTest.
  */
 class HelseIdIssuerTest {
 
