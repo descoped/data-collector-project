@@ -518,7 +518,7 @@
                 <sonar.issue.ignore.multicriteria.e107.ruleKey>java:S5961</sonar.issue.ignore.multicriteria.e107.ruleKey>
                 <sonar.issue.ignore.multicriteria.e107.resourceKey>**/io/descoped/dc/dsl/model/JourneyTextTest.java</sonar.issue.ignore.multicriteria.e107.resourceKey>
                 <sonar.issue.ignore.multicriteria.e108.ruleKey>java:S5961</sonar.issue.ignore.multicriteria.e108.ruleKey>
-                <sonar.issue.ignore.multicriteria.e108.resourceKey>**/io/descoped/dc/dsl/model/SourceMapTest.java</sonar.issue.ignore.multicriteria.e108.resourceKey>
+                <sonar.issue.ignore.multicriteria.e108.resourceKey>**/io/descoped/dc/dsl/model/TextPlacesTest.java</sonar.issue.ignore.multicriteria.e108.resourceKey>
                 <sonar.issue.ignore.multicriteria.e109.ruleKey>java:S5961</sonar.issue.ignore.multicriteria.e109.ruleKey>
                 <sonar.issue.ignore.multicriteria.e109.resourceKey>**/io/descoped/dc/server/limits/HostStateRestartTest.java</sonar.issue.ignore.multicriteria.e109.resourceKey>
                 <sonar.issue.ignore.multicriteria.e110.ruleKey>java:S5961</sonar.issue.ignore.multicriteria.e110.ruleKey>

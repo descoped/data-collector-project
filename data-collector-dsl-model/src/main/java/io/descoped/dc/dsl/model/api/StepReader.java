@@ -28,7 +28,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Steps. A step is at its address in the source map from its first word; the steps under an items or an each block
+ * Steps. A step is at its address in the text from its first word; the steps under an items or an each block
  * are at the block's address and their index there.
  */
 public final class StepReader {

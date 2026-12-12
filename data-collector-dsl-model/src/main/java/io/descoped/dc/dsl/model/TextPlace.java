@@ -13,7 +13,7 @@ import java.util.Objects;
  * @param start  the offset of its first character in the text, from 0
  * @param end    the offset after its last character
  */
-public record SourcePlace(String file, int line, int column, int start, int end) {
+public record TextPlace(String file, int line, int column, int start, int end) {
 
     /**
      * Creates a place.
@@ -25,17 +25,17 @@ public record SourcePlace(String file, int line, int column, int start, int end)
      * @param end    the offset after the last character
      * @throws NullPointerException if the file is {@code null}
      */
-    public SourcePlace {
+    public TextPlace {
         Objects.requireNonNull(file, "file");
     }
 
     /**
-     * The file, the line and the column, as a diagnostic's origin.
+     * The file, the line and the column, as a diagnostic's place.
      *
-     * @return the origin
+     * @return the place
      */
-    public Diagnostic.Origin origin() {
-        return new Diagnostic.Origin(file, line, column);
+    public Diagnostic.Place place() {
+        return new Diagnostic.Place(file, line, column);
     }
 
     /**

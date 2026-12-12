@@ -36,10 +36,10 @@ class RobustnessTest {
                 ReadResult result = SpecificationReader.read("damaged.dc", damage(lines, random));
                 if (result.hasErrors()) {
                     assertNull(result.specification());
-                    assertNull(result.sourceMap());
+                    assertNull(result.places());
                 } else {
                     assertNotNull(result.specification());
-                    assertNotNull(result.sourceMap());
+                    assertNotNull(result.places());
                     models++;
                 }
             }
@@ -64,7 +64,7 @@ class RobustnessTest {
         text.append("\n  get f").append(functions).append(" \"https://example.org\" {\n    store last\n  }\n}\n");
         ReadResult result = Texts.valid(text.toString());
         assertEquals(functions + 1, result.specification().functions().size());
-        assertTrue(result.sourceMap().step("f" + (functions - 1), 0, 1).isPresent());
+        assertTrue(result.places().step("f" + (functions - 1), 0, 1).isPresent());
     }
 
     private static String damage(List<String> lines, Random random) {

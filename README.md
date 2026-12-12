@@ -90,7 +90,7 @@ decided yet. Releases of the image are made as [Releasing](docs/releasing.md) sa
 |---|---|---|
 | [data-collector-api](data-collector-api) | `io.descoped.dc.api` | The plug-in API: the service interfaces a plug-in implements, the model of a specification, and its checks ([The SDK](docs/developer/sdk.md)) |
 | [data-collector-dsl](data-collector-dsl) | `io.descoped.dc.dsl` | The text language of specifications: the parser, its syntax tree and its diagnostics |
-| [data-collector-dsl-model](data-collector-dsl-model) | `io.descoped.dc.dsl.model` | The text of a specification read into the model, with its diagnostics and a source map, and a model printed as text |
+| [data-collector-dsl-model](data-collector-dsl-model) | `io.descoped.dc.dsl.model` | The text of a specification read into the model, with its diagnostics and the places in the text, and a model printed as text |
 | [data-collector-core](data-collector-core) | `io.descoped.dc.core` | The engine: `Worker`, the check of a specification, the engine, which runs its model, the values of a specification, the functions and the request signers a deployment gives, the query languages jq, XPath and regex, HTTP client, client certificates, Maskinporten JWT, metrics |
 | [data-collector-content-store-discarding](plugins/content-store-discarding) | `io.descoped.dc.content.discarding` | Content store `discarding`, the default of a `Worker` built without a content store setting: behaves as `rawdata`, drops the content |
 | [data-collector-content-store-rawdata](plugins/content-store-rawdata) | `io.descoped.dc.content.rawdata` | Content store `rawdata`: content to rawdata-client topics, optionally encrypted |

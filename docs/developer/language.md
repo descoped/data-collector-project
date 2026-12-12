@@ -23,7 +23,7 @@ becomes a value: the records of `io.descoped.dc.api.model`, with the root `Speci
 the way back:
 
 - **reading**: text to syntax tree (`SpecificationParser`), syntax tree to model (`SpecificationReader`), with a
-  `SourceMap` from each part of the model to its place in the text;
+  `TextPlaces` from each part of the model to its place in the text;
 - **printing**: model to syntax tree to text (`SpecificationPrinter`), and a text to the same text in the one layout
   of the language (`SpecificationFormatter`);
 - **describing**: the tables of `io.descoped.dc.dsl.language` declare every word as data. The parser reads them, the
@@ -64,13 +64,13 @@ feature. It exports every package but `core`. `data-collector-dsl-model` (JPMS `
 | `Feature`, `Word`, `Block`, `Part`, `SlotKind`, `FeatureOption`, `FeatureFunction`, `FeatureSigner`, `DiagnosticCode`, `Version` | The records the tables are made of. `WordBuilder` builds a `Word`. |
 | `SpecCodes` | The `spec.*` codes of conformance. |
 | `FeatureDocument`, `FeatureTables`, `TextMateGrammar`, `Json` | A feature as its JSON document, and as the tables of its Markdown document; the features as the TextMate grammar that colours a text. |
-| `SpecificationReader`, `ReadResult` (`io.descoped.dc.dsl.model`) | Text to model: `read(file, text, language)` gives the model and its `SourceMap`, or the diagnostics; `read(file, text)` reads in the built-in language. |
+| `SpecificationReader`, `ReadResult` (`io.descoped.dc.dsl.model`) | Text to model: `read(file, text, language)` gives the model and its `TextPlaces`, or the diagnostics; `read(file, text)` reads in the built-in language. |
 | `HeaderReader`, `FunctionReader` (`io.descoped.dc.dsl.model`, package-private) | The dispatch of the header lines and of the functions to the reader of each feature. |
 | `Reading` and `ValueReader` (`io.descoped.dc.dsl.model.core`) | The state of one reading: the diagnostics, the places, the functions; and the reading of values, which every feature shares. The package is not exported and names no feature. |
 | `RequestReader`, `StepReader`, `RequestLineReader`, `QueryReader`, `SignerReader`, `FetchReader`, `LimitsReader`, `ApiReader` (`io.descoped.dc.dsl.model.api`) | One reading for each production of `api`; `ApiReader` has the small conversions that other features use too. |
 | `CrawlReader` (`model.crawl`), `JourneyReader` (`model.journey`), `LoginReader` and `OAuthReader` (`model.auth`) | The readings of the other features. A feature package takes from `core`, the root's value types and the features it builds on (`DslModelBoundTest`). |
 | `ModelCodes` | The `model.*` codes: what the syntax allows and the model cannot hold. |
-| `SourceMap`, `SourcePlace` | The place in the text of each part of the model. |
+| `TextPlaces`, `TextPlace` | The place in the text of each part of the model. |
 | `SpecificationPrinter`, `PrintResult`, `PrintNotes` | Model to text: `print(model, language)`, or `print(model)` in the built-in language; `print(model, language, notes)` with comments at the places `PrintNotes` names. |
 | `SpecificationDrafts`, `Draft`, `DraftChoices`, `DraftCodes` (`model.draft`) | A model, its notes and its warnings from the outline of an API document ([Drafts](#drafts)). |
 | `HeaderWriter`, `FunctionWriter` (root), `Printing` and `ValueWriter` (`model.core`), `RequestWriter`, `StepWriter`, `RequestLineWriter`, `QueryWriter`, `ApiWriter` (`model.api`), `CrawlWriter`, `JourneyWriter`, `LoginWriter` (each in the package of its feature) | One writing for each reading of the reader. |
@@ -102,7 +102,7 @@ flowchart LR
     end
     subgraph model["data-collector-dsl-model"]
         direction TB
-        reader["SpecificationReader<br/>model.*, SourceMap"]
+        reader["SpecificationReader<br/>model.*, TextPlaces"]
         writer["SpecificationPrinter<br/>print.*"]
     end
     spec[("io.descoped.dc.api.model<br/>Specification")]
@@ -125,7 +125,7 @@ flowchart LR
    mistakes as `Diagnostic`s. Otherwise it turns the tree into the model, one reading for each production, and
    reports what the model cannot hold.
 3. The model goes to core. `CompiledModel` calls `ModelFeatures.check` first, then the other checks of the compile.
-   The server places each diagnostic of the compile in the text with the `SourceMap` (`DiagnosticPlaces` in
+   The server places each diagnostic of the compile in the text with the `TextPlaces` (`DiagnosticPlaces` in
    data-collector-server).
 4. `SpecificationPrinter.print(model)` builds a syntax tree from the model and gives it to
    `SpecificationFormatter.format(tree)`.
@@ -556,22 +556,22 @@ ERROR model.duplicate-item-variable (specification) [268-269] at events.dc:11:6:
 
 The reader checks each function on its own. Whether the functions fit together, a call of a function the
 specification does not have or a `store` outside `items`, is for the compile. A `ReadResult` has a model with its
-`SourceMap` or diagnostics, never both and never neither; its constructor holds that.
+`TextPlaces` or diagnostics, never both and never neither; its constructor holds that.
 
-### The source map
+### The places in the text
 
 While it reads, each reader calls `Reading.put(key, span)` for what it read. The first place given for a key stays.
-`SourceMap` is the result: plain data that cannot be changed. The parts of the specification are found by kind
+`TextPlaces` is the result: plain data that cannot be changed. The parts of the specification are found by kind
 (`topic()`, `uses()`, `use(feature)`, `parameter(name)`, `source()`, `header(name, index)`, `login(id)`, ...). A
 function is found by `function(id)` and a step by `step(functionId, index, nested...)`. Any other part is found by the
 `StepAddress` a diagnostic of the compile names, with `find(address)`: a step is `.step("steps", i)`, a field is
 `.part(field)` by the name of the model record's component, an element of a list `.index(i)` and an entry of a map
-`.key(name)`. The Javadoc of `SourceMap` lists the address of every part. A field the model has and the text left
+`.key(name)`. The Javadoc of `TextPlaces` lists the address of every part. A field the model has and the text left
 out, such as a request without a body, has no place.
 
 When a reader learns a new field, it puts its place under the address the compile will name, and the Javadoc of
-`SourceMap` and of the reader say it. `ModelChecksTextTest` holds that every finding of the checks on a faulty text has
-a place the source map finds, at the word of the faulty step.
+`TextPlaces` and of the reader say it. `ModelChecksTextTest` holds that every finding of the checks on a faulty text has
+a place `TextPlaces` finds, at the word of the faulty step.
 
 ## Printing a model
 
@@ -717,7 +717,7 @@ of the productions, 49. A new production needs its test and the new count.
 | `FeatureDocumentTest` | dsl | the JSON document and the Markdown tables of a feature, member by member |
 | `DocumentsTest` | dsl-model | each example reads with no diagnostic, and the dump of its model (`SpecificationDump`, data-collector-api) is the golden `model/<name>.txt` |
 | `DiagnosticsTest`, `PrintDiagnosticsTest` | dsl-model | each `model.*` and `print.*` code, with its exact message and place, from a file of its own |
-| `SourceMapTest`, `ModelChecksTextTest` | dsl-model | each kind of lookup of the source map; every step of each example has a place; every finding of the checks is placed |
+| `TextPlacesTest`, `ModelChecksTextTest` | dsl-model | each kind of lookup of `TextPlaces`; every step of each example has a place; every finding of the checks is placed |
 | `PrintedDocumentsTest`, `PrintedGoldenTest`, `RandomModelsTest` | dsl-model | each example's model prints and reads back; one model of every kind prints to `printer/every-kind.dc`; 2,000 seeded random models keep the law of the printer |
 | `RobustnessTest` | dsl-model | each example damaged 200 times reads to a model or to diagnostics, never both and never neither |
 | `LanguageDocumentsTest` | core | the documents of `docs/language` against the tables |
@@ -778,10 +778,10 @@ example: its pull request touched each of the places below.
 6. **The model.** When the word says something the model must hold, add it to the record of
    `io.descoped.dc.api.model` (the `Crawl` record has `revisit`), to `SpecificationDump`, and to the model checks of
    data-collector-api where the check belongs there.
-7. **The reader and the printer.** Read the new line in its reader (`CrawlReader`), with its place in the source map
+7. **The reader and the printer.** Read the new line in its reader (`CrawlReader`), with its place in the text
    and any `model.*` diagnostic, and write it in its writer (`CrawlWriter`). Add the field to `RandomModels` so
    `RandomModelsTest` proves the law with it, to the golden model of `PrintedGoldenTest`, and to the Javadoc of
-   `SourceMap`.
+   `TextPlaces`.
 8. **Core.** Compile and run what the word says, with its checks and codes ([the engine](engine.md)), and the tests
    that hold it.
 9. **The documents.** Write the rule in the prose of the feature's document in `docs/language`, add the production to

@@ -34,7 +34,7 @@ import java.util.Map;
  * <code>next</code> lines, whose names are the login's own and unique in it, and at most one
  * <code>expires</code>; then its <code>header</code> lines, collected by name as a request's are; then its
  * <code>for</code> lines, the origins of its headers beside the source's. A login is at
- * {@code StepAddress.login(id)} in the source map, from its first word; its requests at
+ * {@code StepAddress.login(id)} in the text, from its first word; its requests at
  * {@code .part("requests").index(i)}, its origins at {@code .part("origins").index(i)}. A login from a journey
  * (<code>auth name from journey</code>) has its journey at {@code .part("journey")} and its origins as a login by
  * requests has them.

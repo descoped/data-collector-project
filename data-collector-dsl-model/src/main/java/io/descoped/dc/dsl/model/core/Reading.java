@@ -1,9 +1,9 @@
 package io.descoped.dc.dsl.model.core;
 
 import io.descoped.dc.api.plan.Diagnostic;
-import io.descoped.dc.dsl.model.ModelCodes;
-import io.descoped.dc.dsl.model.SourcePlace;
 import io.descoped.dc.dsl.language.Language;
+import io.descoped.dc.dsl.model.ModelCodes;
+import io.descoped.dc.dsl.model.TextPlace;
 import io.descoped.dc.dsl.syntax.Name;
 import io.descoped.dc.dsl.syntax.Span;
 import io.descoped.dc.dsl.syntax.SyntaxDiagnostic;
@@ -17,7 +17,7 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * The state of one reading of a text: the diagnostics found so far, the places of the source map, and the names of
+ * The state of one reading of a text: the diagnostics found so far, the places of the text, and the names of
  * the <code>next</code> steps of the function being read. The readers of the productions share it.
  * <p>
  * A reader that finds what the model cannot hold reports it and goes on with a value the model takes, so that it
@@ -31,7 +31,7 @@ public final class Reading {
     private final String file;
     private final Language language;
     private final List<Diagnostic> diagnostics = new ArrayList<>();
-    private final Map<Object, SourcePlace> places = new LinkedHashMap<>();
+    private final Map<Object, TextPlace> places = new LinkedHashMap<>();
     private final Set<String> functions = new LinkedHashSet<>();
 
     /**
@@ -59,13 +59,13 @@ public final class Reading {
         Span span = syntax.span();
         return new Diagnostic(Diagnostic.Severity.ERROR, syntax.code(), null, null,
                 new Diagnostic.Range(span.start(), span.end()), syntax.message(),
-                new Diagnostic.Origin(syntax.file(), span.line(), span.column()));
+                new Diagnostic.Place(syntax.file(), span.line(), span.column()));
     }
 
     public void report(String code, Span span, String message) {
         diagnostics.add(new Diagnostic(Diagnostic.Severity.ERROR, code, null, null,
                 new Diagnostic.Range(span.start(), span.end()), message,
-                new Diagnostic.Origin(file, span.line(), span.column())));
+                new Diagnostic.Place(file, span.line(), span.column())));
     }
 
     /** The diagnostics, in the order of the text. */
@@ -77,15 +77,15 @@ public final class Reading {
 
     /** The place of a node; the first place given for a key stays. */
     public void put(Object key, Span span) {
-        places.putIfAbsent(key, new SourcePlace(file, span.line(), span.column(), span.start(), span.end()));
+        places.putIfAbsent(key, new TextPlace(file, span.line(), span.column(), span.start(), span.end()));
     }
 
     /** The place from the start of one node to the end of another. */
     public void put(Object key, Span from, Span to) {
-        places.putIfAbsent(key, new SourcePlace(file, from.line(), from.column(), from.start(), to.end()));
+        places.putIfAbsent(key, new TextPlace(file, from.line(), from.column(), from.start(), to.end()));
     }
 
-    /** A function of the text, whose steps the source map finds by their index path. */
+    /** A function of the text, whose steps the places of the text find by their index path. */
     public void function(String functionId) {
         functions.add(functionId);
     }
@@ -100,11 +100,11 @@ public final class Reading {
     }
 
     /**
-     * The places found so far, by their keys: a {@code StepAddress} or a key of the source map.
+     * The places found so far, by their keys: a {@code StepAddress} or a key of the places of the text.
      *
      * @return the places
      */
-    public Map<Object, SourcePlace> places() {
+    public Map<Object, TextPlace> places() {
         return places;
     }
 

@@ -29,7 +29,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Steps, the mirror of {@link StepReader}, each at its address as the source map names it: a step is
+ * Steps, the mirror of {@link StepReader}, each at its address as the places of the text name it: a step is
  * {@code parent.step("steps", i)}. A store whose key is a template that is a name is <code>store name</code>, which
  * reads back to the same template; an empty state is no <code>with</code>, and an entry of a state is named with a
  * word, or with a string when its name is not a name of the language. Items and each blocks nest at most as deep as

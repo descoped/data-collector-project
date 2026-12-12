@@ -77,16 +77,16 @@ import java.util.Set;
  * A field that the model has and the text left out (a request without a body, a feed without <code>stop</code>) has
  * no place.
  */
-public final class SourceMap {
+public final class TextPlaces {
 
     // the field of a function, of an items step and of an each step that holds its steps
     private static final String STEPS = "steps";
 
     private final String file;
-    private final Map<Object, SourcePlace> places;
+    private final Map<Object, TextPlace> places;
     private final Set<String> functions;
 
-    SourceMap(String file, Map<Object, SourcePlace> places, Set<String> functions) {
+    TextPlaces(String file, Map<Object, TextPlace> places, Set<String> functions) {
         this.file = file;
         this.places = Collections.unmodifiableMap(new LinkedHashMap<>(places));
         this.functions = Collections.unmodifiableSet(new LinkedHashSet<>(functions));
@@ -106,7 +106,7 @@ public final class SourceMap {
      *
      * @return the place
      */
-    public Optional<SourcePlace> specification() {
+    public Optional<TextPlace> specification() {
         return get(Key.of(Key.SPECIFICATION));
     }
 
@@ -115,7 +115,7 @@ public final class SourceMap {
      *
      * @return the place
      */
-    public Optional<SourcePlace> topic() {
+    public Optional<TextPlace> topic() {
         return get(Key.of(Key.TOPIC));
     }
 
@@ -124,7 +124,7 @@ public final class SourceMap {
      *
      * @return the place, or empty when the text has none
      */
-    public Optional<SourcePlace> source() {
+    public Optional<TextPlace> source() {
         return get(Key.of(Key.SOURCE));
     }
 
@@ -133,7 +133,7 @@ public final class SourceMap {
      *
      * @return the place, or empty when the text has no source
      */
-    public Optional<SourcePlace> sourceUrl() {
+    public Optional<TextPlace> sourceUrl() {
         return get(Key.of(Key.SOURCE_URL));
     }
 
@@ -142,7 +142,7 @@ public final class SourceMap {
      *
      * @return the place, or empty when the text has none
      */
-    public Optional<SourcePlace> certificate() {
+    public Optional<TextPlace> certificate() {
         return get(Key.of(Key.CERTIFICATE));
     }
 
@@ -151,7 +151,7 @@ public final class SourceMap {
      *
      * @return the place, or empty when the text has none
      */
-    public Optional<SourcePlace> signer() {
+    public Optional<TextPlace> signer() {
         return get(Key.of(Key.SIGNER));
     }
 
@@ -161,7 +161,7 @@ public final class SourceMap {
      * @param name the name of the argument
      * @return the place, or empty when the text has no such argument
      */
-    public Optional<SourcePlace> signerArgument(String name) {
+    public Optional<TextPlace> signerArgument(String name) {
         return get(new Key(Key.SIGNER, name, null, 0));
     }
 
@@ -170,7 +170,7 @@ public final class SourceMap {
      *
      * @return the place, or empty when the text has none
      */
-    public Optional<SourcePlace> limits() {
+    public Optional<TextPlace> limits() {
         return get(Key.of(Key.LIMITS));
     }
 
@@ -180,7 +180,7 @@ public final class SourceMap {
      * @param index the index, from 0
      * @return the place, or empty when the text has no such block
      */
-    public Optional<SourcePlace> limitsFor(int index) {
+    public Optional<TextPlace> limitsFor(int index) {
         return get(new Key(Key.LIMITS, null, null, index + 1));
     }
 
@@ -191,7 +191,7 @@ public final class SourceMap {
      * @param index the index of the line among the lines of that name, from 0: the index of its value in the model
      * @return the place, or empty when there is no such line
      */
-    public Optional<SourcePlace> header(String name, int index) {
+    public Optional<TextPlace> header(String name, int index) {
         return get(new Key(Key.HEADER, name, null, index));
     }
 
@@ -200,7 +200,7 @@ public final class SourceMap {
      *
      * @return the place
      */
-    public Optional<SourcePlace> uses() {
+    public Optional<TextPlace> uses() {
         return get(Key.of(Key.USES));
     }
 
@@ -210,7 +210,7 @@ public final class SourceMap {
      * @param feature the feature's name
      * @return the place, or empty when the line does not name it
      */
-    public Optional<SourcePlace> use(String feature) {
+    public Optional<TextPlace> use(String feature) {
         return get(new Key(Key.USE, feature, null, 0));
     }
 
@@ -220,7 +220,7 @@ public final class SourceMap {
      * @param name the parameter's name
      * @return the place, or empty when there is no such parameter
      */
-    public Optional<SourcePlace> parameter(String name) {
+    public Optional<TextPlace> parameter(String name) {
         return get(new Key(Key.PARAMETER, name, null, 0));
     }
 
@@ -230,7 +230,7 @@ public final class SourceMap {
      * @param id the login's id
      * @return the place, or empty when there is no such login
      */
-    public Optional<SourcePlace> login(String id) {
+    public Optional<TextPlace> login(String id) {
         return get(StepAddress.login(id));
     }
 
@@ -240,7 +240,7 @@ public final class SourceMap {
      * @param id the function's id
      * @return the place, or empty when there is no such function
      */
-    public Optional<SourcePlace> function(String id) {
+    public Optional<TextPlace> function(String id) {
         return get(StepAddress.of(id));
     }
 
@@ -250,7 +250,7 @@ public final class SourceMap {
      * @param id the function's id
      * @return the place, or empty when there is no such function
      */
-    public Optional<SourcePlace> functionName(String id) {
+    public Optional<TextPlace> functionName(String id) {
         return get(new Key(Key.FUNCTION_NAME, id, null, 0));
     }
 
@@ -263,7 +263,7 @@ public final class SourceMap {
      * @param nested     the indexes in the steps of the steps on the path, in order
      * @return the place, or empty when there is no such step
      */
-    public Optional<SourcePlace> step(String functionId, int index, int... nested) {
+    public Optional<TextPlace> step(String functionId, int index, int... nested) {
         if (!functions.contains(functionId)) {
             return Optional.empty();
         }
@@ -283,7 +283,7 @@ public final class SourceMap {
      * @return the place, or empty when the model has no such part, or the text left it out
      * @throws NullPointerException if the address is {@code null}
      */
-    public Optional<SourcePlace> find(StepAddress address) {
+    public Optional<TextPlace> find(StepAddress address) {
         Objects.requireNonNull(address, "address");
         List<StepAddress.Segment> segments = address.segments();
         int last = 0;
@@ -295,7 +295,7 @@ public final class SourceMap {
         return get(last == 0 ? address : new StepAddress(new ArrayList<>(segments.subList(last, segments.size()))));
     }
 
-    private Optional<SourcePlace> get(Object key) {
+    private Optional<TextPlace> get(Object key) {
         return Optional.ofNullable(places.get(key));
     }
 

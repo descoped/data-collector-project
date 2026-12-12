@@ -19,9 +19,9 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * The checks on the model of a text: the documents give no diagnostic, and the address of every finding of the
- * checks on a faulty text, with its call path where it has one, is a place in that text that the source map finds,
- * at the word of the faulty step.
+ * The checks on the model of a text: the documents give no diagnostic, and the address of every finding of the checks
+ * on a faulty text, with its call path where it has one, is a place in that text that the places of the text find, at
+ * the word of the faulty step.
  */
 class ModelChecksTextTest {
 
@@ -130,7 +130,7 @@ class ModelChecksTextTest {
         List<Diagnostic> addressed = diagnostics.stream().filter(diagnostic -> diagnostic.address() != null).toList();
         assertEquals(13, addressed.size());
         for (Diagnostic diagnostic : addressed) {
-            Optional<SourcePlace> place = read.sourceMap().find(diagnostic.address());
+            Optional<TextPlace> place = read.places().find(diagnostic.address());
             assertTrue(place.isPresent(), diagnostic::toString);
             String text = TEXT.substring(place.get().start(), place.get().end());
             assertTrue(text.startsWith(WORDS.get(diagnostic.code())), () -> diagnostic + ": " + text);
@@ -149,11 +149,11 @@ class ModelChecksTextTest {
                         (first, second) -> first));
         assertEquals("store detail", places.get(detailStore));
         assertEquals("call list()", places.get(cycle));
-        assertEquals(read.sourceMap().step("detail", 0), read.sourceMap().find(detailStore));
+        assertEquals(read.places().step("detail", 0), read.places().find(detailStore));
     }
 
     private static String text(ReadResult read, StepAddress address) {
-        SourcePlace place = read.sourceMap().find(address).orElseThrow();
+        TextPlace place = read.places().find(address).orElseThrow();
         return TEXT.substring(place.start(), place.end());
     }
 }

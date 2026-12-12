@@ -73,7 +73,7 @@ final class Printed {
     }
 
     static String line(Diagnostic diagnostic) {
-        assertNull(diagnostic.origin(), "a diagnostic of the printer has no origin");
+        assertNull(diagnostic.place(), "a diagnostic of the printer has no place");
         assertNull(diagnostic.range(), "a diagnostic of the printer has no range");
         return diagnostic.code() + " " + (diagnostic.address() == null ? "-" : diagnostic.address()) + " ("
                 + diagnostic.field() + "): " + diagnostic.message();

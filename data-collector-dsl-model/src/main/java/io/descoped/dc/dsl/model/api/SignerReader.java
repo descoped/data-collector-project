@@ -18,7 +18,7 @@ import java.util.Map;
  * A <code>signed by provider.signer(name = argument, ...)</code> line: a {@link Signer}, each argument read as an
  * argument of a call is ({@link ValueReader#argument}), a name alone a {@link Reference} to the same name. Two
  * arguments of one name are a mistake ({@link ModelCodes#DUPLICATE_ARGUMENT}); the first is kept. The line is at its
- * place in the source map, and each argument at {@code arguments[name]} under it.
+ * place in the text, and each argument at {@code arguments[name]} under it.
  */
 public final class SignerReader {
 
@@ -30,7 +30,7 @@ public final class SignerReader {
      *
      * @param reading   the reading
      * @param signed    the line
-     * @param place     the key of the line in the source map
+     * @param place     the key of the line in the text
      * @param arguments the key of an argument by its name
      * @return the signer
      */

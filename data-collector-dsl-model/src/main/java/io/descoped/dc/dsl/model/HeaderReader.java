@@ -87,7 +87,7 @@ final class HeaderReader {
 
     // the topic is a template, which may read the parameters, and not blank
     private void topic(Topic line) {
-        if (first("topic", line.span(), SourceMap.Key.TOPIC)) {
+        if (first("topic", line.span(), TextPlaces.Key.TOPIC)) {
             Template read = ValueReader.template(reading, line.topic());
             if (read.text().isBlank()) {
                 reading.report(ModelCodes.BLANK_TEXT, line.topic().span(), "the topic is empty or blank");
@@ -101,17 +101,17 @@ final class HeaderReader {
     private void parameter(Parameter line) {
         Value value = ValueReader.value(reading, line.value());
         if (reading.unique(parameterNames, line.name(), ModelCodes.DUPLICATE_PARAMETER, "the parameter")) {
-            reading.put(new SourceMap.Key(SourceMap.Key.PARAMETER, line.name().text(), null, 0), line.span());
+            reading.put(new TextPlaces.Key(TextPlaces.Key.PARAMETER, line.name().text(), null, 0), line.span());
             parameters.put(line.name().text(), value);
         }
     }
 
     // the source: its URL, the header lines of its block by name, and its certificate once
     private void source(io.descoped.dc.dsl.api.Source line) {
-        if (!first("source", line.span(), SourceMap.Key.SOURCE)) {
+        if (!first("source", line.span(), TextPlaces.Key.SOURCE)) {
             return;
         }
-        reading.put(SourceMap.Key.of(SourceMap.Key.SOURCE_URL), line.url().span());
+        reading.put(TextPlaces.Key.of(TextPlaces.Key.SOURCE_URL), line.url().span());
         Value url = ValueReader.value(reading, line.url());
         Map<String, List<Value>> headers = new LinkedHashMap<>();
         Map<String, Span> lines = new HashMap<>();
@@ -125,18 +125,18 @@ final class HeaderReader {
                 case HeaderLine header -> {
                     String name = reading.stringOrName(header.name(), "the name of the header");
                     List<Value> values = headers.computeIfAbsent(name, _ -> new ArrayList<>());
-                    reading.put(new SourceMap.Key(SourceMap.Key.HEADER, name, null, values.size()), header.span());
+                    reading.put(new TextPlaces.Key(TextPlaces.Key.HEADER, name, null, values.size()), header.span());
                     values.add(ValueReader.value(reading, header.value()));
                 }
                 case SignedBy signed -> {
                     if (reading.once(lines, "signed", signed.span())) {
-                        signer = SignerReader.read(reading, signed, SourceMap.Key.of(SourceMap.Key.SIGNER),
-                                name -> new SourceMap.Key(SourceMap.Key.SIGNER, name, null, 0));
+                        signer = SignerReader.read(reading, signed, TextPlaces.Key.of(TextPlaces.Key.SIGNER),
+                                name -> new TextPlaces.Key(TextPlaces.Key.SIGNER, name, null, 0));
                     }
                 }
                 case Certificate bundle -> {
                     if (reading.once(lines, "certificate", bundle.span())) {
-                        reading.put(SourceMap.Key.of(SourceMap.Key.CERTIFICATE), bundle.span());
+                        reading.put(TextPlaces.Key.of(TextPlaces.Key.CERTIFICATE), bundle.span());
                         certificate = ValueReader.name(reading, bundle.bundle(), "the certificate");
                     }
                 }
@@ -144,14 +144,14 @@ final class HeaderReader {
                     if (!block.forOrigin()) {
                         if (own == null) {
                             own = block.span();
-                            reading.put(SourceMap.Key.of(SourceMap.Key.LIMITS), block.span());
+                            reading.put(TextPlaces.Key.of(TextPlaces.Key.LIMITS), block.span());
                             limits = LimitsReader.read(reading, block.lines());
                         } else {
                             reading.report(ModelCodes.DUPLICATE_LIMITS, block.span(), "a second limits block of the"
                                     + " source without for; the first is at " + own.line() + ":" + own.column());
                         }
                     } else if (block.origin() != null) {
-                        reading.put(new SourceMap.Key(SourceMap.Key.LIMITS, null, null, limitsFor.size() + 1),
+                        reading.put(new TextPlaces.Key(TextPlaces.Key.LIMITS, null, null, limitsFor.size() + 1),
                                 block.span());
                         limitsFor.add(new LimitsFor(ValueReader.value(reading, block.origin()),
                                 LimitsReader.read(reading, block.lines())));
@@ -173,7 +173,7 @@ final class HeaderReader {
         if (!reading.once(seen, word, span)) {
             return false;
         }
-        reading.put(SourceMap.Key.of(kind), span);
+        reading.put(TextPlaces.Key.of(kind), span);
         return true;
     }
 }

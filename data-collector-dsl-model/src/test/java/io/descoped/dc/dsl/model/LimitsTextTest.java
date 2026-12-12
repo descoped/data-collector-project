@@ -98,7 +98,7 @@ class LimitsTextTest {
     }
 
     private static String place(ReadResult result, Diagnostic diagnostic) {
-        SourceMap map = result.sourceMap();
+        TextPlaces map = result.places();
         String field = diagnostic.field();
         if (field.equals("source.limits") || field.startsWith("source.limits.")) {
             return map.limits().map(found -> found.line() + ":" + found.column()).orElse("-");

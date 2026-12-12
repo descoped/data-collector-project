@@ -18,7 +18,7 @@ import java.util.Objects;
  * <p>
  * A place is the specification (the lines before <code>specification</code>), its <code>topic</code>, a
  * <code>parameter</code> by its name, the <code>source</code>, a login by its id, or a place of a function as
- * {@link SourceMap} names it by a {@link StepAddress}: the function, a step ({@code feed#0}, {@code feed#0.1}), a line
+ * {@link TextPlaces} names it by a {@link StepAddress}: the function, a step ({@code feed#0}, {@code feed#0.1}), a line
  * of a feed ({@code :start}, {@code :next}, {@code :stop}, {@code :carry[0]}, {@code :restart}), and a line of a
  * request or a feed ({@code :login}, the <code>auth</code> line, and {@code :headers[name][0]}, a header line). A
  * place the model does not have, and a line with a line end or another character that does not show, is a diagnostic
@@ -152,7 +152,7 @@ public record PrintNotes(Map<Place, List<String>> lines) {
         /**
          * A place of a function: the function, a step, or a line of a feed or a request.
          *
-         * @param address the address, as {@link SourceMap} names it
+         * @param address the address, as {@link TextPlaces} names it
          * @return the place
          */
         public static Place at(StepAddress address) {

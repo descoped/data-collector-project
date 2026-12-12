@@ -25,10 +25,10 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * The source map: one test for each kind of lookup, each checking the text at the place it gives, and a test over the
- * documents that every function and every step of the model has a place that starts with its word.
+ * The places of a text: one test for each kind of lookup, each checking the text at the place it gives, and a test over
+ * the documents that every function and every step of the model has a place that starts with its word.
  */
-class SourceMapTest {
+class TextPlacesTest {
 
     private static final String FILE = "every-kind.dc";
     private static final String LOOP_ID = "loop";
@@ -120,14 +120,14 @@ class SourceMapTest {
               }
             }
             """;
-    private static final SourceMap MAP = SpecificationReader.read(FILE, TEXT).sourceMap();
+    private static final TextPlaces MAP = SpecificationReader.read(FILE, TEXT).places();
     private static final StepAddress LOOP = StepAddress.of(LOOP_ID);
     private static final StepAddress PAGE = StepAddress.of(PAGE_ID);
     private static final StepAddress ITEMS = PAGE.step(STEPS, 0);
 
     // the text at the place, after checking that its line and column are those of its start
-    private static String text(Optional<SourcePlace> found) {
-        SourcePlace place = found.orElseThrow();
+    private static String text(Optional<TextPlace> found) {
+        TextPlace place = found.orElseThrow();
         assertEquals(FILE, place.file());
         int lineStart = TEXT.lastIndexOf('\n', place.start() - 1) + 1;
         assertEquals(TEXT.substring(0, place.start()).chars().filter(c -> c == '\n').count() + 1, place.line());
@@ -143,7 +143,7 @@ class SourceMapTest {
     void theHeadersOfTheSpecification() {
         ReadResult result = SpecificationReader.read(FILE, TEXT);
         assertEquals(List.of(), result.diagnostics());
-        SourceMap map = result.sourceMap();
+        TextPlaces map = result.places();
         assertEquals(FILE, map.file());
         assertTrue(text(map.specification()).startsWith("specification S"));
         assertEquals("topic \"t\"", text(map.topic()));
@@ -195,9 +195,9 @@ class SourceMapTest {
                 """;
         ReadResult result = SpecificationReader.read(FILE, text);
         assertEquals(List.of(), result.diagnostics());
-        SourceMap map = result.sourceMap();
-        java.util.function.Function<Optional<SourcePlace>, String> at = found -> {
-            SourcePlace place = found.orElseThrow();
+        TextPlaces map = result.places();
+        java.util.function.Function<Optional<TextPlace>, String> at = found -> {
+            TextPlace place = found.orElseThrow();
             return text.substring(place.start(), place.end());
         };
         assertEquals("signed by hmac.sha256(keyId = 'k', secret = setting 's')", at.apply(map.signer()));
@@ -236,9 +236,9 @@ class SourceMapTest {
                 """;
         ReadResult result = SpecificationReader.read(FILE, text);
         assertEquals(List.of(), result.diagnostics());
-        SourceMap map = result.sourceMap();
-        java.util.function.Function<Optional<SourcePlace>, String> at = found -> {
-            SourcePlace place = found.orElseThrow();
+        TextPlaces map = result.places();
+        java.util.function.Function<Optional<TextPlace>, String> at = found -> {
+            TextPlace place = found.orElseThrow();
             return text.substring(place.start(), place.end());
         };
         assertEquals("fetch with files(root = 'site', strict)", at.apply(map.find(PAGE.part("fetch"))));
@@ -397,9 +397,9 @@ class SourceMapTest {
     }
 
     @Test
-    void aPlaceIsADiagnosticsOriginAndRange() {
-        SourcePlace place = MAP.topic().orElseThrow();
-        assertEquals(new Diagnostic.Origin(FILE, 3, 3), place.origin());
+    void aPlaceIsADiagnosticsPlaceAndRange() {
+        TextPlace place = MAP.topic().orElseThrow();
+        assertEquals(new Diagnostic.Place(FILE, 3, 3), place.place());
         assertEquals(new Diagnostic.Range(place.start(), place.end()), place.range());
         assertEquals(FILE + ":3:3", place.toString());
     }
@@ -420,11 +420,11 @@ class SourceMapTest {
                     case Connector connector -> connector.feature();
                 };
                 String head = word + " " + function.id();
-                String at = at(text, result.sourceMap().function(function.id()));
+                String at = at(text, result.places().function(function.id()));
                 assertTrue(at.startsWith(head + " ") || at.startsWith(head + "("), function.id());
-                assertEquals(function.id(), at(text, result.sourceMap().functionName(function.id())));
+                assertEquals(function.id(), at(text, result.places().functionName(function.id())));
                 places++;
-                places += steps(text, result.sourceMap(), function.id(), new ArrayList<>(), steps(function));
+                places += steps(text, result.places(), function.id(), new ArrayList<>(), steps(function));
             }
             assertTrue(places > 0);
         }));
@@ -440,7 +440,7 @@ class SourceMapTest {
     }
 
     // checks every step under the path and gives their number
-    private static int steps(String text, SourceMap map, String functionId, List<Integer> path, List<Step> steps) {
+    private static int steps(String text, TextPlaces map, String functionId, List<Integer> path, List<Step> steps) {
         int count = 0;
         for (int i = 0; i < steps.size(); i++) {
             Step step = steps.get(i);
@@ -466,8 +466,8 @@ class SourceMapTest {
         };
     }
 
-    private static String at(String text, Optional<SourcePlace> place) {
-        SourcePlace found = place.orElseThrow();
+    private static String at(String text, Optional<TextPlace> place) {
+        TextPlace found = place.orElseThrow();
         return text.substring(found.start(), found.end());
     }
 }

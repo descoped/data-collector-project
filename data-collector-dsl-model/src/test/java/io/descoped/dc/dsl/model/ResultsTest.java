@@ -38,10 +38,10 @@ class ResultsTest {
     }
 
     @Test
-    void aReadResultHasAModelWithItsSourceMapOrDiagnostics() {
+    void aReadResultHasAModelWithItsPlacesOrDiagnostics() {
         ReadResult read = Texts.valid(TEXT);
         Specification model = read.specification();
-        SourceMap places = read.sourceMap();
+        TextPlaces places = read.places();
         assertEquals(model, new ReadResult(model, List.of(), places).specification());
         assertTrue(new ReadResult(null, ONE, null).hasErrors());
         assertThrows(IllegalArgumentException.class, () -> new ReadResult(model, List.of(), null));

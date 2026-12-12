@@ -44,7 +44,7 @@ class DiagnosticsTest {
             assertFalse(SpecificationParser.parse(TEST_FILE, text).hasErrors(), "the text has a syntax mistake");
             ReadResult result = SpecificationReader.read(file.getFileName().toString(), text);
             assertNull(result.specification());
-            assertNull(result.sourceMap());
+            assertNull(result.places());
             assertTrue(result.hasErrors());
             Texts.assertGolden(Texts.diagnostics(result.diagnostics()) + "\n",
                     DIAGNOSTICS.resolve(Texts.name(file) + ".txt"));
@@ -61,10 +61,10 @@ class DiagnosticsTest {
                 assertTrue(diagnostic.isError());
                 assertNull(diagnostic.address());
                 assertNull(diagnostic.field());
-                assertEquals(name, diagnostic.origin().file());
+                assertEquals(name, diagnostic.place().file());
                 assertTrue(diagnostic.range().start() < diagnostic.range().end());
                 assertTrue(diagnostic.range().end() <= text.length());
-                assertEquals(diagnostic.origin().line(), lineOf(text, diagnostic.range().start()));
+                assertEquals(diagnostic.place().line(), lineOf(text, diagnostic.range().start()));
             }
         }));
     }
@@ -101,7 +101,7 @@ class DiagnosticsTest {
                     ParseResult parsed = SpecificationParser.parse(name, text);
                     ReadResult read = SpecificationReader.read(name, text);
                     assertNull(read.specification());
-                    assertNull(read.sourceMap());
+                    assertNull(read.places());
                     assertEquals(parsed.diagnostics().size(), read.diagnostics().size());
                     for (int i = 0; i < parsed.diagnostics().size(); i++) {
                         assertSame(parsed.diagnostics().get(i), read.diagnostics().get(i));
@@ -128,8 +128,8 @@ class DiagnosticsTest {
     private static void assertSame(SyntaxDiagnostic syntax, Diagnostic diagnostic) {
         assertEquals(syntax.code(), diagnostic.code());
         assertEquals(syntax.message(), diagnostic.message());
-        assertEquals(new Diagnostic.Origin(syntax.file(), syntax.span().line(), syntax.span().column()),
-                diagnostic.origin());
+        assertEquals(new Diagnostic.Place(syntax.file(), syntax.span().line(), syntax.span().column()),
+                diagnostic.place());
         assertEquals(new Diagnostic.Range(syntax.span().start(), syntax.span().end()), diagnostic.range());
         assertTrue(diagnostic.isError());
         assertNull(diagnostic.address());

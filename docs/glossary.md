@@ -161,7 +161,7 @@ message and its place in the text. The code says which check found it, by its fi
 `spec.` (the uses line), `model.` (what the model cannot hold), `check.`, `auth.` and `limits.` (whether the parts fit
 together), `lower.` (dc's own limits), `variable.`, `signer.`, `fetch.`, `query.`, `crawl.` and `journey.`. A
 diagnostic never shows a value a run gives, a setting or a secret. `POST /specifications/validate` and `PUT /tasks`
-answer with them. See [REST API](user/rest-api.md). Code: `Diagnostic`, with `StepAddress`; `SourceMap` gives its
+answer with them. See [REST API](user/rest-api.md). Code: `Diagnostic`, with `StepAddress`; `TextPlaces` gives its
 place in the file.
 
 ## Running a specification

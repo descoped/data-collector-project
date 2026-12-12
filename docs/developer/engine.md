@@ -89,7 +89,7 @@ Nothing after a `process` step in its function is a finding.
 A crawl's or a journey's value that a parameter fills is checked when its run starts, with the same codes:
 `CrawlPlan.of` for a crawl, `JourneyRun.of` for a journey.
 
-Every `Diagnostic` has an address in the model's terms (`StepAddress`) and a field, which the `SourceMap` of
+Every `Diagnostic` has an address in the model's terms (`StepAddress`) and a field, which the `TextPlaces` of
 data-collector-dsl-model turns into a place in the text. A message names ids, kinds and fields, never a value. The
 rules of each code, as an author meets them, are in the language documents
 ([api](../language/api.md), [crawl](../language/crawl.md), [journey](../language/journey.md),

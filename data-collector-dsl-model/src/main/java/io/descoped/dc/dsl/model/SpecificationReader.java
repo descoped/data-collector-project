@@ -8,9 +8,9 @@ import io.descoped.dc.api.plan.Diagnostic;
 import io.descoped.dc.dsl.BuiltIn;
 import io.descoped.dc.dsl.ParseResult;
 import io.descoped.dc.dsl.SpecificationParser;
+import io.descoped.dc.dsl.language.Language;
 import io.descoped.dc.dsl.model.core.Reading;
 import io.descoped.dc.dsl.model.core.ValueReader;
-import io.descoped.dc.dsl.language.Language;
 import io.descoped.dc.dsl.syntax.FeatureUse;
 import io.descoped.dc.dsl.syntax.Span;
 import io.descoped.dc.dsl.syntax.Uses;
@@ -29,7 +29,7 @@ import java.util.Objects;
  * read after a mistake can lack parts. Otherwise the tree is turned into the model, one reading for each production,
  * and what the syntax allows but the model cannot hold (a name written twice, a second line of a kind a block has one
  * of, a number out of its range; {@link ModelCodes}) is reported in the same way, each at the part of the text it is
- * about. A model is given only for a text without a diagnostic, with its {@link SourceMap}.
+ * about. A model is given only for a text without a diagnostic, with its {@link TextPlaces}.
  * <p>
  * The start function of the model is the first function of the text. The reader checks only what the model holds,
  * one function at a time; whether the functions fit together (a call of a function the specification has, a
@@ -49,7 +49,7 @@ public final class SpecificationReader {
      *
      * @param file the name of the file the text comes from, which each diagnostic and place names
      * @param text the text
-     * @return the model with its source map, or the diagnostics
+     * @return the model with its places in the text, or the diagnostics
      * @throws NullPointerException if the file or the text is {@code null}
      */
     public static ReadResult read(String file, String text) {
@@ -64,7 +64,7 @@ public final class SpecificationReader {
      * @param file     the name of the file the text comes from, which each diagnostic and place names
      * @param text     the text
      * @param language the language ({@link SpecificationParser#parse(String, String, Language)})
-     * @return the model with its source map, or the diagnostics
+     * @return the model with its places in the text, or the diagnostics
      * @throws NullPointerException     if the file, the text or the language is {@code null}
      * @throws IllegalArgumentException if the parser cannot read the language
      */
@@ -81,11 +81,11 @@ public final class SpecificationReader {
         if (!diagnostics.isEmpty()) {
             return new ReadResult(null, diagnostics, null);
         }
-        return new ReadResult(specification, List.of(), new SourceMap(reading.file(), reading.places(), reading.functions()));
+        return new ReadResult(specification, List.of(), new TextPlaces(reading.file(), reading.places(), reading.functions()));
     }
 
     private static Specification specification(Reading reading, io.descoped.dc.dsl.syntax.Specification syntax) {
-        reading.put(SourceMap.Key.of(SourceMap.Key.SPECIFICATION), syntax.span());
+        reading.put(TextPlaces.Key.of(TextPlaces.Key.SPECIFICATION), syntax.span());
         String name = ValueReader.name(reading, syntax.name(), "the name of the specification");
         HeaderReader headers = new HeaderReader(reading);
         headers.read(syntax.headers());
@@ -110,11 +110,11 @@ public final class SpecificationReader {
     // the features of the uses line, by name, each at its place; the parser refuses one named twice
     private static Map<String, FeatureVersion> uses(Reading reading, Uses uses) {
         Map<String, FeatureVersion> features = new LinkedHashMap<>();
-        reading.put(SourceMap.Key.of(SourceMap.Key.USES), uses.span());
+        reading.put(TextPlaces.Key.of(TextPlaces.Key.USES), uses.span());
         for (FeatureUse use : uses.features()) {
             String feature = use.feature().text();
             features.put(feature, new FeatureVersion(use.version().major(), use.version().minor()));
-            reading.put(new SourceMap.Key(SourceMap.Key.USE, feature, null, 0), use.span());
+            reading.put(new TextPlaces.Key(TextPlaces.Key.USE, feature, null, 0), use.span());
         }
         return features;
     }

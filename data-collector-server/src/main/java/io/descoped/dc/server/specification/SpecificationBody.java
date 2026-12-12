@@ -158,6 +158,6 @@ public final class SpecificationBody {
         }
         SpecificationCheck check = SpecificationCheck.of(read.specification(), parameters);
         return new CheckedSpecification(check.hasErrors() ? null : read.specification(),
-                DiagnosticPlaces.of(check, read.sourceMap()));
+                DiagnosticPlaces.of(check, read.places()));
     }
 }

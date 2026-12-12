@@ -274,7 +274,7 @@ class ReaderTest {
         LoginRequest request = exchange.requests().getFirst();
         assertEquals("maskinporten", request.login());
         assertEquals(List.of(new Next("token", new ResponseBody())), request.next());
-        SourceMap map = result.sourceMap();
+        TextPlaces map = result.places();
         StepAddress oauth = StepAddress.login("maskinporten");
         assertEquals("issuer \"https://test.maskinporten.no/\"", at(text, map.find(oauth.part("issuer"))));
         assertEquals("client id setting 'client.id'", at(text, map.find(oauth.part("clientId"))));
@@ -317,7 +317,7 @@ class ReaderTest {
         ReadResult result = Texts.valid(text);
         OAuthLogin login = (OAuthLogin) result.specification().logins().getFirst();
         assertEquals(Audience.TOKEN_ENDPOINT, login.audience());
-        assertEquals("audience token endpoint", at(text, result.sourceMap().find(StepAddress.login("entra")
+        assertEquals("audience token endpoint", at(text, result.places().find(StepAddress.login("entra")
                 .part("audience"))));
         String printed = SpecificationPrinter.print(result.specification()).text();
         assertTrue(printed.contains("    grant client credentials\n    audience token endpoint\n"), printed);
@@ -398,7 +398,7 @@ class ReaderTest {
     }
 
     @Test
-    void aNameWrittenAsAStringIsItsTextInTheModelAndTheSourceMapFindsIt() {
+    void aNameWrittenAsAStringIsItsTextInTheModelAndItsPlaceIsFound() {
         String text = """
                 specification S "s" {
                   uses api 1, auth 1
@@ -433,7 +433,7 @@ class ReaderTest {
         assertEquals(List.of("a \"b\" \\ $"), List.copyOf(request.headers().keySet()));
         assertEquals("file[]", ((Multipart) request.body()).parts().getFirst().name());
         assertEquals(List.of(GET, "post"), List.copyOf(((StoreStep) request.steps().getFirst()).state().keySet()));
-        SourceMap map = result.sourceMap();
+        TextPlaces map = result.places();
         assertEquals("header \"X-Api.Version\" = \"1\"", at(text, map.header("X-Api.Version", 0)));
         assertEquals("claim \"https://example.org/role\" = \"reader\"", at(text,
                 map.find(StepAddress.login("grant").part("claims").key("https://example.org/role"))));
@@ -465,8 +465,8 @@ class ReaderTest {
                 Texts.diagnostics(result.diagnostics()));
     }
 
-    private static String at(String text, Optional<SourcePlace> place) {
-        SourcePlace found = place.orElseThrow();
+    private static String at(String text, Optional<TextPlace> place) {
+        TextPlace found = place.orElseThrow();
         return text.substring(found.start(), found.end());
     }
 

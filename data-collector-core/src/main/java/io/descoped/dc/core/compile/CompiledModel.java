@@ -38,7 +38,7 @@ import java.util.Objects;
  *   <li>the names the values, the bindings and the queries read, each seen where it is read, and the paging value
  *       each feed's URL reads ({@code ModelVariables}, codes of {@link VariableCodes}).</li>
  * </ol>
- * Every address is in the model's terms, as the source map of a text finds it. The compile is a pure function of the
+ * Every address is in the model's terms, as the places of a text find it. The compile is a pure function of the
  * model, the query languages dc has ({@link QueryLanguages#installed()}) and the function providers
  * ({@link FunctionProviders#installed()}): it looks at each record of the model a bounded number of times, and loads
  * nothing by a name of the model; a query's language and a call's function are looked up among the providers only.

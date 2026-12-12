@@ -35,7 +35,7 @@ A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2
 - The plug-in API has a connector's language half: `ConnectorProvider` (`io.descoped.dc.api.connector`), its words as
   data (`io.descoped.dc.api.grammar`) and the model's `Connector` (`io.descoped.dc.api.model.connector`), whose lines
   are a tree of values a connector reads by the names of its slots. The reader and the printer read and print a
-  connector's function by its tables, each line and field with its place in the source map, and the printer reports
+  connector's function by its tables, each line and field with its place in the text, and the printer reports
   what the tables cannot write (`print.not-in-grammar`).
 - dc finds connectors among the plug-ins (`ConnectorProvider`, a kind the server loads from its plug-in folders), and
   `GET /language` lists each with its document. The check of a specification refuses a value of a connector's block
@@ -614,6 +614,10 @@ A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2
   function)`, the words of the model.
 - The model's step `store`, `io.descoped.dc.api.model.api.Store`, is `StoreStep`, beside `ProcessStep`: "store" names
   the content store and the store of host state elsewhere.
+- The places in the text of a model's parts are `TextPlaces` and `TextPlace` (were `SourceMap` and `SourcePlace`),
+  given by `ReadResult.places()` (was `sourceMap()`): the source is the API dc collects from. A diagnostic's place in
+  a file is `Diagnostic.Place`, its component `place` (was `Diagnostic.Origin` and `origin`, whose name hid
+  `io.descoped.dc.api.plan.Origin`, the origin of a URL, in the same package); `TextPlace.place()` gives it.
 
 ### Removed
 

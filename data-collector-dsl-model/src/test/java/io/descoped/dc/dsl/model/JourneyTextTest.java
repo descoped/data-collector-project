@@ -131,7 +131,7 @@ class JourneyTextTest {
     @Test
     void everyPartHasItsPlace() {
         ReadResult result = read(BANK);
-        SourceMap map = result.sourceMap();
+        TextPlaces map = result.places();
         StepAddress login = StepAddress.of("login");
         StepAddress steps = login.part("browserSteps");
         assertEquals("journey login \"/logg-inn\" {", firstLine(at(BANK, map.find(login))));
@@ -170,8 +170,8 @@ class JourneyTextTest {
                 """;
         List<Diagnostic> diagnostics = SpecificationReader.read("t.dc", text).diagnostics();
         assertEquals(List.of(ModelCodes.OUT_OF_RANGE + " 7:31", ModelCodes.OUT_OF_RANGE + " 8:48"),
-                diagnostics.stream().map(diagnostic -> diagnostic.code() + " " + diagnostic.origin().line() + ":"
-                        + diagnostic.origin().column()).toList());
+                diagnostics.stream().map(diagnostic -> diagnostic.code() + " " + diagnostic.place().line() + ":"
+                        + diagnostic.place().column()).toList());
     }
 
     // a login from a name that is no journey, and a journey's URLs that start with / without a source
@@ -294,7 +294,7 @@ class JourneyTextTest {
 
     @Test
     void everyPartOfAJourneyByRequestsHasItsPlace() {
-        SourceMap map = read(EXTRACT).sourceMap();
+        TextPlaces map = read(EXTRACT).places();
         StepAddress requests = StepAddress.of("extract").part("requests");
         assertTrue(at(EXTRACT, map.find(requests.index(0))).startsWith("post \"/v1/extracts?"));
         assertEquals("token", at(EXTRACT, map.find(requests.index(0).part("login"))));
@@ -363,7 +363,7 @@ class JourneyTextTest {
 
     private static List<String> codes(String text) {
         return SpecificationReader.read("t.dc", text).diagnostics().stream().map(diagnostic -> diagnostic.code()
-                + " " + diagnostic.origin().line() + ":" + diagnostic.origin().column()).toList();
+                + " " + diagnostic.place().line() + ":" + diagnostic.place().column()).toList();
     }
 
     private static LanguageQuery jq(String query) {
@@ -374,7 +374,7 @@ class JourneyTextTest {
         return new LanguageQuery("css", selector, null, Map.of());
     }
 
-    private static String at(String text, Optional<SourcePlace> place) {
+    private static String at(String text, Optional<TextPlace> place) {
         assertTrue(place.isPresent());
         return text.substring(place.get().start(), place.get().end());
     }

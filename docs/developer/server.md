@@ -438,7 +438,7 @@ error:
 2. `SpecificationReader.read` reads the text into the model, with `syntax.*` and `model.*` diagnostics;
 3. `SpecificationCheck.of(model, parameters)` checks the model, the limits of dc, the compile of its texts and
    queries, and the values given for its parameters. `DiagnosticPlaces` gives each diagnostic its place in the text
-   through the reader's `SourceMap`.
+   through the reader's `TextPlaces`.
 
 A text with an error is answered 400 with the diagnostics (`DiagnosticsAnswer`), and the log names only their codes.
 How the language becomes the model is in [the language in code](language.md), and what the check finds in

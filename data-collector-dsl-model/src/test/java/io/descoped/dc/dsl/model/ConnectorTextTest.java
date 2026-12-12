@@ -173,7 +173,7 @@ class ConnectorTextTest {
         assertEquals(new Line("pages", Map.of("login", List.of(new Field.Login("reader"))), Set.of("with"),
                 List.of()), pages);
         assertEquals("reader", pages.login("login"));
-        assertEquals("reader", result.sourceMap().find(BOOKS.step("lines", 0).step("lines", 0).part("login").index(0))
+        assertEquals("reader", result.places().find(BOOKS.step("lines", 0).step("lines", 0).part("login").index(0))
                 .map(place -> TWO_LOGINS.substring(place.start(), place.end())).orElseThrow());
 
         PrintResult printed = SpecificationPrinter.print(result.specification(), Catalog.LANGUAGE);
@@ -236,7 +236,7 @@ class ConnectorTextTest {
     }
 
     private static String find(ReadResult result, StepAddress address) {
-        return result.sourceMap().find(address).map(place -> TEXT.substring(place.start(), place.end()))
+        return result.places().find(address).map(place -> TEXT.substring(place.start(), place.end()))
                 .orElseThrow(() -> new AssertionError("no place for " + address));
     }
 }
