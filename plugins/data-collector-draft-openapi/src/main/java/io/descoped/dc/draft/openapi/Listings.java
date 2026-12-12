@@ -6,6 +6,7 @@ import io.descoped.dc.api.draft.Changes;
 import io.descoped.dc.api.draft.Found;
 import io.descoped.dc.api.draft.ItemShape;
 import io.descoped.dc.api.draft.Resource;
+import io.descoped.dc.draft.openapi.OpenApiDocument.Property;
 import io.descoped.dc.draft.openapi.Operation.Parameter;
 import io.descoped.dc.draft.openapi.Tree.Arr;
 import io.descoped.dc.draft.openapi.Tree.Node;
@@ -36,6 +37,8 @@ final class Listings {
     private static final List<String> SHAPES = List.of("format", "expand", "include", "fields", "select", "embed");
     private static final Pattern PATH_PARAMETER = Pattern.compile("\\{([^{}]+)}");
     private static final String ITEMS = "items";
+    private static final String ARRAY = "array";
+    private static final String NUMBER = "number";
 
     private final OpenApiDocument document;
 
@@ -44,17 +47,19 @@ final class Listings {
     }
 
     /**
-     * The paths of the document whose {@code get} answers a list, in its order; a path that cannot be read, or
-     * whose answer cannot be followed within the document, is left out.
+     * The paths of the document whose {@code get} answers a list, in its order, each one a draft takes as
+     * {@link #resource} does; a path that cannot be read, or whose answer cannot be followed within the document, is
+     * left out.
      *
      * @return the paths
+     * @throws ApiDocumentException if the document's references lead the reader to look at more than it may
      */
-    List<String> paths() {
+    List<String> paths() throws ApiDocumentException {
         List<String> paths = new ArrayList<>();
-        if (!(document.root().get("paths") instanceof Obj all)) {
+        if (!(document.root().get("paths") instanceof Obj(Map<String, Node> all))) {
             return paths;
         }
-        for (String path : all.fields().keySet()) {
+        for (String path : all.keySet()) {
             if (readable(path) && listing(path)) {
                 paths.add(path);
             }
@@ -62,11 +67,15 @@ final class Listings {
         return paths;
     }
 
-    private boolean listing(String path) {
+    private boolean listing(String path) throws ApiDocumentException {
         try {
             Operation operation = Operation.of(document, path);
-            return operation != null && shape(operation, null).isPresent();
-        } catch (ApiDocumentException _) {
+            return operation != null && shape(operation, Pagings.of(document, operation).split()).isPresent();
+        } catch (ApiDocumentException e) {
+            if (document.spent()) {
+                // a document that makes the reader look at too much is refused, not listed in part
+                throw e;
+            }
             // a path whose answer refers to another document, or points at nothing, cannot be drafted
             return false;
         }
@@ -92,9 +101,10 @@ final class Listings {
         String item = Words.singular(name);
         List<String> notes = new ArrayList<>(shape.notes());
         notes.addAll(paged.notes());
-        Map<String, Node> fields = shape.item() == null ? Map.of() : document.properties(shape.item(), shape.at());
+        Map<String, Property> fields = shape.item() == null ? Map.of()
+                : document.properties(shape.item(), shape.at());
         List<List<String>> key = key(fields);
-        Version version = version(fields, shape.at());
+        Version version = version(fields);
         notes.addAll(silences(operation, name, item));
         ItemShape items = new ItemShape(item, shape.split(), key, Found.BY_NAME, version.field(), version.found(),
                 null);
@@ -102,7 +112,7 @@ final class Listings {
                 unset(operation, paged.used()), List.of(), Logins.names(document, operation), notes);
     }
 
-    // what the answer's list is: its path, its item's schema and the reader's notes on it
+    // what the answer's list is: its path, its item's schema and the item's place, and the reader's notes on it
     private record Shape(List<String> split, Obj item, String at, List<String> notes) {
     }
 
@@ -111,24 +121,29 @@ final class Listings {
     private Optional<Shape> shape(Operation operation, List<String> declared) throws ApiDocumentException {
         Obj answer = operation.answer().schema();
         String at = operation.answer().at();
-        if (OpenApiDocument.is(answer, "array")) {
+        if (OpenApiDocument.is(answer, ARRAY)) {
             return Optional.of(item(answer, List.of(), at, List.of()));
         }
         if (!OpenApiDocument.is(answer, "object")) {
             return Optional.empty();
         }
         if (declared != null) {
-            Obj array = at(answer, declared, at);
-            return OpenApiDocument.is(array, "array") ? Optional.of(item(array, declared, at, List.of()))
+            Property array = at(answer, declared, at);
+            Obj schema = array == null ? null : document.object(array.schema(), array.at());
+            return OpenApiDocument.is(schema, ARRAY) ? Optional.of(item(schema, declared, array.at(), List.of()))
                     : Optional.empty();
         }
         List<String> arrays = new ArrayList<>();
         Obj first = null;
-        for (Map.Entry<String, Node> property : document.properties(answer, at).entrySet()) {
-            Obj schema = document.object(property.getValue(), at);
-            if (Words.word(property.getKey()) && OpenApiDocument.is(schema, "array")) {
+        String firstAt = null;
+        for (Map.Entry<String, Property> property : document.properties(answer, at).entrySet()) {
+            Obj schema = document.object(property.getValue().schema(), property.getValue().at());
+            if (Words.word(property.getKey()) && OpenApiDocument.is(schema, ARRAY)) {
                 arrays.add(property.getKey());
-                first = first == null ? schema : first;
+                if (first == null) {
+                    first = schema;
+                    firstAt = property.getValue().at();
+                }
             }
         }
         if (first == null) {
@@ -137,28 +152,37 @@ final class Listings {
         List<String> notes = arrays.size() == 1 ? List.of() : List.of("The answer holds more lists: "
                 + Words.listed(arrays.subList(1, arrays.size())) + ". The draft takes the first, " + arrays.getFirst()
                 + ".");
-        return Optional.of(item(first, List.of(arrays.getFirst()), at, notes));
+        return Optional.of(item(first, List.of(arrays.getFirst()), firstAt, notes));
     }
 
-    // the schema at a path of names of an object's properties
-    private Obj at(Obj schema, List<String> path, String at) throws ApiDocumentException {
+    // the property at a path of names of an object's properties, or null when there is none
+    private Property at(Obj schema, List<String> path, String at) throws ApiDocumentException {
         Obj current = schema;
+        String place = at;
+        Property property = null;
         for (String name : path) {
-            current = current == null ? null : document.object(document.properties(current, at).get(name), at);
+            property = current == null ? null : document.properties(current, place).get(name);
+            if (property == null) {
+                return null;
+            }
+            place = property.at();
+            current = document.object(property.schema(), place);
         }
-        return current;
+        return property;
     }
 
+    // the items of an array at its place
     private Shape item(Obj array, List<String> split, String at, List<String> notes) throws ApiDocumentException {
         Node items = array.get(ITEMS);
         List<String> all = new ArrayList<>(notes);
         OpenApiDocument.schemaName(items).filter(Words::word)
                 .ifPresent(schema -> all.add("Its items are of the schema " + schema + "."));
-        return new Shape(split, document.object(items, OpenApiDocument.child(at, ITEMS)), at, all);
+        String itemsAt = OpenApiDocument.child(at, ITEMS);
+        return new Shape(split, document.object(items, itemsAt), itemsAt, all);
     }
 
     // a field whose name suggests an id
-    private static List<List<String>> key(Map<String, Node> fields) {
+    private static List<List<String>> key(Map<String, Property> fields) {
         for (String name : KEYS) {
             if (fields.containsKey(name)) {
                 return List.of(List.of(name));
@@ -172,20 +196,22 @@ final class Listings {
     }
 
     // a version of a number or text, or an object with a number; else an etag
-    private Version version(Map<String, Node> fields, String at) throws ApiDocumentException {
-        Obj version = document.object(fields.get(VERSION), at);
-        if (OpenApiDocument.is(version, "integer") || OpenApiDocument.is(version, "number")
+    private Version version(Map<String, Property> fields) throws ApiDocumentException {
+        Property field = fields.get(VERSION);
+        Obj version = field == null ? null : document.object(field.schema(), field.at());
+        if (OpenApiDocument.is(version, "integer") || OpenApiDocument.is(version, NUMBER)
                 || OpenApiDocument.is(version, "string")) {
             return new Version(List.of(VERSION), Found.BY_NAME);
         }
         if (OpenApiDocument.is(version, "object")) {
-            Obj number = document.object(document.properties(version, at).get("number"), at);
-            if (OpenApiDocument.is(number, "integer")) {
-                return new Version(List.of(VERSION, "number"), Found.BY_NAME);
+            Property number = document.properties(version, field.at()).get(NUMBER);
+            if (number != null && OpenApiDocument.is(document.object(number.schema(), number.at()), "integer")) {
+                return new Version(List.of(VERSION, NUMBER), Found.BY_NAME);
             }
         }
         for (String name : ETAGS) {
-            if (fields.containsKey(name) && OpenApiDocument.is(document.object(fields.get(name), at), "string")) {
+            Property etag = fields.get(name);
+            if (etag != null && OpenApiDocument.is(document.object(etag.schema(), etag.at()), "string")) {
                 return new Version(List.of(name), Found.BY_NAME);
             }
         }
@@ -231,7 +257,7 @@ final class Listings {
     // the values a parameter may take, those that are words: its enum, or its items' enum
     private static List<String> values(Parameter parameter) {
         Obj schema = parameter.schema();
-        if (schema != null && OpenApiDocument.is(schema, "array") && schema.get(ITEMS) instanceof Obj items) {
+        if (schema != null && OpenApiDocument.is(schema, ARRAY) && schema.get(ITEMS) instanceof Obj items) {
             schema = items;
         }
         if (schema == null || !(schema.get("enum") instanceof Arr(List<Node> values))) {

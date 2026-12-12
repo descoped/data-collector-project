@@ -6,6 +6,7 @@ import com.fasterxml.jackson.core.JsonParser;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.JsonToken;
 import com.fasterxml.jackson.core.StreamReadConstraints;
+import com.fasterxml.jackson.core.exc.StreamConstraintsException;
 import com.fasterxml.jackson.dataformat.yaml.YAMLFactory;
 import com.fasterxml.jackson.dataformat.yaml.YAMLParser;
 import io.descoped.dc.api.draft.ApiDocument;
@@ -84,7 +85,10 @@ final class Tree {
     }
 
     /**
-     * Reads a document: JSON when its first character is <code>{</code> or <code>[</code>, YAML otherwise.
+     * Reads a document: JSON when its first character is <code>{</code> or <code>[</code>, YAML otherwise, and YAML
+     * too when a document that begins as JSON does is not well-formed JSON, as a YAML document in flow style is not.
+     * A document of well-formed JSON is never read as YAML, so what the reader refuses in JSON, such as a key twice,
+     * stays refused.
      *
      * @param bytes the document
      * @return its root
@@ -93,6 +97,28 @@ final class Tree {
      */
     static Node read(byte[] bytes) throws ApiDocumentException {
         boolean json = json(bytes);
+        Parse parse = parse(bytes, json);
+        if (!parse.wellFormed() && json) {
+            // not JSON: perhaps YAML in flow style, which begins with { as JSON does
+            Parse flow = parse(bytes, false);
+            if (flow.wellFormed()) {
+                return flow.root();
+            }
+            throw Refusals.refused(Refusals.MALFORMED, parse.at(), "the document is not well-formed JSON, nor YAML,"
+                    + " or is larger than the reader reads");
+        }
+        if (!parse.wellFormed()) {
+            throw Refusals.refused(Refusals.MALFORMED, parse.at(), "the document is not well-formed YAML, or is"
+                    + " larger than the reader reads");
+        }
+        return parse.root();
+    }
+
+    // a reading by a parser: the root, or the place where the parser found the text not well-formed
+    private record Parse(Node root, boolean wellFormed, String at) {
+    }
+
+    private static Parse parse(byte[] bytes, boolean json) throws ApiDocumentException {
         String format = json ? "JSON" : "YAML";
         try (JsonParser parser = (json ? JSON : YAML).createParser(bytes)) {
             Reading reading = new Reading(parser, !json);
@@ -101,14 +127,13 @@ final class Tree {
                 throw Refusals.refused(Refusals.MORE_DOCUMENTS, place(parser.currentLocation()), "the file holds"
                         + " more than one " + format + " document; an OpenAPI document is one");
             }
-            return root;
+            return new Parse(root, true, null);
+        } catch (StreamConstraintsException e) {
+            throw Refusals.refused(Refusals.MALFORMED, place(e.getLocation()), "the document is larger than the"
+                    + " reader reads");
         } catch (JsonProcessingException e) {
-            throw Refusals.refused(Refusals.MALFORMED, place(e.getLocation()), "the document is not well-formed "
-                    + format + ", or is larger than the reader reads");
-        } catch (IOException e) {
-            throw Refusals.refused(Refusals.MALFORMED, null, "the document cannot be read as " + format + " ("
-                    + e.getClass().getName() + ")");
-        } catch (RuntimeException e) {
+            return new Parse(null, false, place(e.getLocation()));
+        } catch (IOException | RuntimeException e) {
             // the parser's own failures: its class alone, never its message
             throw Refusals.refused(Refusals.MALFORMED, null, "the document cannot be read as " + format + " ("
                     + e.getClass().getName() + ")");

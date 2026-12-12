@@ -237,7 +237,7 @@ shows the document's text.
 
 | Code | What it refuses |
 |---|---|
-| `openapi.malformed` | A document that is not well-formed JSON or YAML (JSON when its first character is `{` or `[`). |
+| `openapi.malformed` | A document that is not well-formed JSON or YAML (JSON when its first character is `{` or `[`, and YAML in flow style when it begins so and is not JSON). |
 | `openapi.too-deep` | Objects and arrays nested deeper than 64. |
 | `openapi.duplicate-key` | A key twice in one object, where a parser would choose which value holds. |
 | `openapi.alias` | A YAML anchor or alias: an alias repeats what its anchor holds, so a small document can be read as a very large one (the billion laughs). |
@@ -245,6 +245,7 @@ shows the document's text.
 | `openapi.version` | A document that is not OpenAPI 3.0 or 3.1: Swagger 2.0, another version, or no object. |
 | `openapi.remote-reference` | A `$ref` to another document or a URL, when the draft needs what it names. It is never fetched; a path whose answer needs one is not among the resources. |
 | `openapi.reference` | A `$ref` within the document that is no JSON pointer, points at nothing, or goes round. |
+| `openapi.too-complex` | References that make the reader look at more schemas than ten times the values of the document, and at least 100,000: schemas whose `allOf` or properties refer to one another over and over make a small document a very large one, as YAML's aliases can. A listing of the resources is refused too, never given in part. |
 | `openapi.resource` | A resource the document does not have, or whose answer holds no list. |
 
 The document is at most 64 MiB, which SnakeYAML is told too (its own bound is 3 MB). A name with a character that does

@@ -9,10 +9,15 @@ import io.descoped.dc.draft.openapi.Tree.Scalar;
 
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayDeque;
+import java.util.Collections;
+import java.util.Deque;
+import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.regex.Pattern;
 
 /**
@@ -20,6 +25,12 @@ import java.util.regex.Pattern;
  * (<code>#/...</code>, a JSON pointer) is followed, at most {@value #MOST_HOPS} in a row; a reference to anything else
  * (another file, a URL, an anchor of JSON Schema) is refused when the reader needs what it names, and never fetched.
  * Places are JSON pointers of the document's names, a name that is not a plain one shown as {@code *}.
+ * <p>
+ * References can make a small document a large one, as YAML's aliases can: a schema whose {@code allOf} or properties
+ * refer to it, or to one another, many times over. So the schemas the reader looks at for one read are counted, and a
+ * read that looks at more than {@value #VISITS_PER_VALUE} times the values of the document, and at least
+ * {@value #LEAST_VISITS}, is refused ({@code openapi.too-complex}). The work of a read grows with the document, never
+ * faster.
  */
 final class OpenApiDocument {
 
@@ -27,18 +38,36 @@ final class OpenApiDocument {
     static final int MOST_HOPS = 32;
     /** The most levels of {@code allOf} a schema's properties are gathered from. */
     static final int MOST_ALL_OF = 8;
+    /** The fewest schemas a read may look at before it is refused, however small the document. */
+    static final int LEAST_VISITS = 100_000;
+    /** How many times its values a read may look at a document's schemas, past {@link #LEAST_VISITS}. */
+    static final int VISITS_PER_VALUE = 10;
 
     private static final Pattern VERSION = Pattern.compile("3\\.[01]\\.\\d{1,4}");
     // a name a pointer shows as it is
     private static final Pattern PLAIN = Pattern.compile("[\\w.$@{}:+/~-]{1,80}");
     private static final String REF = "$ref";
+    private static final String ALL_OF = "allOf";
 
     private final Obj root;
     private final String version;
+    // the most schemas this read looks at, and how many it has looked at
+    private final long mostVisits;
+    private long visits;
 
     private OpenApiDocument(Obj root, String version) {
         this.root = root;
         this.version = version;
+        this.mostVisits = Math.max(LEAST_VISITS, (long) VISITS_PER_VALUE * values(root));
+    }
+
+    /**
+     * A property of a schema: its schema, whose references are not followed yet, and its place.
+     *
+     * @param schema the schema
+     * @param at     its place
+     */
+    record Property(Node schema, String at) {
     }
 
     /**
@@ -78,9 +107,11 @@ final class OpenApiDocument {
      * @param node the value, or {@code null}
      * @param at   its place
      * @return the value it is, or {@code null}
-     * @throws ApiDocumentException if a reference goes to another document, points at nothing, or goes round
+     * @throws ApiDocumentException if a reference goes to another document, points at nothing, or goes round, or
+     *                              the read has looked at more schemas than it may
      */
     Node resolve(Node node, String at) throws ApiDocumentException {
+        visit(at);
         Node current = node;
         String place = at;
         for (int hop = 0; current instanceof Obj object && string(object.get(REF)) != null; hop++) {
@@ -127,33 +158,73 @@ final class OpenApiDocument {
     }
 
     /**
-     * The properties of a schema, by name, those of its {@code allOf} after its own, in the document's order.
+     * The properties of a schema, by name, those of its {@code allOf} after its own, in the document's order; a
+     * schema its {@code allOf} reaches more than once is gathered once.
      *
      * @param schema the schema, its references followed
      * @param at     its place
-     * @return the properties, each a schema whose references are not followed yet
+     * @return the properties, each with its place
      * @throws ApiDocumentException if a reference cannot be followed
      */
-    Map<String, Node> properties(Obj schema, String at) throws ApiDocumentException {
-        Map<String, Node> properties = new LinkedHashMap<>();
-        gather(schema, at, 0, properties);
+    Map<String, Property> properties(Obj schema, String at) throws ApiDocumentException {
+        Map<String, Property> properties = new LinkedHashMap<>();
+        gather(schema, at, 0, Collections.newSetFromMap(new IdentityHashMap<>()), properties);
         return properties;
     }
 
-    private void gather(Obj schema, String at, int depth, Map<String, Node> properties) throws ApiDocumentException {
-        if (schema == null || depth > MOST_ALL_OF) {
+    private void gather(Obj schema, String at, int depth, Set<Obj> gathered, Map<String, Property> properties)
+            throws ApiDocumentException {
+        if (schema == null || depth > MOST_ALL_OF || !gathered.add(schema)) {
             return;
         }
-        if (schema.get("properties") instanceof Obj own) {
-            own.fields().forEach(properties::putIfAbsent);
+        if (schema.get("properties") instanceof Obj(Map<String, Node> own)) {
+            String ownAt = child(at, "properties");
+            own.forEach((name, property) -> properties.putIfAbsent(name, new Property(property, child(ownAt, name))));
         }
-        if (schema.get("allOf") instanceof Arr(List<Node> parts)) {
-            String allOf = child(at, "allOf");
+        if (schema.get(ALL_OF) instanceof Arr(List<Node> parts)) {
+            String allOf = child(at, ALL_OF);
             for (int i = 0; i < parts.size(); i++) {
                 String part = child(allOf, String.valueOf(i));
-                gather(object(parts.get(i), part), part, depth + 1, properties);
+                gather(object(parts.get(i), part), part, depth + 1, gathered, properties);
             }
         }
+    }
+
+    /**
+     * Whether the read has looked at more schemas than it may, so that it is refused wherever it goes on.
+     *
+     * @return whether it has
+     */
+    boolean spent() {
+        return visits > mostVisits;
+    }
+
+    // one more schema looked at, refused past the read's most
+    private void visit(String at) throws ApiDocumentException {
+        if (++visits > mostVisits) {
+            throw Refusals.refused(Refusals.TOO_COMPLEX, at, "the document's references lead the reader to look at"
+                    + " more than " + mostVisits + " schemas, the most a document of its size allows: schemas that"
+                    + " refer to one another over and over make a small document a very large one");
+        }
+    }
+
+    // the values of a tree: its objects, arrays and scalars
+    private static long values(Node root) {
+        long values = 0;
+        Deque<Node> left = new ArrayDeque<>();
+        left.push(root);
+        while (!left.isEmpty()) {
+            Node node = left.pop();
+            values++;
+            switch (node) {
+                case Obj(Map<String, Node> fields) -> fields.values().forEach(left::push);
+                case Arr(List<Node> items) -> items.forEach(left::push);
+                case Scalar _ -> {
+                    // a scalar holds no more values
+                }
+            }
+        }
+        return values;
     }
 
     /**
@@ -177,7 +248,7 @@ final class OpenApiDocument {
         }
         return switch (type) {
             case "array" -> schema.get("items") != null;
-            case "object" -> schema.get("properties") != null || schema.get("allOf") != null;
+            case "object" -> schema.get("properties") != null || schema.get(ALL_OF) != null;
             default -> false;
         };
     }

@@ -26,6 +26,7 @@ final class Logins {
 
     private static final String WELL_KNOWN = "/.well-known/openid-configuration";
     private static final String SECURITY = "security";
+    private static final String SCHEME = "Security scheme ";
 
     private Logins() {
     }
@@ -104,8 +105,8 @@ final class Logins {
             return required;
         }
         for (Node alternative : alternatives) {
-            if (alternative instanceof Obj requirement) {
-                requirement.fields().forEach((name, scopes) -> {
+            if (alternative instanceof Obj(Map<String, Node> requirement)) {
+                requirement.forEach((name, scopes) -> {
                     if (Words.word(name) && schemes.get(name) != null) {
                         required.merge(name, scopes(scopes), Logins::joined);
                     }
@@ -151,7 +152,7 @@ final class Logins {
     }
 
     private static LoginOption unknown(String name, List<String> notes) {
-        notes.add("Security scheme " + name + " is not one the reader can write: write its login.");
+        notes.add(SCHEME + name + " is not one the reader can write: write its login.");
         return null;
     }
 
@@ -181,10 +182,10 @@ final class Logins {
                 && url.length() > "https://".length() + WELL_KNOWN.length()) {
             issuer = url.substring(0, url.length() - WELL_KNOWN.length());
         } else {
-            notes.add("Security scheme " + name + ": its OpenID Connect URL is not an https issuer's discovery URL,"
+            notes.add(SCHEME + name + ": its OpenID Connect URL is not an https issuer's discovery URL,"
                     + " so the draft has no issuer.");
         }
-        notes.add("Security scheme " + name + " is OpenID Connect: the document does not say which grant a machine"
+        notes.add(SCHEME + name + " is OpenID Connect: the document does not say which grant a machine"
                 + " may use. The draft writes client credentials, which the issuer must allow its client.");
         return new LoginOption.ClientCredentials(name, issuer, null, scopes);
     }

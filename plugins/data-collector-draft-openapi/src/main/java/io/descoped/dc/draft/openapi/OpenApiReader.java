@@ -27,7 +27,8 @@ import java.util.regex.Pattern;
  * <p>
  * It reads the bytes it is given and nothing else: a reference within the document is followed, one to another
  * document is refused ({@code openapi.remote-reference}) and never fetched. The document is read hardened: at most
- * 64 deep, no key twice in an object, no YAML anchor or alias, one YAML document, and a refusal names a line and a
+ * 64 deep, no key twice in an object, no YAML anchor or alias, one YAML document, references that never make it look
+ * at more schemas than the document's size allows ({@code openapi.too-complex}), and a refusal names a line and a
  * column or a pointer, never the document's text.
  */
 public final class OpenApiReader implements ApiDocumentReader {
@@ -36,6 +37,8 @@ public final class OpenApiReader implements ApiDocumentReader {
     private static final int HEAD = 4096;
     private static final Pattern JSON_VERSION = Pattern.compile("\"openapi\"\\s*:\\s*\"3\\.");
     private static final Pattern YAML_VERSION = Pattern.compile("(?m)^[\"']?openapi[\"']?[ \\t]*:[ \\t]*[\"']?3\\.");
+    // the version in YAML of flow style, which begins with { as JSON does: a name that need not be quoted
+    private static final Pattern FLOW_VERSION = Pattern.compile("[{,]\\s*[\"']?openapi[\"']?\\s*:\\s*[\"']?3\\.");
     private static final Pattern VARIABLE = Pattern.compile("\\{([^{}]*)}");
     private static final Pattern ABSOLUTE = Pattern.compile("[A-Za-z][A-Za-z0-9+.-]*://.*|\\{.*");
     private static final String GIVE_SERVICE = "give the service's root when you draft (--service)";
@@ -59,7 +62,7 @@ public final class OpenApiReader implements ApiDocumentReader {
     public boolean reads(byte[] head) {
         String text = new String(head, 0, Math.min(head.length, HEAD), StandardCharsets.UTF_8).replace("\uFEFF", "");
         if (text.stripLeading().startsWith("{")) {
-            return JSON_VERSION.matcher(text).find();
+            return JSON_VERSION.matcher(text).find() || FLOW_VERSION.matcher(text).find();
         }
         return YAML_VERSION.matcher(text).find();
     }

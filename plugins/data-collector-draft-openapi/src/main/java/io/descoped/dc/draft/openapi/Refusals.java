@@ -25,6 +25,8 @@ final class Refusals {
     static final String REMOTE_REFERENCE = "openapi.remote-reference";
     /** A reference within the document that points at nothing, is no JSON pointer, or goes round. */
     static final String REFERENCE = "openapi.reference";
+    /** References that lead the reader to look at more schemas than one read may, for the document's size. */
+    static final String TOO_COMPLEX = "openapi.too-complex";
     /** A resource the document does not have, or whose answer holds no list. */
     static final String RESOURCE = "openapi.resource";
 

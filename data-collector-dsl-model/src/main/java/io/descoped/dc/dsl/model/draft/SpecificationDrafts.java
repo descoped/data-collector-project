@@ -79,7 +79,7 @@ public final class SpecificationDrafts {
     private static final Pattern JQ_NAME = Pattern.compile("[A-Za-z_]\\w*");
     // a parameter of a path: its name in braces
     private static final Pattern PATH_PARAMETER = Pattern.compile("\\{([^{}]+)}");
-    // a placeholder of a template: a name in ${}
+    // a placeholder of a template: a dollar sign, then a name in braces
     private static final Pattern PLACEHOLDER = Pattern.compile("\\$\\{([^{}]+)}");
     // an absolute URL: its origin, and its path
     private static final Pattern URL = Pattern.compile("(https?://[^/?#\\s]+)(/[^?#\\s]*)?");

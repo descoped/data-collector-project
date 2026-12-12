@@ -176,8 +176,10 @@ A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2
   credentials, `openIdConnect`, a key in a header, `http` bearer and basic, `mutualTLS`); and the first server with its
   variables. What OpenAPI cannot say (the order, which items a listing gives, deletions, limits, which grant a machine
   may use) is a comment. It follows a `$ref` within the document only and refuses one to another
-  (`openapi.remote-reference`), and refuses a YAML anchor or alias, a key twice, more than 64 levels and Swagger 2.0,
-  each with an `openapi.*` code. A `Link` header is not read, which a comment says.
+  (`openapi.remote-reference`), and refuses a YAML anchor or alias, a key twice, more than 64 levels, references that
+  make it look at more schemas than ten times the document's values (`openapi.too-complex`) and Swagger 2.0, each
+  with an `openapi.*` code; YAML in flow style, which begins with `{`, is read as YAML. A `Link` header is not read,
+  which a comment says.
 - In a draft, a cursor's next link reads the path's parameters as bindings (`with { name }`), so the draft checks
   clean, and a feed's comment says that a later run asks its last page again and writes what it gained.
 - A reader of another format is a plug-in of a new kind, `io.descoped.dc.api.draft.ApiDocumentReader`, with its

@@ -34,18 +34,20 @@ final class Pagings {
     // the names, as Words.normal makes them, that suggest a meaning
     private static final Set<String> SIZES = Set.of("limit", "size", "pagesize", "perpage", "count", "top",
             "maxresults", "maxitems", "pagelimit");
-    private static final Set<String> CURSOR_PARAMETERS = Set.of("cursor", "after", "pagetoken", "nextpagetoken",
+    private static final String CURSOR = "cursor";
+    private static final String OFFSET = "offset";
+    private static final Set<String> CURSOR_PARAMETERS = Set.of(CURSOR, "after", "pagetoken", "nextpagetoken",
             "continuationtoken", "continuation", "nexttoken", "pagecursor", "starttoken");
-    private static final Set<String> CURSOR_FIELDS = Set.of("nextcursor", "cursor", "nextpagetoken", "pagetoken",
+    private static final Set<String> CURSOR_FIELDS = Set.of("nextcursor", CURSOR, "nextpagetoken", "pagetoken",
             "nexttoken", "continuationtoken", "continuation", "endcursor", "after");
     private static final Set<String> NEXT_LINKS = Set.of("next", "nextlink", "nexturl", "nextpageurl", "nexthref",
             "odatanextlink");
-    private static final Set<String> OFFSETS = Set.of("offset", "skip", "start", "startindex");
+    private static final Set<String> OFFSETS = Set.of(OFFSET, "skip", "start", "startindex");
     private static final Set<String> PAGES = Set.of("page", "pagenumber", "pageno", "pageindex");
     // the deepest object of the answer a field is looked for in
     private static final int MOST_FIELD_DEPTH = 3;
-    // a JSONPath of names from the root, as x-speakeasy-pagination writes one
-    private static final Pattern JSON_PATH = Pattern.compile("\\$((\\.[^.\\[\\]\\s]+)*)");
+    // a name of a JSONPath of names, as x-speakeasy-pagination writes one: no dot, bracket or white space
+    private static final Pattern JSON_PATH_NAME = Pattern.compile("[^.\\[\\]\\s]+");
     private static final String SPEAKEASY = "x-speakeasy-pagination";
     private static final String LINK_HEADER = "Paging by a Link header (RFC 8288) is not in api's language yet";
 
@@ -64,8 +66,14 @@ final class Pagings {
     record Paged(Paging paging, PageSize size, Set<String> used, List<String> split, List<String> notes) {
     }
 
-    // a field of the answer: its path from the answer and its schema
-    private record Field(List<String> path, Obj schema) {
+    // a field of the answer: its path from the answer, its schema and its place, and the schemas of the objects on
+    // its path, the answer's first
+    private record Field(List<String> path, Obj schema, String at, List<Obj> within) {
+
+        // whether a schema is that of an object on the field's path, or the field's own
+        boolean onPath(Obj other) {
+            return other == schema || within.stream().anyMatch(each -> each == other);
+        }
     }
 
     /**
@@ -204,26 +212,32 @@ final class Pagings {
         return Optional.empty();
     }
 
-    // the fields of the answer that are not arrays, by breadth, in the objects at most three deep
+    // the fields of the answer that are not arrays, by breadth, in the objects at most three deep; an object whose
+    // schema is already one on its path is not looked into again
     private static List<Field> fields(OpenApiDocument document, Obj answer, String at) throws ApiDocumentException {
         List<Field> fields = new ArrayList<>();
         if (!OpenApiDocument.is(answer, "object")) {
             return fields;
         }
         Deque<Field> objects = new ArrayDeque<>();
-        objects.add(new Field(List.of(), answer));
+        objects.add(new Field(List.of(), answer, at, List.of()));
         while (!objects.isEmpty()) {
             Field object = objects.poll();
-            for (Map.Entry<String, Node> property : document.properties(object.schema(), at).entrySet()) {
-                Obj schema = document.object(property.getValue(), at);
+            List<Obj> within = new ArrayList<>(object.within());
+            within.add(object.schema());
+            for (Map.Entry<String, OpenApiDocument.Property> property
+                    : document.properties(object.schema(), object.at()).entrySet()) {
+                String fieldAt = property.getValue().at();
+                Obj schema = document.object(property.getValue().schema(), fieldAt);
                 if (!Words.word(property.getKey()) || OpenApiDocument.is(schema, "array")) {
                     continue;
                 }
                 List<String> path = new ArrayList<>(object.path());
                 path.add(property.getKey());
-                Field field = new Field(List.copyOf(path), schema == null ? new Obj(Map.of()) : schema);
+                Field field = new Field(List.copyOf(path), schema == null ? new Obj(Map.of()) : schema, fieldAt,
+                        List.copyOf(within));
                 fields.add(field);
-                if (OpenApiDocument.is(schema, "object") && path.size() < MOST_FIELD_DEPTH) {
+                if (OpenApiDocument.is(schema, "object") && path.size() < MOST_FIELD_DEPTH && !object.onPath(schema)) {
                     objects.add(field);
                 }
             }
@@ -301,9 +315,9 @@ final class Pagings {
         return switch (type == null ? "" : type) {
             case "url" -> jsonPath(outputs.get("nextUrl")).filter(path -> !path.isEmpty())
                     .map(path -> new Paging.NextLink(path, Found.DECLARED));
-            case "cursor" -> inputs.containsKey("cursor") ? jsonPath(outputs.get("nextCursor"))
+            case CURSOR -> inputs.containsKey(CURSOR) ? jsonPath(outputs.get("nextCursor"))
                     .filter(path -> !path.isEmpty())
-                    .map(path -> new Paging.Cursor(inputs.get("cursor").name(), path, Found.DECLARED))
+                    .map(path -> new Paging.Cursor(inputs.get(CURSOR).name(), path, Found.DECLARED))
                     : Optional.empty();
             case "offsetLimit" -> offsetLimit(inputs, notes);
             default -> Optional.empty();
@@ -311,9 +325,9 @@ final class Pagings {
     }
 
     private static Optional<Paging> offsetLimit(Map<String, Parameter> inputs, List<String> notes) {
-        if (inputs.containsKey("offset")) {
+        if (inputs.containsKey(OFFSET)) {
             notes.add(offsetNote());
-            return Optional.of(new Paging.Offset(inputs.get("offset").name(), Found.DECLARED));
+            return Optional.of(new Paging.Offset(inputs.get(OFFSET).name(), Found.DECLARED));
         }
         if (inputs.containsKey("page")) {
             return Optional.of(pageNumber(inputs.get("page"), Found.DECLARED, notes));
@@ -344,10 +358,17 @@ final class Pagings {
     // a JSONPath of names from the root, such as $.links.next; empty for $ alone
     private static Optional<List<String>> jsonPath(Node node) {
         String path = OpenApiDocument.string(node);
-        if (path == null || !JSON_PATH.matcher(path).matches()) {
+        if (path == null || !path.startsWith("$")) {
             return Optional.empty();
         }
-        List<String> names = path.length() == 1 ? List.of() : List.of(path.substring(2).split("\\."));
-        return names.stream().allMatch(Words::word) ? Optional.of(names) : Optional.empty();
+        if (path.length() == 1) {
+            return Optional.of(List.of());
+        }
+        if (path.charAt(1) != '.') {
+            return Optional.empty();
+        }
+        List<String> names = List.of(path.substring(2).split("\\.", -1));
+        return names.stream().allMatch(name -> JSON_PATH_NAME.matcher(name).matches() && Words.word(name))
+                ? Optional.of(names) : Optional.empty();
     }
 }

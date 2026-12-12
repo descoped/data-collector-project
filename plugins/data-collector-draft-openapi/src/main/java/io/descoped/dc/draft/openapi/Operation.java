@@ -24,6 +24,9 @@ import java.util.Map;
  */
 record Operation(String path, String at, Obj get, List<Parameter> parameters, Answer answer) {
 
+    private static final String PARAMETERS = "parameters";
+    private static final String SCHEMA = "schema";
+
     /**
      * A parameter of the operation.
      *
@@ -75,8 +78,8 @@ record Operation(String path, String at, Obj get, List<Parameter> parameters, An
             return null;
         }
         Map<String, Parameter> parameters = new LinkedHashMap<>();
-        parameters(document, item.get("parameters"), OpenApiDocument.child(itemAt, "parameters"), parameters);
-        parameters(document, get.get("parameters"), OpenApiDocument.child(at, "parameters"), parameters);
+        parameters(document, item.get(PARAMETERS), OpenApiDocument.child(itemAt, PARAMETERS), parameters);
+        parameters(document, get.get(PARAMETERS), OpenApiDocument.child(at, PARAMETERS), parameters);
         return new Operation(path, at, get, List.copyOf(parameters.values()), answer(document, get, at));
     }
 
@@ -97,10 +100,10 @@ record Operation(String path, String at, Obj get, List<Parameter> parameters, An
             String name = parameter == null ? null : OpenApiDocument.string(parameter.get("name"));
             String in = parameter == null ? null : OpenApiDocument.string(parameter.get("in"));
             if (name != null && in != null) {
-                String schemaAt = OpenApiDocument.child(place, "schema");
+                String schemaAt = OpenApiDocument.child(place, SCHEMA);
                 parameters.put(in + " " + name, new Parameter(name, in,
                         "true".equals(OpenApiDocument.scalar(parameter.get("required"))),
-                        document.object(parameter.get("schema"), schemaAt), schemaAt));
+                        document.object(parameter.get(SCHEMA), schemaAt), schemaAt));
             }
         }
     }
@@ -125,8 +128,8 @@ record Operation(String path, String at, Obj get, List<Parameter> parameters, An
 
     private static Answer answer(OpenApiDocument document, Obj response, String at, boolean tooMany)
             throws ApiDocumentException {
-        boolean link = response.get("headers") instanceof Obj headers
-                && headers.fields().keySet().stream().anyMatch(name -> name.equalsIgnoreCase("Link"));
+        boolean link = response.get("headers") instanceof Obj(Map<String, Node> headers)
+                && headers.keySet().stream().anyMatch(name -> name.equalsIgnoreCase("Link"));
         if (!(response.get("content") instanceof Obj content)) {
             return new Answer(null, at, link, tooMany);
         }
@@ -135,8 +138,8 @@ record Operation(String path, String at, Obj get, List<Parameter> parameters, An
             String mediaAt = OpenApiDocument.child(contentAt, media);
             Obj type = document.object(content.get(media), mediaAt);
             if (type != null) {
-                String schemaAt = OpenApiDocument.child(mediaAt, "schema");
-                return new Answer(document.object(type.get("schema"), schemaAt), schemaAt, link, tooMany);
+                String schemaAt = OpenApiDocument.child(mediaAt, SCHEMA);
+                return new Answer(document.object(type.get(SCHEMA), schemaAt), schemaAt, link, tooMany);
             }
         }
         return new Answer(null, at, link, tooMany);
