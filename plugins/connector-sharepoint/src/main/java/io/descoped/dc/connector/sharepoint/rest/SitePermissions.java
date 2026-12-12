@@ -74,6 +74,8 @@ public final class SitePermissions {
     static final String SKIPPED = "permissions-skipped";
 
     private static final byte[] EMPTY = "{}".getBytes(StandardCharsets.UTF_8);
+    // the pass whose scan of a list's items ended, in the list's part
+    private static final String ITEMS_PASS = "items";
 
     /**
      * What the text asks for.
@@ -248,8 +250,7 @@ public final class SitePermissions {
             return;
         }
         String at = web + "/_api/web";
-        Boolean unique = Roles.unique(rest, at);
-        Roles.Read read = Boolean.TRUE.equals(unique) ? Roles.assignments(rest, at, keepUrls) : null;
+        Roles.Read read = Roles.unique(rest, at) == Roles.Own.YES ? Roles.assignments(rest, at, keepUrls) : null;
         settle(context, part, state, read, Parts.site(site.id()), pass);
     }
 
@@ -266,15 +267,15 @@ public final class SitePermissions {
             return;
         }
         if (state.path("pass").asLong() != pass) {
-            Boolean unique = Roles.unique(rest, at);
-            if (unique == null) {
+            Roles.Own unique = Roles.unique(rest, at);
+            if (unique == Roles.Own.GONE) {
                 listGone(context, site.id(), listId, held.list(site.id(), listId).buckets, items, state, part, pass);
                 return;
             }
-            Roles.Read read = unique ? Roles.assignments(rest, at, keepUrls) : null;
+            Roles.Read read = unique == Roles.Own.YES ? Roles.assignments(rest, at, keepUrls) : null;
             state = settle(context, part, state, read, Parts.list(site.id(), listId), pass);
         }
-        if (items && state.path("items").asLong() != pass) {
+        if (items && state.path(ITEMS_PASS).asLong() != pass) {
             Set<Long> buckets = ListItems.scan(rest, context, held.list(site.id(), listId), site.id(), listId, at,
                     keepUrls, pass);
             if (buckets != null) {
@@ -282,7 +283,7 @@ public final class SitePermissions {
                 listGone(context, site.id(), listId, buckets, true, state, part, pass);
                 return;
             }
-            state.put("items", pass);
+            state.put(ITEMS_PASS, pass);
             context.commit(PartChanges.none().put(part, state.toString()));
         }
     }
@@ -299,7 +300,7 @@ public final class SitePermissions {
         }
         ObjectNode marked = state.deepCopy();
         marked.remove("hash");
-        marked.put("pass", pass).put("items", pass).put("gone", pass);
+        marked.put("pass", pass).put(ITEMS_PASS, pass).put("gone", pass);
         Commits commits = new Commits(context);
         commits.put(part, marked.toString());
         if (items) {

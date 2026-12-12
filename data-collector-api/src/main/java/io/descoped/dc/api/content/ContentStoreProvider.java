@@ -91,7 +91,9 @@ public interface ContentStoreProvider {
      * @throws ServiceConfigurationError if more than one provider has the name, or a provider cannot be loaded
      */
     static ContentStore openBeside(String name, String purpose, Map<String, String> configuration) {
-        if (!Objects.requireNonNull(purpose, "purpose").matches("[a-z0-9]+(-[a-z0-9]+)*")) {
+        // lower case words joined by -, checked without a repeated group, which the JDK's regex recurses on
+        if (!Objects.requireNonNull(purpose, "purpose").matches("[a-z0-9-]+") || purpose.startsWith("-")
+                || purpose.endsWith("-") || purpose.contains("--")) {
             throw new IllegalArgumentException("The purpose of a store beside another is not lower case words joined"
                     + " by -");
         }

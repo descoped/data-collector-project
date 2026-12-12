@@ -45,6 +45,7 @@ public final class DeltaPart {
     // the levels of permissions a delta link was made for, from the least: a level above the link's lists the part again
     private static final List<String> LEVELS = List.of("libraries", "files");
     private static final Duration BEFORE_SINCE = Duration.ofMinutes(10);
+    private static final String SINCE = "since";
 
     /**
      * What the walk does with a page of the delta, before dc commits it.
@@ -171,6 +172,24 @@ public final class DeltaPart {
      * @throws InterruptedException when the run was stopped
      */
     public void walk(Pages pages) throws InterruptedException {
+        JsonNode state = state();
+        boolean inPass = state != null && state.path("pass").asLong() == pass;
+        if (inPass && state.path("ended").asBoolean()) {
+            return;
+        }
+        Course course = new Course(state == null ? start : state.path("link").asText(start), state != null && !inPass,
+                inPass ? Graph.text(state, SINCE) : null);
+        String sinceBefore = state == null ? null : Graph.text(state, SINCE);
+        // a part in this pass goes on as it began: from its start when it has no since of an earlier pass in it
+        whole = state == null || inPass && state.path("whole").asBoolean();
+        String after = inPass ? Graph.text(state, "after") : sinceBefore;
+        changedAfter = whole ? null : instant(after);
+        read(pages, course, sinceBefore);
+    }
+
+    // the part's delta state, with what is kept of it; null when it has none, or none that serves the permissions the
+    // text asks for now
+    private JsonNode state() {
         JsonNode held = context.state().part(part).map(Graph::json).orElse(null);
         for (String field : KEPT) {
             if (held != null && held.has(field)) {
@@ -181,24 +200,19 @@ public final class DeltaPart {
         JsonNode state = held != null && held.has("link") ? held : null;
         if (mode == null) {
             kept.remove("perm");
-        } else {
-            // a delta link made for fewer permissions says nothing of the sharing it was not asked for
-            if (state != null && rank(mode) > rank(Graph.text(state, "perm"))) {
-                context.restarted(part, Codes.REREAD);
-                state = null;
-            }
-            kept.put("perm", mode);
+            return state;
         }
-        boolean inPass = state != null && state.path("pass").asLong() == pass;
-        if (inPass && state.path("ended").asBoolean()) {
-            return;
+        kept.put("perm", mode);
+        // a delta link made for fewer permissions says nothing of the sharing it was not asked for
+        if (state != null && rank(mode) > rank(Graph.text(state, "perm"))) {
+            context.restarted(part, Codes.REREAD);
+            return null;
         }
-        Course course = new Course(state == null ? start : state.path("link").asText(start), state != null && !inPass,
-                inPass ? Graph.text(state, "since") : null);
-        String sinceBefore = state == null ? null : Graph.text(state, "since");
-        // a part in this pass goes on as it began: from its start when it has no since of an earlier pass in it
-        whole = state == null || inPass && state.path("whole").asBoolean();
-        changedAfter = whole ? null : instant(inPass ? Graph.text(state, "after") : sinceBefore);
+        return state;
+    }
+
+    // the pages of the delta from where the course stands, each committed, to the delta link that ends it
+    private void read(Pages pages, Course course, String sinceBefore) throws InterruptedException {
         while (true) {
             Answer page = graph.send(ask(course.url));
             if (page.status() == 410) {
@@ -251,7 +265,7 @@ public final class DeltaPart {
         now.put("link", next != null ? next : delta);
         now.put("ended", next == null);
         if (since != null) {
-            now.put("since", since);
+            now.put(SINCE, since);
         }
         if (next != null) {
             // what a pass that goes on needs to read as this one began

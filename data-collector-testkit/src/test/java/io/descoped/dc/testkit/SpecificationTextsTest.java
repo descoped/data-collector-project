@@ -39,19 +39,20 @@ class SpecificationTextsTest {
 
     @Test
     void aTextThatIsNotHeldFailsWithWhy() {
+        String loose = SpecificationCaseTest.EVENTS.replace("  topic", "topic");
         AssertionFailedError layout = assertThrows(AssertionFailedError.class,
-                () -> SpecificationTexts.assertHeld("loose.dc", SpecificationCaseTest.EVENTS.replace("  topic", "topic")));
+                () -> SpecificationTexts.assertHeld("loose.dc", loose));
         assertTrue(layout.getMessage().contains("not in the formatter's layout"), layout::getMessage);
 
+        String mistaken = SpecificationCaseTest.EVENTS.replace("store entry", "store");
         AssertionFailedError mistake = assertThrows(AssertionFailedError.class,
-                () -> SpecificationTexts.assertHeld("mistake.dc", SpecificationCaseTest.EVENTS.replace("store entry",
-                        "store")));
+                () -> SpecificationTexts.assertHeld("mistake.dc", mistaken));
         assertTrue(mistake.getMessage().contains("mistake.dc"), mistake::getMessage);
 
         // a parameter the text never names a value for, which reads, prints, but does not pass the check
+        String unnamed = SpecificationCaseTest.EVENTS.replace("kind=${kind}", "kind=${unknown}");
         AssertionFailedError refused = assertThrows(AssertionFailedError.class,
-                () -> SpecificationTexts.assertHeld("refused.dc", SpecificationCaseTest.EVENTS
-                        .replace("kind=${kind}", "kind=${unknown}")));
+                () -> SpecificationTexts.assertHeld("refused.dc", unnamed));
         assertTrue(refused.getMessage().contains("does not pass dc's check"), refused::getMessage);
     }
 

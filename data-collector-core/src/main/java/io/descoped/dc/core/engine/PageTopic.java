@@ -146,9 +146,7 @@ final class PageTopic {
         if (RecordPosition.PASS.equals(pageRecord.kind())) {
             summary.set(SINCE, streamAt.deepCopy());
             if (summary.has("started")) {
-                ObjectNode passAt = summary.putObject(PASS_AT);
-                passAt.put(AFTER, pagesAfter == null ? null : pagesAfter.toString());
-                passAt.put(COUNT, last - first);
+                pagesAt(summary, PASS_AT);
             }
         } else if (before != null) {
             for (String place : new String[]{SINCE, PASS_AT}) {
@@ -158,9 +156,7 @@ final class PageTopic {
             }
         }
         if (RecordPosition.JOURNEY.equals(pageRecord.kind()) && pageRecord.document() != null) {
-            ObjectNode recordAt = summary.putObject(RECORD_AT);
-            recordAt.put(AFTER, pagesAfter == null ? null : pagesAfter.toString());
-            recordAt.put(COUNT, last - first);
+            pagesAt(summary, RECORD_AT);
         }
         if (pageRecord.checkpoint().closes() && opening != null) {
             summary.set(CHECKPOINT, opening.deepCopy());
@@ -170,11 +166,19 @@ final class PageTopic {
         return summary;
     }
 
+    // where in the page topic a record is: after the message the topic had last as the run began, and after how many
+    // records this run wrote before it
+    private void pagesAt(ObjectNode summary, String place) {
+        ObjectNode at = summary.putObject(place);
+        at.put(AFTER, pagesAfter == null ? null : pagesAfter.toString());
+        at.put(COUNT, last - first);
+    }
+
     // where a checkpoint whose first record is numbered n starts: after the page topic's last message now
     private ObjectNode anchor(long n) {
         UUID[] lastId = new UUID[1];
         try {
-            contentStore.last(topic + "-pages", message -> lastId[0] = message.id());
+            contentStore.last(topic + SUFFIX, message -> lastId[0] = message.id());
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             throw new IllegalStateException("Interrupted while the page topic's last record was read", e);

@@ -196,10 +196,14 @@ class HostLimiterTest {
         assertBand(3, 6, List.of(4, 6, 2, 3, 4, 2, 3, 4, 5), List.of(2, 4, 3, 4, 2, 3, 4, 5, 3));
         assertBand(3, 6, List.of(6, 4, 2, 3, 4, 2, 3), List.of(4, 2, 3, 4, 2, 3, 4));
         assertBand(3, 6, List.of(6, 4, 2, 3, 4), List.of(4, 2, 3, 4, 5));
-        assertThrows(AssertionError.class, () -> assertBand(3, 6, List.of(3, 4), List.of(4, 5)));
-        assertThrows(AssertionError.class, () -> assertBand(3, 6, List.of(6, 5, 4), List.of(5, 4, 4)));
-        assertThrows(AssertionError.class, () -> assertBand(3, 6, List.of(6, 4, 2), List.of(4, 2, 5)));
-        assertThrows(AssertionError.class, () -> assertBand(3, 6, List.of(6, 4, 5, 6), List.of(4, 5, 6, 5)));
+        assertNoBand(3, 6, List.of(3, 4), List.of(4, 5));
+        assertNoBand(3, 6, List.of(6, 5, 4), List.of(5, 4, 4));
+        assertNoBand(3, 6, List.of(6, 4, 2), List.of(4, 2, 5));
+        assertNoBand(3, 6, List.of(6, 4, 5, 6), List.of(4, 5, 6, 5));
+    }
+
+    private static void assertNoBand(int capacity, int start, List<Integer> from, List<Integer> to) {
+        assertThrows(AssertionError.class, () -> assertBand(capacity, start, from, to), from + " to " + to);
     }
 
     // at most 3 at once and 20 per second: thirty documents with 8 threads, each answered in 30 ms; the source never

@@ -37,6 +37,7 @@ import java.util.function.UnaryOperator;
  */
 public final class SiteBatch {
 
+    private static final String DRIVE = "drive";
     private static final Set<String> NOT_LISTS = Set.of("documentLibrary", "webPageLibrary");
 
     private SiteBatch() {
@@ -124,9 +125,9 @@ public final class SiteBatch {
             siteRecord.entry("site", Graph.bytes(site.json()), site.from());
             siteRecord.done();
         }
-        records(context, commits, foundDrives.listed(), site.id(), "drive", Parts::drive);
+        records(context, commits, foundDrives.listed(), site.id(), DRIVE, Parts::drive);
         records(context, commits, foundLists.listed(), site.id(), "list", id -> Parts.list(site.id(), id));
-        leftBehind(context, commits, beforeDrives, foundDrives, pass, "drive", Parts::drive);
+        leftBehind(context, commits, beforeDrives, foundDrives, pass, DRIVE, Parts::drive);
         leftBehind(context, commits, beforeLists, foundLists, pass, "list", id -> Parts.list(site.id(), id));
         commits.put(part, Graph.object().put("pass", pass).put("hash", hash).toString());
         commits.flush();
@@ -195,7 +196,7 @@ public final class SiteBatch {
      * @param id      the id
      */
     public static void dropSweep(WalkContext context, Commits commits, String kind, String id) {
-        if (kind.equals("drive") && context.state().part(Parts.sweep(id)).isPresent()) {
+        if (kind.equals(DRIVE) && context.state().part(Parts.sweep(id)).isPresent()) {
             commits.remove(Parts.sweep(id));
         }
     }

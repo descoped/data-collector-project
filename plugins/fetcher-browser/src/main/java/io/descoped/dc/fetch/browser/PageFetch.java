@@ -78,6 +78,7 @@ final class PageFetch {
     private static final String HEADERS = "headers";
     private static final String CONTENT_TYPE = "content-type";
     private static final String RESPONSE_ERROR_REASON = "responseErrorReason";
+    private static final String RESPONSE_STATUS_CODE = "responseStatusCode";
     private static final String FRAME_ID = "frameId";
     private static final String NODE_ID = "nodeId";
     private static final String VALUE = "value";
@@ -236,7 +237,7 @@ final class PageFetch {
         JsonNode params = event.path("params");
         switch (event.path("method").asText()) {
             case "Fetch.requestPaused" -> {
-                if (params.has("responseStatusCode") || params.has(RESPONSE_ERROR_REASON)) {
+                if (params.has(RESPONSE_STATUS_CODE) || params.has(RESPONSE_ERROR_REASON)) {
                     answered(params);
                 } else {
                     asked(params);
@@ -345,7 +346,7 @@ final class PageFetch {
             refuse(id);
             return;
         }
-        int answered = params.path("responseStatusCode").asInt();
+        int answered = params.path(RESPONSE_STATUS_CODE).asInt();
         Map<String, List<String>> given = answerHeaders(params.path("responseHeaders"));
         byte[] read = null;
         if (admitted.readsBody()) {
@@ -393,7 +394,7 @@ final class PageFetch {
             throw new FetchFailedException("The browser could not load the page: "
                     + printable(params.path(RESPONSE_ERROR_REASON).asText(), NOT_A_NAME));
         }
-        status = params.path("responseStatusCode").asInt();
+        status = params.path(RESPONSE_STATUS_CODE).asInt();
         headers = answerHeaders(params.path("responseHeaders"));
         String type = first(headers, CONTENT_TYPE);
         if (REDIRECTS.contains(status) && first(headers, "location") != null) {

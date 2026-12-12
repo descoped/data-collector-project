@@ -63,7 +63,8 @@ class TestKeyTest {
         TestKey key = TestKey.ec();
         assertThrows(IllegalStateException.class, key::certificate);
         assertThrows(IllegalStateException.class, () -> key.issue("dc-test"));
-        assertThrows(IllegalStateException.class, () -> key.bundle(Path.of("unused"), "none"));
+        Path unused = Path.of("unused");
+        assertThrows(IllegalStateException.class, () -> key.bundle(unused, "none"));
     }
 
     @Test

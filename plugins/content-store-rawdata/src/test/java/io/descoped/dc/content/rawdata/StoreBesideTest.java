@@ -57,7 +57,8 @@ class StoreBesideTest {
 
     @Test
     void aPurposeIsLowerCaseWordsJoinedByADash() {
-        for (String purpose : List.of("", "Recovery", "re covery", "../recovery", "recovery-")) {
+        for (String purpose : List.of("", "Recovery", "re covery", "../recovery", "recovery-", "-recovery",
+                "re--covery")) {
             assertThrows(IllegalArgumentException.class,
                     () -> ContentStoreProvider.openBeside("rawdata", purpose, Map.of()), purpose);
         }

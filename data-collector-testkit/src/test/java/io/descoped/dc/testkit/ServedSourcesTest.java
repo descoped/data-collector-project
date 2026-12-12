@@ -125,10 +125,11 @@ class ServedSourcesTest {
         RecordedSource first = recording(API);
         try (SpecificationCase engineCase = SpecificationCase.open().serve(first)) {
             engineCase.serve(first);
-            assertThrows(IllegalArgumentException.class, () -> engineCase.serve(recording("https://API.example.test:443")));
-            assertThrows(IllegalArgumentException.class, () -> engineCase.serve(recording(SpecificationCase.ORIGIN)));
-            assertThrows(IllegalArgumentException.class, () -> engineCase.serve(recording(API + "/path")));
-            assertThrows(IllegalArgumentException.class, () -> engineCase.serve(recording("ftp://files.test")));
+            for (String origin : List.of("https://API.example.test:443", SpecificationCase.ORIGIN, API + "/path",
+                    "ftp://files.test")) {
+                RecordedSource again = recording(origin);
+                assertThrows(IllegalArgumentException.class, () -> engineCase.serve(again), origin);
+            }
         }
     }
 
@@ -181,8 +182,8 @@ class ServedSourcesTest {
         TestKey.certified("dc-test").bundle(folder, "test-certs");
         try (SpecificationCase engineCase = SpecificationCase.open()) {
             engineCase.source().script(request -> Answer.json("{\"items\": [{\"id\": \"a\"}]}"));
-            RuntimeException refused = assertThrows(RuntimeException.class,
-                    () -> engineCase.certificates(empty).build(CERTIFIED));
+            SpecificationCase noBundle = engineCase.certificates(empty);
+            RuntimeException refused = assertThrows(RuntimeException.class, () -> noBundle.build(CERTIFIED));
             assertTrue(refused.getMessage().contains("test-certs"), refused::getMessage);
 
             engineCase.certificates(folder).run(CERTIFIED).assertCompleted();

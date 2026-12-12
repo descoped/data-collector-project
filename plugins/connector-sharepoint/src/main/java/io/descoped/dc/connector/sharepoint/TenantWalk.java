@@ -57,6 +57,7 @@ final class TenantWalk implements Walk {
     // in a site's part, once a pass has found the site left: the pass, and whether Graph still gives the site
     private static final String LEFT_PASS = "leftPass";
     private static final String LEFT = "left";
+    private static final String DRIVE = "drive";
 
     private final Connector connector;
 
@@ -118,8 +119,8 @@ final class TenantWalk implements Walk {
             Commits commits = new Commits(context);
             SiteBatch.left(context, part, pass, "site", id, exists);
             for (String drive : held.drives(id)) {
-                commits.remove(SiteBatch.left(context, Parts.drive(drive), pass, "drive", drive, exists));
-                SiteBatch.dropSweep(context, commits, "drive", drive);
+                commits.remove(SiteBatch.left(context, Parts.drive(drive), pass, DRIVE, drive, exists));
+                SiteBatch.dropSweep(context, commits, DRIVE, drive);
             }
             for (String list : held.lists(id)) {
                 commits.remove(SiteBatch.left(context, Parts.list(id, list), pass, "list", list, exists));
@@ -178,18 +179,15 @@ final class TenantWalk implements Walk {
                         urls.add(context.fill(site));
                     }
                 }
-                case "drives" -> drives = named(line, "drive");
+                case "drives" -> drives = named(line, DRIVE);
                 case "lists" -> lists = named(line, "list");
                 case "site-pages" -> pages = line.has("all");
                 case "files" -> most = line.has("none") ? 0 : line.number("most") * MB;
                 case "versions" -> versions = line.has("all");
-                case "permissions" -> permissions = line.has("files") ? Access.Level.FILES
-                        : line.has("libraries") ? Access.Level.LIBRARIES : Access.Level.NONE;
+                case "permissions" -> permissions = access(line);
                 case "links" -> keepUrls = line.has("keep-urls");
                 case "site-permissions" -> {
-                    level = line.has("none") ? SitePermissions.Level.NONE
-                            : line.has("items") ? SitePermissions.Level.ITEMS
-                            : line.has("lists") ? SitePermissions.Level.LISTS : SitePermissions.Level.SITES;
+                    level = roles(line);
                     login = line.has("none") ? null : line.login("login");
                 }
                 default -> {
@@ -200,6 +198,25 @@ final class TenantWalk implements Walk {
         return new Wanted(new Discovery.Wanted(all, exceptPersonal, urls), drives, lists, pages, most, versions,
                 new Access.Wanted(permissions, keepUrls), level == SitePermissions.Level.NONE
                 ? SitePermissions.Wanted.NONE : new SitePermissions.Wanted(level, login, keepUrls));
+    }
+
+    // the permissions the line permissions reads
+    private static Access.Level access(Line line) {
+        if (line.has("files")) {
+            return Access.Level.FILES;
+        }
+        return line.has("libraries") ? Access.Level.LIBRARIES : Access.Level.NONE;
+    }
+
+    // the role assignments the line site-permissions reads
+    private static SitePermissions.Level roles(Line line) {
+        if (line.has("none")) {
+            return SitePermissions.Level.NONE;
+        }
+        if (line.has("items")) {
+            return SitePermissions.Level.ITEMS;
+        }
+        return line.has("lists") ? SitePermissions.Level.LISTS : SitePermissions.Level.SITES;
     }
 
     private static SiteBatch.Named named(Line line, String slot) {

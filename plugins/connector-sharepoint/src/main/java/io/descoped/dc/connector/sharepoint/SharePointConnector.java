@@ -68,22 +68,8 @@ public final class SharePointConnector implements ConnectorProvider {
         for (Line line : connector.lines()) {
             switch (line.word()) {
                 case "sites" -> sites(line, problems);
-                case "files" -> {
-                    Long most = line.number("most");
-                    if (most != null && (most == 0 || most > SharePointWords.MOST_MB)) {
-                        problems.add(new Problem(line, "most", Codes.OUT_OF_RANGE, "The most megabytes of the"
-                                + " line files is 0 or above " + SharePointWords.MOST_MB));
-                    }
-                }
-                case "site-permissions" -> {
-                    if (!line.has("none") && !line.has("with")) {
-                        problems.add(new Problem(line, "login", Codes.SITE_PERMISSIONS_LOGIN, "The line"
-                                + " site-permissions reads role assignments and names no login after with auth"));
-                    } else if (line.has("none") && line.has("with")) {
-                        problems.add(new Problem(line, "login", Codes.SITE_PERMISSIONS_LOGIN, "The line"
-                                + " site-permissions reads none and names a login: leave it out"));
-                    }
-                }
+                case "files" -> files(line, problems);
+                case "site-permissions" -> sitePermissions(line, problems);
                 case "links" -> {
                     if (!reads) {
                         problems.add(new Problem(line, null, Codes.LINKS_UNUSED, "The line links is given and the"
@@ -111,6 +97,26 @@ public final class SharePointConnector implements ConnectorProvider {
             } else if (!seen.add(withoutTrailingSlashes(text))) {
                 problems.add(new Problem(line, "site", Codes.SITE_TWICE, "A site is listed twice"));
             }
+        }
+    }
+
+    // the most megabytes of the line files: above 0, and at most MOST_MB
+    private static void files(Line line, List<Problem> problems) {
+        Long most = line.number("most");
+        if (most != null && (most == 0 || most > SharePointWords.MOST_MB)) {
+            problems.add(new Problem(line, "most", Codes.OUT_OF_RANGE, "The most megabytes of the line files is 0 or"
+                    + " above " + SharePointWords.MOST_MB));
+        }
+    }
+
+    // a login named when role assignments are read, and only then
+    private static void sitePermissions(Line line, List<Problem> problems) {
+        if (!line.has("none") && !line.has("with")) {
+            problems.add(new Problem(line, "login", Codes.SITE_PERMISSIONS_LOGIN, "The line site-permissions reads"
+                    + " role assignments and names no login after with auth"));
+        } else if (line.has("none") && line.has("with")) {
+            problems.add(new Problem(line, "login", Codes.SITE_PERMISSIONS_LOGIN, "The line site-permissions reads"
+                    + " none and names a login: leave it out"));
         }
     }
 

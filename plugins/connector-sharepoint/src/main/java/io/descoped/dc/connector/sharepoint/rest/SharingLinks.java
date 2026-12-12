@@ -47,7 +47,7 @@ final class SharingLinks {
         if (!(assignment instanceof ObjectNode object) || !(object.get("Member") instanceof ObjectNode member)) {
             return assignment;
         }
-        ArrayNode withheld = Graph.object().putArray("withheld");
+        ArrayNode withheld = object.arrayNode();
         for (String field : new String[] {"LoginName", "Title"}) {
             String name = Graph.text(member, field);
             String left = name == null ? null : leftOut(name);

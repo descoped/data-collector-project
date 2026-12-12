@@ -596,12 +596,7 @@ final class WalkLoop implements StartRun {
             Set<String> hiddenHeaders = new HashSet<>();
             int n = 0;
             for (Map.Entry<String, List<String>> header : ask.headers().entrySet()) {
-                try {
-                    ConnectorRefusedException.requireHeader(connector.id(), header.getKey(),
-                            masking.isSecret(header.getKey()));
-                } catch (ConnectorRefusedException e) {
-                    throw stopWith(e);
-                }
+                requireHeader(header.getKey());
                 for (String value : header.getValue()) {
                     String name = "h" + n++;
                     variables.put(name, value);
@@ -625,6 +620,15 @@ final class WalkLoop implements StartRun {
                 throw new InterruptedException();
             }
             return fetched;
+        }
+
+        // a header an ask may send, or the walk stops with the refusal
+        private void requireHeader(String name) {
+            try {
+                ConnectorRefusedException.requireHeader(connector.id(), name, masking.isSecret(name));
+            } catch (ConnectorRefusedException e) {
+                throw stopWith(e);
+            }
         }
 
         // whether a text holds what a setting or a call gave

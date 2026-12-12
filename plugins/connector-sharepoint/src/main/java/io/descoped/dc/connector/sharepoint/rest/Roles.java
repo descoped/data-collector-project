@@ -33,8 +33,28 @@ import java.util.List;
 public final class Roles {
 
     private static final String EXPAND = "/roleassignments?$expand=Member,RoleDefinitionBindings";
+    private static final String VALUE = "value";
 
     private Roles() {
+    }
+
+    /**
+     * Whether an object has role assignments of its own.
+     */
+    public enum Own {
+        /**
+         * It has role assignments of its own, or the service leaves the property out (the role assignments are then
+         * read, which for an object that inherits are its parent's).
+         */
+        YES,
+        /**
+         * It inherits its parent's.
+         */
+        NO,
+        /**
+         * The object is gone.
+         */
+        GONE
     }
 
     /**
@@ -51,20 +71,19 @@ public final class Roles {
      *
      * @param rest the REST API
      * @param at   the object's URL: {@code {site}/_api/web}, {@code {site}/_api/web/lists(guid'{id}')}
-     * @return whether it has, {@code true} too when the service leaves the property out (the role assignments are then
-     *         read, which for an object that inherits are its parent's), or {@code null} when the object is gone
+     * @return whether it has, or that it is gone
      * @throws InterruptedException when the run was stopped
      */
-    public static Boolean unique(Rest rest, String at) throws InterruptedException {
+    public static Own unique(Rest rest, String at) throws InterruptedException {
         Answer answer = rest.get(at + "?$select=HasUniqueRoleAssignments");
         if (answer.status() == 404) {
-            return null;
+            return Own.GONE;
         }
         if (answer.status() != 200) {
             throw Rest.failed(Codes.REFUSED, "whether an object has role assignments of its own", answer);
         }
         JsonNode has = Rest.json(answer).get("HasUniqueRoleAssignments");
-        return has == null || !has.isBoolean() || has.asBoolean();
+        return has == null || !has.isBoolean() || has.asBoolean() ? Own.YES : Own.NO;
     }
 
     /**
@@ -83,14 +102,14 @@ public final class Roles {
             return null;
         }
         ObjectNode document = Graph.object();
-        ArrayNode all = document.putArray("value");
+        ArrayNode all = document.putArray(VALUE);
         Answer page = first;
         while (true) {
             if (page.status() != 200) {
                 throw Rest.failed(Codes.REFUSED, "the role assignments of an object", page);
             }
             JsonNode json = Rest.json(page);
-            json.path("value").forEach(each -> all.add(keepUrls ? each : SharingLinks.withhold(each)));
+            json.path(VALUE).forEach(each -> all.add(keepUrls ? each : SharingLinks.withhold(each)));
             String next = Rest.next(json);
             if (next == null) {
                 return new Read(document, first);
@@ -107,10 +126,10 @@ public final class Roles {
      */
     public static String hash(ObjectNode document) {
         List<JsonNode> sorted = new ArrayList<>();
-        document.path("value").forEach(sorted::add);
+        document.path(VALUE).forEach(sorted::add);
         sorted.sort(Comparator.comparingLong((JsonNode each) -> each.path("PrincipalId").asLong(Long.MIN_VALUE))
                 .thenComparing(JsonNode::toString));
-        ArrayNode canonical = Graph.object().putArray("value");
+        ArrayNode canonical = Graph.object().putArray(VALUE);
         sorted.forEach(canonical::add);
         return Graph.hash(canonical);
     }
