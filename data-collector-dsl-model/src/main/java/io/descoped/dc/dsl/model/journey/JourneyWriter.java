@@ -74,11 +74,11 @@ public final class JourneyWriter {
                             nextNames));
                 }
                 if (requests.restart() != null) {
-                    lines.add(RequestWriter.restart(requests.restart()));
+                    lines.add(RequestWriter.restart(requests.restart(), printing.trivia(at.part("restart"))));
                 }
             }
         }
-        return new io.descoped.dc.dsl.journey.Journey(Printing.NO_SPAN, Printing.NO_TRIVIA, name, url, lines,
+        return new io.descoped.dc.dsl.journey.Journey(Printing.NO_SPAN, printing.trivia(at), name, url, lines,
                 new StepWriter(printing).steps(journey.steps(), at, 0), Leading.NONE);
     }
 

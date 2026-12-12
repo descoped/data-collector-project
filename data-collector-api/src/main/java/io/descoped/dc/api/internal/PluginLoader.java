@@ -4,6 +4,7 @@ import io.descoped.dc.api.Processor;
 import io.descoped.dc.api.ProcessorProvider;
 import io.descoped.dc.api.connector.ConnectorProvider;
 import io.descoped.dc.api.content.ContentStoreInitializer;
+import io.descoped.dc.api.draft.ApiDocumentReader;
 import io.descoped.dc.api.fetch.FetcherProvider;
 import io.descoped.dc.api.function.FunctionProvider;
 import io.descoped.dc.api.limits.HostStateStoreInitializer;
@@ -85,7 +86,7 @@ public final class PluginLoader {
 
     // the kinds of provider; a name is unique within a namespace, and an engine observer has none
     private enum Namespace {
-        FEATURE, CONTENT_STORE, HOST_STATE_STORE, PROCESSOR
+        FEATURE, CONTENT_STORE, HOST_STATE_STORE, PROCESSOR, DOCUMENT_READER
     }
 
     private record Kind<S>(Class<S> service, String what, Namespace namespace, Function<S, String> name) {
@@ -107,11 +108,13 @@ public final class PluginLoader {
             "store of host state", Namespace.HOST_STATE_STORE, HostStateStoreInitializer::name);
     private static final Kind<ProcessorProvider> PROCESSOR =
             new Kind<>(ProcessorProvider.class, "processor", Namespace.PROCESSOR, ProcessorProvider::name);
+    private static final Kind<ApiDocumentReader> DOCUMENT_READER = new Kind<>(ApiDocumentReader.class,
+            "reader of API documents", Namespace.DOCUMENT_READER, ApiDocumentReader::name);
     private static final Kind<EngineObserver> OBSERVER =
             new Kind<>(EngineObserver.class, "engine observer", null, null);
 
     private static final List<Kind<?>> KINDS = List.of(LANGUAGE, FUNCTIONS, SIGNERS, FETCHER, CONNECTOR, CONTENT_STORE,
-            HOST_STATE_STORE, PROCESSOR, OBSERVER);
+            HOST_STATE_STORE, PROCESSOR, DOCUMENT_READER, OBSERVER);
 
     // the module that makes a processor of a process step
     private static final String CORE = "io.descoped.dc.core";

@@ -32,8 +32,15 @@
 # It prints its result on standard output and logs warnings and errors only, on standard error, whatever log4j2
 # configuration JAVA_TOOL_OPTIONS names.
 #
+# The image has a third command, which drafts a specification from an API document (an OData $metadata) for a person
+# to review, and runs nothing either. Its arguments are in /opt/dc/draft.args. It reads the document with a reader of
+# its format, a plug-in, which the image does not ship: mount one on /opt/dc/plugins (docs/user/drafts.md):
+#
+#   docker run --rm --volume "$PWD/metadata.xml:/document:ro" --volume "$PWD/dc-plugins:/opt/dc/plugins:ro" \
+#     --entrypoint java data-collector @/opt/dc/draft.args /document --resource /users --id USERS
+#
 # Plug-ins are added without building an image: each folder of /opt/dc/plugins is one, its jar and its libraries, and
-# the server and the check load them at start (docs/user/operations.md). The folder is there, empty; mount plug-ins on it, or COPY
+# the server, the check and the draft load them at start (docs/user/operations.md). The folder is there, empty; mount plug-ins on it, or COPY
 # them in an image of your own. A plug-in is code with the server's rights. The image's own configuration
 # (/opt/dc/application-defaults.properties) names the folder.
 #
@@ -74,14 +81,14 @@ FROM eclipse-temurin:27.0.1.1_4-jdk-resolute@sha256:3240edc68020ae7017f807988f1c
 
 COPY target/dependency/ /dc/lib/
 COPY target/data-collector-*.jar /dc/lib/
-COPY docker/SplitModulePath.java docker/java.args docker/check.args /build/
+COPY docker/SplitModulePath.java docker/java.args docker/check.args docker/draft.args /build/
 
 # jdeps writes its warnings before the list of modules, its last line. pipefail and the test make a failure of jdeps
 # stop the build with its own message.
 # java.args allows what lmdbjava's libraries do and JDK 27 warns about: jffi (class path) loads its native library,
 # and lmdbjava calls sun.misc.Unsafe's memory-access methods.
-# check.args has the server's module path, class path and modules, so the check resolves the same module graph as the
-# server, and runs the check's main class. It leaves out what only the server's run needs: what lmdbjava's libraries
+# check.args and draft.args have the server's module path, class path and modules, so the check and the draft resolve
+# the same module graph as the server, and each runs its main class. It leaves out what only the server's run needs: what lmdbjava's libraries
 # are allowed (the check never loads them), core's access to the class path, and the attach listener for jcmd.
 SHELL ["/bin/bash", "-c"]
 RUN set -o pipefail \
@@ -94,7 +101,7 @@ RUN set -o pipefail \
     && echo "jdeps: ${modules}" \
     && [ -n "${modules}" ] \
     && java /build/SplitModulePath.java /dc/lib /dc/classpath io.descoped.dc.server \
-    && cp /build/java.args /build/check.args /dc/ \
+    && cp /build/java.args /build/check.args /build/draft.args /dc/ \
     && jdk="$(java --list-modules | sed 's/@.*//')" \
     && required="$(for jar in /dc/lib/*.jar; do jar --describe-module --file "${jar}"; done \
             | awk '$1 == "requires" {print $2}' | sort -u | command grep -x -F "${jdk}" | paste -s -d, -)" \
@@ -125,7 +132,7 @@ RUN echo 'dc:x:10001:10001:dc:/var/lib/dc:/sbin/nologin' >> /users/passwd \
     && find /dc -type d -exec chmod 755 {} + \
     && find /dc -type f -exec chmod 644 {} +
 
-# dc: the jars, the arguments of java (of the server and of the check), the logstash configuration of log4j2, the
+# dc: the jars, the arguments of java (of the server, the check and the draft), the logstash configuration of log4j2, the
 # image's defaults, the empty folder of the plug-ins and the users; and the directories the server writes. All of
 # /opt/dc belongs to root.
 FROM scratch AS app

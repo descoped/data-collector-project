@@ -40,6 +40,7 @@ class PluginApiTest {
             "io.descoped.dc.api",
             "io.descoped.dc.api.connector",
             "io.descoped.dc.api.content",
+            "io.descoped.dc.api.draft",
             "io.descoped.dc.api.error",
             "io.descoped.dc.api.fetch",
             "io.descoped.dc.api.function",

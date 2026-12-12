@@ -54,6 +54,7 @@ specification, and the application. Through its runtime dependencies it puts on 
 | `data-collector-server/src/main/java/io/descoped/dc/server/Server.java` | The main class. |
 | `data-collector-server/.../server/ServerStop.java` | How long a service waits for its work when the server stops. |
 | `data-collector-server/.../server/CheckSpecifications.java` | The image's second command, the check of specification files. |
+| `data-collector-server/.../server/DraftSpecification.java` | The image's third command, the draft of a specification from an API document. |
 | `data-collector-server/.../server/task/` | `TaskController`, `TaskSettings`, `WorkerService`, `WorkManager`. |
 | `data-collector-server/.../server/specification/` | `SpecificationController`, `SpecificationBody`, `DryRunBody`, the answers and `DiagnosticPlaces`. |
 | `data-collector-server/.../server/language/LanguageController.java` | `/language`. |
@@ -588,6 +589,20 @@ has, 2 for a wrong call (no file, a file that cannot be read, a plug-in that can
 itself failed. It sets `log4j2-check.xml`, which logs warnings and errors on standard error only, so standard output
 holds the result. It starts no server and opens no port, topic or connection. `CheckSpecificationsTest` holds it.
 
+### The draft from an API document
+
+`DraftSpecification` is a third main class, run in the image with `/opt/dc/draft.args` and from `just draft`
+([Drafting from an API document](../user/drafts.md)). It installs the plug-ins as the check does, reads the one file
+named (at most `ApiDocument.MOST_BYTES`, 64 MiB), and chooses the reader (`ApiDocumentReader`, found with
+`Providers`) that knows the document by its first 4,096 bytes, or the one `--reader` names. Without `--resource` it
+prints the reader's `resources`. With them it reads the outline (`read`), drafts with
+`SpecificationDrafts.draft`, prints with the draft's notes (`SpecificationPrinter.print(model, language, notes)`), and
+checks the text with `SpecificationBody.check`, as the check of a file does. The text goes to standard output alone;
+the draft's warnings and the check's diagnostics to standard error. Its exit status is the check's: 0, 1 when the check
+finds an error or the reader refuses the document (`ApiDocumentException`, whose message it prints), 2 for a wrong
+call, 3 when the draft failed, with the class of the failure alone, since a message may hold text of the document.
+`DraftSpecificationTest` holds it with a reader of its own; the reader `odata` is held by its plug-in's tests.
+
 ## Extending the server
 
 A new endpoint is a controller, a new long-lived resource is a component, and new background work is a service.
@@ -770,7 +785,7 @@ The same stage adds the user `dc` (10001, home `/var/lib/dc`, no login shell) to
 `/rawdata`, `/conf`, `/certs` and `/var/lib/dc` owned by `10001:0`, the first and the last writable by the group, so
 any `--user` in group 0 can run the server. Everything under `/opt/dc` is root's, directories 755 and files 644.
 
-The `app` stage puts in `/opt/dc` the jars (`lib`, `classpath`), `java.args`, `check.args`, the empty folder `plugins`,
+The `app` stage puts in `/opt/dc` the jars (`lib`, `classpath`), `java.args`, `check.args`, `draft.args`, the empty folder `plugins`,
 `log4j2-logstash.xml` and `docker/application-defaults.properties`, the image's defaults:
 
 ```properties

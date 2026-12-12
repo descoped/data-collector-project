@@ -32,12 +32,17 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  *   feature.</li>
  *   <li>A feature package takes from {@code core}, the root's value types and the features it builds on, and from no
  *   other feature; the features and what they build on are those of the built-in language's tables.</li>
- *   <li>Only the root is exported.</li>
+ *   <li>{@code draft}, the drafts of specifications from the outlines of API documents, takes from the root and from
+ *   the plug-in API, and from no other package of the module; no package takes from it.</li>
+ *   <li>Only the root and {@code draft} are exported.</li>
  * </ul>
  */
 class DslModelBoundTest {
 
     static final Path SOURCES = Path.of("src/main/java/io/descoped/dc/dsl/model");
+
+    // the drafts of specifications, a package of their own beside the features
+    static final String DRAFT = "draft";
 
     // each feature of the built-in language but the core, and the features it builds on, as its table says, and the
     // package of every connector, which builds on api and auth
@@ -45,7 +50,7 @@ class DslModelBoundTest {
 
     // the value types of the root, which name nothing, and which every package may name
     static final Set<String> ROOT_VALUES = Set.of(
-            "ModelCodes", "PrintCodes", "ReadResult", "PrintResult", "SourceMap", "SourcePlace");
+            "ModelCodes", "PrintCodes", "PrintNotes", "ReadResult", "PrintResult", "SourceMap", "SourcePlace");
 
     static final Pattern PACKAGE_NAME = Pattern.compile(
             "\\bio\\.descoped\\.dc\\.dsl\\.model\\.(" + alternatives() + ")\\.([A-Z]\\w*)");
@@ -60,6 +65,7 @@ class DslModelBoundTest {
         }
         Set<String> expected = new TreeSet<>(BUILDS_ON.keySet());
         expected.add("core");
+        expected.add(DRAFT);
         assertEquals(expected, packages);
         for (String name : packages) {
             assertTrue(Files.exists(SOURCES.resolve(name).resolve("package-info.java")), name + " has no package-info");
@@ -67,14 +73,42 @@ class DslModelBoundTest {
     }
 
     @Test
-    void thatOnlyTheRootIsExported() throws IOException {
+    void thatOnlyTheRootAndTheDraftsAreExported() throws IOException {
         String module = Files.readString(Path.of("src/main/java/module-info.java"));
         Set<String> exported = new TreeSet<>();
         Matcher exports = Pattern.compile("exports\\s+(io\\.descoped\\.dc\\.dsl\\.model[\\w.]*)\\s*;").matcher(module);
         while (exports.find()) {
             exported.add(exports.group(1));
         }
-        assertEquals(Set.of("io.descoped.dc.dsl.model"), exported);
+        assertEquals(Set.of("io.descoped.dc.dsl.model", "io.descoped.dc.dsl.model.draft"), exported);
+    }
+
+    @Test
+    void thatTheDraftsTakeFromTheRootAloneAndNoPackageTakesFromThem() throws IOException {
+        List<Path> drafts = sources(DRAFT);
+        assertTrue(drafts.size() >= 4, "the files of the drafts are read");
+        List<String> breaks = new ArrayList<>();
+        for (Path file : drafts) {
+            packagesNamed(file).stream().filter(named -> !named.equals(DRAFT))
+                    .forEach(named -> breaks.add("draft takes from " + named + ": " + file.getFileName()));
+        }
+        Set<String> others = new TreeSet<>(BUILDS_ON.keySet());
+        others.add("core");
+        for (String name : others) {
+            for (Path file : sources(name)) {
+                if (packagesNamed(file).contains(DRAFT)) {
+                    breaks.add(name + " takes from draft: " + file.getFileName());
+                }
+            }
+        }
+        try (Stream<Path> root = Files.list(SOURCES)) {
+            for (Path file : root.filter(file -> file.toString().endsWith(".java")).toList()) {
+                if (packagesNamed(file).contains(DRAFT)) {
+                    breaks.add("the root takes from draft: " + file.getFileName());
+                }
+            }
+        }
+        assertEquals(List.of(), breaks);
     }
 
     @Test
@@ -170,6 +204,7 @@ class DslModelBoundTest {
     private static String alternatives() {
         Set<String> names = new TreeSet<>(BUILDS_ON.keySet());
         names.add("core");
+        names.add(DRAFT);
         return String.join("|", names);
     }
 }

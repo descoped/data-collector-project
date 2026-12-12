@@ -67,7 +67,7 @@ public final class StepWriter {
             case Items items -> items(items, at, depth);
             case Each each -> each(each, at, depth);
             case Store store -> store(store, at);
-            case ProcessStep(var processor, var yields) -> new Process(Printing.NO_SPAN, Printing.NO_TRIVIA,
+            case ProcessStep(var processor, var yields) -> new Process(Printing.NO_SPAN, printing.trivia(at),
                     ValueWriter.plain(printing, processor, at, "processor", "the processor"),
                     printing.names(yields, at, "yields", "the variable the processor yields"));
         };
@@ -81,7 +81,7 @@ public final class StepWriter {
                 printing.name(name, at, "arguments", "the argument"),
                 query instanceof Reference(var read) && read.equals(name) ? null
                         : QueryWriter.query(printing, query, at.part("arguments").key(name)))));
-        return new io.descoped.dc.dsl.api.Call(Printing.NO_SPAN, Printing.NO_TRIVIA, target, arguments);
+        return new io.descoped.dc.dsl.api.Call(Printing.NO_SPAN, printing.trivia(at), target, arguments);
     }
 
     private io.descoped.dc.dsl.api.Items items(Items items, StepAddress at, int depth) {
@@ -93,12 +93,12 @@ public final class StepWriter {
                     printing.name(variable.getKey(), at, "variables", "the item variable"),
                     QueryWriter.query(printing, variable.getValue(), at.part("variables").key(variable.getKey()))));
         }
-        return new io.descoped.dc.dsl.api.Items(Printing.NO_SPAN, Printing.NO_TRIVIA, split, key, variables,
+        return new io.descoped.dc.dsl.api.Items(Printing.NO_SPAN, printing.trivia(at), split, key, variables,
                 nested(items.steps(), at, depth), Leading.NONE);
     }
 
     private io.descoped.dc.dsl.api.Each each(Each each, StepAddress at, int depth) {
-        return new io.descoped.dc.dsl.api.Each(Printing.NO_SPAN, Printing.NO_TRIVIA,
+        return new io.descoped.dc.dsl.api.Each(Printing.NO_SPAN, printing.trivia(at),
                 QueryWriter.query(printing, each.split(), at.part(SPLIT)), nested(each.steps(), at, depth),
                 Leading.NONE);
     }
@@ -135,7 +135,7 @@ public final class StepWriter {
             }
             state = new State(Printing.NO_SPAN, entries, Leading.NONE);
         }
-        return new io.descoped.dc.dsl.api.Store(Printing.NO_SPAN, Printing.NO_TRIVIA, name, value, state);
+        return new io.descoped.dc.dsl.api.Store(Printing.NO_SPAN, printing.trivia(at), name, value, state);
     }
 
 }

@@ -24,7 +24,7 @@ import java.util.Objects;
  * <p>
  * It builds the syntax tree of the text, one writing for each reading of the reader, and gives it to
  * {@link SpecificationFormatter#format(SpecificationFile)}, so the text is always in the one layout of the language,
- * without comments and with only the blank lines the layout puts. What the model holds that the text cannot say (a
+ * without comments but the notes it is given ({@link PrintNotes}) and with only the blank lines the layout puts. What the model holds that the text cannot say (a
  * name that is not a name of the language, a text with a line break, a duration that no unit gives exactly, a
  * model the reader would refuse; {@link PrintCodes}) is a diagnostic, and there is no text: it never gives a text
  * that reads back as another model.
@@ -67,9 +67,28 @@ public final class SpecificationPrinter {
      * @throws NullPointerException if the model or the language is {@code null}
      */
     public static PrintResult print(Specification specification, Language language) {
+        return print(specification, language, PrintNotes.NONE);
+    }
+
+    /**
+     * Prints a model as a language reads it, with notes as comments: each line of a note is printed as
+     * <code>// line</code> on a line of its own before the statement at its place ({@link PrintNotes}). The reader
+     * reads no comment, so the law holds with notes: the text reads back to the model, and
+     * {@code print(m, language, PrintNotes.NONE)} is {@code print(m, language)}. A note with a line that cannot be a
+     * comment ({@link PrintCodes#NOTE_LINE}), or at a place the model does not have ({@link PrintCodes#NOTE_PLACE}),
+     * is a diagnostic, and there is no text.
+     *
+     * @param specification the model
+     * @param language      the language
+     * @param notes         the notes
+     * @return the text, or what the text cannot say
+     * @throws NullPointerException if the model, the language or the notes are {@code null}
+     */
+    public static PrintResult print(Specification specification, Language language, PrintNotes notes) {
         Objects.requireNonNull(specification, "specification");
         Objects.requireNonNull(language, "language");
-        Printing printing = new Printing(language);
+        Objects.requireNonNull(notes, "notes");
+        Printing printing = new Printing(language, notes);
         Name id = printing.name(specification.id(), null, "id", "the id of the specification");
         StringLiteral name = ValueWriter.plain(printing, specification.name(), null, "name",
                 "the name of the specification");
@@ -78,7 +97,9 @@ public final class SpecificationPrinter {
         // the uses line last: the writers have told what the text uses
         Uses uses = printing.usesLine(specification.uses());
         io.descoped.dc.dsl.syntax.Specification tree = new io.descoped.dc.dsl.syntax.Specification(
-                Printing.NO_SPAN, Printing.NO_TRIVIA, id, name, uses, headers, functions, Leading.NONE);
+                Printing.NO_SPAN, printing.trivia(PrintNotes.Place.specification(), false), id, name, uses, headers,
+                functions, Leading.NONE);
+        printing.notesPrinted();
         List<Diagnostic> diagnostics = printing.diagnostics();
         if (!diagnostics.isEmpty()) {
             return new PrintResult(null, diagnostics);

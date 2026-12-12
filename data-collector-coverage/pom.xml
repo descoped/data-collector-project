@@ -92,6 +92,12 @@
         </dependency>
         <dependency>
             <groupId>io.descoped.dc</groupId>
+            <artifactId>data-collector-draft-odata</artifactId>
+            <version>${project.version}</version>
+            <scope>provided</scope>
+        </dependency>
+        <dependency>
+            <groupId>io.descoped.dc</groupId>
             <artifactId>data-collector-core</artifactId>
             <version>${project.version}</version>
             <scope>provided</scope>

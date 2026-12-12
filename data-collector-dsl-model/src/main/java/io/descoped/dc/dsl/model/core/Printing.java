@@ -7,7 +7,9 @@ import io.descoped.dc.dsl.api.ApiFeature;
 import io.descoped.dc.dsl.language.CoreFeature;
 import io.descoped.dc.dsl.language.Language;
 import io.descoped.dc.dsl.model.PrintCodes;
+import io.descoped.dc.dsl.model.PrintNotes;
 import io.descoped.dc.dsl.model.SourceMap;
+import io.descoped.dc.dsl.syntax.Comment;
 import io.descoped.dc.dsl.syntax.FeatureUse;
 import io.descoped.dc.dsl.syntax.IntegerLiteral;
 import io.descoped.dc.dsl.syntax.Leading;
@@ -21,10 +23,12 @@ import io.descoped.dc.dsl.syntax.Uses;
 import io.descoped.dc.dsl.syntax.VersionLiteral;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.Supplier;
 
 /**
@@ -56,14 +60,96 @@ public final class Printing {
     // the features the text uses, each with the place of its first use
     private final Map<String, StepAddress> used = new LinkedHashMap<>();
     private final Map<String, String> usedField = new LinkedHashMap<>();
+    // the notes to print as comments, and the places of them the writers reached
+    private final PrintNotes notes;
+    private final Set<PrintNotes.Place> noted = new HashSet<>();
 
     /**
-     * A printing of a model as a language reads it.
+     * A printing of a model as a language reads it, without notes.
      *
      * @param language the language
      */
     public Printing(Language language) {
+        this(language, PrintNotes.NONE);
+    }
+
+    /**
+     * A printing of a model as a language reads it, with notes printed as comments before the statements at their
+     * places. A line that cannot be a comment is reported at once.
+     *
+     * @param language the language
+     * @param notes    the notes
+     */
+    public Printing(Language language, PrintNotes notes) {
         this.language = language;
+        this.notes = notes;
+        notes.lines().forEach((place, lines) -> {
+            for (String line : lines) {
+                if (!commentable(line)) {
+                    report(PrintCodes.NOTE_LINE, null, "notes", "a note at " + shown(place.toString())
+                            + " has a line end or another character that does not show; a note is lines of a"
+                            + " comment");
+                    return;
+                }
+            }
+        });
+    }
+
+    /**
+     * The trivia of the statement at a place: the notes at the place as comments on lines of their own before it, or
+     * none.
+     *
+     * @param place       the place of the statement
+     * @param blankBefore whether a blank line comes before the notes, when there are any
+     * @return the trivia
+     */
+    public Trivia trivia(PrintNotes.Place place, boolean blankBefore) {
+        List<String> lines = notes.at(place);
+        if (lines.isEmpty()) {
+            return NO_TRIVIA;
+        }
+        noted.add(place);
+        List<Comment> comments = new ArrayList<>(lines.size());
+        for (int i = 0; i < lines.size(); i++) {
+            String line = lines.get(i);
+            comments.add(new Comment(NO_SPAN, line.isEmpty() ? "//" : "// " + line,
+                    i == 0 && blankBefore ? 1 : 0));
+        }
+        return new Trivia(new Leading(comments, 0), List.of(), null);
+    }
+
+    /**
+     * The trivia of a statement at a place of a function, with no blank line before its notes.
+     *
+     * @param address the address of the statement
+     * @return the trivia
+     */
+    public Trivia trivia(StepAddress address) {
+        return trivia(PrintNotes.Place.at(address), false);
+    }
+
+    /**
+     * Reports each place of the notes that no writer reached: a place the model does not have. Called once the tree is
+     * built.
+     */
+    public void notesPrinted() {
+        notes.lines().forEach((place, lines) -> {
+            if (!lines.isEmpty() && !noted.contains(place)) {
+                report(PrintCodes.NOTE_PLACE, null, "notes", "a note is at " + shown(place.toString())
+                        + ", which the model does not have; a note is printed before a statement of the model");
+            }
+        });
+    }
+
+    // a line of a comment: a character that does not show, a line end among them, would end the comment or hide text
+    private static boolean commentable(String line) {
+        for (int i = 0; i < line.length(); i += Character.charCount(line.codePointAt(i))) {
+            int codePoint = line.codePointAt(i);
+            if (!shows(codePoint) && codePoint != ' ') {
+                return false;
+            }
+        }
+        return true;
     }
 
     /**

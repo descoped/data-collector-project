@@ -1,0 +1,112 @@
+// A draft by dc from OpenAPI 3.1.0 document (example.api), for /cursored, /offset, /numbered, /linked, /once/{id}. It
+// is for a person to review before it runs. Each comment says what the document does not: act on it, then delete it.
+specification EVERY-PAGING "Draft: cursored, offset, numbered, linked, once of example.api" {
+  uses api 1, auth 1, jq 1
+  topic "every-paging"
+  // The document does not say where its service is: give the root here, or name it when you draft (--service).
+  // https://service.invalid is a name that never resolves (RFC 2606). Each path below is written after the root; when
+  // the service's links are paths from its origin, make the source the origin and write the root's path in front of
+  // each start.
+  parameter service = "https://service.invalid"
+  // A variable of the service's URL, one of eu, us.
+  parameter region = "eu"
+  parameter key    = secret 'key'
+  parameter basic  = secret 'basic'
+  // A parameter of the path of once: a task gives it (PUT /tasks?id=...).
+  parameter id = "id"
+
+  // Security scheme person: OAuth 2.0 by authorization code, where a person signs in. dc runs it only as a journey
+  // (journey.md), and never the password grant (OAuth 2.1 has none). This draft does not write it.
+  // Security scheme key: the key in the header X-Key, from the secret key. Bind it to the source's origin
+  // (data.collector.credentials.key.origins).
+  // Security scheme basic: HTTP basic, from the secret basic, which holds the user and password as Basic encodes them.
+  // Bind it to the source's origin (data.collector.credentials.basic.origins).
+  // Security scheme tls: a client certificate. Name the certificate bundle (data.collector.sslBundle.*) on the
+  // source's certificate line.
+  // The document says nothing of limits or costs: write the source's (api.md, Limits).
+  source "${service}" {
+    header X-Key = "${key}"
+    header Authorization = "Basic ${basic}"
+    certificate "tls"
+  }
+
+  // Security scheme machine: OAuth 2.0's client credentials. Its client id is the setting machine.clientId and its
+  // secret the secret machine-client-secret: names, never values. Bind the secret to the issuer
+  // (data.collector.credentials.machine-client-secret.issuers) before a run.
+  // The document gives only the token URL https://login.example.test/token: dc reads the issuer's metadata (RFC 8414).
+  // Write the issuer here; https://issuer.invalid/ never resolves.
+  auth machine oauth {
+    issuer "https://issuer.invalid/"
+    client id setting 'machine.clientId'
+    client secret "machine-client-secret"
+    grant client credentials
+  }
+
+  // cursored: /cursored.
+  // Paged by the cursor next, chosen by its name, which the parameter after asks the next page with.
+  // Changes: the document declares no way to ask what changed, so each pass lists every entry.
+  feed cursored "${link}" {
+    auth machine
+    start link = "/cursored"
+    // The key is a and b.c, chosen by its name.
+    // entry has no version: with the key alone each entry is written once, and a change a later pass lists is never
+    // written. Add a value that changes with each change.
+    items jq '.data[]' key jq '(.a | tostring) + "/" + (.b.c | tostring)' {
+      store entry
+    }
+    next link = jq 'if .next then "/cursored?after=" + (.next | @uri) else null end'
+  }
+
+  // offset: /offset.
+  // Paged by the offset skip, chosen by its name; the feed ends at a page with no entry.
+  feed offset "/offset?skip=${offset}" {
+    auth machine
+    start offset = 0
+    // The key is a and b.c, chosen by its name.
+    // entry has no version: with the key alone each entry is written once, and a change a later pass lists is never
+    // written. Add a value that changes with each change.
+    items jq '.data[]' key jq '(.a | tostring) + "/" + (.b.c | tostring)' {
+      store entry
+    }
+    // The document gives no page size: the step of 100 is a guess.
+    next offset = offset + 100
+  }
+
+  // numbered: /numbered.
+  // Paged by the page number page, chosen by its name, from 1; the feed ends at a page with no entry.
+  feed numbered "/numbered?page=${page}" {
+    auth machine
+    start page = 1
+    // The key is a and b.c, chosen by its name.
+    // entry has no version: with the key alone each entry is written once, and a change a later pass lists is never
+    // written. Add a value that changes with each change.
+    items jq '.data[]' key jq '(.a | tostring) + "/" + (.b.c | tostring)' {
+      store entry
+    }
+    next page = page + 1
+  }
+
+  // linked: /linked.
+  // The service pages by its Link header (RFC 8288), which dc does not read: this draft asks the first page alone.
+  get linked "/linked" {
+    auth machine
+    // The key is a and b.c, chosen by its name.
+    // entry has no version: with the key alone each entry is written once, and a change a later pass lists is never
+    // written. Add a value that changes with each change.
+    items jq '.data[]' key jq '(.a | tostring) + "/" + (.b.c | tostring)' {
+      store entry
+    }
+  }
+
+  // once: /once/{id}.
+  // No paging was found: this draft asks once. If the service pages, write how.
+  get once "/once/${id}" {
+    auth machine
+    // The key is a and b.c, chosen by its name.
+    // entry has no version: with the key alone each entry is written once, and a change a later pass lists is never
+    // written. Add a value that changes with each change.
+    items jq '.data[]' key jq '(.a | tostring) + "/" + (.b.c | tostring)' {
+      store entry
+    }
+  }
+}

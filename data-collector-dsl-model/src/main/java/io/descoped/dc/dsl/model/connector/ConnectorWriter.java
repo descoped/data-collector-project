@@ -76,7 +76,8 @@ public final class ConnectorWriter {
         printing.uses(feature.name(), () -> at, "feature");
         ConnectorWriter writer = new ConnectorWriter(printing);
         List<ConnectorLine> lines = writer.block(feature.name(), connector.lines(), at, connector.login());
-        return new ConnectorFunction(Printing.NO_SPAN, Printing.NO_TRIVIA, featureName, name, lines, Leading.NONE);
+        return new ConnectorFunction(Printing.NO_SPAN, printing.trivia(at), featureName, name, lines,
+                Leading.NONE);
     }
 
     // the lines of a block, and the login of the function's block, checked against the block's rules

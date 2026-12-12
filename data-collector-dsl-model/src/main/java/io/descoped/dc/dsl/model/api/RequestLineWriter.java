@@ -72,7 +72,7 @@ public final class RequestLineWriter {
                             RequestBody body, Retry retry, List<Accept> accept) {
         if (login != null) {
             printing.uses(AuthFeature.NAME, () -> at, "login");
-            lines.add(new RequestAuth(Printing.NO_SPAN, Printing.NO_TRIVIA,
+            lines.add(new RequestAuth(Printing.NO_SPAN, printing.trivia(at.part("login")),
                     printing.name(login, at, "login", "the login")));
         }
         if (signer != null) {
@@ -103,8 +103,11 @@ public final class RequestLineWriter {
                         List<? super HeaderLine> lines) {
         headers.forEach((name, values) -> {
             Name written = printing.stringOrName(name, address, field, "the header");
-            for (Value value : values) {
-                lines.add(new HeaderLine(Printing.NO_SPAN, Printing.NO_TRIVIA, written, ValueWriter.value(printing,
+            for (int i = 0; i < values.size(); i++) {
+                Value value = values.get(i);
+                // a header of a request or a login has a place for notes; one of the source has not
+                lines.add(new HeaderLine(Printing.NO_SPAN, address == null ? Printing.NO_TRIVIA
+                        : printing.trivia(address.part(field).key(name).index(i)), written, ValueWriter.value(printing,
                         value, address, field, Printing.named("header", name) + " has a value that")));
             }
         });

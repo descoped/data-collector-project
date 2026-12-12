@@ -1,0 +1,41 @@
+// A draft by dc from OData 4.0 document (microsoft.graph), for /drives/{drive}/root/delta. It is for a person to
+// review before it runs. Each comment says what the document does not: act on it, then delete it.
+specification DRIVE-DELTA "Draft: root-delta of microsoft.graph" {
+  uses api 1, jq 1
+  topic "drive-changes"
+  // A parameter of the path of root-delta: a task gives it (PUT /tasks?drive=...).
+  parameter drive = "drive"
+
+  // The document declares no security scheme: this draft has no login, and its requests go without one. Write one
+  // (auth.md) and bind its credentials.
+  // The document says nothing of limits or costs: write the source's (api.md, Limits).
+  source "https://graph.microsoft.com"
+
+  // root-delta: /drives/{drive}/root/delta.
+  // Paged by @odata.nextLink, as the document declares: each page gives the next page's URL, and the last none.
+  // Changes: the last page gives @odata.deltaLink, chosen by its name, which the pass carries; the next pass asks it
+  // for what changed since.
+  // Its items are of the type microsoft.graph.driveItem.
+  // The function delta, bound to what is before it and returning a collection of microsoft.graph.driveItem, is read as
+  // change tracking: the service's convention, not an annotation of OData.
+  // Order: a delta has no order.
+  // $select is not set: without it a service gives all of driveItem's structural properties or a default set of them,
+  // as it chooses. Name what to store with $select.
+  // The service chooses the size of a page; Prefer: odata.maxpagesize=n asks for one.
+  // Not expanded: analytics, children, listItem, permissions, retentionLabel, subscriptions, thumbnails, versions,
+  // workbook, createdByUser, lastModifiedByUser.
+  feed root-delta "${link}" {
+    start link = "/v1.0/drives/${drive}/root/delta"
+    // The key is id, as the document declares.
+    // eTag, chosen by its name, makes each version a position of its own; a removed driveItem, which has none, is
+    // written once.
+    // Deletions: a removed driveItem comes with @removed.
+    items jq '.value[]' key jq '(.id | tostring) + "@" + (.eTag // "deleted" | tostring)' {
+      store driveItem
+    }
+    next link = jq '."@odata.nextLink"'
+    carry link = jq '."@odata.deltaLink"'
+    // A delta link the service no longer has is answered 410 Gone: the feed then lists from its start.
+    restart when status 410
+  }
+}
