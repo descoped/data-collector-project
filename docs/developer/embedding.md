@@ -392,7 +392,7 @@ static Map<String, String> configuration(String hostMapping) {
 `data.collector.http.hostMapping` sends the requests for an origin to another base URL, as
 `https://api.example.com=http://localhost:9999` pairs separated by `;`. The manifest keeps the URL the specification
 asked for. It is meant for tests against recorded and scripted sources, and the example's test uses it to send
-`https://api.example.com` to the scripted source of the test server.
+`https://api.example.com` to a scripted source of the test kit on a host of its own.
 
 When the configuration does not set them, `build()` sets the connect timeout
 (`data.collector.http.client.timeout.seconds`) to 20 seconds and the request timeout

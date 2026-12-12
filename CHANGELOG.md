@@ -486,6 +486,11 @@ A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2
   Gone from testutils: `Simulator` with its controller, `HostedSource`, its own `SimulatedSource`, `SimulatedSite` and
   `RecordedSource` with its controller, and their tests. The golden runs keep their streams but for the
   `Connection: keep-alive` the test server's Undertow sent.
+- The test server of testutils is one for every test class in a JVM: its configuration profiles and overrides of a test
+  method (`@ConfigurationProfile`, `@ConfigurationOverride`), which no test used, are gone with the listener that read
+  them before a test plan ran, and so are its dependencies on Jackson's XML module and JUnit's launcher. Core's
+  `CaptureController`, which no test called, is gone. `TestServer`, `TestServerExtension` and `TestUriResolver` say
+  that they are dc's own harness, not the kit's, and may change in any version.
 
 **Operating**
 

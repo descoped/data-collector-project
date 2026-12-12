@@ -1,170 +1,89 @@
 package io.descoped.dc.test.server;
 
 import io.descoped.config.DynamicConfiguration;
+import io.descoped.dc.application.server.Configurations;
 import io.descoped.dc.test.client.TestClient;
 
-import java.util.Map;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicReference;
-import java.util.function.Supplier;
 
 /**
- * Creates and keeps the test servers of a test plan, one for each configuration binding.
+ * Makes the test server that every test class with {@link TestServerExtension} shares in a JVM, and tells which one
+ * runs. Its configuration is the server's defaults, on the loopback address, with its LMDB under
+ * {@code target/test-server}, then the module's {@code application-test.properties}, the system properties and the
+ * environment variables that start with {@code DC_}.
  */
 public class TestServerFactory {
 
-    private final ConfigurationFactory configurationFactory;
-    private final Map<TestConfigurationBinding, Supplier<TestServer>> testServerSuppliers = new ConcurrentHashMap<>();
+    private static final TestServerFactory INSTANCE = new TestServerFactory();
 
-    /*
-     * The TestServerExtension maintains current execution test server target in beforeTestExecution
-     */
-    private final AtomicReference<TestServerExtension.TestServerResource> currentTestServerResourceReference = new AtomicReference<>();
+    // the server the extension started, and its client
+    private final AtomicReference<TestServerExtension.TestServerResource> current = new AtomicReference<>();
 
-    TestServerFactory(ConfigurationFactory configurationFactory) {
-        this.configurationFactory = configurationFactory;
+    private TestServerFactory() {
     }
 
     /**
-     * The factory of the running test plan.
+     * The factory of the JVM.
      *
      * @return the factory
      */
     public static TestServerFactory instance() {
-        return TestServerFactory.TestServerFactorySingleton.INSTANCE;
-    }
-
-    State state(TestConfigurationBinding testConfigurationBinding) {
-        if (testConfigurationBinding.isContainer()) {
-            return State.CONTAINER;
-
-        } else if (testConfigurationBinding.isClass()) {
-            return State.CLASS;
-
-        } else if (testConfigurationBinding.isMethod()) {
-            return State.METHOD;
-
-        } else {
-            throw new UnsupportedOperationException();
-        }
+        return INSTANCE;
     }
 
     /**
-     * Create TestServer suppliers for lazy initialization/creation of test server instances.
-     * A TestServer is bound to a TestConfigurationBinding that is resolved by the TestServerExtension during
-     * test execution.
-     */
-    void initialize() {
-        createTestServerForConfigurationBinding(TestConfigurationBinding.container());
-
-        for (TestConfigurationBinding testConfigurationBinding : configurationFactory.keys()) {
-            createTestServerForConfigurationBinding(testConfigurationBinding);
-        }
-    }
-
-    /**
-     * Resolve the nearest test configuration binding in the order: method, class or container.
+     * The configuration of the test server.
      *
-     * @param testConfigurationBinding test method target
-     * @return if the test-method is annotated it will try to find class config, or fallback to the container config
+     * @return the configuration
      */
-    TestConfigurationBinding findFallbackConfiguration(TestConfigurationBinding testConfigurationBinding) {
-        // return bound configuration
-        if (testServerSuppliers.containsKey(testConfigurationBinding)) {
-            return testConfigurationBinding;
-        }
-
-        // fallback method to class level configuration if exists
-        if (testConfigurationBinding.isMethod()) {
-            TestConfigurationBinding classTestConfigurationBinding = TestConfigurationBinding.clazz(testConfigurationBinding.getClassName());
-            if (testServerSuppliers.containsKey(classTestConfigurationBinding)) {
-                return classTestConfigurationBinding;
-            }
-        }
-
-        // fallback to default configuration if none matches
-        return TestConfigurationBinding.container();
+    static DynamicConfiguration configuration() {
+        // the test server listens on the loopback address only: bound to 0.0.0.0, it could share its port with another
+        // process on 127.0.0.1, which on macOS then gets the test's requests (core's defaults say 0.0.0.0)
+        // the server's LMDB (the integrity check's indexes, the store of host state) under target, not in the module
+        return DynamicConfiguration.builder()
+                .source(Configurations.propertiesResource("application-defaults.properties"))
+                .value("http.host", "127.0.0.1")
+                .value("data.collector.integrityCheck.database.location", "./target/test-server")
+                .source(Configurations.propertiesResource("application-test.properties"))
+                .source(Configurations.systemProperties())
+                .source(Configurations.environment("DC_"))
+                .build();
     }
 
-    private void createTestServerForConfigurationBinding(TestConfigurationBinding testConfigurationBinding) {
-        Supplier<TestServer> testServerSupplier = new Supplier<>() {
-            final DynamicConfiguration configuration = configurationFactory.get(testConfigurationBinding);
-
-            @Override
-            public TestServer get() {
-                return new TestServer(configuration, 0);
-            }
-        };
-
-        testServerSuppliers.put(testConfigurationBinding, testServerSupplier);
+    // a new server on the test configuration, on a port the system chooses; it is not started
+    TestServer newServer() {
+        return new TestServer(configuration(), 0);
     }
 
-    Supplier<TestServer> getSupplier(TestConfigurationBinding testConfigurationBinding) {
-        return testServerSuppliers.get(testConfigurationBinding);
-    }
-
-    // see field comment
     void setCurrentTestServerResource(TestServerExtension.TestServerResource testServerResource) {
-        currentTestServerResourceReference.set(testServerResource);
+        current.set(testServerResource);
     }
 
     /**
-     * Returns the current server depending on scope.
+     * The server the extension started.
      *
-     * @return from {@code @BeforeAll}, always the container's instance; from {@code @BeforeEach}, the class's or the container's instance
+     * @return the server
+     * @throws IllegalStateException when no server is started yet
      */
     public TestServer currentServer() {
-        TestServerExtension.TestServerResource testServerResource = currentTestServerResourceReference.get();
-        if (testServerResource == null) {
-            throw new IllegalStateException("The test server has yet NOT been created!");
-        }
-        return testServerResource.getServer();
+        return resource().getServer();
     }
 
     /**
-     * Returns the current client depending on scope.
+     * The client of the server the extension started.
      *
-     * @return from {@code @BeforeAll}, always the container's client; from {@code @BeforeEach}, the class's or the container's client
+     * @return the client
+     * @throws IllegalStateException when no server is started yet
      */
     public TestClient currentClient() {
-        TestServerExtension.TestServerResource testServerResource = currentTestServerResourceReference.get();
-        if (testServerResource == null) {
+        return resource().getClient();
+    }
+
+    private TestServerExtension.TestServerResource resource() {
+        TestServerExtension.TestServerResource resource = current.get();
+        if (resource == null) {
             throw new IllegalStateException("The test server has yet NOT been created!");
         }
-        return testServerResource.getClient();
-    }
-
-    /**
-     * Where a test server is bound: to the whole test plan, a test class or a test method.
-     */
-    public enum State {
-        /**
-         * Bound to the test plan.
-         */
-        CONTAINER,
-        /**
-         * Bound to a test class.
-         */
-        CLASS,
-        /**
-         * Bound to a test method.
-         */
-        METHOD;
-
-        static State of(TestConfigurationBinding key) {
-            if (key.isContainer()) {
-                return CONTAINER;
-            } else if (key.isClass()) {
-                return CLASS;
-            } else if (key.isMethod()) {
-                return METHOD;
-            } else {
-                throw new UnsupportedOperationException();
-            }
-        }
-    }
-
-    private static class TestServerFactorySingleton {
-        private static final TestServerFactory INSTANCE = new TestServerFactory(ConfigurationFactory.instance());
+        return resource;
     }
 }

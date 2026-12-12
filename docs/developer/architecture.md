@@ -107,7 +107,6 @@ flowchart BT
     base["server-base<br/>io.descoped.dc.application"]
     server["server<br/>io.descoped.dc.server"]
     testutils["testutils (class path)"]
-    simulators["simulators (class path)"]
     testkitbase["testkit-base"]
     simulator["simulator-*<br/>io.descoped.dc.simulator.*"]
     testkit["testkit"]
@@ -132,7 +131,6 @@ flowchart BT
     testkitbase --> dslmodel
     testutils --> base
     testutils --> testkitbase
-    simulators --> testutils
     simulator -->|transitive| testkitbase
     testkit --> core
     testkit --> dslmodel

@@ -409,12 +409,12 @@ for n in $(seq 1 10); do ./mvnw -B -q verify || break; done
 
 `data-collector-testutils` starts dc's Undertow application as a test server (`TestServer`), with the controllers,
 services and components the test class path lists in `META-INF/services`. A test class takes it with
-`@ExtendWith(TestServerExtension.class)` and gets the server and its client injected. Each server listens on a port
-the system chooses. Tests without a configuration profile or override share one server, and a test method with one
-gets a server of its own. The test servers serve dc's endpoints only. The sources a test runs against are the kit's,
-each on a host of the test's own that closes with it (`SourceHost`): a case's scripted source, a site a crawl test lays
-out (`SimulatedSite`, which testutils' `Sites` serves for every origin a test names), the recorded answers of a source
-(`RecordedSource`), and the event feed that core's and the server's tests read (`EventFeed`, `/api/events` and
+`@ExtendWith(TestServerExtension.class)` and gets the server and its client injected. Every such class in a JVM shares
+one server, on a port the system chooses; a test that needs a server of another configuration makes one itself (`new
+TestServer(configuration, port)`). The test servers serve dc's endpoints only. The sources a test runs against are the
+kit's, each on a host of the test's own that closes with it (`SourceHost`): a case's scripted source, a site a crawl
+test lays out (`SimulatedSite`, which testutils' `Sites` serves for every origin a test names), the recorded answers of
+a source (`RecordedSource`), and the event feed that core's and the server's tests read (`EventFeed`, `/api/events` and
 `/api/large-array`, `EventFeed.serve()`). What each of them does is in [the test kit](testkit.md).
 
 The test servers keep their LMDB under the module's `target/test-server`, the store of host state
