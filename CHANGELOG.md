@@ -647,6 +647,8 @@ A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2
   The server's defaults no longer set the unread `file.system.provider.directory` nor the `postgres` provider's
   `postgres.driver.*`. A test holds that every key the shipped modules read is under `data.collector.` or the
   library's, and CI's image job checks that what each image stores is encrypted.
+- The BOM manages the SDK's modules only: it no longer manages `data-collector-server-base`, which is the server's,
+  nor `data-collector-testutils`, the harness of dc's own tests.
 
 ### Removed
 
