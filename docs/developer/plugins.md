@@ -828,6 +828,7 @@ return Fetched.bytes(request.url(), OptionalInt.empty(), Map.of("Content-Type", 
 | `userAgent()` | The `User-Agent` of dc's requests, which a fetcher sends with requests of its own too. |
 | `maxBodyBytes()` | The most bytes of a body dc takes (`data.collector.http.max-body-bytes`). |
 | `mayReach(url)` | dc's address guard for a request the fetcher makes of its own. |
+| `admit(page, url, method, within)` | dc's host limiter for a request the fetcher makes of its own: an `AdmittedRequest`, or an `AdmissionRefusedException`. |
 | `configuration(key)` | A value of the worker's configuration, from which a fetcher reads keys of its own. |
 
 A request dc gives the fetcher has passed the guard already. A request the fetcher makes of its own does not: a
@@ -850,6 +851,22 @@ private boolean reachable(String url) {
     return origin.equals(origin(uri)) || context.mayReach(uri);
 }
 ```
+
+Once it may go, such a request waits for dc's host limiter, as dc's own requests do: `admit(page, url, method,
+within)` returns when the limiter of the URL's host lets it start. `page` is the `FetchRequest` dc gave the fetcher,
+whose attempt holds a place at its host: a request to that host runs under the page's place and takes no place of
+`at most n at once`, so a page under `at most 1 at once` never waits for itself; a request to another host takes a
+place there. Every request counts against the spacing, the budgets (by its `cost` line, its path too), a pause and a
+block, and waits at most `within`, what is left of the attempt's time: one whose start would come later is refused
+at once. A refusal, `AdmissionRefusedException` with its `reason()` (`BLOCKED`, `BUDGET_SPENT`, `LATE`), means the
+request is not sent; the fetcher fails it where it was asked for and goes on. The `AdmittedRequest` gives the place
+back with the answer, `answered(status, headers, body)` (the body only when `readsBody()` says a cost line reads it;
+`false` back means the answer is a block, which the fetcher fails), with `failed()` for a connection that failed, or
+with `close()` for a request given up, and the fetcher gives back each one before its fetch returns. A fetcher that
+handles events on one thread, as the `browser` fetcher does, waits for each admission on a thread of its own and
+hands the result back to that thread, so a wait never holds up the page. The kit's `FetcherContract` holds it:
+`makesRequestsOfItsOwn()` says whether a fetcher makes such requests, and one that does is given a page that asks for
+a script (`Ask.OWN`). A context of a test gives `RequestAdmission.UNLIMITED`, which admits every request at once.
 
 A fetcher that reads more of a document than `maxBodyBytes()` stops and throws `BodyTooLargeException`. dc fails the
 request as it fails `http`'s body over the most (`response.too-large`) and does not try it again.

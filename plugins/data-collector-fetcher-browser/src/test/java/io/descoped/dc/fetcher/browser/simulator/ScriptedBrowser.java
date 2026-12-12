@@ -59,9 +59,9 @@ import java.util.regex.Pattern;
  *     <li>{@code <meta name="scripted-idle" content="never">}: the network of the page is never idle.</li>
  * </ul>
  * When the client's {@code Fetch.enable} pauses every answer (a pattern of the response stage with no resource type),
- * the answer to a request of the page is paused too, under the id of its request, as Chromium pauses it: let through
- * ({@code Fetch.continueResponse}) the page has it, and a redirect is followed then; failed, the page has nothing. What
- * the client did with each is kept as a decision of the kind {@code answer}.
+ * the answer to a request of the page is paused too, under an id of its own and the request's id in the network, as
+ * Lightpanda pauses it: let through ({@code Fetch.continueResponse}) the page has it, and a redirect is followed then;
+ * failed, the page has nothing. What the client did with each is kept as a decision of the kind {@code answer}.
  * <p>
  * The lifecycle events of a document are {@code init}, {@code DOMContentLoaded}, {@code load}, then
  * {@code networkAlmostIdle} and {@code networkIdle} when the page's requests are decided and answered. A navigation
@@ -377,7 +377,8 @@ public final class ScriptedBrowser implements AutoCloseable {
                            Map<String, List<String>> headers) {
             String requestId = "INT-" + (++ids);
             paused.put(requestId, new Paused(kind, target, resourceType, frame, false, 0, Map.of(), new byte[0]));
-            ObjectNode params = JSON.createObjectNode().put("requestId", requestId).put("frameId", frame)
+            ObjectNode params = JSON.createObjectNode().put("requestId", requestId).put("networkId", requestId)
+                    .put("frameId", frame)
                     .put("resourceType", resourceType);
             ObjectNode request = params.putObject("request").put("url", target).put("method", "GET");
             ObjectNode written = request.putObject("headers");
@@ -425,9 +426,10 @@ public final class ScriptedBrowser implements AutoCloseable {
                 return;
             }
             if (!request.kind().equals("document") && answersPaused) {
-                paused.put(asked, new Paused(request.kind(), request.url(), request.resourceType(), request.frame(),
+                String answerId = "INT-" + (++ids);
+                paused.put(answerId, new Paused(request.kind(), request.url(), request.resourceType(), request.frame(),
                         true, 0, Map.of(), new byte[0]));
-                event("Fetch.requestPaused", JSON.createObjectNode().put("requestId", asked)
+                event("Fetch.requestPaused", JSON.createObjectNode().put("requestId", answerId).put("networkId", asked)
                         .put("frameId", request.frame()).put("resourceType", request.resourceType())
                         .put("responseErrorReason", "ConnectionFailed")
                         .set("request", JSON.createObjectNode().put("url", request.url())));
@@ -459,9 +461,12 @@ public final class ScriptedBrowser implements AutoCloseable {
                     follow(answer);
                     return;
                 }
-                // the answer paused under the id of its request, as Chromium pauses it
-                paused.put(asked, answer);
-                ObjectNode params = JSON.createObjectNode().put("requestId", asked).put("frameId", request.frame())
+                // the answer paused under an id of its own, with its request's as its id in the network, as Lightpanda
+                // pauses it
+                String answerId = "INT-" + (++ids);
+                paused.put(answerId, answer);
+                ObjectNode params = JSON.createObjectNode().put("requestId", answerId).put("networkId", asked)
+                        .put("frameId", request.frame())
                         .put("resourceType", request.resourceType()).put("responseStatusCode", response.statusCode());
                 params.putObject("request").put("url", request.url());
                 ArrayNode written = params.putArray("responseHeaders");

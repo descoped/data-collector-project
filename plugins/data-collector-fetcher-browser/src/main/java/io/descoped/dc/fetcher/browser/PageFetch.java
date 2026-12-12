@@ -113,8 +113,8 @@ final class PageFetch {
     private Map<String, List<String>> headers = Map.of();
     private int requests;
     private int refused;
-    // the requests of the page waiting for the limiter, and those it let through whose answers are not seen, by id;
-    // both on the thread of the page alone
+    // the requests of the page waiting for the limiter, by the id of their pause, and those it let through whose
+    // answers are not seen, by their id in the network; both on the thread of the page alone
     private final Map<String, Waiting> waiting = new HashMap<>();
     private final Map<String, AdmittedRequest> sent = new HashMap<>();
     private boolean navigationBlocked;
@@ -267,10 +267,10 @@ final class PageFetch {
     private void asked(JsonNode params) throws IOException, InterruptedException {
         String id = params.path(REQUEST_ID).asText();
         JsonNode requested = params.path("request");
-        AdmittedRequest redirected = sent.remove(params.path("redirectedRequestId").asText(""));
-        if (redirected != null) {
+        AdmittedRequest unseen = sent.remove(network(params, id));
+        if (unseen != null) {
             // a browser that follows a redirect without pausing its answer: the hop before it ended unseen
-            redirected.close();
+            unseen.close();
         }
         boolean document = "Document".equals(params.path("resourceType").asText());
         boolean mainFrame = frame.equals(params.path(FRAME_ID).asText());
@@ -298,7 +298,7 @@ final class PageFetch {
             refuse(id);
             return;
         }
-        Waiting admitting = new Waiting(id, headers(requested.path(HEADERS), Map.of(USER_AGENT,
+        Waiting admitting = new Waiting(id, network(params, id), headers(requested.path(HEADERS), Map.of(USER_AGENT,
                 List.of(context.userAgent()))));
         waiting.put(id, admitting);
         admitting.start(URI.create(url), requested.path("method").asText("GET"),
@@ -318,12 +318,12 @@ final class PageFetch {
             return;
         }
         requests++;
-        sent.put(id, admitted);
+        sent.put(ended.network, admitted);
         try {
             proceed(id, ended.headers);
         } catch (Cdp.Refused _) {
             // the browser no longer holds it: it was not sent
-            sent.remove(id);
+            sent.remove(ended.network);
             admitted.close();
         }
     }
@@ -376,7 +376,7 @@ final class PageFetch {
     // an answer, paused before the browser reads it: the document's, or one to a request of the page
     private void answered(JsonNode params) throws IOException, InterruptedException {
         String id = params.path(REQUEST_ID).asText();
-        AdmittedRequest own = sent.remove(id);
+        AdmittedRequest own = sent.remove(network(params, id));
         if (own != null) {
             ownAnswered(id, own, params);
             return;
@@ -527,14 +527,16 @@ final class PageFetch {
     private final class Waiting {
 
         private final String id;
+        private final String network;
         private final ArrayNode headers;
         private Thread thread;
         // under the lock of this object
         private AdmittedRequest admitted;
         private boolean stopped;
 
-        Waiting(String id, ArrayNode headers) {
+        Waiting(String id, String network, ArrayNode headers) {
             this.id = id;
+            this.network = network;
             this.headers = headers;
         }
 
@@ -580,6 +582,13 @@ final class PageFetch {
             }
             thread.interrupt();
         }
+    }
+
+    // what ties a request's answer to it: its id in the network, which a browser keeps from the request's pause to its
+    // answer's (Lightpanda pauses the answer under an id of its own), or else the id of its pause (Chromium keeps it)
+    private static String network(JsonNode params, String id) {
+        String network = params.path("networkId").asText("");
+        return network.isEmpty() ? id : network;
     }
 
     // the browser's headers of a request, each one the given set replaced, whatever the case of its name, and the

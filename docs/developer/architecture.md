@@ -355,7 +355,9 @@ JVM's common pool; main code that uses `CompletableFuture.supplyAsync` or `runAs
 
 ### Every request through the gate of its host
 
-Every attempt of every request takes a place at the `Gate` of its host, and gives it back. The host's `Controller`
+Every attempt of every request takes a place at the `Gate` of its host, and gives it back; a request a fetcher makes
+of its own (a page's script in the `browser` fetcher, `FetcherContext.admit`) runs under the place of its page at the
+page's host, and takes a place at another host. The host's `Controller`
 decides how many attempts run at once, their spacing, a pause and a block, from each answer's `Outcome`. A text can
 set caps and signals for a host in its `limits` blocks, and the runs on one host share its budget. What the limiter
 learns is kept in a `HostStateStore`, and instances that share a store share each host's budget by leases. dc

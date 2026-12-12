@@ -1,9 +1,11 @@
 package io.descoped.dc.fetcher.browser;
 
+import io.descoped.dc.api.fetch.AdmittedRequest;
 import io.descoped.dc.api.fetch.FetchRequest;
 import io.descoped.dc.api.fetch.Fetched;
 import io.descoped.dc.api.fetch.Fetcher;
 import io.descoped.dc.api.fetch.FetcherContext;
+import io.descoped.dc.api.fetch.RequestAdmission;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -15,8 +17,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.OptionalInt;
+import java.util.concurrent.CopyOnWriteArrayList;
 
-import static io.descoped.dc.api.fetch.RequestAdmission.UNLIMITED;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -41,6 +43,30 @@ class LightpandaTest {
             "host.docker.internal");
     private static final String SITE_BIND = System.getenv().getOrDefault("DC_BROWSER_SITE_BIND", "127.0.0.1");
     private static final String USER_AGENT = "data-collector/lightpanda-test";
+    // what dc's host limiter was told of the page's requests, each its path and its status
+    private static final List<String> TOLD = new CopyOnWriteArrayList<>();
+    private static final RequestAdmission TELLS = (page, url, method, within) -> new AdmittedRequest() {
+        @Override
+        public boolean readsBody() {
+            return false;
+        }
+
+        @Override
+        public boolean answered(int status, Map<String, List<String>> headers, byte[] body) {
+            TOLD.add(url.getPath() + " " + status);
+            return true;
+        }
+
+        @Override
+        public void failed() {
+            TOLD.add(url.getPath() + " failed");
+        }
+
+        @Override
+        public void close() {
+            // given back
+        }
+    };
 
     private static Site site;
 
@@ -109,7 +135,7 @@ class LightpandaTest {
 
     private static Fetcher fetcher() {
         return new BrowserFetcherProvider().open(new FetcherContext(Duration.ofSeconds(30), USER_AGENT, 1L << 20,
-                url -> SITE_HOST.equals(url.getHost()), UNLIMITED, Map.of(BrowserSettings.ENDPOINTS, ENDPOINT)));
+                url -> SITE_HOST.equals(url.getHost()), TELLS, Map.of(BrowserSettings.ENDPOINTS, ENDPOINT)));
     }
 
     private static Fetched fetch(String path, Map<String, Object> options) throws Exception {
@@ -143,6 +169,8 @@ class LightpandaTest {
         Site.Received data = received("/data.json").getFirst();
         assertFalse(data.headers().containsKey("x-secret"), "a request of the page has no header of the request");
         assertEquals(USER_AGENT, data.headers().get("user-agent"));
+        assertTrue(TOLD.contains("/data.json 200"), () -> "the answer of a request of the page is told to dc's host"
+                + " limiter: " + TOLD);
     }
 
     @Test

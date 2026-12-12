@@ -495,8 +495,11 @@ Tests: `http/AddressGuardTest`, `AddressGuardRunTest`, `DestinationCheckTest`, `
 
 A request with `fetch with` goes through the fetcher of a provider (`FetcherProviders`, found by name). `RunFetchers`
 opens each one the first time a request of the run uses it, once, with the run's `FetcherContext` (the most of a
-body, and `mayReach`), and closes every one opened when the run ends. A fetcher that cannot be opened fails that
-request and every later request through it at once. A fetcher gets the request's method, URL, body, options and own
+body, `mayReach`, and `admit`, which `FetcherAdmission` answers with the run's limits, `RunLimits.enterOwn`: a
+request of the fetcher's own to its page's host runs under the page's place, in a line of its own at the gate, and
+takes none; one to another host takes a place there; each waits within the time it is given, and its answer is read
+as dc's own, but for its size), and closes every one opened when the run ends. A fetcher that cannot be opened fails
+that request and every later request through it at once. A fetcher gets the request's method, URL, body, options and own
 headers only: no source header, login or signer goes to it, and a request that would need one fails before it is
 sent (`fetch.credentials` in the compile). Each attempt runs on a virtual thread of its own and is cancelled at the
 request timeout. A fetch without a status passes `accept` and `retry while`. What it gave is a `FetchInfo` in the
