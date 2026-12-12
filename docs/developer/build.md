@@ -30,7 +30,7 @@ the owner starts by hand: the images of the server on Docker Hub, and a release 
 |---|---|
 | JDK 27 | Everything. The enforcer plugin fails the build on an older JDK. |
 | Docker | The server image (see [the server](server.md)), and the services that a few tests need: PostgreSQL, Lightpanda and Chromium behind Squid (see [Tests that need a service](#tests-that-need-a-service)). The rest of the build does not need it. |
-| Node and pnpm | Only the documentation site in `site/`. Maven does not build it. |
+| Node and pnpm | Only the documentation site in `site/` and the VS Code extension in `editors/vscode`. Maven builds neither. |
 
 Maven comes with the wrapper, `./mvnw` (see [The Maven wrapper](#the-maven-wrapper)). No test calls an outside
 service, except the tests tagged `live` (see [Live tests](#live-tests)), which the default build leaves out.
@@ -59,6 +59,7 @@ service, except the tests tagged `live` (see [Live tests](#live-tests)), which t
 | `.github/renovate.json` | What Renovate moves, what it merges by itself, and what it groups. |
 | `data-collector-server/Dockerfile`, `data-collector-server/docker/` | The image of the server (see [the server](server.md)). |
 | `site/` | The documentation site. |
+| `editors/vscode` | The VS Code extension of the specification language (see [The VS Code extension](#the-vs-code-extension)). |
 | `.gitattributes` | LF line ends for every text file but `*.cmd` (CRLF), so a checkout on any system builds the same sources jar. |
 
 ## The reactor
@@ -647,6 +648,7 @@ The jobs, in the order they start:
 | Job | What it does |
 |---|---|
 | `Compile` (`compile`) | Builds the reactor once: `./mvnw --update-snapshots install -DskipTests -P coverage -Dmaven.install.skip=false`, into the runner's own local repository, which is thrown away with it. `--update-snapshots` takes a SNAPSHOT dependency at its newest build. It hands on the artifact `build`: every module's `target` folder and `io/descoped` of the local repository (dc's modules as installed, the Descoped libraries as resolved), each a `tar.zst`. It then takes dc's modules out of the repository and saves the Maven cache (`~/.m2/repository` and `~/.m2/wrapper`, keyed on every `pom.xml` and the wrapper's properties), once for each set of POMs; a pull request reads master's when its POMs are master's. |
+| `VS Code extension` (`vscode-extension`) | Needs no other job and no Maven: Node 26 and pnpm, as the documentation site's, build and test the extension in `editors/vscode` (see [The VS Code extension](#the-vs-code-extension)) and keep `dc-language-<version>.vsix` as an artifact for 7 days, the file itself, not zipped. It publishes nothing. |
 | `Test (...)` (`test`) | Seven jobs at once, each about as long as the others: core twice, its tests split by name with Surefire's `-Dtest` (its golden runs, made-up cases and limits; the rest); `SharePoint`; `server`; `browser and PostgreSQL`; `integration tests`; and `the language, the test kit, the collectors and the rest`, which takes every module the others do not name, so a new module is tested without a change to the workflow. Each restores the build, runs `./mvnw --no-snapshot-updates verify -pl <its modules>` (with `-P coverage` when the analysis runs, its JaCoCo data kept for SonarCloud, and `-P full` in the full tier), and starts only the services its tests need: `browser and PostgreSQL` starts PostgreSQL, Lightpanda and Chromium and sets the `DC_*` variables of [Tests that need a service](#tests-that-need-a-service). |
 | `Made-up cases on one processor` | In the full tier only: `GeneratedCasesTest` of core again, at its full counts (`-P full`), with `JDK_JAVA_OPTIONS=-XX:ActiveProcessorCount=1` and `-Djacoco.skip=true`. |
 | `Javadoc` | `./mvnw javadoc:javadoc` of every module, doclint's warnings failing it. |
@@ -769,6 +771,7 @@ merged at once. A vulnerability alert does not wait for the schedule.
 | `java-jdk` in the workflows | Switched off. The JDK of the workflows is raised by hand. |
 | image `eclipse-temurin` | Only versions of 27. |
 | manager `maven-wrapper` | The label `maven-wrapper` and a note to set `distributionSha256Sum` by hand. |
+| npm packages but krantho's | Wait a day after their release (`minimumReleaseAge`), as pnpm does in `site/` and `editors/vscode`, whose installs are frozen to their lockfiles. |
 | custom manager: `lightpanda/browser` | Moves the Lightpanda image, pinned by version and digest, in the workflows and in `docs/*.md`. |
 | custom manager: `chromedp/headless-shell`, `ubuntu/squid` | Moves the Chromium image and its egress proxy the same way. |
 | vulnerability alerts | Label `security`, raised at once, never merged by themselves: they skip the package rules, so automerge there would also merge majors and 0.x versions. |
@@ -853,3 +856,28 @@ to a section names the id GitHub gives the heading, so it leads to the same plac
 
 `.github/workflows/pages.yml` builds the site and publishes it to GitHub Pages. It sets `KRANTHO_SITE_BASE_URL` to the
 address Pages serves the site at, whose path every page is served under.
+
+## The VS Code extension
+
+`editors/vscode` is an extension of VS Code that colours specifications: files that end in `.dc`, and Markdown code
+blocks named `dc` or `dcl`. It holds no grammar of its own but the one that finds a code block in Markdown. Its build
+copies in `docs/language/dc.tmLanguage.json` and every `plugins/*/docs/*.tmLanguage.json`, the same files the site
+colours with and the tests of the language hold, so a plug-in that adds a grammar joins it with no change to the
+extension. It lays the extension out in `editors/vscode/out/`, adds each plug-in's grammar to what it contributes,
+injected into `source.dc` and into a Markdown code block, and fails when a grammar has no `scopeName`, an injection
+grammar no `injectionSelector` into `source.dc`, two grammars one `scopeName`, or a path the extension contributes
+names no file. Its test colours real specifications with VS Code's own TextMate engine (`vscode-textmate` and
+`vscode-oniguruma`) and checks a few of the colours: a word, a string, a comment, a `css` query and a code block of
+Markdown.
+
+```sh
+cd editors/vscode
+pnpm install
+pnpm build     # dc-language-0.0.0.vsix
+pnpm test
+```
+
+The extension is built, not published: no token, no publish step, on neither the Visual Studio Marketplace nor Open
+VSX until dc 4.0.0 is released. Its version stays `0.0.0` until then, since a build of it is a build of `master`, not
+a release; `--force` installs a later build over an earlier one. CI's job `VS Code extension` builds it on every run
+(see [ci.yml](#ciyml)). How to install it is in its [README](../../editors/vscode/README.md).

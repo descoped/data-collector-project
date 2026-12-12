@@ -1,0 +1,5 @@
+# What the build makes: the installed tools, the extension as packaged (out/, the grammars copied in from docs/ and
+# plugins/*/docs/), and the .vsix
+node_modules/
+out/
+*.vsix

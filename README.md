@@ -51,6 +51,7 @@ metrics, buckets), and the requests to the server.
 |---|---|
 | [Getting started](docs/user/getting-started.md) | A first run, end to end |
 | [Specification language](docs/language/README.md) | The text language of specifications, a core and versioned features, each a spec of its own (`core 1`, `api 1`, `crawl 1`, `journey 1`, `auth 1`, `jq 1`, `xpath 1`, `regex 1`, `css 1`): its rules, grammar, codes and examples, what each part does when it runs, and a JSON document of each feature for tools |
+| [VS Code extension](editors/vscode/README.md) | Colours specifications in VS Code; built by CI as a `.vsix` to install, not published until 4.0.0 |
 | [Crawling a site](docs/user/crawling.md) | Write and run a crawl, through a browser when a site needs one |
 | [Drafting from an API document](docs/user/drafts.md) | A first specification from an API's own document, to review before it runs |
 | [Architecture](docs/developer/architecture.md) | Modules, the path of a specification, the server, the rules a change keeps |

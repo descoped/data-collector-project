@@ -1,0 +1,7 @@
+packages:
+  - .
+# Nothing published less than a day ago is installed (pnpm's default, written out), as for site/; Renovate waits as long
+minimumReleaseAge: 1440
+# vsce-sign fetches a program that signs a package for the Marketplace; nothing is published, so it is not run
+allowBuilds:
+  '@vscode/vsce-sign': false
