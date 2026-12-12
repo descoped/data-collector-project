@@ -1,6 +1,6 @@
 package io.descoped.dc.core.engine;
 
-import io.descoped.dc.api.internal.ConfigurationDuration;
+import io.descoped.dc.api.configuration.ConfigurationDuration;
 import io.descoped.dc.core.util.ConfigurationMap;
 
 import java.time.Duration;

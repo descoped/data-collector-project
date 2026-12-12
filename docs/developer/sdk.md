@@ -182,6 +182,7 @@ packages the module exports to all.
 | `io.descoped.dc.api.health` | The health resources the server's health endpoint renders, and their annotations (`HealthResource`, `HealthResourceExclude`, `HealthRenderPriority`). |
 | `io.descoped.dc.api.ids` | `TimeOrderedIds`: UUIDv7 ids, as rawdata-client gives messages, and their order, `TimeOrderedIds.ORDER`. |
 | `io.descoped.dc.api.error` | `RunFailedException`, the base of dc's failures of a run. |
+| `io.descoped.dc.api.configuration` | `ConfigurationDuration`: a duration of dc's configuration, one ISO-8601 value such as `PT30S`, read as dc reads its own (`read`, zero or more; `positive`, above zero), its failure naming the key and never the value. A plug-in that takes a duration key of its own, such as the store of host state `postgres`, reads it with this. |
 
 The model's packages follow the language's features, and a package takes only from the root, from
 `io.descoped.dc.api.model.core` and from the features its feature builds on (`crawl`, `journey` and `auth` from `api`,

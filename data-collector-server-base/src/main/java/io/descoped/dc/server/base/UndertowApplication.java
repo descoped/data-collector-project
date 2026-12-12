@@ -1,7 +1,7 @@
 package io.descoped.dc.server.base;
 
 import io.descoped.config.DynamicConfiguration;
-import io.descoped.dc.api.internal.ConfigurationDuration;
+import io.descoped.dc.api.configuration.ConfigurationDuration;
 import io.descoped.dc.server.base.controller.CORSHandler;
 import io.descoped.dc.server.base.controller.CorsPolicy;
 import io.descoped.dc.server.base.controller.DispatchController;
