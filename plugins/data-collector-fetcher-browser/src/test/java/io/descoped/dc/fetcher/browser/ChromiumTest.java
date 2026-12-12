@@ -53,13 +53,14 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
  * this machine by ({@code host.docker.internal}, the one host the proxy lets through), and {@code DC_BROWSER_SITE_BIND}
  * the address the test's site listens on ({@code 127.0.0.1} by default), and {@code DC_CHROMIUM_EGRESS} the proxy as
  * the browser reaches it ({@code http://egress:3128}, {@code src/test/egress/squid.conf}), which the session puts its
- * browser context behind. The browser is started with {@code restart: always} and its port published at a fixed
- * number: each session ends its browser, and the next waits for the fresh one.
+ * browser context behind. Its port is published at a fixed number: each session ends its browser, and the next waits
+ * for the fresh one.
  * <p>
- * Each session ends its browser, and Docker starts the next one after a delay that doubles with each restart that
- * comes within ten seconds of the last (100 ms, 200 ms, ... a minute and more). The test that waits for the browser to
- * be started again runs first, while the delay is short; the others wait for a fresh browser as long as a session's
- * opening does.
+ * CI runs the image's start script in a loop, so a fresh browser starts as soon as the last one ended. Started with
+ * {@code restart: always} instead, as an operator may, Docker starts the next one after a delay that doubles with each
+ * restart that comes within ten seconds of the last (100 ms, 200 ms, ... a minute and more): the test still passes, in
+ * minutes. The test that waits for the browser to be started again runs first, while such a delay is short; the others
+ * wait for a fresh browser as long as a session's opening does.
  */
 @Timeout(300)
 @TestMethodOrder(MethodOrderer.OrderAnnotation.class)

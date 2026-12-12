@@ -5,6 +5,11 @@ name: CI
 # server images, each built and started without being pushed. A pull request and a push to master add coverage and the
 # SonarCloud analysis: a pull request fails when its quality gate fails, so the findings are fixed before the merge and
 # not in another round after it; master's analysis records only.
+# The work is split into jobs that run at once, so a round trip takes about as long as the longest of them: the job
+# Compile builds the reactor once and hands it on (the artifact build), and the test jobs, the made-up cases, the
+# Javadoc, the plug-in template and the images each start from it, without compiling a module of dc again; SonarCloud
+# comes after the tests, with their coverage. Every job restores one Maven cache, which Compile saves. The job
+# Build (JDK 27) passes when every other job passed: it is the check release.yml asks for.
 # After the build is green, a push to master, or a run by hand on a branch, publishes SNAPSHOTs to maven.descoped.io
 # (job snapshot), never a release. Releases, the images on Docker Hub, are made only by release.yml
 # (docs/releasing.md).
@@ -50,63 +55,153 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
+env:
+  # Coverage and SonarCloud: for a pull request, so its findings are seen before it is merged, and for pushes to
+  # master, which keep master's analysis the base a pull request is compared with; not for a run by hand.
+  ANALYSE: ${{ github.event_name == 'push' || github.event_name == 'pull_request' }}
+
 jobs:
-  build:
-    name: Build (JDK 27)
+  # The reactor built once: compiled, its tests compiled, packaged and installed in this runner's local repository,
+  # without the tests, which the jobs after it run. The installed modules and every module's target folder are handed
+  # on as the artifact build, so no job after it compiles a module of dc again: a test job builds only its own modules
+  # (-pl, without -am) and finds the others in the local repository. The install goes to the runner's repository
+  # only, which is thrown away with the runner, and never into the Maven cache (the step "Pack the build" takes the
+  # installed modules out of it first); -Dmaven.install.skip=false installs too the modules that are never published
+  # (the simulators, the samples, the collectors), which later jobs need. On a developer's machine dc is never
+  # installed: there, ./mvnw verify -pl <module> -am.
+  # This job also saves the Maven cache that every job restores, once for each set of POMs; a pull request reads
+  # master's when its POMs are master's.
+  compile:
+    name: Compile
     runs-on: ubuntu-latest
-    timeout-minutes: 30
-    # The store of host state `postgres` (data-collector-limits-postgres) is tested against PostgreSQL 18; its tests
-    # skip without DC_LIMITS_POSTGRES_HOST. The password is made for each run
-    # and is this job's throwaway database's, not a secret.
-    services:
-      postgres:
-        image: postgres:18@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328  # 18
-        env:
-          POSTGRES_USER: dc
-          POSTGRES_DB: dc
-          POSTGRES_PASSWORD: ${{ format('dc-ci-{0}', github.run_id) }}
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -U dc -d dc"
-          --health-interval 2s
-          --health-timeout 5s
-          --health-retries 30
-    env:
-      # Coverage and SonarCloud: for a pull request, so its findings are seen before it is merged, and for pushes to
-      # master, which keep master's analysis the base a pull request is compared with; not for a run by hand.
-      ANALYSE: ${{ github.event_name == 'push' || github.event_name == 'pull_request' }}
-      DC_LIMITS_POSTGRES_HOST: localhost
-      DC_LIMITS_POSTGRES_PORT: '5432'
-      DC_LIMITS_POSTGRES_USER: dc
-      DC_LIMITS_POSTGRES_DATABASE: dc
-      DC_LIMITS_POSTGRES_PASSWORD: ${{ format('dc-ci-{0}', github.run_id) }}
-      # The fetcher `browser` (data-collector-fetcher-browser) is tested against the Lightpanda the step "Lightpanda"
-      # starts; its LightpandaTest skips without DC_BROWSER_ENDPOINT. The step sets DC_BROWSER_SITE_BIND.
-      DC_BROWSER_ENDPOINT: ws://127.0.0.1:9222/
-      DC_BROWSER_SITE_HOST: host.docker.internal
-      # The session of a journey is tested against the Chromium and its egress proxy the step "Chromium" starts; its
-      # ChromiumTest skips without DC_CHROMIUM_ENDPOINT.
-      DC_CHROMIUM_ENDPOINT: http://127.0.0.1:9223
-      DC_CHROMIUM_EGRESS: http://egress:3128
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
-          # SonarCloud needs the history to attribute new code.
-          fetch-depth: ${{ env.ANALYSE == 'true' && '0' || '1' }}
           persist-credentials: false
 
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880  # v6.3.0
         with:
           java-version: '27'
           distribution: temurin
-          cache: maven
 
-      # Lightpanda, the browser the fetcher `browser` drives, from its official image pinned by digest, as an operator runs
-      # it: telemetry off, private networks blocked, its CDP port on the loopback address only. The test's site listens
-      # on the address of Docker's bridge on the runner, which the container reaches as host.docker.internal, and which
-      # is the one address exempted from the block.
+      - name: Restore the Maven cache
+        id: maven-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        with:
+          path: |
+            ~/.m2/repository
+            ~/.m2/wrapper
+          key: maven-${{ hashFiles('**/pom.xml', '.mvn/wrapper/maven-wrapper.properties') }}
+          restore-keys: maven-
+
+      # --update-snapshots: a SNAPSHOT dependency is tested at its newest build, not at the one in the restored cache;
+      # the jobs after this one take the build this job resolved, from the artifact. -P coverage only puts JaCoCo in
+      # the cache: no test runs here.
+      - name: Build
+        run: >-
+          ./mvnw --batch-mode --no-transfer-progress --update-snapshots install -DskipTests -P coverage
+          -Dmaven.install.skip=false
+
+      # Two archives: the target folders (classes, test classes, jars, the server's dependencies, what a plug-in's
+      # boundary test reads), and io/descoped of the local repository, dc's modules and the Descoped libraries as this
+      # build resolved them. dc's modules are then taken out of the repository, so the cache never holds them.
+      - name: Pack the build
+        run: |
+          mkdir -p "$RUNNER_TEMP/build"
+          find . -name target -type d -prune -not -path './examples/*' -print0 \
+            | tar --zstd -cf "$RUNNER_TEMP/build/targets.tar.zst" --null -T - --exclude='target/tmp'
+          tar --zstd -cf "$RUNNER_TEMP/build/repository.tar.zst" -C ~/.m2/repository io/descoped
+          rm -rf ~/.m2/repository/io/descoped/dc
+          ls -l "$RUNNER_TEMP/build"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: build
+          path: ${{ runner.temp }}/build
+          retention-days: 1
+          compression-level: 0
+          if-no-files-found: error
+
+      - name: Save the Maven cache
+        if: steps.maven-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        with:
+          path: |
+            ~/.m2/repository
+            ~/.m2/wrapper
+          key: ${{ steps.maven-cache.outputs.cache-primary-key }}
+
+  # The tests of every module, in four jobs at once, each of about the same length. A job runs ./mvnw verify on its
+  # own modules only, each with the coverage of its tests when the analysis runs, and starts only the services its
+  # tests need: Lightpanda and Chromium for the fetcher browser, PostgreSQL for the store of host state postgres. The
+  # last job takes every module the others do not name (-pl with !), so a module added to the reactor is tested there
+  # without a change here; data-collector-coverage is the job SonarCloud's.
+  test:
+    name: Test (${{ matrix.name }})
+    needs: compile
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: core
+            key: core
+            modules: data-collector-core
+          - name: SharePoint and the samples
+            key: sharepoint
+            modules: >-
+              plugins/data-collector-connector-sharepoint,data-collector-samples,data-collector-samples/embedding,data-collector-samples/enhetsregisteret-worker
+          - name: browser, PostgreSQL and the collectors
+            key: services
+            services: true
+            modules: >-
+              plugins/data-collector-fetcher-browser,plugins/data-collector-limits-postgres,collectors,collectors/freg,collectors/sirius,collectors/toll-tvinn,collectors/altinn3,collectors/moveit,collectors/confluence
+          - name: server, language and the rest
+            key: rest
+            modules: >-
+              !data-collector-core,!plugins/data-collector-connector-sharepoint,!data-collector-samples,!data-collector-samples/embedding,!data-collector-samples/enhetsregisteret-worker,!plugins/data-collector-fetcher-browser,!plugins/data-collector-limits-postgres,!collectors,!collectors/freg,!collectors/sirius,!collectors/toll-tvinn,!collectors/altinn3,!collectors/moveit,!collectors/confluence,!data-collector-coverage
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/restore-build
+
+      # PostgreSQL 18, for the store of host state postgres (data-collector-limits-postgres), whose tests skip without
+      # DC_LIMITS_POSTGRES_HOST. The password is made for each run and is this job's throwaway database's, not a
+      # secret.
+      - name: PostgreSQL
+        if: matrix.services
+        env:
+          PASSWORD: ${{ format('dc-ci-{0}', github.run_id) }}
+        run: |
+          docker run -d --name postgres -e POSTGRES_USER=dc -e POSTGRES_DB=dc -e POSTGRES_PASSWORD="$PASSWORD" \
+            -p 127.0.0.1:5432:5432 \
+            postgres:18@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328
+          {
+            echo "DC_LIMITS_POSTGRES_HOST=localhost"
+            echo "DC_LIMITS_POSTGRES_PORT=5432"
+            echo "DC_LIMITS_POSTGRES_USER=dc"
+            echo "DC_LIMITS_POSTGRES_DATABASE=dc"
+            echo "DC_LIMITS_POSTGRES_PASSWORD=$PASSWORD"
+          } >> "$GITHUB_ENV"
+          for _ in $(seq 1 60); do
+            if docker exec postgres pg_isready -U dc -d dc -h 127.0.0.1 > /dev/null; then
+              exit 0
+            fi
+            sleep 1
+          done
+          docker logs postgres
+          exit 1
+
+      # Lightpanda, the browser the fetcher `browser` drives, from its official image pinned by digest, as an operator
+      # runs it: telemetry off, private networks blocked, its CDP port on the loopback address only. The test's site
+      # listens on the address of Docker's bridge on the runner, which the container reaches as host.docker.internal,
+      # and which is the one address exempted from the block. LightpandaTest skips without DC_BROWSER_ENDPOINT.
       - name: Lightpanda
+        if: matrix.services
         run: |
           gateway="$(docker network inspect bridge --format '{{(index .IPAM.Config 0).Gateway}}')"
           docker run -d --name lightpanda --add-host=host.docker.internal:host-gateway \
@@ -114,7 +209,11 @@ jobs:
             lightpanda/browser:1.0.7@sha256:7572ed0f6b9e40082bccdc9b7a5d70958f2fb4ab84741419271e1d45919fbc28 \
             /bin/lightpanda serve --host 0.0.0.0 --port 9222 --cdp-max-connections 5 \
             --block-private-networks --block-cidrs "-$gateway/32"
-          echo "DC_BROWSER_SITE_BIND=$gateway" >> "$GITHUB_ENV"
+          {
+            echo "DC_BROWSER_ENDPOINT=ws://127.0.0.1:9222/"
+            echo "DC_BROWSER_SITE_HOST=host.docker.internal"
+            echo "DC_BROWSER_SITE_BIND=$gateway"
+          } >> "$GITHUB_ENV"
           for _ in $(seq 1 30); do
             if curl --silent --fail --max-time 2 http://127.0.0.1:9222/json/version; then
               exit 0
@@ -124,12 +223,16 @@ jobs:
           docker logs lightpanda
           exit 1
 
-      # Chromium, the browser of a journey's session, from chromedp/headless-shell pinned by digest and unchanged, as an
-      # operator runs it: behind an egress proxy (Squid, Canonical's image, plugins/data-collector-fetcher-browser/src/test/egress)
-      # that lets through the test's site alone and refuses loopback, private, link-local, shared and metadata addresses
-      # but the site's, restarted by Docker each time a session ends it, its CDP port on the loopback address only and at
-      # a fixed number, which a restart keeps.
+      # Chromium, the browser of a journey's session, from chromedp/headless-shell pinned by digest and unchanged, as
+      # an operator runs it: behind an egress proxy (Squid, Canonical's image,
+      # plugins/data-collector-fetcher-browser/src/test/egress) that lets through the test's site alone and refuses
+      # loopback, private, link-local, shared and metadata addresses but the site's, its CDP port on the loopback
+      # address only and at a fixed number. Each session ends its browser; the image's own start script (run.sh) runs
+      # in a loop, so a fresh browser is there as soon as the last one ended, in the same container as a restart by
+      # Docker gives, without the restart delay Docker doubles each time (which made ChromiumTest wait minutes).
+      # ChromiumTest skips without DC_CHROMIUM_ENDPOINT.
       - name: Chromium
+        if: matrix.services
         run: |
           gateway="$(docker network inspect bridge --format '{{(index .IPAM.Config 0).Gateway}}')"
           egress="$RUNNER_TEMP/egress"
@@ -141,10 +244,15 @@ jobs:
             -v "$PWD/plugins/data-collector-fetcher-browser/src/test/egress/squid.conf:/etc/squid/squid.conf:ro" \
             -v "$egress/allowed-hosts:/etc/squid/allowed-hosts:ro" -v "$egress/site-address:/etc/squid/site-address:ro" \
             ubuntu/squid:7.2-26.04_stable@sha256:51e524f1b8c72b5ce15c288ba0b1618771cee09dc1a317b0dd7d81dc4f441312
-          docker run -d --name chromium --network dc-browser --restart always -p 127.0.0.1:9223:9222 \
+          docker run -d --name chromium --network dc-browser -p 127.0.0.1:9223:9222 --entrypoint /bin/bash \
             chromedp/headless-shell:159.0.8154.59@sha256:fe9b51771f64909f53ecc9386f2b459ffc671a829f780d8d55ae2b898ab2291f \
+            -c 'while true; do /headless-shell/run.sh "$@"; done' chromium \
             --proxy-server=http://egress:3128 '--proxy-bypass-list=<-loopback>' \
             --force-webrtc-ip-handling-policy=disable_non_proxied_udp --disable-background-networking
+          {
+            echo "DC_CHROMIUM_ENDPOINT=http://127.0.0.1:9223"
+            echo "DC_CHROMIUM_EGRESS=http://egress:3128"
+          } >> "$GITHUB_ENV"
           for _ in $(seq 1 30); do
             if curl --silent --fail --max-time 2 http://127.0.0.1:9223/json/version; then
               exit 0
@@ -155,50 +263,133 @@ jobs:
           docker logs egress
           exit 1
 
-      # --update-snapshots: a SNAPSHOT dependency is tested at its newest build, not at the one in the restored cache
-      - name: Build, test and Javadoc
-        if: env.ANALYSE != 'true'
-        run: ./mvnw --batch-mode --no-transfer-progress --update-snapshots verify javadoc:javadoc
-
-      - name: Build, test, Javadoc and coverage
-        if: env.ANALYSE == 'true'
-        run: ./mvnw --batch-mode --no-transfer-progress --update-snapshots verify javadoc:javadoc -P coverage
-
-      # An engine test holds on one processor as on many: the made-up cases and crawls again, with one processor.
-      - name: Made-up cases on one processor
+      # --no-snapshot-updates: the jobs take the SNAPSHOTs the job Compile resolved, and dc's own modules from its
+      # install, never a newer one of maven.descoped.io
+      - name: Test
         env:
-          JDK_JAVA_OPTIONS: -XX:ActiveProcessorCount=1
-        run: >-
-          ./mvnw --batch-mode --no-transfer-progress test -pl data-collector-core -am -Djacoco.skip=true
-          -Dtest=GeneratedCasesTest -Dsurefire.failIfNoSpecifiedTests=false
-
-      # The plug-in template (examples/plugin-template), built as someone outside this repository builds a plug-in:
-      # against the coordinates of the plug-in API, the test kit and the BOM, which this step installs from this build
-      # into a local repository of the step's own. Only CI installs; the template is no module of the reactor and is
-      # published nowhere. The template's build reads that repository and never asks for a newer SNAPSHOT
-      # (--no-snapshot-updates), so it builds on this branch's artifacts, never on one from maven.descoped.io, of the
-      # reactor's version (-Ddc.version; SdkBoundaryTest holds the template's own dc.version to it). Its
-      # contract, its documents and a run of a text that uses it must pass with the kit alone.
-      - name: Plug-in template
-        env:
-          TEMPLATE_REPOSITORY: ${{ runner.temp }}/template-repository
+          MODULES: ${{ matrix.modules }}
         run: |
-          ./mvnw --batch-mode --no-transfer-progress --no-snapshot-updates -Dmaven.repo.local="$TEMPLATE_REPOSITORY" \
-            install -pl data-collector-bom,data-collector-testkit -am -DskipTests -Djacoco.skip=true
-          version="$(./mvnw --batch-mode --quiet help:evaluate -Dexpression=project.version -DforceStdout)"
-          ./mvnw --batch-mode --no-transfer-progress --no-snapshot-updates -Dmaven.repo.local="$TEMPLATE_REPOSITORY" \
-            -f examples/plugin-template/pom.xml "-Ddc.version=$version" verify
+          profile=()
+          if [ "$ANALYSE" = true ]; then
+            profile=(-P coverage)
+          fi
+          ./mvnw --batch-mode --no-transfer-progress --no-snapshot-updates verify -pl "$MODULES" "${profile[@]}"
 
-      # the reports of any of the Maven steps above say which test failed and why, also when the step's log is cut
-      # short or the job times out
+      # the JaCoCo data of each module this job tested, at its place in the reactor, for the job SonarCloud
+      - name: Pack the coverage
+        if: env.ANALYSE == 'true'
+        run: find . -path '*/target/jacoco.exec' -print0 | tar -cf "$RUNNER_TEMP/coverage.tar" --null -T -
+
+      - name: Keep the coverage
+        if: env.ANALYSE == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: coverage-${{ matrix.key }}
+          path: ${{ runner.temp }}/coverage.tar
+          retention-days: 1
+          if-no-files-found: error
+
+      # the reports say which test failed and why, also when the step's log is cut short or the job times out
       - name: Keep the test reports of a failed build
         if: failure() || cancelled()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
-          name: test-reports-${{ github.run_attempt }}
+          name: test-reports-${{ matrix.key }}-${{ github.run_attempt }}
           path: '**/target/surefire-reports/'
           retention-days: 7
           if-no-files-found: ignore
+
+  # An engine test holds on one processor as on many: the made-up cases and crawls of core again, with one processor.
+  made-up-cases:
+    name: Made-up cases on one processor
+    needs: compile
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/restore-build
+
+      - name: Made-up cases on one processor
+        env:
+          JDK_JAVA_OPTIONS: -XX:ActiveProcessorCount=1
+        run: >-
+          ./mvnw --batch-mode --no-transfer-progress --no-snapshot-updates test -pl data-collector-core
+          -Djacoco.skip=true -Dtest=GeneratedCasesTest -Dsurefire.failIfNoSpecifiedTests=false
+
+      - name: Keep the test reports of a failed build
+        if: failure() || cancelled()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: test-reports-made-up-cases-${{ github.run_attempt }}
+          path: '**/target/surefire-reports/'
+          retention-days: 7
+          if-no-files-found: ignore
+
+  # The Javadoc of every module, with doclint: a warning fails the build.
+  javadoc:
+    name: Javadoc
+    needs: compile
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/restore-build
+
+      - name: Javadoc
+        run: ./mvnw --batch-mode --no-transfer-progress --no-snapshot-updates javadoc:javadoc
+
+  # The plug-in template (examples/plugin-template), built as someone outside this repository builds a plug-in:
+  # against the coordinates of the plug-in API, the test kit and the BOM, which the job Compile installed in the local
+  # repository of its runner and handed on. The template is no module of the reactor and is published nowhere. Its
+  # build never asks for a newer SNAPSHOT (--no-snapshot-updates), so it builds on this branch's artifacts, never on
+  # one from maven.descoped.io, of the reactor's version (-Ddc.version; SdkBoundaryTest holds the template's own
+  # dc.version to it). Its contract, its documents and a run of a text that uses it must pass with the kit alone.
+  plugin-template:
+    name: Plug-in template
+    needs: compile
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/restore-build
+
+      - name: Plug-in template
+        run: |
+          version="$(./mvnw --batch-mode --quiet help:evaluate -Dexpression=project.version -DforceStdout)"
+          ./mvnw --batch-mode --no-transfer-progress --no-snapshot-updates \
+            -f examples/plugin-template/pom.xml "-Ddc.version=$version" verify
+
+      - name: Keep the test reports of a failed build
+        if: failure() || cancelled()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: test-reports-plugin-template-${{ github.run_attempt }}
+          path: '**/target/surefire-reports/'
+          retention-days: 7
+          if-no-files-found: ignore
+
+  # The three images of the server, as release.yml builds them, from the jars the job Compile built, and the stack of
+  # compose.yaml.
+  images:
+    name: Images
+    needs: compile
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/restore-build
 
       # The three images of the server, as release.yml builds them (for this runner's platform only, and not pushed),
       # each started with the filesystem example with encryption until it is ready: a Dockerfile or a runtime that
@@ -359,22 +550,70 @@ jobs:
           echo "The stack is ready"
           "${stack[@]}" down --volumes
 
-      # A pull request waits for SonarCloud's quality gate and fails when the gate fails, so nothing reaches master that
-      # the analysis refuses. On master the analysis only records: a SonarCloud outage must not fail master's build.
-      # A pull request from a fork gets no secrets, so it has no token: it is built and tested, and not analysed.
+  # SonarCloud, once the tests have run: the build of the job Compile, the JaCoCo data of every test job put back at
+  # its module, each module's report and data-collector-coverage's report-aggregate of them all (verify -DskipTests
+  # -P coverage, which compiles nothing again: the classes are the job Compile's), then the scanner, which gets every
+  # module's class path (sonar.java.libraries) from the jars there. A pull request waits for SonarCloud's quality
+  # gate and fails when the gate fails, so nothing reaches master that the analysis refuses. On master the analysis
+  # only records: a SonarCloud outage must not fail master's build. A pull request from a fork gets no secrets, so it
+  # has no token: it is built and tested, and not analysed; nor is a run by hand.
+  sonar:
+    name: SonarCloud
+    needs: test
+    if: >-
+      (github.event_name == 'push' || github.event_name == 'pull_request')
+      && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          # SonarCloud needs the history to attribute new code.
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: ./.github/actions/restore-build
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with:
+          pattern: coverage-*
+          path: ${{ runner.temp }}/coverage
+
+      - name: Unpack the coverage
+        run: |
+          for archive in "$RUNNER_TEMP"/coverage/*/coverage.tar; do
+            tar -xf "$archive"
+          done
+
       - name: SonarCloud
-        if: >-
-          env.ANALYSE == 'true'
-          && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
         continue-on-error: ${{ github.event_name != 'pull_request' }}
         env:
           SONAR_TOKEN: ${{ secrets.SONARCLOUD_TOKEN }}
           QUALITY_GATE: ${{ github.event_name == 'pull_request' }}
-        # package first, without the tests the build ran: a module's jar is then there for the modules that depend on
-        # it, so the scanner gets every module's class path (sonar.java.libraries)
         run: >-
-          ./mvnw --batch-mode --no-transfer-progress -P sonar package -DskipTests
+          ./mvnw --batch-mode --no-transfer-progress --no-snapshot-updates -P sonar,coverage verify -DskipTests
           org.sonarsource.scanner.maven:sonar-maven-plugin:sonar -Dsonar.qualitygate.wait="$QUALITY_GATE"
+
+  # The one check of a build, by the name release.yml asks GitHub for (Build (JDK 27)): it passes when every job above
+  # passed, or was left out on purpose (SonarCloud on a fork's pull request and on a run by hand). It runs whatever
+  # the others ended with, so a failure anywhere fails it, and the job snapshot waits for it.
+  build:
+    name: Build (JDK 27)
+    needs: [compile, test, made-up-cases, javadoc, plugin-template, images, sonar]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Every job passed
+        env:
+          RESULTS: ${{ toJSON(needs) }}
+        run: |
+          failed="$(jq -r 'to_entries[] | select(.value.result != "success" and .value.result != "skipped")
+            | "\(.key): \(.value.result)"' <<< "$RESULTS")"
+          [ -z "$failed" ] || { echo "$failed"; echo "::error::Not every job of the build passed"; exit 1; }
+          [ "$(jq -r '.compile.result' <<< "$RESULTS")" = success ] \
+            || { echo "::error::The job Compile did not pass"; exit 1; }
+          echo "Every job of the build passed"
 
   # SNAPSHOTs to Descoped's AWS CodeArtifact repository, read publicly at https://maven.descoped.io/, for development
   # across repositories: on a push to master (X.Y.Z-SNAPSHOT) and on a run by hand, on master as a push does and on
@@ -387,8 +626,9 @@ jobs:
     name: Publish SNAPSHOTs
     needs: [build]
     if: >-
-      (github.event_name == 'push' && github.ref == 'refs/heads/master')
-      || (github.event_name == 'workflow_dispatch' && startsWith(github.ref, 'refs/heads/'))
+      !cancelled() && needs.build.result == 'success'
+      && ((github.event_name == 'push' && github.ref == 'refs/heads/master')
+      || (github.event_name == 'workflow_dispatch' && startsWith(github.ref, 'refs/heads/')))
     runs-on: ubuntu-latest
     timeout-minutes: 15
     # Two runs on one branch never interleave their uploads of maven-metadata.xml.

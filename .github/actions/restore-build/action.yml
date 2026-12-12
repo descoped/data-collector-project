@@ -1,0 +1,38 @@
+name: Restore the build
+description: >-
+  JDK 27, the shared Maven cache, and what the job Compile of ci.yml built: the modules installed in the local
+  repository and every module's target folder, so a job after it tests or packages without compiling again.
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880  # v6.3.0
+      with:
+        java-version: '27'
+        distribution: temurin
+
+    # read only: the job Compile saves the cache, once for each set of POMs
+    - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+      with:
+        path: |
+          ~/.m2/repository
+          ~/.m2/wrapper
+        key: maven-${{ hashFiles('**/pom.xml', '.mvn/wrapper/maven-wrapper.properties') }}
+        restore-keys: maven-
+
+    - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+      with:
+        name: build
+        path: ${{ runner.temp }}/build
+
+    # The repository first, then the target folders with the time of their extraction (--touch): they are then newer
+    # than the sources the checkout wrote and the jars of the repository, so the compiler finds them up to date and a
+    # test that compares the times of classes and sources (SdkBoundaryTest) finds them built from these sources, which
+    # they are.
+    - name: Unpack the build
+      shell: bash
+      run: |
+        mkdir -p ~/.m2/repository
+        tar --zstd -xf "$RUNNER_TEMP/build/repository.tar.zst" -C ~/.m2/repository
+        tar --zstd -xf "$RUNNER_TEMP/build/targets.tar.zst" --touch
+        rm -rf "$RUNNER_TEMP/build"
