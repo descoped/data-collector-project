@@ -32,9 +32,9 @@ services:
       - "127.0.0.1:${DC_JMX_PORT:-9992}:9992"
     environment:
       # Every endpoint requires the bearer token, read with the secrets provider mounted from the compose secrets
-      DC_http.authentication.secrets.provider: mounted
-      DC_http.authentication.secrets.mounted.directory: /run/secrets
-      DC_http.authentication.bearer.secret: bearer-token
+      DC_data.collector.server.authentication.secrets.provider: mounted
+      DC_data.collector.server.authentication.secrets.mounted.directory: /run/secrets
+      DC_data.collector.server.authentication.bearer.secret: bearer-token
       # The topics: Avro files in local/rawdata, a file closed each minute, so that what was collected is soon there
       DC_rawdata.client.provider: filesystem
       DC_filesystem.storage-folder: /rawdata/store

@@ -83,8 +83,8 @@ dev: build token
         -e "s|^--module-path .*|--module-path \"$PWD/target/dependency\"|" \
         -e "s|^--class-path .*|--class-path \"$PWD/target/classpath/*\"|" \
         docker/java.args > target/java.args
-    exec env 'DC_http.authentication.secrets.provider=mounted' "DC_http.authentication.secrets.mounted.directory=$PWD/local/secrets" \
-      'DC_http.authentication.bearer.secret=bearer-token' java @target/java.args
+    exec env 'DC_data.collector.server.authentication.secrets.provider=mounted' "DC_data.collector.server.authentication.secrets.mounted.directory=$PWD/local/secrets" \
+      'DC_data.collector.server.authentication.bearer.secret=bearer-token' java @target/java.args
 
 # Check specification files as PUT /tasks would, in the stack's image, without a server: just check collectors/brreg/specs/*.dc
 check +files: build

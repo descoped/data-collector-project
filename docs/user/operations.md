@@ -110,7 +110,7 @@ What is in each image:
   `filesystem`, `postgres`, `gcs` and `s3`, and the content store `discarding`; the query language `css`; the fetcher
   `browser`; the connector `sharepoint`; the store of host state `postgres`; the readers of API documents `odata` and
   `openapi`; and the secret store providers `mounted`, `safe-configuration`, `google-secret-manager` and
-  `aws-secrets-manager`. `rawdata` is the content store unless `content.store` names another, and the store of host
+  `aws-secrets-manager`. `rawdata` is the content store unless `data.collector.content.store` names another, and the store of host
   state is `local` unless `data.collector.limits.store` names another: the plug-ins that are not named do nothing.
 - No script. `java` is the process of the container, so the signal that stops the container reaches it.
 
@@ -160,7 +160,7 @@ touch: /opt/dc/x: Permission denied
 - The server cannot change what it runs: everything under `/opt/dc` belongs to root, with directories 755 and files
   644. A file named by a relative path is a file under `/opt/dc` and cannot be written. Give a heap dump or a flight
   recording a path under `/var/lib/dc` or `/tmp`.
-- It listens on port 9990 (`http.port`). Port 9992 is declared for JMX, which is off.
+- It listens on port 9990 (`data.collector.server.port`). Port 9992 is declared for JMX, which is off.
 - The image declares no health check. Whoever runs it asks the [health endpoints](#health).
 - Nothing in `/var/lib/dc` is a declared volume. Mount a volume there to keep the store of host state and the
   integrity check indexes when the container is replaced.
@@ -172,8 +172,8 @@ The server reads its configuration from these sources, a later one winning for a
 1. `application-defaults.properties` in the server, then the image's file of the same name in `/opt/dc`.
 2. `/conf/application-defaults.properties`, `/conf/application.properties` and `/conf/application-override.properties`,
    each when it is there.
-3. Every environment variable whose name starts with `DC_`, as the key after the prefix: `DC_http.port` sets
-   `http.port`.
+3. Every environment variable whose name starts with `DC_`, as the key after the prefix: `DC_data.collector.server.port` sets
+   `data.collector.server.port`.
 4. Every system property, given with `-D` in `JAVA_TOOL_OPTIONS`.
 
 Values are taken as they are written. [Configuration](configuration.md) has the rules and every key.
@@ -191,7 +191,7 @@ The image reads these environment variables besides the `DC_` ones:
 The secrets client keeps secret values in memory that it locks. A container whose limit of locked memory is too small
 for it fails with `Cannot lock`. Raise the limit (`docker run --ulimit memlock=8388608`, or `ulimits: memlock` in
 compose, as the stack's setup `encrypted` does), or let the guarded memory be swapped with the value `preferred` of the
-key `safe.memory.lock` of the secret store in question, such as `rawdata.encryption.safe.memory.lock`
+key `safe.memory.lock` of the secret store in question, such as `data.collector.content.rawdata.encryption.safe.memory.lock`
 ([Configuration](configuration.md)).
 
 ### Diagnostics with the debug image
@@ -221,9 +221,9 @@ docker run -d --name dc-debug -p 127.0.0.1:9990:9990 -p 127.0.0.1:9992:9992 \
   -e JDK_JAVA_OPTIONS="-Dcom.sun.management.jmxremote.port=9992 -Dcom.sun.management.jmxremote.rmi.port=9992 \
     -Dcom.sun.management.jmxremote.authenticate=false -Dcom.sun.management.jmxremote.ssl=false \
     -Djava.rmi.server.hostname=127.0.0.1" \
-  -e DC_http.authentication.secrets.provider=mounted \
-  -e DC_http.authentication.secrets.mounted.directory=/dc-secrets \
-  -e DC_http.authentication.bearer.secret=bearer-token \
+  -e DC_data.collector.server.authentication.secrets.provider=mounted \
+  -e DC_data.collector.server.authentication.secrets.mounted.directory=/dc-secrets \
+  -e DC_data.collector.server.authentication.bearer.secret=bearer-token \
   -v "$PWD/secrets:/dc-secrets:ro" data-collector:dev
 ```
 
@@ -241,9 +241,9 @@ how long it must be, and which secret stores can hold it.
 mkdir -p secrets && openssl rand -hex 32 > secrets/bearer-token
 chmod 755 secrets && chmod 644 secrets/bearer-token
 docker run -d --name dc -p 127.0.0.1:9990:9990 \
-  -e DC_http.authentication.secrets.provider=mounted \
-  -e DC_http.authentication.secrets.mounted.directory=/dc-secrets \
-  -e DC_http.authentication.bearer.secret=bearer-token \
+  -e DC_data.collector.server.authentication.secrets.provider=mounted \
+  -e DC_data.collector.server.authentication.secrets.mounted.directory=/dc-secrets \
+  -e DC_data.collector.server.authentication.bearer.secret=bearer-token \
   -v "$PWD/secrets:/dc-secrets:ro" \
   data-collector:dev
 ```
@@ -509,7 +509,7 @@ docker run -d --name chromium --network browser --restart always \
 - **The origins.** List the origins of each journey in `data.collector.journey.allowed-origins`, as the proxy lists
   their hosts. dc refuses a journey that opens or waits for another origin before a browser opens.
 - **Encryption.** A journey that gives a login its session runs only to an encrypted topic, so the content store needs
-  its keys (`rawdata.encryption.keys`). [Security](security.md) tells how the keys and a typed secret are given.
+  its keys (`data.collector.content.rawdata.encryption.keys`). [Security](security.md) tells how the keys and a typed secret are given.
 
 ## The store of host state
 
@@ -798,7 +798,7 @@ does: give Prometheus the token in a file, as the stack's setup `metrics` does w
 | `dc_host_budget_wait_total`, `dc_host_budget_ended_total` | `host` | Requests that waited for the units of a budget, and tasks whose work on a host a budget ended (`data.collector.limits.budget-wait`). |
 
 The metrics of tasks and hosts appear once a task has run. The metrics of the JVM and the process (`jvm_*`,
-`process_*`) are there too, unless `prometheus.defaultExports.disabled=true`. After a task of 5 entries:
+`process_*`) are there too, unless `data.collector.metrics.jvm.disabled=true`. After a task of 5 entries:
 
 ```
 dc_client_request_completed_total{emptyResponse="false",location="https://data.brreg.no",statusCode="200"} 1.0

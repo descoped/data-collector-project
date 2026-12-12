@@ -163,7 +163,7 @@ wins over an earlier one. `CheckSpecifications` reads the same sources.
 | 2 | `Configurations.propertiesResource("/conf/application-defaults.properties")` | The file `/conf/application-defaults.properties`. |
 | 3 | `Configurations.propertiesResource("/conf/application.properties")` | The file an operator writes, `/conf/application.properties`. |
 | 4 | `Configurations.propertiesResource("/conf/application-override.properties")` | The file `/conf/application-override.properties`. |
-| 5 | `Configurations.environment("DC_")` | Every environment variable that starts with `DC_`, as a key without the prefix: `DC_http.port` sets `http.port`. |
+| 5 | `Configurations.environment("DC_")` | Every environment variable that starts with `DC_`, as a key without the prefix: `DC_data.collector.server.port` sets `data.collector.server.port`. |
 | 6 | `Configurations.systemProperties()` | Every system property. |
 
 dynamic-configuration 3 by itself reads only the first class path match of a resource, lets the environment and the
@@ -178,13 +178,13 @@ own with `DynamicConfiguration.builder()` and `Configurations.values(map)`.
 
 ## How the application is made
 
-`UndertowApplication.initializeUndertowApplication(configuration)` reads the port from `http.port`, which must be set
+`UndertowApplication.initializeUndertowApplication(configuration)` reads the port from `data.collector.server.port`, which must be set
 (the server's defaults set 9990). The overload `initializeUndertowApplication(configuration, port)` takes the port
 itself; port `0` gives a free port, which `getPort()` reports once the server is started. The method does this, in
 this order:
 
 1. It registers the JVM and process metrics with Prometheus's default registry, unless
-   `prometheus.defaultExports.disabled` is `true`, and sets `dc_application_since` to now.
+   `data.collector.metrics.jvm.disabled` is `true`, and sets `dc_application_since` to now.
 2. It makes the `HealthResourceFactory`, which finds and makes the health sections (see [Health](#health)), and
    gives the configuration to the section `configuration`. The status of the application is `INITIALIZING`.
 3. It finds the components, makes each one, calls its `initialize()` and registers it for the next constructors.
@@ -193,7 +193,7 @@ this order:
 5. It finds the controllers and makes each one, keyed by its `contextPath()`, and adds each to the health section
    `contexts`.
 6. It chooses and initializes the authenticator, builds the handler chain and the Undertow server with one HTTP
-   listener on `http.host` (`localhost` when it is not set; the server's defaults set `0.0.0.0`) and the port. The
+   listener on `data.collector.server.host` (`localhost` when it is not set; the server's defaults set `0.0.0.0`) and the port. The
    status is `INITIALIZED`.
 
 A part that fails to be made stops the start with its exception. What was made before it is not closed, because the
@@ -276,7 +276,7 @@ Every request passes the same handlers:
 
 ```mermaid
 flowchart LR
-    req[Request] --> cors{CORSHandler<br/>when http.cors.allow.origin is set}
+    req[Request] --> cors{CORSHandler<br/>when data.collector.server.cors.allow.origin is set}
     cors -->|preflight that matches| pre[204 with the CORS headers]
     cors -->|other| authn[AuthenticationHandler]
     authn -->|refused| u401[401 with WWW-Authenticate]
@@ -325,14 +325,14 @@ body does the same.
 
 Every endpoint requires authentication, `/ping`, `/health` and `/metrics` among them. `UndertowApplication` loads
 the providers of `Authenticator` with `ServiceLoader`, from its own class loader, and uses the one whose `name()` is
-`http.authentication.provider` (`bearer` when it is not set). No provider of that name, or two of them, stops the
+`data.collector.server.authentication.provider` (`bearer` when it is not set). No provider of that name, or two of them, stops the
 start (`AuthenticatorSelectionTest`). The chosen provider's `initialize(configuration)` throws
 `IllegalStateException` when its configuration is incomplete, so the server never runs without authentication.
 
 `BearerTokenAuthenticator` (`bearer`) accepts a request whose `Authorization` header is `Bearer <token>` with the
-server's token. The token is a secret. `http.authentication.bearer.secret` names it, and it is read with the secrets
-client of the provider `http.authentication.secrets.provider` names, configured by the keys under
-`http.authentication.secrets.` (and its guarded memory by `http.authentication.safe.`). One final line break is left
+server's token. The token is a secret. `data.collector.server.authentication.bearer.secret` names it, and it is read with the secrets
+client of the provider `data.collector.server.authentication.secrets.provider` names, configured by the keys under
+`data.collector.server.authentication.secrets.` (and its guarded memory by `data.collector.server.authentication.safe.`). One final line break is left
 out. A token shorter than 32 bytes stops the start. Only the SHA-256 digest of the token is kept, made in guarded
 memory, and the secret is closed at once. A request's token is hashed and compared with `MessageDigest.isEqual`, in
 constant time. A refused request gets 401 with `WWW-Authenticate: Bearer realm="data-collector"`. No message names
@@ -343,18 +343,18 @@ with a token of its own, and gives it to its `TestClient`.
 
 ### CORS
 
-CORS is off unless `http.cors.allow.origin` is set. Its value is a comma-separated list of regular expressions,
+CORS is off unless `data.collector.server.cors.allow.origin` is set. Its value is a comma-separated list of regular expressions,
 each matched against the whole `Origin` header. `CORSHandler` then wraps the authentication handler, so a preflight
 is answered before authentication. It follows the resource processing model of the W3C CORS document:
 
 - A request without an `Origin` header goes on unchanged.
 - An `OPTIONS` request is a preflight. When its origin matches, its `Access-Control-Request-Method` is in
-  `http.cors.allow.methods` (default `POST,GET,PUT,DELETE,HEAD`) and each of its `Access-Control-Request-Headers` is
-  in `http.cors.allow.header` (default `Content-Type,Authorization`), it is answered 204 with the allowed origin,
-  methods and headers and `Access-Control-Max-Age` from `http.cors.allow.max-age` (default 900 seconds).
+  `data.collector.server.cors.allow.methods` (default `POST,GET,PUT,DELETE,HEAD`) and each of its `Access-Control-Request-Headers` is
+  in `data.collector.server.cors.allow.headers` (default `Content-Type,Authorization`), it is answered 204 with the allowed origin,
+  methods and headers and `Access-Control-Max-Age` from `data.collector.server.cors.allow.max-age` (default 900 seconds).
 - Any other request with a matching origin gets `Access-Control-Allow-Origin` with its origin, `Vary: Origin` and
   `Access-Control-Expose-Headers`, and goes on to authentication.
-- `http.cors.allow.credentials` set to `true` adds `Access-Control-Allow-Credentials: true`.
+- `data.collector.server.cors.allow.credentials` set to `true` adds `Access-Control-Allow-Credentials: true`.
 
 A request that does not match goes on to authentication without CORS headers, and a browser refuses its answer.
 `CORSHandlerTest` holds the handler.
@@ -394,7 +394,7 @@ sections hold is in [operations](../user/operations.md).
 
 The application registers `dc_application_since` (the start time in milliseconds) and `dc_application_uptime` (read at
 each scrape) and the JVM and process metrics of the client's `JvmMetrics`, unless
-`prometheus.defaultExports.disabled` is `true`. Core registers the metrics of the engine, named `dc_client_request_*`,
+`data.collector.metrics.jvm.disabled` is `true`. Core registers the metrics of the engine, named `dc_client_request_*`,
 `dc_content_stream_*`, `dc_host_*`, `dc_pagination_page`, `dc_parallel_entry` and `dc_worker_*`. Each is registered
 once in the JVM, so a second application in a JVM (tests) adds none.
 
@@ -403,7 +403,7 @@ once in the JVM, so a second application in a JVM (tests) adds none.
 | Part | Kind | What it does |
 |---|---|---|
 | `BusinessSSLResourceComponent` | component | When `data.collector.sslBundle.secrets.provider` is set, a supplier of the certificate bundle of that secrets provider, which `WorkerService` gives each worker. Else nothing. |
-| `ContentStoreComponent` | component | The content store the tasks write to, opened with `ContentStoreProvider.open(content.store, configuration)`. Also holds the `TopicClaims` of the integrity check and recovery. |
+| `ContentStoreComponent` | component | The content store the tasks write to, opened with `ContentStoreProvider.open(data.collector.content.store, configuration)`. Also holds the `TopicClaims` of the integrity check and recovery. |
 | `RecoveryContentStoreComponent` | component | A second content store with the same keys, which a recovery writes to. A `local-temp-folder` gets `-recovery` after it. |
 | `HostStateComponent` | component | The store of host state, given to the host limiter the tasks share. |
 | `WorkerService` | service | Runs tasks. |
@@ -429,7 +429,7 @@ recrawl). Every other name is a value for a parameter of the specification, as t
 The message names the setting or the parameter, never a value. A setting not given is `null`, and the worker takes
 its default from `data.collector.task.limit`, `data.collector.task.read-ahead` and `data.collector.task.debug`.
 
-The body is received with `SpecificationBody.receive`: at most `http.max-body-bytes` (16 MiB when it is not set; a
+The body is received with `SpecificationBody.receive`: at most `data.collector.server.max-body-bytes` (16 MiB when it is not set; a
 larger body is 413 and the connection is closed), always read as UTF-8, and handed on off the I/O thread.
 `SpecificationBody.check(file, text, parameters)` reads and checks it, each step only when the one before found no
 error:
@@ -706,7 +706,7 @@ What a new part keeps:
   registry.
 - An `Authenticator` is different: it is a real service provider, with `provides` in its module's `module-info.java`
   and a line in `META-INF/services/io.descoped.dc.server.base.spi.Authenticator`, a public constructor without
-  parameters, and a `name()` no other provider has. It is chosen with `http.authentication.provider`.
+  parameters, and a `name()` no other provider has. It is chosen with `data.collector.server.authentication.provider`.
 
 A plug-in cannot add any of these. It gives providers of the plug-in API ([plug-ins](plugins.md)).
 
@@ -873,7 +873,7 @@ server's arguments: what lmdbjava reaches, `java.net.http` for the test client, 
 
 - Every endpoint requires authentication. A new controller is behind `AuthenticationHandler` by being a controller;
   nothing is added in front of it.
-- CORS is off unless `http.cors.allow.origin` is set, and no image turns on JMX or a debugger.
+- CORS is off unless `data.collector.server.cors.allow.origin` is set, and no image turns on JMX or a debugger.
 - Configuration is read through `Configurations`, and values are literal.
 - Components, services and controllers are listed in `META-INF/services` only. A provider of the plug-in API is
   looked up through `Providers` only.

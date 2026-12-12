@@ -57,7 +57,7 @@ final class CrawlRunner implements AutoCloseable {
      * A runner whose workers send the crawl's requests to its simulated site.
      */
     CrawlRunner() {
-        configuration.put("content.store", "rawdata");
+        configuration.put("data.collector.content.store", "rawdata");
         configuration.put("rawdata.client.provider", "memory");
         configuration.put("data.collector.http.hostMapping",
                 Sites.mapping(host, CrawlShape.WWW, CrawlShape.FILES));

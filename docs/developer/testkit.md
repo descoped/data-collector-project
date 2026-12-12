@@ -176,7 +176,7 @@ A case makes these settings when it is created:
 
 | Key | Value | Why |
 |---|---|---|
-| `content.store` | `rawdata` | the store of the case |
+| `data.collector.content.store` | `rawdata` | the store of the case |
 | `rawdata.client.provider` | `memory` | the store lives in the JVM, opened with the case and closed with it |
 | `data.collector.http.request.napOnRetryInMillis` | `0` | a retry does not wait |
 | `data.collector.http.hostMapping` | `https://source.test=<the scripted source>` | the origin `SpecificationCase.ORIGIN` is mapped from the start |
@@ -292,7 +292,7 @@ workers built after it is called.
 
 | Method | What it gives |
 |---|---|
-| `configure(key, value)` | a key of configuration, such as `data.collector.worker.threads`, or `spec.token`, which a text reads as `setting 'token'` |
+| `configure(key, value)` | a key of configuration, such as `data.collector.worker.threads`, or `data.collector.settings.token`, which a text reads as `setting 'token'` |
 | `parameter(name, value)` | a value of a parameter of the text, as a task's `PUT /tasks?<name>=<value>` gives it |
 | `header(name, value)` | a header of the worker's requests, beside the text's |
 | `topic(topic)` | the topic the worker writes to, in place of the text's |

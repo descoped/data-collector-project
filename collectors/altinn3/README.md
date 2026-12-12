@@ -14,7 +14,7 @@ Its simulator is built from the public documentation of Altinn Authentication an
 
 ## The Maskinporten login
 
-A specification with an `oauth` login to Maskinporten needs the settings it reads, each as `spec.<name>` in the
+A specification with an `oauth` login to Maskinporten needs the settings it reads, each as `data.collector.settings.<name>` in the
 configuration, the certificate bundle whose key signs its grant, and the operator's binding of that bundle to the
 issuer; without the binding it goes to none:
 

@@ -31,7 +31,7 @@ class MetricsControllerTest {
     @BeforeAll
     static void beforeAll() {
         DynamicConfiguration configuration = BearerTokens.mounted(DynamicConfiguration.builder()
-                .value("prometheus.defaultExports.disabled", "true"), TOKEN)
+                .value("data.collector.metrics.jvm.disabled", "true"), TOKEN)
                 .build();
         server = UndertowApplication.initializeUndertowApplication(configuration, 0);
         server.start();

@@ -29,7 +29,7 @@ class TopicDumpServiceTest {
     static int EXPECTED_MESSAGES = 100;
 
     static DynamicConfiguration configuration = DynamicConfiguration.builder()
-            .value("content.store", "rawdata")
+            .value("data.collector.content.store", "rawdata")
             .value("rawdata.client.provider", "memory")
             .value("data.collector.dump.enabled", "true")
             .value("data.collector.dump.location", CommonUtils.currentPath().resolve("target").resolve("storage").toFile().getAbsolutePath())

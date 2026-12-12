@@ -68,7 +68,7 @@ path. The integration tests and the collectors have tests only.
 | `data-collector-dsl-model` | `io.descoped.dc.dsl.model` | A text read into the model (`SpecificationReader`, with a `TextPlaces` back to the text; the readers and writers of each feature are in a package of the feature, as in data-collector-dsl) and a model printed as text (`SpecificationPrinter`). |
 | `data-collector-core` | `io.descoped.dc.core` | The engine and what an application embeds: `executor` (`Worker`, `SpecificationCheck`, `DryRun`, `DestinationCheck`) and `certificate`. Behind them, not exported: the compile, the engine, the crawl, the logins and credentials, the values, the query languages `jq`, `xpath` and `regex`, the HTTP client, the host limiter. |
 | `data-collector-content-store-rawdata` | `io.descoped.dc.content.rawdata` | Content store `rawdata`: content to rawdata-client topics, optionally encrypted. |
-| `data-collector-content-store-discarding` | `io.descoped.dc.content.discarding` | Content store `discarding`: behaves as `rawdata` does and drops the content. The default of a `Worker` built without `content.store`. |
+| `data-collector-content-store-discarding` | `io.descoped.dc.content.discarding` | Content store `discarding`: behaves as `rawdata` does and drops the content. The default of a `Worker` built without `data.collector.content.store`. |
 | `data-collector-query-css` | `io.descoped.dc.query.css` | Query language `css`: CSS selectors for HTML, with jsoup. Exports nothing. |
 | `data-collector-fetcher-browser` | `io.descoped.dc.fetch.browser` | Fetcher `browser`: a page rendered by Lightpanda over the Chrome DevTools Protocol, and a journey's session in Chromium. Exports nothing. |
 | `data-collector-connector-sharepoint` | `io.descoped.dc.connector.sharepoint` | Connector `sharepoint`: the sites, drives and files of SharePoint Online through Microsoft Graph, by their delta links. Exports nothing, and is in the image. Its tests run on the class path with the test kit, against a tenant they simulate. |
@@ -502,7 +502,7 @@ where it is one test. One that is removed goes from this list and gets an entry 
 
 ## Content stores
 
-A content store is a provider of `ContentStoreProvider`. Its `name()` is the name `content.store` chooses
+A content store is a provider of `ContentStoreProvider`. Its `name()` is the name `data.collector.content.store` chooses
 it by, and `ContentStoreProvider.open(name, configuration)` finds the one provider with that name, checks the keys
 it requires and initializes it. Both content stores extend `BufferingContentStore` (data-collector-api), which holds what
 stores do the same way: the buffers, the manifest (`manifest.json`, one entry per content), the page topic
@@ -521,13 +521,13 @@ table or it is a defect; a provider gets no limit or feature of its own.
 | Content | Written, one message per published position, with every content key buffered for it and its manifest. | Dropped: no last message, and a consumer receives nothing. |
 | Last positions | In the topic, so they outlive the store (with rawdata-client's `memory` provider, for as long as its client lives). | In memory, gone with the store. |
 | Message ids | UUIDv7, as rawdata-client gives them. | None: there is no message. |
-| Encryption | Optional, with the keys `rawdata.encryption.keys` names. The stored lengths, and so the sizes the limits and the monitor count, are then more than the lengths given. | None. |
+| Encryption | Optional, with the keys `data.collector.content.rawdata.encryption.keys` names. The stored lengths, and so the sizes the limits and the monitor count, are then more than the lengths given. | None. |
 | Required configuration | `rawdata.client.provider`. | None. |
 | Reading a topic back (`read`) | Gives each message's contents, decrypted: from the first message to a position, or, with each message's id, between two message ids. | Fails: no message comes, so a crawl resumes and recrawls only from a store that keeps content. |
 | The last message (`last`) | Gives the topic's last message, decrypted, as soon as the publish returns. | None: every topic is empty, so a run on it starts from nothing. |
 
-The server's image ships `rawdata`, its default (`content.store=rawdata`), and `discarding`, which does nothing
-unless an operator names it. `discarding` is the default of a `Worker` built without `content.store`, which tests use. A record dc writes itself, such as a crawl's commit
+The server's image ships `rawdata`, its default (`data.collector.content.store=rawdata`), and `discarding`, which does nothing
+unless an operator names it. `discarding` is the default of a `Worker` built without `data.collector.content.store`, which tests use. A record dc writes itself, such as a crawl's commit
 record, has no request: its manifest entry has the resource type `record` and no URL, kind or HTTP info.
 [Plug-ins](plugins.md) tells how to write a content store; [Security](../user/security.md) has the encryption of
 content.
@@ -571,9 +571,9 @@ with a key (`client key`, `client certificate`, `client tls`) sends no client se
 | A signing key (`client key`, a signer's `key`) | Read into guarded memory for each signature, and closed. | The copy secrets-client hands over. | The key parsed for the signature (a `String` of a JWK or of a PEM, its DER, the key objects of the JDK), until the signature is made. |
 | The DPoP key (`Dpop`) | | | Made on the heap, there for the run. |
 | A certificate bundle: key, passphrase | Read into guarded memory when the bundle is loaded, and closed: the passphrase, and from a secrets provider the whole bundle (the files of a scanned directory are read straight into arrays). | The passphrase and PEM arrays, once the `SSLContext` is built. | The private key in the `SSLContext` and its bundle, for as long as the worker. |
-| The content encryption keys (`rawdata.encryption.keys`) | Read into guarded memory, copied (or decoded from Base64) into the content store's guarded memory (`ContentKeys`) and closed; there for as long as the content store, encryption-util encrypting with them in place through OpenSSL, and wiped when the store closes. | | |
+| The content encryption keys (`data.collector.content.rawdata.encryption.keys`) | Read into guarded memory, copied (or decoded from Base64) into the content store's guarded memory (`ContentKeys`) and closed; there for as long as the content store, encryption-util encrypting with them in place through OpenSSL, and wiped when the store closes. | | |
 | The password of the store of host state `postgres` | Held for as long as the store. | | A `String` while a connection opens, as the JDBC driver takes one (the driver wipes the arrays it makes of it, not the `String`). |
-| The server's API token (`http.authentication.bearer.secret`) | Read into guarded memory at start, its SHA-256 made there (safe-buffers' `Sha256`), and closed. | | The digest, for as long as the server; a request's token is a `String` of the request, compared by its SHA-256 in constant time. |
+| The server's API token (`data.collector.server.authentication.bearer.secret`) | Read into guarded memory at start, its SHA-256 made there (safe-buffers' `Sha256`), and closed. | | The digest, for as long as the server; a request's token is a `String` of the request, compared by its SHA-256 in constant time. |
 
 What a secrets provider does to fetch a secret before it is in guarded memory is secrets-client's own. Values from
 `setting '...'` and the configuration are not secrets in this sense: they are `String`s of the configuration for as

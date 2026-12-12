@@ -26,7 +26,7 @@ class TestServerExtensionTest {
     @Test
     void thatTheServerHasTheTestConfiguration() {
         assertNotNull(testClient);
-        assertEquals("127.0.0.1", testServer.getConfiguration().find("http.host").orElseThrow());
+        assertEquals("127.0.0.1", testServer.getConfiguration().find("data.collector.server.host").orElseThrow());
         // both include every system property, and the JDK sets some while it runs (sun.nio.ch.bugLevel); the rest
         // is compared
         assertEquals(withoutSystemProperties(TestServerFactory.configuration().asMap()),

@@ -47,7 +47,7 @@ class HtmlListGoldenRunTest {
 
     Map<String, String> configuration(String recording) {
         return Map.of(
-                "content.store", "rawdata",
+                "data.collector.content.store", "rawdata",
                 "rawdata.client.provider", "memory",
                 "data.collector.http.hostMapping", recordings.mapping("https://books.example.test", recording));
     }

@@ -106,7 +106,7 @@ class CredentialOriginsTest {
     EngineCase engineCase() {
         EngineCase engineCase = EngineCase.of();
         engineCase.settings().route(OTHER).route(FILES);
-        engineCase.settings().configure("spec.token", SECRET);
+        engineCase.settings().configure("data.collector.settings.token", SECRET);
         engineCase.source().script(CredentialOriginsTest::answer);
         return engineCase;
     }

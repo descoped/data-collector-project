@@ -68,9 +68,9 @@ services:
     build:
       context: ../../../data-collector-server
     environment:
-      - DC_http.authentication.secrets.provider=mounted
-      - DC_http.authentication.secrets.mounted.directory=/dc-secrets
-      - DC_http.authentication.bearer.secret=bearer-token
+      - DC_data.collector.server.authentication.secrets.provider=mounted
+      - DC_data.collector.server.authentication.secrets.mounted.directory=/dc-secrets
+      - DC_data.collector.server.authentication.bearer.secret=bearer-token
     ports:
       - 127.0.0.1:${DC_PORT:-9990}:9990
     volumes:

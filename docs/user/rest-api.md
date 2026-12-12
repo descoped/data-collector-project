@@ -40,7 +40,7 @@ of dc, it is written `<version>` here.
 
 ## Addresses
 
-The server answers HTTP on one port, `http.port` (9990 in the image), on the address `http.host` (see
+The server answers HTTP on one port, `data.collector.server.port` (9990 in the image), on the address `data.collector.server.host` (see
 [Configuration](configuration.md)). It has no prefix, so each address starts at the root.
 
 | Method | Address | What it does |
@@ -101,16 +101,16 @@ HTTP/1.1 200 OK
 
 The word `Bearer` may be written in any case, and spaces around the token are ignored. The token is a
 [secret](../glossary.md#secret). The server reads it at start with the secrets client, from the secret that
-`http.authentication.bearer.secret` names, and does not start without one, or with one shorter than 32 bytes. One
+`data.collector.server.authentication.bearer.secret` names, and does not start without one, or with one shorter than 32 bytes. One
 line break at the end of the file that holds it is left out. How the token is made, stored and named is told in
 [Security](security.md).
 
 ## CORS
 
 CORS is off by default. The server then sends no CORS header, and a browser on another origin cannot read its
-answers. It is turned on by `http.cors.allow.origin`, a comma-separated list of regular expressions, each matched
-against the whole `Origin` header of a request. The other keys of CORS (`http.cors.allow.methods`,
-`http.cors.allow.header`, `http.cors.allow.credentials` and `http.cors.allow.max-age`) are in
+answers. It is turned on by `data.collector.server.cors.allow.origin`, a comma-separated list of regular expressions, each matched
+against the whole `Origin` header of a request. The other keys of CORS (`data.collector.server.cors.allow.methods`,
+`data.collector.server.cors.allow.headers`, `data.collector.server.cors.allow.credentials` and `data.collector.server.cors.allow.max-age`) are in
 [Configuration](configuration.md).
 
 With CORS on:
@@ -123,7 +123,7 @@ With CORS on:
 - A request whose `Origin` is not allowed gets no CORS header. A preflight from such an origin is a request like any
   other, and is answered 401.
 
-These requests ran on a server started with `http.cors.allow.origin=https://console\.example\.org`:
+These requests ran on a server started with `data.collector.server.cors.allow.origin=https://console\.example\.org`:
 
 ```console
 $ curl -i -X OPTIONS $DC/tasks -H 'Origin: https://console.example.org' \
@@ -171,7 +171,7 @@ The server answers an error in one of three ways:
   Each diagnostic is an object, described in [The diagnostic object](#the-diagnostic-object).
 
 The body of `PUT /tasks`, `POST /specifications/validate` and `POST /specifications/dry-run` is at most
-`http.max-body-bytes`, 16 MiB by default. A larger body is not read. The answer is 413, the server closes the
+`data.collector.server.max-body-bytes`, 16 MiB by default. A larger body is not read. The answer is 413, the server closes the
 connection, and the message is written on one line:
 
 ```http
@@ -219,7 +219,7 @@ finds the topic and starts the task. A task that is refused opens no topic and s
 | 400 Bad Request | `{"message": ...}` | A setting has a value it does not take, a query parameter is given twice, `previous` is given for a specification that crawls nothing, or the values of the parameters give no topic name. The body is not read when a setting is wrong. |
 | 400 Bad Request | `{"diagnostics": [...]}` | The specification does not read, does not check, or names a processor (`process.unknown-processor`) or a certificate bundle (`security.unknown-bundle`) the server does not have. The diagnostics are the errors and the warnings of the check. |
 | 409 Conflict | none | A running task writes to the topic, or reads it as its `previous`, or the topic that `previous` names is held by a running task. |
-| 413 Request Entity Too Large | `{"message": ...}` | The body is larger than `http.max-body-bytes`. |
+| 413 Request Entity Too Large | `{"message": ...}` | The body is larger than `data.collector.server.max-body-bytes`. |
 
 The answer 201 has no body and no `Location` header. The task's id is found with `GET /tasks`, and the run is
 followed in [Health](#health).
@@ -1327,7 +1327,7 @@ jvm_threads_current 44.0
 ```
 
 Prometheus needs the token too. The stack's setup `metrics` sends it from a file, with `authorization.credentials_file`
-(`data-collector-server/compose/prometheus.yml`). The metrics of dc, and `prometheus.defaultExports.disabled`, which
+(`data-collector-server/compose/prometheus.yml`). The metrics of dc, and `data.collector.metrics.jvm.disabled`, which
 leaves out those of the JVM, are described in [Operations](operations.md).
 
 ## Integrity check
@@ -1425,7 +1425,7 @@ index of an [integrity check](#integrity-check) of the source topic, which must 
 found a duplicate. It copies the source topic's messages in their order to the target topic and stops after the
 oldest message whose position the topic holds again later; what follows is not copied. Then it reads the target topic
 from its last message on and lists what it finds there in a tail report beside the index. The target topic is written
-through the content store that `content.store` names, as a task writes.
+through the content store that `data.collector.content.store` names, as a task writes.
 
 | Method and address | Answer |
 |---|---|

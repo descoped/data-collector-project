@@ -98,6 +98,6 @@ class CatalogConnectorContractTest extends ConnectorContract {
 
     @Override
     protected Map<String, String> settings() {
-        return Map.of("spec.catalog.tag", "tag-3f9a1c");
+        return Map.of("data.collector.settings.catalog.tag", "tag-3f9a1c");
     }
 }

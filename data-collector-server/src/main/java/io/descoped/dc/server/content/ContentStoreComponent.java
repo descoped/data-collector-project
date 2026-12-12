@@ -45,7 +45,7 @@ public class ContentStoreComponent implements Component {
         if (isOpen()) {
             return;
         }
-        contentStore = ContentStoreProvider.open(configuration.find("content.store").orElse(null), configuration.asMap());
+        contentStore = ContentStoreProvider.open(configuration.find("data.collector.content.store").orElse(null), configuration.asMap());
         closed.set(false);
     }
 

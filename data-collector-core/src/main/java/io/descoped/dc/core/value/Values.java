@@ -38,7 +38,7 @@ import java.util.regex.Pattern;
  *       the step with an {@link EvaluationException} that names the field and the name, the setting or the function,
  *       never a value.</li>
  *   <li>A {@link Literal} gives its {@code Long} or {@code Boolean}.</li>
- *   <li>A {@link Setting} gives the value of the configuration key {@code spec.<name>}, as text, or nothing when the
+ *   <li>A {@link Setting} gives the value of the configuration key {@code data.collector.settings.<name>}, as text, or nothing when the
  *       key is not set ({@link #SETTING_PREFIX}): no other key of the configuration can be read.</li>
  *   <li>A {@link Secret} gives a {@link SecretText}, the secret by its name, and so does a text or a call that reads
  *       one through a name: the text of the secret is read from the worker's secrets provider ({@link SecretSource})
@@ -62,9 +62,9 @@ import java.util.regex.Pattern;
 public final class Values {
 
     /**
-     * The prefix of the configuration keys a setting reads: {@code setting 'a.b'} reads {@code spec.a.b}.
+     * The prefix of the configuration keys a setting reads: {@code setting 'a.b'} reads {@code data.collector.settings.a.b}.
      */
-    public static final String SETTING_PREFIX = "spec.";
+    public static final String SETTING_PREFIX = "data.collector.settings.";
 
     // a whole or decimal number, as a text of a query writes it
     private static final Pattern NUMBER = Pattern.compile("-?\\d+(\\.\\d+)?");

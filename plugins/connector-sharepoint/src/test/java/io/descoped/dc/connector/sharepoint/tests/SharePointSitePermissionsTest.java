@@ -104,7 +104,7 @@ class SharePointSitePermissionsTest {
 
     private SpecificationCase engineCase() {
         return SpecificationCase.open().serve(entra, tenant)
-                .configure("spec.entra.clientId", CLIENT_ID)
+                .configure("data.collector.settings.entra.clientId", CLIENT_ID)
                 .bindIssuers("sharepoint-client-secret", entra.issuer())
                 .bindIssuers("sharepoint-key", entra.issuer())
                 .secrets(secrets, Map.of("sharepoint-client-secret", CLIENT_SECRET, "sharepoint-key", key.pem()))

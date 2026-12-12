@@ -76,9 +76,9 @@ class HostStateRestartTest {
     private void start(Map<String, String> more) {
         int port = freePort();
         DynamicConfiguration configuration = DynamicConfiguration.builder()
-                .value("content.store", "rawdata")
+                .value("data.collector.content.store", "rawdata")
                 .value("rawdata.client.provider", "memory")
-                .value("http.host", "127.0.0.1")
+                .value("data.collector.server.host", "127.0.0.1")
                 // four places on any machine, so the host starts at the 4 at once the text declares
                 .value("data.collector.worker.threads", "4")
                 .value("data.collector.integrityCheck.database.location", location.toString())

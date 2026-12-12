@@ -45,7 +45,7 @@ class TemplateNullTest {
         EngineCase engineCase = EngineCase.of();
         engineCase.source().script(request -> Answer.json("""
                 {"items": [{"id": "1001"}, {"id": "1002"}]}"""));
-        engineCase.settings().configure("spec.token", SECRET);
+        engineCase.settings().configure("data.collector.settings.token", SECRET);
         return engineCase;
     }
 

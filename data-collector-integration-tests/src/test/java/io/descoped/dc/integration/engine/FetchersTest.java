@@ -88,7 +88,7 @@ class FetchersTest {
     void thatWhatAFetcherFetchesIsStoredWithItsFetchInfo(@TempDir Path folder) throws Exception {
         Path root = site(folder);
         Map<String, String> configuration = Map.of(
-                "content.store", "rawdata",
+                "data.collector.content.store", "rawdata",
                 "rawdata.client.provider", "memory");
         try (ContentStore store = ContentStoreProvider.open("rawdata",
                 configuration)) {
@@ -301,7 +301,7 @@ class FetchersTest {
         DryRun.Result result = DryRun.run(SpecificationCase.read(text), "page",
                 new DryRun.SavedResponse(200, Map.of("Content-Type", List.of("application/json")),
                         "{\"items\": [{\"id\": \"9\"}]}".getBytes(StandardCharsets.UTF_8)), Map.of(), Map.of(),
-                Map.of("spec.files.key", SECRET));
+                Map.of("data.collector.settings.files.key", SECRET));
 
         assertNull(result.failure(), result.failure());
         assertEquals("https://site.example.test/list.json?apiKey=****", result.request().url());

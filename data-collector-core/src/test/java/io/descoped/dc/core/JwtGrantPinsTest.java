@@ -360,7 +360,7 @@ class JwtGrantPinsTest {
     @Timeout(120)
     void thatADeclaredSettingIsRead() throws Exception {
         try (EngineCase engineCase = grantCase()) {
-            engineCase.settings().configure("spec.maskinporten.clientId", OTHER_CLIENT_ID);
+            engineCase.settings().configure("data.collector.settings.maskinporten.clientId", OTHER_CLIENT_ID);
             assertEquals(RunStatus.COMPLETED, engineCase.run(specification("", "setting 'maskinporten.clientId'", ""))
                     .status());
         }
@@ -375,7 +375,7 @@ class JwtGrantPinsTest {
     void thatAVariableGivenToTheWorkerIsNotEvaluated() throws Exception {
         try (EngineCase engineCase = grantCase()) {
             engineCase.settings()
-                    .configure("spec.worker.clientId", OTHER_CLIENT_ID)
+                    .configure("data.collector.settings.worker.clientId", OTHER_CLIENT_ID)
                     .parameter("clientId", "${worker}");
             assertEquals(RunStatus.COMPLETED, engineCase.run(specification(CLIENT_ID_LINE, CLIENT, "")).status());
         }

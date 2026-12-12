@@ -52,7 +52,7 @@ public class TestServer implements TestUriResolver {
         // the test authenticator with a token of this server's own, unless the configuration names others
         String token = UUID.randomUUID().toString();
         DynamicConfiguration effective = DynamicConfiguration.builder()
-                .value("http.authentication.provider", "test")
+                .value("data.collector.server.authentication.provider", "test")
                 .value(TestAuthenticator.TOKEN_KEY, token)
                 .values(configuration.asMap())
                 .build();

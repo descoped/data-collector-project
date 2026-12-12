@@ -271,7 +271,7 @@ A [value](../glossary.md#value) is one of these, and nothing in it is run as cod
 |---|---|
 | `"text ${name}"` | A text, with the values of names and calls filled in. |
 | `20`, `true`, `false` | A whole number, or a boolean. |
-| `setting 'name'` | The configuration key `spec.name` of the server, as text. No other key can be read. |
+| `setting 'name'` | The configuration key `data.collector.settings.name` of the server, as text. No other key can be read. |
 | `secret 'name'` | The secret of that name in the server's secrets provider. |
 | `provider.function(...)` | What a function of a provider the deployment installs gives. |
 
@@ -713,7 +713,7 @@ to set that up.
 
 ## Content stores and encryption
 
-A content store is where the stream is written. The configuration key `content.store` chooses it:
+A content store is where the stream is written. The configuration key `data.collector.content.store` chooses it:
 
 | Store | What it does |
 |---|---|
@@ -723,10 +723,10 @@ A content store is where the stream is written. The configuration key `content.s
 Both stores behave the same to a run: the same topic names, the same limits of a position and of a write, the same
 order. Only `rawdata` keeps what it is given.
 
-The `rawdata` store encrypts the content and the manifest when the `rawdata.encryption.*` keys are set. The keys
+The `rawdata` store encrypts the content and the manifest when the `data.collector.content.rawdata.encryption.*` keys are set. The keys
 are secrets that the secrets provider gives, never values of the configuration. Each content is encrypted with the
 first key, bound to its topic, position and content key, so a ciphertext moved to another place does not decrypt.
-Encryption fails closed: once a `rawdata.encryption.*` key is set, a missing provider or key stops the store from
+Encryption fails closed: once a `data.collector.content.rawdata.encryption.*` key is set, a missing provider or key stops the store from
 starting. [Security](security.md) tells how to set it up, and [configuration](configuration.md) has the keys.
 
 ## Plug-ins
@@ -741,7 +741,7 @@ names:
 | Provider of signers | Signers of requests, `signed by name.signer(...)`. | The `uses` line and `signed by`. |
 | Fetcher | Another way to fetch a request, such as the `browser` fetcher. | The `uses` line and `fetch with`. |
 | Processor | A step that works on an answer, `process "name"`. | The `process` step. |
-| Content store | Where the stream is written. | `content.store` |
+| Content store | Where the stream is written. | `data.collector.content.store` |
 | Store of host state | Where the host limiter keeps what it learned. | `data.collector.limits.store` |
 | Engine observer | What a run tells as it goes, such as metrics. | Found when the server starts. |
 

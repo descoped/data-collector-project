@@ -15,7 +15,7 @@ REST API reference; it has not been run against a live server lately.
 break (`printf '%s' "$password" > data-collector-server/local/secrets/specs/moveIt.server.password`):
 
 ```properties
-spec.moveIt.server.username=
+data.collector.settings.moveIt.server.username=
 data.collector.secrets.provider=mounted
 data.collector.secrets.mounted.directory=/secrets
 # The password goes only to the MoveIt server

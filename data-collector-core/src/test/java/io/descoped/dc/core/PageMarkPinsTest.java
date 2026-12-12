@@ -151,10 +151,10 @@ class PageMarkPinsTest {
         try (EngineCase engineCase = EngineCase.of()) {
             engineCase.source().script(request -> source(request, new AtomicReference<>()));
 
-            engineCase.settings().configure("spec.folder", "a");
+            engineCase.settings().configure("data.collector.settings.folder", "a");
             List<String> first = run(engineCase, CONFIGURED);
             List<String> again = run(engineCase, CONFIGURED);
-            engineCase.settings().configure("spec.folder", "b");
+            engineCase.settings().configure("data.collector.settings.folder", "b");
             List<String> other = run(engineCase, CONFIGURED);
 
             assertEquals(files("a", 0, 1, 2), first);
@@ -216,11 +216,11 @@ class PageMarkPinsTest {
         try (EngineCase engineCase = EngineCase.of()) {
             engineCase.source().script(request -> source(request, new AtomicReference<>()));
 
-            engineCase.settings().configure("spec.api.key", "first-key");
+            engineCase.settings().configure("data.collector.settings.api.key", "first-key");
             List<String> first = run(engineCase, text);
             List<String> marks = PageRecords.pages(engineCase.store(), TOPIC).stream()
                     .map(mark -> mark.get("values").asText()).toList();
-            engineCase.settings().configure("spec.api.key", "second-key");
+            engineCase.settings().configure("data.collector.settings.api.key", "second-key");
             List<String> again = run(engineCase, text);
 
             assertEquals(concat(List.of(GET + "/folders"), files("a", 0, 1, 2)), first);

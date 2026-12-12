@@ -45,7 +45,7 @@ class PageTestGoldenRunTest {
 
     Map<String, String> configuration() {
         return Map.of(
-                "content.store", "rawdata",
+                "data.collector.content.store", "rawdata",
                 "rawdata.client.provider", "memory",
                 "data.collector.http.hostMapping", ORIGIN + "=" + EventFeed.root(feed));
     }

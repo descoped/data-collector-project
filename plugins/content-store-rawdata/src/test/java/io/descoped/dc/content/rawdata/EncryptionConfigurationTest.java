@@ -11,18 +11,18 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * The secrets client and guarded memory are configured from the rawdata.encryption.secrets.* and .safe.* keys, and
- * the keys are named, newest first, by rawdata.encryption.keys.
+ * The secrets client and guarded memory are configured from the data.collector.content.rawdata.encryption.secrets.* and .safe.* keys, and
+ * the keys are named, newest first, by data.collector.content.rawdata.encryption.keys.
  */
 public class EncryptionConfigurationTest {
 
     @Test
     void thatNoSecretsKeyMeansAnEmptySecretsConfiguration() {
         assertTrue(secretsConfiguration(Map.of()).isEmpty());
-        assertTrue(secretsConfiguration(Map.of("rawdata.encryption.keys", "key")).isEmpty());
+        assertTrue(secretsConfiguration(Map.of("data.collector.content.rawdata.encryption.keys", "key")).isEmpty());
     }
 
-    // every rawdata.encryption.secrets.* key is the provider's own secrets.* key, every rawdata.encryption.safe.* key
+    // every data.collector.content.rawdata.encryption.secrets.* key is the provider's own secrets.* key, every data.collector.content.rawdata.encryption.safe.* key
     // guarded memory's safe.* key, and nothing else is passed
     @Test
     void thatTheSecretsKeysArePassedToTheProvider() {
@@ -32,11 +32,11 @@ public class EncryptionConfigurationTest {
                 "secrets.credentials", "metadata",
                 "safe.memory.lock", "preferred"), secretsConfiguration(Map.of(
                 "rawdata.client.provider", "memory",
-                "rawdata.encryption.keys", "key-2, key-1",
-                "rawdata.encryption.secrets.provider", "google-secret-manager",
-                "rawdata.encryption.secrets.project-id", "my-project",
-                "rawdata.encryption.secrets.credentials", "metadata",
-                "rawdata.encryption.safe.memory.lock", "preferred",
+                "data.collector.content.rawdata.encryption.keys", "key-2, key-1",
+                "data.collector.content.rawdata.encryption.secrets.provider", "google-secret-manager",
+                "data.collector.content.rawdata.encryption.secrets.project-id", "my-project",
+                "data.collector.content.rawdata.encryption.secrets.credentials", "metadata",
+                "data.collector.content.rawdata.encryption.safe.memory.lock", "preferred",
                 "secrets.provider", "safe-configuration",
                 "safe.memory.guard", "off")));
     }

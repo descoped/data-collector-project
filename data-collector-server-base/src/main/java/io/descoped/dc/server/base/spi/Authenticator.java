@@ -9,7 +9,7 @@ import io.undertow.server.HttpServerExchange;
  *
  * <p>An authenticator is a service provider: it is registered with {@code provides} in its {@code module-info.java}
  * and in {@code META-INF/services}, and it has a public constructor without parameters. The server uses the one whose
- * {@link #name()} is the value of {@code http.authentication.provider} ({@code bearer}, the built-in bearer token,
+ * {@link #name()} is the value of {@code data.collector.server.authentication.provider} ({@code bearer}, the built-in bearer token,
  * when the key is not set). The server does not start when no provider has that name, or when the chosen provider
  * finds its configuration incomplete.
  */

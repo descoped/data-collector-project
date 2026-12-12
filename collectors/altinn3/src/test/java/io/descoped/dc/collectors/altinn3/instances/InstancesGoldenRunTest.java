@@ -47,8 +47,8 @@ class InstancesGoldenRunTest {
                 .bindIssuers(BUNDLE, MaskinportenIssuer.issuer("test.maskinporten.no"))
                 // the settings the specification reads
                 .configure(Map.of(
-                        "spec.ssb.altinn.appId", "ssb/simulert-skjema",
-                        "spec.maskinporten.clientId", "00000000-0000-0000-0000-0000000a1717"))) {
+                        "data.collector.settings.ssb.altinn.appId", "ssb/simulert-skjema",
+                        "data.collector.settings.maskinporten.clientId", "00000000-0000-0000-0000-0000000a1717"))) {
             engineCase.run(Altinn3.spec(SPEC));
             assertEquals(1, maskinporten.grants().size());
             List<String> requests = platform.requests();

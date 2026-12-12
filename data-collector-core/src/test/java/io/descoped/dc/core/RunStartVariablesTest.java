@@ -36,7 +36,7 @@ class RunStartVariablesTest {
     static EngineCase variablesCase() {
         EngineCase engineCase = EngineCase.of();
         engineCase.source().script(RunStartVariablesTest::answer);
-        engineCase.settings().configure("spec.token", SECRET);
+        engineCase.settings().configure("data.collector.settings.token", SECRET);
         return engineCase;
     }
 

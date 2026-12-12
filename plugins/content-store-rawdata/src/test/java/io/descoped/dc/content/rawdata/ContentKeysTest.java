@@ -136,7 +136,7 @@ class ContentKeysTest {
             IllegalStateException e = assertThrows(IllegalStateException.class,
                     () -> keys.decrypt("topic", "1", "entry", byOlder));
             assertEquals("The content of topic at 1 was encrypted with the key dc-2026-06, which"
-                    + " rawdata.encryption.keys does not list", e.getMessage());
+                    + " data.collector.content.rawdata.encryption.keys does not list", e.getMessage());
         }
     }
 
@@ -150,7 +150,7 @@ class ContentKeysTest {
         try (ContentKeys keys = of("dc-2026-12", newer)) {
             IllegalStateException e = assertThrows(IllegalStateException.class,
                     () -> keys.decrypt("topic", "1", "entry", stored));
-            assertEquals("The content of topic at 1 was encrypted with a key, which rawdata.encryption.keys does not"
+            assertEquals("The content of topic at 1 was encrypted with a key, which data.collector.content.rawdata.encryption.keys does not"
                     + " list", e.getMessage());
         }
     }

@@ -196,7 +196,7 @@ public final class ContentKeys implements AutoCloseable {
         if (key == null) {
             throw new IllegalStateException("The content of " + topic + " at " + position + " was encrypted with "
                     + (SHOWN_ID.matcher(id).matches() ? "the key " + id : "a key")
-                    + ", which rawdata.encryption.keys does not list");
+                    + ", which data.collector.content.rawdata.encryption.keys does not list");
         }
         return key;
     }

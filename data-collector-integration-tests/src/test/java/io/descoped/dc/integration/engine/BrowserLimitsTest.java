@@ -151,7 +151,7 @@ class BrowserLimitsTest {
     // runs the text on a store in memory, one item at a time, with the host limiters the test reads; what it threw
     private Throwable run(String text, Map<String, String> settings) throws Exception {
         Map<String, String> configuration = new LinkedHashMap<>();
-        configuration.put("content.store", "rawdata");
+        configuration.put("data.collector.content.store", "rawdata");
         configuration.put("rawdata.client.provider", "memory");
         configuration.put("data.collector.browser.endpoints", browser.endpoint().toString());
         configuration.put("data.collector.worker.threads", "1");

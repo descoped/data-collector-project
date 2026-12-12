@@ -29,7 +29,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 /**
- * Once any rawdata.encryption.* key is set, the store is created with encryption or not at all: content is never
+ * Once any data.collector.content.rawdata.encryption.* key is set, the store is created with encryption or not at all: content is never
  * written in clear instead. The keys come from a secrets provider, here a directory of secret files (mounted) or a
  * secrets file (safe-configuration), in guarded memory, as in production.
  */
@@ -52,14 +52,14 @@ class EncryptionFailsClosedTest {
             throw new UncheckedIOException(e);
         }
         return Map.of(
-                "rawdata.encryption.secrets.provider", "mounted",
-                "rawdata.encryption.secrets.mounted.directory", directory.toString(),
-                "rawdata.encryption.keys", "key");
+                "data.collector.content.rawdata.encryption.secrets.provider", "mounted",
+                "data.collector.content.rawdata.encryption.secrets.mounted.directory", directory.toString(),
+                "data.collector.content.rawdata.encryption.keys", "key");
     }
 
     static Map<String, String> configuration(Map<String, String> encryption, String... keyValues) {
         Map<String, String> configuration = new LinkedHashMap<>();
-        configuration.put("content.store", "rawdata");
+        configuration.put("data.collector.content.store", "rawdata");
         configuration.put("rawdata.client.provider", "memory");
         configuration.putAll(encryption);
         for (int i = 0; i < keyValues.length; i += 2) {
@@ -104,9 +104,9 @@ class EncryptionFailsClosedTest {
         Path file = secrets.resolve("encryption.secrets");
         Files.writeString(file, "content-key=" + Base64.getEncoder().encodeToString(KEY) + "\n", StandardCharsets.UTF_8);
         assertEncrypts(configuration(Map.of(
-                "rawdata.encryption.secrets.provider", "safe-configuration",
-                "rawdata.encryption.secrets.property-resource-path", file.toString(),
-                "rawdata.encryption.keys", "content-key")), "content-key");
+                "data.collector.content.rawdata.encryption.secrets.provider", "safe-configuration",
+                "data.collector.content.rawdata.encryption.secrets.property-resource-path", file.toString(),
+                "data.collector.content.rawdata.encryption.keys", "content-key")), "content-key");
     }
 
     static void assertEncrypts(Map<String, String> configuration, String keyId) {
@@ -135,21 +135,21 @@ class EncryptionFailsClosedTest {
     @Test
     void thatNoKeyNamedIsRefused() {
         Map<String, String> encryption = mounted(secrets, KEY);
-        assertRefused("Rawdata encryption is configured, but rawdata.encryption.keys names no key",
-                configuration(encryption, "rawdata.encryption.keys", null));
-        assertRefused("Rawdata encryption is configured, but rawdata.encryption.keys names no key",
-                configuration(encryption, "rawdata.encryption.keys", " "));
-        assertRefused("Rawdata encryption is configured, but rawdata.encryption.keys has an empty name",
-                configuration(encryption, "rawdata.encryption.keys", "key,,other"));
-        assertRefused("Rawdata encryption is configured, but rawdata.encryption.keys names the key key twice",
-                configuration(encryption, "rawdata.encryption.keys", "key, key"));
+        assertRefused("Rawdata encryption is configured, but data.collector.content.rawdata.encryption.keys names no key",
+                configuration(encryption, "data.collector.content.rawdata.encryption.keys", null));
+        assertRefused("Rawdata encryption is configured, but data.collector.content.rawdata.encryption.keys names no key",
+                configuration(encryption, "data.collector.content.rawdata.encryption.keys", " "));
+        assertRefused("Rawdata encryption is configured, but data.collector.content.rawdata.encryption.keys has an empty name",
+                configuration(encryption, "data.collector.content.rawdata.encryption.keys", "key,,other"));
+        assertRefused("Rawdata encryption is configured, but data.collector.content.rawdata.encryption.keys names the key key twice",
+                configuration(encryption, "data.collector.content.rawdata.encryption.keys", "key, key"));
     }
 
     // a key written in dc's configuration is not read: without a secrets provider nothing is encrypted
     @Test
     void thatAKeyInTheConfigurationIsRefused() {
-        assertRefused("Rawdata encryption is configured, but rawdata.encryption.secrets.provider is not set",
-                configuration(Map.of("rawdata.encryption.keys", "a-key")));
+        assertRefused("Rawdata encryption is configured, but data.collector.content.rawdata.encryption.secrets.provider is not set",
+                configuration(Map.of("data.collector.content.rawdata.encryption.keys", "a-key")));
     }
 
     // a key of another length, or text that is not Base64 of 32 bytes, is refused by its name alone
@@ -171,20 +171,20 @@ class EncryptionFailsClosedTest {
     @Test
     void thatAMissingKeyIsRefused() {
         assertRefused("Rawdata encryption is configured, but the key no-such-key is not found",
-                configuration(mounted(secrets, KEY), "rawdata.encryption.keys", "key, no-such-key"));
+                configuration(mounted(secrets, KEY), "data.collector.content.rawdata.encryption.keys", "key, no-such-key"));
     }
 
     @Test
     void thatAnUnknownProviderIsRefused() {
-        assertRefused("Rawdata encryption is configured, but no secrets provider has the name in rawdata.encryption.secrets.provider",
-                configuration(mounted(secrets, KEY), "rawdata.encryption.secrets.provider", "google-secrets-manager"));
+        assertRefused("Rawdata encryption is configured, but no secrets provider has the name in data.collector.content.rawdata.encryption.secrets.provider",
+                configuration(mounted(secrets, KEY), "data.collector.content.rawdata.encryption.secrets.provider", "google-secrets-manager"));
     }
 
     // a provider that cannot start stops the store too: here its directory does not exist
     @Test
     void thatAProviderThatCannotStartIsRefused() {
         Map<String, String> configuration = configuration(mounted(secrets, KEY),
-                "rawdata.encryption.secrets.mounted.directory", secrets.resolve("no-such-directory").toString());
+                "data.collector.content.rawdata.encryption.secrets.mounted.directory", secrets.resolve("no-such-directory").toString());
         RawdataContentStoreProvider storeProvider = new RawdataContentStoreProvider();
         assertThrows(RuntimeException.class, () -> storeProvider.initialize(configuration));
     }

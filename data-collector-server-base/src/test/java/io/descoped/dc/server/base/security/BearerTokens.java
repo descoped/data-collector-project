@@ -31,8 +31,8 @@ public final class BearerTokens {
             Path file = Files.write(directory.resolve("bearer-token"), token);
             file.toFile().deleteOnExit();
             return builder
-                    .value("http.authentication.secrets.provider", "mounted")
-                    .value("http.authentication.secrets.mounted.directory", directory.toString())
+                    .value("data.collector.server.authentication.secrets.provider", "mounted")
+                    .value("data.collector.server.authentication.secrets.mounted.directory", directory.toString())
                     .value(BearerTokenAuthenticator.SECRET_KEY, "bearer-token");
         } catch (IOException e) {
             throw new UncheckedIOException(e);

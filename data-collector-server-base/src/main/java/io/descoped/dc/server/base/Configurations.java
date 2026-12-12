@@ -71,7 +71,7 @@ public final class Configurations {
 
     /**
      * Every environment variable whose name starts with the prefix, as a key without the prefix:
-     * {@code DC_http.port} sets {@code http.port}.
+     * {@code DC_data.collector.server.port} sets {@code data.collector.server.port}.
      *
      * @param prefix the prefix
      * @return the source

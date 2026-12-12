@@ -84,7 +84,7 @@ public final class Confluence {
         // the setting the OAuth text reads, the secrets the texts read, and where each may go: the client secret only
         // to Atlassian's issuer, the token only to the gateway
         return SpecificationCase.open().serve(atlassian.sources()).clock(atlassian.clock())
-                .configure("spec.confluence.clientId", AtlassianIssuer.CLIENT_ID)
+                .configure("data.collector.settings.confluence.clientId", AtlassianIssuer.CLIENT_ID)
                 .secrets(secretsDir, secrets)
                 .bindIssuers("confluence-client-secret", AtlassianIssuer.HOST)
                 .bindOrigins("confluence.token", ConfluenceGateway.GATEWAY);

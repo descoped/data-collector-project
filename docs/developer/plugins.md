@@ -64,7 +64,7 @@ by a name a specification gives.
 | Request signers | `signing.SignerProvider` | by its name, on the `uses` line and in `signed by` | `SignerProviderContract` | `hmac`, `jws` (the integration tests) |
 | Fetcher | `fetch.FetcherProvider` | by its name, on the `uses` line and in `fetch with` | `FetcherContract` | `browser` (data-collector-fetcher-browser) |
 | Connector | `connector.ConnectorProvider` | by its name, on the `uses` line and as its function's word | `ConnectorGrammarContract`, `ConnectorContract` (data-collector-testkit) | `sharepoint` (data-collector-connector-sharepoint) |
-| Content store | `content.ContentStoreProvider` | by its name, `content.store` | `ContentStoreContract` | `rawdata`, `discarding` (the content stores) |
+| Content store | `content.ContentStoreProvider` | by its name, `data.collector.content.store` | `ContentStoreContract` | `rawdata`, `discarding` (the content stores) |
 | Store of host state | `limits.HostStateStoreProvider` | by its name, `data.collector.limits.store` | `HostStateStoreContract` | `postgres` (data-collector-limits-postgres) |
 | Engine observer | `observer.EngineObserver` | every one found is called | `EngineObserverContract` | `PrometheusEngineObserver` (data-collector-core) |
 | Processor | `ProcessorProvider` and `Processor` | by its name, in a `process` step | `ProcessorContract` | the pair [below](#a-processor) |
@@ -1211,8 +1211,8 @@ origin the reader's login lists.
 A [content store](../glossary.md#content-store) is where the engine buffers the documents of each
 [position](../glossary.md#position) and publishes them to a [topic](../glossary.md#topic). dc has two: `rawdata`,
 which writes rawdata-client topics, optionally encrypted, and `discarding`, which behaves as `rawdata` does and drops
-the content. A worker built without `content.store` uses `discarding`. The server opens one store, of the
-provider `content.store` names, for all its tasks.
+the content. A worker built without `data.collector.content.store` uses `discarding`. The server opens one store, of the
+provider `data.collector.content.store` names, for all its tasks.
 
 ### The interfaces
 
@@ -1289,7 +1289,7 @@ keeps are in the Javadoc of `ContentStore`.
 A store refuses what it cannot hold the same way in every provider: a topic name `ContentTopics` does not take with
 an `IllegalArgumentException`, a missing part with a `NullPointerException`, a publish that breaks the limits with an
 `IllegalArgumentException`, and every call after `close()` with a `ClosedContentStreamException`. A store whose
-configuration is wrong throws from `initialize`. A store that encrypts fails closed: when any `rawdata.encryption.*`
+configuration is wrong throws from `initialize`. A store that encrypts fails closed: when any `data.collector.content.rawdata.encryption.*`
 key is set and a key or its secret is missing, `rawdata` is not created, and content is never written in clear
 instead.
 

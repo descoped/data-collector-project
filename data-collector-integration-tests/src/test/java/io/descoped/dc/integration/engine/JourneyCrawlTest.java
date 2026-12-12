@@ -113,11 +113,11 @@ class JourneyCrawlTest {
         Files.writeString(secrets, "content.key=AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=\n",
                 StandardCharsets.UTF_8);
         Map<String, String> configuration = new LinkedHashMap<>();
-        configuration.put("content.store", "rawdata");
+        configuration.put("data.collector.content.store", "rawdata");
         configuration.put("rawdata.client.provider", "memory");
-        configuration.put("rawdata.encryption.secrets.provider", "safe-configuration");
-        configuration.put("rawdata.encryption.secrets.property-resource-path", secrets.toString());
-        configuration.put("rawdata.encryption.keys", "content.key");
+        configuration.put("data.collector.content.rawdata.encryption.secrets.provider", "safe-configuration");
+        configuration.put("data.collector.content.rawdata.encryption.secrets.property-resource-path", secrets.toString());
+        configuration.put("data.collector.content.rawdata.encryption.keys", "content.key");
         configuration.put("data.collector.http.hostMapping", Sites.mapping(siteHost, SITE));
         configuration.put("data.collector.http.request.timeout.seconds", "5");
         configuration.put("data.collector.browser.chromium.endpoints", chromium.endpoint().toString());

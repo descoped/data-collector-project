@@ -68,7 +68,7 @@ public class UndertowApplication {
 
         // every request is authenticated; CORS, when it is configured, answers preflights before that
         HttpHandler handler = new AuthenticationHandler(authenticator(configuration), pathHandler);
-        if (!configuration.get("http.cors.allow.origin", "").isBlank()) {
+        if (!configuration.get("data.collector.server.cors.allow.origin", "").isBlank()) {
             handler = configureCORSHandler(configuration, handler);
         }
 
@@ -79,10 +79,10 @@ public class UndertowApplication {
         this.applicationMonitor.setServerStatus(HealthApplicationMonitor.ServerStatus.INITIALIZED);
     }
 
-    // the provider named by http.authentication.provider (default bearer), initialized; the server does not start
+    // the provider named by data.collector.server.authentication.provider (default bearer), initialized; the server does not start
     // without one
     static Authenticator authenticator(DynamicConfiguration configuration) {
-        String name = configuration.get("http.authentication.provider", "bearer");
+        String name = configuration.get("data.collector.server.authentication.provider", "bearer");
         Authenticator authenticator = select(ServiceLoader.load(Authenticator.class, UndertowApplication.class.getClassLoader())
                 .stream()
                 .map(ServiceLoader.Provider::get)
@@ -105,27 +105,27 @@ public class UndertowApplication {
     }
 
     private CORSHandler configureCORSHandler(DynamicConfiguration configuration, HttpHandler next) {
-        List<Pattern> corsAllowOrigin = Stream.of(configuration.get("http.cors.allow.origin", "")
+        List<Pattern> corsAllowOrigin = Stream.of(configuration.get("data.collector.server.cors.allow.origin", "")
                 .split(",")).map(Pattern::compile).toList();
-        Set<String> corsAllowMethods = Set.of(configuration.get("http.cors.allow.methods", "POST,GET,PUT,DELETE,HEAD")
+        Set<String> corsAllowMethods = Set.of(configuration.get("data.collector.server.cors.allow.methods", "POST,GET,PUT,DELETE,HEAD")
                 .split(","));
-        Set<String> corsAllowHeaders = Set.of(configuration.get("http.cors.allow.header", "Content-Type,Authorization")
+        Set<String> corsAllowHeaders = Set.of(configuration.get("data.collector.server.cors.allow.headers", "Content-Type,Authorization")
                 .split(","));
-        boolean corsAllowCredentials = Boolean.parseBoolean(configuration.find("http.cors.allow.credentials").orElse(null));
-        int corsMaxAge = configuration.find("http.cors.allow.max-age").map(Integer::parseInt).orElse(900);
+        boolean corsAllowCredentials = Boolean.parseBoolean(configuration.find("data.collector.server.cors.allow.credentials").orElse(null));
+        int corsMaxAge = configuration.find("data.collector.server.cors.allow.max-age").map(Integer::parseInt).orElse(900);
 
         return new CORSHandler(next, new CorsPolicy(corsAllowOrigin, corsAllowCredentials, StatusCodes.NO_CONTENT,
                 corsMaxAge, corsAllowMethods, corsAllowHeaders));
     }
 
     /**
-     * Initializes the application on the port in {@code http.port}.
+     * Initializes the application on the port in {@code data.collector.server.port}.
      *
      * @param configuration the configuration
      * @return the application, not started
      */
     public static UndertowApplication initializeUndertowApplication(DynamicConfiguration configuration) {
-        int port = Integer.parseInt(configuration.find("http.port").orElse(null));
+        int port = Integer.parseInt(configuration.find("data.collector.server.port").orElse(null));
         return initializeUndertowApplication(configuration, port);
     }
 
@@ -138,7 +138,7 @@ public class UndertowApplication {
      */
     public static UndertowApplication initializeUndertowApplication(DynamicConfiguration configuration,
                                                                     Integer port) {
-        if (!Boolean.parseBoolean(configuration.find("prometheus.defaultExports.disabled").orElse(null))) {
+        if (!Boolean.parseBoolean(configuration.find("data.collector.metrics.jvm.disabled").orElse(null))) {
             // the JVM and process metrics; registered once per registry, so a second application adds nothing
             JvmMetrics.builder().register();
         }
@@ -151,7 +151,7 @@ public class UndertowApplication {
         HealthApplicationMonitor applicationMonitor = healthResourceFactory.getHealthResource(HealthApplicationResource.class).getMonitor();
         applicationMonitor.setServerStatus(HealthApplicationMonitor.ServerStatus.INITIALIZING);
 
-        String host = configuration.get("http.host", "localhost");
+        String host = configuration.get("data.collector.server.host", "localhost");
 
         applicationMonitor.setHost(host);
         applicationMonitor.setPort(port);

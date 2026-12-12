@@ -51,8 +51,8 @@ class ODataRunTest {
         String text = Drafts.draft(OData.reader(), OData.document(OData.ANNOTATED, SERVICE + "/odata"),
                 List.of("/Orders"), "SHOP-ORDERS", null).text();
         try (SpecificationCase shopCase = SpecificationCase.open().scripted(SERVICE).serve(issuer)
-                .configure("spec.ShopLogin.clientId", "dc-drafts")
-                .configure("spec.Machine.clientId", "dc-machine")
+                .configure("data.collector.settings.ShopLogin.clientId", "dc-drafts")
+                .configure("data.collector.settings.Machine.clientId", "dc-machine")
                 .bindIssuers("ShopLogin-client-secret", issuer.issuer())
                 .bindIssuers("Machine-client-secret", "https://issuer.invalid/")
                 .secrets(secrets, Map.of("ShopLogin-client-secret", "the secret",

@@ -183,11 +183,11 @@ class JourneyRunTest {
         Files.writeString(secrets, "content.key=AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=\n",
                 StandardCharsets.UTF_8);
         Map<String, String> configuration = new LinkedHashMap<>();
-        configuration.put("content.store", "rawdata");
+        configuration.put("data.collector.content.store", "rawdata");
         configuration.put("rawdata.client.provider", "memory");
-        configuration.put("rawdata.encryption.secrets.provider", "safe-configuration");
-        configuration.put("rawdata.encryption.secrets.property-resource-path", secrets.toString());
-        configuration.put("rawdata.encryption.keys", "content.key");
+        configuration.put("data.collector.content.rawdata.encryption.secrets.provider", "safe-configuration");
+        configuration.put("data.collector.content.rawdata.encryption.secrets.property-resource-path", secrets.toString());
+        configuration.put("data.collector.content.rawdata.encryption.keys", "content.key");
         configuration.put("data.collector.http.hostMapping", Sites.mapping(siteHost, SITE));
         configuration.put("data.collector.http.request.timeout.seconds", "5");
         configuration.put("data.collector.browser.chromium.endpoints", chromium.endpoint().toString());
@@ -294,7 +294,7 @@ class JourneyRunTest {
         configuration.put("data.collector.journey.allowed-origins", SITE + ", " + portal);
         // the journey gives no login its session and types nothing: its topic need not be encrypted, and the
         // snapshot reads the manifest
-        configuration.keySet().removeIf(key -> key.startsWith("rawdata.encryption."));
+        configuration.keySet().removeIf(key -> key.startsWith("data.collector.content.rawdata.encryption."));
         String text = """
                 specification BANK "Balances" {
                   uses api 1, journey 1, css 1, browser 1
@@ -354,7 +354,7 @@ class JourneyRunTest {
         Map<String, String> other = configuration();
         other.put("data.collector.journey.allowed-origins", "https://elsewhere.test");
         Map<String, String> plain = configuration();
-        plain.keySet().removeIf(key -> key.startsWith("rawdata.encryption."));
+        plain.keySet().removeIf(key -> key.startsWith("data.collector.content.rawdata.encryption."));
         String text = ACCOUNTS.formatted("10s");
         for (Map.Entry<Map<String, String>, String> refused : List.of(Map.entry(none, "journey.origin-not-allowed"),
                 Map.entry(other, "journey.origin-not-allowed"), Map.entry(plain, "journey.not-encrypted"))) {

@@ -353,7 +353,7 @@ other login.
   request sent with it is answered `401`, the request fails with `login.expired`, and so does the run. A later run,
   with the person there, runs the journey again and [resumes](../glossary.md#resume) from the pages committed before.
 - **An encrypted topic.** A journey that gives a login its session stores only to an encrypted
-  [topic](../glossary.md#topic). Without `rawdata.encryption.keys` the run is refused when it starts
+  [topic](../glossary.md#topic). Without `data.collector.content.rawdata.encryption.keys` the run is refused when it starts
   (`journey.not-encrypted`).
 - **A journey of the specification.** The name after `from` is a journey of the specification (`auth.not-a-journey`).
 
@@ -631,7 +631,7 @@ The codes a run fails with, at its start or while the journey runs:
 | Code | What happened |
 |---|---|
 | `journey.origin-not-allowed` | A URL the journey opens or waits for, or the issuer's authorization endpoint of a login through it, has an origin that `data.collector.journey.allowed-origins` does not list, or the key is not set. |
-| `journey.not-encrypted` | The journey gives a login its session or types a secret, and `rawdata.encryption.keys` is not set. |
+| `journey.not-encrypted` | The journey gives a login its session or types a secret, and `data.collector.content.rawdata.encryption.keys` is not set. |
 | `journey.timeout` | A step did not end within its deadline, a `wait for` was not matched within its bound, or a `wait for redirect` caught no redirect within its bound. |
 | `journey.no-session` | The steps in the browser ended, and the browser held no cookie for the origins of a login from the journey. |
 | `login.expired` | The session of a login from the journey, or the token of a login through it, ended, and the login is never run again in the run. |

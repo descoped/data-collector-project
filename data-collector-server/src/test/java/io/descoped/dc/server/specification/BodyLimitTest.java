@@ -99,7 +99,7 @@ class BodyLimitTest {
             DynamicConfiguration configuration = configured(wrong);
             IllegalStateException e = assertThrows(IllegalStateException.class,
                     () -> SpecificationBody.maxBodyBytes(configuration));
-            assertEquals("http.max-body-bytes is not a whole number from 1 to 2147483647", e.getMessage());
+            assertEquals("data.collector.server.max-body-bytes is not a whole number from 1 to 2147483647", e.getMessage());
         }
     }
 

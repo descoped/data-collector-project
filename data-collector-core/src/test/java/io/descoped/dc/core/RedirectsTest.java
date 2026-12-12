@@ -341,7 +341,7 @@ class RedirectsTest {
     void thatAHeaderThatHoldsASettingStaysAtTheRequestsOrigin() throws Exception {
         try (EngineCase engineCase = engineCase(request -> "/items".equals(request.path()) ? redirect(302) : items(),
                 Map.of("/items", OTHER + "/landing"))) {
-            engineCase.settings().configure("spec.conf", "conf-value");
+            engineCase.settings().configure("data.collector.settings.conf", "conf-value");
             Ending ending = engineCase.run(text("", "", "get", "/items", "header x-conf = setting 'conf'"));
 
             assertEquals(RunStatus.COMPLETED, ending.status(), ending.causes()::toString);

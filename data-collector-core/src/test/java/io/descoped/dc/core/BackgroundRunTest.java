@@ -53,7 +53,7 @@ class BackgroundRunTest {
                         }
                         """))
                 .configuration(Map.of(
-                        "content.store", "discarding",
+                        "data.collector.content.store", "discarding",
                         "data.collector.http.hostMapping", host.mapping(EngineCase.ORIGIN, ScriptedSource.NAME)))
                 .workerObserver(new WorkerObserver(observable -> ranOn.set(Thread.currentThread()), (observable, status) -> {
                 }))

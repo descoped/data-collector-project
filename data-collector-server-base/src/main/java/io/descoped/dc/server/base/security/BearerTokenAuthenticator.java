@@ -23,8 +23,8 @@ import java.util.Map;
  * {@code Bearer <token>} with the server's token, at least {@value #MINIMUM_TOKEN_LENGTH} bytes.
  * <p>
  * The token is a secret, never a value of the configuration: {@value #SECRET_KEY} names it, and it is read with the
- * secrets client of the provider {@code http.authentication.secrets.provider} names, configured with its keys under
- * {@code http.authentication.secrets.} (and its guarded memory under {@code http.authentication.safe.}), as the content
+ * secrets client of the provider {@code data.collector.server.authentication.secrets.provider} names, configured with its keys under
+ * {@code data.collector.server.authentication.secrets.} (and its guarded memory under {@code data.collector.server.authentication.safe.}), as the content
  * keys are. One final line break after the token, which a file often ends with, is left out. Only the token's SHA-256
  * digest is kept, made in place in guarded memory, and the secret is closed at once. A request's token is compared by
  * its digest, in constant time.
@@ -34,15 +34,15 @@ public class BearerTokenAuthenticator implements Authenticator {
     /**
      * The configuration key that names the token's secret.
      */
-    public static final String SECRET_KEY = "http.authentication.bearer.secret";
+    public static final String SECRET_KEY = "data.collector.server.authentication.bearer.secret";
 
     /**
      * The shortest token the server starts with: {@code openssl rand -hex 16} gives 32 characters.
      */
     public static final int MINIMUM_TOKEN_LENGTH = 32;
 
-    private static final String SECRETS = "http.authentication.secrets.";
-    private static final String MEMORY = "http.authentication.safe.";
+    private static final String SECRETS = "data.collector.server.authentication.secrets.";
+    private static final String MEMORY = "data.collector.server.authentication.safe.";
     private static final String SCHEME = "Bearer ";
 
     private byte[] tokenDigest;
@@ -120,7 +120,7 @@ public class BearerTokenAuthenticator implements Authenticator {
         }
     }
 
-    // the secrets client of http.authentication.secrets.*, with the guarded memory of http.authentication.safe.*
+    // the secrets client of data.collector.server.authentication.secrets.*, with the guarded memory of data.collector.server.authentication.safe.*
     private static SecretManagerClient client(DynamicConfiguration configuration) {
         Map<String, String> secrets = new LinkedHashMap<>();
         configuration.asMap().forEach((key, value) -> {

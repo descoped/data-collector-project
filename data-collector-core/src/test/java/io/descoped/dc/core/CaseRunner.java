@@ -71,7 +71,7 @@ final class CaseRunner implements AutoCloseable {
      */
     CaseRunner() {
         host.serve(ScriptedSource.NAME, source);
-        configuration.put("content.store", "rawdata");
+        configuration.put("data.collector.content.store", "rawdata");
         configuration.put("rawdata.client.provider", "memory");
         configuration.put("data.collector.http.request.napOnRetryInMillis", "0");
         // the back-off after a 429 without Retry-After of a busy host, short

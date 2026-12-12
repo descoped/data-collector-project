@@ -152,7 +152,7 @@ public class SpecificationCase implements AutoCloseable {
         this.source = Objects.requireNonNull(source, "source");
         this.sourceUrl = Objects.requireNonNull(sourceUrl, "sourceUrl");
         source.reset();
-        configuration.put("content.store", "rawdata");
+        configuration.put("data.collector.content.store", "rawdata");
         configuration.put("rawdata.client.provider", "memory");
         configuration.put("data.collector.http.request.napOnRetryInMillis", "0");
         configuration.put(HOST_MAPPING, ORIGIN + "=" + sourceUrl);
@@ -332,7 +332,7 @@ public class SpecificationCase implements AutoCloseable {
 
     /**
      * Sets a key of configuration for the workers built from now on, such as {@code data.collector.worker.threads}, or
-     * {@code spec.token}, which a text reads as {@code setting 'token'}.
+     * {@code data.collector.settings.token}, which a text reads as {@code setting 'token'}.
      *
      * @param key   the key
      * @param value its value

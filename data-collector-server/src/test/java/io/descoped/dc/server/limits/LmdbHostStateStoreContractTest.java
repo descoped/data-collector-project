@@ -157,9 +157,9 @@ class LmdbHostStateStoreContractTest extends HostStateStoreContract {
         Files.createDirectories(location.getParent());
         Path file = Files.writeString(location, "not a directory");
         DynamicConfiguration configuration = DynamicConfiguration.builder()
-                .value("content.store", "rawdata")
+                .value("data.collector.content.store", "rawdata")
                 .value("rawdata.client.provider", "memory")
-                .value("http.host", "127.0.0.1")
+                .value("data.collector.server.host", "127.0.0.1")
                 .value("data.collector.integrityCheck.database.location", file.toString())
                 .build();
         assertThrows(RuntimeException.class, () -> TestServer.create(configuration));

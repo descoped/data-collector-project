@@ -37,7 +37,7 @@ public class RawdataContentStoreProvider implements ContentStoreProvider {
 
     private static final Logger LOG = LoggerFactory.getLogger(RawdataContentStoreProvider.class);
 
-    private static final String ENCRYPTION = "rawdata.encryption.";
+    private static final String ENCRYPTION = "data.collector.content.rawdata.encryption.";
     private static final String SECRETS = ENCRYPTION + "secrets.";
     // the guarded memory the secrets client and the content keys are kept in (safe-buffers)
     private static final String MEMORY = ENCRYPTION + "safe.";
@@ -50,29 +50,28 @@ public class RawdataContentStoreProvider implements ContentStoreProvider {
     }
 
     /*
-     * Encryption of content, optional:
+     * Encryption of content, optional (P is data.collector.content.rawdata.encryption):
      *
-     * rawdata.encryption.secrets.provider = the secrets-client provider that holds the keys
-     *                                       (safe-configuration, mounted, google-secret-manager, aws-secrets-manager)
-     * rawdata.encryption.secrets.*        = the provider's own keys, given to it as secrets.* (secrets.mounted.directory,
-     *                                       secrets.project-id, secrets.region, ...)
-     * rawdata.encryption.safe.*           = guarded memory, of the secrets client and the content keys, as safe.*
-     *                                       (safe.memory.guard, safe.memory.lock)
-     * rawdata.encryption.keys             = the names of the secrets that hold the keys, newest first, separated by
-     *                                       commas: the first encrypts, each decrypts what names it; a name is the
-     *                                       key's id in each ciphertext
+     * P.secrets.provider = the secrets-client provider that holds the keys
+     *                      (safe-configuration, mounted, google-secret-manager, aws-secrets-manager)
+     * P.secrets.*        = the provider's own keys, given to it as secrets.* (secrets.mounted.directory,
+     *                      secrets.project-id, secrets.region, ...)
+     * P.safe.*           = guarded memory, of the secrets client and the content keys, as safe.*
+     *                      (safe.memory.guard, safe.memory.lock)
+     * P.keys             = the names of the secrets that hold the keys, newest first, separated by commas: the first
+     *                      encrypts, each decrypts what names it; a name is the key's id in each ciphertext
      *
-     * Without any rawdata.encryption.* key the content is not encrypted. Once any is set, encryption fails closed: no
-     * provider, an unknown provider, a provider that cannot start, no key named, a name given twice, or a key that is
-     * not found or is not 32 bytes (or 44 characters of Base64 of 32 bytes) stops the store from being created;
-     * content is never written in clear instead. The keys go from the provider's guarded memory to the store's, and
-     * are never in dc's configuration or on the Java heap.
+     * Without any P.* key the content is not encrypted. Once any is set, encryption fails closed: no provider, an
+     * unknown provider, a provider that cannot start, no key named, a name given twice, or a key that is not found or
+     * is not 32 bytes (or 44 characters of Base64 of 32 bytes) stops the store from being created; content is never
+     * written in clear instead. The keys go from the provider's guarded memory to the store's, and are never in dc's
+     * configuration or on the Java heap.
      */
 
     @Override
     public ContentStore initialize(Map<String, String> configuration) {
         if (LOG.isInfoEnabled()) {
-            LOG.info("Content store: {}", configuration.get("content.store"));
+            LOG.info("Content store: {}", configuration.get("data.collector.content.store"));
 
             LOG.info("Rawdata client provider: {}", configuration.get("rawdata.client.provider"));
             LOG.info("Rawdata encryption enabled: {}", isEncryptionConfigured(configuration));
@@ -104,7 +103,7 @@ public class RawdataContentStoreProvider implements ContentStoreProvider {
         }
     }
 
-    // the names of rawdata.encryption.keys, in their order; none, an empty one or one given twice stops the store
+    // the names of data.collector.content.rawdata.encryption.keys, in their order; none, an empty one or one given twice stops the store
     static List<String> keyNames(String listed) {
         if (listed == null || listed.isBlank()) {
             throw new IllegalStateException("Rawdata encryption is configured, but " + ENCRYPTION_KEYS + " names no key");
@@ -145,12 +144,12 @@ public class RawdataContentStoreProvider implements ContentStoreProvider {
         }
     }
 
-    // any rawdata.encryption.* key turns encryption on, and then it must succeed
+    // any data.collector.content.rawdata.encryption.* key turns encryption on, and then it must succeed
     static boolean isEncryptionConfigured(Map<String, String> configuration) {
         return configuration.keySet().stream().anyMatch(key -> key.startsWith(ENCRYPTION));
     }
 
-    // the configuration of the secrets client and of guarded memory: every rawdata.encryption.secrets.* and .safe.*
+    // the configuration of the secrets client and of guarded memory: every data.collector.content.rawdata.encryption.secrets.* and .safe.*
     // key, as secrets.* and safe.*
     static Map<String, String> secretsConfiguration(Map<String, String> configuration) {
         Map<String, String> secrets = new LinkedHashMap<>();

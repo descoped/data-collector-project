@@ -329,7 +329,7 @@ class DryRunTest {
                 }
                 """);
         DryRun.Result result = DryRun.run(model, "start", json(200, """
-                {"plain": "visible", "items": [{"id": "1"}]}"""), Map.of(), Map.of(), Map.of("spec.api.key", SECRET));
+                {"plain": "visible", "items": [{"id": "1"}]}"""), Map.of(), Map.of(), Map.of("data.collector.settings.api.key", SECRET));
 
         DryRun.ReportedCall fetch = result.calls().get(0);
         assertEquals(Map.of("code", Masking.MASK), fetch.arguments());

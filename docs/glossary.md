@@ -114,7 +114,7 @@ or makes a call, is secret, and is masked wherever dc shows it. See [core](langu
 ### Setting
 
 A value of the server's configuration that a specification reads: `setting 'name'` is the value of the configuration
-key `spec.<name>`, as text, or nothing when the key is not set. No other key can be read. A setting is not for secrets;
+key `data.collector.settings.<name>`, as text, or nothing when the key is not set. No other key can be read. A setting is not for secrets;
 those are [secrets](#secret). See [Configuration](user/configuration.md). The language word is `setting`.
 
 ### Secret
@@ -294,16 +294,16 @@ the resource type `record` and no URL. Code: `MetadataContent`, `FetchInfo`.
 ### Content store
 
 Where dc buffers the documents of each position until it publishes them to the content stream, and from which it reads
-a topic back. A content store is a plug-in, chosen with `content.store`: `rawdata`, which writes to
+a topic back. A content store is a plug-in, chosen with `data.collector.content.store`: `rawdata`, which writes to
 rawdata-client topics (the default of the server), or `discarding`, which behaves as `rawdata` does and keeps
 nothing (the default of a worker built without the setting). The server image ships both. See [Operations](user/operations.md). Code:
 `ContentStore`, `ContentStoreProvider`, `BufferingContentStore`.
 
 ### Encryption keys
 
-The keys the `rawdata` content store encrypts content with, named by `rawdata.encryption.keys`, newest first: the
+The keys the `rawdata` content store encrypts content with, named by `data.collector.content.rawdata.encryption.keys`, newest first: the
 first encrypts, and each decrypts what names it. The keys are secrets in the secrets provider that
-`rawdata.encryption.secrets.provider` names, and stay in guarded memory. Without any `rawdata.encryption.*` key
+`data.collector.content.rawdata.encryption.secrets.provider` names, and stay in guarded memory. Without any `data.collector.content.rawdata.encryption.*` key
 content is not encrypted; once one is set, a missing or wrong key stops the store from starting. A journey that gives
 a login its session, or types a secret, needs them. See [Security](user/security.md).
 
@@ -442,7 +442,7 @@ against its origin before it is sent. See [Security](user/security.md). Code: `C
 ### Server's token
 
 The bearer token every endpoint of the server requires: `Authorization: Bearer <token>`. The token is a secret of at
-least 32 bytes, which `http.authentication.bearer.secret` names in the secrets provider; the server keeps only its
+least 32 bytes, which `data.collector.server.authentication.bearer.secret` names in the secrets provider; the server keeps only its
 SHA-256 digest. See [Security](user/security.md). Code: `BearerTokenAuthenticator`.
 
 ## Limits and the reach of a run

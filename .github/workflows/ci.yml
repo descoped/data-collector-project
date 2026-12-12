@@ -502,6 +502,10 @@ jobs:
       # included. Each also drafts with its third command (/opt/dc/draft.args), with the readers odata and openapi that
       # the image ships (the YAML of openapi too), nothing mounted.
       # Nothing under /opt/dc, which holds what dc runs, may be another's than root's or writable by group or others.
+      # Every started image runs a task (data-collector-server/src/test/resources/image/encrypted.dc) that stores the
+      # items of a page the runner serves, each holding a word made for this run, and is stopped: its topic's files
+      # must be on /rawdata and hold the word nowhere, so a key of the encryption the server does not read (it would
+      # store the content in clear) fails here.
       # Every started image lists the features of the plug-ins it ships in GET /language, the connector sharepoint
       # among them. The regular image also has a test plug-in mounted on /opt/dc/plugins, a function provider built
       # here against the jars of this build, which proves that a plug-in from outside still loads beside the shipped
@@ -531,6 +535,13 @@ jobs:
           openssl rand 32 > secrets/content-key
           printf '%s\n' "$token" > secrets/bearer-token
           chmod 644 secrets/content-key secrets/bearer-token
+          # the page the task of each image collects, served on the runner, which a container reaches as
+          # host.docker.internal; its word is made for this run, so only a stored item can hold it
+          word="clear-$(openssl rand -hex 16)"
+          mkdir -p image-site
+          printf '{"items": [{"id": "1", "word": "%s"}, {"id": "2", "word": "%s"}]}\n' "$word" "$word" \
+            > image-site/items.json
+          python3 -m http.server 8765 --bind 0.0.0.0 --directory image-site > image-site.log 2>&1 &
           probe=data-collector-server/src/test/resources/image-plugin
           mkdir -p plugin-classes image-plugins/probe
           javac --release 27 -proc:none --module-path data-collector-server/target/dependency -d plugin-classes \
@@ -595,12 +606,13 @@ jobs:
             fi
             mkdir -p "image-$target" && chmod 777 "image-$target"
             docker run --detach --name "dc-$target" --publish 9990:9990 "${mount[@]}" \
-              --env DC_http.authentication.secrets.provider=mounted \
-              --env DC_http.authentication.secrets.mounted.directory=/secrets \
-              --env DC_http.authentication.bearer.secret=bearer-token --ulimit memlock=8388608 \
+              --add-host host.docker.internal:host-gateway \
+              --env DC_data.collector.server.authentication.secrets.provider=mounted \
+              --env DC_data.collector.server.authentication.secrets.mounted.directory=/secrets \
+              --env DC_data.collector.server.authentication.bearer.secret=bearer-token --ulimit memlock=8388608 \
               --env DC_rawdata.client.provider=filesystem --env DC_filesystem.storage-folder=/rawdata/store \
-              --env DC_local-temp-folder=/rawdata/temp --env DC_rawdata.encryption.secrets.provider=mounted \
-              --env DC_rawdata.encryption.secrets.mounted.directory=/secrets --env DC_rawdata.encryption.keys=content-key \
+              --env DC_local-temp-folder=/rawdata/temp --env DC_data.collector.content.rawdata.encryption.secrets.provider=mounted \
+              --env DC_data.collector.content.rawdata.encryption.secrets.mounted.directory=/secrets --env DC_data.collector.content.rawdata.encryption.keys=content-key \
               --volume "$PWD/secrets:/secrets:ro" --volume "$PWD/image-$target:/rawdata" \
               "data-collector:$target"
             ready=false
@@ -621,6 +633,27 @@ jobs:
                   || { docker logs "dc-$target"; echo "::error::GET /language does not list the test plug-in"; exit 1; }
                 echo "The $target image lists the test plug-in"
               fi
+              curl --silent --fail --header "Authorization: Bearer $token" --request PUT http://localhost:9990/tasks \
+                --header 'Content-Type: text/plain; charset=utf-8' \
+                --data-binary @data-collector-server/src/test/resources/image/encrypted.dc > /dev/null \
+                || { docker logs "dc-$target"; echo "::error::The $target image did not start the task"; exit 1; }
+              tasks=""
+              for _ in $(seq 1 60); do
+                tasks="$(curl --silent --fail --header "Authorization: Bearer $token" http://localhost:9990/tasks)"
+                [[ "$tasks" =~ ^\[[[:space:]]*\]$ ]] && break
+                sleep 1
+              done
+              [[ "$tasks" =~ ^\[[[:space:]]*\]$ ]] \
+                || { docker logs "dc-$target"; echo "::error::The task in the $target image did not end"; exit 1; }
+              docker stop "dc-$target" > /dev/null
+              stored="$(sudo find "image-$target/store/encrypted" -type f -name '*.avro' 2> /dev/null | wc -l)" || stored=0
+              [ "$stored" -gt 0 ] \
+                || { docker logs "dc-$target"; echo "::error::The $target image stored no topic"; exit 1; }
+              status=0
+              sudo grep --recursive --files-with-matches --fixed-strings "$word" "image-$target" || status=$?
+              [ "$status" = 1 ] \
+                || { docker logs "dc-$target"; echo "::error::The $target image stored content in clear"; exit 1; }
+              echo "The $target image stores its content encrypted"
             fi
             docker logs "dc-$target" > "dc-$target.log" 2>&1
             docker rm --force "dc-$target" > /dev/null

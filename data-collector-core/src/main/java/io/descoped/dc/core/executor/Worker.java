@@ -68,7 +68,7 @@ public class Worker {
     private static final Logger LOG = LoggerFactory.getLogger(Worker.class);
     private static final String HTTP_CLIENT_TIMEOUT_SECONDS = "data.collector.http.client.timeout.seconds";
     private static final String HTTP_REQUEST_TIMEOUT_SECONDS = "data.collector.http.request.timeout.seconds";
-    private static final String CONTENT_STORE = "content.store";
+    private static final String CONTENT_STORE = "data.collector.content.store";
     private static final String HTTP_HOST_MAPPING = "data.collector.http.hostMapping";
     private final UUID workerId;
     private final String specificationId;
@@ -135,7 +135,7 @@ public class Worker {
      *
      * @param model         the model of the specification
      * @param parameters    the values given for its parameters, as text
-     * @param configuration the configuration, whose keys under {@code spec.} the settings of the specification read
+     * @param configuration the configuration, whose keys under {@code data.collector.settings.} the settings of the specification read
      * @return the topic, a topic name
      * @throws PlanException      when the check finds an error in the model
      * @throws ParameterException when the default of a parameter cannot be evaluated, or the topic filled in is null

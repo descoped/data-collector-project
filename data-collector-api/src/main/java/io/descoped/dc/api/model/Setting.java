@@ -5,9 +5,9 @@ import io.descoped.dc.api.model.core.TemplateText;
 
 /**
  * A value of the worker's configuration, written {@code setting 'name'}: the value of the configuration key
- * {@code spec.<name>}, as text, or nothing when the key is not set. No other key of the configuration can be read.
+ * {@code data.collector.settings.<name>}, as text, or nothing when the key is not set. No other key of the configuration can be read.
  *
- * @param name the name of the setting, the configuration key without {@code spec.}
+ * @param name the name of the setting, the configuration key without {@code data.collector.settings.}
  */
 public record Setting(String name) implements Value, FunctionArgument {
 

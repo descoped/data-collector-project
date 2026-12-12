@@ -108,11 +108,11 @@ class PluginServerTest {
         Files.writeString(secrets.resolve("bearer-token"), TOKEN);
         Map<String, String> properties = new java.util.LinkedHashMap<>(Map.of(
                 Plugins.DIRECTORY, plugins.toString(),
-                "http.host", "127.0.0.1",
-                "http.port", "0",
-                "http.authentication.secrets.provider", "mounted",
-                "http.authentication.secrets.mounted.directory", secrets.toString(),
-                "http.authentication.bearer.secret", "bearer-token",
+                "data.collector.server.host", "127.0.0.1",
+                "data.collector.server.port", "0",
+                "data.collector.server.authentication.secrets.provider", "mounted",
+                "data.collector.server.authentication.secrets.mounted.directory", secrets.toString(),
+                "data.collector.server.authentication.bearer.secret", "bearer-token",
                 "data.collector.integrityCheck.database.location", work.resolve("lmdb").toString(),
                 "probe.dir", work.toString()));
         properties.putAll(more);
@@ -238,7 +238,7 @@ class PluginServerTest {
     void thatTheServerOpensTheStoresOfAPlugIn() throws IOException, InterruptedException {
         Sources.everyOtherKind(plugins.resolve("probe").resolve("probe.jar"));
         for (Map.Entry<String, String> store : Map.of(
-                "content.store", "the content store of the plug-in was opened",
+                "data.collector.content.store", "the content store of the plug-in was opened",
                 "data.collector.limits.store", "the store of host state of the plug-in was opened").entrySet()) {
             Path output = work.resolve(store.getKey() + ".log");
             Process server = java("java.args", configuration(Map.of(store.getKey(), "probe")), output);
