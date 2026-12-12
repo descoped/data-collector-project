@@ -65,8 +65,15 @@ public final class DraftCodes {
     public static final String NO_DELTA = "draft.no-delta";
 
     /**
-     * A name of the document is not a name of the language, so the draft names it otherwise, or a path or a field it
-     * cannot write, which it leaves out: the comment at the place says which.
+     * A resource pages by a cursor and its path has parameters: the next page's link the draft writes is the path
+     * with the cursor, without the values of the path's parameters, which a person writes into it.
+     */
+    public static final String NEXT_DROPS_PATH = "draft.next-drops-path";
+
+    /**
+     * A name of the document is not a name of the language, or a parameter of a path has the name of a parameter
+     * the draft has already, so the draft names it otherwise; or a path or a field it cannot write, which it leaves
+     * out: the comment at the place says which.
      */
     public static final String RENAMED = "draft.renamed";
 
@@ -74,7 +81,7 @@ public final class DraftCodes {
      * Every code, in the order above.
      */
     public static final List<String> ALL = List.of(NO_LOGIN, NO_VERSION, NO_KEY, NO_ISSUER, LOGIN_NOT_WRITTEN,
-            NO_SERVICE, LINK_HEADER, NO_PAGING, NO_PAGE_SIZE, NO_DELTA, RENAMED);
+            NO_SERVICE, LINK_HEADER, NO_PAGING, NO_PAGE_SIZE, NO_DELTA, NEXT_DROPS_PATH, RENAMED);
 
     private DraftCodes() {
     }

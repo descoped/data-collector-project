@@ -1618,3 +1618,8 @@ it. `Drafts.draft` in the same package drafts, prints, reads back and checks a r
 documents. The reader `odata` (data-collector-draft-odata) passes the contract, keeps golden drafts of a cut of
 Microsoft Graph's `$metadata` and of a made-up shop, and runs the shop's draft on dc's engine against a scripted
 service.
+
+A reader has no feature of the language, so it has none of the documents of
+[a plug-in's feature](#the-documents-of-a-plug-ins-feature) and no `docs` folder: the documentation site lists every
+`plugins/*/docs/*.md` under Extension languages, which a reader is not. A reader of this repository keeps its guide in
+[Drafting from an API document](../user/drafts.md).

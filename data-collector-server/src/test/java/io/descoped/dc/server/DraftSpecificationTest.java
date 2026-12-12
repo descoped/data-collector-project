@@ -110,6 +110,18 @@ class DraftSpecificationTest {
     }
 
     @Test
+    void aWrongCallPrintsNoCharacterThatDoesNotShow() throws IOException {
+        String document = document("things-api 1");
+        for (String[] call : List.of(new String[]{document, "--reader", "other\u001b[2J"},
+                new String[]{document, "--unknown\u001b[2J", "x"}, new String[]{document, "--\u001b[2J"})) {
+            Run run = draft(call);
+            assertEquals(CheckSpecifications.WRONG_CALL, run.status(), () -> List.of(call) + ": " + run);
+            assertFalse(run.err().contains("\u001b"), run::err);
+            assertTrue(run.err().contains("?[2J"), run::err);
+        }
+    }
+
+    @Test
     void aDocumentNoReaderKnowsIsAWrongCall() throws IOException {
         Run run = draft(document("something else"), "--resource", "/things");
 

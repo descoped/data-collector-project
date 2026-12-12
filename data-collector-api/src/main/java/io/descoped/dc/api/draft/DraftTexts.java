@@ -19,6 +19,16 @@ final class DraftTexts {
         return checked(text, ApiOutline.MOST_WORD, what);
     }
 
+    // the query parameter of a paging or a page size
+    static String parameter(String parameter) {
+        return word(parameter, "parameter");
+    }
+
+    // how a reader knows what it found
+    static Found found(Found found) {
+        return Objects.requireNonNull(found, "found");
+    }
+
     static String optionalWord(String text, String what) {
         return text == null ? null : word(text, what);
     }

@@ -22,7 +22,7 @@ class DraftRecordsTest {
         String longest = "a".repeat(ApiOutline.MOST_WORD);
         assertEquals(longest, new ApiOutline.ServerVariable(longest, "x", List.of()).name());
         for (String word : List.of("a".repeat(ApiOutline.MOST_WORD + 1), "", " ", "line\nbreak", "bell\u0007",
-                "sep arator", "right‮left")) {
+                "sep\u2028arator", "right\u202eleft")) {
             IllegalArgumentException refused = assertThrows(IllegalArgumentException.class,
                     () -> new ApiOutline.ServerVariable(word, "x", List.of()));
             assertFalse(!word.isBlank() && refused.getMessage().contains(word), refused.getMessage());
@@ -34,25 +34,40 @@ class DraftRecordsTest {
         String sentence = "s".repeat(300);
         assertEquals(List.of(sentence), new ApiOutline("t", "OData 4.0", null, List.of(), List.of(), List.of(),
                 List.of(sentence)).notes());
-        assertThrows(IllegalArgumentException.class, () -> new ApiOutline("t", "OData 4.0", null, List.of(),
-                List.of(), List.of(), List.of(sentence + "s")));
+        List<String> tooLong = List.of(sentence + "s");
+        List<ApiOutline.ServerVariable> variables = List.of();
+        List<Resource> resources = List.of();
+        List<LoginOption> logins = List.of();
+        assertThrows(IllegalArgumentException.class, () -> new ApiOutline("t", "OData 4.0", null, variables,
+                resources, logins, tooLong));
     }
 
     @Test
     void aFieldIsAPathOfNamesAndAVersionGoesWithHowItIsFound() {
-        assertThrows(IllegalArgumentException.class, () -> new Paging.NextLink(List.of(), Found.DECLARED));
-        assertThrows(IllegalArgumentException.class, () -> new ItemShape("item", List.of("value"), List.of(),
-                Found.BY_NAME, List.of("eTag"), null, null));
-        assertThrows(IllegalArgumentException.class, () -> new Resource("r", "no-slash", List.of(),
-                new ItemShape("item", List.of(), List.of(), Found.BY_NAME, null, null, null), new Paging.NoPaging(),
-                null, new Changes.NoChanges(), List.of(), List.of(), List.of(), List.of()));
+        List<String> noField = List.of();
+        assertThrows(IllegalArgumentException.class, () -> new Paging.NextLink(noField, Found.DECLARED));
+        List<String> value = List.of("value");
+        List<List<String>> noKey = List.of();
+        List<String> eTag = List.of("eTag");
+        assertThrows(IllegalArgumentException.class, () -> new ItemShape("item", value, noKey, Found.BY_NAME, eTag,
+                null, null));
+        ItemShape items = new ItemShape("item", List.of(), List.of(), Found.BY_NAME, null, null, null);
+        Paging paging = new Paging.NoPaging();
+        Changes changes = new Changes.NoChanges();
+        List<String> none = List.of();
+        List<ApiOutline.QueryOption> unset = List.of();
+        assertThrows(IllegalArgumentException.class, () -> new Resource("r", "no-slash", none, items, paging, null,
+                changes, unset, none, none, none));
     }
 
     @Test
     void twoLoginsOfOneNameAreRefused() {
-        assertThrows(IllegalArgumentException.class, () -> new ApiOutline("t", "OData 4.0", null, List.of(),
-                List.of(), List.of(new LoginOption.MutualTls("a"), new LoginOption.HttpAuth("a", "basic")),
-                List.of()));
+        List<LoginOption> twoNamedA = List.of(new LoginOption.MutualTls("a"), new LoginOption.HttpAuth("a", "basic"));
+        List<ApiOutline.ServerVariable> variables = List.of();
+        List<Resource> resources = List.of();
+        List<String> notes = List.of();
+        assertThrows(IllegalArgumentException.class, () -> new ApiOutline("t", "OData 4.0", null, variables,
+                resources, twoNamedA, notes));
     }
 
     @Test

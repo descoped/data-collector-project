@@ -73,7 +73,10 @@ $ docker run --rm -v "$PWD/graph.xml:/document:ro" -v "$PWD/dc-plugins:/opt/dc/p
 /drives
 ```
 
-A path with `{name}` takes a value from a task, as a parameter of the draft. A collection of a type that has a bound
+A path with `{name}` takes a value from a task, as a parameter of the draft. Its default is its own name as text,
+since a parameter of dc always has one: give the value on `PUT /tasks`. A parameter of a path never shares a
+parameter the draft made for something else, such as the secret of a login: when its name is taken, the draft names
+it otherwise and warns. A collection of a type that has a bound
 function `delta` is listed with it, as `/users/delta`. Then draft one:
 
 ```console
@@ -183,7 +186,8 @@ Each warning has a code and the place in the draft, as a diagnostic of the check
 | `draft.link-header` | The resource pages by its `Link` header, which dc does not read; the draft asks the first page alone. | See the comment. |
 | `draft.no-page-size` | Paged by an offset, with no page size; the draft's step is 100, a guess. | Write the service's page size. |
 | `draft.no-delta` | Changes come by a delta link, but the pages do not follow by a link; each pass lists everything. | See the comment. |
-| `draft.renamed` | A name of the document is not a name of the language, so the draft names it otherwise or leaves it out. | Check the comment at the place. |
+| `draft.next-drops-path` | Paged by a cursor, with parameters in the path: the next page's link is the path with the cursor, without the parameters' values. | Write the path's parameters into the next link. |
+| `draft.renamed` | A name of the document is not a name of the language, or a parameter of a path has the name of one the draft has already, so the draft names it otherwise; or a path it cannot write, which it leaves out. | Check the comment at the place. |
 
 The draft is then checked as `PUT /tasks` would check it ([Checking a specification
 file](operations.md#checking-a-specification-file)), and the check's own warnings follow the draft's. A draft that

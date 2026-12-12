@@ -110,8 +110,8 @@ class PrintNotesTest {
     void aLineEndOrACharacterThatDoesNotShowIsNoNote() {
         Specification model = Texts.valid(Texts.read(Texts.EXAMPLES.resolve("drive-delta-spec.dc")))
                 .specification();
-        for (String line : List.of("one\ntwo", "one\rtwo", "one two", "one two", "a\u0007bell",
-                "right‮left")) {
+        for (String line : List.of("one\ntwo", "one\rtwo", "one\u2028two", "one\u2029two", "a\u0007bell",
+                "right\u202eleft")) {
             PrintResult printed = SpecificationPrinter.print(model, BuiltIn.LANGUAGE,
                     PrintNotes.NONE.with(Place.topic(), List.of(line)));
             assertEquals(List.of(PrintCodes.NOTE_LINE), printed.diagnostics().stream().map(Diagnostic::code)

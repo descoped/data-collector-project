@@ -1,7 +1,6 @@
 package io.descoped.dc.api.draft;
 
 import java.util.List;
-import java.util.Objects;
 
 /**
  * What a reader read of an API document for a draft: the format, the service, its variables, the resources a person
@@ -122,11 +121,11 @@ public record ApiOutline(String title, String format, String serviceRoot, List<S
          * @throws IllegalArgumentException if the parameter is not a word of the outline, or the most is below 1
          */
         public PageSize {
-            DraftTexts.word(parameter, "parameter");
+            DraftTexts.parameter(parameter);
             if (most < 1) {
                 throw new IllegalArgumentException("most is below 1");
             }
-            Objects.requireNonNull(found, "found");
+            DraftTexts.found(found);
         }
     }
 }

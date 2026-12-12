@@ -159,68 +159,83 @@ final class Outlines {
         return entity;
     }
 
+    // the version of an item and how it is known, or neither
+    private record Version(List<String> field, Found found) {
+        static final Version NONE = new Version(null, null);
+    }
+
+    // the changes of a resource and the field that marks a removed item, or null
+    private record Tracking(Changes changes, List<String> removed) {
+    }
+
     private Resource outline(String path, At at, List<String> parameters) {
         List<EntityType> hierarchy = csdl.hierarchy(at.type().qualified());
         List<String> notes = new ArrayList<>();
         String type = at.type().qualified();
         notes.add("Its items are of the type " + type + (at.set() == null ? "." : ", of the entity set " + at.set()
                 + "."));
-        List<List<String>> key = List.of();
+        Version version = version(at, hierarchy);
+        Tracking tracking = tracking(path, at, notes);
+        notes.add("$select is not set: without it a service gives all of " + at.type().name() + "'s structural"
+                + " properties or a default set of them, as it chooses. Name what to store with $select.");
+        notes.add("The service chooses the size of a page; Prefer: odata.maxpagesize=n asks for one.");
+        ItemShape items = new ItemShape(at.type().name(), List.of(VALUE), key(hierarchy), Found.DECLARED,
+                version.field(), version.found(), tracking.removed());
+        Paging paging = new Paging.NextLink(List.of(v401 ? "@nextLink" : "@odata.nextLink"), Found.DECLARED);
+        return new Resource(at.name(), path, parameters, items, paging, null, tracking.changes(), List.of(),
+                expandable(hierarchy, at.set()), schemeNames(), notes);
+    }
+
+    // the key of the type or of the nearest base type that has one
+    private static List<List<String>> key(List<EntityType> hierarchy) {
         for (EntityType each : hierarchy) {
             if (!each.key().isEmpty()) {
-                key = each.key();
-                break;
+                return each.key();
             }
         }
-        List<String> version = null;
-        Found versionFound = null;
+        return List.of();
+    }
+
+    // the version the entity set's OptimisticConcurrency declares, or a property whose name suggests one
+    private Version version(At at, List<EntityType> hierarchy) {
         Annotation concurrency = at.set() == null ? null
                 : csdl.annotation(csdl.setTarget(at.set()), Csdl.CORE + ".OptimisticConcurrency");
         if (concurrency != null && concurrency.value() instanceof Coll(var paths) && !paths.isEmpty()
                 && paths.getFirst() instanceof Text(var first) && !first.isBlank()) {
-            version = List.of(first.split("/"));
-            versionFound = Found.DECLARED;
-        } else {
-            version = byName(hierarchy);
-            versionFound = version == null ? null : Found.BY_NAME;
+            return new Version(List.of(first.split("/")), Found.DECLARED);
         }
+        List<String> named = byName(hierarchy);
+        return named.isEmpty() ? Version.NONE : new Version(named, Found.BY_NAME);
+    }
+
+    // how the resource gives its changes, with the notes on its changes and its order
+    private Tracking tracking(String path, At at, List<String> notes) {
         List<String> deltaLink = List.of(v401 ? "@deltaLink" : "@odata.deltaLink");
-        Changes changes;
-        List<String> removed = null;
         if (at.delta()) {
-            changes = new Changes.DeltaLink(deltaLink, null, path, Found.BY_NAME);
-            removed = List.of("@removed");
-            notes.add("The function delta, bound to what is before it and returning a collection of " + type
-                    + ", is read as change tracking: the service's convention, not an annotation of OData.");
+            notes.add("The function delta, bound to what is before it and returning a collection of "
+                    + at.type().qualified() + ", is read as change tracking: the service's convention, not an"
+                    + " annotation of OData.");
             notes.add("Order: a delta has no order.");
-        } else if (at.set() != null && tracked(at.set())) {
-            changes = new Changes.DeltaLink(deltaLink, TRACK_CHANGES, path, Found.DECLARED);
-            if (v401) {
-                removed = List.of("@removed");
-            } else {
+            return new Tracking(new Changes.DeltaLink(deltaLink, null, path, Found.BY_NAME), List.of("@removed"));
+        }
+        if (at.set() != null && tracked(at.set())) {
+            if (!v401) {
                 notes.add("Deletions: OData 4.0 gives a removed entity as an object whose @odata.context ends in"
                         + " $deletedEntity and whose id is its entity-id, not its key: write how the key reads it.");
             }
             notes.add("Order: a delta has no order.");
-        } else {
-            changes = new Changes.NoChanges();
-            if (at.collection() && delta(csdl, type, true) != null && at.set() != null) {
-                notes.add("The service has a function delta bound to this collection: draft " + path + "/delta for"
-                        + " its changes.");
-            }
-            notes.add("Order: OData orders no page set without $orderby, which this draft does not set.");
+            return new Tracking(new Changes.DeltaLink(deltaLink, TRACK_CHANGES, path, Found.DECLARED),
+                    v401 ? List.of("@removed") : null);
         }
-        notes.add("$select is not set: without it a service gives all of " + at.type().name() + "'s structural"
-                + " properties or a default set of them, as it chooses. Name what to store with $select.");
-        notes.add("The service chooses the size of a page; Prefer: odata.maxpagesize=n asks for one.");
-        ItemShape items = new ItemShape(at.type().name(), List.of(VALUE), key, Found.DECLARED, version,
-                versionFound, removed);
-        Paging paging = new Paging.NextLink(List.of(v401 ? "@nextLink" : "@odata.nextLink"), Found.DECLARED);
-        return new Resource(at.name(), path, parameters, items, paging, null, changes, List.of(),
-                expandable(hierarchy, at.set()), schemeNames(), notes);
+        if (at.collection() && delta(csdl, at.type().qualified(), true) != null && at.set() != null) {
+            notes.add("The service has a function delta bound to this collection: draft " + path + "/delta for"
+                    + " its changes.");
+        }
+        notes.add("Order: OData orders no page set without $orderby, which this draft does not set.");
+        return new Tracking(new Changes.NoChanges(), null);
     }
 
-    // a property eTag or etag of a string, which a name suggests changes with each change
+    // a property eTag or etag of a string, which a name suggests changes with each change; empty when there is none
     private static List<String> byName(List<EntityType> hierarchy) {
         for (EntityType type : hierarchy) {
             for (Map.Entry<String, String> property : type.properties().entrySet()) {
@@ -230,7 +245,7 @@ final class Outlines {
                 }
             }
         }
-        return null;
+        return List.of();
     }
 
     private boolean tracked(String set) {
@@ -239,7 +254,7 @@ final class Outlines {
             return false;
         }
         // ChangeTracking's Supported defaults to true
-        return !(tracking.value() instanceof Rec(var _, var properties)
+        return !(tracking.value() instanceof Rec(_, var properties)
                 && properties.get("Supported") instanceof Text(var supported) && supported.equals("false"));
     }
 
@@ -249,7 +264,7 @@ final class Outlines {
         hierarchy.forEach(type -> names.addAll(type.navigation().keySet()));
         Annotation restrictions = set == null ? null
                 : csdl.annotation(csdl.setTarget(set), Csdl.CAPABILITIES + ".ExpandRestrictions");
-        if (restrictions != null && restrictions.value() instanceof Rec(var _, var properties)) {
+        if (restrictions != null && restrictions.value() instanceof Rec(_, var properties)) {
             if (properties.get("Expandable") instanceof Text(var expandable) && expandable.equals("false")) {
                 return List.of();
             }
@@ -273,7 +288,7 @@ final class Outlines {
         Annotation schemes = csdl.annotation(csdl.containerTarget(), Csdl.AUTHORIZATION + ".SecuritySchemes");
         if (schemes != null && schemes.value() instanceof Coll(var values)) {
             for (Value value : values) {
-                if (value instanceof Rec(var _, var properties)
+                if (value instanceof Rec(_, var properties)
                         && properties.get("Authorization") instanceof Text(var name) && !name.isBlank()
                         && !names.contains(name)) {
                     names.add(name);
@@ -289,7 +304,7 @@ final class Outlines {
         List<String> scopes = new ArrayList<>();
         if (schemes != null && schemes.value() instanceof Coll(var values)) {
             for (Value value : values) {
-                if (value instanceof Rec(var _, var properties)
+                if (value instanceof Rec(_, var properties)
                         && properties.get("Authorization") instanceof Text(var name) && name.equals(authorization)
                         && properties.get("RequiredScopes") instanceof Coll(var required)) {
                     required.forEach(scope -> {

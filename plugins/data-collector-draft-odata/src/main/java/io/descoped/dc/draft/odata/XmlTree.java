@@ -16,6 +16,7 @@ import java.util.Deque;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 
 /**
  * An XML document as a tree of elements, read with the JDK's own StAX parser, hardened by itself: a DOCTYPE is refused
@@ -80,68 +81,90 @@ final class XmlTree {
         factory.setProperty(XMLConstants.ACCESS_EXTERNAL_DTD, "");
         factory.setProperty(XMLConstants.ACCESS_EXTERNAL_SCHEMA, "");
         factory.setProperty(XMLInputFactory.IS_COALESCING, true);
-        XMLStreamReader reader = null;
-        try {
-            reader = factory.createXMLStreamReader(new ByteArrayInputStream(bytes));
-            return tree(reader);
+        try (Parsing parsing = new Parsing(factory.createXMLStreamReader(new ByteArrayInputStream(bytes)))) {
+            return tree(parsing.reader());
         } catch (XMLStreamException e) {
             throw new ApiDocumentException(place(e.getLocation()) + "the document is not well-formed XML, or holds an"
                     + " entity that is not declared");
         } catch (RuntimeException e) {
             // the parser's own failures: its class alone, never its message
             throw new ApiDocumentException("the document cannot be read as XML (" + e.getClass().getName() + ")");
-        } finally {
-            close(reader);
+        }
+    }
+
+    // the parser, closed after the tree is read: XMLStreamReader is not AutoCloseable; a factory that gives no parser
+    // fails here, before anything reads one
+    private record Parsing(XMLStreamReader reader) implements AutoCloseable {
+
+        Parsing {
+            Objects.requireNonNull(reader, "the factory gave no parser");
+        }
+
+        @Override
+        public void close() {
+            try {
+                reader.close();
+            } catch (XMLStreamException _) {
+                // nothing is left to read
+            }
         }
     }
 
     private static Element tree(XMLStreamReader reader) throws XMLStreamException, ApiDocumentException {
         Deque<Building> open = new ArrayDeque<>();
-        Element root = null;
+        List<Element> roots = new ArrayList<>(1);
         while (reader.hasNext()) {
-            int event = reader.next();
-            switch (event) {
+            switch (reader.next()) {
                 case XMLStreamConstants.DTD -> throw new ApiDocumentException(place(reader.getLocation())
                         + "a DOCTYPE is refused: an OData document has none, and a DTD could name what is outside"
                         + " the document");
                 case XMLStreamConstants.ENTITY_REFERENCE -> throw new ApiDocumentException(place(reader.getLocation())
                         + "an entity reference is refused");
-                case XMLStreamConstants.START_ELEMENT -> {
-                    if (open.size() == MOST_DEPTH) {
-                        throw new ApiDocumentException(place(reader.getLocation()) + "elements nest deeper than "
-                                + MOST_DEPTH);
-                    }
-                    Map<String, String> attributes = new LinkedHashMap<>();
-                    for (int i = 0; i < reader.getAttributeCount(); i++) {
-                        attributes.put(reader.getAttributeLocalName(i), reader.getAttributeValue(i));
-                    }
-                    Location location = reader.getLocation();
-                    String namespace = reader.getNamespaceURI();
-                    open.push(new Building(namespace == null ? "" : namespace, reader.getLocalName(), attributes,
-                            location.getLineNumber(), location.getColumnNumber()));
-                }
-                case XMLStreamConstants.CHARACTERS, XMLStreamConstants.CDATA -> {
-                    if (!open.isEmpty()) {
-                        open.peek().text.append(reader.getText());
-                    }
-                }
-                case XMLStreamConstants.END_ELEMENT -> {
-                    Element element = open.pop().build();
-                    if (open.isEmpty()) {
-                        root = element;
-                    } else {
-                        open.peek().children.add(element);
-                    }
-                }
+                case XMLStreamConstants.START_ELEMENT -> open.push(started(reader, open.size()));
+                case XMLStreamConstants.CHARACTERS, XMLStreamConstants.CDATA -> text(open.peek(), reader.getText());
+                case XMLStreamConstants.END_ELEMENT -> ended(open, roots);
                 default -> {
                     // comments, processing instructions, white space outside the root
                 }
             }
         }
-        if (root == null) {
+        if (roots.isEmpty()) {
             throw new ApiDocumentException("the document has no element");
         }
-        return root;
+        return roots.getFirst();
+    }
+
+    // an element that starts at the depth of those open
+    private static Building started(XMLStreamReader reader, int depth) throws ApiDocumentException {
+        if (depth == MOST_DEPTH) {
+            throw new ApiDocumentException(place(reader.getLocation()) + "elements nest deeper than " + MOST_DEPTH);
+        }
+        Map<String, String> attributes = new LinkedHashMap<>();
+        for (int i = 0; i < reader.getAttributeCount(); i++) {
+            attributes.put(reader.getAttributeLocalName(i), reader.getAttributeValue(i));
+        }
+        Location location = reader.getLocation();
+        String namespace = reader.getNamespaceURI();
+        return new Building(namespace == null ? "" : namespace, reader.getLocalName(), attributes,
+                location.getLineNumber(), location.getColumnNumber());
+    }
+
+    // text in the element open, or none outside the root
+    private static void text(Building open, String text) {
+        if (open != null) {
+            open.text.append(text);
+        }
+    }
+
+    // the element open ends: a child of the one around it, or the root
+    private static void ended(Deque<Building> open, List<Element> roots) {
+        Element element = open.pop().build();
+        Building parent = open.peek();
+        if (parent == null) {
+            roots.add(element);
+        } else {
+            parent.children.add(element);
+        }
     }
 
     // an element whose end is not read yet
@@ -171,15 +194,5 @@ final class XmlTree {
     private static String place(Location location) {
         return location == null ? "" : "line " + location.getLineNumber() + ", column " + location.getColumnNumber()
                 + ": ";
-    }
-
-    private static void close(XMLStreamReader reader) {
-        if (reader != null) {
-            try {
-                reader.close();
-            } catch (XMLStreamException _) {
-                // nothing is left to read
-            }
-        }
     }
 }

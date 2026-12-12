@@ -73,11 +73,11 @@ import java.util.regex.Pattern;
  */
 public final class SpecificationDrafts {
 
-    // a name of the language: an ASCII letter or '_', then ASCII letters, digits, '_' and '-'
-    private static final Pattern NAME = Pattern.compile("[A-Za-z_][A-Za-z0-9_-]*");
-    // a field a jq path writes as .name
-    private static final Pattern JQ_NAME = Pattern.compile("[A-Za-z_][A-Za-z0-9_]*");
-    // a parameter of a path, {name}
+    // a name of the language: an ASCII letter or '_', then ASCII letters, digits, '_' and '-' (\w is ASCII here)
+    private static final Pattern NAME = Pattern.compile("[A-Za-z_][\\w-]*");
+    // a field a jq path writes after a dot, with no quotes
+    private static final Pattern JQ_NAME = Pattern.compile("[A-Za-z_]\\w*");
+    // a parameter of a path: its name in braces
     private static final Pattern PATH_PARAMETER = Pattern.compile("\\{([^{}]+)}");
     // an absolute URL: its origin, and its path
     private static final Pattern URL = Pattern.compile("(https?://[^/?#\\s]+)(/[^?#\\s]*)?");
@@ -129,7 +129,9 @@ public final class SpecificationDrafts {
         private final List<Diagnostic> warnings = new ArrayList<>();
         private final Map<Place, List<String>> notes = new LinkedHashMap<>();
         // the logins the draft writes, by the outline's name: the id of an oauth login, or "" for one of the source
-        private final Map<String, String> written = new LinkedHashMap<>();
+        private final Map<String, String> writtenLogins = new LinkedHashMap<>();
+        // the parameters of the paths, by the document's name: the draft's parameter each is
+        private final Map<String, String> pathParameters = new LinkedHashMap<>();
         private String certificate;
         private String origin;
         private String servicePath;
@@ -189,7 +191,8 @@ public final class SpecificationDrafts {
                     + " parameter service is " + NO_SERVICE_ROOT);
         }
 
-        // a server variable of the URL, written {name}, is a parameter of the draft: ${name}
+        // each server variable of the URL, a name in braces, becomes a placeholder of the draft's parameter of that
+        // name
         private String braces(String text) {
             Matcher parameter = PATH_PARAMETER.matcher(text);
             StringBuilder written = new StringBuilder();
@@ -240,11 +243,11 @@ public final class SpecificationDrafts {
                 }
                 case LoginOption.ApiKey key -> apiKey(key);
                 case LoginOption.HttpAuth http -> httpAuth(http);
-                case LoginOption.MutualTls tls -> {
-                    certificate = tls.name();
-                    note(Place.source(), 2, "Security scheme " + tls.name() + ": a client certificate. Name the"
+                case LoginOption.MutualTls(String name) -> {
+                    certificate = name;
+                    note(Place.source(), 2, "Security scheme " + name + ": a client certificate. Name the"
                             + " certificate bundle (data.collector.sslBundle.*) on the source's certificate line.");
-                    written.put(tls.name(), "");
+                    writtenLogins.put(name, "");
                     yield true;
                 }
             };
@@ -273,7 +276,7 @@ public final class SpecificationDrafts {
                 warn(DraftCodes.NO_ISSUER, StepAddress.login(id), "issuer", "the document gives no issuer of the"
                         + " login " + id);
             }
-            written.put(credentials.name(), id);
+            writtenLogins.put(credentials.name(), id);
             return true;
         }
 
@@ -292,7 +295,7 @@ public final class SpecificationDrafts {
             note(Place.source(), 2, "Security scheme " + key.name() + ": the key in the header " + key.keyName()
                     + ", from the secret " + parameter + ". Bind it to the source's origin"
                     + " (data.collector.credentials." + parameter + ".origins).");
-            written.put(key.name(), "");
+            writtenLogins.put(key.name(), "");
             return true;
         }
 
@@ -313,7 +316,7 @@ public final class SpecificationDrafts {
                     + parameter + (scheme.equals("basic") ? ", which holds the user and password as Basic encodes"
                     + " them" : "") + ". Bind it to the source's origin (data.collector.credentials." + parameter
                     + ".origins).");
-            written.put(http.name(), "");
+            writtenLogins.put(http.name(), "");
             return true;
         }
 
@@ -325,6 +328,12 @@ public final class SpecificationDrafts {
         }
 
         // ---- the resources
+
+        // what every function of a resource is written with: its id and address, its login or null, the resource,
+        // its items step, the item's name and the lines of its note
+        private record Listing(String id, StepAddress at, String login, Resource resource, List<Step> steps,
+                               String item, List<String> lines) {
+        }
 
         private void resource(Resource resource) {
             String id = unique(name(resource.name(), "the resource " + resource.name()), functions.keySet());
@@ -349,47 +358,45 @@ public final class SpecificationDrafts {
             if (start == null) {
                 return;
             }
-            String login = login(resource, lines);
-            List<Step> steps = List.of(items(items, item, changes, at.step("steps", 0)));
+            Listing listing = new Listing(id, at, login(resource, lines), resource,
+                    List.of(items(items, item, changes, at.step("steps", 0))), item, lines);
             Function function = switch (paging) {
-                case Paging.NextLink next -> {
-                    lines.add("Paged by " + field(next.field()) + ", " + found(next.found()) + ": each page gives the"
-                            + " next page's URL, and the last none.");
-                    yield linked(id, at, login, sized(start, resource), steps, jq(next.field()), changes, item,
-                            lines);
+                case Paging.NextLink(List<String> field, Found how) -> {
+                    lines.add("Paged by " + field(field) + ", " + found(how) + ": each page gives the next page's"
+                            + " URL, and the last none.");
+                    yield linked(listing, sized(start, resource), jq(field), changes);
                 }
-                case Paging.Cursor cursor -> {
-                    lines.add("Paged by the cursor " + field(cursor.field()) + ", " + found(cursor.found())
-                            + ", which the parameter " + cursor.parameter() + " asks the next page with.");
+                case Paging.Cursor(String parameter, List<String> field, Found how) -> {
+                    lines.add("Paged by the cursor " + field(field) + ", " + found(how) + ", which the parameter "
+                            + parameter + " asks the next page with.");
                     String base = sized(start, resource);
-                    String f = jq(cursor.field());
+                    String f = jq(field);
                     String next = "if " + f + " then " + jqString(base + (base.contains("?") ? "&" : "?")
-                            + cursor.parameter() + "=") + " + (" + f + " | @uri) else null end";
+                            + parameter + "=") + " + (" + f + " | @uri) else null end";
                     if (base.contains("${")) {
                         lines.add("The next page's link is the path with the cursor: write the path's parameters"
                                 + " into it.");
-                        warn(DraftCodes.RENAMED, at, "next", "the next link of " + id + " holds no parameter of"
-                                + " its path");
+                        warn(DraftCodes.NEXT_DROPS_PATH, at, "next", "the next link of " + id + " holds no"
+                                + " parameter of its path");
                     }
-                    yield linked(id, at, login, base, steps, next, changes, item, lines);
+                    yield linked(listing, base, next, changes);
                 }
-                case Paging.Offset offset -> counted(id, at, login, start, resource, offset.parameter(), "offset",
-                        0, step(resource, at), steps, lines, "Paged by the offset " + offset.parameter() + ", "
-                                + found(offset.found()) + "; the feed ends at a page with no " + item + ".");
-                case Paging.PageNumber page -> counted(id, at, login, start, resource, page.parameter(), "page",
-                        page.first(), 1, steps, lines, "Paged by the page number " + page.parameter() + ", "
-                                + found(page.found()) + ", from " + page.first() + "; the feed ends at a page with"
-                                + " no " + item + ".");
+                case Paging.Offset(String parameter, Found how) -> counted(listing, start, parameter, "offset", 0,
+                        step(resource, at), "Paged by the offset " + parameter + ", " + found(how) + "; the feed"
+                                + " ends at a page with no " + item + ".");
+                case Paging.PageNumber(String parameter, long first, Found how) -> counted(listing, start,
+                        parameter, "page", first, 1, "Paged by the page number " + parameter + ", " + found(how)
+                                + ", from " + first + "; the feed ends at a page with no " + item + ".");
                 case Paging.LinkHeader _ -> {
                     lines.add("The service pages by its Link header (RFC 8288), which dc does not read: this draft"
                             + " asks the first page alone.");
                     warn(DraftCodes.LINK_HEADER, at, null, id + " pages by its Link header");
-                    yield get(id, login, sized(start, resource), steps);
+                    yield get(listing, sized(start, resource));
                 }
                 case Paging.NoPaging _ -> {
                     lines.add("No paging was found: this draft asks once. If the service pages, write how.");
                     warn(DraftCodes.NO_PAGING, at, null, "no paging of " + id);
-                    yield get(id, login, sized(start, resource), steps);
+                    yield get(listing, sized(start, resource));
                 }
             };
             lines.addAll(resource.notes());
@@ -414,15 +421,36 @@ public final class SpecificationDrafts {
             Matcher parameter = PATH_PARAMETER.matcher(path);
             StringBuilder written = new StringBuilder(servicePath);
             while (parameter.find()) {
-                String name = name(parameter.group(1), "the parameter " + parameter.group(1));
-                if (parameters.putIfAbsent(name, new Template(name)) == null) {
-                    note(Place.parameter(name), 2, "A parameter of the path of " + resource.name() + ": a task"
-                            + " gives it (PUT /tasks?" + name + "=...).");
-                }
-                parameter.appendReplacement(written, Matcher.quoteReplacement("${" + name + "}"));
+                parameter.appendReplacement(written, Matcher.quoteReplacement("${" + pathParameter(resource,
+                        parameter.group(1)) + "}"));
             }
             parameter.appendTail(written);
             return written.toString();
+        }
+
+        // the draft's parameter of a parameter of a path: the one the same name of the document has already, or a
+        // new one; a path never reads a parameter the draft made for something else (a secret, the service, a
+        // variable of its URL, a parameter of another name of the document), since a task would then send its value
+        // in the path
+        private String pathParameter(Resource resource, String parameter) {
+            String made = pathParameters.get(parameter);
+            if (made != null) {
+                return made;
+            }
+            String named = name(parameter, "the parameter " + parameter);
+            String name = unique(named, parameters.keySet());
+            if (!name.equals(named)) {
+                note(Place.specification(), 0, "The parameter " + parameter + " of the path of " + resource.name()
+                        + " would be " + named + ", which the draft names already: the draft names it " + name
+                        + ".");
+                warn(DraftCodes.RENAMED, null, "parameters", "the parameter " + parameter + " of the path of "
+                        + resource.name() + " is named " + name);
+            }
+            pathParameters.put(parameter, name);
+            parameters.put(name, new Template(name));
+            note(Place.parameter(name), 2, "A parameter of the path of " + resource.name() + ": a task gives it"
+                    + " (PUT /tasks?" + name + "=...).");
+            return name;
         }
 
         // the path with the page size the document gives
@@ -445,18 +473,19 @@ public final class SpecificationDrafts {
         // the login a resource's requests use: the first of the document's that the draft writes as a login
         private String login(Resource resource, List<String> lines) {
             List<String> oauth = resource.logins().stream()
-                    .filter(name -> written.containsKey(name) && !written.get(name).isEmpty())
+                    .filter(name -> writtenLogins.containsKey(name) && !writtenLogins.get(name).isEmpty())
                     .toList();
             if (oauth.size() > 1) {
                 lines.add("The document lets it use more logins: " + listed(oauth.subList(1, oauth.size()))
                         + ". This draft uses the first.");
             }
-            return oauth.isEmpty() ? null : written.get(oauth.getFirst());
+            return oauth.isEmpty() ? null : writtenLogins.get(oauth.getFirst());
         }
 
         // a feed paged by a link: the start is the first page's URL, the next the link a page gives
-        private Feed linked(String id, StepAddress at, String login, String start, List<Step> steps, String next,
-                            Changes changes, String item, List<String> lines) {
+        private Feed linked(Listing listing, String start, String next, Changes changes) {
+            StepAddress at = listing.at();
+            List<String> lines = listing.lines();
             String link = unique("link", parameters.keySet());
             Map<String, List<Value>> headers = new LinkedHashMap<>();
             List<Carry> carry = List.of();
@@ -479,34 +508,35 @@ public final class SpecificationDrafts {
                         + " the feed then lists from its start.");
             } else {
                 lines.add("Changes: the document declares no way to ask what changed, so each pass lists every "
-                        + item + ".");
+                        + listing.item() + ".");
             }
-            return new Feed(id, List.of(), new Template("${" + link + "}"), login, null, null, headers, null,
-                    List.of(), Start.of(link, new Template(start)), steps, new Next(link, jqQuery(next)), null,
-                    carry, restart);
+            return new Feed(listing.id(), List.of(), new Template("${" + link + "}"), listing.login(), null, null,
+                    headers, null, List.of(), Start.of(link, new Template(start)), listing.steps(),
+                    new Next(link, jqQuery(next)), null, carry, restart);
         }
 
         // a feed paged by a number in its URL, from a first value by a step
-        private Feed counted(String id, StepAddress at, String login, String start, Resource resource,
-                             String parameter, String value, long first, long step, List<Step> steps,
-                             List<String> lines, String paging) {
-            lines.add(paging);
+        private Feed counted(Listing listing, String start, String parameter, String value, long first, long step,
+                             String paging) {
+            Resource resource = listing.resource();
+            listing.lines().add(paging);
             String name = unique(value, parameters.keySet());
             String url = start + (start.contains("?") ? "&" : "?") + parameter + "=${" + name + "}";
             if (resource.pageSize() != null && !resource.pageSize().parameter().equals(parameter)) {
                 url = url + "&" + resource.pageSize().parameter() + "=" + resource.pageSize().most();
             }
             if (step == GUESSED_STEP && resource.pageSize() == null) {
-                note(Place.at(at.part("next")), 4, "The document gives no page size: the step of 100 is a guess.");
+                note(Place.at(listing.at().part("next")), 4, "The document gives no page size: the step of 100 is a"
+                        + " guess.");
             }
-            return new Feed(id, List.of(), new Template(url), login, null, null, Map.of(), null, List.of(),
-                    Start.of(name, new Literal(first)), steps, new Next(name, new Reference(name), step), null,
-                    List.of(), null);
+            return new Feed(listing.id(), List.of(), new Template(url), listing.login(), null, null, Map.of(), null,
+                    List.of(), Start.of(name, new Literal(first)), listing.steps(),
+                    new Next(name, new Reference(name), step), null, List.of(), null);
         }
 
-        private static Request get(String id, String login, String path, List<Step> steps) {
-            return new Request(id, List.of(), Method.GET, new Template(path), login, null, null, Map.of(), null,
-                    null, List.of(), steps);
+        private static Request get(Listing listing, String path) {
+            return new Request(listing.id(), List.of(), Method.GET, new Template(path), listing.login(), null, null,
+                    Map.of(), null, null, List.of(), listing.steps());
         }
 
         // the items step: split, key and version, stored by the item's name
@@ -573,7 +603,7 @@ public final class SpecificationDrafts {
             if (NAME.matcher(text).matches()) {
                 return text;
             }
-            String written = text.replaceAll("[^A-Za-z0-9_-]", "-");
+            String written = text.replaceAll("[^\\w-]", "-");
             if (written.isEmpty() || !Character.isLetter(written.charAt(0)) && written.charAt(0) != '_') {
                 written = "x" + written;
             }
@@ -591,93 +621,93 @@ public final class SpecificationDrafts {
             }
             return unique;
         }
-    }
 
-    // ---- the queries and the texts
+        // ---- the queries and the texts
 
-    private static LanguageQuery jqQuery(String text) {
-        return new LanguageQuery(JQ, text, null, Map.of());
-    }
-
-    // a field as a jq path: .name, or ."name" for one that is not a plain name
-    static String jq(List<String> field) {
-        StringBuilder path = new StringBuilder();
-        for (String name : field) {
-            path.append('.').append(JQ_NAME.matcher(name).matches() ? name : jqString(name));
+        private static LanguageQuery jqQuery(String text) {
+            return new LanguageQuery(JQ, text, null, Map.of());
         }
-        return path.toString();
-    }
 
-    // a jq string; a quote of the raw literal the query is written in is written as its escape
-    static String jqString(String text) {
-        return "\"" + text.replace("\\", "\\\\").replace("\"", "\\\"").replace("'", "\\u0027") + "\"";
-    }
-
-    // the fields of a key joined by /, each as text
-    private static String parts(List<List<String>> key) {
-        List<String> parts = new ArrayList<>(key.size());
-        for (List<String> field : key) {
-            parts.add("(" + jq(field) + " | tostring)");
-        }
-        return String.join(" + \"/\" + ", parts);
-    }
-
-    // a text with no placeholder, for a template: a ${ is written as $ { would not be read back
-    private static String plain(String text) {
-        return text.replace("${", "$ {");
-    }
-
-    private static String field(List<String> field) {
-        return String.join(".", field);
-    }
-
-    private static String fields(List<List<String>> fields) {
-        return String.join(" and ", fields.stream().map(SpecificationDrafts::field).toList());
-    }
-
-    private static String found(Found found) {
-        return found == Found.DECLARED ? "as the document declares" : "chosen by its name";
-    }
-
-    private static String options(List<ApiOutline.QueryOption> options) {
-        List<String> written = new ArrayList<>();
-        for (ApiOutline.QueryOption option : options) {
-            written.add(option.name() + (option.values().isEmpty() ? "" : " (" + String.join(", ",
-                    option.values().subList(0, Math.min(option.values().size(), MOST_LISTED))) + ")")
-                    + (option.required() ? ", required" : ""));
-        }
-        return listed(written);
-    }
-
-    // at most 20, then "and n more"
-    private static String listed(List<String> names) {
-        if (names.size() <= MOST_LISTED) {
-            return String.join(", ", names);
-        }
-        return String.join(", ", names.subList(0, MOST_LISTED)) + " and " + (names.size() - MOST_LISTED)
-                + " more";
-    }
-
-    // a text in lines of at most the width, broken at spaces; a word longer than the width is a line of its own
-    static List<String> wrapped(String text, int width) {
-        List<String> lines = new ArrayList<>();
-        StringBuilder line = new StringBuilder();
-        for (String word : text.split(" ")) {
-            if (word.isEmpty()) {
-                continue;
+        // a field as a jq path: .name, or ."name" for one that is not a plain name
+        private static String jq(List<String> field) {
+            StringBuilder path = new StringBuilder();
+            for (String name : field) {
+                path.append('.').append(JQ_NAME.matcher(name).matches() ? name : jqString(name));
             }
-            if (!line.isEmpty() && line.length() + 1 + word.length() > width) {
-                lines.add(line.toString());
-                line.setLength(0);
+            return path.toString();
+        }
+
+        // a jq string; a quote of the raw literal the query is written in is written as its escape
+        private static String jqString(String text) {
+            return "\"" + text.replace("\\", "\\\\").replace("\"", "\\\"").replace("'", "\\u0027") + "\"";
+        }
+
+        // the fields of a key joined by /, each as text
+        private static String parts(List<List<String>> key) {
+            List<String> parts = new ArrayList<>(key.size());
+            for (List<String> field : key) {
+                parts.add("(" + jq(field) + " | tostring)");
+            }
+            return String.join(" + \"/\" + ", parts);
+        }
+
+        // a text with no placeholder, for a template: a ${ is written as $ { would not be read back
+        private static String plain(String text) {
+            return text.replace("${", "$ {");
+        }
+
+        private static String field(List<String> field) {
+            return String.join(".", field);
+        }
+
+        private static String fields(List<List<String>> fields) {
+            return String.join(" and ", fields.stream().map(Drafting::field).toList());
+        }
+
+        private static String found(Found found) {
+            return found == Found.DECLARED ? "as the document declares" : "chosen by its name";
+        }
+
+        private static String options(List<ApiOutline.QueryOption> options) {
+            List<String> written = new ArrayList<>();
+            for (ApiOutline.QueryOption option : options) {
+                written.add(option.name() + (option.values().isEmpty() ? "" : " (" + String.join(", ",
+                        option.values().subList(0, Math.min(option.values().size(), MOST_LISTED))) + ")")
+                        + (option.required() ? ", required" : ""));
+            }
+            return listed(written);
+        }
+
+        // at most 20, then "and n more"
+        private static String listed(List<String> names) {
+            if (names.size() <= MOST_LISTED) {
+                return String.join(", ", names);
+            }
+            return String.join(", ", names.subList(0, MOST_LISTED)) + " and " + (names.size() - MOST_LISTED)
+                    + " more";
+        }
+
+        // a text in lines of at most the width, broken at spaces; a word longer than the width is a line of its own
+        private static List<String> wrapped(String text, int width) {
+            List<String> lines = new ArrayList<>();
+            StringBuilder line = new StringBuilder();
+            for (String word : text.split(" ")) {
+                if (word.isEmpty()) {
+                    continue;
+                }
+                if (!line.isEmpty() && line.length() + 1 + word.length() > width) {
+                    lines.add(line.toString());
+                    line.setLength(0);
+                }
+                if (!line.isEmpty()) {
+                    line.append(' ');
+                }
+                line.append(word);
             }
             if (!line.isEmpty()) {
-                line.append(' ');
+                lines.add(line.toString());
             }
-            line.append(word);
+            return lines;
         }
-        if (!line.isEmpty()) {
-            lines.add(line.toString());
-        }
-        return lines;
     }
 }

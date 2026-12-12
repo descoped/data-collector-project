@@ -147,7 +147,7 @@ class GeneratedDraftsTest {
                 case Paging.LinkHeader _ -> codes.add(DraftCodes.LINK_HEADER);
                 case Paging.NoPaging _ -> codes.add(DraftCodes.NO_PAGING);
                 case Paging.Offset _ when resource.pageSize() == null -> codes.add(DraftCodes.NO_PAGE_SIZE);
-                case Paging.Cursor _ when !resource.parameters().isEmpty() -> codes.add(DraftCodes.RENAMED);
+                case Paging.Cursor _ when !resource.parameters().isEmpty() -> codes.add(DraftCodes.NEXT_DROPS_PATH);
                 default -> {
                     // a paging that warns of nothing
                 }

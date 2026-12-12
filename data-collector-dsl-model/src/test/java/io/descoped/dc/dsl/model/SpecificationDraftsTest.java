@@ -7,6 +7,10 @@ import io.descoped.dc.api.draft.ItemShape;
 import io.descoped.dc.api.draft.LoginOption;
 import io.descoped.dc.api.draft.Paging;
 import io.descoped.dc.api.draft.Resource;
+import io.descoped.dc.api.model.Secret;
+import io.descoped.dc.api.model.Specification;
+import io.descoped.dc.api.model.Template;
+import io.descoped.dc.api.model.api.Request;
 import io.descoped.dc.dsl.BuiltIn;
 import io.descoped.dc.dsl.model.draft.Draft;
 import io.descoped.dc.dsl.model.draft.DraftChoices;
@@ -18,6 +22,7 @@ import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * Drafts of outlines written for the test, held as golden files in {@code src/test/resources/drafts}: a resource
@@ -70,13 +75,75 @@ class SpecificationDraftsTest {
     @Test
     void anOutlineWithoutAResourceOrAnIdThatIsNoNameIsRefused() {
         ApiOutline empty = new ApiOutline("t", "OData 4.0", null, List.of(), List.of(), List.of(), List.of());
-        assertThrows(IllegalArgumentException.class, () -> SpecificationDrafts.draft(empty, new DraftChoices("A",
-                null)));
+        DraftChoices named = new DraftChoices("A", null);
+        assertThrows(IllegalArgumentException.class, () -> SpecificationDrafts.draft(empty, named));
         ApiOutline one = new ApiOutline("t", "OData 4.0", null, List.of(), List.of(resource("r", "/r",
                 new ItemShape("r", List.of(), List.of(), Found.BY_NAME, null, null, null), new Paging.NoPaging())),
                 List.of(), List.of());
-        assertThrows(IllegalArgumentException.class, () -> SpecificationDrafts.draft(one, new DraftChoices("a b",
-                null)));
+        DraftChoices noName = new DraftChoices("a b", null);
+        assertThrows(IllegalArgumentException.class, () -> SpecificationDrafts.draft(one, noName));
+    }
+
+    @Test
+    void aParameterOfAPathNeverReadsTheSecretOfALogin() {
+        ItemShape item = new ItemShape("item", List.of(), List.of(List.of("id")), Found.DECLARED, List.of("v"),
+                Found.DECLARED, null);
+        Resource items = new Resource("items", "/items/{api_key}", List.of("api_key"), item, new Paging.NoPaging(),
+                null, new Changes.NoChanges(), List.of(), List.of(), List.of("api_key"), List.of());
+        ApiOutline outline = new ApiOutline("t", "OpenAPI 3.1.0", "https://api.example.test", List.of(),
+                List.of(items), List.of(new LoginOption.ApiKey("api_key", "header", "X-Api-Key")), List.of());
+
+        Draft draft = SpecificationDrafts.draft(outline, new DraftChoices("ITEMS", null));
+
+        Specification model = draft.specification();
+        assertEquals(new Secret("api_key"), model.parameters().get("api_key"));
+        assertEquals(new Template("api_key-2"), model.parameters().get("api_key-2"));
+        assertEquals(new Template("/items/${api_key-2}"), ((Request) model.functions().get("items")).url());
+        assertTrue(draft.codes().contains(DraftCodes.RENAMED), draft.codes()::toString);
+        assertPrints(draft);
+    }
+
+    @Test
+    void twoParametersOfPathsTheDraftWouldNameAlikeAreTwo() {
+        ItemShape item = new ItemShape("item", List.of(), List.of(List.of("id")), Found.DECLARED, List.of("v"),
+                Found.DECLARED, null);
+        Resource dotted = new Resource("dotted", "/dotted/{a.b}", List.of("a.b"), item, new Paging.NoPaging(), null,
+                new Changes.NoChanges(), List.of(), List.of(), List.of(), List.of());
+        Resource dashed = new Resource("dashed", "/dashed/{a-b}/and/{a.b}", List.of("a-b", "a.b"), item,
+                new Paging.NoPaging(), null, new Changes.NoChanges(), List.of(), List.of(), List.of(), List.of());
+        ApiOutline outline = new ApiOutline("t", "OpenAPI 3.1.0", "https://api.example.test", List.of(),
+                List.of(dotted, dashed), List.of(new LoginOption.MutualTls("tls")), List.of());
+
+        Draft draft = SpecificationDrafts.draft(outline, new DraftChoices("PATHS", null));
+
+        Specification model = draft.specification();
+        assertEquals(List.of("a-b", "a-b-2"), List.copyOf(model.parameters().keySet()));
+        assertEquals(new Template("/dotted/${a-b}"), ((Request) model.functions().get("dotted")).url());
+        assertEquals(new Template("/dashed/${a-b-2}/and/${a-b}"),
+                ((Request) model.functions().get("dashed")).url());
+        assertPrints(draft);
+    }
+
+    @Test
+    void aCursorsNextLinkThatDropsThePathsParametersHasACodeOfItsOwn() {
+        ItemShape item = new ItemShape("item", List.of(), List.of(List.of("id")), Found.DECLARED, List.of("v"),
+                Found.DECLARED, null);
+        Resource cursored = new Resource("cursored", "/users/{user}/items", List.of("user"), item,
+                new Paging.Cursor("after", List.of("next"), Found.BY_NAME), null, new Changes.NoChanges(),
+                List.of(), List.of(), List.of(), List.of());
+        ApiOutline outline = new ApiOutline("t", "OpenAPI 3.1.0", "https://api.example.test", List.of(),
+                List.of(cursored), List.of(new LoginOption.MutualTls("tls")), List.of());
+
+        Draft draft = SpecificationDrafts.draft(outline, new DraftChoices("CURSORED", null));
+
+        assertEquals(List.of(DraftCodes.NEXT_DROPS_PATH), draft.codes());
+        assertPrints(draft);
+    }
+
+    private static void assertPrints(Draft draft) {
+        PrintResult printed = SpecificationPrinter.print(draft.specification(), BuiltIn.LANGUAGE, draft.notes());
+        assertEquals(List.of(), printed.diagnostics());
+        Printed.assertReadsBack(draft.specification(), printed.text(), draft.specification().id());
     }
 
     private static Resource resource(String name, String path, ItemShape items, Paging paging) {

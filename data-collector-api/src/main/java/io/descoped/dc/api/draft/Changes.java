@@ -1,7 +1,6 @@
 package io.descoped.dc.api.draft;
 
 import java.util.List;
-import java.util.Objects;
 
 /**
  * How a resource gives what changed since a pass, if it does.
@@ -37,7 +36,7 @@ public sealed interface Changes permits Changes.DeltaLink, Changes.NoChanges {
             if (!path.startsWith("/")) {
                 throw new IllegalArgumentException("a path starts with /");
             }
-            Objects.requireNonNull(found, "found");
+            DraftTexts.found(found);
         }
     }
 

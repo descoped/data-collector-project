@@ -23,7 +23,9 @@ import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Iterator;
 import java.util.List;
+import java.util.Optional;
 import java.util.ServiceConfigurationError;
 import java.util.ServiceLoader;
 import java.util.function.Supplier;
@@ -98,10 +100,11 @@ public final class DraftSpecification {
         if (call == null) {
             return CheckSpecifications.WRONG_CALL;
         }
-        byte[] bytes = read(call.document(), err);
-        if (bytes == null) {
+        Optional<byte[]> read = read(call.document(), err);
+        if (read.isEmpty()) {
             return CheckSpecifications.WRONG_CALL;
         }
+        byte[] bytes = read.get();
         List<ApiDocumentReader> found;
         try {
             found = readers.get();
@@ -167,7 +170,7 @@ public final class DraftSpecification {
                     return reader;
                 }
             }
-            err.println("no reader is named " + call.reader() + "; the readers are " + names);
+            err.println("no reader is named " + shown(call.reader()) + "; the readers are " + names);
             return null;
         }
         byte[] head = Arrays.copyOf(bytes, Math.min(bytes.length, HEAD));
@@ -185,31 +188,36 @@ public final class DraftSpecification {
         return Providers.of(ApiDocumentReader.class).stream().map(ServiceLoader.Provider::get).toList();
     }
 
-    // the bytes of the document, at most one past the bound so that a larger one is told, or null after the reason
+    // the bytes of the document, at most one past the bound so that a larger one is told, or none after the reason
     // is printed: the reason names the path, never the content
-    private static byte[] read(String path, PrintStream err) {
+    private static Optional<byte[]> read(String path, PrintStream err) {
         Path file;
         try {
             file = Path.of(path);
         } catch (InvalidPathException _) {
             err.println(path + ": not a valid path");
-            return null;
+            return Optional.empty();
         }
         if (!Files.isRegularFile(file)) {
             err.println(path + (Files.exists(file) ? ": not a file" : ": no such file"));
-            return null;
+            return Optional.empty();
         }
         try (InputStream in = Files.newInputStream(file)) {
             byte[] bytes = in.readNBytes(ApiDocument.MOST_BYTES + 1);
             if (bytes.length > ApiDocument.MOST_BYTES) {
                 err.println(path + ": larger than " + ApiDocument.MOST_BYTES + " bytes");
-                return null;
+                return Optional.empty();
             }
-            return bytes;
+            return Optional.of(bytes);
         } catch (IOException | SecurityException _) {
             err.println(path + ": cannot be read");
-            return null;
+            return Optional.empty();
         }
+    }
+
+    // a value of the call as it is printed back: a character that does not show is ?
+    private static String shown(String value) {
+        return value.replaceAll("\\p{Cntrl}", "?");
     }
 
     // a call of the command: the document and its options
@@ -227,8 +235,9 @@ public final class DraftSpecification {
             String topic = null;
             String reader = null;
             List<String> resources = new ArrayList<>();
-            for (int i = 0; i < args.size(); i++) {
-                String arg = args.get(i);
+            Iterator<String> given = args.iterator();
+            while (given.hasNext()) {
+                String arg = given.next();
                 if (!arg.startsWith("--")) {
                     if (document != null) {
                         err.println(USAGE);
@@ -237,11 +246,11 @@ public final class DraftSpecification {
                     document = arg;
                     continue;
                 }
-                if (i + 1 == args.size()) {
-                    err.println(arg + " needs a value; " + USAGE);
+                if (!given.hasNext()) {
+                    err.println(shown(arg) + " needs a value; " + USAGE);
                     return null;
                 }
-                String value = args.get(++i);
+                String value = given.next();
                 switch (arg) {
                     case "--service" -> service = value;
                     case "--resource" -> resources.add(value);
@@ -249,7 +258,7 @@ public final class DraftSpecification {
                     case "--topic" -> topic = value;
                     case "--reader" -> reader = value;
                     default -> {
-                        err.println("unknown option " + arg.replaceAll("\\p{Cntrl}", "?") + "; " + USAGE);
+                        err.println("unknown option " + shown(arg) + "; " + USAGE);
                         return null;
                     }
                 }

@@ -1,7 +1,6 @@
 package io.descoped.dc.api.draft;
 
 import java.util.List;
-import java.util.Objects;
 
 /**
  * How the pages of a resource follow one another.
@@ -27,7 +26,7 @@ public sealed interface Paging permits Paging.NextLink, Paging.Cursor, Paging.Of
          */
         public NextLink {
             field = DraftTexts.field(field, "field");
-            Objects.requireNonNull(found, "found");
+            DraftTexts.found(found);
         }
     }
 
@@ -50,9 +49,9 @@ public sealed interface Paging permits Paging.NextLink, Paging.Cursor, Paging.Of
          * @throws IllegalArgumentException if a text is not a word of the outline, or the field is empty
          */
         public Cursor {
-            DraftTexts.word(parameter, "parameter");
+            DraftTexts.parameter(parameter);
             field = DraftTexts.field(field, "field");
-            Objects.requireNonNull(found, "found");
+            DraftTexts.found(found);
         }
     }
 
@@ -73,8 +72,8 @@ public sealed interface Paging permits Paging.NextLink, Paging.Cursor, Paging.Of
          * @throws IllegalArgumentException if the parameter is not a word of the outline
          */
         public Offset {
-            DraftTexts.word(parameter, "parameter");
-            Objects.requireNonNull(found, "found");
+            DraftTexts.parameter(parameter);
+            DraftTexts.found(found);
         }
     }
 
@@ -97,11 +96,11 @@ public sealed interface Paging permits Paging.NextLink, Paging.Cursor, Paging.Of
          * @throws IllegalArgumentException if the parameter is not a word of the outline, or the first is below 0
          */
         public PageNumber {
-            DraftTexts.word(parameter, "parameter");
+            DraftTexts.parameter(parameter);
             if (first < 0) {
                 throw new IllegalArgumentException("first is below 0");
             }
-            Objects.requireNonNull(found, "found");
+            DraftTexts.found(found);
         }
     }
 

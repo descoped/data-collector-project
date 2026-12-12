@@ -26,6 +26,7 @@ final class Csdl {
     static final String AUTHORIZATION = "Org.OData.Authorization.V1";
 
     private static final String NAME = "Name";
+    private static final String NAMESPACE = "Namespace";
     private static final String TYPE = "Type";
     private static final String ANNOTATION = "Annotation";
     private static final String COLLECTION = "Collection(";
@@ -90,7 +91,7 @@ final class Csdl {
         Csdl csdl = new Csdl(version);
         for (Element reference : root.children(EDMX, "Reference")) {
             for (Element include : reference.children(EDMX, "Include")) {
-                csdl.alias(include.attribute("Namespace"), include.attribute("Alias"));
+                csdl.alias(include.attribute(NAMESPACE), include.attribute("Alias"));
             }
         }
         List<Element> schemas = new ArrayList<>();
@@ -101,7 +102,7 @@ final class Csdl {
             throw new ApiDocumentException(root.at() + ": the document has no schema");
         }
         for (Element schema : schemas) {
-            csdl.alias(schema.attribute("Namespace"), schema.attribute("Alias"));
+            csdl.alias(schema.attribute(NAMESPACE), schema.attribute("Alias"));
         }
         for (Element schema : schemas) {
             csdl.schema(schema);
@@ -119,7 +120,7 @@ final class Csdl {
     }
 
     private void schema(Element schema) throws ApiDocumentException {
-        String namespace = schema.attribute("Namespace");
+        String namespace = schema.attribute(NAMESPACE);
         for (Element type : schema.children(EDM, "EntityType")) {
             EntityType entity = entityType(namespace, type);
             types.put(entity.qualified(), entity);

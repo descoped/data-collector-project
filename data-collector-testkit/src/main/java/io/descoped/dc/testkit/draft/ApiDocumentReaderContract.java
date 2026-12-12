@@ -206,10 +206,10 @@ public abstract class ApiDocumentReaderContract {
                     texts(list.get(i), at + "[" + i + "]", breaks);
                 }
             }
-            case Record record -> {
-                for (RecordComponent component : record.getClass().getRecordComponents()) {
+            case Record parts -> {
+                for (RecordComponent component : parts.getClass().getRecordComponents()) {
                     try {
-                        texts(component.getAccessor().invoke(record), at + "." + component.getName(), breaks);
+                        texts(component.getAccessor().invoke(parts), at + "." + component.getName(), breaks);
                     } catch (ReflectiveOperationException e) {
                         throw new IllegalStateException(e);
                     }
