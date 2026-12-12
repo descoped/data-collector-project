@@ -1,7 +1,7 @@
 package io.descoped.dc.core;
 
 import io.descoped.dc.api.observer.EngineObserver;
-import io.descoped.dc.api.observer.NodeEvent;
+import io.descoped.dc.api.observer.FunctionEvent;
 import io.descoped.dc.testkit.Ending;
 import io.descoped.dc.testkit.Run;
 import io.descoped.dc.testkit.RunStatus;
@@ -75,7 +75,7 @@ class CalledFeedRecordTest {
             AtomicBoolean firstPageComplete = new AtomicBoolean();
             engineCase.listen(new EngineObserver() {
                 @Override
-                public void pageEntriesCompleted(NodeEvent feed) {
+                public void pageEntriesCompleted(FunctionEvent feed) {
                     firstPageComplete.set(true);
                 }
             });

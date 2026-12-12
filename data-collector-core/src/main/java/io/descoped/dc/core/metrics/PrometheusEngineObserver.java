@@ -3,7 +3,7 @@ package io.descoped.dc.core.metrics;
 import io.descoped.dc.api.observer.ContentEvent;
 import io.descoped.dc.api.observer.EngineObserver;
 import io.descoped.dc.api.observer.HostEvent;
-import io.descoped.dc.api.observer.NodeEvent;
+import io.descoped.dc.api.observer.FunctionEvent;
 import io.descoped.dc.api.observer.Observation;
 import io.descoped.dc.api.observer.RequestEvent;
 import io.descoped.dc.api.observer.RequestObservation;
@@ -264,12 +264,12 @@ public class PrometheusEngineObserver implements EngineObserver {
     }
 
     @Override
-    public void pageCompleted(NodeEvent feed) {
-        paginationPageCount.labelValues(label(feed.id())).inc();
+    public void pageCompleted(FunctionEvent feed) {
+        paginationPageCount.labelValues(label(feed.function())).inc();
     }
 
     @Override
-    public void entryFannedOut(NodeEvent parallel) {
+    public void entryFannedOut(FunctionEvent parallel) {
         parallelEntryCount.inc();
     }
 

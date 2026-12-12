@@ -5,7 +5,7 @@ import io.descoped.dc.api.observer.ContentEvent;
 import io.descoped.dc.api.observer.EngineObserver;
 import io.descoped.dc.api.observer.HostEvent;
 import io.descoped.dc.api.observer.LimitWindow;
-import io.descoped.dc.api.observer.NodeEvent;
+import io.descoped.dc.api.observer.FunctionEvent;
 import io.descoped.dc.api.observer.Observation;
 import io.descoped.dc.api.observer.PositionEvent;
 import io.descoped.dc.api.observer.RequestEvent;
@@ -136,12 +136,12 @@ public final class EngineObservers implements EngineObserver {
     }
 
     @Override
-    public void attemptFailed(NodeEvent operation, int attempt) {
+    public void attemptFailed(FunctionEvent operation, int attempt) {
         each("attemptFailed", observer -> observer.attemptFailed(operation, attempt));
     }
 
     @Override
-    public void requestCompleted(NodeEvent operation, Duration duration) {
+    public void requestCompleted(FunctionEvent operation, Duration duration) {
         each("requestCompleted", observer -> observer.requestCompleted(operation, duration));
     }
 
@@ -151,37 +151,37 @@ public final class EngineObservers implements EngineObserver {
     }
 
     @Override
-    public void pageCompleted(NodeEvent feed) {
+    public void pageCompleted(FunctionEvent feed) {
         each("pageCompleted", observer -> observer.pageCompleted(feed));
     }
 
     @Override
-    public void feedStarted(NodeEvent feed, int readAhead) {
+    public void feedStarted(FunctionEvent feed, int readAhead) {
         each("feedStarted", observer -> observer.feedStarted(feed, readAhead));
     }
 
     @Override
-    public void pageStarted(NodeEvent feed) {
+    public void pageStarted(FunctionEvent feed) {
         each("pageStarted", observer -> observer.pageStarted(feed));
     }
 
     @Override
-    public void pageEntriesCompleted(NodeEvent feed) {
+    public void pageEntriesCompleted(FunctionEvent feed) {
         each("pageEntriesCompleted", observer -> observer.pageEntriesCompleted(feed));
     }
 
     @Override
-    public void positionsExpected(NodeEvent feed, int count) {
+    public void positionsExpected(FunctionEvent feed, int count) {
         each("positionsExpected", observer -> observer.positionsExpected(feed, count));
     }
 
     @Override
-    public void positionsCompleted(NodeEvent feed, int count) {
+    public void positionsCompleted(FunctionEvent feed, int count) {
         each("positionsCompleted", observer -> observer.positionsCompleted(feed, count));
     }
 
     @Override
-    public void entryFannedOut(NodeEvent parallel) {
+    public void entryFannedOut(FunctionEvent parallel) {
         each("entryFannedOut", observer -> observer.entryFannedOut(parallel));
     }
 

@@ -11,7 +11,7 @@ import io.descoped.dc.api.content.HealthContentStreamMonitor;
 import io.descoped.dc.api.health.HealthResourceUtils;
 import io.descoped.dc.api.observer.ContentEvent;
 import io.descoped.dc.api.observer.EngineObserver;
-import io.descoped.dc.api.observer.NodeEvent;
+import io.descoped.dc.api.observer.FunctionEvent;
 import io.descoped.dc.api.observer.Observation;
 import io.descoped.dc.api.observer.PositionEvent;
 import io.descoped.dc.api.observer.RunEvent;
@@ -62,7 +62,7 @@ public class HealthWorkerMonitor implements EngineObserver {
     final AtomicLong startedRef = new AtomicLong(0);
     final AtomicLong endedRef = new AtomicLong(0);
     final AtomicReference<String> failureCauseRef = new AtomicReference<>();
-    final AtomicReference<ObjectNode> threadDumpNodeRef = new AtomicReference<>();
+    final AtomicReference<ObjectNode> threadDumpRef = new AtomicReference<>();
 
     final AtomicLong completedRequestCountRef = new AtomicLong(0);
     final AtomicLong lastRequestDurationMilliSecondsRef = new AtomicLong(0);
@@ -142,8 +142,8 @@ public class HealthWorkerMonitor implements EngineObserver {
         if (workerStatus == WorkerStatus.FAILED) {
             // taken on the worker's thread, before its pool is shut down, so it shows what the pool was doing
             try {
-                ObjectNode threadDumpNode = JSON.convertValue(new HealthThreadsResource().resource(), ObjectNode.class);
-                threadDumpNodeRef.set(threadDumpNode);
+                ObjectNode threadDump = JSON.convertValue(new HealthThreadsResource().resource(), ObjectNode.class);
+                threadDumpRef.set(threadDump);
                 failureCauseRef.set(CommonUtils.captureStackTrace(failure));
             } catch (RuntimeException e) {
                 LOG.error("Error occurred during serialization of HealthThreadsResource!\n{}", CommonUtils.captureStackTrace(e));
@@ -152,14 +152,14 @@ public class HealthWorkerMonitor implements EngineObserver {
     }
 
     @Override
-    public void attemptFailed(NodeEvent operation, int attempt) {
+    public void attemptFailed(FunctionEvent operation, int attempt) {
         if (mine(operation.workerId())) {
             requestRetryOnFailureCountRef.incrementAndGet();
         }
     }
 
     @Override
-    public void requestCompleted(NodeEvent operation, Duration duration) {
+    public void requestCompleted(FunctionEvent operation, Duration duration) {
         if (!mine(operation.workerId())) {
             return;
         }
@@ -169,35 +169,35 @@ public class HealthWorkerMonitor implements EngineObserver {
     }
 
     @Override
-    public void feedStarted(NodeEvent feed, int readAhead) {
+    public void feedStarted(FunctionEvent feed, int readAhead) {
         if (mine(feed.workerId())) {
             prefetchThresholdRef.set(readAhead);
         }
     }
 
     @Override
-    public void pageStarted(NodeEvent feed) {
+    public void pageStarted(FunctionEvent feed) {
         if (mine(feed.workerId())) {
             prefetchCountRef.incrementAndGet();
         }
     }
 
     @Override
-    public void pageEntriesCompleted(NodeEvent feed) {
+    public void pageEntriesCompleted(FunctionEvent feed) {
         if (mine(feed.workerId())) {
             prefetchCountRef.decrementAndGet();
         }
     }
 
     @Override
-    public void positionsExpected(NodeEvent feed, int count) {
+    public void positionsExpected(FunctionEvent feed, int count) {
         if (mine(feed.workerId())) {
             totalExpectedCountRef.addAndGet(count);
         }
     }
 
     @Override
-    public void positionsCompleted(NodeEvent feed, int count) {
+    public void positionsCompleted(FunctionEvent feed, int count) {
         if (mine(feed.workerId())) {
             totalCompletedCountRef.addAndGet(count);
         }
@@ -296,14 +296,14 @@ public class HealthWorkerMonitor implements EngineObserver {
                 started == 0L ? null : Instant.ofEpochMilli(started).toString(),
                 ended == 0L ? null : Instant.ofEpochMilli(ended).toString(),
                 started == 0L ? null : HealthResourceUtils.durationAsString(started),
-                run == null ? null : run.start().type(),
-                run == null ? null : run.start().id(),
+                run == null ? null : run.start().kind(),
+                run == null ? null : run.start().function(),
                 failureCauseRef.get(),
                 new SecurityInfo(settings == null ? null : settings.sslBundleName()),
                 requestInfo(settings, started),
                 contentStoreInfo(run),
                 threadPoolInfo(settings),
-                threadDumpNodeRef.get());
+                threadDumpRef.get());
     }
 
     private RequestInfo requestInfo(RunEvent.Settings settings, long started) {
@@ -426,7 +426,7 @@ public class HealthWorkerMonitor implements EngineObserver {
          * The thread dump, or {@code null}.
          */
         @JsonProperty("thread-dump")
-        public final ObjectNode threadDumpNode;
+        public final ObjectNode threadDump;
 
         WorkerInfo(WorkerStatus status,
                    String specificationId,
@@ -441,7 +441,7 @@ public class HealthWorkerMonitor implements EngineObserver {
                    RequestInfo requestInfo,
                    ContentStoreInfo contentStoreInfo,
                    Map<String, Object> threadPoolInfo,
-                   ObjectNode threadDumpNode) {
+                   ObjectNode threadDump) {
             this.status = status;
             this.specificationId = specificationId;
             this.name = name;
@@ -455,7 +455,7 @@ public class HealthWorkerMonitor implements EngineObserver {
             this.requestInfo = requestInfo;
             this.contentStoreInfo = contentStoreInfo;
             this.threadPoolInfo = threadPoolInfo;
-            this.threadDumpNode = threadDumpNode;
+            this.threadDump = threadDump;
         }
 
         /**

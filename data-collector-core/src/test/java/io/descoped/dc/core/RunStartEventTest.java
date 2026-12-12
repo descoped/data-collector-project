@@ -70,8 +70,8 @@ class RunStartEventTest {
 
             assertEquals(1, started.size());
             RunEvent event = started.getFirst();
-            assertEquals("Feed", event.start().type());
-            assertEquals("loop", event.start().id());
+            assertEquals("Feed", event.start().kind());
+            assertEquals("loop", event.start().function());
             assertEquals(event.worker().workerId(), event.start().workerId());
             assertEquals("start-topic", event.topic());
             assertEquals(new RunEvent.Settings(7, 15,
@@ -105,8 +105,8 @@ class RunStartEventTest {
                     """).status());
 
             RunEvent event = started.getFirst();
-            assertEquals("Get", event.start().type());
-            assertEquals("page", event.start().id());
+            assertEquals("Get", event.start().kind());
+            assertEquals("page", event.start().function());
             assertEquals(Map.of(ACCEPT, List.of("application/xml")), event.settings().headers());
             assertNull(event.settings().sslBundleName());
             assertEquals(Runtime.getRuntime().availableProcessors() + 2, event.settings().corePoolSize());

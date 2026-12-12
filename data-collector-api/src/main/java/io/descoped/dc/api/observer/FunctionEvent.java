@@ -6,9 +6,9 @@ import java.util.UUID;
  * A function or a step of a specification, as one worker runs it.
  *
  * @param workerId the id of the worker that runs it
- * @param type     its kind: {@code Feed}, the method of a request ({@code Get}, {@code Post}, {@code Put} or
+ * @param kind     its kind: {@code Feed}, the method of a request ({@code Get}, {@code Post}, {@code Put} or
  *                 {@code Delete}) or {@code Items}
- * @param id       the id of the function
+ * @param function the id of the function
  */
-public record NodeEvent(UUID workerId, String type, String id) {
+public record FunctionEvent(UUID workerId, String kind, String function) {
 }

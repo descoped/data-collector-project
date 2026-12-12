@@ -3,7 +3,7 @@ package io.descoped.dc.core.executor;
 import io.descoped.dc.api.observer.EngineObserver;
 import io.descoped.dc.api.observer.HostEvent;
 import io.descoped.dc.api.observer.LimitWindow;
-import io.descoped.dc.api.observer.NodeEvent;
+import io.descoped.dc.api.observer.FunctionEvent;
 import io.descoped.dc.api.observer.PositionEvent;
 import io.descoped.dc.core.engine.EngineEvents;
 import io.descoped.dc.core.observer.EngineObservers;
@@ -34,8 +34,8 @@ final class EngineObserverEvents implements EngineEvents {
         this.observers = EngineObservers.instance();
     }
 
-    private NodeEvent feed(String feed) {
-        return new NodeEvent(workerId, FEED, feed);
+    private FunctionEvent feed(String feed) {
+        return new FunctionEvent(workerId, FEED, feed);
     }
 
     private PositionEvent position(String topic, String position) {
@@ -74,12 +74,12 @@ final class EngineObserverEvents implements EngineEvents {
 
     @Override
     public void itemStarted(String kind, String function) {
-        observers.entryFannedOut(new NodeEvent(workerId, kind, function));
+        observers.entryFannedOut(new FunctionEvent(workerId, kind, function));
     }
 
     @Override
     public void attemptFailed(String kind, String function, int attempt) {
-        observers.attemptFailed(new NodeEvent(workerId, kind, function), attempt);
+        observers.attemptFailed(new FunctionEvent(workerId, kind, function), attempt);
     }
 
     @Override
@@ -89,7 +89,7 @@ final class EngineObserverEvents implements EngineEvents {
 
     @Override
     public void requestDone(String kind, String function, Duration duration) {
-        observers.requestCompleted(new NodeEvent(workerId, kind, function), duration);
+        observers.requestCompleted(new FunctionEvent(workerId, kind, function), duration);
     }
 
     @Override

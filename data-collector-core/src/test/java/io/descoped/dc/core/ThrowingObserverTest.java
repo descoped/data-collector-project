@@ -4,7 +4,7 @@ import io.descoped.dc.api.observer.ContentEvent;
 import io.descoped.dc.api.observer.EngineObserver;
 import io.descoped.dc.api.observer.HostEvent;
 import io.descoped.dc.api.observer.LimitWindow;
-import io.descoped.dc.api.observer.NodeEvent;
+import io.descoped.dc.api.observer.FunctionEvent;
 import io.descoped.dc.api.observer.Observation;
 import io.descoped.dc.api.observer.PositionEvent;
 import io.descoped.dc.api.observer.RequestEvent;
@@ -140,12 +140,12 @@ class ThrowingObserverTest {
         }
 
         @Override
-        public void attemptFailed(NodeEvent operation, int attempt) {
+        public void attemptFailed(FunctionEvent operation, int attempt) {
             throw fail();
         }
 
         @Override
-        public void requestCompleted(NodeEvent operation, Duration duration) {
+        public void requestCompleted(FunctionEvent operation, Duration duration) {
             throw fail();
         }
 
@@ -155,37 +155,37 @@ class ThrowingObserverTest {
         }
 
         @Override
-        public void pageCompleted(NodeEvent feed) {
+        public void pageCompleted(FunctionEvent feed) {
             throw fail();
         }
 
         @Override
-        public void feedStarted(NodeEvent feed, int readAhead) {
+        public void feedStarted(FunctionEvent feed, int readAhead) {
             throw fail();
         }
 
         @Override
-        public void pageStarted(NodeEvent feed) {
+        public void pageStarted(FunctionEvent feed) {
             throw fail();
         }
 
         @Override
-        public void pageEntriesCompleted(NodeEvent feed) {
+        public void pageEntriesCompleted(FunctionEvent feed) {
             throw fail();
         }
 
         @Override
-        public void positionsExpected(NodeEvent feed, int count) {
+        public void positionsExpected(FunctionEvent feed, int count) {
             throw fail();
         }
 
         @Override
-        public void positionsCompleted(NodeEvent feed, int count) {
+        public void positionsCompleted(FunctionEvent feed, int count) {
             throw fail();
         }
 
         @Override
-        public void entryFannedOut(NodeEvent parallel) {
+        public void entryFannedOut(FunctionEvent parallel) {
             throw fail();
         }
 

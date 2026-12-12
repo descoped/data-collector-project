@@ -3,7 +3,7 @@ package io.descoped.dc.core;
 import io.descoped.dc.api.content.ContentStore;
 import io.descoped.dc.api.observer.ContentEvent;
 import io.descoped.dc.api.observer.EngineObserver;
-import io.descoped.dc.api.observer.NodeEvent;
+import io.descoped.dc.api.observer.FunctionEvent;
 import io.descoped.dc.api.observer.Observation;
 import io.descoped.dc.api.observer.PositionEvent;
 import io.descoped.dc.api.observer.RequestEvent;
@@ -122,8 +122,8 @@ class EngineEventsPinsTest {
         }
 
         // a function as its kind and name
-        static String function(NodeEvent node) {
-            return node.type() + " " + node.id();
+        static String function(FunctionEvent node) {
+            return node.kind() + " " + node.function();
         }
 
         @Override
@@ -172,12 +172,12 @@ class EngineEventsPinsTest {
         }
 
         @Override
-        public void attemptFailed(NodeEvent operation, int attempt) {
+        public void attemptFailed(FunctionEvent operation, int attempt) {
             note("attemptFailed " + function(operation) + " " + attempt);
         }
 
         @Override
-        public void requestCompleted(NodeEvent operation, Duration duration) {
+        public void requestCompleted(FunctionEvent operation, Duration duration) {
             note("requestCompleted " + function(operation));
         }
 
@@ -187,38 +187,38 @@ class EngineEventsPinsTest {
         }
 
         @Override
-        public void feedStarted(NodeEvent feed, int readAhead) {
+        public void feedStarted(FunctionEvent feed, int readAhead) {
             note("feedStarted " + function(feed) + " " + readAhead);
         }
 
         @Override
-        public void pageStarted(NodeEvent feed) {
+        public void pageStarted(FunctionEvent feed) {
             note("pageStarted " + function(feed));
         }
 
         @Override
-        public void pageCompleted(NodeEvent feed) {
+        public void pageCompleted(FunctionEvent feed) {
             note("pageCompleted " + function(feed));
         }
 
         @Override
-        public void pageEntriesCompleted(NodeEvent feed) {
+        public void pageEntriesCompleted(FunctionEvent feed) {
             note("pageEntriesCompleted " + function(feed));
         }
 
         @Override
-        public void positionsExpected(NodeEvent feed, int count) {
+        public void positionsExpected(FunctionEvent feed, int count) {
             note("positionsExpected " + function(feed) + " " + count);
         }
 
         @Override
-        public void positionsCompleted(NodeEvent feed, int count) {
+        public void positionsCompleted(FunctionEvent feed, int count) {
             note("positionsCompleted " + function(feed) + " " + count);
         }
 
         // the kind of the step an entry fans out from: left out
         @Override
-        public void entryFannedOut(NodeEvent parallel) {
+        public void entryFannedOut(FunctionEvent parallel) {
             note("entryFannedOut");
         }
 
