@@ -14,6 +14,7 @@ import org.junit.jupiter.api.Test;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.PosixFilePermission;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
@@ -161,5 +162,50 @@ class LmdbHostStateStoreTest extends HostStateStoreContract {
                 .value("data.collector.integrityCheck.database.location", file.toString())
                 .build();
         assertThrows(RuntimeException.class, () -> TestServer.create(configuration));
+    }
+
+    // a database that LMDB cannot read, as a damaged disk leaves it: the start fails with a message that names the
+    // store, its directory and the key of where it is, never the path, and says how to start without it
+    @Test
+    void thatADamagedStoreFailsTheStartSayingWhatToDo() throws IOException {
+        try (LmdbHostStateStore store = LmdbHostStateStore.open(configuration(Map.of()))) {
+            store.save("a.test", new StoredHost(1, null, null, null, null, 0, null, Instant.EPOCH, List.of(), null));
+        }
+        Path data = location.resolve("_host-limits").resolve("data.mdb");
+        byte[] damaged = Files.readAllBytes(data);
+        for (int i = 0; i < 8192 && i < damaged.length; i++) {
+            damaged[i] = (byte) (i * 31 + 7);
+        }
+        Files.write(data, damaged);
+        IllegalStateException refused = assertThrows(IllegalStateException.class,
+                () -> LmdbHostStateStore.open(configuration(Map.of())));
+        assertEquals("The store of host state local cannot be opened: _host-limits under"
+                + " data.collector.integrityCheck.database.location is not a database it can read"
+                + " (Env.FileInvalidException). Remove that directory to start without what the host limiter"
+                + " learned and without the blocks in force", refused.getMessage());
+        assertFalse(refused.getMessage().contains(location.toString()), "no configured value");
+    }
+
+    // only what LMDB says is a damaged database is told to remove the store: a store dc may not read or write (a
+    // volume of another owner, as a full disk or a read-only file system are) is whole, and so are its blocks in force
+    @Test
+    void thatAStoreItMayNotOpenIsNotCalledDamaged() throws IOException {
+        try (LmdbHostStateStore store = LmdbHostStateStore.open(configuration(Map.of()))) {
+            store.save("a.test", new StoredHost(1, null, null, null, null, 0, null, Instant.EPOCH, List.of(), null));
+        }
+        Path data = location.resolve("_host-limits").resolve("data.mdb");
+        Set<PosixFilePermission> before = Files.getPosixFilePermissions(data);
+        Files.setPosixFilePermissions(data, Set.of());
+        try {
+            RuntimeException refused = assertThrows(RuntimeException.class,
+                    () -> LmdbHostStateStore.open(configuration(Map.of())));
+            assertFalse(String.valueOf(refused.getMessage()).contains("Remove that directory"),
+                    "a store it may not open is not called damaged: " + refused);
+        } finally {
+            Files.setPosixFilePermissions(data, before);
+        }
+        try (LmdbHostStateStore store = LmdbHostStateStore.open(configuration(Map.of()))) {
+            assertTrue(store.load("a.test").isPresent(), "the store is whole once it may be opened again");
+        }
     }
 }

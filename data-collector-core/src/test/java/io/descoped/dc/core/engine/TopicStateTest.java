@@ -193,6 +193,23 @@ class TopicStateTest {
         }
     }
 
+    // a record of this layout whose mark the store gives as no JSON, as a store without the key gives an encrypted
+    // topic, fails the run before anything is sent, and the failure says so; it does not send the operator to a new
+    // topic, which would be written in clear beside the encrypted one
+    @Test
+    void thatARecordTheStoreGivesInAnotherFormIsRefused() {
+        try (ContentStore store = memory()) {
+            byte[] ciphertext = {3, 11, 'c', 'o', 'n', 't', 'e', 'n', 't', '-', 'k', 'e', 'y', (byte) 0x9c, (byte) 0xe1, 0};
+            store.addPaginationDocument("topic", new RecordPosition(1, RecordPosition.PAGE, "a1b2c3d4e5f60718")
+                    .position(), PageTopic.MARK, ciphertext, "page", new byte[1], REQUEST);
+            TopicState state = new TopicState();
+            ExecutionException refused = assertThrows(ExecutionException.class, () -> state.read(store, "topic"));
+            assertTrue(refused.getMessage().contains("cannot be read as dc wrote it"), refused.getMessage());
+            assertTrue(refused.getMessage().contains("encrypted content read without its key"), refused.getMessage());
+            assertFalse(refused.getMessage().contains("new topic"), refused.getMessage());
+        }
+    }
+
     // a store that keeps no content gives no last record and no last message: a run on it starts from nothing
     @Test
     void thatAStoreThatKeepsNoContentGivesNothing() throws InterruptedException {

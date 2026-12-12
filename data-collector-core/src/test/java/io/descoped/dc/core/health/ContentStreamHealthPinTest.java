@@ -8,7 +8,9 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 
 /*
  * The content stream section of a worker's health, as the server renders it: every name, its order, and what is left
- * out when it has no value. The names are core's; the content store's monitor gives plain values.
+ * out when it has no value. The names are core's; the content store's monitor gives plain values. What only the
+ * store knows (what it holds unpublished, the buffers of a publish, how long buffering took) is not the run's, and is
+ * left out.
  */
 class ContentStreamHealthPinTest {
 
@@ -44,11 +46,8 @@ class ContentStreamHealthPinTest {
                 + "\"page-document-count\":2,\"avg-page-document-size-bytes\":150,"
                 + "\"last-page-document-write-duration-millis\":20,\"avg-page-document-write-duration-millis\":15,"
                 + "\"page-entry-count\":1,\"avg-page-entry-size-bytes\":70,"
-                + "\"last-page-entry-write-duration-millis\":5,\"avg-page-entry-write-duration-millis\":5,"
                 + "\"entry-document-count\":1,\"avg-entry-document-size-bytes\":90,"
-                + "\"last-entry-document-write-duration-millis\":6,\"avg-entry-document-write-duration-millis\":6,"
-                + "\"active-position-count\":3,\"active-buffer-count\":4,\"published-buffer-count\":8,"
-                + "\"last-published-buffer-count\":2,\"published-position-count\":5,"
+                + "\"published-position-count\":5,"
                 + "\"last-published-position-write-duration-millis\":7,"
                 + "\"avg-published-position-write-duration-millis\":7}", rendered(monitor()));
     }

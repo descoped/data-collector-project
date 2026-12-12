@@ -49,12 +49,11 @@ class WorkerHealthPinTest {
     static final String START_POSITION = "/content-stream/start-position";
     static final String EXPECTED = "/request-info/expected-count";
     static final String COMPLETED = "/request-info/completed-count";
-    // values of time, of the machine (the pool follows the processor count) and of how the releases were batched
+    // values of time and of the machine (the pool follows the processor count)
     static final Set<String> VOLATILE = Set.of(
             "worker-id", "started", "ended", "duration",
             "request-info.avg-requests-per-second",
             "content-stream.last-seen",
-            "content-stream.last-published-buffer-count",
             "thread-pool.core-pool-size", "thread-pool.maximum-pool-size");
 
     // three pages of 2, 1 and 0 entries, the page number in each; a run resumes at the page after the last kept page

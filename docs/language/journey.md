@@ -234,7 +234,7 @@ specification EXTRACT "An extract of the customer register" {
       store customer
     }
     next batch = batch + 1
-    stop when batch = parts
+    stop when jq '$batch + 1' with { batch } = parts
   }
 }
 ```
@@ -261,7 +261,10 @@ specification EXTRACT "An extract of the customer register" {
   refuses what an earlier run left, such as a job that expired ([what a later run does](#a-later-run)).
 - **The hand-over.** The steps after the requests run on the answer to the last request, as a request function's steps
   run on its response, and see the journey's values beside the specification's parameters. A `call` hands the values
-  over to the functions that read what the job made.
+  over to the functions that read what the job made. In the example the batches count from 0, so the feed stops on
+  the batch whose number plus one is `parts`, the last one; `stop when batch = parts` would ask for a batch the job
+  does not have. The sum is a query's, `jq '$batch + 1' with { batch }`, since `stop when` compares two values as
+  they are.
 
 A journey by requests writes nothing to the stream; its steps store what they store, as a request function's steps do.
 None of the rules of a browser hold: it opens no browser, needs no origin of the operator's list and no encrypted

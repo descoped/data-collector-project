@@ -475,12 +475,12 @@ $ curl -H "Authorization: Bearer $DC_TOKEN" 'http://localhost:9990/check-integri
   "status" : "CLOSED",
   "started" : "2026-12-08T22:47:23.961Z",
   "ended" : "2026-12-08T22:47:23.990Z",
-  "since" : "0 days, 0 hours, 0 minutes, 3 seconds, 37 millis",
+  "since" : "0 days, 0 hours, 0 minutes, 0 seconds, 29 millis",
   "firstPosition" : "916627939",
   "lastPosition" : "933741958",
   "currentPosition" : "933741958",
   "checkedPositions" : 476,
-  "averageCheckedPositionsPerSecond" : 158.67,
+  "averageCheckedPositionsPerSecond" : 16413.8,
   "duplicatePositions" : 0,
   "affectedPositions" : 0
 }

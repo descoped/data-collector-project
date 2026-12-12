@@ -118,7 +118,7 @@ public abstract class EngineObserverContract {
 
     // what the content store is told of a page and its entries
     private static void content(EngineObserver observer, Run run, String position, boolean fails) {
-        ContentEvent event = new ContentEvent(run.topic());
+        ContentEvent event = new ContentEvent(run.topic(), 1);
         observer.entryFannedOut(run.get());
         observer.entryBuffered(event);
         observer.documentBuffered(event);
