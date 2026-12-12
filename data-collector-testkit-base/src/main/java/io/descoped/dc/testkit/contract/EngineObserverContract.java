@@ -86,7 +86,7 @@ public abstract class EngineObserverContract {
         }
 
         RunEvent started(String sslBundleName) {
-            return new RunEvent(worker, Instant.now(), feed(), topic, new RunEvent.Settings(20, 15,
+            return new RunEvent(worker, Instant.now(), feed(), topic, new RunEvent.Settings(Duration.ofSeconds(20), Duration.ofSeconds(15),
                     Map.of("Accept", List.of("application/json"), "Authorization", List.of("****")), sslBundleName,
                     4, 4));
         }

@@ -1,7 +1,7 @@
 the run, in order:
   workerStarted EVENTS events
   worker observer start
-  runStarted Feed loop events; client timeout 20 s, request timeout 15 s, headers {Authorization=[****], accept=[application/json]}, certificate bundle null, pool 1 to 1
+  runStarted Feed loop events; connect timeout PT20S, request timeout PT15S, headers {Authorization=[****], accept=[application/json]}, certificate bundle null, pool 1 to 1
   runEnded EVENTS FAILED: CompletionException
   worker observer finish FAILED
   workerFinished EVENTS FAILED

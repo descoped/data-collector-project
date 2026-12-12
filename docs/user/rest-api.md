@@ -1223,8 +1223,8 @@ Content-Type: application/json
       "ssl-bundle-name": null
     },
     "request-info": {
-      "http-client-timeout-seconds": 3600,
-      "http-request-timeout-seconds": 3600,
+      "http-connect-timeout": "PT20S",
+      "http-request-timeout": "PT15S",
       "request-headers": {
         "accept": [
           "application/json"

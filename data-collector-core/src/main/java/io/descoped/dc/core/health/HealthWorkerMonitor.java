@@ -316,8 +316,8 @@ public class HealthWorkerMonitor implements EngineObserver {
         float averageRequestDurationMillis = HealthResourceUtils.divide(requestDurationMilliSecondsRef.get(), completedRequestCountRef.get());
 
         return new RequestInfo(
-                settings == null ? 0 : settings.clientTimeoutSeconds(),
-                settings == null ? 0 : settings.requestTimeoutSeconds(),
+                settings == null ? null : settings.connectTimeout().toString(),
+                settings == null ? null : settings.requestTimeout().toString(),
                 settings == null ? Map.of() : settings.headers(),
                 completedRequestCountRef.get(),
                 averageRequestPerSecond,
@@ -491,15 +491,15 @@ public class HealthWorkerMonitor implements EngineObserver {
     @SuppressWarnings("WeakerAccess")
     public static class RequestInfo {
         /**
-         * The HTTP client's timeout in seconds.
+         * How long a connection may take to open, an ISO-8601 duration, or {@code null} before the run starts.
          */
-        @JsonProperty("http-client-timeout-seconds")
-        public final Integer httpClientTimeoutSeconds;
+        @JsonProperty("http-connect-timeout")
+        public final String httpConnectTimeout;
         /**
-         * The HTTP request's timeout in seconds.
+         * How long an attempt waits for its answer, an ISO-8601 duration, or {@code null} before the run starts.
          */
-        @JsonProperty("http-request-timeout-seconds")
-        public final Integer httpRequestTimeoutSeconds;
+        @JsonProperty("http-request-timeout")
+        public final String httpRequestTimeout;
         /**
          * The request headers, values by name.
          */
@@ -551,10 +551,10 @@ public class HealthWorkerMonitor implements EngineObserver {
         @JsonProperty("completed-count")
         public final Long completedCount;
 
-        RequestInfo(Integer httpClientTimeoutSeconds, Integer httpRequestTimeoutSeconds, Map<String, List<String>> requestHeaders, Long requestCount, Float averageRequestPerSecond, Long lastRequestDurationMillis, Integer averageRequestDurationMillis, Long retryOnFailureCount, int prefetchThreshold
+        RequestInfo(String httpConnectTimeout, String httpRequestTimeout, Map<String, List<String>> requestHeaders, Long requestCount, Float averageRequestPerSecond, Long lastRequestDurationMillis, Integer averageRequestDurationMillis, Long retryOnFailureCount, int prefetchThreshold
                 , Long prefetchCount, Long expectedCount, Long completedCount) {
-            this.httpClientTimeoutSeconds = httpClientTimeoutSeconds;
-            this.httpRequestTimeoutSeconds = httpRequestTimeoutSeconds;
+            this.httpConnectTimeout = httpConnectTimeout;
+            this.httpRequestTimeout = httpRequestTimeout;
             this.requestHeaders = requestHeaders;
             this.requestCount = requestCount;
             this.averageRequestPerSecond = averageRequestPerSecond;

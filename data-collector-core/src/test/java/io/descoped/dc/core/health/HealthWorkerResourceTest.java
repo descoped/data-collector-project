@@ -27,7 +27,7 @@ class HealthWorkerResourceTest {
 
     static RunEvent runEvent(UUID workerId) {
         return new RunEvent(new WorkerEvent(workerId, "spec", "test spec"), Instant.now(), new FunctionEvent(workerId, "Feed", "loop"),
-                TOPIC, new RunEvent.Settings(20, 15, Map.of("accept", List.of("application/json")), "test-certs", 2, 2));
+                TOPIC, new RunEvent.Settings(Duration.ofSeconds(20), Duration.ofSeconds(15), Map.of("accept", List.of("application/json")), "test-certs", 2, 2));
     }
 
     static ObjectNode rendered(HealthWorkerResource workerResource) {
@@ -102,6 +102,8 @@ class HealthWorkerResourceTest {
         assertTrue(json.contains("\"test spec\""), json);
         assertEquals("Feed", rootNode.get(workerResource.name()).at("/start-function").asText(), json);
         ObjectNode worker = (ObjectNode) rootNode.get(workerResource.name());
+        assertEquals("PT20S", worker.at("/request-info/http-connect-timeout").asText(), json);
+        assertEquals("PT15S", worker.at("/request-info/http-request-timeout").asText(), json);
         assertEquals(200, worker.at("/request-info/request-count").asInt(), json);
         assertEquals(30000, worker.at("/request-info/avg-request-duration-millis").asInt(), json);
         assertEquals(1, worker.at("/request-info/retry-on-failure-count").asInt(), json);

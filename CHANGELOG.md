@@ -607,6 +607,10 @@ A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2
   names). The provider names `rawdata` and `discarding` and the JPMS module names are unchanged.
 - The configuration key that chooses the content store is `data.collector.content.store`; its value is still the name of the provider
   (`rawdata` or `discarding`), and the log line of the rawdata store reads "Content store: rawdata".
+- `/health` shows a worker's HTTP timeouts as the ISO-8601 durations they are configured with:
+  `http-connect-timeout` and `http-request-timeout` in `request-info` (`"PT20S"`, `"PT15S"`), where it showed
+  `http-client-timeout-seconds` and `http-request-timeout-seconds` in whole seconds. The event of a run's start
+  carries them as durations too (`RunEvent.Settings.connectTimeout()` and `.requestTimeout()`).
 
 **Public names**, fixed before the first release
 

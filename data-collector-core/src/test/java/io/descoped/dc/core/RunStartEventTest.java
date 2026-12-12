@@ -8,6 +8,7 @@ import io.descoped.dc.testkit.simulator.ScriptedSource.Answer;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 
+import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -74,7 +75,7 @@ class RunStartEventTest {
             assertEquals("loop", event.start().function());
             assertEquals(event.worker().workerId(), event.start().workerId());
             assertEquals("start-topic", event.topic());
-            assertEquals(new RunEvent.Settings(7, 15,
+            assertEquals(new RunEvent.Settings(Duration.ofSeconds(7), Duration.ofSeconds(15),
                     Map.of("Authorization", List.of(Masking.MASK), ACCEPT, List.of(JSON)), null, 3, 3),
                     event.settings());
         }
