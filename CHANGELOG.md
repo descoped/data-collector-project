@@ -440,12 +440,14 @@ A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2
   records the limiter through an engine observer its module provides, as a deployment adds one, and asserts that
   every request the run sent ended in place of reading the JVM's host limiters. Confluence collects a site into one
   topic, in full and then by what changed since each listing's run before.
-- The collector MOVEit is a module of tests alone on the test kit, as `brreg` and `graph` are
-  (`data-collector-collectors-moveit`): its simulated server (`MoveItTransfer`) is a simulated source of the kit,
-  served by each case for the server's origin, and its golden runs run on the module path, whose files now have the
-  `User-Agent` `data-collector/*` and no `Connection: keep-alive`. Its tests that needed access to a real server and
-  were disabled (`SimpleMoveItTest`, `MoveItDownloadTest`, and `MoveItDeleteTest` with `moveit-purge-spec.dc`, a
-  tool that emptied and filled a test server's folder) are gone; the golden runs hold what they collected.
+- The collectors MOVEit and Sirius are modules of tests alone on the test kit, as `brreg` and `graph` are
+  (`data-collector-collectors-<name>`): each simulator (`MoveItTransfer`, `SiriusSource`) is a simulated source of the
+  kit, served by each case for its origin, and the golden runs run on the module path, whose files now have the
+  `User-Agent` `data-collector/*` and no `Connection: keep-alive`. Sirius's certificate bundle is made by the kit's
+  `TestKey`. Their tests that needed access to the real source and were disabled are gone (`SimpleMoveItTest`,
+  `MoveItDownloadTest`, and `MoveItDeleteTest` with `moveit-purge-spec.dc`, a tool that emptied and filled a test
+  server's folder; `SimpleSiriusFeedTest`, `SiriusWorkerTest`, and `ValidateSiriusDataTest`, a tool that checked an
+  export in a database of H2); the golden runs hold what they collected.
 - A case lifts its entry limit for the runs built after it (`SpecificationCase.noLimit()`), and a tried page gives the
   mark of the page it would keep (`TriedPage.keptPage()`).
 

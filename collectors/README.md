@@ -10,7 +10,7 @@ against answers recorded from its source, and compare what they publish with the
 as dc's own golden runs do. Its tests against the real source need access to it, and are disabled; those of a public
 source are tagged `live` and run weekly (`live.yml`).
 
-A collector whose tests are a named module (`src/test/java/module-info.java`; `brreg`, `graph` and `moveit` so far) is a module
+A collector whose tests are a named module (`src/test/java/module-info.java`; `brreg`, `graph`, `moveit` and `sirius` so far) is a module
 of tests alone on dc's test kit, read in its one folder: its README, its `specs/`, its tests by feature, its recordings
 or simulator and its golden files. It takes of dc the test kit, the simulators of `simulators/` and, in its tests, dc's
 plug-ins, and holds that with the kit's `PluginBoundary`. The others still run on the class path with dc's own test

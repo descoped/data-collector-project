@@ -1,9 +1,13 @@
-package io.descoped.dc.collectors.sirius;
+package io.descoped.dc.collectors.sirius.simulator;
 
-import io.descoped.dc.test.simulator.Documents;
-import io.descoped.dc.test.simulator.SimulatedSource;
-import io.undertow.server.HttpServerExchange;
+import io.descoped.dc.testkit.simulator.Documents;
+import io.descoped.dc.testkit.simulator.ScriptedSource;
+import io.descoped.dc.testkit.simulator.ScriptedSource.Answer;
+import io.descoped.dc.testkit.simulator.ScriptedSource.Received;
+import io.descoped.dc.testkit.simulator.SimulatedSource;
+import io.descoped.dc.testkit.simulator.SourceExchange;
 
+import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.time.OffsetDateTime;
 import java.time.format.DateTimeParseException;
@@ -13,11 +17,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
-import java.util.concurrent.CopyOnWriteArrayList;
 
-import static io.descoped.dc.test.simulator.Documents.JSON;
-import static io.descoped.dc.test.simulator.Documents.XML;
-import static io.descoped.dc.test.simulator.Documents.send;
+import static io.descoped.dc.testkit.simulator.Documents.JSON;
+import static io.descoped.dc.testkit.simulator.Documents.XML;
 
 /**
  * Skatteetaten's Sirius tax return sharing (skattemelding, stages {@code utkast} and {@code fastsatt}) as the example
@@ -43,18 +45,16 @@ import static io.descoped.dc.test.simulator.Documents.send;
  * the 27th a deleted one.</li>
  * </ul>
  * A method other than GET gets 405 (its code made up). Errors are {@code feil} ({@code kode}, {@code melding}, {@code korrelasjonsid}), in XML when the Accept header
- * names XML. The client certificate is the credential, which plain HTTP on the test server cannot show, so no request
- * is refused for its credentials. The state (requests) is shared by every test in the JVM, which is safe while test
- * classes run one at a time.
+ * names XML. The client certificate is the credential, which plain HTTP on the kit's host cannot show, so no request
+ * is refused for its credentials. It is a simulated source of one origin ({@link #origins()}), which a case serves
+ * ({@code SpecificationCase.serve}); each test makes its own.
  */
-public final class SiriusSimulator implements SimulatedSource {
+public final class SiriusSource implements SimulatedSource {
 
     /**
-     * The source's name, its path under {@code /simulated}.
+     * The path of the tax return sharing, under which each stage has its event list and its tax returns.
      */
-    public static final String NAME = "sirius";
-
-    static final String BASE = "/api/formueinntekt/skattemelding";
+    public static final String BASE = "/api/formueinntekt/skattemelding";
     static final int PERSONS = 40;
     static final int EVENTS = 150;
     static final int EVERY = 30;
@@ -70,30 +70,37 @@ public final class SiriusSimulator implements SimulatedSource {
     static final String EVENT_LIST = "hendelser";
     static final String BAD_INPUT = "Ugyldig input";
 
-    private final List<String> requests = new CopyOnWriteArrayList<>();
+    private final String origin;
+    private final ScriptedSource source = new ScriptedSource();
 
-    SiriusSimulator() {
+    /**
+     * The tax return sharing at an origin.
+     *
+     * @param origin its origin, such as {@code https://api.example.com}
+     */
+    public SiriusSource(String origin) {
+        this.origin = origin;
+        source.script(SiriusSource::answer);
     }
 
     /**
-     * The requests since the last {@link #reset}, each as its method and target, in order.
+     * The requests the source got, each as its method and target, in order.
      *
      * @return the requests
      */
     public List<String> requests() {
-        return List.copyOf(requests);
-    }
-
-    /**
-     * Forgets the requests.
-     */
-    public void reset() {
-        requests.clear();
+        return source.lines();
     }
 
     // the made-up data
 
-    static String personId(int person) {
+    /**
+     * The synthetic identity number of a made-up person.
+     *
+     * @param person the person, from 0
+     * @return the identity number
+     */
+    public static String personId(int person) {
         return String.format("%02d%02d%02d%05d", person % 28 + 1, 81 + person / 28, 85, 20011 + 37 * person);
     }
 
@@ -181,77 +188,88 @@ public final class SiriusSimulator implements SimulatedSource {
 
     // the service
 
+    /**
+     * The origin of the tax return sharing.
+     *
+     * @return the origin
+     */
     @Override
-    public void handle(HttpServerExchange exchange, String path) {
-        String query = exchange.getQueryString();
-        requests.add(exchange.getRequestMethod() + " " + path + (query.isEmpty() ? "" : "?" + query));
+    public List<String> origins() {
+        return List.of(origin);
+    }
+
+    @Override
+    public void serve(SourceExchange exchange) throws IOException {
+        source.serve(exchange);
+    }
+
+    static Answer answer(Received request) {
+        String path = request.path();
         String resource = path.startsWith(BASE + "/") ? path.substring(BASE.length() + 1) : "";
         if (resource.endsWith("/")) {
             resource = resource.substring(0, resource.length() - 1);
         }
         String[] segments = resource.split("/");
-        if (!"GET".equals(exchange.getRequestMethod().toString())) {
-            error(exchange, 405, "FA-405", "Bare GET er støttet");
+        boolean xml = Documents.wantsXml(request);
+        if (!"GET".equals(request.method())) {
+            return error(xml, 405, "FA-405", "Bare GET er støttet");
         } else if (!STAGES.contains(segments[0])) {
-            error(exchange, 404, "SM-004", "Prosesstype må være fastsatt eller utkast");
+            return error(xml, 404, "SM-004", "Prosesstype må være fastsatt eller utkast");
         } else if (segments.length == 2 && EVENT_LIST.equals(segments[1])) {
-            eventList(exchange, Documents.query(query));
+            return eventList(xml, Documents.query(request));
         } else if (segments.length == 4) {
-            lookup(exchange, segments, Documents.query(query));
-        } else {
-            error(exchange, 404, "FA-010", "Fant ingen informasjon");
+            return lookup(xml, segments, Documents.query(request));
         }
+        return error(xml, 404, "FA-010", "Fant ingen informasjon");
     }
 
-    static void eventList(HttpServerExchange exchange, Map<String, List<String>> parameters) {
+    static Answer eventList(boolean xml, Map<String, List<String>> parameters) {
         Long from = Documents.number(Documents.first(parameters, "fraSekvensnummer"));
         Long count = Documents.number(Documents.first(parameters, "antall"));
         if (from == null) {
-            error(exchange, 400, "FA-001", "fraSekvensnummer mangler");
+            return error(xml, 400, "FA-001", "fraSekvensnummer mangler");
         } else if (from <= 0) {
-            error(exchange, 400, "FA-002", "fraSekvensnummer må være større enn 0");
+            return error(xml, 400, "FA-002", "fraSekvensnummer må være større enn 0");
         } else if (count == null) {
-            error(exchange, 400, "FA-003", "antall mangler");
+            return error(xml, 400, "FA-003", "antall mangler");
         } else if (count <= 0) {
-            error(exchange, 400, "FA-004", "antall må være større enn 0");
-        } else {
-            List<Map<String, Object>> events = new ArrayList<>();
-            for (long sequence = from; sequence <= EVENTS && events.size() < count; sequence++) {
-                events.add(event((int) sequence));
-            }
-            if (Documents.wantsXml(exchange)) {
-                send(exchange, 200, XML, Documents.toXml(EVENT_LIST, EVENT_NAMESPACE, null, Map.of("hendelse", events)));
-            } else {
-                send(exchange, 200, JSON, Documents.toJson(Map.of(EVENT_LIST, events)));
-            }
+            return error(xml, 400, "FA-004", "antall må være større enn 0");
         }
+        List<Map<String, Object>> events = new ArrayList<>();
+        for (long sequence = from; sequence <= EVENTS && events.size() < count; sequence++) {
+            events.add(event((int) sequence));
+        }
+        if (xml) {
+            return Documents.answer(200, XML, Documents.toXml(EVENT_LIST, EVENT_NAMESPACE, null, Map.of("hendelse", events)));
+        }
+        return Documents.answer(200, JSON, Documents.toJson(Map.of(EVENT_LIST, events)));
     }
 
-    static void lookup(HttpServerExchange exchange, String[] segments, Map<String, List<String>> parameters) {
+    static Answer lookup(boolean xml, String[] segments, Map<String, List<String>> parameters) {
         String stage = segments[0];
         String year = segments[2];
         String identifier = segments[3];
         String time = Documents.first(parameters, "gjelderPaaTidspunkt");
         int person = personOf(identifier);
         if (!RIGHTS_PACKAGE.equals(segments[1])) {
-            error(exchange, 400, "SM-003", "Ugyldig rettighetspakke");
+            return error(xml, 400, "SM-003", "Ugyldig rettighetspakke");
         } else if (!identifier.matches("\\d{11}")) {
-            error(exchange, 400, "SM-006", "Personidentifikator må være 11 siffer");
+            return error(xml, 400, "SM-006", "Personidentifikator må være 11 siffer");
         } else if (!YEARS.contains(year)) {
-            error(exchange, 400, "SM-008", "Inntektsåret er ikke støttet");
+            return error(xml, 400, "SM-008", "Inntektsåret er ikke støttet");
         } else if (time != null && !time.isEmpty() && !validTime(time)) {
-            error(exchange, 400, "SM-012", "Ugyldig gjelderPaaTidspunkt");
+            return error(xml, 400, "SM-012", "Ugyldig gjelderPaaTidspunkt");
         } else if (person < 0) {
-            error(exchange, 404, "SM-001", "Fant ingen person for personidentifikator");
+            return error(xml, 404, "SM-001", "Fant ingen person for personidentifikator");
         } else if ("2019".equals(year) && person % 2 == 1) {
-            error(exchange, 404, "SM-002", "Fant ikke noen skattemelding for inntektsåret");
+            return error(xml, 404, "SM-002", "Fant ikke noen skattemelding for inntektsåret");
         } else if (deletedReturn(identifier, year, time)) {
-            error(exchange, 410, "SM-013", "Skattemeldingen finnes ikke lenger");
-        } else if (Documents.wantsXml(exchange)) {
-            send(exchange, 200, XML, Documents.toXml("skattemeldingUtflatet", RETURN_NAMESPACE, null, taxReturn(stage, person, year)));
-        } else {
-            send(exchange, 200, JSON, Documents.toJson(taxReturn(stage, person, year)));
+            return error(xml, 410, "SM-013", "Skattemeldingen finnes ikke lenger");
+        } else if (xml) {
+            return Documents.answer(200, XML, Documents.toXml("skattemeldingUtflatet", RETURN_NAMESPACE, null,
+                    taxReturn(stage, person, year)));
         }
+        return Documents.answer(200, JSON, Documents.toJson(taxReturn(stage, person, year)));
     }
 
     static boolean validTime(String time) {
@@ -264,15 +282,14 @@ public final class SiriusSimulator implements SimulatedSource {
     }
 
     // the error body; its correlation id is made from the code, so the answer is the same each time
-    static void error(HttpServerExchange exchange, int status, String code, String message) {
+    static Answer error(boolean xml, int status, String code, String message) {
         Map<String, Object> error = new LinkedHashMap<>();
         error.put("kode", code);
         error.put("melding", message);
         error.put("korrelasjonsid", UUID.nameUUIDFromBytes(("sirius-" + code).getBytes(StandardCharsets.UTF_8)).toString());
-        if (Documents.wantsXml(exchange)) {
-            send(exchange, status, XML, Documents.toXml("feil", ERROR_NAMESPACE, null, error));
-        } else {
-            send(exchange, status, JSON, Documents.toJson(error));
+        if (xml) {
+            return Documents.answer(status, XML, Documents.toXml("feil", ERROR_NAMESPACE, null, error));
         }
+        return Documents.answer(status, JSON, Documents.toJson(error));
     }
 }

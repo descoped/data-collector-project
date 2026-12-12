@@ -75,7 +75,7 @@ class SdkBoundaryTest {
     static final String SIMULATOR = "io.descoped.dc.simulator.";
 
     // the collectors whose tests are not yet a named module, on the class path, until each moves onto the test kit
-    static final Set<String> ON_THE_CLASS_PATH = Set.of("altinn3", "confluence", "freg", "sirius", "toll-tvinn");
+    static final Set<String> ON_THE_CLASS_PATH = Set.of("altinn3", "confluence", "freg", "toll-tvinn");
 
     // the plug-ins of the reactor today, which must be found, so the test never passes on nothing
     static final Set<String> KNOWN_PLUG_INS = Set.of("io.descoped.dc.query.css", "io.descoped.dc.content.discarding",
