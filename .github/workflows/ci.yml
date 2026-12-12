@@ -80,9 +80,12 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
-  # Coverage and SonarCloud: for a pull request, so its findings are seen before it is merged, and for pushes to
-  # master, which keep master's analysis the base a pull request is compared with; not for a run by hand.
-  ANALYSE: ${{ github.event_name == 'push' || github.event_name == 'pull_request' }}
+  # Coverage and SonarCloud: for a pull request of this repository, so its findings are seen before it is merged, and
+  # for pushes to master, which keep master's analysis the base a pull request is compared with; not for a fork's pull
+  # request (no token), the nightly run or a run by hand.
+  ANALYSE: >-
+    ${{ github.event_name == 'push' || (github.event_name == 'pull_request'
+    && github.event.pull_request.head.repo.full_name == github.repository) }}
   # The tier of the tests: full on a push to master, the nightly run, a pull request labelled full-tests and a run by
   # hand that asks for it; fast otherwise. A job's own condition reads it as the job Compile's output tier.
   TIER: >-
@@ -690,8 +693,8 @@ jobs:
     name: SonarCloud
     needs: test
     if: >-
-      (github.event_name == 'push' || github.event_name == 'pull_request')
-      && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+      github.event_name == 'push' || (github.event_name == 'pull_request'
+      && github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
