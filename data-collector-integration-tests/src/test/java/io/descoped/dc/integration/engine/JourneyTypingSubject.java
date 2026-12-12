@@ -1,7 +1,7 @@
 package io.descoped.dc.integration.engine;
 
 import io.descoped.dc.api.content.ContentStore;
-import io.descoped.dc.api.content.ContentStoreInitializer;
+import io.descoped.dc.api.content.ContentStoreProvider;
 import io.descoped.dc.core.executor.Worker;
 import io.descoped.dc.testkit.SpecificationCase;
 import io.descoped.dc.testkit.heap.HeapCanary;
@@ -40,7 +40,7 @@ public final class JourneyTypingSubject {
         Map<String, String> configuration = new LinkedHashMap<>();
         properties.stringPropertyNames().forEach(name -> configuration.put(name, properties.getProperty(name)));
         String text = Files.readString(Path.of(args[2]), StandardCharsets.UTF_8);
-        try (ContentStore store = ContentStoreInitializer.open("rawdata", configuration)) {
+        try (ContentStore store = ContentStoreProvider.open("rawdata", configuration)) {
             Worker.newBuilder()
                     .specification(SpecificationCase.read(text))
                     .configuration(configuration)

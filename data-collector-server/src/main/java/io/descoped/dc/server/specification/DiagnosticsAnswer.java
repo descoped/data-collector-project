@@ -66,7 +66,7 @@ public final class DiagnosticsAnswer {
         return array;
     }
 
-    // of the origin, the line and the column: its file is the body, or the path of a file the caller named
+    // of the place, the line and the column: its file is the body, or the path of a file the caller named
     private static ObjectNode object(Diagnostic diagnostic) {
         ObjectNode object = JSON.createObjectNode();
         object.put("severity", diagnostic.severity().name());
@@ -80,12 +80,12 @@ public final class DiagnosticsAnswer {
             range.put("start", diagnostic.range().start());
             range.put("end", diagnostic.range().end());
         }
-        if (diagnostic.origin() == null) {
+        if (diagnostic.place() == null) {
             object.putNull("line");
             object.putNull("column");
         } else {
-            object.put("line", diagnostic.origin().line());
-            object.put("column", diagnostic.origin().column());
+            object.put("line", diagnostic.place().line());
+            object.put("column", diagnostic.place().column());
         }
         object.put("message", diagnostic.message());
         return object;

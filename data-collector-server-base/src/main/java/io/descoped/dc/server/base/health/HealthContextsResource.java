@@ -1,0 +1,85 @@
+package io.descoped.dc.server.base.health;
+
+import com.fasterxml.jackson.annotation.JsonProperty;
+import io.descoped.dc.api.health.HealthRenderPriority;
+import io.descoped.dc.api.health.HealthResource;
+import io.descoped.dc.server.base.controller.CORSHandler;
+import io.descoped.dc.server.base.controller.DispatchController;
+import io.descoped.dc.server.base.controller.PingController;
+import io.descoped.dc.server.base.spi.HttpMethod;
+
+import java.util.ArrayList;
+import java.util.Deque;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+
+/**
+ * The controllers in the health output: their context paths and methods.
+ */
+@HealthRenderPriority(priority = 40)
+public class HealthContextsResource implements HealthResource {
+
+    private final List<ControllerContext> contexts = new ArrayList<>();
+
+    /**
+     * Creates the resource.
+     */
+    public HealthContextsResource() {
+        add("", Set.of(HttpMethod.OPTIONS), CORSHandler.class);
+        add("", Set.of(HttpMethod.values()), DispatchController.class);
+        add("/ping", Set.of(HttpMethod.GET), PingController.class);
+    }
+
+    @Override
+    public Optional<Boolean> isUp() {
+        return Optional.empty();
+    }
+
+    @Override
+    public String name() {
+        return "contexts";
+    }
+
+    @Override
+    public boolean isList() {
+        return true;
+    }
+
+    @Override
+    public boolean canRender(Map<String, Deque<String>> queryParams) {
+        return Set.of("contexts", "all").stream().anyMatch(queryParams::containsKey);
+    }
+
+    @Override
+    public Object resource() {
+        return contexts;
+    }
+
+    /**
+     * Adds a controller.
+     *
+     * @param contextPath    the controller's context path
+     * @param allowedMethods the methods it serves
+     * @param controller     its class
+     */
+    public void add(String contextPath, Set<HttpMethod> allowedMethods, Class<?> controller) {
+        contexts.add(new ControllerContext(contextPath, allowedMethods, controller));
+    }
+
+    static class ControllerContext {
+        @JsonProperty
+        public final String contextPath;
+        @JsonProperty
+        public final Set<HttpMethod> allowedMethods;
+        @JsonProperty
+        public final Class<?> controller;
+
+        ControllerContext(String contextPath, Set<HttpMethod> allowedMethods, Class<?> controller) {
+            this.contextPath = contextPath;
+            this.allowedMethods = allowedMethods;
+            this.controller = controller;
+        }
+    }
+}

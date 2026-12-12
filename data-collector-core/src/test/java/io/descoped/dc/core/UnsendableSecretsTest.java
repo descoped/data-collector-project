@@ -38,7 +38,7 @@ class UnsendableSecretsTest {
         try (EngineCase engineCase = EngineCase.of()) {
             engineCase.settings().configure("data.collector.secrets.provider", "mounted")
                     .configure("data.collector.secrets.mounted.directory", directory.toString())
-                    .configure("spec.q", setting).bindOrigins("k", SOURCE);
+                    .configure("data.collector.settings.q", setting).bindOrigins("k", SOURCE);
             engineCase.source().script(_ -> Answer.json("{}"));
 
             Ending ending = engineCase.run("""

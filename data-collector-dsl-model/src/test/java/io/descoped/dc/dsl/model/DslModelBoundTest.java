@@ -27,7 +27,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * readers and writers of its words, and what they share is in {@code core}.
  * <ul>
  *   <li>The root is the composition: it holds the entry points, the dispatch of headers and functions and the value
- *   types (results, codes, the source map). Nothing but the root names its entry classes.</li>
+ *   types (results, codes, the places of a text). Nothing but the root names its entry classes.</li>
  *   <li>{@code core} holds the state of a reading and of a printing and the readers and writers of values; it names no
  *   feature.</li>
  *   <li>A feature package takes from {@code core}, the root's value types and the features it builds on, and from no
@@ -50,7 +50,7 @@ class DslModelBoundTest {
 
     // the value types of the root, which name nothing, and which every package may name
     static final Set<String> ROOT_VALUES = Set.of(
-            "ModelCodes", "PrintCodes", "PrintNotes", "ReadResult", "PrintResult", "SourceMap", "SourcePlace");
+            "ModelCodes", "PrintCodes", "PrintNotes", "ReadResult", "PrintResult", "TextPlaces", "TextPlace");
 
     static final Pattern PACKAGE_NAME = Pattern.compile(
             "\\bio\\.descoped\\.dc\\.dsl\\.model\\.(" + alternatives() + ")\\.([A-Z]\\w*)");

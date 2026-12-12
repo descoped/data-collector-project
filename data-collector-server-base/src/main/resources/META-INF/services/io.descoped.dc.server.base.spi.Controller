@@ -1,0 +1,2 @@
+io.descoped.dc.server.base.controller.HealthController
+io.descoped.dc.server.base.controller.MetricsController

@@ -12,7 +12,7 @@ import java.util.List;
 /**
  * The values a text wrote in the block of a connector, each with its place in the model: a line of the block is
  * {@code StepAddress.of(id).step("lines", i)}, the lines of a block it opens {@code .step("lines", j)} under it, and a
- * field of a slot {@code .part(slot).index(k)} under its line, as the source map has them.
+ * field of a slot {@code .part(slot).index(k)} under its line, as the places of a text have them.
  */
 public final class ConnectorValues {
 

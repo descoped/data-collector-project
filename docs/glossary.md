@@ -81,7 +81,7 @@ one `start` and `next` give, and the feed's URL must read it. It keeps its type:
 
 A line of a function that runs on the document at hand: the answer of a request, a page of a feed, or one item. The
 steps are `items`, `store`, `call`, `each` and `process`. See [api](language/api.md). Code: `Step`, with `Items`,
-`Store`, `Call`, `Each` and `ProcessStep`.
+`StoreStep`, `Call`, `Each` and `ProcessStep`.
 
 ### Item
 
@@ -114,7 +114,7 @@ or makes a call, is secret, and is masked wherever dc shows it. See [core](langu
 ### Setting
 
 A value of the server's configuration that a specification reads: `setting 'name'` is the value of the configuration
-key `spec.<name>`, as text, or nothing when the key is not set. No other key can be read. A setting is not for secrets;
+key `data.collector.settings.<name>`, as text, or nothing when the key is not set. No other key can be read. A setting is not for secrets;
 those are [secrets](#secret). See [Configuration](user/configuration.md). The language word is `setting`.
 
 ### Secret
@@ -161,7 +161,7 @@ message and its place in the text. The code says which check found it, by its fi
 `spec.` (the uses line), `model.` (what the model cannot hold), `check.`, `auth.` and `limits.` (whether the parts fit
 together), `lower.` (dc's own limits), `variable.`, `signer.`, `fetch.`, `query.`, `crawl.` and `journey.`. A
 diagnostic never shows a value a run gives, a setting or a secret. `POST /specifications/validate` and `PUT /tasks`
-answer with them. See [REST API](user/rest-api.md). Code: `Diagnostic`, with `StepAddress`; `SourceMap` gives its
+answer with them. See [REST API](user/rest-api.md). Code: `Diagnostic`, with `StepAddress`; `TextPlaces` gives its
 place in the file.
 
 ## Running a specification
@@ -294,16 +294,16 @@ the resource type `record` and no URL. Code: `MetadataContent`, `FetchInfo`.
 ### Content store
 
 Where dc buffers the documents of each position until it publishes them to the content stream, and from which it reads
-a topic back. A content store is a plug-in, chosen with `content.store`: `rawdata`, which writes to
+a topic back. A content store is a plug-in, chosen with `data.collector.content.store`: `rawdata`, which writes to
 rawdata-client topics (the default of the server), or `discarding`, which behaves as `rawdata` does and keeps
 nothing (the default of a worker built without the setting). The server image ships both. See [Operations](user/operations.md). Code:
-`ContentStore`, `ContentStoreInitializer`, `BufferingContentStore`.
+`ContentStore`, `ContentStoreProvider`, `BufferingContentStore`.
 
 ### Encryption keys
 
-The keys the `rawdata` content store encrypts content with, named by `rawdata.encryption.keys`, newest first: the
+The keys the `rawdata` content store encrypts content with, named by `data.collector.content.rawdata.encryption.keys`, newest first: the
 first encrypts, and each decrypts what names it. The keys are secrets in the secrets provider that
-`rawdata.encryption.secrets.provider` names, and stay in guarded memory. Without any `rawdata.encryption.*` key
+`data.collector.content.rawdata.encryption.secrets.provider` names, and stay in guarded memory. Without any `data.collector.content.rawdata.encryption.*` key
 content is not encrypted; once one is set, a missing or wrong key stops the store from starting. A journey that gives
 a login its session, or types a secret, needs them. See [Security](user/security.md).
 
@@ -442,7 +442,7 @@ against its origin before it is sent. See [Security](user/security.md). Code: `C
 ### Server's token
 
 The bearer token every endpoint of the server requires: `Authorization: Bearer <token>`. The token is a secret of at
-least 32 bytes, which `http.authentication.bearer.secret` names in the secrets provider; the server keeps only its
+least 32 bytes, which `data.collector.server.authentication.bearer.secret` names in the secrets provider; the server keeps only its
 SHA-256 digest. See [Security](user/security.md). Code: `BearerTokenAuthenticator`.
 
 ## Limits and the reach of a run
@@ -490,7 +490,7 @@ Where dc keeps what the host limiter learned of each host, a block in force, and
 between runs and restarts. It is `memory` in a worker built alone, `local` in the server (LMDB, in
 `_host-limits` under the directory of the integrity check's indexes), or a provider that `data.collector.limits.store`
 names, such as `postgres`, which several instances of dc share. A store that fails never fails a run: the limiter
-goes on in memory. See [Operations](user/operations.md). Code: `HostStateStore`, `HostStateStoreInitializer`.
+goes on in memory. See [Operations](user/operations.md). Code: `HostStateStore`, `HostStateStoreProvider`.
 
 ### Lease
 

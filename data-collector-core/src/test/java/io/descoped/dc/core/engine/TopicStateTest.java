@@ -3,8 +3,8 @@ package io.descoped.dc.core.engine;
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.descoped.dc.api.content.ContentStore;
-import io.descoped.dc.api.content.ContentStoreInitializer;
-import io.descoped.dc.api.error.ExecutionException;
+import io.descoped.dc.api.content.ContentStoreProvider;
+import io.descoped.dc.api.error.RunFailedException;
 import io.descoped.dc.api.fetch.FetchInfo;
 import org.junit.jupiter.api.Test;
 
@@ -38,7 +38,7 @@ class TopicStateTest {
     }
 
     static ContentStore memory() {
-        return ContentStoreInitializer.open("rawdata", Map.of("rawdata.client.provider", "memory"));
+        return ContentStoreProvider.open("rawdata", Map.of("rawdata.client.provider", "memory"));
     }
 
     // a state whose topic's last entry is the one given, after a record of the page topic
@@ -135,7 +135,7 @@ class TopicStateTest {
             store.bufferDocument("topic", "23", "entry", new byte[1], REQUEST);
             store.publish("topic", "23");
             TopicState state = new TopicState();
-            ExecutionException refused = assertThrows(ExecutionException.class, () -> state.read(store, "topic"));
+            RunFailedException refused = assertThrows(RunFailedException.class, () -> state.read(store, "topic"));
             assertTrue(refused.getMessage().contains("give the run a new topic"), refused.getMessage());
         }
     }
@@ -188,7 +188,7 @@ class TopicStateTest {
             store.addPaginationDocument("topic", "{\"feed\":\"loop\",\"values\":\"" + VALUES
                     + "\",\"page\":1,\"next\":2}", null, null, "page", new byte[1], REQUEST);
             TopicState state = new TopicState();
-            ExecutionException refused = assertThrows(ExecutionException.class, () -> state.read(store, "topic"));
+            RunFailedException refused = assertThrows(RunFailedException.class, () -> state.read(store, "topic"));
             assertTrue(refused.getMessage().contains("give the run a new topic"), refused.getMessage());
         }
     }
@@ -203,7 +203,7 @@ class TopicStateTest {
             store.addPaginationDocument("topic", new RecordPosition(1, RecordPosition.PAGE, "a1b2c3d4e5f60718")
                     .position(), PageTopic.MARK, ciphertext, "page", new byte[1], REQUEST);
             TopicState state = new TopicState();
-            ExecutionException refused = assertThrows(ExecutionException.class, () -> state.read(store, "topic"));
+            RunFailedException refused = assertThrows(RunFailedException.class, () -> state.read(store, "topic"));
             assertTrue(refused.getMessage().contains("cannot be read as dc wrote it"), refused.getMessage());
             assertTrue(refused.getMessage().contains("encrypted content read without its key"), refused.getMessage());
             assertFalse(refused.getMessage().contains("new topic"), refused.getMessage());
@@ -213,7 +213,7 @@ class TopicStateTest {
     // a store that keeps no content gives no last record and no last message: a run on it starts from nothing
     @Test
     void thatAStoreThatKeepsNoContentGivesNothing() throws InterruptedException {
-        try (ContentStore store = ContentStoreInitializer.open("discarding", Map.of())) {
+        try (ContentStore store = ContentStoreProvider.open("discarding", Map.of())) {
             store.bufferDocument("topic", "23", "entry", new byte[1], REQUEST);
             store.publish("topic", "23");
             TopicState state = new TopicState();

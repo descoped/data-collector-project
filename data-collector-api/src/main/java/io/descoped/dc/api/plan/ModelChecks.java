@@ -63,7 +63,7 @@ import java.util.stream.Collectors;
  *   <li>warnings: no call path from the start function reaches a function, so it never runs; two headers of one
  *       request, or of the source, have names that differ only in upper and lower case.</li>
  * </ul>
- * An address is in the model's terms, as the source map of a text reads it: a function's id, then the index path of
+ * An address is in the model's terms, as the places of a text name it: a function's id, then the index path of
  * the step through the {@code steps} of the function and of the items and each steps it is in; a part of a feed is
  * under its {@code start}, {@code next} or {@code stop}. A finding that depends on the call path (a cycle, a store
  * outside items, an items step inside items through a call) has the address from the start function, through each call

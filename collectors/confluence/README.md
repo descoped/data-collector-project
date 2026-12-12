@@ -53,7 +53,7 @@ other, each newest change first, so stream order is not time order across them. 
 any trace is on the list below; until then, compare the ids of a topic with an inventory.
 
 Every restricted page the account can read is in the topic. The topic should be encrypted
-([`rawdata.encryption.*`](../../docs/user/configuration.md)).
+([`data.collector.content.rawdata.encryption.*`](../../docs/user/configuration.md)).
 
 ## The specifications
 
@@ -104,7 +104,7 @@ provider; each is bound to where it may go:
 
 ```properties
 # the OAuth text
-spec.confluence.clientId=<the credential's client id>
+data.collector.settings.confluence.clientId=<the credential's client id>
 data.collector.secrets.provider=<the deployment's provider>
 data.collector.credentials.confluence-client-secret.issuers=https://auth.atlassian.com
 # the token text

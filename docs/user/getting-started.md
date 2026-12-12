@@ -80,7 +80,7 @@ DC_filesystem.storage-folder: /rawdata/store
 DC_local-temp-folder: /rawdata/temp
 ```
 
-The server writes topics with the rawdata client (`content.store=rawdata`, the image's default).
+The server writes topics with the rawdata client (`data.collector.content.store=rawdata`, the image's default).
 `rawdata.client.provider=filesystem` makes the rawdata client keep them as files, in `filesystem.storage-folder`. The
 image's own default is `memory`, which keeps topics only while the server runs. [Configuration](configuration.md) has
 every key.
@@ -105,12 +105,12 @@ it. The server does not start with a token shorter than 32 bytes.
 The compose file gives the file to the server as a compose secret, in `/run/secrets`, and names it with three keys:
 
 ```yaml
-DC_http.authentication.secrets.provider: mounted
-DC_http.authentication.secrets.mounted.directory: /run/secrets
-DC_http.authentication.bearer.secret: bearer-token
+DC_data.collector.server.authentication.secrets.provider: mounted
+DC_data.collector.server.authentication.secrets.mounted.directory: /run/secrets
+DC_data.collector.server.authentication.bearer.secret: bearer-token
 ```
 
-The secrets provider `mounted` reads a secret as a file in its folder, and `http.authentication.bearer.secret` names
+The secrets provider `mounted` reads a secret as a file in its folder, and `data.collector.server.authentication.bearer.secret` names
 the file. [Security](security.md) tells more about the token and the secret stores.
 
 The commands below send the token from the variable `DC_TOKEN`. Set it in the shell you use, in the root of the
@@ -383,9 +383,9 @@ The server reads keys of your own from `/conf/application.properties`, which is 
 `data-collector-server/local/conf/application.properties`. Write it with these lines:
 
 ```properties
-data.collector.rawdata.dump.enabled=true
-data.collector.rawdata.dump.topic=enhetsregister
-data.collector.rawdata.dump.location=/rawdata/dump
+data.collector.dump.enabled=true
+data.collector.dump.topic=enhetsregister
+data.collector.dump.location=/rawdata/dump
 ```
 
 The server reads the keys when it starts, so restart it:

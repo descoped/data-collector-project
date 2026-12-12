@@ -1,12 +1,12 @@
 package io.descoped.dc.core.value;
 
-import io.descoped.dc.api.error.ExecutionException;
+import io.descoped.dc.api.error.RunFailedException;
 
 /**
  * Thrown when a value of a specification cannot be had: a name or a setting that holds nothing where a text needs
  * it, a call of a function that fails, a value that is not a whole number where one is added to.
  */
-public class EvaluationException extends ExecutionException {
+public class EvaluationException extends RunFailedException {
 
     private static final long serialVersionUID = 1L;
 

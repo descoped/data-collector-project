@@ -35,7 +35,7 @@ class FilesGoldenRunTest {
     // that holds its password, and the origin the password may go to
     SpecificationCase open(MoveItTransfer moveIt) {
         return SpecificationCase.open().serve(moveIt).readAhead(8)
-                .configure("spec.moveIt.server.username", MoveItTransfer.USERNAME)
+                .configure("data.collector.settings.moveIt.server.username", MoveItTransfer.USERNAME)
                 .secrets(secrets, Map.of(PASSWORD, MoveItTransfer.PASSWORD))
                 .bindOrigins(PASSWORD, MoveIt.ORIGIN);
     }

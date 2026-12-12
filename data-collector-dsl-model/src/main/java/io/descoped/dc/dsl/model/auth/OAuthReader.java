@@ -43,7 +43,7 @@ import java.util.Map;
  * the authorization code grant alone, which requires its redirect ({@code auth.not-for-grant}), its
  * <code>scope</code>, its <code>resource</code> lines in order, its <code>claim</code> lines
  * by a name of their own, its <code>audience</code>, its <code>bind</code> and its <code>profile</code>, and its
- * <code>for</code> lines. A login is at {@code StepAddress.login(id)} in the source map, from its first word; its lines
+ * <code>for</code> lines. A login is at {@code StepAddress.login(id)} in the text, from its first word; its lines
  * at {@code .part(field)}, with the name of the field of {@code OAuthLogin}: {@code issuer}, {@code clientId},
  * {@code client}, {@code grant}, {@code redirect}, {@code scope}, {@code level}, {@code audience}, {@code binding} and
  * {@code profile}, the name of a refresh token at {@code .part("refreshToken")}, the name of the journey at

@@ -25,7 +25,7 @@ import io.descoped.dc.api.model.api.Source;
 import io.descoped.dc.api.model.api.Start;
 import io.descoped.dc.api.model.api.StatusRange;
 import io.descoped.dc.api.model.api.Stop;
-import io.descoped.dc.api.model.api.Store;
+import io.descoped.dc.api.model.api.StoreStep;
 import io.descoped.dc.api.model.auth.Audience;
 import io.descoped.dc.api.model.auth.ClientProof;
 import io.descoped.dc.api.model.auth.OAuthGrant;
@@ -93,7 +93,7 @@ class PrintSecretsTest {
     private static Request request() {
         Items items = new Items(jq(BROKEN), jq(BROKEN),
                 Map.of("x", jq(BROKEN)), List.of(
-                new Store(new Template(BROKEN_TEMPLATE), Map.of("e", new Template(BROKEN_TEMPLATE))),
+                new StoreStep(new Template(BROKEN_TEMPLATE), Map.of("e", new Template(BROKEN_TEMPLATE))),
                 new Call("g", Map.of("a", new LanguageQuery("regex", BROKEN, jq(BROKEN), Map.of()))),
                 new ProcessStep(PLAIN, List.of())));
         return new Request(F, List.of(), Method.POST, new Template(BROKEN_TEMPLATE), null, null, null, Map.of(),

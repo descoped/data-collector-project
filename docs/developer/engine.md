@@ -89,7 +89,7 @@ Nothing after a `process` step in its function is a finding.
 A crawl's or a journey's value that a parameter fills is checked when its run starts, with the same codes:
 `CrawlPlan.of` for a crawl, `JourneyRun.of` for a journey.
 
-Every `Diagnostic` has an address in the model's terms (`StepAddress`) and a field, which the `SourceMap` of
+Every `Diagnostic` has an address in the model's terms (`StepAddress`) and a field, which the `TextPlaces` of
 data-collector-dsl-model turns into a place in the text. A message names ids, kinds and fields, never a value. The
 rules of each code, as an author meets them, are in the language documents
 ([api](../language/api.md), [crawl](../language/crawl.md), [journey](../language/journey.md),
@@ -119,7 +119,7 @@ Tests: `executor/SpecificationCheckTest` (the order of the steps, an error that 
 5. Makes the `CredentialStore`, the run's `Values`, reads the parameters' values (a value given wins, read as the type
    of the default) and the topic (the builder's, or the specification's filled in). A `previous` topic is checked to be
    a crawl's, a valid topic name and not the run's own.
-6. Takes the content store given, or opens one of `content.store` (`discarding` when unset), which the
+6. Takes the content store given, or opens one of `data.collector.content.store` (`discarding` when unset), which the
    worker then owns and closes. Either is wrapped in `ObservedContentStore`.
 7. Reads the task settings (`limit`, `read-ahead`, `debug`, from the builder or `data.collector.task.*`), picks the
    registry of host limiters (`HostLimiters.shared()` with `shareHostLimits()`, else one of its own), and gives all of
@@ -351,7 +351,7 @@ Tests: `DurableStreamTest.thatNothingIsPublishedAfterARefusedPublish`, `LeftBehi
 |---|---|
 | A template | Its text, each `${name}` the text of the name's value (`ValueText`), each `${provider.function(...)}` what the function gives. A `null` fails the step with an `EvaluationException` that names the field and the name, never the text `null`. |
 | A literal | Its `Long` or `Boolean`. |
-| A [setting](../glossary.md#setting) | The configuration key `spec.<name>`, as text; no other key can be read. |
+| A [setting](../glossary.md#setting) | The configuration key `data.collector.settings.<name>`, as text; no other key can be read. |
 | A [secret](../glossary.md#secret) | A `SecretText`: the value as written, the names it sees and the secrets it reads. It is filled in only where a text of a request is made (`fill`, `fillBytes`), and `fillPublic` and `ValueText` refuse it, so a secret never reaches the stream, a page mark, a query or a log. |
 | A call | What a function of a `FunctionProvider` gives (`FunctionProviders`, found by provider and name). A function that throws fails the step with the class of what it threw, never its message. |
 
@@ -704,7 +704,7 @@ Tests: `CrawlRunTest`, `CrawlLinksTest`, `CrawlRecrawlTest`, `CrawlDryRunTest`, 
 A journey is the start of its specification, and `JourneyRun` runs it. `JourneyRun.of`, in `ModelEngine.parts`,
 refuses the run before anything is sent: each URL the browser opens or waits for, filled in, must have an origin in
 `data.collector.journey.allowed-origins` (`journey.origin-not-allowed`), and a journey that gives a login its session
-or types a secret needs `rawdata.encryption.keys` (`journey.not-encrypted`).
+or types a secret needs `data.collector.content.rawdata.encryption.keys` (`journey.not-encrypted`).
 
 The fetcher opens a `Session`. Every step runs on one thread of the journey's own under dc's deadline: the opening
 under twice the attempt time (`data.collector.http.request.timeout.seconds`), a `wait for` under its bound and the

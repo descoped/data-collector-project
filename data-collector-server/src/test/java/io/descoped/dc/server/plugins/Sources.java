@@ -216,11 +216,11 @@ final class Sources {
                 package probe;
 
                 import io.descoped.dc.api.content.ContentStore;
-                import io.descoped.dc.api.content.ContentStoreInitializer;
+                import io.descoped.dc.api.content.ContentStoreProvider;
 
                 import java.util.Map;
 
-                public final class ContentStores implements ContentStoreInitializer {
+                public final class ContentStores implements ContentStoreProvider {
                     public String name() { return "probe"; }
 
                     public ContentStore initialize(Map<String, String> configuration) {
@@ -232,11 +232,11 @@ final class Sources {
                 package probe;
 
                 import io.descoped.dc.api.limits.HostStateStore;
-                import io.descoped.dc.api.limits.HostStateStoreInitializer;
+                import io.descoped.dc.api.limits.HostStateStoreProvider;
 
                 import java.util.Map;
 
-                public final class HostStateStores implements HostStateStoreInitializer {
+                public final class HostStateStores implements HostStateStoreProvider {
                     public String name() { return "probe"; }
 
                     public HostStateStore initialize(Map<String, String> configuration) {
@@ -292,8 +292,8 @@ final class Sources {
                 exports probe.processor;
                 provides io.descoped.dc.api.signing.SignerProvider with probe.Signers;
                 provides io.descoped.dc.api.fetch.FetcherProvider with probe.Canned;
-                provides io.descoped.dc.api.content.ContentStoreInitializer with probe.ContentStores;
-                provides io.descoped.dc.api.limits.HostStateStoreInitializer with probe.HostStateStores;
+                provides io.descoped.dc.api.content.ContentStoreProvider with probe.ContentStores;
+                provides io.descoped.dc.api.limits.HostStateStoreProvider with probe.HostStateStores;
                 provides io.descoped.dc.api.ProcessorProvider with probe.processor.Processors;
                 provides io.descoped.dc.api.observer.EngineObserver with probe.Observer;
                 """, sources));

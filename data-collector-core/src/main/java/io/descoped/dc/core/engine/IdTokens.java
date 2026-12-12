@@ -15,7 +15,7 @@ import com.nimbusds.jose.jwk.OctetKeyPair;
 import com.nimbusds.jose.jwk.RSAKey;
 import com.nimbusds.jwt.JWTClaimsSet;
 import com.nimbusds.jwt.SignedJWT;
-import io.descoped.dc.api.error.ExecutionException;
+import io.descoped.dc.api.error.RunFailedException;
 
 import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
@@ -102,7 +102,7 @@ final class IdTokens {
      * @param idToken  the token
      * @param jwks     the issuer's keys, read when the token's algorithm is one dc takes
      * @param now      the time now
-     * @throws ExecutionException when it fails a check
+     * @throws RunFailedException when it fails a check
      */
     static void check(Expected expected, String idToken, Keys jwks, Instant now) {
         SignedJWT jwt;
@@ -271,7 +271,7 @@ final class IdTokens {
         }
     }
 
-    private static ExecutionException failed(Expected expected, String what) {
-        return new ExecutionException("The ID token of the login '" + expected.login() + "' " + what);
+    private static RunFailedException failed(Expected expected, String what) {
+        return new RunFailedException("The ID token of the login '" + expected.login() + "' " + what);
     }
 }

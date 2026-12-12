@@ -1,6 +1,6 @@
 package io.descoped.dc.core.http;
 
-import io.descoped.dc.api.error.ExecutionException;
+import io.descoped.dc.api.error.RunFailedException;
 
 import java.net.Inet4Address;
 import java.net.Inet6Address;
@@ -120,7 +120,7 @@ public final class AddressGuard {
      * The refusal of a URL whose address dc must not reach ({@value #REFUSED}), or whose name cannot be resolved, so
      * that its address cannot be checked ({@value #UNRESOLVED}).
      */
-    public static final class AddressRefusedException extends ExecutionException {
+    public static final class AddressRefusedException extends RunFailedException {
 
         @java.io.Serial
         private static final long serialVersionUID = 1L;

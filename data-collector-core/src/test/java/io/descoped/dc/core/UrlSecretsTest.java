@@ -117,7 +117,7 @@ class UrlSecretsTest {
     @Timeout(60)
     void thatTheDebugLogMasksASettingInTheUrl() throws Exception {
         try (CapturedLog log = CapturedLog.open(); EngineCase engineCase = engineCase()) {
-            engineCase.settings().configure("spec.tenant", "a-tenant-of-the-operator").debug();
+            engineCase.settings().configure("data.collector.settings.tenant", "a-tenant-of-the-operator").debug();
             engineCase.source().script(_ -> Answer.json("{\"items\": [{\"id\": \"1\"}]}"));
 
             Ending ending = engineCase.run(SPECIFICATION.replace("parameter p = secret 'k'",

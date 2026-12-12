@@ -116,7 +116,7 @@ Specification
                 input null
                 bindings {}
           steps
-            Store
+            StoreStep
               key
                 Template "entry"
               state
@@ -179,7 +179,7 @@ Specification
               to 500
           when null
       steps
-        Store
+        StoreStep
           key
             Template "file-${dataId}"
           state {}

@@ -1,12 +1,12 @@
 package io.descoped.dc.server.recovery;
 
-import io.descoped.dc.application.controller.PathDispatcher;
-import io.descoped.dc.application.controller.PathHandler;
-import io.descoped.dc.application.spi.Controller;
-import io.descoped.dc.application.spi.HttpMethod;
+import io.descoped.dc.api.content.ContentTopics;
 import io.descoped.dc.core.util.CommonUtils;
 import io.descoped.dc.server.PrettyJson;
-import io.descoped.rawdata.api.RawdataTopics;
+import io.descoped.dc.server.base.controller.PathDispatcher;
+import io.descoped.dc.server.base.controller.PathHandler;
+import io.descoped.dc.server.base.spi.Controller;
+import io.descoped.dc.server.base.spi.HttpMethod;
 import io.undertow.server.HttpServerExchange;
 import io.undertow.util.Headers;
 import io.undertow.util.StatusCodes;
@@ -17,9 +17,9 @@ import java.util.List;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 
-import static io.descoped.dc.application.spi.HttpMethod.DELETE;
-import static io.descoped.dc.application.spi.HttpMethod.GET;
-import static io.descoped.dc.application.spi.HttpMethod.PUT;
+import static io.descoped.dc.server.base.spi.HttpMethod.DELETE;
+import static io.descoped.dc.server.base.spi.HttpMethod.GET;
+import static io.descoped.dc.server.base.spi.HttpMethod.PUT;
 
 /**
  * Serves {@code /recovery}: copies a topic to another without duplicate positions.
@@ -105,7 +105,7 @@ public class RecoveryController implements Controller {
     // PUT /recovery/{topic}?toTopic=TARGET_TOPIC
     private int createWorker(PathHandler handler) {
         String fromTopic = handler.parameters().get(TOPIC);
-        if (!RawdataTopics.isValid(fromTopic)) {
+        if (!ContentTopics.isValid(fromTopic)) {
             return StatusCodes.BAD_REQUEST;
         }
         if (isRunning(fromTopic)) {
@@ -115,7 +115,7 @@ public class RecoveryController implements Controller {
             return StatusCodes.BAD_REQUEST;
         }
         String toTopic = handler.exchange().getQueryParameters().get("toTopic").getFirst();
-        if (!RawdataTopics.isValid(toTopic)) {
+        if (!ContentTopics.isValid(toTopic)) {
             return StatusCodes.BAD_REQUEST;
         }
         // another request may have started a recovery of the topic since the check above
@@ -134,7 +134,7 @@ public class RecoveryController implements Controller {
     // GET /recovery/{topic}: the summary of the topic's recovery
     private int getWorkerSummary(PathHandler handler) {
         String fromTopic = handler.parameters().get(TOPIC);
-        if (!RawdataTopics.isValid(fromTopic)) {
+        if (!ContentTopics.isValid(fromTopic)) {
             return StatusCodes.BAD_REQUEST;
         }
         RecoveryWorker recoveryWorker = service.jobs.get(fromTopic);
@@ -151,7 +151,7 @@ public class RecoveryController implements Controller {
     // DELETE /recovery/{topic}: cancels the topic's recovery
     private int cancelWorker(PathHandler handler) {
         String fromTopic = handler.parameters().get(TOPIC);
-        if (!RawdataTopics.isValid(fromTopic)) {
+        if (!ContentTopics.isValid(fromTopic)) {
             return StatusCodes.BAD_REQUEST;
         }
         if (!isRunning(fromTopic)) {

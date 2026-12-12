@@ -1,7 +1,7 @@
 package io.descoped.dc.content.rawdata;
 
 import io.descoped.dc.api.content.ContentStore;
-import io.descoped.dc.api.content.ContentStoreInitializer;
+import io.descoped.dc.api.content.ContentStoreProvider;
 import io.descoped.dc.api.content.ContentStream;
 import io.descoped.dc.api.content.ContentStreamBuffer;
 import io.descoped.dc.api.content.ContentStreamConsumer;
@@ -30,10 +30,10 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 class ContentStreamTest {
 
     @Test
-    void thatContentStoreInitializer(@TempDir Path secrets) {
+    void thatContentStoreProvider(@TempDir Path secrets) {
         Map<String, String> configuration = new LinkedHashMap<>(EncryptionFailsClosedTest.mounted(secrets, EncryptionFailsClosedTest.KEY));
         configuration.put("rawdata.client.provider", "memory");
-        ContentStore contentStore = ContentStoreInitializer.open("rawdata", configuration);
+        ContentStore contentStore = ContentStoreProvider.open("rawdata", configuration);
         assertNotNull(contentStore);
         FetchInfo fetchInfo = FetchInfo.http(List.of(), null, -1, Map.of(), Map.of(), -1);
         contentStore.bufferDocument("topic", "1", "entry", "PAYLOAD".getBytes(), fetchInfo);
@@ -44,7 +44,7 @@ class ContentStreamTest {
     // content buffered and not published is dropped, so a later publish of the position carries only its own (#72)
     @Test
     void thatDiscardedContentIsNeverPublished() throws Exception {
-        ContentStore contentStore = ContentStoreInitializer.open("rawdata", Map.of(
+        ContentStore contentStore = ContentStoreProvider.open("rawdata", Map.of(
                 "rawdata.client.provider", "memory"));
         FetchInfo fetchInfo = FetchInfo.http(List.of(), null, -1, Map.of(), Map.of(), -1);
         contentStore.bufferDocument("topic", "1", "stale", "STALE".getBytes(StandardCharsets.UTF_8), fetchInfo);
@@ -120,10 +120,10 @@ class ContentStreamTest {
     @Test
     void contentStreamConsumer() throws Exception {
         Map<String, String> configuration = Map.of(
-                "content.store", "rawdata",
+                "data.collector.content.store", "rawdata",
                 "rawdata.client.provider", "memory"
         );
-        ContentStore contentStore = ContentStoreInitializer.open(configuration.get("content.store"), configuration);
+        ContentStore contentStore = ContentStoreProvider.open(configuration.get("data.collector.content.store"), configuration);
         ContentStream contentStream = contentStore.contentStream();
 
         Thread consumerThread = new Thread(() -> consumeMessages(contentStream));
@@ -140,7 +140,7 @@ class ContentStreamTest {
     // positions of about 300 bytes each against a limit of 1000 bytes. One message the limit cannot hold is refused.
     @Test
     void thatAPublishOverThePublishLimitIsSplit() throws Exception {
-        ContentStore contentStore = ContentStoreInitializer.open("rawdata", Map.of(
+        ContentStore contentStore = ContentStoreProvider.open("rawdata", Map.of(
                 "rawdata.client.provider", "memory",
                 "rawdata.limits.max-position-bytes", "100",
                 "rawdata.limits.max-publish-bytes", "1000"));

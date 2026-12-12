@@ -1,6 +1,6 @@
 package io.descoped.dc.core.engine;
 
-import io.descoped.dc.api.error.ExecutionException;
+import io.descoped.dc.api.error.RunFailedException;
 import io.descoped.dc.api.model.Query;
 import io.descoped.dc.api.model.api.Items;
 import io.descoped.dc.api.model.api.StreamItems;
@@ -310,7 +310,7 @@ final class ItemFanOut {
                 ended.acquire(every);
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
-                throw new ExecutionException(e);
+                throw new RunFailedException(e);
             }
         }
 

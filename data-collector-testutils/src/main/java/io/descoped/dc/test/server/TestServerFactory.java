@@ -1,7 +1,7 @@
 package io.descoped.dc.test.server;
 
 import io.descoped.config.DynamicConfiguration;
-import io.descoped.dc.application.server.Configurations;
+import io.descoped.dc.server.base.Configurations;
 import io.descoped.dc.test.client.TestClient;
 
 import java.util.concurrent.atomic.AtomicReference;
@@ -42,7 +42,7 @@ public class TestServerFactory {
         // the server's LMDB (the integrity check's indexes, the store of host state) under target, not in the module
         return DynamicConfiguration.builder()
                 .source(Configurations.propertiesResource("application-defaults.properties"))
-                .value("http.host", "127.0.0.1")
+                .value("data.collector.server.host", "127.0.0.1")
                 .value("data.collector.integrityCheck.database.location", "./target/test-server")
                 .source(Configurations.propertiesResource("application-test.properties"))
                 .source(Configurations.systemProperties())

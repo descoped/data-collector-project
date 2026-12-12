@@ -1,7 +1,7 @@
 package io.descoped.dc.server.content;
 
 import io.descoped.dc.api.content.ContentStore;
-import io.descoped.dc.api.content.ContentStoreInitializer;
+import io.descoped.dc.api.content.ContentStoreProvider;
 import io.descoped.dc.test.source.EventFeed;
 import io.descoped.dc.testkit.simulator.SourceHost;
 import org.junit.jupiter.api.AfterEach;
@@ -43,26 +43,26 @@ class DisagreeingMarksPinsTest {
 
         // the first process ends well: closing its store uploads pages 1 and 11 and entries 1 to 20
         Map<String, String> first = CrashResumeTest.configuration(store, Files.createDirectories(root.resolve("temp-first")));
-        try (ContentStore contentStore = ContentStoreInitializer.open("rawdata", first)) {
+        try (ContentStore contentStore = ContentStoreProvider.open("rawdata", first)) {
             CrashResumeTest.run(contentStore, first, CrashResumeTest.specification(feed, 20));
         }
 
         // the second process writes page 21 and entries 21 to 30, and crashes: its store is left open on purpose
         Path crashedTemp = Files.createDirectories(root.resolve("temp-crashed"));
         Map<String, String> second = CrashResumeTest.configuration(store, crashedTemp);
-        ContentStore crashed = ContentStoreInitializer.open("rawdata", second);
+        ContentStore crashed = ContentStoreProvider.open("rawdata", second);
         CrashResumeTest.run(crashed, second, CrashResumeTest.specification(feed, 30));
 
         // the next process starts on the page topic's buffer folder alone: the entry topic's is lost
         Path resumedTemp = root.resolve("temp-resumed");
         CrashResumeTest.copy(crashedTemp.resolve(PAGE_TOPIC), resumedTemp.resolve(PAGE_TOPIC));
         Map<String, String> third = CrashResumeTest.configuration(store, resumedTemp);
-        try (ContentStore resumed = ContentStoreInitializer.open("rawdata", third)) {
+        try (ContentStore resumed = ContentStoreProvider.open("rawdata", third)) {
             CrashResumeTest.run(resumed, third, CrashResumeTest.specification(feed, 50));
         }
 
         Map<String, String> reading = CrashResumeTest.configuration(store, Files.createDirectories(root.resolve("temp-reader")));
-        try (ContentStore reader = ContentStoreInitializer.open("rawdata", reading)) {
+        try (ContentStore reader = ContentStoreProvider.open("rawdata", reading)) {
             List<Long> withoutTheLostPage = LongStream.concat(LongStream.rangeClosed(1, 20), LongStream.rangeClosed(31, 50)).boxed().toList();
             assertEquals(withoutTheLostPage, CrashResumeTest.positions(reader, TOPIC), "entries 21 to 30 are missing, and the run completed");
             assertEquals(CrashResumeTest.PAGES, CrashResumeTest.pages(reader, TOPIC), "every page once");

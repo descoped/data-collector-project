@@ -77,7 +77,7 @@ class SpecificationHeadersTest {
     EngineCase headersCase() {
         EngineCase engineCase = EngineCase.of();
         engineCase.source().script(SpecificationHeadersTest::headers);
-        engineCase.settings().configure("spec.token", SECRET);
+        engineCase.settings().configure("data.collector.settings.token", SECRET);
         return engineCase;
     }
 

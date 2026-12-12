@@ -26,7 +26,7 @@ public class PostTest {
             engineCase.source().script(request -> "/api/authorize".equals(request.path())
                     ? Answer.json("{\"access_token\": \"t0k3n\"}")
                     : Answer.xml("<feed></feed>"));
-            engineCase.settings().configure("spec.ns_username", "user").configure("spec.ns_password", "pass");
+            engineCase.settings().configure("data.collector.settings.ns_username", "user").configure("data.collector.settings.ns_password", "pass");
             Ending ending = engineCase.run("""
                     specification AUTHORIZE "Authorize" {
                       uses api 1, jq 1, xpath 1, regex 1

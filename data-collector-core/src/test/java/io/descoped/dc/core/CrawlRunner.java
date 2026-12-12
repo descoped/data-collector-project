@@ -4,7 +4,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.descoped.dc.api.content.ContentStore;
-import io.descoped.dc.api.content.ContentStoreInitializer;
+import io.descoped.dc.api.content.ContentStoreProvider;
 import io.descoped.dc.api.content.ContentStreamBuffer;
 import io.descoped.dc.api.content.ContentStreamConsumer;
 import io.descoped.dc.core.CrawlShape.SitePage;
@@ -57,7 +57,7 @@ final class CrawlRunner implements AutoCloseable {
      * A runner whose workers send the crawl's requests to its simulated site.
      */
     CrawlRunner() {
-        configuration.put("content.store", "rawdata");
+        configuration.put("data.collector.content.store", "rawdata");
         configuration.put("rawdata.client.provider", "memory");
         configuration.put("data.collector.http.hostMapping",
                 Sites.mapping(host, CrawlShape.WWW, CrawlShape.FILES));
@@ -79,7 +79,7 @@ final class CrawlRunner implements AutoCloseable {
      * @throws InterruptedException when the test is interrupted
      */
     CrawlOutcome run(GeneratedCrawl generated) throws InterruptedException {
-        try (ContentStore store = ContentStoreInitializer.open("rawdata", configuration)) {
+        try (ContentStore store = ContentStoreProvider.open("rawdata", configuration)) {
             CrawlFault fault = generated.fault();
             Target target = new Target(store, CrawlShape.TOPIC, null, false);
             CrawlRun first = once(target, generated, generated.pages(true), generated.shape().threads(), fault);
@@ -98,7 +98,7 @@ final class CrawlRunner implements AutoCloseable {
      * @throws InterruptedException when the test is interrupted
      */
     Recrawls recrawl(GeneratedCrawl generated) throws InterruptedException {
-        try (ContentStore store = ContentStoreInitializer.open("rawdata", configuration)) {
+        try (ContentStore store = ContentStoreProvider.open("rawdata", configuration)) {
             Map<String, SitePage> pages = generated.pages(false);
             int threads = generated.shape().threads();
             CrawlRun crawl = once(new Target(store, CrawlShape.TOPIC, null, true), generated, pages, threads,

@@ -19,7 +19,7 @@ import io.descoped.dc.api.connector.WalkState;
 import io.descoped.dc.api.connector.WalkTasks;
 import io.descoped.dc.api.content.ContentStoreLimits;
 import io.descoped.dc.api.content.StoredMessage;
-import io.descoped.dc.api.error.ExecutionException;
+import io.descoped.dc.api.error.RunFailedException;
 import io.descoped.dc.api.fetch.FetchInfo;
 import io.descoped.dc.api.model.Function;
 import io.descoped.dc.api.model.Template;
@@ -352,7 +352,7 @@ final class WalkLoop implements StartRun {
         }
         ObjectNode summary = state.summary(key);
         if (!key.equals(last.key()) || summary == null || !KIND.equals(summary.path("kind").asText())) {
-            throw new ExecutionException("The topic holds another walk than that of " + connector.id()
+            throw new RunFailedException("The topic holds another walk than that of " + connector.id()
                     + ", or another mode: give the run a new topic");
         }
         replay(summary);
@@ -415,7 +415,7 @@ final class WalkLoop implements StartRun {
         writer.readPages(after, to, message -> {
             RecordPosition at = RecordPosition.parse(message.position());
             if (at == null || !key.equals(at.key())) {
-                throw new ExecutionException("The page topic holds a record of another walk than that of "
+                throw new RunFailedException("The page topic holds a record of another walk than that of "
                         + connector.id() + ": give the run a new topic");
             }
             if (RecordPosition.CHECKPOINT.equals(at.kind())) {
@@ -1207,7 +1207,7 @@ final class WalkLoop implements StartRun {
                     });
                 } catch (InterruptedException e) {
                     Thread.currentThread().interrupt();
-                    throw new ExecutionException(e);
+                    throw new RunFailedException(e);
                 } finally {
                     if (!nested) {
                         places.give();

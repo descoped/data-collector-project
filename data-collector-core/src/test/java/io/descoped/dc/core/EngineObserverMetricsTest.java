@@ -2,7 +2,7 @@ package io.descoped.dc.core;
 
 import io.descoped.dc.api.content.ContentStore;
 import io.descoped.dc.api.observer.EngineObserver;
-import io.descoped.dc.api.observer.NodeEvent;
+import io.descoped.dc.api.observer.FunctionEvent;
 import io.descoped.dc.api.observer.RequestEvent;
 import io.descoped.dc.testkit.RunStatus;
 import io.descoped.dc.core.metrics.MetricSamples;
@@ -149,8 +149,8 @@ class EngineObserverMetricsTest {
         final List<String> events = new CopyOnWriteArrayList<>();
 
         @Override
-        public void attemptFailed(NodeEvent operation, int attempt) {
-            events.add(ATTEMPT_FAILED + operation.type() + " " + operation.id() + " " + attempt);
+        public void attemptFailed(FunctionEvent operation, int attempt) {
+            events.add(ATTEMPT_FAILED + operation.kind() + " " + operation.function() + " " + attempt);
         }
 
         @Override

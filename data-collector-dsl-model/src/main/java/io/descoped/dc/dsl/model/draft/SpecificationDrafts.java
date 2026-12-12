@@ -29,7 +29,7 @@ import io.descoped.dc.api.model.api.Restart;
 import io.descoped.dc.api.model.api.Source;
 import io.descoped.dc.api.model.api.Start;
 import io.descoped.dc.api.model.api.Step;
-import io.descoped.dc.api.model.api.Store;
+import io.descoped.dc.api.model.api.StoreStep;
 import io.descoped.dc.api.model.auth.Audience;
 import io.descoped.dc.api.model.auth.ClientProof;
 import io.descoped.dc.api.model.auth.OAuthGrant;
@@ -569,7 +569,7 @@ public final class SpecificationDrafts {
                 lines.add("Deletions: a removed " + item + " comes with " + field(shape.removed()) + ".");
             }
             note(Place.at(at), 4, lines.toArray(String[]::new));
-            return new Items(jqQuery(split), jqQuery(keyQuery), Map.of(), List.of(new Store(new Template(item),
+            return new Items(jqQuery(split), jqQuery(keyQuery), Map.of(), List.of(new StoreStep(new Template(item),
                     Map.of())));
         }
 

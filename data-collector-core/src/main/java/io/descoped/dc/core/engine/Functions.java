@@ -1,6 +1,6 @@
 package io.descoped.dc.core.engine;
 
-import io.descoped.dc.api.error.ExecutionException;
+import io.descoped.dc.api.error.RunFailedException;
 import io.descoped.dc.api.model.Function;
 import io.descoped.dc.api.model.Value;
 import io.descoped.dc.api.model.api.Accept;
@@ -19,7 +19,7 @@ import io.descoped.dc.api.model.api.Retry;
 import io.descoped.dc.api.model.api.Start;
 import io.descoped.dc.api.model.api.StatusRange;
 import io.descoped.dc.api.model.api.Step;
-import io.descoped.dc.api.model.api.Store;
+import io.descoped.dc.api.model.api.StoreStep;
 import io.descoped.dc.api.model.api.StreamItems;
 import io.descoped.dc.api.model.connector.Connector;
 import io.descoped.dc.api.model.crawl.Crawl;
@@ -271,7 +271,7 @@ final class Functions {
             page = start.run(sender);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
-            throw new ExecutionException(e);
+            throw new RunFailedException(e);
         }
         if (page == null) {
             // only a crawl and a walk read no page, and neither is a journey
@@ -292,7 +292,7 @@ final class Functions {
                 again = start.restart(sender, refused.status());
             } catch (InterruptedException interrupted) {
                 Thread.currentThread().interrupt();
-                throw new ExecutionException(interrupted);
+                throw new RunFailedException(interrupted);
             }
             handOver(function, variables, caller, start, again);
         } finally {
@@ -346,7 +346,7 @@ final class Functions {
             start.run(sender);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
-            throw new ExecutionException(e);
+            throw new RunFailedException(e);
         }
     }
 
@@ -360,7 +360,7 @@ final class Functions {
             start.run(sender);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
-            throw new ExecutionException(e);
+            throw new RunFailedException(e);
         }
     }
 
@@ -438,7 +438,7 @@ final class Functions {
             }
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
-            throw new ExecutionException(e);
+            throw new RunFailedException(e);
         }
     }
 
@@ -485,11 +485,11 @@ final class Functions {
                 Object value = queries.value(query, frame.responseDocument(), frame.responseDocument(),
                         frame.variables());
                 if (value == null) {
-                    throw new ExecutionException(CARRY_MISSING + ": The feed '" + feed.id() + "' finds no value of"
+                    throw new RunFailedException(CARRY_MISSING + ": The feed '" + feed.id() + "' finds no value of"
                             + " its carry " + carry.name() + " on the page its pass ends at");
                 }
                 if (ValueText.of(value).getBytes(StandardCharsets.UTF_8).length > MOST_CARRIED) {
-                    throw new ExecutionException(CARRY_TOO_LONG + ": The carry " + carry.name() + " of the feed '"
+                    throw new RunFailedException(CARRY_TOO_LONG + ": The carry " + carry.name() + " of the feed '"
                             + feed.id() + "' is longer than " + MOST_CARRIED + " bytes");
                 }
                 carried.put(carry.name(), value);
@@ -578,7 +578,7 @@ final class Functions {
             return Listing.of(Listing.LIST, frame.path(), id, declared, committed);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
-            throw new ExecutionException(e);
+            throw new RunFailedException(e);
         }
     }
 
@@ -593,7 +593,7 @@ final class Functions {
         control.check();
         switch (step) {
             case Call call -> call(call, frame, at);
-            case Store store -> store(store, frame);
+            case StoreStep store -> store(store, frame);
             case Each each -> each(each, frame, at);
             case ProcessStep process -> processes.run(process, frame);
             case Items _ -> throw new IllegalStateException("A checked model has no " + step.kind() + " here");
@@ -631,7 +631,7 @@ final class Functions {
     }
 
     // stores at the position of the item the frame is under: the item itself with its state, or the function's response
-    private void store(Store store, Frame frame) {
+    private void store(StoreStep store, Frame frame) {
         Slot slot = frame.slot();
         if (frame.isItem()) {
             Map<String, Object> state = new LinkedHashMap<>();

@@ -19,7 +19,7 @@ import java.util.Map;
  * A <code>fetch with fetcher(name = value, ...)</code> line: a {@link Fetch}, each option read as an argument of a
  * call is ({@link ValueReader#argument}), a name alone a {@link Reference} to the same name. Two options of one name are
  * a mistake ({@link ModelCodes#DUPLICATE_ARGUMENT}); the first is kept. The line is at {@code .part("fetch")} of its
- * request in the source map, and each option at {@code .part("fetch").part("options").key(name)}.
+ * request in the text, and each option at {@code .part("fetch").part("options").key(name)}.
  */
 public final class FetchReader {
 
@@ -31,7 +31,7 @@ public final class FetchReader {
      *
      * @param reading the reading
      * @param fetch   the line
-     * @param place   the key of the line in the source map
+     * @param place   the key of the line in the text
      * @return the fetch
      */
     public static Fetch read(Reading reading, FetchWith fetch, StepAddress place) {

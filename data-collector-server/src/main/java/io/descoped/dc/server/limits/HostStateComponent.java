@@ -2,9 +2,9 @@ package io.descoped.dc.server.limits;
 
 import io.descoped.config.DynamicConfiguration;
 import io.descoped.dc.api.limits.HostStateStore;
-import io.descoped.dc.api.limits.HostStateStoreInitializer;
-import io.descoped.dc.application.spi.Component;
+import io.descoped.dc.api.limits.HostStateStoreProvider;
 import io.descoped.dc.core.health.HostLimits;
+import io.descoped.dc.server.base.spi.Component;
 
 import java.time.Duration;
 import java.time.format.DateTimeParseException;
@@ -19,7 +19,7 @@ import java.util.function.Supplier;
  * The server's store of host state, as a component of the application: opened when the application is made, before
  * any task runs, and given to the host limiter the tasks share, so a block and what the limiter learned of a host
  * outlive a restart of the server. It is the server's LMDB ({@code local}) unless {@code data.collector.limits.store}
- * names a provider of {@link HostStateStoreInitializer}, such as {@code postgres}, which instances of dc share: then
+ * names a provider of {@link HostStateStoreProvider}, such as {@code postgres}, which instances of dc share: then
  * the limiter shares the budget of each host and egress ({@code data.collector.limits.egress}) with them through
  * leases renewed every {@code data.collector.limits.lease}. A store that cannot be opened, a provider that is not
  * there, a name two providers give, an installed provider that cannot be loaded (named by its class), or a setting
@@ -76,7 +76,7 @@ public class HostStateComponent implements Component {
 
     // the store the configuration names: the LMDB of the server, or a provider's
     static HostStateStore open(DynamicConfiguration configuration) {
-        return open(configuration, HostStateStoreInitializer::names, HostStateStoreInitializer::open);
+        return open(configuration, HostStateStoreProvider::names, HostStateStoreProvider::open);
     }
 
     // with the names of the providers there are, and how the provider of a name opens its store

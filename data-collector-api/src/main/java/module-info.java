@@ -18,11 +18,11 @@ module io.descoped.dc.api {
     // module on the module path resolves without being required
     uses io.descoped.dc.api.ProcessorProvider;
     uses io.descoped.dc.api.connector.ConnectorProvider;
-    uses io.descoped.dc.api.content.ContentStoreInitializer;
+    uses io.descoped.dc.api.content.ContentStoreProvider;
     uses io.descoped.dc.api.draft.ApiDocumentReader;
     uses io.descoped.dc.api.fetch.FetcherProvider;
     uses io.descoped.dc.api.function.FunctionProvider;
-    uses io.descoped.dc.api.limits.HostStateStoreInitializer;
+    uses io.descoped.dc.api.limits.HostStateStoreProvider;
     uses io.descoped.dc.api.observer.EngineObserver;
     uses io.descoped.dc.api.query.QueryLanguage;
     uses io.descoped.dc.api.signing.SignerProvider;

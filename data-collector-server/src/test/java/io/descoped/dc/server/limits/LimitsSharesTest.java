@@ -181,9 +181,9 @@ class LimitsSharesTest {
     private void start() {
         int port = freePort();
         DynamicConfiguration configuration = DynamicConfiguration.builder()
-                .value("content.store", "rawdata")
+                .value("data.collector.content.store", "rawdata")
                 .value("rawdata.client.provider", "memory")
-                .value("http.host", "127.0.0.1")
+                .value("data.collector.server.host", "127.0.0.1")
                 // a spent budget of an hour is waited for, not a reason to end the run
                 .value("data.collector.limits.budget-wait", "PT3H")
                 .value("data.collector.integrityCheck.database.location", location.toString())

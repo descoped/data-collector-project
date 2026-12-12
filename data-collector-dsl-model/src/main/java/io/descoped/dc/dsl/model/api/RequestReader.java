@@ -23,7 +23,7 @@ import java.util.Map;
 
 /**
  * A request, with its lines ({@link RequestLineReader}) and its steps, and a feed, with its request lines, its start,
- * its steps, its next, its stop and its carry lines. A function is at {@code StepAddress.of(id)} in the source map,
+ * its steps, its next, its stop and its carry lines. A function is at {@code StepAddress.of(id)} in the text,
  * from its first word; the start, the next and the stop of a feed are its {@code .part("start")}, {@code .part("next")}
  * and {@code .part("stop")}, and its carry lines {@code .part("carry").index(i)}, each the line, with their fields
  * under them.
@@ -54,7 +54,7 @@ public final class RequestReader {
      * Reads a request.
      *
      * @param request    the written request
-     * @param at         the place of the function in the source map
+     * @param at         the place of the function in the text
      * @param parameters the names of its parameters
      * @return the request of the model
      */
@@ -73,7 +73,7 @@ public final class RequestReader {
      * Reads a feed.
      *
      * @param feed       the written feed
-     * @param at         the place of the function in the source map
+     * @param at         the place of the function in the text
      * @param parameters the names of its parameters
      * @return the feed of the model
      */

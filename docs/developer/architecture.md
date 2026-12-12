@@ -65,17 +65,17 @@ path. The integration tests and the collectors have tests only.
 | `data-collector-bom` | none | Manages the versions of the SDK's modules and of safe-buffers, and nothing else. |
 | `data-collector-api` | `io.descoped.dc.api` | The plug-in API: the service interfaces a plug-in implements and the plain values they take and give, the model of a specification (`model`), and the checks of a model (`plan`: `ModelChecks`, `Diagnostic`, `PlanException`). `internal.Providers` is exported to core and the server only. |
 | `data-collector-dsl` | `io.descoped.dc.dsl` | The text language, standing alone: the lexer and parser (`SpecificationParser`), the syntax tree (`syntax`), the formatter (`SpecificationFormatter`), and the tables of the language's features (`language`), with a package for each feature (`api`, `crawl`, `journey`, `auth`) that holds its table, grammar, printing and syntax records. It depends on the JDK alone. |
-| `data-collector-dsl-model` | `io.descoped.dc.dsl.model` | A text read into the model (`SpecificationReader`, with a `SourceMap` back to the text; the readers and writers of each feature are in a package of the feature, as in data-collector-dsl) and a model printed as text (`SpecificationPrinter`). |
+| `data-collector-dsl-model` | `io.descoped.dc.dsl.model` | A text read into the model (`SpecificationReader`, with a `TextPlaces` back to the text; the readers and writers of each feature are in a package of the feature, as in data-collector-dsl) and a model printed as text (`SpecificationPrinter`). |
 | `data-collector-core` | `io.descoped.dc.core` | The engine and what an application embeds: `executor` (`Worker`, `SpecificationCheck`, `DryRun`, `DestinationCheck`) and `certificate`. Behind them, not exported: the compile, the engine, the crawl, the logins and credentials, the values, the query languages `jq`, `xpath` and `regex`, the HTTP client, the host limiter. |
 | `data-collector-content-store-rawdata` | `io.descoped.dc.content.rawdata` | Content store `rawdata`: content to rawdata-client topics, optionally encrypted. |
-| `data-collector-content-store-discarding` | `io.descoped.dc.content.discarding` | Content store `discarding`: behaves as `rawdata` does and drops the content. The default of a `Worker` built without `content.store`. |
+| `data-collector-content-store-discarding` | `io.descoped.dc.content.discarding` | Content store `discarding`: behaves as `rawdata` does and drops the content. The default of a `Worker` built without `data.collector.content.store`. |
 | `data-collector-query-css` | `io.descoped.dc.query.css` | Query language `css`: CSS selectors for HTML, with jsoup. Exports nothing. |
-| `data-collector-fetcher-browser` | `io.descoped.dc.fetcher.browser` | Fetcher `browser`: a page rendered by Lightpanda over the Chrome DevTools Protocol, and a journey's session in Chromium. Exports nothing. |
+| `data-collector-fetcher-browser` | `io.descoped.dc.fetch.browser` | Fetcher `browser`: a page rendered by Lightpanda over the Chrome DevTools Protocol, and a journey's session in Chromium. Exports nothing. |
 | `data-collector-connector-sharepoint` | `io.descoped.dc.connector.sharepoint` | Connector `sharepoint`: the sites, drives and files of SharePoint Online through Microsoft Graph, by their delta links. Exports nothing, and is in the image. Its tests run on the class path with the test kit, against a tenant they simulate. |
 | `data-collector-limits-postgres` | `io.descoped.dc.limits.postgres` | Store of host state `postgres`: the budgets and leases of several instances of dc in PostgreSQL 18. Exports nothing, and is in the image. |
 | `data-collector-draft-odata` | `io.descoped.dc.draft.odata` | Reader of API documents `odata`: an OData CSDL XML `$metadata` read into the outline a draft is made from. Exports nothing, and is in the image. |
 | `data-collector-draft-openapi` | `io.descoped.dc.draft.openapi` | Reader of API documents `openapi`: an OpenAPI 3.0 or 3.1 document, JSON or YAML, read into the same outline. Exports nothing, and is in the image, with Jackson's YAML module and SnakeYAML. |
-| `data-collector-server-base` | `io.descoped.dc.application` | The Undertow application: discovery of components, services and controllers, authentication, routing, CORS, health and Prometheus metrics. |
+| `data-collector-server-base` | `io.descoped.dc.server.base` | The Undertow application: discovery of components, services and controllers, authentication, routing, CORS, health and Prometheus metrics. |
 | `data-collector-server` | `io.descoped.dc.server` | The server: plug-in layers, tasks, the check and the dry run of specifications, the language's features, the host limiter's endpoints, the store of host state, integrity check and recovery. The main class is `io.descoped.dc.server.Server`. |
 | `data-collector-testutils` | none (class path) | The test harness of dc's own tests: the embedded test server, its client and authenticator, the event feed of core's and the server's tests (`EventFeed`), a site of the kit on a host of a test (`Sites`), and the test connectors and fetchers. No plug-in's tests use it. |
 | `data-collector-testkit-base` | `io.descoped.dc.testkit.base` | The part of the test kit that runs no specification: the scripted source, the host of simulated sources, an OAuth issuer, recorded answers, a simulated web site and a host with a capacity (`io.descoped.dc.testkit.simulator`), keys and their certificates (`TestKey`), the contracts of the plug-ins (`io.descoped.dc.testkit.contract`), the documents of a plug-in's feature (`FeatureDocuments`), golden files and the golden file of a stream, a content store that refuses a publish, the captured log and the heap canary. It depends on the plug-in API and the language, not on core, and serves its sources with an HTTP/1.1 server of its own (`io.descoped.dc.testkit.http`, not exported), so no HTTP server of a library is on a plug-in's test path. |
@@ -101,10 +101,10 @@ flowchart BT
     rawdata["rawdata<br/>io.descoped.dc.content.rawdata"]
     discarding["discarding<br/>io.descoped.dc.content.discarding"]
     css["query-css<br/>io.descoped.dc.query.css"]
-    browser["fetcher-browser<br/>io.descoped.dc.fetcher.browser"]
+    browser["fetcher-browser<br/>io.descoped.dc.fetch.browser"]
     sharepoint["connector-sharepoint<br/>io.descoped.dc.connector.sharepoint"]
     postgres["limits-postgres<br/>io.descoped.dc.limits.postgres"]
-    base["server-base<br/>io.descoped.dc.application"]
+    base["server-base<br/>io.descoped.dc.server.base"]
     server["server<br/>io.descoped.dc.server"]
     testutils["testutils (class path)"]
     testkitbase["testkit-base"]
@@ -175,10 +175,10 @@ flowchart BT
   this repository builds, against the published coordinates ([Embedding dc](embedding.md)).
 
 The Descoped libraries the modules require are service-provider-api (`io.descoped.service.provider.api`: core,
-`rawdata`, the application), secrets-client (`io.descoped.secrets.api`: core, `rawdata`, `postgres`, the
-application), safe-buffers (`io.descoped.safe`, guarded memory: core, `rawdata`, `postgres`, the application),
-rawdata-client (`io.descoped.rawdata.api`: `rawdata`, the server), encryption-util (`rawdata`) and
-dynamic-configuration (`io.descoped.dynamic.config`: the application and the server, transitively).
+`rawdata`, server-base), secrets-client (`io.descoped.secrets.api`: core, `rawdata`, `postgres`, server-base),
+safe-buffers (`io.descoped.safe`, guarded memory: core, `rawdata`, `postgres`, server-base), rawdata-client
+(`io.descoped.rawdata.api`: `rawdata`), encryption-util (`rawdata`) and dynamic-configuration
+(`io.descoped.dynamic.config`: server-base and the server, transitively).
 
 ## The path of a specification
 
@@ -191,7 +191,7 @@ flowchart TB
     subgraph read["data-collector-dsl and dsl-model"]
         direction TB
         parse["SpecificationParser<br/>syntax tree, syntax.*"]
-        reader["SpecificationReader<br/>the model, model.*, SourceMap"]
+        reader["SpecificationReader<br/>the model, model.*, TextPlaces"]
         parse --> reader
     end
     subgraph compile["data-collector-core: the compile"]
@@ -231,7 +231,7 @@ flowchart TB
    `JourneyGrammar`, `AuthGrammar`). A mistake is a `SyntaxDiagnostic` with a `syntax.*` code.
 2. **The tree becomes the model.** `SpecificationReader.read(file, text)` parses the text and turns the tree into the
    records of `io.descoped.dc.api.model`. The first function is the start function. What the model cannot hold is a
-   `Diagnostic` with a `model.*` code. The `SourceMap` it gives finds the place in the text of each function, login,
+   `Diagnostic` with a `model.*` code. The `TextPlaces` it gives finds the place in the text of each function, login,
    step and field, by its `StepAddress`.
 3. **The model is compiled.** `SpecificationCheck.of(model, parameters)` runs `CompiledModel.compile`, which has five
    steps. A step runs only when the steps before it found no error, so an early error hides what a later step would
@@ -307,7 +307,7 @@ its first path segment, and answers `/ping` itself.
 | Kind | Classes of the server |
 |---|---|
 | Component | `BusinessSSLResourceComponent`, `ContentStoreComponent`, `RecoveryContentStoreComponent`, `HostStateComponent` |
-| Service | `WorkerService`, `RawdataFileSystemService`, `IntegrityCheckService`, `RecoveryService` |
+| Service | `WorkerService`, `TopicDumpService`, `IntegrityCheckService`, `RecoveryService` |
 | Controller | `TaskController` (`/tasks`), `SpecificationController` (`/specifications`), `LanguageController` (`/language`), `LimitsController` (`/limits`), `IntegrityCheckController` (`/check-integrity`), `RecoveryController` (`/recovery`) |
 
 server-base adds `HealthController` (`/health`) and `MetricsController` (`/metrics`). A task takes the path above:
@@ -376,7 +376,7 @@ credentials bound to the hop's origin. [The engine](engine.md) has the gates, co
 dc finds every provider of its plug-in API through `io.descoped.dc.api.internal.Providers`: its own, in the boot
 layer and on the class path, and those of the plug-ins the server loads from `data.collector.plugins.dir`, each folder
 in a module layer of its own. The API module declares `uses` for the eight services (`ProcessorProvider`,
-`ContentStoreInitializer`, `FetcherProvider`, `FunctionProvider`, `HostStateStoreInitializer`, `EngineObserver`,
+`ContentStoreProvider`, `FetcherProvider`, `FunctionProvider`, `HostStateStoreProvider`, `EngineObserver`,
 `QueryLanguage`, `SignerProvider`). The server makes and checks every provider of every plug-in before it installs
 any, so it starts with all of them or none. A provider found by its name (a content store, a store of host state) has
 a cheap constructor and `name()`, and one that fails to load stops the choice. [The SDK](sdk.md) and
@@ -502,8 +502,8 @@ where it is one test. One that is removed goes from this list and gets an entry 
 
 ## Content stores
 
-A content store is a provider of `ContentStoreInitializer`. Its `name()` is the name `content.store` chooses
-it by, and `ContentStoreInitializer.open(name, configuration)` finds the one provider with that name, checks the keys
+A content store is a provider of `ContentStoreProvider`. Its `name()` is the name `data.collector.content.store` chooses
+it by, and `ContentStoreProvider.open(name, configuration)` finds the one provider with that name, checks the keys
 it requires and initializes it. Both content stores extend `BufferingContentStore` (data-collector-api), which holds what
 stores do the same way: the buffers, the manifest (`manifest.json`, one entry per content), the page topic
 (`<topic>-pages`), the limits (`ContentStoreLimits`: a position of at most `rawdata.limits.max-position-bytes`, 2000
@@ -521,13 +521,13 @@ table or it is a defect; a provider gets no limit or feature of its own.
 | Content | Written, one message per published position, with every content key buffered for it and its manifest. | Dropped: no last message, and a consumer receives nothing. |
 | Last positions | In the topic, so they outlive the store (with rawdata-client's `memory` provider, for as long as its client lives). | In memory, gone with the store. |
 | Message ids | UUIDv7, as rawdata-client gives them. | None: there is no message. |
-| Encryption | Optional, with the keys `rawdata.encryption.keys` names. The stored lengths, and so the sizes the limits and the monitor count, are then more than the lengths given. | None. |
+| Encryption | Optional, with the keys `data.collector.content.rawdata.encryption.keys` names. The stored lengths, and so the sizes the limits and the monitor count, are then more than the lengths given. | None. |
 | Required configuration | `rawdata.client.provider`. | None. |
 | Reading a topic back (`read`) | Gives each message's contents, decrypted: from the first message to a position, or, with each message's id, between two message ids. | Fails: no message comes, so a crawl resumes and recrawls only from a store that keeps content. |
 | The last message (`last`) | Gives the topic's last message, decrypted, as soon as the publish returns. | None: every topic is empty, so a run on it starts from nothing. |
 
-The server's image ships `rawdata`, its default (`content.store=rawdata`), and `discarding`, which does nothing
-unless an operator names it. `discarding` is the default of a `Worker` built without `content.store`, which tests use. A record dc writes itself, such as a crawl's commit
+The server's image ships `rawdata`, its default (`data.collector.content.store=rawdata`), and `discarding`, which does nothing
+unless an operator names it. `discarding` is the default of a `Worker` built without `data.collector.content.store`, which tests use. A record dc writes itself, such as a crawl's commit
 record, has no request: its manifest entry has the resource type `record` and no URL, kind or HTTP info.
 [Plug-ins](plugins.md) tells how to write a content store; [Security](../user/security.md) has the encryption of
 content.
@@ -571,9 +571,9 @@ with a key (`client key`, `client certificate`, `client tls`) sends no client se
 | A signing key (`client key`, a signer's `key`) | Read into guarded memory for each signature, and closed. | The copy secrets-client hands over. | The key parsed for the signature (a `String` of a JWK or of a PEM, its DER, the key objects of the JDK), until the signature is made. |
 | The DPoP key (`Dpop`) | | | Made on the heap, there for the run. |
 | A certificate bundle: key, passphrase | Read into guarded memory when the bundle is loaded, and closed: the passphrase, and from a secrets provider the whole bundle (the files of a scanned directory are read straight into arrays). | The passphrase and PEM arrays, once the `SSLContext` is built. | The private key in the `SSLContext` and its bundle, for as long as the worker. |
-| The content encryption keys (`rawdata.encryption.keys`) | Read into guarded memory, copied (or decoded from Base64) into the content store's guarded memory (`ContentKeys`) and closed; there for as long as the content store, encryption-util encrypting with them in place through OpenSSL, and wiped when the store closes. | | |
+| The content encryption keys (`data.collector.content.rawdata.encryption.keys`) | Read into guarded memory, copied (or decoded from Base64) into the content store's guarded memory (`ContentKeys`) and closed; there for as long as the content store, encryption-util encrypting with them in place through OpenSSL, and wiped when the store closes. | | |
 | The password of the store of host state `postgres` | Held for as long as the store. | | A `String` while a connection opens, as the JDBC driver takes one (the driver wipes the arrays it makes of it, not the `String`). |
-| The server's API token (`http.authentication.bearer.secret`) | Read into guarded memory at start, its SHA-256 made there (safe-buffers' `Sha256`), and closed. | | The digest, for as long as the server; a request's token is a `String` of the request, compared by its SHA-256 in constant time. |
+| The server's API token (`data.collector.server.authentication.bearer.secret`) | Read into guarded memory at start, its SHA-256 made there (safe-buffers' `Sha256`), and closed. | | The digest, for as long as the server; a request's token is a `String` of the request, compared by its SHA-256 in constant time. |
 
 What a secrets provider does to fetch a secret before it is in guarded memory is secrets-client's own. Values from
 `setting '...'` and the configuration are not secrets in this sense: they are `String`s of the configuration for as

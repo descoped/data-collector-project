@@ -1,6 +1,6 @@
 package io.descoped.dc.core.engine;
 
-import io.descoped.dc.api.error.ExecutionException;
+import io.descoped.dc.api.error.RunFailedException;
 import io.descoped.dc.api.model.Function;
 import io.descoped.dc.api.model.Literal;
 import io.descoped.dc.api.model.Login;
@@ -243,7 +243,7 @@ public final class Origins {
                 if (origins(login.id()).stream().anyMatch(origin -> origin.host().equals(host))) {
                     return true;
                 }
-            } catch (ExecutionException _) {
+            } catch (RunFailedException _) {
                 // an origin that is not one names no host
             }
             if (login instanceof OAuthLogin oauth && host.equals(issuers.computeIfAbsent(oauth.id(),
@@ -291,7 +291,7 @@ public final class Origins {
      * @param login the id of the login
      * @param url   the URL, filled in
      * @return {@code true} when they may
-     * @throws ExecutionException when an origin the login lists is not one
+     * @throws RunFailedException when an origin the login lists is not one
      */
     boolean forLogin(String login, String url) {
         if (toSource(url) && !ownOnly.contains(login)) {
@@ -307,7 +307,7 @@ public final class Origins {
      *
      * @param login the id of the login
      * @return the origins, as URLs
-     * @throws ExecutionException when an origin the login lists is not one
+     * @throws RunFailedException when an origin the login lists is not one
      */
     public List<URI> ofLogin(String login) {
         Set<Origin> all = new LinkedHashSet<>();
@@ -331,7 +331,7 @@ public final class Origins {
                 Value value = login.origins().get(i);
                 String origin = values.fillPublic(value, parameters, "the origin " + (i + 1) + " of the login " + id);
                 if (!Origin.isOrigin(origin)) {
-                    throw new ExecutionException("The origin " + (i + 1) + " the login " + id + " lists is not an"
+                    throw new RunFailedException("The origin " + (i + 1) + " the login " + id + " lists is not an"
                             + " origin: http:// or https://, a host and an optional port, with no path, query or"
                             + " fragment");
                 }

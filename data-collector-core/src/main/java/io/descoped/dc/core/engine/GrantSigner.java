@@ -10,7 +10,7 @@ import com.nimbusds.jose.util.Base64;
 import com.nimbusds.jose.util.Base64URL;
 import com.nimbusds.jwt.JWTClaimsSet;
 import com.nimbusds.jwt.SignedJWT;
-import io.descoped.dc.api.error.ExecutionException;
+import io.descoped.dc.api.error.RunFailedException;
 import io.descoped.dc.api.model.Value;
 import io.descoped.dc.api.model.auth.Audience;
 import io.descoped.dc.api.model.auth.ClientProof;
@@ -106,14 +106,14 @@ final class GrantSigner {
      * @param id    the id of the login, for a failure
      * @param proof the client line
      * @return the key
-     * @throws ExecutionException when the bundle is not loaded, or the key cannot be read or is not one dc signs with
+     * @throws RunFailedException when the bundle is not loaded, or the key cannot be read or is not one dc signs with
      */
     SigningKey key(String id, ClientProof proof) {
         try {
             return switch (proof.kind()) {
                 case CERTIFICATE -> {
                     if (certificates == null || !certificates.getBundleNames().contains(proof.name())) {
-                        throw new ExecutionException("The certificate bundle '" + proof.name() + "' of the login '"
+                        throw new RunFailedException("The certificate bundle '" + proof.name() + "' of the login '"
                                 + id + "' is not loaded");
                     }
                     yield SigningKeys.of(proof.name(), certificates.getCertificateContext(proof.name()));
@@ -123,7 +123,7 @@ final class GrantSigner {
                         + " nothing");
             };
         } catch (IllegalStateException | EvaluationException e) {
-            throw new ExecutionException("The key of the login '" + id + "' cannot sign: " + e.getMessage());
+            throw new RunFailedException("The key of the login '" + id + "' cannot sign: " + e.getMessage());
         }
     }
 
@@ -137,7 +137,7 @@ final class GrantSigner {
      * @param offered the algorithms the issuer's metadata takes, or {@code null} when it does not say
      * @param fapi    whether the login is under {@code profile fapi 2}
      * @return the algorithm
-     * @throws ExecutionException when the issuer takes none of the key's, or, under {@code fapi 2}, none FAPI 2.0
+     * @throws RunFailedException when the issuer takes none of the key's, or, under {@code fapi 2}, none FAPI 2.0
      *                            allows
      */
     static String algorithm(String id, SigningKey key, List<String> offered, boolean fapi) {
@@ -147,7 +147,7 @@ final class GrantSigner {
                     return algorithm;
                 }
             }
-            throw new ExecutionException("The login '" + id + "' cannot sign with an algorithm FAPI 2.0 allows ("
+            throw new RunFailedException("The login '" + id + "' cannot sign with an algorithm FAPI 2.0 allows ("
                     + String.join(", ", FAPI_ALGORITHMS) + "): its key signs with " + String.join(", ",
                     key.algorithms()) + ", and the issuer's metadata takes "
                     + (offered == null ? "none it names" : String.join(", ", offered)));
@@ -160,7 +160,7 @@ final class GrantSigner {
                 return algorithm;
             }
         }
-        throw new ExecutionException("The issuer of the login '" + id + "' takes no algorithm its key signs with: the"
+        throw new RunFailedException("The issuer of the login '" + id + "' takes no algorithm its key signs with: the"
                 + " key signs with " + String.join(", ", key.algorithms()));
     }
 
@@ -173,7 +173,7 @@ final class GrantSigner {
      * @param id    the id of the login, for a failure
      * @param proof the client line
      * @param key   the key that signs, or {@code null} for a {@code client tls}
-     * @throws ExecutionException when the key is weaker, or the bundle of a {@code client tls} is not loaded
+     * @throws RunFailedException when the key is weaker, or the bundle of a {@code client tls} is not loaded
      */
     void requireFapiStrength(String id, ClientProof proof, SigningKey key) {
         PublicKey publicKey;
@@ -181,7 +181,7 @@ final class GrantSigner {
             publicKey = key.publicKey();
         } else if (proof.kind() == ClientProof.Kind.TLS) {
             if (certificates == null || !certificates.getBundleNames().contains(proof.name())) {
-                throw new ExecutionException("The certificate bundle '" + proof.name() + "' of the login '" + id
+                throw new RunFailedException("The certificate bundle '" + proof.name() + "' of the login '" + id
                         + "' is not loaded");
             }
             publicKey = certificates.getCertificateContext(proof.name()).keyPair().getPublic();
@@ -195,7 +195,7 @@ final class GrantSigner {
             default -> false;
         };
         if (!strong) {
-            throw new ExecutionException("The key of the login '" + id + "' is weaker than FAPI 2.0 allows: an RSA key"
+            throw new RunFailedException("The key of the login '" + id + "' is weaker than FAPI 2.0 allows: an RSA key"
                     + " of at least " + FAPI_RSA_BITS + " bits, an elliptic curve key of at least " + FAPI_EC_BITS
                     + " bits, or Ed25519");
         }
@@ -290,12 +290,12 @@ final class GrantSigner {
         try {
             jwt.sign(new KeySigner(key));
         } catch (EvaluationException | IllegalStateException e) {
-            throw new ExecutionException("The login '" + id + "' could not sign with its key: " + e.getMessage());
+            throw new RunFailedException("The login '" + id + "' could not sign with its key: " + e.getMessage());
         } catch (JOSEException e) {
             // nimbus-jose-jwt wraps what the key threw. The key is read again for each signature and may fail then:
             // its message names the key, never a value; anything else is named by its class
             Throwable cause = e.getCause();
-            throw new ExecutionException("The login '" + id + "' could not sign with its key: "
+            throw new RunFailedException("The login '" + id + "' could not sign with its key: "
                     + (cause instanceof EvaluationException || cause instanceof IllegalStateException
                     ? cause.getMessage() : e.getClass().getSimpleName()));
         }
@@ -307,7 +307,7 @@ final class GrantSigner {
         try {
             return Base64URL.encode(MessageDigest.getInstance("SHA-256").digest(certificate.getEncoded()));
         } catch (CertificateEncodingException | NoSuchAlgorithmException e) {
-            throw new ExecutionException("A certificate of the client cannot go with what it signs: "
+            throw new RunFailedException("A certificate of the client cannot go with what it signs: "
                     + e.getClass().getSimpleName());
         }
     }
@@ -317,7 +317,7 @@ final class GrantSigner {
             certificate.checkValidity();
             return Base64.encode(certificate.getEncoded());
         } catch (CertificateEncodingException | CertificateExpiredException | CertificateNotYetValidException e) {
-            throw new ExecutionException("A certificate of the client cannot go with what it signs: "
+            throw new RunFailedException("A certificate of the client cannot go with what it signs: "
                     + e.getClass().getSimpleName());
         }
     }

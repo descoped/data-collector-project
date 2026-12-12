@@ -15,7 +15,7 @@ import io.descoped.dc.api.model.api.ProcessStep;
 import io.descoped.dc.api.model.api.Request;
 import io.descoped.dc.api.model.api.ResponseBody;
 import io.descoped.dc.api.model.api.Step;
-import io.descoped.dc.api.model.api.Store;
+import io.descoped.dc.api.model.api.StoreStep;
 import io.descoped.dc.api.model.api.StreamItems;
 import io.descoped.dc.api.model.auth.LoginRequest;
 import io.descoped.dc.api.model.journey.JourneyRequest;
@@ -183,7 +183,7 @@ final class AcceptDefaults {
                 }
                 case Call call -> call.arguments().values().forEach(argument -> query(argument, onResponse, read));
                 case ProcessStep _ -> read.add(ANY);
-                case Store _ -> {
+                case StoreStep _ -> {
                     // what is stored is taken as the source gives it
                 }
             }

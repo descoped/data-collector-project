@@ -5,7 +5,7 @@ import com.nimbusds.jose.jwk.ECKey;
 import io.descoped.dc.core.executor.WorkerSeams;
 import io.descoped.dc.core.executor.WorkerSeams.Exchange;
 import io.descoped.dc.core.http.Request;
-import io.descoped.dc.fetcher.browser.simulator.ScriptedChromium;
+import io.descoped.dc.fetch.browser.simulator.ScriptedChromium;
 import io.descoped.dc.test.fetch.ScriptedFetcher;
 import io.descoped.dc.testkit.simulator.SimulatedSite;
 import io.descoped.dc.testkit.simulator.SimulatedSite.Page;
@@ -154,9 +154,9 @@ class JourneyOAuthTest {
                 .map(Sites.mapping(siteHost, SITE))
                 .serve(oauth)
                 .configure(ScriptedFetcher.JOURNAL_KEY, journal)
-                .configure("rawdata.encryption.secrets.provider", "safe-configuration")
-                .configure("rawdata.encryption.secrets.property-resource-path", secrets.toString())
-                .configure("rawdata.encryption.keys", "content.key")
+                .configure("data.collector.content.rawdata.encryption.secrets.provider", "safe-configuration")
+                .configure("data.collector.content.rawdata.encryption.secrets.property-resource-path", secrets.toString())
+                .configure("data.collector.content.rawdata.encryption.keys", "content.key")
                 .configure("data.collector.secrets.provider", "mounted")
                 .configure("data.collector.secrets.mounted.directory", mounted.toString())
                 .bindIssuers(KEY, oauth.issuer())

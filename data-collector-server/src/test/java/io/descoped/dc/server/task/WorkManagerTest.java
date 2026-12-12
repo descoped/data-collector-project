@@ -55,7 +55,7 @@ class WorkManagerTest {
         return Worker.newBuilder()
                 .specification(SpecificationTexts.read(text))
                 .readAhead(5)
-                .configuration(Map.of("content.store", "rawdata", "rawdata.client.provider", "memory"))
+                .configuration(Map.of("data.collector.content.store", "rawdata", "rawdata.client.provider", "memory"))
                 .build();
     }
 

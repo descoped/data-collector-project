@@ -34,7 +34,7 @@ import io.descoped.dc.api.model.api.Source;
 import io.descoped.dc.api.model.api.Start;
 import io.descoped.dc.api.model.api.StatusRange;
 import io.descoped.dc.api.model.api.Stop;
-import io.descoped.dc.api.model.api.Store;
+import io.descoped.dc.api.model.api.StoreStep;
 import io.descoped.dc.api.model.api.StreamFormat;
 import io.descoped.dc.api.model.api.StreamItems;
 import io.descoped.dc.api.model.api.Text;
@@ -195,10 +195,10 @@ class ModelSecretsTest {
                 List.of(
                         new Call(FEED, ordered(entry("argument", QUERY))),
                         new Items(QUERY, QUERY, ordered(entry("variable", QUERY)), List.of(
-                                new Store(TEMPLATE, ordered(entry("state", TEMPLATE), entry("other", CALL))))),
+                                new StoreStep(TEMPLATE, ordered(entry("state", TEMPLATE), entry("other", CALL))))),
                         new Each(QUERY, List.of()),
                         new ProcessStep("processor", List.of("yielded")),
-                        new Store(CALL, Map.of())));
+                        new StoreStep(CALL, Map.of())));
         Feed feed = new Feed(FEED, List.of(), TEMPLATE, "login", null, FETCH, ordered(entry("Authorization", List.of(TEMPLATE,
                 CALL))),
                 new Retry(503, Duration.ofSeconds(1)), List.of(), Start.get("from", TEMPLATE, QUERY),

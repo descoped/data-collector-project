@@ -4,7 +4,7 @@ import io.descoped.dc.api.observer.ContentEvent;
 import io.descoped.dc.api.observer.EngineObserver;
 import io.descoped.dc.api.observer.HostEvent;
 import io.descoped.dc.api.observer.LimitWindow;
-import io.descoped.dc.api.observer.NodeEvent;
+import io.descoped.dc.api.observer.FunctionEvent;
 import io.descoped.dc.api.observer.Observation;
 import io.descoped.dc.api.observer.PositionEvent;
 import io.descoped.dc.api.observer.RequestEvent;
@@ -73,12 +73,12 @@ public abstract class EngineObserverContract {
             return new Run(new WorkerEvent(workerId, "contract-specification", "contract"), "contract-topic");
         }
 
-        NodeEvent feed() {
-            return new NodeEvent(worker.workerId(), "Feed", "page-loop");
+        FunctionEvent feed() {
+            return new FunctionEvent(worker.workerId(), "Feed", "page-loop");
         }
 
-        NodeEvent get() {
-            return new NodeEvent(worker.workerId(), "Get", "item");
+        FunctionEvent get() {
+            return new FunctionEvent(worker.workerId(), "Get", "item");
         }
 
         HostEvent host() {

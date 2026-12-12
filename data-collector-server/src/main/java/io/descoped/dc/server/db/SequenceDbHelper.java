@@ -2,10 +2,10 @@ package io.descoped.dc.server.db;
 
 import io.descoped.config.DynamicConfiguration;
 import io.descoped.dc.api.content.ContentTopics;
+import io.descoped.dc.api.content.ContentTopics;
 import io.descoped.dc.api.ids.TimeOrderedIds;
 import io.descoped.dc.core.util.CommonUtils;
 import io.descoped.dc.server.recovery.PositionAndIdVersion;
-import io.descoped.rawdata.api.RawdataTopics;
 import org.lmdbjava.CursorIterable;
 import org.lmdbjava.Dbi;
 import org.lmdbjava.Txn;
@@ -85,7 +85,7 @@ public class SequenceDbHelper {
 
     /**
      * The directory of a topic's index under the directory of the indexes. The topic must be a valid rawdata topic
-     * name ({@link RawdataTopics}), so it is never spliced into the path as anything but one plain directory name.
+     * name ({@link ContentTopics}), so it is never spliced into the path as anything but one plain directory name.
      *
      * @param location the directory of the indexes
      * @param topic    the topic
@@ -94,7 +94,7 @@ public class SequenceDbHelper {
      */
     public static Path topicDirectory(Path location, String topic) {
         // a valid name is one segment of letters, digits, '_', '.' and '-' that starts with a letter or digit
-        return location.resolve(RawdataTopics.requireValid(topic));
+        return location.resolve(ContentTopics.requireValid(topic));
     }
 
     /**

@@ -713,7 +713,7 @@ specification has once it is read, which tools and embedding applications use
 | `Within` | `prefix`, and `except`, the prefixes it leaves out |
 | `SitemapSource` | `RobotsSitemaps`, the `Sitemap:` lines of the `robots.txt` of each origin of the scope, or `SitemapUrl` with its `url` |
 
-A diagnostic of a check has an address, which the source map turns into a line and a column. The address of a crawl
+A diagnostic of a check has an address, which the places of the text turn into a line and a column. The address of a crawl
 is its id (`site`), and the parts under it are these: the `auth` line `login`; the `fetch with` line `fetch`, each of
 its options under it as a request's are; each `within` line `within[i]` (`site:within[0]`), its prefix the field
 `prefix`, and each except `except[j]` under it (`site:within[0]:except[0]`); each source of `sitemaps from`

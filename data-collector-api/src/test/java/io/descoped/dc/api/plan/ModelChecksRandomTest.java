@@ -26,7 +26,7 @@ import io.descoped.dc.api.model.api.Source;
 import io.descoped.dc.api.model.api.Start;
 import io.descoped.dc.api.model.api.Step;
 import io.descoped.dc.api.model.api.Stop;
-import io.descoped.dc.api.model.api.Store;
+import io.descoped.dc.api.model.api.StoreStep;
 import io.descoped.dc.api.model.api.StreamFormat;
 import io.descoped.dc.api.model.api.StreamItems;
 import io.descoped.dc.api.model.api.Text;
@@ -167,7 +167,7 @@ class ModelChecksRandomTest {
             int kind = random.nextInt(depth < 3 ? 6 : 4);
             return switch (kind) {
                 case 0, 3 -> call();
-                case 1 -> new Store(new Template("k"), Map.of());
+                case 1 -> new StoreStep(new Template("k"), Map.of());
                 case 2 -> new ProcessStep("processor", List.of("yielded"));
                 case 4 -> new Items(query(0), query(0), Map.of(VALUE, query(0)), steps(depth + 1));
                 default -> new Each(query(0), steps(depth + 1));

@@ -120,17 +120,17 @@ class ValuesTest {
         assertEquals("5", values().fillPublic(new Literal(5L), Map.of(), FIELD), "as text, a literal is written as it is");
     }
 
-    // a setting reads the configuration's key under spec., and only there; a key that is not set is nothing, which a
+    // a setting reads the configuration's key under data.collector.settings., and only there; a key that is not set is nothing, which a
     // text cannot hold
     @Test
     void thatASettingReadsTheSpecConfigurationOnly() {
-        Map<String, String> configuration = Map.of("spec.foo", "bar", "other", "x", "spec.", "empty name");
+        Map<String, String> configuration = Map.of("data.collector.settings.foo", "bar", "other", "x", "data.collector.settings.", "empty name");
         Map<String, String> settings = Values.settings(new ConfigurationMap(configuration));
         assertEquals(Map.of("foo", "bar"), settings);
 
         Values values = Values.of(settings, functions());
         assertEquals("bar", values.value(new Setting("foo"), Map.of(), FIELD));
-        assertNull(values.value(new Setting("other"), Map.of(), FIELD), "a key outside spec. is not a setting");
+        assertNull(values.value(new Setting("other"), Map.of(), FIELD), "a key outside data.collector.settings. is not a setting");
         assertNull(values.value(new Setting("missing"), Map.of(), FIELD));
         Setting missing = new Setting("missing");
         EvaluationException failure = assertThrows(EvaluationException.class,

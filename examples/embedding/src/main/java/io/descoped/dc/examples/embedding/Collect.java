@@ -1,7 +1,7 @@
 package io.descoped.dc.examples.embedding;
 
 import io.descoped.dc.api.content.ContentStore;
-import io.descoped.dc.api.content.ContentStoreInitializer;
+import io.descoped.dc.api.content.ContentStoreProvider;
 import io.descoped.dc.api.content.ContentStreamBuffer;
 import io.descoped.dc.api.content.ContentStreamConsumer;
 import io.descoped.dc.api.model.Specification;
@@ -72,7 +72,7 @@ public final class Collect {
     // a rawdata store in memory; the host mapping sends the requests for the text's origin to the source at hand
     static Map<String, String> configuration(String hostMapping) {
         Map<String, String> configuration = new LinkedHashMap<>();
-        configuration.put("content.store", "rawdata");
+        configuration.put("data.collector.content.store", "rawdata");
         configuration.put("rawdata.client.provider", "memory");
         configuration.put("data.collector.http.hostMapping", hostMapping);
         return configuration;
@@ -93,7 +93,7 @@ public final class Collect {
     static Collected collect(Specification specification, Map<String, String> configuration)
             throws InterruptedException {
         AtomicReference<WorkerStatus> status = new AtomicReference<>();
-        try (ContentStore store = ContentStoreInitializer.open("rawdata", configuration)) {
+        try (ContentStore store = ContentStoreProvider.open("rawdata", configuration)) {
             Worker worker = Worker.newBuilder()
                     .specification(specification)
                     .configuration(configuration)

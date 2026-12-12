@@ -2,7 +2,7 @@ package io.descoped.dc.integration.engine;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import io.descoped.dc.api.content.ContentStore;
-import io.descoped.dc.api.content.ContentStoreInitializer;
+import io.descoped.dc.api.content.ContentStoreProvider;
 import io.descoped.dc.api.plan.Diagnostic;
 import io.descoped.dc.core.executor.DryRun;
 import io.descoped.dc.core.executor.SpecificationCheck;
@@ -73,12 +73,12 @@ class CrawlFetcherTest {
                 .page(SITE + "/legacy", Page.status(405));
         String journal = UUID.randomUUID().toString();
         Map<String, String> configuration = new LinkedHashMap<>();
-        configuration.put("content.store", "rawdata");
+        configuration.put("data.collector.content.store", "rawdata");
         configuration.put("rawdata.client.provider", "memory");
         configuration.put("data.collector.http.hostMapping", Sites.mapping(siteHost, SITE));
         configuration.put("data.collector.limits.crawl-default.spacing", "PT0S");
         configuration.put(ScriptedFetcher.JOURNAL_KEY, journal);
-        try (ContentStore store = ContentStoreInitializer.open("rawdata", configuration)) {
+        try (ContentStore store = ContentStoreProvider.open("rawdata", configuration)) {
             Worker.newBuilder()
                     .specification(SpecificationCase.read(SPECIFICATION))
                     .configuration(configuration)
@@ -119,7 +119,7 @@ class CrawlFetcherTest {
                 .page(SITE + "/", Page.html("<html><body>start</body></html>"));
         String journal = UUID.randomUUID().toString();
         Map<String, String> configuration = new LinkedHashMap<>();
-        configuration.put("content.store", "rawdata");
+        configuration.put("data.collector.content.store", "rawdata");
         configuration.put("rawdata.client.provider", "memory");
         configuration.put("data.collector.http.hostMapping", Sites.mapping(siteHost, SITE));
         configuration.put("data.collector.limits.crawl-default.spacing", "PT0S");
@@ -137,7 +137,7 @@ class CrawlFetcherTest {
                 }
                 """.formatted(options);
         List<JsonNode> records = new ArrayList<>();
-        try (ContentStore store = ContentStoreInitializer.open("rawdata", configuration)) {
+        try (ContentStore store = ContentStoreProvider.open("rawdata", configuration)) {
             Worker.newBuilder()
                     .specification(SpecificationCase.read(text))
                     .configuration(configuration)
@@ -207,13 +207,13 @@ class CrawlFetcherTest {
                 .page(SITE + "/legacy", Page.status(405));
         String journal = UUID.randomUUID().toString();
         Map<String, String> configuration = new LinkedHashMap<>();
-        configuration.put("content.store", "rawdata");
+        configuration.put("data.collector.content.store", "rawdata");
         configuration.put("rawdata.client.provider", "memory");
         configuration.put("data.collector.http.hostMapping", Sites.mapping(siteHost, SITE));
         configuration.put("data.collector.limits.crawl-default.spacing", "PT0S");
         configuration.put(ScriptedFetcher.JOURNAL_KEY, journal);
         List<String> entries = new ArrayList<>();
-        try (ContentStore store = ContentStoreInitializer.open("rawdata", configuration)) {
+        try (ContentStore store = ContentStoreProvider.open("rawdata", configuration)) {
             for (String topic : List.of("site", "again")) {
                 site.forgetRequests();
                 Worker.newBuilder()

@@ -39,7 +39,7 @@ The embedding API is what an application compiles against. It is made of these p
 |---|---|---|
 | `io.descoped.dc.core` | `io.descoped.dc.core.executor` | `Worker` and `Worker.WorkerBuilder`; `WorkerObserver`, `WorkerObservable` and `WorkerStatus`; `SpecificationCheck`; `DryRun` with its records, and `HostStatus`; `DestinationCheck`; the failures `WorkerException`, `TerminationException`, `ParameterException`, `UnresolvedNameException` and `DryRunRefusedException` |
 | `io.descoped.dc.core` | `io.descoped.dc.core.certificate` | the client certificate bundle a worker can be given: `BusinessSSLResource`, and `SecretManagerSSLResource`, which reads one from a secrets provider |
-| `io.descoped.dc.dsl.model` | `io.descoped.dc.dsl.model` | `SpecificationReader` with `ReadResult`, `SpecificationPrinter` with `PrintResult`, `SourceMap` and `SourcePlace`, and the codes `ModelCodes` and `PrintCodes` |
+| `io.descoped.dc.dsl.model` | `io.descoped.dc.dsl.model` | `SpecificationReader` with `ReadResult`, `SpecificationPrinter` with `PrintResult`, `TextPlaces` and `TextPlace`, and the codes `ModelCodes` and `PrintCodes` |
 | `io.descoped.dc.dsl` | `io.descoped.dc.dsl`, `.language`, `.syntax`, `.api`, `.crawl`, `.journey`, `.auth` | the parser, the formatter, the syntax tree and the tables of the language, with the syntax records of each feature in the package of the feature |
 | `io.descoped.dc.api` | its exported packages | the plug-in API: the model (`io.descoped.dc.api.model`), the diagnostics (`io.descoped.dc.api.plan`), the content store (`io.descoped.dc.api.content`) and the services a plug-in provides ([the SDK](sdk.md)) |
 
@@ -139,7 +139,7 @@ and of safe-buffers, the guarded memory they keep secrets in, and depends on the
 | a rawdata-client provider | where `rawdata` writes. The provider `memory` is in `rawdata-client-api`, which the content store brings. Another one (`io.descoped.rawdata:rawdata-client-provider-filesystem`, `-postgres`, `-gcs`, `-s3`) is added with the version of the root POM's `rawdata-client.version`; the BOM does not manage it. |
 | a secrets provider | where a run reads its secrets, when it reads any: `safe-configuration` comes with core; another one of secrets-client (`mounted`, `google-secret-manager`, `aws-secrets-manager`) is added as a `runtime` dependency. |
 
-A worker built without a content store makes one from the configuration key `content.store`, which is
+A worker built without a content store makes one from the configuration key `data.collector.content.store`, which is
 `discarding` when the configuration does not set it. Core does not bring that content store, so such a worker fails to
 build unless `data-collector-content-store-discarding` is on the path. The example gives its worker a store
 it opened itself, as the section [Building a worker](#building-a-worker) shows.
@@ -205,7 +205,7 @@ the printer ask of it (the words of a block, the owner of a word, the words a li
 builds one from tables; neither is part of the embedding API, and both may change before the SDK's first release. A
 `Language` never changes once made: dc makes it once for the installed providers.
 
-A `ReadResult` has a model and its `SourceMap`, or [diagnostics](../glossary.md#diagnostic), never both.
+A `ReadResult` has a model and its `TextPlaces`, or [diagnostics](../glossary.md#diagnostic), never both.
 
 - When the parser finds a mistake, the reading stops there. Each mistake is a diagnostic with a `syntax.*` code, or a
   `spec.*` code when the text does not keep to its `uses` line, and there is no model.
@@ -226,9 +226,9 @@ ERROR syntax.repeated (specification) [220-225] at bad.dc:11:5: a second 'start'
 `PlanException` (`io.descoped.dc.api.plan`) is the plug-in API's exception for a list of diagnostics. The worker and
 the dry run throw it too, so an application can handle a mistake in the text and a finding of the check in one place.
 
-### The source map
+### The places in the text
 
-A `SourceMap` gives the place in the text of each part of the model, as a `SourcePlace`: the file, the line and the
+A `TextPlaces` gives the place in the text of each part of the model, as a `TextPlace`: the file, the line and the
 column (from 1, the column counted in UTF-16 units), and the offsets of the part in the text.
 
 - The parts of the specification itself are found by kind: `topic()`, `uses()`, `use(feature)`, `parameter(name)`,
@@ -237,12 +237,12 @@ column (from 1, the column counted in UTF-16 units), and the offsets of the part
 - A function is found by `function(id)` (from its first word to its closing brace) and `functionName(id)`. A step is
   found by `step(functionId, index, nested...)`, its index path through the steps.
 - Anything else is found by a `StepAddress` (`io.descoped.dc.api.plan`), as a diagnostic of the check names it, with
-  `find(address)`. The Javadoc of `SourceMap` lists the address of every part: a step is `.step("steps", i)`, a field
+  `find(address)`. The Javadoc of `TextPlaces` lists the address of every part: a step is `.step("steps", i)`, a field
   of a function or a step is `.part(field)`, by the name of its record component, and a login is
   `StepAddress.login(id)`.
 
 A part the model has and the text left out, such as a request without a body, has no place. For the example,
-`read.sourceMap().function("events")` is `events.dc:9:3`.
+`read.places().function("events")` is `events.dc:9:3`.
 
 ## Checking the model
 
@@ -282,26 +282,26 @@ a default cannot be evaluated or the topic filled in is not a topic name.
 ### Placing a finding in the text
 
 A diagnostic of the check names its place in the model's terms: an address (`StepAddress`) and a field, never the
-text of a step. An application that read the text finds the place with the source map, as the server does for
+text of a step. An application that read the text finds the place with `TextPlaces`, as the server does for
 `POST /specifications/validate`. The field is found first, then the step or function of the address:
 
 ```java
-static Optional<SourcePlace> place(Diagnostic diagnostic, SourceMap sourceMap) {
+static Optional<TextPlace> place(Diagnostic diagnostic, TextPlaces places) {
     StepAddress address = diagnostic.address();
     if (address == null) {
-        return Optional.empty(); // about the whole specification: sourceMap.topic(), uses(), parameter(name) ...
+        return Optional.empty(); // about the whole specification: places.topic(), uses(), parameter(name) ...
     }
     if (diagnostic.field() != null) {
-        Optional<SourcePlace> field = sourceMap.find(address.part(diagnostic.field()));
+        Optional<TextPlace> field = places.find(address.part(diagnostic.field()));
         if (field.isPresent()) {
             return field;
         }
     }
-    return sourceMap.find(address);
+    return places.find(address);
 }
 ```
 
-`SourcePlace.origin()` gives a `Diagnostic.Origin`, which a new `Diagnostic` with the same other components carries.
+`TextPlace.place()` gives a `Diagnostic.Place`, which a new `Diagnostic` with the same other components carries.
 With `jq '.next['` in place of `jq '.next'`, the check prints the first line below, and the place found is the second:
 
 ```
@@ -320,7 +320,7 @@ content store it opened and an observer of the run's end:
 
 ```java
 AtomicReference<WorkerStatus> status = new AtomicReference<>();
-try (ContentStore store = ContentStoreInitializer.open("rawdata", configuration)) {
+try (ContentStore store = ContentStoreProvider.open("rawdata", configuration)) {
     Worker worker = Worker.newBuilder()
             .specification(specification)
             .configuration(configuration)
@@ -339,7 +339,7 @@ A model cannot be changed, so one model can be given to any number of workers, a
 |---|---|
 | `specification(Specification)` | The model to run. Required. |
 | `configuration(Map<String, String>)` | The configuration, copied. See [Configuration](#configuration). |
-| `contentStore(ContentStore)` | The content store. The worker never closes a store given here. Without one, each `build()` opens one from `content.store` (default `discarding`), logs a warning, and the worker closes that store when its run ends. |
+| `contentStore(ContentStore)` | The content store. The worker never closes a store given here. Without one, each `build()` opens one from `data.collector.content.store` (default `discarding`), logs a warning, and the worker closes that store when its run ends. |
 | `keepContentStoreOpenOnWorkerCompletion(boolean)` | Leaves the worker's topics, and a store the worker made, open when the run ends. Whoever reads the store afterwards closes it, or it keeps its topics' writer lock. |
 | `parameter(name, value)` | A value for a parameter of the specification, as text, in place of its default, as a task gives it. The text is read as the type of the default (a whole number, `true` or `false`, or text) and is never evaluated, also when it holds `${...}`. |
 | `topic(String)` | The topic of the whole run, in place of the specification's. |
@@ -376,13 +376,13 @@ guard.
 
 The configuration is a map of text keys to text values, read as they are. The worker, the engine, the content store
 provider and the secrets provider read their keys from it. A specification reads a `setting 'name'` from the key
-`spec.name`, and no other key. Every key and its default is in [the configuration reference](../user/configuration.md).
+`data.collector.settings.name`, and no other key. Every key and its default is in [the configuration reference](../user/configuration.md).
 The example sets three:
 
 ```java
 static Map<String, String> configuration(String hostMapping) {
     Map<String, String> configuration = new LinkedHashMap<>();
-    configuration.put("content.store", "rawdata");
+    configuration.put("data.collector.content.store", "rawdata");
     configuration.put("rawdata.client.provider", "memory");
     configuration.put("data.collector.http.hostMapping", hostMapping);
     return configuration;
@@ -486,7 +486,7 @@ static DryRun.Result tryPage(Specification specification, byte[] page) {
 
 The arguments are the model, the id of the function, the saved response, the values of the specification's
 parameters as text (as a task gives them), the arguments of the function's own parameters (as a call gives them, and
-a feed's paging value under its name), and the configuration, from which it reads the settings (`spec.*`), the secret
+a feed's paging value under its name), and the configuration, from which it reads the settings (`data.collector.settings.*`), the secret
 headers (`data.collector.secret-headers`) and the headers dc adds.
 
 It checks the model first, as a worker does with the values given, and throws the `PlanException` of the check. Then

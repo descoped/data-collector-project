@@ -64,7 +64,7 @@ class SdkBoundaryTest {
 
     // the SDK's modules: what every collection needs, and the test kit; every other module of dc is a plug-in
     static final Set<String> SDK = Set.of(API, "io.descoped.dc.dsl", "io.descoped.dc.dsl.model", CORE,
-            "io.descoped.dc.application", "io.descoped.dc.server", "io.descoped.dc.testkit.base",
+            "io.descoped.dc.server.base", "io.descoped.dc.server", "io.descoped.dc.testkit.base",
             "io.descoped.dc.testkit");
 
     // the modules that know no plug-in and no domain: the plug-in API, the language and core
@@ -75,7 +75,7 @@ class SdkBoundaryTest {
 
     // the plug-ins of the reactor today, which must be found, so the test never passes on nothing
     static final Set<String> KNOWN_PLUG_INS = Set.of("io.descoped.dc.query.css", "io.descoped.dc.content.discarding",
-            "io.descoped.dc.content.rawdata", "io.descoped.dc.limits.postgres", "io.descoped.dc.fetcher.browser",
+            "io.descoped.dc.content.rawdata", "io.descoped.dc.limits.postgres", "io.descoped.dc.fetch.browser",
             "io.descoped.dc.connector.sharepoint", "io.descoped.dc.draft.odata", "io.descoped.dc.draft.openapi");
 
     // the agencies and vendors of the sources the collectors and the integration tests simulate, and of the products the

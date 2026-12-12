@@ -372,7 +372,7 @@ A value is one of the kinds below, and nothing in it runs as code.
 - **A string**, `"..."`, is text with names and calls in it. `${name}` is the text of the value of the name, and
   `${provider.function(argument, ...)}` the text of what the function gives. The text around them is kept as it is.
 - **A whole number**, `true` or `false`, is itself: a whole number or a boolean, as in `parameter pageSize = 20`.
-- **`setting 'name'`** is the value of the configuration key `spec.name` of the server, as text, or nothing when the
+- **`setting 'name'`** is the value of the configuration key `data.collector.settings.name` of the server, as text, or nothing when the
   key is not set. No other key of the configuration can be read. A setting is for what is not secret, such as a
   region or an id. [Values a specification reads](../user/configuration.md#values-a-specification-reads) tells how
   an operator sets one.

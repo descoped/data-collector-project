@@ -350,7 +350,7 @@ class ConnectorRunTest {
         String text = TEXT.replace("files up to 1 MB", "files up to 1 MB\n    tag(setting 'catalog.tag')");
         try (CapturedLog log = CapturedLog.open("io.descoped.dc.core.engine");
              ConnectorCase engineCase = ConnectorCase.of()) {
-            engineCase.configure("spec.catalog.tag", value);
+            engineCase.configure("data.collector.settings.catalog.tag", value);
             CatalogSource catalog = catalog();
             // the listing of the shelves, with the tag in its path, is answered 503 once: dc logs its URL
             engineCase.source().script(request -> request.path().endsWith("/shelves") && request.repeat() == 0

@@ -18,10 +18,15 @@ gets one line here and a link to [Security](security.md), which tells what the k
 
 ## How a key is set
 
-A key has a name, such as `http.port`, and a value. The server reads its configuration once, when it starts. A
-change is seen at the next start. Many keys are read again by each [task](../glossary.md#task), from the
+A key has a name, such as `data.collector.server.port`, and a value. The server reads its configuration once, when it
+starts. A change is seen at the next start. Many keys are read again by each [task](../glossary.md#task), from the
 configuration the server started with, so a wrong value of such a key is found only when a task runs
 ([When a value is wrong](#when-a-value-is-wrong)).
+
+Every key of dc starts with `data.collector.`. The keys of the rawdata client and its providers (`rawdata.client.provider`,
+`filesystem.*`, `local-temp-folder`, `avro-file.*`, `listing.*`, `postgres.*`, `rawdata.postgres.*`, `gcs.*`, `s3.*`) and
+the limits of a topic (`rawdata.limits.*`) are the library's, and keep its names. A key that no one reads is not refused:
+a misspelt key is left out without a word, so check the name against this document.
 
 ### The sources and their order
 
@@ -62,7 +67,7 @@ server takes away `DC_` and keeps the rest as the key.
 
 | Key | Variable |
 |---|---|
-| `http.port` | `DC_http.port` |
+| `data.collector.server.port` | `DC_data.collector.server.port` |
 | `data.collector.task.limit` | `DC_data.collector.task.limit` |
 | `data.collector.limits.crawl-default.at-once` | `DC_data.collector.limits.crawl-default.at-once` |
 
@@ -78,7 +83,7 @@ Listening on 0.0.0.0:9990
 ```
 
 Docker and Compose pass a variable with dots in its name as it is written. Some shells cannot set such a name with
-`export`; `env 'DC_http.port=9991' java ...` sets it for one command.
+`export`; `env 'DC_data.collector.server.port=9991' java ...` sets it for one command.
 
 A variable that is set and empty sets the key to an empty value. Most keys take an empty value as not set.
 
@@ -127,9 +132,9 @@ server does not start without its token ([Security](security.md#the-servers-toke
 file `token.env` names a folder of secret files mounted on `/dc-secrets` and the secret that holds the token:
 
 ```properties
-DC_http.authentication.secrets.provider=mounted
-DC_http.authentication.secrets.mounted.directory=/dc-secrets
-DC_http.authentication.bearer.secret=bearer-token
+DC_data.collector.server.authentication.secrets.provider=mounted
+DC_data.collector.server.authentication.secrets.mounted.directory=/dc-secrets
+DC_data.collector.server.authentication.bearer.secret=bearer-token
 ```
 
 With a folder `conf` that holds an `application.properties`:
@@ -140,7 +145,7 @@ docker run -d --name dc -p 127.0.0.1:9990:9990 \
   data-collector:dev
 ```
 
-Keep `http.port` at 9990 in the image, or publish the port it is given instead. [Operations](operations.md) tells
+Keep `data.collector.server.port` at 9990 in the image, or publish the port it is given instead. [Operations](operations.md) tells
 more about the image and its folders.
 
 ### See which keys the server has
@@ -152,12 +157,12 @@ the keys. In the run above, with `DC_HTTP_PORT=8080`:
 ```console
 $ export TOKEN=$(cat secrets/bearer-token)
 $ curl -s -H "Authorization: Bearer $TOKEN" 'http://127.0.0.1:19911/health?config' \
-    | jq '.configuration | with_entries(select(.key | test("^(HTTP_PORT|http.port|data.collector.task.limit)$")))'
+    | jq '.configuration | with_entries(select(.key | test("^(HTTP_PORT|data.collector.server.port|data.collector.task.limit)$")))'
 ```
 
 ```json
 {
-  "http.port": "****",
+  "data.collector.server.port": "****",
   "HTTP_PORT": "****",
   "data.collector.task.limit": "****"
 }
@@ -174,13 +179,11 @@ server started from the build.
 
 | Key | Value | What it does |
 |---|---|---|
-| `http.host` | `0.0.0.0` | The server listens on every address of the machine. |
-| `http.port` | `9990` | The port the server listens on. |
-| `content.store` | `rawdata` | The [content store](../glossary.md#content-store) is rawdata-client. |
+| `data.collector.server.host` | `0.0.0.0` | The server listens on every address of the machine. |
+| `data.collector.server.port` | `9990` | The port the server listens on. |
+| `data.collector.content.store` | `rawdata` | The [content store](../glossary.md#content-store) is rawdata-client. |
 | `rawdata.client.provider` | `memory` | rawdata-client keeps the topics in memory. Nothing is left when the server stops. |
-| `postgres.driver.host`, `.port`, `.user`, `.password`, `.database` | `localhost`, `5432`, `rdc`, `rdc`, `rdc` | The database of rawdata-client's `postgres` provider. Read only when `rawdata.client.provider` is `postgres`. |
 | `rawdata.postgres.consumer.prefetch-size`, `.prefetch-poll-interval-when-empty` | `100`, `1000` | How that provider reads a topic. |
-| `file.system.provider.directory` | `/rawdata` | Nothing reads this key. |
 
 ### The image's defaults
 
@@ -191,7 +194,7 @@ everything in `/conf`, the variables and the system properties:
 |---|---|---|
 | `data.collector.plugins.dir` | `/opt/dc/plugins` | The folder of the [plug-ins](../glossary.md#plug-in). It is empty in the image. |
 | `data.collector.integrityCheck.database.location` | `/var/lib/dc/lmdb` | The indexes of the integrity check and the server's local store of host state. |
-| `data.collector.rawdata.dump.location` | `/var/lib/dc/storage` | Where a dump of a topic to files goes, when one is turned on. |
+| `data.collector.dump.location` | `/var/lib/dc/storage` | Where a dump of a topic to files goes, when one is turned on. |
 
 `/opt/dc` belongs to root and the server cannot write there. What the server writes goes under `/var/lib/dc` or
 `/rawdata`. A server started from the build, outside the image, has no such file in its working directory: it loads
@@ -224,12 +227,12 @@ is not set, or is set and empty. "None" means the key has no value and what it t
 
 | Key | Default | Meaning | Example |
 |---|---|---|---|
-| `http.host` | `0.0.0.0` (built-in defaults) | The address the server listens on. | `127.0.0.1` |
-| `http.port` | `9990` (built-in defaults) | The port the server listens on. The server does not start without it. | `8080` |
-| `http.max-body-bytes` | `16777216` (16 MiB) | The largest body of `PUT /tasks`, `POST /specifications/validate` and `POST /specifications/dry-run`, in bytes. A larger body is answered `413` and is not read. | `1048576` |
+| `data.collector.server.host` | `0.0.0.0` (built-in defaults) | The address the server listens on. | `127.0.0.1` |
+| `data.collector.server.port` | `9990` (built-in defaults) | The port the server listens on. The server does not start without it. | `8080` |
+| `data.collector.server.max-body-bytes` | `16777216` (16 MiB) | The largest body of `PUT /tasks`, `POST /specifications/validate` and `POST /specifications/dry-run`, in bytes. A larger body is answered `413` and is not read. | `1048576` |
 | `data.collector.worker.stop.timeoutInSeconds` | `30` | When the server stops, it cancels the running tasks and waits this long for them to end, in seconds. | `60` |
 | `data.collector.print-specification` | `false` | `true` logs the model of each specification a task runs. Any value but `true`, in any case, is `false`. | `true` |
-| `prometheus.defaultExports.disabled` | `false` | `true` leaves the metrics of the JVM and the process out of `/metrics`. Any value but `true`, in any case, is `false`. | `true` |
+| `data.collector.metrics.jvm.disabled` | `false` | `true` leaves the metrics of the JVM and the process out of `/metrics`. Any value but `true`, in any case, is `false`. | `true` |
 
 ### The server's token
 
@@ -238,25 +241,25 @@ to keep it.
 
 | Key | Default | Meaning |
 |---|---|---|
-| `http.authentication.provider` | `bearer` | The authenticator. The server has one, `bearer`. |
-| `http.authentication.bearer.secret` | none | The name of the secret that holds the token, at least 32 bytes. The server does not start without it. |
-| `http.authentication.secrets.provider` | none | The secret store the token is read from ([Security](security.md#secret-stores)). |
-| `http.authentication.secrets.*` | none | The secret store's own keys, given to it with `http.authentication.` taken off, such as `http.authentication.secrets.mounted.directory`. |
-| `http.authentication.safe.*` | none | The guarded memory the token is read into ([Security](security.md#secrets-in-guarded-memory)). |
+| `data.collector.server.authentication.provider` | `bearer` | The authenticator. The server has one, `bearer`. |
+| `data.collector.server.authentication.bearer.secret` | none | The name of the secret that holds the token, at least 32 bytes. The server does not start without it. |
+| `data.collector.server.authentication.secrets.provider` | none | The secret store the token is read from ([Security](security.md#secret-stores)). |
+| `data.collector.server.authentication.secrets.*` | none | The secret store's own keys, given to it with `data.collector.server.authentication.` taken off, such as `data.collector.server.authentication.secrets.mounted.directory`. |
+| `data.collector.server.authentication.safe.*` | none | The guarded memory the token is read into ([Security](security.md#secrets-in-guarded-memory)). |
 
 ### CORS
 
-CORS is off until `http.cors.allow.origin` is set. [Security](security.md#cors-and-jmx) tells when to turn it on.
+CORS is off until `data.collector.server.cors.allow.origin` is set. [Security](security.md#cors-and-jmx) tells when to turn it on.
 
 | Key | Default | Meaning | Example |
 |---|---|---|---|
-| `http.cors.allow.origin` | none | The web pages that may call the server from a browser: regular expressions, separated by commas. An `Origin` that one of them matches as a whole gets the CORS headers. | `https://app\.example\.no` |
-| `http.cors.allow.methods` | `POST,GET,PUT,DELETE,HEAD` | The methods a browser may ask for, separated by commas without spaces. | `GET,PUT` |
-| `http.cors.allow.header` | `Content-Type,Authorization` | The request headers a browser may ask for, separated by commas without spaces. | `Content-Type,Authorization,X-Request-Id` |
-| `http.cors.allow.credentials` | `false` | `true` adds `Access-Control-Allow-Credentials: true`. Any value but `true`, in any case, is `false`. | `true` |
-| `http.cors.allow.max-age` | `900` | The seconds a browser may keep the answer to a preflight. | `60` |
+| `data.collector.server.cors.allow.origin` | none | The web pages that may call the server from a browser: regular expressions, separated by commas. An `Origin` that one of them matches as a whole gets the CORS headers. | `https://app\.example\.no` |
+| `data.collector.server.cors.allow.methods` | `POST,GET,PUT,DELETE,HEAD` | The methods a browser may ask for, separated by commas without spaces. | `GET,PUT` |
+| `data.collector.server.cors.allow.headers` | `Content-Type,Authorization` | The request headers a browser may ask for, separated by commas without spaces. | `Content-Type,Authorization,X-Request-Id` |
+| `data.collector.server.cors.allow.credentials` | `false` | `true` adds `Access-Control-Allow-Credentials: true`. Any value but `true`, in any case, is `false`. | `true` |
+| `data.collector.server.cors.allow.max-age` | `900` | The seconds a browser may keep the answer to a preflight. | `60` |
 
-In a properties file a backslash in `http.cors.allow.origin` is written twice: `https://app\\.example\\.no`.
+In a properties file a backslash in `data.collector.server.cors.allow.origin` is written twice: `https://app\\.example\\.no`.
 
 ### Plug-ins
 
@@ -271,7 +274,7 @@ too, so it checks a specification with the plug-ins the server has.
 
 | Key | Default | Meaning | Example |
 |---|---|---|---|
-| `content.store` | `rawdata` (built-in defaults) | The content store the topics are written to. The image has `rawdata`. A plug-in may add another. | `rawdata` |
+| `data.collector.content.store` | `rawdata` (built-in defaults) | The content store the topics are written to. The image has `rawdata`. A plug-in may add another. | `rawdata` |
 | `rawdata.client.provider` | `memory` (built-in defaults) | Where rawdata-client keeps the topics: `memory`, `discard`, `filesystem`, `postgres`, `gcs` or `s3`. | `filesystem` |
 | `rawdata.limits.max-position-bytes` | `2000` | The longest [position](../glossary.md#position), in UTF-8 bytes. | `4000` |
 | `rawdata.limits.max-publish-bytes` | `268435456` (256 MiB) | The most bytes one write to the store carries, at most `536870912` (512 MiB). It must hold the longest position and 32 bytes more. | `134217728` |
@@ -291,19 +294,19 @@ second store with the same keys and `-recovery` after `local-temp-folder`.
 
 ### Encryption of content
 
-The topics are encrypted when any key that starts with `rawdata.encryption.` is set. Then the content store is not
+The topics are encrypted when any key that starts with `data.collector.content.rawdata.encryption.` is set. Then the content store is not
 made, and the server does not start, unless every part is right. [Security](security.md#encryption-of-content) tells
 how to make the keys and change them.
 
 | Key | Default | Meaning |
 |---|---|---|
-| `rawdata.encryption.keys` | none | The names of the secrets that hold the content keys, newest first, separated by commas. The first encrypts; each decrypts what was written with it. A key is 32 bytes, or their Base64. |
-| `rawdata.encryption.secrets.provider` | none | The secret store the content keys are read from. |
-| `rawdata.encryption.secrets.*` | none | The secret store's own keys, with `rawdata.encryption.` taken off, such as `rawdata.encryption.secrets.mounted.directory`. |
-| `rawdata.encryption.safe.*` | none | The guarded memory of the content keys, such as `rawdata.encryption.safe.memory.lock`. |
+| `data.collector.content.rawdata.encryption.keys` | none | The names of the secrets that hold the content keys, newest first, separated by commas. The first encrypts; each decrypts what was written with it. A key is 32 bytes, or their Base64. |
+| `data.collector.content.rawdata.encryption.secrets.provider` | none | The secret store the content keys are read from. |
+| `data.collector.content.rawdata.encryption.secrets.*` | none | The secret store's own keys, with `data.collector.content.rawdata.encryption.` taken off, such as `data.collector.content.rawdata.encryption.secrets.mounted.directory`. |
+| `data.collector.content.rawdata.encryption.safe.*` | none | The guarded memory of the content keys, such as `data.collector.content.rawdata.encryption.safe.memory.lock`. |
 
 A [journey](../glossary.md#journey) that gives a login its session, or types a secret, runs only when
-`rawdata.encryption.keys` is set.
+`data.collector.content.rawdata.encryption.keys` is set.
 
 ### Tasks
 
@@ -324,7 +327,7 @@ their defaults when a task gives none. The server checks them when it starts.
 
 | Key | Default | Meaning | Example |
 |---|---|---|---|
-| `spec.<name>` | none | The value of `setting '<name>'` in a specification. A setting reads only keys that start with `spec.`. A setting that is not set gives nothing, and a step that needs it fails. | `spec.maskinporten.clientId=my-client` |
+| `data.collector.settings.<name>` | none | The value of `setting '<name>'` in a specification. A setting reads only keys that start with `data.collector.settings.`. A setting that is not set gives nothing, and a step that needs it fails. | `data.collector.settings.maskinporten.clientId=my-client` |
 
 A setting is secret wherever it is used, so its value is masked in logs and answers. A password or a token is never a
 setting: it is a `secret '<name>'`, read from a secret store ([Credentials and secrets](#credentials-and-secrets)).
@@ -496,9 +499,9 @@ A specification that names a bundle when neither `data.collector.certs.directory
 | `data.collector.integrityCheck.database.location` | `/var/lib/dc/lmdb` in the image; `lmdb` in the working directory outside it | The folder of the topics' indexes, which also holds the local store of host state. A path that starts with `.` is under the working directory, with `lmdb` added. | `/data/lmdb` |
 | `data.collector.integrityCheck.dbSizeInMb` | `50` | The largest size of each index, in MiB, under 2048. The local store of host state is opened with it too. | `200` |
 | `data.collector.integrityCheck.consumer.timeoutInSeconds` | `15` | How long the check waits for the next message of a topic before it ends, in seconds. | `60` |
-| `data.collector.rawdata.dump.enabled` | `false` | `true` writes the messages of one topic to files as they are stored. Any value but `true`, in any case, is `false`. | `true` |
-| `data.collector.rawdata.dump.topic` | none | The topic to write to files. Without a valid topic name nothing is written, and a warning is logged. | `demo-site` |
-| `data.collector.rawdata.dump.location` | `/var/lib/dc/storage` in the image | The folder the files go to, one folder for the topic. Empty is `storage` in the working directory. | `/rawdata/files` |
+| `data.collector.dump.enabled` | `false` | `true` writes the messages of one topic to files as they are stored. Any value but `true`, in any case, is `false`. | `true` |
+| `data.collector.dump.topic` | none | The topic to write to files. Without a valid topic name nothing is written, and a warning is logged. | `demo-site` |
+| `data.collector.dump.location` | `/var/lib/dc/storage` in the image | The folder the files go to, one folder for the topic. Empty is `storage` in the working directory. | `/rawdata/files` |
 
 Not finished: a value of `data.collector.integrityCheck.dbSizeInMb` of 2048 or more is not read as a larger size.
 The server turns it into bytes as a 32-bit number, which overflows.
@@ -510,7 +513,7 @@ A wrong value is found in one of three places. A message names the key and what 
 ### At the start
 
 The server checks these when it starts, and does not start with a wrong one: the server's token and its secret store,
-`http.port`, `http.max-body-bytes`, `data.collector.worker.stop.timeoutInSeconds`, the three task defaults,
+`data.collector.server.port`, `data.collector.server.max-body-bytes`, `data.collector.worker.stop.timeoutInSeconds`, the three task defaults,
 `data.collector.http.contact`, `data.collector.http.accept-language`, the plug-ins' folder, the content store and its
 encryption, the store of host state with `data.collector.limits.forget`, `.egress`, `.lease` and `.hosts-kept`, and
 the CORS keys when CORS is on. The JVM then ends with exit code 1. The message is the last `Caused by` of the log:

@@ -90,7 +90,7 @@ public final class FeatureDocuments {
         features.put("xpath", "io.descoped.dc.core.query.XPathLanguage");
         features.put("regex", "io.descoped.dc.core.query.RegexLanguage");
         features.put("css", "io.descoped.dc.query.css.CssLanguage");
-        features.put("browser", "io.descoped.dc.fetcher.browser.BrowserFetcherProvider");
+        features.put("browser", "io.descoped.dc.fetch.browser.BrowserFetcherProvider");
         features.put("sharepoint", "io.descoped.dc.connector.sharepoint.SharePointConnector");
         return Collections.unmodifiableMap(features);
     }

@@ -5,9 +5,9 @@ services:
 
   dc:
     environment:
-      DC_rawdata.encryption.secrets.provider: mounted
-      DC_rawdata.encryption.secrets.mounted.directory: /run/secrets
-      DC_rawdata.encryption.keys: content-key
+      DC_data.collector.content.rawdata.encryption.secrets.provider: mounted
+      DC_data.collector.content.rawdata.encryption.secrets.mounted.directory: /run/secrets
+      DC_data.collector.content.rawdata.encryption.keys: content-key
     secrets:
       - bearer-token
       - content-key

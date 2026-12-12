@@ -47,7 +47,7 @@ import io.descoped.dc.api.model.api.Start;
 import io.descoped.dc.api.model.api.StatusRange;
 import io.descoped.dc.api.model.api.Step;
 import io.descoped.dc.api.model.api.Stop;
-import io.descoped.dc.api.model.api.Store;
+import io.descoped.dc.api.model.api.StoreStep;
 import io.descoped.dc.api.model.api.StreamFormat;
 import io.descoped.dc.api.model.api.StreamItems;
 import io.descoped.dc.api.model.api.Text;
@@ -567,7 +567,7 @@ final class RandomModels {
         return new Items(query(), query(), variables, steps(depth + 1));
     }
 
-    private Store store() {
+    private StoreStep store() {
         Value key = switch (random.nextInt(6)) {
             case 0 -> new Template(name());
             // a name the text reads as a boolean: written as a string
@@ -581,7 +581,7 @@ final class RandomModels {
         for (String name : distinctStringNames(random.nextInt(3))) {
             state.put(name, value());
         }
-        return new Store(key, state);
+        return new StoreStep(key, state);
     }
 
     // a next value of a login of a name the login has not given yet, or null when every name is given

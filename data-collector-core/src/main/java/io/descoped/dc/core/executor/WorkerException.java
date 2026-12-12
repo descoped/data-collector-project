@@ -1,11 +1,11 @@
 package io.descoped.dc.core.executor;
 
-import io.descoped.dc.api.error.ExecutionException;
+import io.descoped.dc.api.error.RunFailedException;
 
 /**
  * Thrown when a worker fails, or wraps a checked exception it met.
  */
-public class WorkerException extends ExecutionException {
+public class WorkerException extends RunFailedException {
 
     private static final long serialVersionUID = 1L;
 

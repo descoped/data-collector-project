@@ -1,13 +1,13 @@
 package io.descoped.dc.integration.engine;
 
 import io.descoped.dc.api.content.ContentStore;
-import io.descoped.dc.api.content.ContentStoreInitializer;
+import io.descoped.dc.api.content.ContentStoreProvider;
 import io.descoped.dc.api.plan.Diagnostic;
 import io.descoped.dc.core.executor.SpecificationCheck;
 import io.descoped.dc.core.executor.Worker;
 import io.descoped.dc.testkit.SpecificationCase;
-import io.descoped.dc.fetcher.browser.simulator.ScriptedChromium;
-import io.descoped.dc.fetcher.browser.simulator.ScriptedChromium.Cookie;
+import io.descoped.dc.fetch.browser.simulator.ScriptedChromium;
+import io.descoped.dc.fetch.browser.simulator.ScriptedChromium.Cookie;
 import io.descoped.dc.testkit.simulator.SimulatedSite;
 import io.descoped.dc.testkit.simulator.SimulatedSite.Page;
 import io.descoped.dc.test.source.Sites;
@@ -113,11 +113,11 @@ class JourneyCrawlTest {
         Files.writeString(secrets, "content.key=AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=\n",
                 StandardCharsets.UTF_8);
         Map<String, String> configuration = new LinkedHashMap<>();
-        configuration.put("content.store", "rawdata");
+        configuration.put("data.collector.content.store", "rawdata");
         configuration.put("rawdata.client.provider", "memory");
-        configuration.put("rawdata.encryption.secrets.provider", "safe-configuration");
-        configuration.put("rawdata.encryption.secrets.property-resource-path", secrets.toString());
-        configuration.put("rawdata.encryption.keys", "content.key");
+        configuration.put("data.collector.content.rawdata.encryption.secrets.provider", "safe-configuration");
+        configuration.put("data.collector.content.rawdata.encryption.secrets.property-resource-path", secrets.toString());
+        configuration.put("data.collector.content.rawdata.encryption.keys", "content.key");
         configuration.put("data.collector.http.hostMapping", Sites.mapping(siteHost, SITE));
         configuration.put("data.collector.http.request.timeout.seconds", "5");
         configuration.put("data.collector.browser.chromium.endpoints", chromium.endpoint().toString());
@@ -147,7 +147,7 @@ class JourneyCrawlTest {
     @Test
     void aCrawlReadsTheSiteWithTheSessionOfTheJourneyBesideIt() throws Exception {
         Map<String, String> configuration = configuration();
-        try (ContentStore store = ContentStoreInitializer.open("rawdata", configuration)) {
+        try (ContentStore store = ContentStoreProvider.open("rawdata", configuration)) {
             run(configuration, store);
             // a crawl's position is a hash of its URL
             assertEquals(3, positions(store).size(), "the crawl's three entries, the journey's none");

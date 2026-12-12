@@ -3,11 +3,11 @@ package io.descoped.dc.api.internal;
 import io.descoped.dc.api.Processor;
 import io.descoped.dc.api.ProcessorProvider;
 import io.descoped.dc.api.connector.ConnectorProvider;
-import io.descoped.dc.api.content.ContentStoreInitializer;
+import io.descoped.dc.api.content.ContentStoreProvider;
 import io.descoped.dc.api.draft.ApiDocumentReader;
 import io.descoped.dc.api.fetch.FetcherProvider;
 import io.descoped.dc.api.function.FunctionProvider;
-import io.descoped.dc.api.limits.HostStateStoreInitializer;
+import io.descoped.dc.api.limits.HostStateStoreProvider;
 import io.descoped.dc.api.observer.EngineObserver;
 import io.descoped.dc.api.query.QueryLanguage;
 import io.descoped.dc.api.signing.SignerProvider;
@@ -102,10 +102,10 @@ public final class PluginLoader {
             new Kind<>(FetcherProvider.class, "fetcher", Namespace.FEATURE, FetcherProvider::name);
     private static final Kind<ConnectorProvider> CONNECTOR =
             new Kind<>(ConnectorProvider.class, "connector", Namespace.FEATURE, ConnectorProvider::name);
-    private static final Kind<ContentStoreInitializer> CONTENT_STORE = new Kind<>(ContentStoreInitializer.class,
-            "content store", Namespace.CONTENT_STORE, ContentStoreInitializer::name);
-    private static final Kind<HostStateStoreInitializer> HOST_STATE_STORE = new Kind<>(HostStateStoreInitializer.class,
-            "store of host state", Namespace.HOST_STATE_STORE, HostStateStoreInitializer::name);
+    private static final Kind<ContentStoreProvider> CONTENT_STORE = new Kind<>(ContentStoreProvider.class,
+            "content store", Namespace.CONTENT_STORE, ContentStoreProvider::name);
+    private static final Kind<HostStateStoreProvider> HOST_STATE_STORE = new Kind<>(HostStateStoreProvider.class,
+            "store of host state", Namespace.HOST_STATE_STORE, HostStateStoreProvider::name);
     private static final Kind<ProcessorProvider> PROCESSOR =
             new Kind<>(ProcessorProvider.class, "processor", Namespace.PROCESSOR, ProcessorProvider::name);
     private static final Kind<ApiDocumentReader> DOCUMENT_READER = new Kind<>(ApiDocumentReader.class,

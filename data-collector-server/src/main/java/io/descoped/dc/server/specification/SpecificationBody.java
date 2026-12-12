@@ -44,7 +44,7 @@ public final class SpecificationBody {
     /**
      * The setting of the largest body the server reads for a specification, in bytes.
      */
-    public static final String MAX_BODY_BYTES = "http.max-body-bytes";
+    public static final String MAX_BODY_BYTES = "data.collector.server.max-body-bytes";
 
     /**
      * The largest body the server reads for a specification when {@value #MAX_BODY_BYTES} is not set: 16 MiB.
@@ -158,6 +158,6 @@ public final class SpecificationBody {
         }
         SpecificationCheck check = SpecificationCheck.of(read.specification(), parameters);
         return new CheckedSpecification(check.hasErrors() ? null : read.specification(),
-                DiagnosticPlaces.of(check, read.sourceMap()));
+                DiagnosticPlaces.of(check, read.places()));
     }
 }

@@ -18,7 +18,7 @@ import io.descoped.dc.api.model.api.Signer;
 import io.descoped.dc.api.model.api.Source;
 import io.descoped.dc.api.model.api.Start;
 import io.descoped.dc.api.model.api.Step;
-import io.descoped.dc.api.model.api.Store;
+import io.descoped.dc.api.model.api.StoreStep;
 import io.descoped.dc.api.model.auth.JourneyLogin;
 import io.descoped.dc.api.model.auth.LoginRequest;
 import io.descoped.dc.api.model.auth.OAuthLogin;
@@ -180,7 +180,7 @@ final class MaskedModel {
 
     private Step step(Step step) {
         return switch (step) {
-            case Store(var key, var state) -> new Store(key, values(state));
+            case StoreStep(var key, var state) -> new StoreStep(key, values(state));
             case Items(var split, var key, var variables, var steps) -> new Items(split, key, variables, steps(steps));
             case Each(var split, var steps) -> new Each(split, steps(steps));
             default -> step;

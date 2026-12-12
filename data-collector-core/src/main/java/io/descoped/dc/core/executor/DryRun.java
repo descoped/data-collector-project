@@ -334,7 +334,7 @@ public final class DryRun {
      * @param parameters    the values given for the specification's parameters, as text, as a task gives them
      * @param arguments     the values of the function's parameters, as a call gives them, and a feed's paging value
      *                      under its name
-     * @param configuration the configuration the settings of the specification read (its keys under {@code spec.}),
+     * @param configuration the configuration the settings of the specification read (its keys under {@code data.collector.settings.}),
      *                      and the secret headers ({@code data.collector.secret-headers}) and the headers dc adds
      *                      ({@code data.collector.http.user-agent}, {@code .contact} and {@code .accept-language}) are read from
      * @return what the page would do

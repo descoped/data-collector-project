@@ -16,12 +16,12 @@ class TestServerTest {
     @Test
     void testServer() {
         DynamicConfiguration configuration = DynamicConfiguration.builder()
-                .value("http.host", "0.0.0.0")
-                .value("http.cors.allow.origin", ".*")
-                .value("http.cors.allow.header", "Content-Type,Authorization")
-                .value("http.cors.allow.methods", "POST,GET,PUT,DELETE,HEAD")
-                .value("http.cors.allow.credentials", "false")
-                .value("http.cors.allow.max-age", "900")
+                .value("data.collector.server.host", "0.0.0.0")
+                .value("data.collector.server.cors.allow.origin", ".*")
+                .value("data.collector.server.cors.allow.headers", "Content-Type,Authorization")
+                .value("data.collector.server.cors.allow.methods", "POST,GET,PUT,DELETE,HEAD")
+                .value("data.collector.server.cors.allow.credentials", "false")
+                .value("data.collector.server.cors.allow.max-age", "900")
                 .build();
 
         Phaser phaser = new Phaser(1);

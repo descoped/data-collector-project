@@ -168,7 +168,7 @@ class SignersTest {
                 .specification(SpecificationCase.read(text))
                 .configuration(Map.of("data.collector.http.hostMapping",
                         ORIGIN + "=" + source.url() + ";" + OTHER + "=" + source.url(),
-                        "spec.hmac.secret", SECRET))
+                        "data.collector.settings.hmac.secret", SECRET))
                 .build();
     }
 
@@ -337,7 +337,7 @@ class SignersTest {
         DryRun.Result result = DryRun.run(SpecificationCase.read(SPECIFICATION), "page",
                 new DryRun.SavedResponse(200, Map.of("Content-Type", List.of("application/json")),
                         "{\"items\": [{\"id\": \"9\"}]}".getBytes(StandardCharsets.UTF_8)), Map.of(), Map.of(),
-                Map.of("spec.hmac.secret", SECRET));
+                Map.of("data.collector.settings.hmac.secret", SECRET));
 
         assertNull(result.failure(), result.failure());
         Map<String, List<String>> headers = result.request().headers();

@@ -68,7 +68,7 @@
             <scope>runtime</scope>
         </dependency>
         <!-- the content store provider discarding: the API declares `uses`, so the provider resolves on the module path
-             without being required. It is used only when the operator names it (content.store=discarding); the default
+             without being required. It is used only when the operator names it (data.collector.content.store=discarding); the default
              stays rawdata -->
         <dependency>
             <groupId>io.descoped.dc</groupId>
@@ -111,11 +111,6 @@
         </dependency>
         <dependency>
             <groupId>io.descoped.rawdata</groupId>
-            <artifactId>rawdata-client-api</artifactId>
-            <version>${rawdata-client.version}</version>
-        </dependency>
-        <dependency>
-            <groupId>io.descoped.rawdata</groupId>
             <artifactId>rawdata-client-provider-filesystem</artifactId>
             <version>${rawdata-client.version}</version>
             <scope>runtime</scope>
@@ -149,7 +144,7 @@
             <version>${secrets-client-api.version}</version>
         </dependency>
         <!-- The secret stores an operator can pick for the encryption keys and for a certificate bundle, by
-             provider name (rawdata.encryption.secrets.provider, data.collector.sslBundle.secrets.provider). The API
+             provider name (data.collector.content.rawdata.encryption.secrets.provider, data.collector.sslBundle.secrets.provider). The API
              module declares uses; dc requires none of them. -->
         <dependency>
             <groupId>io.descoped.secrets</groupId>

@@ -1,7 +1,7 @@
 package io.descoped.dc.core;
 
 import io.descoped.dc.api.content.ContentStore;
-import io.descoped.dc.api.content.ContentStoreInitializer;
+import io.descoped.dc.api.content.ContentStoreProvider;
 import io.descoped.dc.api.model.Specification;
 import io.descoped.dc.core.executor.Worker;
 import io.descoped.dc.test.source.EventFeed;
@@ -58,7 +58,7 @@ class BaselineTest {
     // rawdata's memory store
     @Test
     void durableRunOf3000Entries() {
-        Map<String, String> configuration = Map.of("content.store", "rawdata", "rawdata.client.provider", "memory");
+        Map<String, String> configuration = Map.of("data.collector.content.store", "rawdata", "rawdata.client.provider", "memory");
         Specification specification = TextModels.read("""
                 specification baseline-durable "pages" {
                   uses api 1, jq 1, xpath 1, regex 1
@@ -79,7 +79,7 @@ class BaselineTest {
                 }
                 """.formatted(EventFeed.url(feed, "/api/events?position=${fromPosition}&pageSize=10&stopAt=" + ENTRIES)));
 
-        try (ContentStore contentStore = ContentStoreInitializer.open("rawdata", configuration)) {
+        try (ContentStore contentStore = ContentStoreProvider.open("rawdata", configuration)) {
             long millis = run(specification, configuration, contentStore);
             // the feed gives a whole page from any position below its end, so a run from 1 ends on 3000
             assertEquals(String.valueOf(ENTRIES), contentStore.lastPosition("baseline-durable"));
@@ -92,7 +92,7 @@ class BaselineTest {
     // engine's own
     @Test
     void tokenStreamedFileAgainstASlowedStore() {
-        Map<String, String> configuration = Map.of("content.store", "discarding");
+        Map<String, String> configuration = Map.of("data.collector.content.store", "discarding");
         Specification specification = TextModels.read("""
                 specification baseline-token "large array" {
                   uses api 1, jq 1, xpath 1, regex 1
@@ -108,7 +108,7 @@ class BaselineTest {
                 """.formatted(EventFeed.url(feed, "/api/large-array?items=" + ITEMS + "&payloadBytes=" + PAYLOAD_BYTES)));
 
         AtomicLong publishes = new AtomicLong();
-        try (ContentStore discarding = ContentStoreInitializer.open("discarding", configuration);
+        try (ContentStore discarding = ContentStoreProvider.open("discarding", configuration);
              ContentStore slowed = slowed(discarding, publishes)) {
             long millis = run(specification, configuration, slowed);
             assertEquals(String.valueOf(ITEMS), discarding.lastPosition("baseline-token"));

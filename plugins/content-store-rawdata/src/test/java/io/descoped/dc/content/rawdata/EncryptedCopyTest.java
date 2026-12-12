@@ -36,7 +36,7 @@ class EncryptedCopyTest {
         Map<String, String> configuration = new LinkedHashMap<>(EncryptionFailsClosedTest.mounted(secrets,
                 EncryptionFailsClosedTest.KEY));
         configuration.put("rawdata.client.provider", "memory");
-        return new RawdataClientContentStoreInitializer().initialize(configuration);
+        return new RawdataContentStoreProvider().initialize(configuration);
     }
 
     static ContentStreamBuffer written(ContentStore store, String topic) throws InterruptedException {

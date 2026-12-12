@@ -50,13 +50,13 @@ endpoints.
 The token is a secret, so it is never a value of dc's configuration. The configuration names the secret, and the
 server reads it at start with the secrets client ([Secret stores](#secret-stores)):
 
-- `http.authentication.bearer.secret` is the name of the secret that holds the token.
-- `http.authentication.secrets.provider` names the secret store the token is read from, and every other key under
-  `http.authentication.secrets.` is given to that store with `http.authentication.` taken off:
-  `http.authentication.secrets.mounted.directory` is the store's `secrets.mounted.directory`.
-- `http.authentication.safe.*` configures the guarded memory the token is read into
+- `data.collector.server.authentication.bearer.secret` is the name of the secret that holds the token.
+- `data.collector.server.authentication.secrets.provider` names the secret store the token is read from, and every other key under
+  `data.collector.server.authentication.secrets.` is given to that store with `data.collector.server.authentication.` taken off:
+  `data.collector.server.authentication.secrets.mounted.directory` is the store's `secrets.mounted.directory`.
+- `data.collector.server.authentication.safe.*` configures the guarded memory the token is read into
   ([Secrets in guarded memory](#secrets-in-guarded-memory)).
-- `http.authentication.provider` names the authenticator. The server has one, `bearer`, which is the default.
+- `data.collector.server.authentication.provider` names the authenticator. The server has one, `bearer`, which is the default.
 
 The server keeps only the SHA-256 digest of the token, made in guarded memory, and closes the secret at once. A
 request's token is compared by its digest, in constant time. One final line break after the token, which a file often
@@ -65,7 +65,7 @@ configuration gives, when the secret is not found, or when the token is shorter 
 key and the secret, never the token. Without a token the image stops at once:
 
 ```text
-Exception in thread "main" java.lang.IllegalStateException: http.authentication.bearer.secret is not set:
+Exception in thread "main" java.lang.IllegalStateException: data.collector.server.authentication.bearer.secret is not set:
   every endpoint requires authentication, by a token the secrets client reads
 ```
 
@@ -76,9 +76,9 @@ the server the folder. The container's user (10001) must be able to read the fil
 mkdir -p dc-secrets && openssl rand -hex 32 > dc-secrets/bearer-token
 chmod 755 dc-secrets && chmod 644 dc-secrets/bearer-token
 docker run -d --name dc -p 127.0.0.1:9990:9990 -v "$PWD/dc-secrets:/dc-secrets:ro" \
-  -e DC_http.authentication.secrets.provider=mounted \
-  -e DC_http.authentication.secrets.mounted.directory=/dc-secrets \
-  -e DC_http.authentication.bearer.secret=bearer-token \
+  -e DC_data.collector.server.authentication.secrets.provider=mounted \
+  -e DC_data.collector.server.authentication.secrets.mounted.directory=/dc-secrets \
+  -e DC_data.collector.server.authentication.bearer.secret=bearer-token \
   data-collector:dev
 ```
 
@@ -101,11 +101,11 @@ To change the token, write the new one to the secret and restart the server. It 
 
 ## CORS and JMX
 
-CORS is off. A browser on another origin cannot read the server's answers until `http.cors.allow.origin` is set. That
+CORS is off. A browser on another origin cannot read the server's answers until `data.collector.server.cors.allow.origin` is set. That
 key is a list of regular expressions separated by commas, and an `Origin` that one of them matches in full is allowed.
-`http.cors.allow.methods` and `http.cors.allow.header` are the methods and headers a preflight may ask for,
-`http.cors.allow.credentials` set to `true` adds `Access-Control-Allow-Credentials: true`, and
-`http.cors.allow.max-age` is how many seconds a browser may keep a preflight's answer. A preflight (`OPTIONS` with an
+`data.collector.server.cors.allow.methods` and `data.collector.server.cors.allow.headers` are the methods and headers a preflight may ask for,
+`data.collector.server.cors.allow.credentials` set to `true` adds `Access-Control-Allow-Credentials: true`, and
+`data.collector.server.cors.allow.max-age` is how many seconds a browser may keep a preflight's answer. A preflight (`OPTIONS` with an
 `Origin`) is answered without the token; every other request still needs it.
 
 JMX is off in every image. Only the debug image has the parts of Java that remote JMX needs, and nothing turns them on
@@ -130,13 +130,13 @@ The keys of each provider are in the secrets client's documentation
 `mounted` is the strongest choice: the process holds no credential and has no network code for its secrets.
 
 dc opens a secret store in five places, each configured by keys of its own. Every key under the prefix is given to the
-store with the prefix's first part taken off, so `rawdata.encryption.secrets.region` is the store's `secrets.region`:
+store with the prefix's first part taken off, so `data.collector.content.rawdata.encryption.secrets.region` is the store's `secrets.region`:
 
 | What is read | The store's keys | Its guarded memory |
 |---|---|---|
-| The server's token | `http.authentication.secrets.*` | `http.authentication.safe.*` |
+| The server's token | `data.collector.server.authentication.secrets.*` | `data.collector.server.authentication.safe.*` |
 | The secrets of specifications: `secret '...'`, a login's client key, client secret and refresh token, a signer's key, a secret a journey types | `data.collector.secrets.*` | `data.collector.safe.*` |
-| The keys that encrypt content | `rawdata.encryption.secrets.*` | `rawdata.encryption.safe.*` |
+| The keys that encrypt content | `data.collector.content.rawdata.encryption.secrets.*` | `data.collector.content.rawdata.encryption.safe.*` |
 | A certificate bundle | `data.collector.sslBundle.secrets.*` | `data.collector.sslBundle.safe.*` |
 | The password of the store of host state `postgres`, a plug-in | `data.collector.limits.postgres.secrets.*` | |
 
@@ -149,9 +149,8 @@ Never give a secret to the server in an environment variable or a configuration 
 text on its heap, and every worker and plug-in is given the configuration.
 
 Not finished: the `postgres` provider of the rawdata client, which stores content in PostgreSQL, reads its password
-from the configuration key `postgres.driver.password`, and the server's own defaults set it to `rdc`. A deployment that
-stores content in PostgreSQL gives that password as a configuration value until the provider reads it from a secret
-store.
+from the configuration key `postgres.driver.password`. A deployment that stores content in PostgreSQL gives that
+password as a configuration value until the provider reads it from a secret store.
 
 ## Secrets in guarded memory
 
@@ -390,11 +389,11 @@ A run of the image with the token of [above](#the-servers-token) gave these keys
 
 ```json
 {
-  "http.port": "****",
-  "http.host": "****",
-  "http.authentication.secrets.provider": "****",
-  "http.authentication.bearer.secret": "****",
-  "http.authentication.secrets.mounted.directory": "****"
+  "data.collector.server.port": "****",
+  "data.collector.server.host": "****",
+  "data.collector.server.authentication.secrets.provider": "****",
+  "data.collector.server.authentication.bearer.secret": "****",
+  "data.collector.server.authentication.secrets.mounted.directory": "****"
 }
 ```
 
@@ -409,12 +408,12 @@ detected.
 
 The keys are random 256-bit keys that the operator makes and keeps in a secret store:
 
-- `rawdata.encryption.secrets.provider` names the store, and the other keys under `rawdata.encryption.secrets.` are
-  given to it with `rawdata.encryption.` taken off.
-- `rawdata.encryption.keys` names the secrets that hold the keys, newest first, separated by commas. The first
+- `data.collector.content.rawdata.encryption.secrets.provider` names the store, and the other keys under `data.collector.content.rawdata.encryption.secrets.` are
+  given to it with `data.collector.content.rawdata.encryption.` taken off.
+- `data.collector.content.rawdata.encryption.keys` names the secrets that hold the keys, newest first, separated by commas. The first
   encrypts everything dc writes; each one decrypts what names it. A secret's name is the key's id in each ciphertext,
   1 to 64 bytes.
-- `rawdata.encryption.safe.*` configures the guarded memory the keys are held in.
+- `data.collector.content.rawdata.encryption.safe.*` configures the guarded memory the keys are held in.
 
 A key is 32 bytes as they are, or 44 characters of Base64 for a store that holds only text; one final line break after
 the Base64 is left out. The keys go from the store's guarded memory into the content store's, never onto the Java
@@ -428,39 +427,39 @@ openssl rand -base64 32 > content-key   # 44 characters and a line break, for a 
 With files the platform mounts:
 
 ```properties
-rawdata.encryption.secrets.provider=mounted
-rawdata.encryption.secrets.mounted.directory=/secrets
-rawdata.encryption.keys=content-key
+data.collector.content.rawdata.encryption.secrets.provider=mounted
+data.collector.content.rawdata.encryption.secrets.mounted.directory=/secrets
+data.collector.content.rawdata.encryption.keys=content-key
 ```
 
 The server logs at start whether content is encrypted, how many keys there are and which one writes. This run mounted
 one key:
 
 ```text
-INFO  RawdataClientContentStoreInitializer - Rawdata encryption enabled: true
-INFO  RawdataClientContentStoreInitializer - Rawdata encryption: 1 key(s) from the secrets provider mounted,
+INFO  RawdataContentStoreProvider - Rawdata encryption enabled: true
+INFO  RawdataContentStoreProvider - Rawdata encryption: 1 key(s) from the secrets provider mounted,
   writing with content-key
 ```
 
-**Encryption fails closed.** Without any `rawdata.encryption.*` key, content is not encrypted. Once any of them is set,
+**Encryption fails closed.** Without any `data.collector.content.rawdata.encryption.*` key, content is not encrypted. Once any of them is set,
 the server starts only with encryption. No store named, a store name no provider has, a store that cannot start, no
 key named, an empty name or a name given twice, a key that is not found, or a key that is not 32 bytes (or Base64 of
 32 bytes) stops it. The message names the key or the secret's name, never a key. Content is never written in clear
-instead. A run of the image with only `rawdata.encryption.keys` set stopped with:
+instead. A run of the image with only `data.collector.content.rawdata.encryption.keys` set stopped with:
 
 ```text
 Exception in thread "main" java.lang.IllegalStateException: Rawdata encryption is configured,
-  but rawdata.encryption.secrets.provider is not set
+  but data.collector.content.rawdata.encryption.secrets.provider is not set
 ```
 
-**Changing the key.** Add a new secret and put its name first: `rawdata.encryption.keys=dc-2027-01,dc-2026-06`. What
+**Changing the key.** Add a new secret and put its name first: `data.collector.content.rawdata.encryption.keys=dc-2027-01,dc-2026-06`. What
 is written from then on uses the new key, and what the older keys wrote is still read. Keep every key for as long as
 anything it encrypted is kept: a key that is lost is data that is lost. A ciphertext that names a key the list does not
 have fails the read, naming the key, and no other key is tried. A recovery (`/recovery`) decrypts each content where it
 was stored and encrypts it again with the newest key for the topic it is copied to, so a key must stay listed for as
 long as a topic it encrypted may be recovered.
 
-**A server without the keys.** A server with no `rawdata.encryption.*` key reads an encrypted topic as the bytes that
+**A server without the keys.** A server with no `data.collector.content.rawdata.encryption.*` key reads an encrypted topic as the bytes that
 are stored, so a task on it cannot read where the topic's last run stopped. It fails before it sends anything and
 writes nothing to the topic. A task on an encrypted topic, given to such a server, ended with:
 
@@ -577,7 +576,7 @@ itself. The deployment holds the guard in three ways, and dc refuses a journey w
   opens or waits for, and the authorization endpoint of a login it runs, must have one of these origins. One that does
   not, or a list that is not set, refuses the run (`journey.origin-not-allowed`).
 - **An encrypted topic.** A journey that gives a login its session (`auth name from journey`), or types a secret, runs
-  only to a topic that is encrypted. Without `rawdata.encryption.keys` the run is refused (`journey.not-encrypted`).
+  only to a topic that is encrypted. Without `data.collector.content.rawdata.encryption.keys` the run is refused (`journey.not-encrypted`).
 
 A secret a journey types (`type ... from secret 'name'`) is read from the store of the specification's secrets and
 bound by `data.collector.credentials.<name>.origins` to the origins of the pages it may be typed into. A secret bound to
@@ -588,9 +587,9 @@ egress proxy, and a site to log in to. Its configuration has the keys of this se
 ```properties
 data.collector.browser.chromium.endpoints=http://chromium:9222
 data.collector.browser.chromium.egress-proxy=http://egress:3128
-rawdata.encryption.secrets.provider=mounted
-rawdata.encryption.secrets.mounted.directory=/secrets
-rawdata.encryption.keys=content-key
+data.collector.content.rawdata.encryption.secrets.provider=mounted
+data.collector.content.rawdata.encryption.secrets.mounted.directory=/secrets
+data.collector.content.rawdata.encryption.keys=content-key
 data.collector.secrets.provider=mounted
 data.collector.secrets.mounted.directory=/secrets
 data.collector.credentials.demo.password.origins=http://site

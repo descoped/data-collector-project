@@ -37,11 +37,11 @@ class DiagnosticPlacesTest {
                 model.parameters(), model.source(), model.logins(), model.functions(),
                 model.start());
 
-        List<Diagnostic> placed = DiagnosticPlaces.of(SpecificationCheck.of(withoutApi), read.sourceMap());
+        List<Diagnostic> placed = DiagnosticPlaces.of(SpecificationCheck.of(withoutApi), read.places());
 
         assertEquals(1, placed.size(), placed::toString);
         assertEquals("spec.not-in-uses", placed.getFirst().code());
         assertEquals("uses", placed.getFirst().field());
-        assertEquals(new Diagnostic.Origin("/lacking.dc", 2, 3), placed.getFirst().origin());
+        assertEquals(new Diagnostic.Place("/lacking.dc", 2, 3), placed.getFirst().place());
     }
 }

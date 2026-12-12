@@ -118,7 +118,7 @@ secrets provider. The operator binds it to the origins it may be sent to, or the
 data.collector.credentials.moveIt.server.password.origins=https://moveitapitest.ssb.no
 ```
 
-The user name is a [setting](../glossary.md#setting), read from the key `spec.moveIt.server.username`. Both are
+The user name is a [setting](../glossary.md#setting), read from the key `data.collector.settings.moveIt.server.username`. Both are
 described in [Security](security.md) and [Configuration](configuration.md).
 
 ## A login that uses another
@@ -601,11 +601,11 @@ The operator gives the server three things:
 
 - the certificate bundle `ssb-test-certs`, the enterprise certificate and its key, which the server loads from its
   secrets (see [Security](security.md));
-- the client id, a setting under `spec.`: `spec.ssb.ske.freg.clientId`;
+- the client id, a setting under `data.collector.settings.`: `data.collector.settings.ssb.ske.freg.clientId`;
 - the binding of the bundle to Maskinporten's test issuer, written as the login writes it, trailing `/` included.
 
 ```properties
-spec.ssb.ske.freg.clientId=<the client id Digdir gave>
+data.collector.settings.ssb.ske.freg.clientId=<the client id Digdir gave>
 data.collector.credentials.ssb-test-certs.issuers=https://test.maskinporten.no/
 ```
 
@@ -685,7 +685,7 @@ browser opens.
 | A Chromium of its own | `data.collector.browser.chromium.endpoints` | The browser of the session. It is used once and ended when the session ends. |
 | An egress proxy | `data.collector.browser.chromium.egress-proxy` | The browser's only way out. It allows the listed hosts and refuses loopback, private, link-local and metadata addresses. Without it no session opens. |
 | The origins a journey may open | `data.collector.journey.allowed-origins` | The site and its identity providers, separated by commas. dc checks each URL the journey opens or waits for. |
-| Encrypted content | `rawdata.encryption.keys` | A journey that gives a login its session, or types a secret, stores only to an encrypted [topic](../glossary.md#topic) (`journey.not-encrypted`). |
+| Encrypted content | `data.collector.content.rawdata.encryption.keys` | A journey that gives a login its session, or types a secret, stores only to an encrypted [topic](../glossary.md#topic) (`journey.not-encrypted`). |
 
 The browser follows its own redirects, as a login through BankID or OpenID Connect needs. dc checks every URL it opens
 itself against its address guard, and the egress proxy holds what the browser reaches on its own. The configuration of
@@ -694,9 +694,9 @@ itself against its address guard, and the egress proxy holds what the browser re
 ```properties
 data.collector.browser.chromium.endpoints=http://chromium:9222
 data.collector.browser.chromium.egress-proxy=http://egress:3128
-rawdata.encryption.secrets.provider=mounted
-rawdata.encryption.secrets.mounted.directory=/secrets
-rawdata.encryption.keys=content-key
+data.collector.content.rawdata.encryption.secrets.provider=mounted
+data.collector.content.rawdata.encryption.secrets.mounted.directory=/secrets
+data.collector.content.rawdata.encryption.keys=content-key
 data.collector.secrets.provider=mounted
 data.collector.secrets.mounted.directory=/secrets
 data.collector.credentials.demo.password.origins=http://site
@@ -862,11 +862,11 @@ login.
 | `data.collector.credentials.<name>.origins` | The origins a `secret '...'` may be sent to or typed into. | [Security](security.md) |
 | `data.collector.secrets.*` | The secrets provider of keys, client secrets, refresh tokens and typed secrets. | [Security](security.md) |
 | `data.collector.sslBundle.*` | The certificate bundles of `client certificate`, `client tls` and a source's `certificate`. | [Security](security.md) |
-| `spec.<name>` | A `setting '<name>'` of a specification, such as a client id. | [Configuration](configuration.md) |
+| `data.collector.settings.<name>` | A `setting '<name>'` of a specification, such as a client id. | [Configuration](configuration.md) |
 | `data.collector.http.allowed-addresses` | Private addresses dc may reach, such as an issuer inside the deployment's network. | [Security](security.md) |
 | `data.collector.journey.allowed-origins` | The origins a journey's browser may open. | [Configuration](configuration.md) |
 | `data.collector.browser.chromium.endpoints` | The Chromium of a journey. | [Operations](operations.md) |
 | `data.collector.browser.chromium.egress-proxy` | The egress proxy of a journey's browser. | [Operations](operations.md) |
-| `rawdata.encryption.keys` | The content key that a journey's topic needs. | [Security](security.md) |
+| `data.collector.content.rawdata.encryption.keys` | The content key that a journey's topic needs. | [Security](security.md) |
 
 Every key, with its default, is in [Configuration](configuration.md).

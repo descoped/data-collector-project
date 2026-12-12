@@ -287,7 +287,7 @@
                 <sonar.issue.ignore.multicriteria.e5.resourceKey>**/io/descoped/dc/core/executor/ModelEngineRun.java</sonar.issue.ignore.multicriteria.e5.resourceKey>
                 <!-- The rawdata client is closed on every failure path (the catch closes it and rethrows), and on success the store it is given to owns it and closes it -->
                 <sonar.issue.ignore.multicriteria.e6.ruleKey>java:S2095</sonar.issue.ignore.multicriteria.e6.ruleKey>
-                <sonar.issue.ignore.multicriteria.e6.resourceKey>**/io/descoped/dc/content/rawdata/RawdataClientContentStoreInitializer.java</sonar.issue.ignore.multicriteria.e6.resourceKey>
+                <sonar.issue.ignore.multicriteria.e6.resourceKey>**/io/descoped/dc/content/rawdata/RawdataContentStoreProvider.java</sonar.issue.ignore.multicriteria.e6.resourceKey>
                 <!-- A literal here is a word of the language, the name of a field of the model, a key of a JSON document or a part of a message, and is read where it stands; a constant for each would hide the text it is -->
                 <sonar.issue.ignore.multicriteria.e7.ruleKey>java:S1192</sonar.issue.ignore.multicriteria.e7.ruleKey>
                 <sonar.issue.ignore.multicriteria.e7.resourceKey>**/io/descoped/dc/dsl/**/*.java</sonar.issue.ignore.multicriteria.e7.resourceKey>
@@ -317,7 +317,7 @@
                 <sonar.issue.ignore.multicriteria.e17.ruleKey>java:S1181</sonar.issue.ignore.multicriteria.e17.ruleKey>
                 <sonar.issue.ignore.multicriteria.e17.resourceKey>**/io/descoped/dc/core/executor/Worker.java</sonar.issue.ignore.multicriteria.e17.resourceKey>
                 <sonar.issue.ignore.multicriteria.e18.ruleKey>java:S1181</sonar.issue.ignore.multicriteria.e18.ruleKey>
-                <sonar.issue.ignore.multicriteria.e18.resourceKey>**/io/descoped/dc/content/rawdata/RawdataClientContentStoreInitializer.java</sonar.issue.ignore.multicriteria.e18.resourceKey>
+                <sonar.issue.ignore.multicriteria.e18.resourceKey>**/io/descoped/dc/content/rawdata/RawdataContentStoreProvider.java</sonar.issue.ignore.multicriteria.e18.resourceKey>
                 <!-- The compare idiom, difference != 0 ? difference : next, reads in the order the keys are compared -->
                 <sonar.issue.ignore.multicriteria.e19.ruleKey>java:S9435</sonar.issue.ignore.multicriteria.e19.ruleKey>
                 <sonar.issue.ignore.multicriteria.e19.resourceKey>**/*.java</sonar.issue.ignore.multicriteria.e19.resourceKey>
@@ -391,7 +391,7 @@
                 <sonar.issue.ignore.multicriteria.e46.ruleKey>java:S135</sonar.issue.ignore.multicriteria.e46.ruleKey>
                 <sonar.issue.ignore.multicriteria.e46.resourceKey>**/io/descoped/dc/core/limits/Leases.java</sonar.issue.ignore.multicriteria.e46.resourceKey>
                 <sonar.issue.ignore.multicriteria.e47.ruleKey>java:S135</sonar.issue.ignore.multicriteria.e47.ruleKey>
-                <sonar.issue.ignore.multicriteria.e47.resourceKey>**/io/descoped/dc/fetcher/browser/ChromiumBrowser.java</sonar.issue.ignore.multicriteria.e47.resourceKey>
+                <sonar.issue.ignore.multicriteria.e47.resourceKey>**/io/descoped/dc/fetch/browser/ChromiumBrowser.java</sonar.issue.ignore.multicriteria.e47.resourceKey>
                 <!-- Each method below reads top to bottom as it stands: a flat switch over the kinds of a line, a list of rules each with its message, a parser or a standard's algorithm step by step, a teardown or a wiring in its order; its score counts cases, not tangles, and splitting it would scatter what is read in one place. A method whose complexity is real is not listed: it stays open until it is fixed -->
                 <sonar.issue.ignore.multicriteria.e48.ruleKey>java:S3776</sonar.issue.ignore.multicriteria.e48.ruleKey>
                 <sonar.issue.ignore.multicriteria.e48.resourceKey>**/io/descoped/dc/api/plan/FunctionShape.java</sonar.issue.ignore.multicriteria.e48.resourceKey>
@@ -426,9 +426,9 @@
                 <sonar.issue.ignore.multicriteria.e63.ruleKey>java:S3776</sonar.issue.ignore.multicriteria.e63.ruleKey>
                 <sonar.issue.ignore.multicriteria.e63.resourceKey>**/io/descoped/dc/dsl/language/Language.java</sonar.issue.ignore.multicriteria.e63.resourceKey>
                 <sonar.issue.ignore.multicriteria.e64.ruleKey>java:S3776</sonar.issue.ignore.multicriteria.e64.ruleKey>
-                <sonar.issue.ignore.multicriteria.e64.resourceKey>**/io/descoped/dc/fetcher/browser/ChromiumSession.java</sonar.issue.ignore.multicriteria.e64.resourceKey>
+                <sonar.issue.ignore.multicriteria.e64.resourceKey>**/io/descoped/dc/fetch/browser/ChromiumSession.java</sonar.issue.ignore.multicriteria.e64.resourceKey>
                 <sonar.issue.ignore.multicriteria.e65.ruleKey>java:S3776</sonar.issue.ignore.multicriteria.e65.ruleKey>
-                <sonar.issue.ignore.multicriteria.e65.resourceKey>**/io/descoped/dc/fetcher/browser/TypingConnection.java</sonar.issue.ignore.multicriteria.e65.resourceKey>
+                <sonar.issue.ignore.multicriteria.e65.resourceKey>**/io/descoped/dc/fetch/browser/TypingConnection.java</sonar.issue.ignore.multicriteria.e65.resourceKey>
                 <sonar.issue.ignore.multicriteria.e66.ruleKey>java:S3776</sonar.issue.ignore.multicriteria.e66.ruleKey>
                 <sonar.issue.ignore.multicriteria.e66.resourceKey>**/io/descoped/dc/limits/postgres/PostgresHostStateStore.java</sonar.issue.ignore.multicriteria.e66.resourceKey>
                 <sonar.issue.ignore.multicriteria.e67.ruleKey>java:S3776</sonar.issue.ignore.multicriteria.e67.ruleKey>
@@ -488,7 +488,7 @@
                 <sonar.issue.ignore.multicriteria.e93.ruleKey>java:S107</sonar.issue.ignore.multicriteria.e93.ruleKey>
                 <sonar.issue.ignore.multicriteria.e93.resourceKey>**/io/descoped/dc/core/limits/Outcomes.java</sonar.issue.ignore.multicriteria.e93.resourceKey>
                 <sonar.issue.ignore.multicriteria.e94.ruleKey>java:S107</sonar.issue.ignore.multicriteria.e94.ruleKey>
-                <sonar.issue.ignore.multicriteria.e94.resourceKey>**/io/descoped/dc/fetcher/browser/ChromiumSession.java</sonar.issue.ignore.multicriteria.e94.resourceKey>
+                <sonar.issue.ignore.multicriteria.e94.resourceKey>**/io/descoped/dc/fetch/browser/ChromiumSession.java</sonar.issue.ignore.multicriteria.e94.resourceKey>
                 <sonar.issue.ignore.multicriteria.e95.ruleKey>java:S107</sonar.issue.ignore.multicriteria.e95.ruleKey>
                 <sonar.issue.ignore.multicriteria.e95.resourceKey>**/io/descoped/dc/server/integrity/IntegrityCheckJobSummary.java</sonar.issue.ignore.multicriteria.e95.resourceKey>
                 <sonar.issue.ignore.multicriteria.e96.ruleKey>java:S107</sonar.issue.ignore.multicriteria.e96.ruleKey>
@@ -518,7 +518,7 @@
                 <sonar.issue.ignore.multicriteria.e107.ruleKey>java:S5961</sonar.issue.ignore.multicriteria.e107.ruleKey>
                 <sonar.issue.ignore.multicriteria.e107.resourceKey>**/io/descoped/dc/dsl/model/JourneyTextTest.java</sonar.issue.ignore.multicriteria.e107.resourceKey>
                 <sonar.issue.ignore.multicriteria.e108.ruleKey>java:S5961</sonar.issue.ignore.multicriteria.e108.ruleKey>
-                <sonar.issue.ignore.multicriteria.e108.resourceKey>**/io/descoped/dc/dsl/model/SourceMapTest.java</sonar.issue.ignore.multicriteria.e108.resourceKey>
+                <sonar.issue.ignore.multicriteria.e108.resourceKey>**/io/descoped/dc/dsl/model/TextPlacesTest.java</sonar.issue.ignore.multicriteria.e108.resourceKey>
                 <sonar.issue.ignore.multicriteria.e109.ruleKey>java:S5961</sonar.issue.ignore.multicriteria.e109.ruleKey>
                 <sonar.issue.ignore.multicriteria.e109.resourceKey>**/io/descoped/dc/server/limits/HostStateRestartTest.java</sonar.issue.ignore.multicriteria.e109.resourceKey>
                 <sonar.issue.ignore.multicriteria.e110.ruleKey>java:S5961</sonar.issue.ignore.multicriteria.e110.ruleKey>
@@ -527,42 +527,42 @@
                 <sonar.issue.ignore.multicriteria.e111.ruleKey>java:S125</sonar.issue.ignore.multicriteria.e111.ruleKey>
                 <sonar.issue.ignore.multicriteria.e111.resourceKey>**/io/descoped/dc/dsl/**/*Grammar.java</sonar.issue.ignore.multicriteria.e111.resourceKey>
                 <sonar.issue.ignore.multicriteria.e112.ruleKey>java:S125</sonar.issue.ignore.multicriteria.e112.ruleKey>
-                <sonar.issue.ignore.multicriteria.e112.resourceKey>**/io/descoped/dc/fetcher/browser/TypingConnection.java</sonar.issue.ignore.multicriteria.e112.resourceKey>
+                <sonar.issue.ignore.multicriteria.e112.resourceKey>**/io/descoped/dc/fetch/browser/TypingConnection.java</sonar.issue.ignore.multicriteria.e112.resourceKey>
                 <sonar.issue.ignore.multicriteria.e181.ruleKey>java:S125</sonar.issue.ignore.multicriteria.e181.ruleKey>
                 <sonar.issue.ignore.multicriteria.e181.resourceKey>**/io/descoped/dc/simulator/maskinporten/MaskinportenIssuerTest.java</sonar.issue.ignore.multicriteria.e181.resourceKey>
                 <sonar.issue.ignore.multicriteria.e114.ruleKey>java:S125</sonar.issue.ignore.multicriteria.e114.ruleKey>
                 <sonar.issue.ignore.multicriteria.e114.resourceKey>**/io/descoped/dc/testkit/SpecificationCase.java</sonar.issue.ignore.multicriteria.e114.resourceKey>
                 <!-- RFC 6455 requires SHA-1 for the key of the WebSocket handshake -->
                 <sonar.issue.ignore.multicriteria.e115.ruleKey>java:S4790</sonar.issue.ignore.multicriteria.e115.ruleKey>
-                <sonar.issue.ignore.multicriteria.e115.resourceKey>**/io/descoped/dc/fetcher/browser/TypingConnection.java</sonar.issue.ignore.multicriteria.e115.resourceKey>
+                <sonar.issue.ignore.multicriteria.e115.resourceKey>**/io/descoped/dc/fetch/browser/TypingConnection.java</sonar.issue.ignore.multicriteria.e115.resourceKey>
                 <!-- The paths are the DevTools protocol's own -->
                 <sonar.issue.ignore.multicriteria.e116.ruleKey>java:S1075</sonar.issue.ignore.multicriteria.e116.ruleKey>
-                <sonar.issue.ignore.multicriteria.e116.resourceKey>**/io/descoped/dc/fetcher/browser/TypingConnection.java</sonar.issue.ignore.multicriteria.e116.resourceKey>
+                <sonar.issue.ignore.multicriteria.e116.resourceKey>**/io/descoped/dc/fetch/browser/TypingConnection.java</sonar.issue.ignore.multicriteria.e116.resourceKey>
                 <sonar.issue.ignore.multicriteria.e117.ruleKey>java:S1075</sonar.issue.ignore.multicriteria.e117.ruleKey>
-                <sonar.issue.ignore.multicriteria.e117.resourceKey>**/io/descoped/dc/fetcher/browser/ChromiumBrowser.java</sonar.issue.ignore.multicriteria.e117.resourceKey>
+                <sonar.issue.ignore.multicriteria.e117.resourceKey>**/io/descoped/dc/fetch/browser/ChromiumBrowser.java</sonar.issue.ignore.multicriteria.e117.resourceKey>
                 <!-- Only the reference is published: the object it holds is not changed after (a listener's answer, a session's state, a decoded body, its failure) -->
                 <sonar.issue.ignore.multicriteria.e118.ruleKey>java:S3077</sonar.issue.ignore.multicriteria.e118.ruleKey>
-                <sonar.issue.ignore.multicriteria.e118.resourceKey>**/io/descoped/dc/fetcher/browser/Cdp.java</sonar.issue.ignore.multicriteria.e118.resourceKey>
+                <sonar.issue.ignore.multicriteria.e118.resourceKey>**/io/descoped/dc/fetch/browser/Cdp.java</sonar.issue.ignore.multicriteria.e118.resourceKey>
                 <sonar.issue.ignore.multicriteria.e119.ruleKey>java:S3077</sonar.issue.ignore.multicriteria.e119.ruleKey>
-                <sonar.issue.ignore.multicriteria.e119.resourceKey>**/io/descoped/dc/fetcher/browser/ChromiumSession.java</sonar.issue.ignore.multicriteria.e119.resourceKey>
+                <sonar.issue.ignore.multicriteria.e119.resourceKey>**/io/descoped/dc/fetch/browser/ChromiumSession.java</sonar.issue.ignore.multicriteria.e119.resourceKey>
                 <sonar.issue.ignore.multicriteria.e120.ruleKey>java:S3077</sonar.issue.ignore.multicriteria.e120.ruleKey>
                 <sonar.issue.ignore.multicriteria.e120.resourceKey>**/io/descoped/dc/core/document/DecodingBodyHandler.java</sonar.issue.ignore.multicriteria.e120.resourceKey>
                 <sonar.issue.ignore.multicriteria.e121.ruleKey>java:S3077</sonar.issue.ignore.multicriteria.e121.ruleKey>
                 <sonar.issue.ignore.multicriteria.e121.resourceKey>**/io/descoped/dc/core/document/MemoryBodyHandler.java</sonar.issue.ignore.multicriteria.e121.resourceKey>
                 <!-- A WebSocket listener's onText answers null when it has nothing to wait for, as the JDK's Listener says -->
                 <sonar.issue.ignore.multicriteria.e122.ruleKey>java:S3516</sonar.issue.ignore.multicriteria.e122.ruleKey>
-                <sonar.issue.ignore.multicriteria.e122.resourceKey>**/io/descoped/dc/fetcher/browser/Cdp.java</sonar.issue.ignore.multicriteria.e122.resourceKey>
+                <sonar.issue.ignore.multicriteria.e122.resourceKey>**/io/descoped/dc/fetch/browser/Cdp.java</sonar.issue.ignore.multicriteria.e122.resourceKey>
                 <!-- Each inner try handles the failure of one step where it happens: a sitemap's read that is too large, a browser's connection -->
                 <sonar.issue.ignore.multicriteria.e123.ruleKey>java:S1141</sonar.issue.ignore.multicriteria.e123.ruleKey>
-                <sonar.issue.ignore.multicriteria.e123.resourceKey>**/io/descoped/dc/fetcher/browser/ChromiumBrowser.java</sonar.issue.ignore.multicriteria.e123.resourceKey>
+                <sonar.issue.ignore.multicriteria.e123.resourceKey>**/io/descoped/dc/fetch/browser/ChromiumBrowser.java</sonar.issue.ignore.multicriteria.e123.resourceKey>
                 <sonar.issue.ignore.multicriteria.e124.ruleKey>java:S1141</sonar.issue.ignore.multicriteria.e124.ruleKey>
                 <sonar.issue.ignore.multicriteria.e124.resourceKey>**/io/descoped/dc/core/crawl/SitemapReader.java</sonar.issue.ignore.multicriteria.e124.resourceKey>
                 <!-- The failure is logged by its class alone, which the rethrown exception does not show, and is rethrown on purpose -->
                 <sonar.issue.ignore.multicriteria.e125.ruleKey>java:S2139</sonar.issue.ignore.multicriteria.e125.ruleKey>
-                <sonar.issue.ignore.multicriteria.e125.resourceKey>**/io/descoped/dc/fetcher/browser/BrowserFetcherProvider.java</sonar.issue.ignore.multicriteria.e125.resourceKey>
+                <sonar.issue.ignore.multicriteria.e125.resourceKey>**/io/descoped/dc/fetch/browser/BrowserFetcherProvider.java</sonar.issue.ignore.multicriteria.e125.resourceKey>
                 <!-- The expected value is first already: the rule mistakes Set.of for the actual value -->
                 <sonar.issue.ignore.multicriteria.e126.ruleKey>java:S3415</sonar.issue.ignore.multicriteria.e126.ruleKey>
-                <sonar.issue.ignore.multicriteria.e126.resourceKey>**/io/descoped/dc/fetcher/browser/BrowserFetcherTest.java</sonar.issue.ignore.multicriteria.e126.resourceKey>
+                <sonar.issue.ignore.multicriteria.e126.resourceKey>**/io/descoped/dc/fetch/browser/BrowserFetcherTest.java</sonar.issue.ignore.multicriteria.e126.resourceKey>
                 <!-- A store catches an Error only to fail closed: it closes what it opened and rethrows -->
                 <sonar.issue.ignore.multicriteria.e127.ruleKey>java:S1181</sonar.issue.ignore.multicriteria.e127.ruleKey>
                 <sonar.issue.ignore.multicriteria.e127.resourceKey>**/io/descoped/dc/content/rawdata/ContentKeys.java</sonar.issue.ignore.multicriteria.e127.resourceKey>
@@ -596,7 +596,7 @@
                 <sonar.issue.ignore.multicriteria.e139.resourceKey>**/io/descoped/dc/api/fetch/FetchRequest.java</sonar.issue.ignore.multicriteria.e139.resourceKey>
                 <!-- The application makes its components by their constructors, which it must be allowed to call -->
                 <sonar.issue.ignore.multicriteria.e140.ruleKey>java:S3011</sonar.issue.ignore.multicriteria.e140.ruleKey>
-                <sonar.issue.ignore.multicriteria.e140.resourceKey>**/io/descoped/dc/application/**/InjectionParameters.java</sonar.issue.ignore.multicriteria.e140.resourceKey>
+                <sonar.issue.ignore.multicriteria.e140.resourceKey>**/io/descoped/dc/server/base/**/InjectionParameters.java</sonar.issue.ignore.multicriteria.e140.resourceKey>
                 <!-- A sample run from the command line prints what it collects -->
                 <sonar.issue.ignore.multicriteria.e141.ruleKey>java:S106</sonar.issue.ignore.multicriteria.e141.ruleKey>
                 <sonar.issue.ignore.multicriteria.e141.resourceKey>**/Collect.java</sonar.issue.ignore.multicriteria.e141.resourceKey>
@@ -604,7 +604,7 @@
                 <sonar.issue.ignore.multicriteria.e142.ruleKey>java:S2925</sonar.issue.ignore.multicriteria.e142.ruleKey>
                 <sonar.issue.ignore.multicriteria.e142.resourceKey>**/io/descoped/dc/testkit/simulator/ScriptedSource.java</sonar.issue.ignore.multicriteria.e142.resourceKey>
                 <sonar.issue.ignore.multicriteria.e170.ruleKey>java:S2925</sonar.issue.ignore.multicriteria.e170.ruleKey>
-                <sonar.issue.ignore.multicriteria.e170.resourceKey>**/io/descoped/dc/fetcher/browser/simulator/ScriptedBrowser.java</sonar.issue.ignore.multicriteria.e170.resourceKey>
+                <sonar.issue.ignore.multicriteria.e170.resourceKey>**/io/descoped/dc/fetch/browser/simulator/ScriptedBrowser.java</sonar.issue.ignore.multicriteria.e170.resourceKey>
                 <sonar.issue.ignore.multicriteria.e171.ruleKey>java:S2925</sonar.issue.ignore.multicriteria.e171.ruleKey>
                 <sonar.issue.ignore.multicriteria.e171.resourceKey>**/io/descoped/dc/test/fetch/ScriptedFetcher.java</sonar.issue.ignore.multicriteria.e171.resourceKey>
                 <sonar.issue.ignore.multicriteria.e172.ruleKey>java:S2925</sonar.issue.ignore.multicriteria.e172.ruleKey>

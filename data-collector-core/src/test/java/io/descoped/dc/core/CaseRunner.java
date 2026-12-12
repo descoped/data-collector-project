@@ -5,7 +5,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.SerializationFeature;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.descoped.dc.api.content.ContentStore;
-import io.descoped.dc.api.content.ContentStoreInitializer;
+import io.descoped.dc.api.content.ContentStoreProvider;
 import io.descoped.dc.core.CaseRun.StreamMessage;
 import io.descoped.dc.core.CaseShape.Split;
 import io.descoped.dc.core.executor.Worker;
@@ -71,7 +71,7 @@ final class CaseRunner implements AutoCloseable {
      */
     CaseRunner() {
         host.serve(ScriptedSource.NAME, source);
-        configuration.put("content.store", "rawdata");
+        configuration.put("data.collector.content.store", "rawdata");
         configuration.put("rawdata.client.provider", "memory");
         configuration.put("data.collector.http.request.napOnRetryInMillis", "0");
         // the back-off after a 429 without Retry-After of a busy host, short
@@ -135,7 +135,7 @@ final class CaseRunner implements AutoCloseable {
     }
 
     private ContentStore open() {
-        return ContentStoreInitializer.open("rawdata", configuration);
+        return ContentStoreProvider.open("rawdata", configuration);
     }
 
     // one run of a text on a store, with the fault given

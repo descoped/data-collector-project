@@ -2,7 +2,7 @@ package io.descoped.dc.core.health;
 
 import io.descoped.dc.api.content.HealthContentStreamMonitor;
 import io.descoped.dc.api.observer.ContentEvent;
-import io.descoped.dc.api.observer.NodeEvent;
+import io.descoped.dc.api.observer.FunctionEvent;
 import io.descoped.dc.api.observer.Observation;
 import io.descoped.dc.api.observer.RunEvent;
 import io.descoped.dc.api.observer.WorkerEvent;
@@ -25,7 +25,7 @@ class RunContentHealthTest {
 
     static RunEvent run(UUID worker, String topic) {
         return new RunEvent(new WorkerEvent(worker, "spec", "a specification"), Instant.now(),
-                new NodeEvent(worker, "Feed", "pages"), topic,
+                new FunctionEvent(worker, "Feed", "pages"), topic,
                 new RunEvent.Settings(20, 15, Map.of("Accept", List.of("application/json")), null, 4, 4));
     }
 

@@ -122,7 +122,7 @@ class CrawlTextTest {
     @Test
     void everyPartHasItsPlace() {
         ReadResult result = read(SITE);
-        SourceMap map = result.sourceMap();
+        TextPlaces map = result.places();
         StepAddress site = StepAddress.of("site");
         assertEquals("crawl site \"/\" {", firstLine(at(SITE, map.find(site))));
         assertEquals("\"/\"", at(SITE, map.find(site.part("url"))));
@@ -188,8 +188,8 @@ class CrawlTextTest {
         assertEquals(new Fetch("browser", ordered("wait", "networkidle", "selector", "main a")), crawl.fetch());
         StepAddress site = StepAddress.of("site");
         assertEquals("fetch with browser(wait = 'networkidle', selector = 'main a')",
-                at(text, result.sourceMap().find(site.part("fetch"))));
-        assertEquals("selector = 'main a'", at(text, result.sourceMap().find(site.part("fetch").part("options")
+                at(text, result.places().find(site.part("fetch"))));
+        assertEquals("selector = 'main a'", at(text, result.places().find(site.part("fetch").part("options")
                 .key("selector"))));
         PrintResult printed = SpecificationPrinter.print(result.specification());
         assertEquals(List.of(), printed.diagnostics());
@@ -218,7 +218,7 @@ class CrawlTextTest {
                 """;
         List<Diagnostic> diagnostics = SpecificationReader.read("t.dc", text).diagnostics();
         assertEquals(List.of(ModelCodes.OUT_OF_RANGE + " 6:27"), diagnostics.stream().map(diagnostic ->
-                diagnostic.code() + " " + diagnostic.origin().line() + ":" + diagnostic.origin().column()).toList());
+                diagnostic.code() + " " + diagnostic.place().line() + ":" + diagnostic.place().column()).toList());
     }
 
     @Test
@@ -239,8 +239,8 @@ class CrawlTextTest {
         List<Diagnostic> diagnostics = SpecificationReader.read("t.dc", text).diagnostics();
         assertEquals(List.of(ModelCodes.DUPLICATE_KIND + " 7:21", ModelCodes.OUT_OF_RANGE + " 8:19",
                 ModelCodes.OUT_OF_RANGE + " 9:19"),
-                diagnostics.stream().map(diagnostic -> diagnostic.code() + " " + diagnostic.origin().line() + ":"
-                        + diagnostic.origin().column()).toList());
+                diagnostics.stream().map(diagnostic -> diagnostic.code() + " " + diagnostic.place().line() + ":"
+                        + diagnostic.place().column()).toList());
     }
 
     @Test
@@ -281,7 +281,7 @@ class CrawlTextTest {
                         .toList());
     }
 
-    private static String at(String text, Optional<SourcePlace> place) {
+    private static String at(String text, Optional<TextPlace> place) {
         assertTrue(place.isPresent());
         return text.substring(place.get().start(), place.get().end());
     }

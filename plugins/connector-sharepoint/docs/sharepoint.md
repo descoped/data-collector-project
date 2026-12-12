@@ -159,7 +159,7 @@ sharing link says `scope` `anonymous` means "anyone with the link has access, wi
   in to the tenant.
 
 `links keep-urls` stores every URL and `shareId` as Graph gives them. They are credentials: the topic's encryption
-(`rawdata.encryption.*`) is what protects them, and a topic with them should be encrypted and read only by those who
+(`data.collector.content.rawdata.encryption.*`) is what protects them, and a topic with them should be encrypted and read only by those who
 may open the files. `links` without `permissions libraries|files` or `site-permissions sites|lists|items` is
 `sharepoint.links-unused`.
 
@@ -464,8 +464,8 @@ grants, `Sites.FullControl.All` (open question P9), with admin consent.
 | `data.collector.secrets.*` | the provider that holds the secret `sharepoint-client-secret` |
 | `data.collector.sslBundle.*` | with `site-permissions`: the certificate bundle `sharepoint-certificate`, which the REST login signs its assertion with |
 | `data.collector.credentials.sharepoint-certificate.issuers` | with `site-permissions`: `https://login.microsoftonline.com/<tenant GUID>/v2.0` |
-| `spec.entra.clientId` | the app's client id |
-| `rawdata.encryption.*` | a key and salt: a tenant's documents belong in an encrypted topic |
+| `data.collector.settings.entra.clientId` | the app's client id |
+| `data.collector.content.rawdata.encryption.*` | a key and salt: a tenant's documents belong in an encrypted topic |
 | `data.collector.http.retry-after.max` | `PT5M` or more: Graph's waits may grow |
 
 

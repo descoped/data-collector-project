@@ -1,10 +1,10 @@
 package io.descoped.dc.server.recovery;
 
 import io.descoped.config.DynamicConfiguration;
-import io.descoped.dc.application.spi.Service;
 import io.descoped.dc.core.util.CommonUtils;
 import io.descoped.dc.core.util.OwnThread;
 import io.descoped.dc.server.ServerStop;
+import io.descoped.dc.server.base.spi.Service;
 import io.descoped.dc.server.content.ContentStoreComponent;
 import io.descoped.dc.server.content.TopicClaims;
 import io.descoped.dc.server.db.SequenceDbHelper;

@@ -1,7 +1,7 @@
 package io.descoped.dc.test.server;
 
 import io.descoped.config.DynamicConfiguration;
-import io.descoped.dc.application.server.UndertowApplication;
+import io.descoped.dc.server.base.UndertowApplication;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -52,7 +52,7 @@ public class TestServer implements TestUriResolver {
         // the test authenticator with a token of this server's own, unless the configuration names others
         String token = UUID.randomUUID().toString();
         DynamicConfiguration effective = DynamicConfiguration.builder()
-                .value("http.authentication.provider", "test")
+                .value("data.collector.server.authentication.provider", "test")
                 .value(TestAuthenticator.TOKEN_KEY, token)
                 .values(configuration.asMap())
                 .build();

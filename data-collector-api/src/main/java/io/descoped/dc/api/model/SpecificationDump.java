@@ -35,7 +35,7 @@ import io.descoped.dc.api.model.api.Start;
 import io.descoped.dc.api.model.api.StatusRange;
 import io.descoped.dc.api.model.api.Step;
 import io.descoped.dc.api.model.api.Stop;
-import io.descoped.dc.api.model.api.Store;
+import io.descoped.dc.api.model.api.StoreStep;
 import io.descoped.dc.api.model.api.StreamFormat;
 import io.descoped.dc.api.model.api.StreamItems;
 import io.descoped.dc.api.model.api.Text;
@@ -637,8 +637,8 @@ public final class SpecificationDump {
                 map(field, VARIABLES, variables, this::query);
                 list(field, STEPS, steps, this::step);
             }
-            case Store(Value key, Map<String, Value> state) -> {
-                line(depth, "Store");
+            case StoreStep(Value key, Map<String, Value> state) -> {
+                line(depth, "StoreStep");
                 node(field, "key", key, this::value);
                 map(field, "state", state, this::value);
             }

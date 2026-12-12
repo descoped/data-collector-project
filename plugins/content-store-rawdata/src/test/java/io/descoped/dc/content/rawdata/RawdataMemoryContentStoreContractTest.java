@@ -1,7 +1,7 @@
 package io.descoped.dc.content.rawdata;
 
 import io.descoped.dc.api.content.ContentStore;
-import io.descoped.dc.api.content.ContentStoreInitializer;
+import io.descoped.dc.api.content.ContentStoreProvider;
 import io.descoped.dc.testkit.contract.ContentStoreContract;
 
 import java.util.LinkedHashMap;
@@ -14,7 +14,7 @@ class RawdataMemoryContentStoreContractTest extends ContentStoreContract {
     protected ContentStore store(Map<String, String> limits) {
         Map<String, String> configuration = new LinkedHashMap<>(limits);
         configuration.put("rawdata.client.provider", "memory");
-        return ContentStoreInitializer.open("rawdata", configuration);
+        return ContentStoreProvider.open("rawdata", configuration);
     }
 
     @Override

@@ -12,10 +12,9 @@ module io.descoped.dc.server {
     requires transitive io.descoped.dc.core;
     requires io.descoped.dc.dsl;
     requires io.descoped.dc.dsl.model;
-    requires transitive io.descoped.dc.application;
-    requires io.descoped.rawdata.api;
+    requires transitive io.descoped.dc.server.base;
     // The content store provider `rawdata` and the rawdata and secrets providers are on the module path without being
-    // required: the API modules declare `uses` (io.descoped.dc.api of ContentStoreInitializer), so they resolve.
+    // required: the API modules declare `uses` (io.descoped.dc.api of ContentStoreProvider), so they resolve.
 
     requires org.slf4j;
     requires transitive com.fasterxml.jackson.databind; // in exported signatures (LimitsController, JsonArrayWriter)

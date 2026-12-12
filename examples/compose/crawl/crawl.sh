@@ -3,7 +3,7 @@
 # With the argument "show", only shows what was collected.
 set -eu
 
-# The topic of crawl.dc, as files: data.collector.rawdata.dump.* in conf/application.properties.
+# The topic of crawl.dc, as files: data.collector.dump.* in conf/application.properties.
 files=/rawdata/files/demo-site
 
 # the bearer token dc requires: the secret file it reads too, mounted from secrets/bearer-token
@@ -65,5 +65,5 @@ for _ in $(seq 30); do
     fi
     count=$now
 done
-echo "No files in $files: is data.collector.rawdata.dump.topic the topic of crawl.dc?"
+echo "No files in $files: is data.collector.dump.topic the topic of crawl.dc?"
 exit 1

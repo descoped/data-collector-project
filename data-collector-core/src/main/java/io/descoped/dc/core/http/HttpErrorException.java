@@ -1,11 +1,11 @@
 package io.descoped.dc.core.http;
 
-import io.descoped.dc.api.error.ExecutionException;
+import io.descoped.dc.api.error.RunFailedException;
 
 /**
  * Thrown when a response has a status code that the request's validation does not accept.
  */
-public class HttpErrorException extends ExecutionException {
+public class HttpErrorException extends RunFailedException {
 
     private static final long serialVersionUID = 1L;
 

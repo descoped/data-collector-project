@@ -15,7 +15,7 @@ import java.util.Map;
  * @param topic    the topic the run publishes to
  * @param settings what the run is set up with
  */
-public record RunEvent(WorkerEvent worker, Instant started, NodeEvent start, String topic, Settings settings) {
+public record RunEvent(WorkerEvent worker, Instant started, FunctionEvent start, String topic, Settings settings) {
 
     /**
      * What a run is set up with.

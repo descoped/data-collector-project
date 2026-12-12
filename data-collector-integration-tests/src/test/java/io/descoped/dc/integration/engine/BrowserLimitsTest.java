@@ -2,12 +2,12 @@ package io.descoped.dc.integration.engine;
 
 import com.sun.net.httpserver.HttpServer;
 import io.descoped.dc.api.content.ContentStore;
-import io.descoped.dc.api.content.ContentStoreInitializer;
+import io.descoped.dc.api.content.ContentStoreProvider;
 import io.descoped.dc.api.plan.Diagnostic;
 import io.descoped.dc.core.executor.SpecificationCheck;
 import io.descoped.dc.core.executor.Worker;
 import io.descoped.dc.core.executor.WorkerSeams;
-import io.descoped.dc.fetcher.browser.simulator.ScriptedBrowser;
+import io.descoped.dc.fetch.browser.simulator.ScriptedBrowser;
 import io.descoped.dc.testkit.SpecificationCase;
 import io.descoped.dc.testkit.stream.StreamSnapshot;
 import org.junit.jupiter.api.AfterEach;
@@ -151,14 +151,14 @@ class BrowserLimitsTest {
     // runs the text on a store in memory, one item at a time, with the host limiters the test reads; what it threw
     private Throwable run(String text, Map<String, String> settings) throws Exception {
         Map<String, String> configuration = new LinkedHashMap<>();
-        configuration.put("content.store", "rawdata");
+        configuration.put("data.collector.content.store", "rawdata");
         configuration.put("rawdata.client.provider", "memory");
         configuration.put("data.collector.browser.endpoints", browser.endpoint().toString());
         configuration.put("data.collector.worker.threads", "1");
         configuration.put("data.collector.http.request.timeout.seconds", "20");
         configuration.putAll(settings);
         Throwable failure = null;
-        try (ContentStore store = ContentStoreInitializer.open("rawdata", configuration)) {
+        try (ContentStore store = ContentStoreProvider.open("rawdata", configuration)) {
             try {
                 Worker.newBuilder()
                         .specification(SpecificationCase.read(text))

@@ -87,7 +87,7 @@ class OpenApiRunTest {
 
     private SpecificationCase deskCase() {
         SpecificationCase deskCase = SpecificationCase.open().scripted(SERVICE).serve(issuer)
-                .configure("spec.oidc.clientId", CLIENT_ID)
+                .configure("data.collector.settings.oidc.clientId", CLIENT_ID)
                 .bindIssuers(SECRET_NAME, issuer.issuer())
                 .secrets(secrets, Map.of(SECRET_NAME, CLIENT_SECRET));
         deskCase.source().script(desk::answer);

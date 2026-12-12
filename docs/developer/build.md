@@ -72,14 +72,14 @@ The root POM is the parent of every module and lists them in `<modules>` in the 
 | `data-collector-dsl` | `io.descoped.dc.dsl` | yes | yes |
 | `data-collector-dsl-model` | `io.descoped.dc.dsl.model` | yes | yes |
 | `data-collector-testkit-base` | `io.descoped.dc.testkit.base` | yes | yes |
-| `data-collector-server-base` | `io.descoped.dc.application` | yes | yes |
+| `data-collector-server-base` | `io.descoped.dc.server.base` | yes | yes |
 | `data-collector-testutils` | none (class path) | yes | yes |
 | `simulators/<provider>` (`data-collector-simulator-<provider>`) | `io.descoped.dc.simulator.<provider>` | no | no |
 | `data-collector-content-store-discarding` | `io.descoped.dc.content.discarding` | no | yes |
 | `data-collector-content-store-rawdata` | `io.descoped.dc.content.rawdata` | yes | yes |
 | `data-collector-query-css` | `io.descoped.dc.query.css` | no | yes |
 | `data-collector-limits-postgres` | `io.descoped.dc.limits.postgres` | no | yes |
-| `data-collector-fetcher-browser` | `io.descoped.dc.fetcher.browser` | no | yes |
+| `data-collector-fetcher-browser` | `io.descoped.dc.fetch.browser` | no | yes |
 | `data-collector-core` | `io.descoped.dc.core` | yes | yes |
 | `data-collector-testkit` | `io.descoped.dc.testkit` | yes | yes |
 | `data-collector-connector-sharepoint` | `io.descoped.dc.connector.sharepoint` | no | yes |
@@ -137,9 +137,8 @@ plugin in `<build><plugins>`, JaCoCo in the profile `coverage` and the Sonar sca
 
 ### The BOM
 
-`data-collector-bom` manages the 9 artifacts of the SDK, all at
-`${project.version}`: the API, the DSL, the DSL model, core, the content store `rawdata`, the server base,
-the test utilities, the test kit and its base. Of the libraries of other projects it manages one, safe-buffers, at
+`data-collector-bom` manages the 7 artifacts of the SDK, all at
+`${project.version}`: the API, the DSL, the DSL model, core, the content store `rawdata`, the test kit and its base. Of the libraries of other projects it manages one, safe-buffers, at
 `${safe-buffers.version}`: the guarded memory (`io.descoped.safe`) that secrets-client and encryption-util share, whose
 released versions name an older one, so an application and a plug-in's tests get the version dc runs with. It manages
 none of the modules that are in the image only or built from the tag. A module added to the SDK is the owner's

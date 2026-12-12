@@ -9,7 +9,7 @@ import io.descoped.dc.api.model.api.Each;
 import io.descoped.dc.api.model.api.Items;
 import io.descoped.dc.api.model.api.ProcessStep;
 import io.descoped.dc.api.model.api.Step;
-import io.descoped.dc.api.model.api.Store;
+import io.descoped.dc.api.model.api.StoreStep;
 import io.descoped.dc.api.plan.StepAddress;
 import io.descoped.dc.dsl.SpecificationParser;
 import io.descoped.dc.dsl.api.Argument;
@@ -29,7 +29,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Steps, the mirror of {@link StepReader}, each at its address as the source map names it: a step is
+ * Steps, the mirror of {@link StepReader}, each at its address as the places of the text name it: a step is
  * {@code parent.step("steps", i)}. A store whose key is a template that is a name is <code>store name</code>, which
  * reads back to the same template; an empty state is no <code>with</code>, and an entry of a state is named with a
  * word, or with a string when its name is not a name of the language. Items and each blocks nest at most as deep as
@@ -66,7 +66,7 @@ public final class StepWriter {
             case Call call -> call(call, at);
             case Items items -> items(items, at, depth);
             case Each each -> each(each, at, depth);
-            case Store store -> store(store, at);
+            case StoreStep store -> store(store, at);
             case ProcessStep(var processor, var yields) -> new Process(Printing.NO_SPAN, printing.trivia(at),
                     ValueWriter.plain(printing, processor, at, "processor", "the processor"),
                     printing.names(yields, at, "yields", "the variable the processor yields"));
@@ -114,7 +114,7 @@ public final class StepWriter {
         return steps(steps, at, depth + 1);
     }
 
-    private io.descoped.dc.dsl.api.Store store(Store store, StepAddress at) {
+    private io.descoped.dc.dsl.api.Store store(StoreStep store, StepAddress at) {
         Name name = null;
         io.descoped.dc.dsl.syntax.Value value = null;
         // a key that is a name is written as one, but true and false, which the text reads as booleans

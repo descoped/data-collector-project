@@ -3,7 +3,7 @@ package io.descoped.dc.integration.engine;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.descoped.dc.api.content.ContentStore;
-import io.descoped.dc.api.content.ContentStoreInitializer;
+import io.descoped.dc.api.content.ContentStoreProvider;
 import io.descoped.dc.api.plan.Diagnostic;
 import io.descoped.dc.core.executor.DryRun;
 import io.descoped.dc.core.executor.SpecificationCheck;
@@ -88,9 +88,9 @@ class FetchersTest {
     void thatWhatAFetcherFetchesIsStoredWithItsFetchInfo(@TempDir Path folder) throws Exception {
         Path root = site(folder);
         Map<String, String> configuration = Map.of(
-                "content.store", "rawdata",
+                "data.collector.content.store", "rawdata",
                 "rawdata.client.provider", "memory");
-        try (ContentStore store = ContentStoreInitializer.open("rawdata",
+        try (ContentStore store = ContentStoreProvider.open("rawdata",
                 configuration)) {
             Worker.newBuilder()
                     .specification(SpecificationCase.read(text(SPECIFICATION, root)))
@@ -301,7 +301,7 @@ class FetchersTest {
         DryRun.Result result = DryRun.run(SpecificationCase.read(text), "page",
                 new DryRun.SavedResponse(200, Map.of("Content-Type", List.of("application/json")),
                         "{\"items\": [{\"id\": \"9\"}]}".getBytes(StandardCharsets.UTF_8)), Map.of(), Map.of(),
-                Map.of("spec.files.key", SECRET));
+                Map.of("data.collector.settings.files.key", SECRET));
 
         assertNull(result.failure(), result.failure());
         assertEquals("https://site.example.test/list.json?apiKey=****", result.request().url());

@@ -18,7 +18,7 @@ import java.util.Map;
 
 /**
  * Functions: the dispatch to the reader of each kind of function: a request or a feed ({@link RequestReader}), a
- * crawl, a journey or a connector. A function is at {@code StepAddress.of(id)} in the source map, from its
+ * crawl, a journey or a connector. A function is at {@code StepAddress.of(id)} in the text, from its
  * first word; the start, the next and the stop of a feed are its {@code .part("start")}, {@code .part("next")} and
  * {@code .part("stop")}, each the line, with their fields under them.
  */
@@ -69,7 +69,7 @@ final class FunctionReader {
         String id = name.text();
         StepAddress at = StepAddress.of(id);
         reading.put(at, span);
-        reading.put(new SourceMap.Key(SourceMap.Key.FUNCTION_NAME, id, null, 0), name.span());
+        reading.put(new TextPlaces.Key(TextPlaces.Key.FUNCTION_NAME, id, null, 0), name.span());
         reading.function(id);
         return at;
     }

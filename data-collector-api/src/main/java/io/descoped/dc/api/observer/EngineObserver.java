@@ -86,7 +86,7 @@ public interface EngineObserver {
      * @param operation the function, by the method of its request and its id
      * @param attempt   the attempt that failed, from 1
      */
-    default void attemptFailed(NodeEvent operation, int attempt) {
+    default void attemptFailed(FunctionEvent operation, int attempt) {
     }
 
     /**
@@ -95,7 +95,7 @@ public interface EngineObserver {
      * @param operation the function, by the method of its request and its id
      * @param duration  how long its attempts took, together
      */
-    default void requestCompleted(NodeEvent operation, Duration duration) {
+    default void requestCompleted(FunctionEvent operation, Duration duration) {
     }
 
     /**
@@ -112,7 +112,7 @@ public interface EngineObserver {
      *
      * @param feed the feed
      */
-    default void pageCompleted(NodeEvent feed) {
+    default void pageCompleted(FunctionEvent feed) {
     }
 
     /**
@@ -121,7 +121,7 @@ public interface EngineObserver {
      * @param feed      the feed
      * @param readAhead the read-ahead of the run: the number of pending positions below which it fetches the next page
      */
-    default void feedStarted(NodeEvent feed, int readAhead) {
+    default void feedStarted(FunctionEvent feed, int readAhead) {
     }
 
     /**
@@ -129,16 +129,16 @@ public interface EngineObserver {
      *
      * @param feed the feed
      */
-    default void pageStarted(NodeEvent feed) {
+    default void pageStarted(FunctionEvent feed) {
     }
 
     /**
-     * Every entry of a page a feed completed has completed; told after {@link #pageCompleted(NodeEvent)}, and not
+     * Every entry of a page a feed completed has completed; told after {@link #pageCompleted(FunctionEvent)}, and not
      * when an entry failed.
      *
      * @param feed the feed
      */
-    default void pageEntriesCompleted(NodeEvent feed) {
+    default void pageEntriesCompleted(FunctionEvent feed) {
     }
 
     /**
@@ -147,7 +147,7 @@ public interface EngineObserver {
      * @param feed  the feed
      * @param count the number of positions
      */
-    default void positionsExpected(NodeEvent feed, int count) {
+    default void positionsExpected(FunctionEvent feed, int count) {
     }
 
     /**
@@ -156,7 +156,7 @@ public interface EngineObserver {
      * @param feed  the feed
      * @param count the number of positions
      */
-    default void positionsCompleted(NodeEvent feed, int count) {
+    default void positionsCompleted(FunctionEvent feed, int count) {
     }
 
     /**
@@ -164,7 +164,7 @@ public interface EngineObserver {
      *
      * @param parallel the step that split the items, by its kind ({@code Items}) and the id of its function
      */
-    default void entryFannedOut(NodeEvent parallel) {
+    default void entryFannedOut(FunctionEvent parallel) {
     }
 
     /**

@@ -1,6 +1,6 @@
 package io.descoped.dc.core.engine;
 
-import io.descoped.dc.api.error.ExecutionException;
+import io.descoped.dc.api.error.RunFailedException;
 
 import java.util.concurrent.Semaphore;
 
@@ -22,14 +22,14 @@ final class Places {
     /**
      * Waits for a place.
      *
-     * @throws ExecutionException when the thread is interrupted while it waits; its interrupt status is kept
+     * @throws RunFailedException when the thread is interrupted while it waits; its interrupt status is kept
      */
     void take() {
         try {
             places.acquire();
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
-            throw new ExecutionException(e);
+            throw new RunFailedException(e);
         }
     }
 

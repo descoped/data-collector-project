@@ -3,7 +3,7 @@ package io.descoped.dc.core.health;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.descoped.dc.api.content.HealthContentStreamMonitor;
-import io.descoped.dc.api.observer.NodeEvent;
+import io.descoped.dc.api.observer.FunctionEvent;
 import io.descoped.dc.api.observer.PositionEvent;
 import io.descoped.dc.api.observer.RunEvent;
 import io.descoped.dc.api.observer.WorkerEvent;
@@ -26,7 +26,7 @@ class HealthWorkerResourceTest {
     static final String TOPIC = "topic-1";
 
     static RunEvent runEvent(UUID workerId) {
-        return new RunEvent(new WorkerEvent(workerId, "spec", "test spec"), Instant.now(), new NodeEvent(workerId, "Feed", "loop"),
+        return new RunEvent(new WorkerEvent(workerId, "spec", "test spec"), Instant.now(), new FunctionEvent(workerId, "Feed", "loop"),
                 TOPIC, new RunEvent.Settings(20, 15, Map.of("accept", List.of("application/json")), "test-certs", 2, 2));
     }
 
@@ -55,7 +55,7 @@ class HealthWorkerResourceTest {
         HealthWorkerMonitor monitor = new HealthWorkerResource(workerId, null).getMonitor();
 
         monitor.runStarted(runEvent(otherWorkerId));
-        monitor.requestCompleted(new NodeEvent(otherWorkerId, "Get", "page"), Duration.ofMillis(5));
+        monitor.requestCompleted(new FunctionEvent(otherWorkerId, "Get", "page"), Duration.ofMillis(5));
         PositionEvent other = new PositionEvent(otherWorkerId, TOPIC, "1");
         monitor.positionsReleased(other, other);
 
@@ -72,8 +72,8 @@ class HealthWorkerResourceTest {
         HealthContentStreamMonitor contentStreamMonitor = new HealthContentStreamMonitor(() -> true, () -> 0, () -> 0);
         HealthWorkerResource workerResource = new HealthWorkerResource(workerId, contentStreamMonitor);
         HealthWorkerMonitor workerMonitor = workerResource.getMonitor();
-        NodeEvent get = new NodeEvent(workerId, "Get", "page");
-        NodeEvent feed = new NodeEvent(workerId, "Feed", "loop");
+        FunctionEvent get = new FunctionEvent(workerId, "Get", "page");
+        FunctionEvent feed = new FunctionEvent(workerId, "Feed", "loop");
 
         workerMonitor.runStarted(runEvent(workerId));
         for (int i = 0; i < 200; i++) {

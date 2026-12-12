@@ -69,8 +69,8 @@ public final class Freg {
         SpecificationCase engineCase = SpecificationCase.open().serve(maskinporten, register).readAhead(readAhead)
                 .certificates(bundles)
                 .configure(Map.of(
-                        "spec.ssb.ske.freg.clientId", "00000000-0000-0000-0000-00000000f4e9",
-                        "spec.ssb.ske.freg.prod.clientId", "00000000-0000-0000-0000-00000000f4e9"));
+                        "data.collector.settings.ssb.ske.freg.clientId", "00000000-0000-0000-0000-00000000f4e9",
+                        "data.collector.settings.ssb.ske.freg.prod.clientId", "00000000-0000-0000-0000-00000000f4e9"));
         BUNDLES.forEach((bundle, issuer) -> {
             if (!issuer.isEmpty()) {
                 engineCase.bindIssuers(bundle, issuer);

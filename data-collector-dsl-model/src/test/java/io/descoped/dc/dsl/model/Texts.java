@@ -101,7 +101,7 @@ final class Texts {
     }
 
     static String line(Diagnostic diagnostic) {
-        return diagnostic.origin().line() + ":" + diagnostic.origin().column() + " [" + diagnostic.range().start()
+        return diagnostic.place().line() + ":" + diagnostic.place().column() + " [" + diagnostic.range().start()
                 + "-" + diagnostic.range().end() + "] " + diagnostic.code() + ": " + diagnostic.message();
     }
 

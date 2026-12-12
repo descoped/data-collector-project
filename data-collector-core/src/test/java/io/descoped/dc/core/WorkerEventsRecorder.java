@@ -2,7 +2,7 @@ package io.descoped.dc.core;
 
 import io.descoped.dc.api.observer.ContentEvent;
 import io.descoped.dc.api.observer.EngineObserver;
-import io.descoped.dc.api.observer.NodeEvent;
+import io.descoped.dc.api.observer.FunctionEvent;
 import io.descoped.dc.api.observer.Observation;
 import io.descoped.dc.api.observer.PositionEvent;
 import io.descoped.dc.api.observer.RunEvent;
@@ -110,37 +110,37 @@ final class WorkerEventsRecorder implements EngineObserver {
     }
 
     @Override
-    public void attemptFailed(NodeEvent operation, int attempt) {
+    public void attemptFailed(FunctionEvent operation, int attempt) {
         keep(operation.workerId(), "attemptFailed", observer -> observer.attemptFailed(operation, attempt));
     }
 
     @Override
-    public void requestCompleted(NodeEvent operation, Duration duration) {
+    public void requestCompleted(FunctionEvent operation, Duration duration) {
         keep(operation.workerId(), "requestCompleted", observer -> observer.requestCompleted(operation, duration));
     }
 
     @Override
-    public void feedStarted(NodeEvent feed, int readAhead) {
+    public void feedStarted(FunctionEvent feed, int readAhead) {
         keep(feed.workerId(), "feedStarted", observer -> observer.feedStarted(feed, readAhead));
     }
 
     @Override
-    public void pageStarted(NodeEvent feed) {
+    public void pageStarted(FunctionEvent feed) {
         keep(feed.workerId(), "pageStarted", observer -> observer.pageStarted(feed));
     }
 
     @Override
-    public void pageEntriesCompleted(NodeEvent feed) {
+    public void pageEntriesCompleted(FunctionEvent feed) {
         keep(feed.workerId(), "pageEntriesCompleted", observer -> observer.pageEntriesCompleted(feed));
     }
 
     @Override
-    public void positionsExpected(NodeEvent feed, int count) {
+    public void positionsExpected(FunctionEvent feed, int count) {
         keep(feed.workerId(), "positionsExpected", observer -> observer.positionsExpected(feed, count));
     }
 
     @Override
-    public void positionsCompleted(NodeEvent feed, int count) {
+    public void positionsCompleted(FunctionEvent feed, int count) {
         keep(feed.workerId(), "positionsCompleted", observer -> observer.positionsCompleted(feed, count));
     }
 

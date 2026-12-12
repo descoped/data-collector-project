@@ -1,0 +1,14 @@
+specification encrypted "What the image stores is encrypted" {
+  uses api 1, jq 1
+  topic "encrypted"
+
+  source "http://host.docker.internal:8765" {
+    header accept = "application/json"
+  }
+
+  get page "/items.json" {
+    items jq '.items[]' key jq '.id' {
+      store entry
+    }
+  }
+}

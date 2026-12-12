@@ -66,7 +66,7 @@ Specification
               bindings {}
           variables {}
           steps
-            Store
+            StoreStep
               key
                 Template "entry"
               state {}
@@ -111,7 +111,7 @@ Specification
       retry null
       accept []
       steps
-        Store
+        StoreStep
           key
             Template "event-doc"
           state {}

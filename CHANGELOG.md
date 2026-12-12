@@ -35,7 +35,7 @@ A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2
 - The plug-in API has a connector's language half: `ConnectorProvider` (`io.descoped.dc.api.connector`), its words as
   data (`io.descoped.dc.api.grammar`) and the model's `Connector` (`io.descoped.dc.api.model.connector`), whose lines
   are a tree of values a connector reads by the names of its slots. The reader and the printer read and print a
-  connector's function by its tables, each line and field with its place in the source map, and the printer reports
+  connector's function by its tables, each line and field with its place in the text, and the printer reports
   what the tables cannot write (`print.not-in-grammar`).
 - dc finds connectors among the plug-ins (`ConnectorProvider`, a kind the server loads from its plug-in folders), and
   `GET /language` lists each with its document. The check of a specification refuses a value of a connector's block
@@ -138,7 +138,7 @@ A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2
   `store` and `process` work on the answer. A function sees only its own parameters, the specification's, and what its
   own steps give it.
 - A value is a text with `${name}` or `${provider.function(...)}`, a whole number, `true`, `false`, `setting 'name'`
-  (the configuration key `spec.name`, and no other key) or `secret 'name'`. Values keep their types.
+  (the configuration key `data.collector.settings.name`, and no other key) or `secret 'name'`. Values keep their types.
 - A `parameter` has a default, and a task can give it another: `PUT /tasks?event=fastsatt`. The topic can use it, so
   one text collects to a topic for each value.
 - CSS selectors for HTML, beside jq, XPath and regular expressions. A query's text is never a template: jq and XPath
@@ -514,7 +514,7 @@ A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2
   store `discarding`, the store of host state `postgres`, the connector `sharepoint 1` and the readers `odata` and
   `openapi` (with Jackson's YAML module and SnakeYAML) join `rawdata`, `css` and `browser`. Nothing is mounted to draft
   from an API document, and `GET /language` lists `sharepoint 1`. `rawdata` is still the content store and `local` the
-  store of host state until an operator names another (`content.store`, `data.collector.limits.store`).
+  store of host state until an operator names another (`data.collector.content.store`, `data.collector.limits.store`).
   `/opt/dc/plugins` stays, empty, for the plug-ins of others, and a plug-in there cannot take the name of one the image
   ships.
 - safe-buffers, the guarded memory and OpenSSL of secrets-client and encryption-util, is 0.3.0, and the BOM manages
@@ -540,7 +540,7 @@ A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2
 - JVM options and system properties, proxies included, are given in `JAVA_TOOL_OPTIONS`. JMX is off.
 - The secrets client and the content store lock memory, so a container may need a higher limit
   (`--ulimit memlock=...`), or `safe.memory.lock=preferred` under the prefix of the secrets
-  (`rawdata.encryption.safe.memory.lock`, for example).
+  (`data.collector.content.rawdata.encryption.safe.memory.lock`, for example).
 - A release is the image on Docker Hub. The server and its plug-ins are in the image only. The tag is `v4.0.0`.
   The SDK's jars, `io.descoped.dc` (the BOM `data-collector-bom`, the plug-in API, the language and its model, the
   engine, the test kit and what they need, [sdk]), are SNAPSHOTs at `https://maven.descoped.io/`.
@@ -582,7 +582,7 @@ A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2
   was not yet uploaded ([storage]).
 - The manifest of a stored response tells its kind, size and SHA-256, and where redirects ended.
 - Encrypted content is in encryption-util 4's format 3 (XAES-256-GCM), which no earlier version reads. The keys are
-  random 256-bit keys, not a password and a salt: `rawdata.encryption.keys` names their secrets, newest first, so a key
+  random 256-bit keys, not a password and a salt: `data.collector.content.rawdata.encryption.keys` names their secrets, newest first, so a key
   can be changed. Each ciphertext names its key and is bound to its topic, position and content name
   ([encryption]).
 
@@ -590,7 +590,7 @@ A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2
 
 - One task per topic: a second one is answered `409`. So is an integrity check or recovery of a topic the other is
   working on.
-- The body of a specification is at most 16 MiB (`http.max-body-bytes`). An unknown path is `404`.
+- The body of a specification is at most 16 MiB (`data.collector.server.max-body-bytes`). An unknown path is `404`.
 - Without `data.collector.certs.directory` no certificate bundles are looked for.
 - A certificate bundle's `secret.passphrase` is needed only for an encrypted key.
 - A certificate bundle's certificate file may hold its issuers' certificates too, in any order: dc shows the server the
@@ -602,8 +602,53 @@ A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2
 - The content store modules are named for what they are: `data-collector-content-store-rawdata` and
   `data-collector-content-store-discarding` (the words `connector` and `content-stream` left their
   names). The provider names `rawdata` and `discarding` and the JPMS module names are unchanged.
-- The configuration key that chooses the content store is `content.store`; its value is still the name of the provider
+- The configuration key that chooses the content store is `data.collector.content.store`; its value is still the name of the provider
   (`rawdata` or `discarding`), and the log line of the rawdata store reads "Content store: rawdata".
+
+**Public names**, fixed before the first release
+
+- The base of dc's failures of a run, `io.descoped.dc.api.error.ExecutionException`, is `RunFailedException`, so it no
+  longer has the name of `java.util.concurrent.ExecutionException` and goes with `FetchFailedException` and
+  `WalkFailedException`. `QueryException` and every failure of the engine extend it.
+- The engine observers' event of a function, `NodeEvent(workerId, type, id)`, is `FunctionEvent(workerId, kind,
+  function)`, the words of the model.
+- The model's step `store`, `io.descoped.dc.api.model.api.Store`, is `StoreStep`, beside `ProcessStep`: "store" names
+  the content store and the store of host state elsewhere.
+- The places in the text of a model's parts are `TextPlaces` and `TextPlace` (were `SourceMap` and `SourcePlace`),
+  given by `ReadResult.places()` (was `sourceMap()`): the source is the API dc collects from. A diagnostic's place in
+  a file is `Diagnostic.Place`, its component `place` (was `Diagnostic.Origin` and `origin`, whose name hid
+  `io.descoped.dc.api.plan.Origin`, the origin of a URL, in the same package); `TextPlace.place()` gives it.
+- The services that make a content store and a store of host state are `ContentStoreProvider` and
+  `HostStateStoreProvider` (were `ContentStoreInitializer` and `HostStateStoreInitializer`, the word of
+  rawdata-client), as every other service of the plug-in API is a provider; their methods are unchanged. A plug-in
+  registers them in `META-INF/services/io.descoped.dc.api.content.ContentStoreProvider` and
+  `io.descoped.dc.api.limits.HostStateStoreProvider`. dc's own are `RawdataContentStoreProvider`,
+  `DiscardingContentStoreProvider` and `PostgresHostStateStoreProvider`.
+- The `browser` fetcher's module and package are `io.descoped.dc.fetch.browser` (were `io.descoped.dc.fetcher.browser`),
+  under the API package of its kind as every other plug-in's are; its logger names follow. Its folder and artifact,
+  `data-collector-fetcher-browser`, are unchanged.
+- server-base's module is `io.descoped.dc.server.base` (was `io.descoped.dc.application`), as every other module is
+  named for its artifact; its packages are `io.descoped.dc.server.base` (was `…application.server`) and
+  `.spi`, `.controller`, `.health`, `.metrics` and `.security` under it. The services files of the server's
+  components, services, controllers and authenticators are named for `io.descoped.dc.server.base.spi`, and `/health`
+  lists the module by its new name.
+- The server's export of a topic to files is `TopicDumpService` (was `RawdataFileSystemService`), configured by
+  `data.collector.dump.enabled`, `.location` and `.topic` (were `data.collector.rawdata.dump.*`): it reads any
+  content store. The server checks topic names with the API's `ContentTopics` and no longer requires
+  rawdata-client's API; the rawdata providers stay in the image.
+- Every configuration key dc reads starts with `data.collector.`; the rawdata client's own keys keep the library's
+  names. `http.host` and `http.port` are `data.collector.server.host` and `.port`; `http.max-body-bytes` is
+  `data.collector.server.max-body-bytes` (beside the client's `data.collector.http.max-body-bytes`);
+  `http.authentication.*` is `data.collector.server.authentication.*`; `http.cors.allow.*` is
+  `data.collector.server.cors.allow.*`, its `header` now `headers`; `content.store` is `data.collector.content.store`;
+  a `setting 'name'` reads `data.collector.settings.name` (was `spec.name`, the start of the codes of conformance too);
+  `prometheus.defaultExports.disabled` is `data.collector.metrics.jvm.disabled`; and `rawdata.encryption.*` is
+  `data.collector.content.rawdata.encryption.*`. The environment variables follow (`DC_data.collector.server.port`).
+  The server's defaults no longer set the unread `file.system.provider.directory` nor the `postgres` provider's
+  `postgres.driver.*`. A test holds that every key the shipped modules read is under `data.collector.` or the
+  library's, and CI's image job checks that what each image stores is encrypted.
+- The BOM manages the SDK's modules only: it no longer manages `data-collector-server-base`, which is the server's,
+  nor `data-collector-testutils`, the harness of dc's own tests.
 
 ### Removed
 
@@ -672,11 +717,11 @@ A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2
 
 - **Every endpoint requires authentication**, `/ping`, `/health` and `/metrics` included. With the default `bearer`,
   the server does not start without its token: a secret of at least 32 bytes, named by
-  `http.authentication.bearer.secret` and read with the secrets client, never a value of the configuration ([token]).
-  CORS is off unless `http.cors.allow.origin` is set.
+  `data.collector.server.authentication.bearer.secret` and read with the secrets client, never a value of the configuration ([token]).
+  CORS is off unless `data.collector.server.cors.allow.origin` is set.
 - The example setups in `examples/` publish their ports on `127.0.0.1` only.
 - **A specification runs no code** beyond its queries, and the functions and plug-ins the deployment installs. It
-  reads no configuration outside `spec.`.
+  reads no configuration outside `data.collector.settings.`.
 - **Credentials go only where they are for** ([credentials]). The source's headers go to the source's origin; a
   login's to that origin and those it lists with `for`. The operator binds each secret and signing key to origins
   (`data.collector.credentials.<name>.origins`) and each `oauth` credential to issuers
@@ -690,8 +735,8 @@ A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2
 - **A journey runs only** to the origins listed in `data.collector.journey.allowed-origins`, with an egress proxy, and,
   when it types a secret or logs in, to an encrypted topic.
 - **TLS chains are verified.** A server outside the JDK's trust store is trusted through the bundle's trust anchors.
-- **Encryption fails closed.** Once any `rawdata.encryption.*` key is set, the server does not start without a working
-  secrets provider and keys of 32 bytes. `rawdata.encryption.keys` names secrets; it never holds them. The keys stay
+- **Encryption fails closed.** Once any `data.collector.content.rawdata.encryption.*` key is set, the server does not start without a working
+  secrets provider and keys of 32 bytes. `data.collector.content.rawdata.encryption.keys` names secrets; it never holds them. The keys stay
   off the Java heap. A ciphertext moved to another place, changed, or naming a key not listed fails the read.
 - **Secrets are masked** in logs, error messages, `/health`, manifests and dry runs, and kept in guarded memory where
   Java allows ([secrets in memory]). What a secret writes into a URL, in its path too, is `****` there, and a value
@@ -703,7 +748,7 @@ A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2
   in its path or its query, that gives the file to anyone who holds it while it lasts. A redirect to the request's own
   origin is kept as it is, and a crawl keeps its final URL whole: it is the document's identity, which a recrawl reads
   back. A journey's page at another origin than the journey's is kept the same way.
-- Topic names are checked, and a rawdata dump writes positions and content keys as safe file names. XML with a
+- Topic names are checked, and the dump of a topic writes positions and content keys as safe file names. XML with a
   `DOCTYPE` is refused.
 - **A plug-in is code with the server's rights.** Install only plug-ins you trust.
 

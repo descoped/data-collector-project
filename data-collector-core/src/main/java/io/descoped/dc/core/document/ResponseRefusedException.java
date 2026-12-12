@@ -1,13 +1,13 @@
 package io.descoped.dc.core.document;
 
-import io.descoped.dc.api.error.ExecutionException;
+import io.descoped.dc.api.error.RunFailedException;
 
 /**
  * An answer dc does not read: its body is larger than the most dc reads ({@link #TOO_LARGE}), or it has a content
  * coding dc cannot decode ({@link #CODING}). The request fails, and is not tried again. The message has the code and
  * never a part of the answer.
  */
-public final class ResponseRefusedException extends ExecutionException {
+public final class ResponseRefusedException extends RunFailedException {
 
     /**
      * The code of a body larger than the most dc reads, counted as it is decoded.

@@ -336,7 +336,7 @@ of these, and nothing in it is run as code:
 
 - **A string**, `"..."`, with names in it: `"/enheter?page=${page}"`. `${name}` is the value of the name.
 - **A whole number**, `true` or `false`: `parameter pageSize = 50`.
-- **`setting 'name'`**: the value of the key `spec.name` of the server's configuration, as text, or nothing when the
+- **`setting 'name'`**: the value of the key `data.collector.settings.name` of the server's configuration, as text, or nothing when the
   key is not set. It is for what is not secret: a station, a region, an account name.
 - **`secret 'name'`**: the [secret](../glossary.md#secret) of that name, which the server reads from its secrets
   provider. It is for a password, a key or a token.
@@ -407,8 +407,8 @@ specification WEATHER "Observations of a weather API" {
 }
 ```
 
-- The setting `weather.station` is the configuration key `spec.weather.station`. On the server it is set as any key
-  is, for example with the environment variable `DC_spec.weather.station=SN18700` ([Configuration](configuration.md)).
+- The setting `weather.station` is the configuration key `data.collector.settings.weather.station`. On the server it is set as any key
+  is, for example with the environment variable `DC_data.collector.settings.weather.station=SN18700` ([Configuration](configuration.md)).
   A task can also give the parameter its value, `?station=SN18700`, and then the setting is not read.
 - When neither is there, the topic cannot be filled in, and `PUT /tasks` refuses the task:
 
@@ -425,7 +425,7 @@ specification WEATHER "Observations of a weather API" {
   origin fails when it starts, before anything is sent. The server's log says why:
 
   ```
-  ... ERROR WorkManager - Worker failed: java.util.concurrent.CompletionException: io.descoped.dc.api.error.ExecutionException: The secret 'weather.api-key' in source.headers[X-Api-Key][0] is bound to no origin: the operator binds a secret to the origins of the requests it may go into with data.collector.credentials.weather.api-key.origins
+  ... ERROR WorkManager - Worker failed: java.util.concurrent.CompletionException: io.descoped.dc.api.error.RunFailedException: The secret 'weather.api-key' in source.headers[X-Api-Key][0] is bound to no origin: the operator binds a secret to the origins of the requests it may go into with data.collector.credentials.weather.api-key.origins
   ```
 
   [Security](security.md) tells how the operator gives the server its secrets and binds them.

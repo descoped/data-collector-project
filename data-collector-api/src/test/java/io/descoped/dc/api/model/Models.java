@@ -35,7 +35,7 @@ import io.descoped.dc.api.model.api.Start;
 import io.descoped.dc.api.model.api.StatusRange;
 import io.descoped.dc.api.model.api.Step;
 import io.descoped.dc.api.model.api.Stop;
-import io.descoped.dc.api.model.api.Store;
+import io.descoped.dc.api.model.api.StoreStep;
 import io.descoped.dc.api.model.api.StreamFormat;
 import io.descoped.dc.api.model.api.StreamItems;
 import io.descoped.dc.api.model.api.Text;
@@ -131,7 +131,7 @@ final class Models {
                         new LanguageQuery("regex", "([^\\/]+$)", jq(".id"), Map.of()),
                         ordered(entry("ownerPartyId", jq(".instanceOwner.partyId"))),
                         List.of(
-                                new Store(new Template(ENTRY), ordered(
+                                new StoreStep(new Template(ENTRY), ordered(
                                         entry("ownerPartyId", new Template("${ownerPartyId}")),
                                         entry("instanceGuid", new Template("${key}")),
                                         entry("ackURL", new Template("https://platform.acme.example.com/storage/api/v1/sbl/"
@@ -210,7 +210,7 @@ final class Models {
                 List.of(new Accept(List.of(code(200)), null)), Start.of("from", new Template("${start}")), List.of(
                 new Items(jq(".items[]"), jq(".id"), ordered(entry("name", jq(".name")),
                         entry("checked", new Literal(true))), List.of(
-                        new Store(new Template("item"), ordered(
+                        new StoreStep(new Template("item"), ordered(
                                 entry("name", new Template("${name}")),
                                 entry("url", new Template("/items/${key}")))),
                         new Each(jq(".children[]"), List.of(
@@ -318,8 +318,8 @@ final class Models {
         return new Call(target, Map.of());
     }
 
-    static Store store(String key) {
-        return new Store(new Template(key), Map.of());
+    static StoreStep store(String key) {
+        return new StoreStep(new Template(key), Map.of());
     }
 
     static StatusRange code(int code) {

@@ -32,7 +32,7 @@ import io.descoped.dc.api.model.api.Source;
 import io.descoped.dc.api.model.api.Start;
 import io.descoped.dc.api.model.api.StatusRange;
 import io.descoped.dc.api.model.api.Stop;
-import io.descoped.dc.api.model.api.Store;
+import io.descoped.dc.api.model.api.StoreStep;
 import io.descoped.dc.api.model.api.StreamFormat;
 import io.descoped.dc.api.model.api.StreamItems;
 import io.descoped.dc.api.model.api.Text;
@@ -147,7 +147,7 @@ class PrintedGoldenTest {
     private static Feed links() {
         return new Feed("links", List.of(), new Template("${nextURL}"), null, null, null, Map.of(), null, List.of(),
                 Start.get("nextURL", new Template("/first"), jq(".next")),
-                List.of(new Items(jq(".items[]"), jq(".id"), Map.of(), List.of(new Store(new Template("entry"),
+                List.of(new Items(jq(".items[]"), jq(".id"), Map.of(), List.of(new StoreStep(new Template("entry"),
                         Map.of())))), new Next("nextURL", jq(".next")), null, List.of(), null);
     }
 
@@ -161,10 +161,10 @@ class PrintedGoldenTest {
         arguments.put(ID, new Reference("key"));
         Items items = new Items(jq(".items[]"), new LanguageQuery("regex", "[0-9]+", jq(".id"), Map.of()),
                 Map.of("name", jq(".name")), List.of(
-                new Store(new Template("entry"), Map.of(ID, new Template("${key}"))),
-                new Store(new Template("file-${id}"), Map.of()),
-                new Store(new Template("true"), Map.of("count", new Literal(-7L))),
-                new Store(new Literal(false), Map.of()),
+                new StoreStep(new Template("entry"), Map.of(ID, new Template("${key}"))),
+                new StoreStep(new Template("file-${id}"), Map.of()),
+                new StoreStep(new Template("true"), Map.of("count", new Literal(-7L))),
+                new StoreStep(new Literal(false), Map.of()),
                 new Each(jq(".parts[]"), List.of(new Call("part", arguments))),
                 new ProcessStep("processor", List.of("one", "two"))));
         return new Request(PAGE, List.of(TOKEN, FROM_PAGE), Method.GET, new Template("/items?page=${fromPage}"), null,
@@ -188,9 +188,9 @@ class PrintedGoldenTest {
                 new Template("${downloadURL}?sig=${sign.hmac(downloadURL)}"), null, null, null, Map.of(), null,
                 new Retry(503, Duration.ofSeconds(15)), List.of(), List.of(
                 new Items(new StreamItems(StreamFormat.JSON), jq(".id"), Map.of(), List.of(
-                        new Store(new Template("file-${key}"), Map.of()))),
+                        new StoreStep(new Template("file-${key}"), Map.of()))),
                 new Items(new StreamItems(StreamFormat.XML), new LanguageQuery("xpath", "/entry/@id", null,
-                        Map.of()), Map.of(), List.of(new Store(new Template("entry"), Map.of())))));
+                        Map.of()), Map.of(), List.of(new StoreStep(new Template("entry"), Map.of())))));
     }
 
     private static Request upload() {

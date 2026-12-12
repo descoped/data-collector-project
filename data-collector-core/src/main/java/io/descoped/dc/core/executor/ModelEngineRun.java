@@ -14,7 +14,7 @@ import io.descoped.dc.api.model.api.Step;
 import io.descoped.dc.api.model.connector.Connector;
 import io.descoped.dc.api.model.crawl.Crawl;
 import io.descoped.dc.api.model.journey.Journey;
-import io.descoped.dc.api.observer.NodeEvent;
+import io.descoped.dc.api.observer.FunctionEvent;
 import io.descoped.dc.api.observer.RunEvent;
 import io.descoped.dc.api.observer.WorkerEvent;
 import io.descoped.dc.core.engine.ModelEngine;
@@ -213,7 +213,7 @@ final class ModelEngineRun {
                 threads,
                 threads);
         EngineObservers.instance().runStarted(new RunEvent(worker, Instant.now(),
-                new NodeEvent(worker.workerId(), startKind, startId), setup.topic(), settings));
+                new FunctionEvent(worker.workerId(), startKind, startId), setup.topic(), settings));
     }
 
     /**

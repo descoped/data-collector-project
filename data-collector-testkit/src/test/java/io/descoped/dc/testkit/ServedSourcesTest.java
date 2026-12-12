@@ -212,7 +212,7 @@ class ServedSourcesTest {
     @Test
     void aClockAndKeysOfConfigurationAreGivenToTheWorkers() throws InterruptedException {
         Map<String, String> keys = new LinkedHashMap<>();
-        keys.put("spec.kind", "new");
+        keys.put("data.collector.settings.kind", "new");
         keys.put("data.collector.worker.threads", "2");
         try (SpecificationCase engineCase = SpecificationCase.open().configure(keys)
                 .clock(Clock.fixed(Instant.parse("2026-03-01T12:00:00Z"), ZoneOffset.UTC))) {

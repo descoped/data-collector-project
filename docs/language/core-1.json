@@ -111,7 +111,7 @@
       "group": "value",
       "order": 0,
       "follows": [
-        {"slot": "raw", "role": "the name of the setting; the worker reads the key spec.<name>"}
+        {"slot": "raw", "role": "the name of the setting; the worker reads the key data.collector.settings.<name>"}
       ],
       "required": false,
       "repeats": true,

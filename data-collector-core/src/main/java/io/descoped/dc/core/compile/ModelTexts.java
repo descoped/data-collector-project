@@ -22,7 +22,7 @@ import io.descoped.dc.api.model.api.Request;
 import io.descoped.dc.api.model.api.RequestBody;
 import io.descoped.dc.api.model.api.Start;
 import io.descoped.dc.api.model.api.Step;
-import io.descoped.dc.api.model.api.Store;
+import io.descoped.dc.api.model.api.StoreStep;
 import io.descoped.dc.api.model.api.Text;
 import io.descoped.dc.api.model.auth.JourneyLogin;
 import io.descoped.dc.api.model.auth.LoginRequest;
@@ -82,7 +82,7 @@ import java.util.Set;
  *       (at the field {@code source.signer}), each parameter's default.</li>
  * </ul>
  * Each value's calls are checked against the function providers ({@link FunctionCodes#UNKNOWN}). An address is in
- * the model's terms, as the source map of a text finds it: a value of a record has the record's address and its
+ * the model's terms, as the places of a text find it: a value of a record has the record's address and its
  * component as the field ({@code url}, {@code value} of a body, {@code key} of a store, {@code text} of a language
  * query, {@code bindings}, {@code value} of a start); a value in a list or a map has its own address
  * ({@code :headers[name][i]}, {@code :state[name]}) and no field. The identity of a signed body is at the body's
@@ -410,7 +410,7 @@ final class ModelTexts {
             switch (steps.get(i)) {
                 case Items items -> items(items, at);
                 case Call call -> call(call, at);
-                case Store store -> store(store, at);
+                case StoreStep store -> store(store, at);
                 case Each(var split, var inner) -> {
                     query(split, at.part(SPLIT), true);
                     table.split(at, split);
@@ -436,7 +436,7 @@ final class ModelTexts {
         reach(call.target());
     }
 
-    private void store(Store store, StepAddress at) {
+    private void store(StoreStep store, StepAddress at) {
         table.value(at, "key", store.key());
         store.state().forEach((name, value) -> table.value(at.part("state").key(name), null, value));
     }

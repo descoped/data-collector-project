@@ -3,9 +3,9 @@ package io.descoped.dc.server.plugins;
 import io.descoped.config.DynamicConfiguration;
 import io.descoped.dc.api.function.FunctionProvider;
 import io.descoped.dc.api.internal.Providers;
-import io.descoped.dc.application.server.Configurations;
 import io.descoped.dc.api.internal.Plugin;
 import io.descoped.dc.api.internal.PluginException;
+import io.descoped.dc.server.base.Configurations;
 import org.junit.jupiter.api.Test;
 
 import java.io.IOException;
@@ -250,11 +250,11 @@ class PluginsTest {
     void thatAStoreOfDcsNameIsRefused() {
         PluginJars.jar(in("store", "plugin.jar"), module("store", """
                 requires io.descoped.dc.api;
-                provides io.descoped.dc.api.limits.HostStateStoreInitializer with store.Local;
+                provides io.descoped.dc.api.limits.HostStateStoreProvider with store.Local;
                 """, Map.of("store/Local.java", """
                 package store;
 
-                public final class Local implements io.descoped.dc.api.limits.HostStateStoreInitializer {
+                public final class Local implements io.descoped.dc.api.limits.HostStateStoreProvider {
                     public String name() { return "local"; }
 
                     public io.descoped.dc.api.limits.HostStateStore initialize(java.util.Map<String, String> c) {
@@ -269,11 +269,11 @@ class PluginsTest {
     void thatAContentStoreOfDcsNameIsRefused() {
         PluginJars.jar(in("content", "plugin.jar"), module("content", """
                 requires io.descoped.dc.api;
-                provides io.descoped.dc.api.content.ContentStoreInitializer with content.Rawdata;
+                provides io.descoped.dc.api.content.ContentStoreProvider with content.Rawdata;
                 """, Map.of("content/Rawdata.java", """
                 package content;
 
-                public final class Rawdata implements io.descoped.dc.api.content.ContentStoreInitializer {
+                public final class Rawdata implements io.descoped.dc.api.content.ContentStoreProvider {
                     public String name() { return "rawdata"; }
 
                     public io.descoped.dc.api.content.ContentStore initialize(java.util.Map<String, String> c) {

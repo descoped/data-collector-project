@@ -7,7 +7,7 @@ import io.descoped.dc.api.model.api.Feed;
 import io.descoped.dc.api.model.api.Items;
 import io.descoped.dc.api.model.api.Request;
 import io.descoped.dc.api.model.api.Step;
-import io.descoped.dc.api.model.api.Store;
+import io.descoped.dc.api.model.api.StoreStep;
 import io.descoped.dc.api.model.connector.Connector;
 import io.descoped.dc.api.model.crawl.Crawl;
 import io.descoped.dc.api.model.journey.Journey;
@@ -113,7 +113,7 @@ final class CallPaths {
             }
             // an items step under an each step of the same function is reported where it is written
             case Each each -> pushAll(each.steps(), at, context == Context.OUTSIDE ? Context.EACH : context, false);
-            case Store _ when context != Context.ITEMS ->
+            case StoreStep _ when context != Context.ITEMS ->
                     findings.errorOnce(once(ModelCheckCodes.STORE_OUTSIDE_ITEMS, at),
                             ModelCheckCodes.STORE_OUTSIDE_ITEMS, at, null, "A store step is reached outside any"
                                     + " items step on this call path, so it has no item to store for");

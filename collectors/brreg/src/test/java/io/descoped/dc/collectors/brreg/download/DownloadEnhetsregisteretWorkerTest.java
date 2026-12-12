@@ -1,7 +1,7 @@
 package io.descoped.dc.collectors.brreg.download;
 
 import io.descoped.dc.api.content.ContentStore;
-import io.descoped.dc.api.content.ContentStoreInitializer;
+import io.descoped.dc.api.content.ContentStoreProvider;
 import io.descoped.dc.collectors.brreg.Brreg;
 import io.descoped.dc.testkit.Ending;
 import io.descoped.dc.testkit.Run;
@@ -29,7 +29,7 @@ class DownloadEnhetsregisteretWorkerTest {
     @Timeout(3600)
     void thatTheWholeDownloadIsRead() throws Exception {
         // the store first, so it is closed last: the case stops a run that still writes before its store closes
-        try (ContentStore dropping = ContentStoreInitializer.open("discarding", Map.of());
+        try (ContentStore dropping = ContentStoreProvider.open("discarding", Map.of());
              SpecificationCase engineCase = SpecificationCase.open().allowRealRequests()
                      .configure("data.collector.http.client.timeout.seconds", "3600")
                      .configure("data.collector.http.request.timeout.seconds", "3600")) {

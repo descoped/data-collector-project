@@ -113,7 +113,7 @@ public final class CoreFeature {
                                     "variable.parameter-type").build(),
                     word("setting", VALUE, VALUE, 0)
                             .follows(slot("raw", "the name of the setting; the worker reads the key"
-                                    + " spec.<name>"))
+                                    + " data.collector.settings.<name>"))
                             .means("The value of a setting of the worker's configuration, as text, or nothing"
                                     + " when it is not set; for what is not secret.").build(),
                     word("secret", VALUE, VALUE, 0)
