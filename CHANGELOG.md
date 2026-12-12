@@ -168,6 +168,18 @@ A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2
   link (an annotation, or a bound function `delta`), with `restart when status 410` for a delta link the service has
   forgotten, a version from `Core.OptimisticConcurrency` or an `eTag`, and the logins of the Authorization
   vocabulary. No DOCTYPE or external entity is read.
+- The reader `openapi` (`data-collector-draft-openapi`, a plug-in the image does not ship; its folder holds Jackson's
+  YAML module and SnakeYAML beside its jar) reads OpenAPI 3.0 and 3.1, JSON or YAML: the paths whose `get` answers a
+  list, paged by a next link, a cursor sent back as a parameter, an offset and a limit, or a page and a size, as
+  `x-ms-pageable` or `x-speakeasy-pagination` declares or the names suggest (each comment says which); a key and a
+  version chosen by their names; the logins of the `securitySchemes` an operation requires (`oauth2` client
+  credentials, `openIdConnect`, a key in a header, `http` bearer and basic, `mutualTLS`); and the first server with its
+  variables. What OpenAPI cannot say (the order, which items a listing gives, deletions, limits, which grant a machine
+  may use) is a comment. It follows a `$ref` within the document only and refuses one to another
+  (`openapi.remote-reference`), and refuses a YAML anchor or alias, a key twice, more than 64 levels and Swagger 2.0,
+  each with an `openapi.*` code. A `Link` header is not read, which a comment says.
+- In a draft, a cursor's next link reads the path's parameters as bindings (`with { name }`), so the draft checks
+  clean, and a feed's comment says that a later run asks its last page again and writes what it gained.
 - A reader of another format is a plug-in of a new kind, `io.descoped.dc.api.draft.ApiDocumentReader`, with its
   contract `ApiDocumentReaderContract` and `Drafts` in the test kit ([writing a plug-in]).
 - `SpecificationPrinter.print(model, language, notes)` prints comments at the places `PrintNotes` names, and the text

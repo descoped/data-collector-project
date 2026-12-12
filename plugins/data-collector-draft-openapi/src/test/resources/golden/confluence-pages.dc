@@ -1,0 +1,45 @@
+// A draft by dc from OpenAPI 3.0.3 document (Confluence-shaped REST API v2), for /pages. It is for a person to review
+// before it runs. Each comment says what the document does not: act on it, then delete it.
+// The document does not say how long a token lives, nor whether a redirect leads to a host that wants the credential.
+specification CONFLUENCE-V2 "Draft: pages of Confluence-shaped REST API v2" {
+  uses api 1, jq 1
+  // The topic is the id in lower case; name another when you draft (--topic).
+  topic "confluence-v2"
+  // A variable of the service's URL.
+  parameter your-domain = "your-domain"
+  parameter basicAuth   = secret 'basicAuth'
+
+  // Security scheme basicAuth: HTTP basic, from the secret basicAuth, which holds the user and password as Basic
+  // encodes them. Bind it to the source's origin (data.collector.credentials.basicAuth.origins).
+  // Security scheme oAuthDefinitions: OAuth 2.0 by authorization code, where a person signs in. dc runs it only as a
+  // journey (journey.md), and never the password grant (OAuth 2.1 has none). This draft does not write it.
+  // The document says nothing of limits or costs: write the source's (api.md, Limits).
+  source "https://${your-domain}" {
+    header Authorization = "Basic ${basicAuth}"
+  }
+
+  // pages: /pages.
+  // Paged by _links.next, chosen by its name: each page gives the next page's URL, and the last none.
+  // Changes: the document declares no way to ask what changed. A later run asks the feed's last page again and writes
+  // what it gained: a change on an earlier page is not seen. Carry a value to list every page in each pass (api.md,
+  // carry).
+  // Its items are of the schema PageBulk.
+  // The answer also declares a Link header. Paging by a Link header (RFC 8288) is not in api's language yet: the draft
+  // pages by the answer's body.
+  // Order: the document does not say the order of the listing without sort, nor whether its paging holds while pages
+  // change.
+  // Completeness: the document does not say which pages a listing gives without status.
+  // Deletions: the document does not say how a deleted page shows, if at all.
+  // Not set: id, space-id, sort (id, -id, created-date, -created-date, modified-date, -modified-date, title, -title),
+  // status (current, archived, deleted, trashed), title, body-format (storage, atlas_doc_format).
+  feed pages "${link}" {
+    start link = "/wiki/api/v2/pages?limit=250"
+    // The key is id, chosen by its name.
+    // version.number, chosen by its name, makes each version a position of its own; a removed page, which has none, is
+    // written once.
+    items jq '.results[]' key jq '(.id | tostring) + "@" + (.version.number // "deleted" | tostring)' {
+      store page
+    }
+    next link = jq '._links.next'
+  }
+}

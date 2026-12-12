@@ -212,7 +212,8 @@ jobs:
       # a valid example and a crawl through the fetcher browser, which the image ships, each of which must print its
       # valid line and end with 0, and one with a call of a function no provider gives, which must print the call's
       # diagnostic and end with 1. Each prints one line, standard error included. Each also drafts with its third
-      # command (/opt/dc/draft.args), with the reader odata of this build mounted as a plug-in (image-drafts).
+      # command (/opt/dc/draft.args), with the readers odata and openapi of this build mounted as plug-ins
+      # (image-drafts; the folder of openapi holds Jackson's YAML module and SnakeYAML beside its jar).
       # Nothing under /opt/dc, which holds what dc runs, may be another's than root's or writable by group or others.
       # The regular image also has a test plug-in mounted on /opt/dc/plugins, a function provider built here against
       # the jars of this build: the check must find its feature, and the started server must list it in GET /language.
@@ -250,6 +251,10 @@ jobs:
           graph=plugins/data-collector-draft-odata/src/test/resources/documents/graph-v1.0-cut.xml
           mkdir -p image-drafts/draft-odata
           cp plugins/data-collector-draft-odata/target/data-collector-draft-odata-*[0-9T].jar image-drafts/draft-odata/
+          shaped=plugins/data-collector-draft-openapi/src/test/resources/documents/confluence-shaped.json
+          mkdir -p image-drafts/draft-openapi
+          cp plugins/data-collector-draft-openapi/target/data-collector-draft-openapi-*[0-9T].jar \
+            plugins/data-collector-draft-openapi/target/plugin-libraries/*.jar image-drafts/draft-openapi/
           chmod -R a+rX image-drafts
           for target in regular distroless debug; do
             docker build --quiet --target "$target" --tag "data-collector:$target" data-collector-server
@@ -276,6 +281,17 @@ jobs:
               exit 1
             fi
             echo "The $target image drafts from Graph's cut: $(sed -n 3p <<< "$drafted")"
+            # and from the OpenAPI document in the shape of Confluence's, with the reader named: --reader openapi
+            status=0
+            drafted="$(docker run --rm --volume "$PWD/$shaped:/document:ro" --volume "$PWD/image-drafts:/opt/dc/plugins:ro" \
+              --entrypoint java "data-collector:$target" @/opt/dc/draft.args /document --reader openapi \
+              --resource /pages --id CONFLUENCE-V2 2> /dev/null)" || status=$?
+            if [ "$status" != 0 ] || [[ "$(head -1 <<< "$drafted")" != "// A draft by dc from OpenAPI 3.0.3 document"* ]]; then
+              echo "$drafted"
+              echo "::error::The OpenAPI draft in the $target image ended with $status and printed the above"
+              exit 1
+            fi
+            echo "The $target image drafts from the OpenAPI document: $(grep -m1 'start link' <<< "$drafted")"
             mount=()
             if [ "$target" = regular ]; then
               mount=(--volume "$PWD/image-plugins:/opt/dc/plugins:ro")

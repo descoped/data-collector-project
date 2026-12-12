@@ -41,7 +41,7 @@ public sealed interface Changes permits Changes.DeltaLink, Changes.NoChanges {
     }
 
     /**
-     * The reader found no way to ask what changed: each pass lists every item.
+     * The reader found no way to ask what changed: a later run asks a feed's last page again, and lists a list again.
      */
     record NoChanges() implements Changes {
     }

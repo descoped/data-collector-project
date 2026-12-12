@@ -68,7 +68,7 @@ by a name a specification gives.
 | Store of host state | `limits.HostStateStoreInitializer` | by its name, `data.collector.limits.store` | `HostStateStoreContract` | `postgres` (data-collector-limits-postgres) |
 | Engine observer | `observer.EngineObserver` | every one found is called | `EngineObserverContract` | `PrometheusEngineObserver` (data-collector-core) |
 | Processor | `ProcessorProvider` and `Processor` | by its name, in a `process` step | `ProcessorContract` | the pair [below](#a-processor) |
-| Reader of API documents | `draft.ApiDocumentReader` | by the first bytes of a document, or its name, when a person drafts | `ApiDocumentReaderContract` (data-collector-testkit) | `odata` (data-collector-draft-odata) |
+| Reader of API documents | `draft.ApiDocumentReader` | by the first bytes of a document, or its name, when a person drafts | `ApiDocumentReaderContract` (data-collector-testkit) | `odata` (data-collector-draft-odata), `openapi` (data-collector-draft-openapi) |
 
 The first five are [features](../glossary.md#feature) of the specification language: a
 [specification](../glossary.md#specification) names each one it uses, with its version, on its
@@ -1566,7 +1566,8 @@ holding it. That the processor's package is exported or open to dc is held where
 
 ## A reader of API documents
 
-A reader of API documents reads an API's own document, such as an OData service's `$metadata`, into an outline of
+A reader of API documents reads an API's own document, such as an OData service's `$metadata` or an OpenAPI
+document, into an outline of
 the resources a person names. dc drafts a specification from the outline, for that person to review: the image's
 command `draft.args` ([Drafting from an API document](../user/drafts.md)). A reader takes no part in a run, and the
 draft is dc's text, never the document: the reader says what the document declares, and dc writes the text and the
@@ -1602,8 +1603,9 @@ reader on the command's thread, once for the resources or once for the outline. 
 given and nothing else: it fetches no URL the document names (another document, a schema, a vocabulary) and reads no
 file. A document it cannot read is refused with an `ApiDocumentException`, whose message says why in the reader's
 words and never quotes the document or a parser's message, and which has no cause. A reader of XML refuses a DOCTYPE
-and an external entity, since the JDK's parser would otherwise read them. A failure of any other kind is reported by
-its class alone.
+and an external entity, since the JDK's parser would otherwise read them; a reader of YAML refuses an anchor and an
+alias (an alias makes a small document large), and a reader of documents with references follows only those within
+the document and refuses the others, never fetching them. A failure of any other kind is reported by its class alone.
 
 ### The contract
 
@@ -1617,7 +1619,13 @@ it. `Drafts.draft` in the same package drafts, prints, reads back and checks a r
 `Drafts.assertGolden` keeps the text and its codes as golden files, so a reader's tests hold the drafts of its
 documents. The reader `odata` (data-collector-draft-odata) passes the contract, keeps golden drafts of a cut of
 Microsoft Graph's `$metadata` and of a made-up shop, and runs the shop's draft on dc's engine against a scripted
-service.
+service. The reader `openapi` (data-collector-draft-openapi) passes it too, keeps golden drafts of a document made up
+in the shape of Confluence's REST API v2 and of a made-up help desk (one resource for each way of paging, one login of
+each kind), holds its refusals of hostile documents (`OpenApiHardeningTest`), and runs the help desk's draft, paged by
+a cursor with an OpenID Connect login, on dc's engine; the Confluence collector runs the first draft against its
+simulator (`ConfluenceDraftTest`). Its YAML library, Jackson's YAML module with SnakeYAML, is its own: dc does not have
+it, so the plug-in's folder holds it beside the plug-in's jar, as [a plug-in's libraries](../user/operations.md#adding-plug-ins)
+go.
 
 A reader has no feature of the language, so it has none of the documents of
 [a plug-in's feature](#the-documents-of-a-plug-ins-feature) and no `docs` folder: the documentation site lists every

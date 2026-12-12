@@ -454,8 +454,9 @@ mkdir -p dc-plugins/connector-sharepoint
 cp plugins/data-collector-connector-sharepoint/target/data-collector-connector-sharepoint-*.jar dc-plugins/connector-sharepoint/
 ```
 
-The reader `odata`, with which the image's command `draft.args` drafts a specification from an OData `$metadata`, is
-one too; [Drafting from an API document](drafts.md) has its folder and the command.
+The readers `odata` and `openapi`, with which the image's command `draft.args` drafts a specification from an OData
+`$metadata` or an OpenAPI document, are plug-ins too; `openapi`'s folder holds Jackson's YAML module and SnakeYAML
+beside its jar. [Drafting from an API document](drafts.md) has their folders and the command.
 
 What a plug-in author must know is in [The SDK](../developer/sdk.md).
 

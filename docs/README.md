@@ -37,7 +37,7 @@ You run the server, write specifications and run them. You do not need to read t
 | [Concepts](user/concepts.md) | The ideas: specification and its features, functions and steps, task, topic and position, pages and resume, the collection modes, logins, limits per host, content stores, plug-ins. |
 | [Writing a specification](user/specifications.md) | A specification for an API, step by step: requests, paging, items, queries, values, settings and secrets; then check it, try one page and run it. |
 | [Crawling a site](user/crawling.md) | A crawl: its scope, sitemaps and links, `robots.txt`, the browser, the limits, resume and recrawl, and what it stores. |
-| [Drafting from an API document](user/drafts.md) | A first specification from an OData `$metadata`, for a person to review: the command, and how to read its comments. |
+| [Drafting from an API document](user/drafts.md) | A first specification from an OData `$metadata` or an OpenAPI document, for a person to review: the command, and how to read its comments. |
 | [Logins](user/logins.md) | Logins by requests, OAuth 2.0 with its grants and bound tokens, and a login in a real browser. |
 | [The REST API](user/rest-api.md) | Every endpoint of the server, with its parameters, bodies, answers and status codes. |
 | [Configuration](user/configuration.md) | How a key is set, and every key with its default and meaning. |

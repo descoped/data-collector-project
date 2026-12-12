@@ -10,6 +10,8 @@ import io.descoped.dc.api.draft.Resource;
 import io.descoped.dc.api.model.Secret;
 import io.descoped.dc.api.model.Specification;
 import io.descoped.dc.api.model.Template;
+import io.descoped.dc.api.model.api.Feed;
+import io.descoped.dc.api.model.api.LanguageQuery;
 import io.descoped.dc.api.model.api.Request;
 import io.descoped.dc.dsl.BuiltIn;
 import io.descoped.dc.dsl.model.draft.Draft;
@@ -19,6 +21,7 @@ import io.descoped.dc.dsl.model.draft.SpecificationDrafts;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
+import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -125,18 +128,23 @@ class SpecificationDraftsTest {
     }
 
     @Test
-    void aCursorsNextLinkThatDropsThePathsParametersHasACodeOfItsOwn() {
+    void aCursorsNextLinkReadsThePathsParametersByBindings() {
         ItemShape item = new ItemShape("item", List.of(), List.of(List.of("id")), Found.DECLARED, List.of("v"),
                 Found.DECLARED, null);
-        Resource cursored = new Resource("cursored", "/users/{user}/items", List.of("user"), item,
+        Resource cursored = new Resource("cursored", "/users/{user-id}/items", List.of("user-id"), item,
                 new Paging.Cursor("after", List.of("next"), Found.BY_NAME), null, new Changes.NoChanges(),
                 List.of(), List.of(), List.of(), List.of());
-        ApiOutline outline = new ApiOutline("t", "OpenAPI 3.1.0", "https://api.example.test", List.of(),
-                List.of(cursored), List.of(new LoginOption.MutualTls("tls")), List.of());
+        ApiOutline outline = new ApiOutline("t", "OpenAPI 3.1.0", "https://api.example.test/{version}", List.of(
+                new ApiOutline.ServerVariable("version", "v2", List.of())), List.of(cursored),
+                List.of(new LoginOption.MutualTls("tls")), List.of());
 
         Draft draft = SpecificationDrafts.draft(outline, new DraftChoices("CURSORED", null));
 
-        assertEquals(List.of(DraftCodes.NEXT_DROPS_PATH), draft.codes());
+        assertEquals(List.of(), draft.codes());
+        Feed feed = (Feed) draft.specification().functions().get("cursored");
+        assertEquals(new LanguageQuery("jq", "if .next then \"/\" + ($version | tostring) + \"/users/\""
+                + " + ($user_id | tostring) + \"/items?after=\" + (.next | @uri) else null end", null,
+                Map.of("version", "version", "user_id", "user-id")), feed.next().query());
         assertPrints(draft);
     }
 
