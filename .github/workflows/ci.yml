@@ -211,7 +211,8 @@ jobs:
       # Before it is started, each image checks three specification files with its second command (/opt/dc/check.args):
       # a valid example and a crawl through the fetcher browser, which the image ships, each of which must print its
       # valid line and end with 0, and one with a call of a function no provider gives, which must print the call's
-      # diagnostic and end with 1. Each prints one line, standard error included.
+      # diagnostic and end with 1. Each prints one line, standard error included. Each also drafts with its third
+      # command (/opt/dc/draft.args), with the reader odata of this build mounted as a plug-in (image-drafts).
       # Nothing under /opt/dc, which holds what dc runs, may be another's than root's or writable by group or others.
       # The regular image also has a test plug-in mounted on /opt/dc/plugins, a function provider built here against
       # the jars of this build: the check must find its feature, and the started server must list it in GET /language.
@@ -246,6 +247,10 @@ jobs:
             "$probe/module-info.java" "$probe/ci/probe/Probe.java"
           jar --create --file image-plugins/probe/probe.jar -C plugin-classes .
           chmod -R a+rX image-plugins
+          graph=plugins/data-collector-draft-odata/src/test/resources/documents/graph-v1.0-cut.xml
+          mkdir -p image-drafts/draft-odata
+          cp plugins/data-collector-draft-odata/target/data-collector-draft-odata-*[0-9T].jar image-drafts/draft-odata/
+          chmod -R a+rX image-drafts
           for target in regular distroless debug; do
             docker build --quiet --target "$target" --tag "data-collector:$target" data-collector-server
             container="$(docker create "data-collector:$target")"
@@ -259,6 +264,18 @@ jobs:
             check "$target" data-collector-server/src/test/resources/check/browser.dc 0 '/spec.dc: valid'
             check "$target" data-collector-server/src/test/resources/check/unknown-feature.dc 1 \
               '/spec.dc: ERROR spec.unknown-feature (specification) (uses\[sign\]) at /spec.dc:2:15: The feature sign is not one dc has: *'
+            # the third command drafts from Graph's cut with the reader odata of this build mounted as a plug-in: the
+            # text alone on standard output, its first line the draft's, and the status 0
+            status=0
+            drafted="$(docker run --rm --volume "$PWD/$graph:/document:ro" --volume "$PWD/image-drafts:/opt/dc/plugins:ro" \
+              --entrypoint java "data-collector:$target" @/opt/dc/draft.args /document \
+              --service https://graph.microsoft.com/v1.0 --resource /users/delta --id GRAPH-USERS 2> /dev/null)" || status=$?
+            if [ "$status" != 0 ] || [[ "$(head -1 <<< "$drafted")" != "// A draft by dc from OData 4.0 document"* ]]; then
+              echo "$drafted"
+              echo "::error::The draft in the $target image ended with $status and printed the above"
+              exit 1
+            fi
+            echo "The $target image drafts from Graph's cut: $(sed -n 3p <<< "$drafted")"
             mount=()
             if [ "$target" = regular ]; then
               mount=(--volume "$PWD/image-plugins:/opt/dc/plugins:ro")
