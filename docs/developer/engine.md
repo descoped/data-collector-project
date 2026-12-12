@@ -885,7 +885,7 @@ with what only dc's tests ask of the engine) and the scripted source of the test
 | Test | What it holds |
 |---|---|
 | `executor/SpecificationCheckTest`, `compile/*Test` | The steps of the compile, their order and their codes. |
-| `*GoldenRunTest` (`SiteCrawlGoldenRunTest` and the others of core, each collector's, such as `EnheterGoldenRunTest` and `FregGoldenRunTest`) | What every example specification collects, against the golden files in `src/test/resources/golden`. |
+| `*GoldenRunTest` (`SiteCrawlGoldenRunTest` and the others of core, each collector's, such as `EnheterGoldenRunTest` and `UttrekkGoldenRunTest`) | What every example specification collects, against the golden files in `src/test/resources/golden`. |
 | `GeneratedCasesTest` | 400 made-up specifications, 200 made-up crawls and 200 made-up listings (a tenth of them in the fast tier), each kept to the stream's guarantees, resumed after its fault. |
 | `DurableStreamTest`, `ResumePageOrderTest`, `PageMarkPinsTest`, `CommittedPositionsPinsTest`, `ListingResumeTest` | Page marks, listings, resume and the committed positions. |
 | `StopPinsTest`, `engine/TaskGroupTest`, `ConcurrencyPinsTest` | The stop, the groups, the places and the read-ahead. |

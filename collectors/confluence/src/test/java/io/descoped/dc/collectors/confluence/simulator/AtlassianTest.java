@@ -1,14 +1,11 @@
-package io.descoped.dc.collectors.confluence;
+package io.descoped.dc.collectors.confluence.simulator;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import io.descoped.dc.test.server.TestServer;
-import io.descoped.dc.test.server.TestServerExtension;
-import org.junit.jupiter.api.BeforeEach;
+import io.descoped.dc.testkit.simulator.SourceHost;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.extension.ExtendWith;
 
-import javax.inject.Inject;
 import java.io.IOException;
 import java.net.URI;
 import java.net.URLEncoder;
@@ -30,22 +27,22 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * The simulated Atlassian against the published files it is built from: Atlassian's REST API v2 and v1 and the
  * metadata of its issuer. What the golden runs do not reach: the checks of the listings (the most of 250, the sorts, the
  * statuses and their defaults, the cursor), the single page and blog post, the download's refusals, the file host, the
- * points and the 429, the changes a test makes to the site, and the issuer's refusals. A plain client, which follows no
- * redirect.
+ * points and the 429, the changes a test makes to the site, and the issuer's refusals. The issuer, the gateway and the
+ * file host are served on the kit's host, and asked with a plain client, which follows no redirect.
  */
-@ExtendWith(TestServerExtension.class)
-class ConfluenceSimulatorTest {
+class AtlassianTest {
 
     static final String CLOUD = "/ex/confluence/" + ConfluenceSite.CLOUD_ID;
-    static final String BEARER = "Bearer " + ConfluenceSimulator.SCOPED_TOKEN;
+    static final String BEARER = "Bearer " + ConfluenceGateway.SCOPED_TOKEN;
     static final ObjectMapper MAPPER = new ObjectMapper();
 
-    @Inject
-    TestServer testServer;
+    final Atlassian atlassian = new Atlassian();
+    final SourceHost host = SourceHost.start().serve("issuer", atlassian.issuer())
+            .serve("gateway", atlassian.gateway()).serve("files", atlassian.files());
 
-    @BeforeEach
-    void reset() {
-        ConfluenceSources.reset();
+    @AfterEach
+    void close() {
+        host.close();
     }
 
     HttpResponse<String> send(HttpRequest.Builder request) throws IOException, InterruptedException {
@@ -55,7 +52,7 @@ class ConfluenceSimulatorTest {
     }
 
     HttpResponse<String> gateway(String path, String... headers) throws IOException, InterruptedException {
-        HttpRequest.Builder request = HttpRequest.newBuilder(URI.create(testServer.testURL("/simulated/confluence" + CLOUD + path))).GET();
+        HttpRequest.Builder request = HttpRequest.newBuilder(URI.create(host.url("gateway") + CLOUD + path)).GET();
         if (headers.length > 0) {
             request.headers(headers);
         }
@@ -68,7 +65,7 @@ class ConfluenceSimulatorTest {
     }
 
     HttpResponse<String> issuer(String path, String contentType, String body, String... headers) throws IOException, InterruptedException {
-        HttpRequest.Builder request = HttpRequest.newBuilder(URI.create(testServer.testURL("/simulated/atlassian-auth" + path)));
+        HttpRequest.Builder request = HttpRequest.newBuilder(URI.create(host.url("issuer") + path));
         if (body == null) {
             request.GET();
         } else {
@@ -81,7 +78,7 @@ class ConfluenceSimulatorTest {
     }
 
     HttpResponse<String> files(String path, String... headers) throws IOException, InterruptedException {
-        HttpRequest.Builder request = HttpRequest.newBuilder(URI.create(testServer.testURL("/simulated/atlassian-files" + path))).GET();
+        HttpRequest.Builder request = HttpRequest.newBuilder(URI.create(host.url("files") + path)).GET();
         if (headers.length > 0) {
             request.headers(headers);
         }
@@ -120,11 +117,11 @@ class ConfluenceSimulatorTest {
         String issued = json(token).get("access_token").asText();
         assertEquals(200, gateway("/wiki/api/v2/spaces", "Authorization", "Bearer " + issued).statusCode());
         // not this site
-        HttpResponse<String> other = send(HttpRequest.newBuilder(URI.create(testServer.testURL(
-                "/simulated/confluence/ex/confluence/00000000-0000-0000-0000-000000000000/wiki/api/v2/spaces")))
+        HttpResponse<String> other = send(HttpRequest.newBuilder(URI.create(host.url("gateway")
+                + "/ex/confluence/00000000-0000-0000-0000-000000000000/wiki/api/v2/spaces"))
                 .header("Authorization", BEARER).GET());
         assertEquals(404, other.statusCode());
-        assertEquals(405, send(HttpRequest.newBuilder(URI.create(testServer.testURL("/simulated/confluence" + CLOUD + "/wiki/api/v2/spaces")))
+        assertEquals(405, send(HttpRequest.newBuilder(URI.create(host.url("gateway") + CLOUD + "/wiki/api/v2/spaces"))
                 .header("Authorization", BEARER).DELETE()).statusCode());
     }
 
@@ -144,9 +141,9 @@ class ConfluenceSimulatorTest {
                 "300004", "300002"), ids);
         assertEquals(List.of("300001", "300002", "300003", "300004", "300005", "300006", "300007", "300008", "300009", "300010",
                 "300011", "300012"), walk("/wiki/api/v2/pages?sort=id&status=current&status=archived&status=trashed").stream().sorted().toList());
-        ConfluenceSources.confluence().pageSize(5);
+        atlassian.gateway().pageSize(5);
         assertEquals(12, walk(start).size());
-        ConfluenceSources.confluence().pageSize(250);
+        atlassian.gateway().pageSize(250);
         String ascending = json(get("/wiki/api/v2/pages?sort=modified-date&limit=2")).get("results").get(0).get("id").asText();
         assertEquals("300002", ascending, "oldest change first");
     }
@@ -230,7 +227,7 @@ class ConfluenceSimulatorTest {
         assertEquals(400, get("/wiki/api/v2/pages/300001?body-format=markdown").statusCode());
         assertEquals(400, get("/wiki/api/v2/blogposts/400001?status=archived").statusCode());
         assertEquals(200, get("/wiki/api/v2/blogposts/400001?body-format=export_view").statusCode());
-        ConfluenceSources.site().purge("300001");
+        atlassian.site().purge("300001");
         assertEquals(404, get("/wiki/api/v2/pages/300001").statusCode());
     }
 
@@ -269,36 +266,36 @@ class ConfluenceSimulatorTest {
         assertEquals(403, files(path.substring(0, path.indexOf('?'))).statusCode());
         assertEquals(404, files("/media/made-up/1?token=x").statusCode());
         // a host that wants the gateway's token, which the documentation does not settle
-        ConfluenceSources.files().wantsBearer(true);
+        atlassian.files().wantsBearer(true);
         assertEquals(401, files(path).statusCode());
         assertEquals(401, files(path, "Authorization", "Bearer made-up").statusCode());
         String issued = json(issuer("/oauth/token", "application/x-www-form-urlencoded", "grant_type=client_credentials&client_id="
                 + AtlassianIssuer.CLIENT_ID + "&client_secret=" + AtlassianIssuer.CLIENT_SECRET)).get("access_token").asText();
         assertEquals(200, files(path, "Authorization", "Bearer " + issued).statusCode());
         assertEquals(List.of(200, 403, 403, 404, 401, 401, 200),
-                ConfluenceSources.files().seen().stream().map(ConfluenceFiles.Seen::status).toList());
+                atlassian.files().seen().stream().map(ConfluenceFiles.Seen::status).toList());
     }
 
     @Test
     void thatARequestCostsOnePointAndOneForEachObject() throws Exception {
-        assertEquals(0, ConfluenceSources.points().total());
+        assertEquals(0, atlassian.points().total());
         get("/wiki/api/v2/pages?limit=3");
-        assertEquals(1 + 3, ConfluenceSources.points().total());
+        assertEquals(1 + 3, atlassian.points().total());
         get("/wiki/api/v2/pages/300001");
-        assertEquals(4 + 2, ConfluenceSources.points().total());
+        assertEquals(4 + 2, atlassian.points().total());
         get("/wiki/rest/api/content/300001/child/attachment/att600001/download");
-        assertEquals(6 + 2, ConfluenceSources.points().total());
+        assertEquals(6 + 2, atlassian.points().total());
         get("/wiki/api/v2/pages/999999");
-        assertEquals(8 + 1, ConfluenceSources.points().total());
+        assertEquals(8 + 1, atlassian.points().total());
         gateway("/wiki/api/v2/pages");
-        assertEquals(9, ConfluenceSources.points().total(), "a request without a token costs nothing");
+        assertEquals(9, atlassian.points().total(), "a request without a token costs nothing");
     }
 
     @Test
     void thatARequestOverThePoolIsRefusedUntilTheNextHour() throws Exception {
         Instant nearTheEnd = Instant.parse("2026-12-10T11:59:50Z");
-        ConfluenceSources.clock().set(nearTheEnd);
-        ConfluenceSources.points().budget(6);
+        atlassian.clock().set(nearTheEnd);
+        atlassian.points().budget(6);
         assertEquals(200, get("/wiki/api/v2/pages?limit=3").statusCode());
         HttpResponse<String> refused = get("/wiki/api/v2/pages?limit=3");
         assertEquals(429, refused.statusCode());
@@ -310,15 +307,15 @@ class ConfluenceSimulatorTest {
         assertNotNull(refused.headers().firstValue("RateLimit-Reason").orElseThrow());
         // every request is refused until the hour ends, a cheap one too
         assertEquals(429, get("/wiki/api/v2/pages/999999").statusCode());
-        assertEquals(2, ConfluenceSources.confluence().refusals());
-        ConfluenceSources.clock().set(Instant.parse("2026-12-10T12:00:01Z"));
+        assertEquals(2, atlassian.gateway().refusals());
+        atlassian.clock().set(Instant.parse("2026-12-10T12:00:01Z"));
         assertEquals(200, get("/wiki/api/v2/pages?limit=3").statusCode());
     }
 
     @Test
     void thatTheSiteChangesAsATestSaysAndAListingFollows() throws Exception {
-        ConfluenceSources.clock().set(Instant.parse("2026-12-10T08:00:00Z"));
-        ConfluenceSite site = ConfluenceSources.site();
+        atlassian.clock().set(Instant.parse("2026-12-10T08:00:00Z"));
+        ConfluenceSite site = atlassian.site();
         site.edit("300004", "A new text.");
         JsonNode first = json(get("/wiki/api/v2/pages?sort=-modified-date&body-format=storage&limit=1")).get("results").get(0);
         assertEquals("300004", first.get("id").asText());
@@ -342,7 +339,7 @@ class ConfluenceSimulatorTest {
         site.renameSpace("HR", "People");
         assertEquals("People", json(get("/wiki/api/v2/spaces?sort=key&limit=2")).get("results").get(1).get("name").asText());
         // the site is made again
-        ConfluenceSources.reset();
+        atlassian.site().reset();
         assertEquals("300007", json(get("/wiki/api/v2/pages?sort=-modified-date&limit=1")).get("results").get(0).get("id").asText());
     }
 
@@ -369,13 +366,13 @@ class ConfluenceSimulatorTest {
         HttpResponse<String> byForm = issuer("/oauth/token", form, "grant_type=client_credentials&client_id=" + AtlassianIssuer.CLIENT_ID
                 + "&client_secret=" + AtlassianIssuer.CLIENT_SECRET);
         assertEquals(200, byForm.statusCode());
-        assertEquals(2, ConfluenceSources.issuer().issued());
+        assertEquals(2, atlassian.issuer().issued());
         // a wrong secret is 401, another grant 400, a scripted failure comes first
         assertEquals(401, issuer("/oauth/token", form, "grant_type=client_credentials&client_id=" + AtlassianIssuer.CLIENT_ID
                 + "&client_secret=wrong").statusCode());
         assertEquals(400, issuer("/oauth/token", form, "grant_type=password&client_id=" + AtlassianIssuer.CLIENT_ID
                 + "&client_secret=" + AtlassianIssuer.CLIENT_SECRET).statusCode());
-        ConfluenceSources.issuer().answerNext(503, 1);
+        atlassian.issuer().answerNext(503, 1);
         assertEquals(503, issuer("/oauth/token", form, "grant_type=client_credentials", "Authorization", basic).statusCode());
         assertEquals(200, issuer("/oauth/token", form, "grant_type=client_credentials", "Authorization", basic).statusCode());
         assertEquals(404, issuer("/.well-known/openid-configuration", null, null).statusCode());

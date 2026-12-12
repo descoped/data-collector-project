@@ -440,12 +440,13 @@ A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2
   records the limiter through an engine observer its module provides, as a deployment adds one, and asserts that
   every request the run sent ended in place of reading the JVM's host limiters. Confluence collects a site into one
   topic, in full and then by what changed since each listing's run before.
-- The collectors MOVEit, Sirius, Toll TVINN, Altinn 3 and FREG are modules of tests alone on the test kit, as `brreg` and
+- The collectors MOVEit, Sirius, Toll TVINN, Altinn 3, FREG and Confluence are modules of tests alone on the test kit, as `brreg` and
   `graph` are (`data-collector-collectors-<name>`; Toll TVINN's Java names are `tolltvinn` and `TollTvinn`, Altinn 3's
   `altinn3` and `Altinn3`, after their folders, though Altinn 3's module is `io.descoped.dc.collectors.altinn.tests`,
   as javac's lint refuses a component of a module name that ends in a digit): each simulator (`MoveItTransfer`,
-  `SiriusSource`, `ClearanceFeed`, `Altinn3Platform`, `Folkeregisteret`) is a simulated source of the kit, served
-  by each case for its origins, the Maskinporten logins of Toll TVINN, Altinn 3 and FREG go to the simulated Maskinporten of `simulators/maskinporten`, and the
+  `SiriusSource`, `ClearanceFeed`, `Altinn3Platform`, `Folkeregisteret`, and Confluence's `AtlassianIssuer`, on the
+  kit's `OAuthIssuer`, `ConfluenceGateway` and `ConfluenceFiles`, which each test makes as one `Atlassian`) is a
+  simulated source of the kit, served by each case for its origins, the Maskinporten logins of Toll TVINN, Altinn 3 and FREG go to the simulated Maskinporten of `simulators/maskinporten`, and the
   golden runs run on the module path, whose files now have the `User-Agent` `data-collector/*` and no
   `Connection: keep-alive`. Their certificate bundles are made by the kit's `TestKey`. Their tests that needed access
   to the real source and were disabled are gone (`SimpleMoveItTest`, `MoveItDownloadTest`, and `MoveItDeleteTest`
@@ -456,7 +457,10 @@ A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2
   `FregSvalbardWithMaskinportenWorkerTest`, `SimpleFregKomplettUttrekkTest`, `SimpleFregMaskinportenTest`,
   `GoogleSecretManagerIntegrationTest`, and `GetFregXsdTest` with `MaskinportenAuth`, a tool that downloaded the
   register's XSD); the golden runs hold what they collected. FREG's golden file of an extract from the last event
-  is a folder of its own, `<specification>-feedsekvensnr-25`, as Sirius's runs for each event are.
+  is a folder of its own, `<specification>-feedsekvensnr-25`, as Sirius's runs for each event are. Confluence's
+  tests are split by feature (`harvest`, `changes`, `download`, `limits`, `draft`), run on the simulator's clock through
+  the case, and its draft test finds the reader `openapi` as dc does (`PluginCheck.provider`) and reads a copy of
+  `confluence-shaped.json` kept in the collector. `SdkBoundaryTest` requires every collector to be a named module.
 - A case lifts its entry limit for the runs built after it (`SpecificationCase.noLimit()`), and a tried page gives the
   mark of the page it would keep (`TriedPage.keptPage()`).
 

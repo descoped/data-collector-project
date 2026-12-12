@@ -208,7 +208,7 @@ jobs:
           - name: samples
             key: samples
             modules: data-collector-samples,data-collector-samples/embedding,data-collector-samples/enhetsregisteret-worker
-          - name: the language, the test kit, the collectors on the kit, Confluence and the rest
+          - name: the language, the test kit, the collectors and the rest
             key: rest
             modules: >-
               !data-collector-core,!plugins/data-collector-connector-sharepoint,!data-collector-server,!plugins/data-collector-fetcher-browser,!plugins/data-collector-limits-postgres,!data-collector-samples,!data-collector-samples/embedding,!data-collector-samples/enhetsregisteret-worker,!data-collector-coverage

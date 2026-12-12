@@ -10,11 +10,11 @@ against answers recorded from its source, and compare what they publish with the
 as dc's own golden runs do. Its tests against the real source need access to it, and are disabled; those of a public
 source are tagged `live` and run weekly (`live.yml`).
 
-A collector whose tests are a named module (`src/test/java/module-info.java`; `brreg`, `graph`, `moveit`, `sirius`, `toll-tvinn`, `altinn3` and `freg` so far) is a module
-of tests alone on dc's test kit, read in its one folder: its README, its `specs/`, its tests by feature, its recordings
-or simulator and its golden files. It takes of dc the test kit, the simulators of `simulators/` and, in its tests, dc's
-plug-ins, and holds that with the kit's `PluginBoundary`. The others still run on the class path with dc's own test
-server, until each moves onto the kit.
+Each collector's tests are a named module (`src/test/java/module-info.java`, `io.descoped.dc.collectors.<name>.tests`),
+a module of tests alone on dc's test kit, read in its one folder: its README, its `specs/`, its tests by feature, its
+recordings or simulator (package `simulator`) and its golden files. It takes of dc the test kit, the simulators of
+`simulators/` and, in its tests, dc's plug-ins, and holds that with the kit's `PluginBoundary`; each test makes its own
+simulated sources, which its case serves.
 
 | Collector | Source | Status |
 |---|---|---|

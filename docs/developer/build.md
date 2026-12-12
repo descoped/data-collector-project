@@ -83,7 +83,7 @@ The root POM is the parent of every module and lists them in `<modules>` in the 
 | `data-collector-testkit` | `io.descoped.dc.testkit` | yes | yes |
 | `data-collector-server` | `io.descoped.dc.server` | no | yes |
 | `data-collector-samples` | its submodule `embedding` is `io.descoped.dc.samples.embedding`; the rest are on the class path | no | no |
-| `collectors` | none (class path) | no | no |
+| `collectors` | each collector's tests a module of their own, `io.descoped.dc.collectors.<name>.tests` | no | no |
 | `data-collector-coverage` | none (packaging `pom`) | no | no |
 
 What each module holds and how they depend on each other is in [the architecture](architecture.md).
@@ -100,7 +100,7 @@ nothing more. The samples and both kinds of simulators are neither installed nor
 `sirius`, `toll-tvinn`, `altinn3`, `moveit` and `confluence`. A collector is the specifications of one domain, in its `specs`
 folder, with their tests, the simulator of the source and its golden runs
 ([the collectors](../../collectors/README.md)). A collector whose tests are a named module on the test kit
-(`moveit`, `sirius`, `toll-tvinn`, `altinn3`, `freg`; `brreg` and `graph`, which the root POM lists) takes the root POM as its parent, and its artifact is
+(every one: `moveit`, `sirius`, `toll-tvinn`, `altinn3`, `freg`, `confluence`; `brreg` and `graph`, which the root POM lists) takes the root POM as its parent, and its artifact is
 `data-collector-collectors-<name>`.
 The collectors are tests only and no part of dc: they are neither installed, deployed nor published, as the samples.
 

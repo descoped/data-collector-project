@@ -1,4 +1,4 @@
-package io.descoped.dc.collectors.confluence;
+package io.descoped.dc.collectors.confluence.simulator;
 
 import java.time.Duration;
 import java.time.Instant;

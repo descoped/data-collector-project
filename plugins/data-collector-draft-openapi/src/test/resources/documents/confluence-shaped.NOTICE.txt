@@ -11,6 +11,6 @@ server https://{your-domain}/wiki/api/v2; and the security schemes HTTP Basic an
 The names of parameters, fields, enum values and scopes are the interface a client must use, which the collector and
 its simulator use too. Every description and summary is the test's own; none is Atlassian's.
 
-The shape was read on 2026-12-12. The Confluence collector's simulator (collectors/confluence, ConfluenceSimulator)
+The shape was read on 2026-12-12. The Confluence collector's simulator (collectors/confluence, ConfluenceGateway)
 is built from the same published document, and the test that runs a draft of this document against it is
-collectors/confluence ConfluenceDraftTest.
+collectors/confluence DraftedPagesTest, which keeps a copy of this document and this notice.

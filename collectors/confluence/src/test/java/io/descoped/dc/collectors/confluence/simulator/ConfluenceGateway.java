@@ -1,14 +1,12 @@
-package io.descoped.dc.collectors.confluence;
+package io.descoped.dc.collectors.confluence.simulator;
 
-import io.descoped.dc.collectors.confluence.ConfluenceSite.Attachment;
-import io.descoped.dc.collectors.confluence.ConfluenceSite.Content;
-import io.descoped.dc.collectors.confluence.ConfluenceSite.Kind;
-import io.descoped.dc.collectors.confluence.ConfluenceSite.Row;
-import io.descoped.dc.test.simulator.Documents;
-import io.descoped.dc.test.simulator.SimulatedSource;
-import io.undertow.server.HttpServerExchange;
-import io.undertow.util.Headers;
-import io.undertow.util.HttpString;
+import io.descoped.dc.collectors.confluence.simulator.ConfluenceSite.Attachment;
+import io.descoped.dc.collectors.confluence.simulator.ConfluenceSite.Content;
+import io.descoped.dc.collectors.confluence.simulator.ConfluenceSite.Kind;
+import io.descoped.dc.collectors.confluence.simulator.ConfluenceSite.Row;
+import io.descoped.dc.testkit.simulator.Documents;
+import io.descoped.dc.testkit.simulator.SimulatedSource;
+import io.descoped.dc.testkit.simulator.SourceExchange;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -51,13 +49,17 @@ import java.util.regex.Pattern;
  * that the small site pages many times; the {@code limit} is a most, as the documentation says. Its cursor is a
  * keyset (the sort value and id of the last thing given), opaque to the client, so a walk goes on from where it was
  * while the site changes.
+ *
+ * <p>It is a simulated source of the gateway's origin and of the site's own ({@link #origins()}), which a case serves
+ * ({@code SpecificationCase.serve}): Confluence Cloud answers the same API at the site, {@code https://<site>/wiki/...},
+ * as the gateway does at {@code /ex/confluence/<cloudId>/wiki/...}. Each test makes its own.
  */
-public final class ConfluenceSimulator implements SimulatedSource {
+public final class ConfluenceGateway implements SimulatedSource {
 
     /**
-     * The source's name, its path under {@code /simulated}.
+     * The gateway's origin.
      */
-    public static final String NAME = "confluence";
+    public static final String GATEWAY = "https://api.atlassian.com";
 
     /**
      * The scoped API token of the service account (made up).
@@ -121,14 +123,14 @@ public final class ConfluenceSimulator implements SimulatedSource {
     private final List<Seen> seen = new CopyOnWriteArrayList<>();
     private volatile int pageSize = 4;
 
-    ConfluenceSimulator(ConfluenceSite site, Points points, AtlassianIssuer issuer) {
+    ConfluenceGateway(ConfluenceSite site, Points points, AtlassianIssuer issuer) {
         this.site = site;
         this.points = points;
         this.issuer = issuer;
     }
 
     /**
-     * The requests since the last {@link #reset}, in order.
+     * The requests since the last {@link #reset}, in order; a request at the gateway by its target after the cloud id.
      *
      * @return the requests
      */
@@ -171,16 +173,36 @@ public final class ConfluenceSimulator implements SimulatedSource {
         pageSize = 4;
     }
 
+    /**
+     * The gateway's origin and the site's.
+     *
+     * @return the origins
+     */
     @Override
-    public void handle(HttpServerExchange exchange, String path) throws IOException {
-        String method = exchange.getRequestMethod().toString();
-        String query = exchange.getQueryString();
-        String authorization = exchange.getRequestHeaders().getFirst(Headers.AUTHORIZATION);
-        String target = path + (query.isEmpty() ? "" : "?" + query);
+    public List<String> origins() {
+        return List.of(GATEWAY, site());
+    }
+
+    // the site's origin, where the API has no prefix
+    static String site() {
+        return ConfluenceSite.SITE_BASE.substring(0, ConfluenceSite.SITE_BASE.indexOf("/wiki"));
+    }
+
+    @Override
+    public void serve(SourceExchange exchange) throws IOException {
+        String method = exchange.method();
+        String whole = exchange.target();
+        int question = whole.indexOf('?');
+        String path = question < 0 ? whole : whole.substring(0, question);
+        String query = question < 0 ? "" : whole.substring(question + 1);
+        String authorization = Exchanges.header(exchange, "Authorization");
+        String target = whole;
         Answer answer;
         boolean authenticated = isAuthenticated(authorization);
         String sub = null;
-        if (path.startsWith(PREFIX)) {
+        if (site().equals(exchange.origin())) {
+            sub = path;
+        } else if (path.startsWith(PREFIX)) {
             String rest = path.substring(PREFIX.length());
             int slash = rest.indexOf('/');
             if (slash > 0 && ConfluenceSite.CLOUD_ID.equals(rest.substring(0, slash))) {
@@ -204,10 +226,7 @@ public final class ConfluenceSimulator implements SimulatedSource {
             }
         }
         seen.add(new Seen(method, target, authorization, answer.status()));
-        for (Map.Entry<String, String> header : answer.headers().entrySet()) {
-            exchange.getResponseHeaders().put(new HttpString(header.getKey()), header.getValue());
-        }
-        Documents.send(exchange, answer.status(), answer.contentType(), answer.body());
+        Exchanges.send(exchange, answer.status(), answer.contentType(), answer.body(), answer.headers());
     }
 
     private Answer refused(Points.Refusal refusal) {
@@ -225,7 +244,7 @@ public final class ConfluenceSimulator implements SimulatedSource {
             return false;
         }
         String token = authorization.substring("Bearer ".length()).trim();
-        return SCOPED_TOKEN.equals(token) || issuer.issuedToken(token);
+        return SCOPED_TOKEN.equals(token) || issuer.gave(authorization);
     }
 
     private Answer route(String path, Map<String, List<String>> parameters) {

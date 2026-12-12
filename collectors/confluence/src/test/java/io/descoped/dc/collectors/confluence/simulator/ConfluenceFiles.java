@@ -1,14 +1,13 @@
-package io.descoped.dc.collectors.confluence;
+package io.descoped.dc.collectors.confluence.simulator;
 
-import io.descoped.dc.collectors.confluence.ConfluenceSite.Attachment;
-import io.descoped.dc.test.simulator.Documents;
-import io.descoped.dc.test.simulator.SimulatedSource;
-import io.undertow.server.HttpServerExchange;
-import io.undertow.util.Headers;
+import io.descoped.dc.collectors.confluence.simulator.ConfluenceSite.Attachment;
+import io.descoped.dc.testkit.simulator.Documents;
+import io.descoped.dc.testkit.simulator.SimulatedSource;
+import io.descoped.dc.testkit.simulator.SourceExchange;
 
 import java.io.IOException;
-import java.nio.charset.StandardCharsets;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.CopyOnWriteArrayList;
 
 /**
@@ -17,14 +16,10 @@ import java.util.concurrent.CopyOnWriteArrayList;
  * with the bytes of that version and its media type, and answers 403 when the token of the URL is not the one the
  * redirect gave. It wants no {@code Authorization}, and keeps what each request carried, so that a test can show that a
  * bearer token never came. For the case the documentation does not settle, a test can make the host want the
- * gateway's bearer token ({@link #wantsBearer}), and it then answers 401 to a request without one.
+ * gateway's bearer token ({@link #wantsBearer}), and it then answers 401 to a request without one. It is a simulated
+ * source of that origin ({@link #origins()}), which a case serves ({@code SpecificationCase.serve}).
  */
 public final class ConfluenceFiles implements SimulatedSource {
-
-    /**
-     * The source's name, its path under {@code /simulated}.
-     */
-    public static final String NAME = "atlassian-files";
 
     /**
      * A request as the file host saw it.
@@ -48,7 +43,7 @@ public final class ConfluenceFiles implements SimulatedSource {
     }
 
     /**
-     * The requests since the last {@link #reset}, in order.
+     * The requests the file host got, in order.
      *
      * @return the requests
      */
@@ -66,45 +61,45 @@ public final class ConfluenceFiles implements SimulatedSource {
     }
 
     /**
-     * Forgets the requests and wants no token.
+     * The file host's origin.
+     *
+     * @return the origin
      */
-    public void reset() {
-        seen.clear();
-        wantsBearer = false;
+    @Override
+    public List<String> origins() {
+        return List.of(ConfluenceSite.FILE_HOST);
     }
 
     @Override
-    public void handle(HttpServerExchange exchange, String path) throws IOException {
-        String query = exchange.getQueryString();
-        String authorization = exchange.getRequestHeaders().getFirst(Headers.AUTHORIZATION);
-        int status = answer(exchange, path, query, authorization);
-        seen.add(new Seen(exchange.getRequestMethod().toString(), path + (query.isEmpty() ? "" : "?" + query), authorization, status));
+    public void serve(SourceExchange exchange) throws IOException {
+        String target = exchange.target();
+        int question = target.indexOf('?');
+        String path = question < 0 ? target : target.substring(0, question);
+        String query = question < 0 ? "" : target.substring(question + 1);
+        String authorization = Exchanges.header(exchange, "Authorization");
+        int status = answer(exchange, exchange.method(), path, query, authorization);
+        seen.add(new Seen(exchange.method(), target, authorization, status));
     }
 
-    private int answer(HttpServerExchange exchange, String path, String query, String authorization) {
-        if (!"GET".equals(exchange.getRequestMethod().toString())) {
-            Documents.send(exchange, 405, Documents.TEXT, "");
-            return 405;
+    private int answer(SourceExchange exchange, String method, String path, String query, String authorization)
+            throws IOException {
+        if (!"GET".equals(method)) {
+            return Exchanges.send(exchange, 405, Documents.TEXT, "", Map.of());
         }
-        if (wantsBearer && (authorization == null || !authorization.startsWith("Bearer ")
-                || !issuer.issuedToken(authorization.substring("Bearer ".length()).trim()))) {
-            Documents.send(exchange, 401, Documents.TEXT, "");
-            return 401;
+        if (wantsBearer && !issuer.gave(authorization)) {
+            return Exchanges.send(exchange, 401, Documents.TEXT, "", Map.of());
         }
         String[] segments = path.startsWith("/media/") ? path.substring("/media/".length()).split("/") : new String[0];
         Attachment attachment = segments.length == 2 ? site.attachmentByFile(segments[0]) : null;
         Long version = segments.length == 2 ? Documents.number(segments[1]) : null;
         if (attachment == null || version == null || version < 1 || version > attachment.versionNumber) {
-            Documents.send(exchange, 404, Documents.TEXT, "");
-            return 404;
+            return Exchanges.send(exchange, 404, Documents.TEXT, "", Map.of());
         }
         String token = Documents.first(Documents.query(query), "token");
         if (!ConfluenceSite.fileToken(attachment.id, version.intValue()).equals(token)) {
-            Documents.send(exchange, 403, Documents.TEXT, "");
-            return 403;
+            return Exchanges.send(exchange, 403, Documents.TEXT, "", Map.of());
         }
-        Documents.send(exchange, 200, attachment.mediaType,
-                new String(ConfluenceSite.bytes(attachment, version.intValue()), StandardCharsets.UTF_8));
-        return 200;
+        return Exchanges.send(exchange, 200, attachment.mediaType, ConfluenceSite.bytes(attachment, version.intValue()),
+                Map.of());
     }
 }

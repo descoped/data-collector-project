@@ -83,7 +83,7 @@ data-collector-simulators), which run on the class path. The samples other than 
 | `simulators/<provider>` (`data-collector-simulator-<provider>`) | `io.descoped.dc.simulator.<provider>` | The simulators of closed sources, framework of the tests on the kit's base alone: Maskinporten in its two environments (`maskinporten`), the login of a tenant of Microsoft Entra ID (`entra`), an issuer of HelseID's shape (`helseid`) and a tenant of SharePoint Online as Microsoft Graph shows it (`graph`), each from the provider's public documentation and served by a case for its origins. A plug-in's or a collector's tests may use them. Not published. |
 | `data-collector-simulators` | none (class path) | Maskinporten on the test server and `TestCertificates`, which no collector uses any more. Not published. |
 | `data-collector-samples` | `io.descoped.dc.samples.embedding` for `embedding`; the others none | Example specifications run as tests, the sample `embedding`, and `SdkBoundaryTest`. Not published. |
-| `collectors` | none (class path) | The collectors: the specifications of one domain each, with their tests and the simulator of their source ([the collectors](../../collectors/README.md)). No part of dc, not published. |
+| `collectors` | each collector's tests a module of their own, `io.descoped.dc.collectors.<name>.tests` | The collectors: the specifications of one domain each, with their tests and the simulator of their source ([the collectors](../../collectors/README.md)). No part of dc, not published. |
 | `data-collector-coverage` | none | Build only: the reactor's coverage report, every module's classes from every module's tests, which SonarCloud imports. Not published. |
 
 ### How the modules depend on each other

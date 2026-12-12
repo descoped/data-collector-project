@@ -52,10 +52,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  *   classes older than their sources, or missing, fail the test, so it never passes on an earlier build.
  * - A simulator of a closed source (simulators/<provider>, the modules io.descoped.dc.simulator.*) is framework, no
  *   plug-in: it requires of dc the test kit's base and the plug-in API alone, and may name its domain.
- * - A collector (collectors/<name>) is a module of tests alone; one whose tests are a named module
- *   (src/test/java/module-info.java) holds its boundary as a plug-in does, with PluginBoundary in its tests, read from
- *   its target/test-classes as a plug-in's are. The collectors still on the class path are listed, and the list holds
- *   exactly those, so it only shrinks.
+ * - A collector (collectors/<name>) is a module of tests alone, a named module (src/test/java/module-info.java), and
+ *   holds its boundary as a plug-in does, with PluginBoundary in its tests, read from its target/test-classes as a
+ *   plug-in's are.
  */
 class SdkBoundaryTest {
 
@@ -73,9 +72,6 @@ class SdkBoundaryTest {
 
     // the modules of the simulators of closed sources, framework of the tests, by the start of their names
     static final String SIMULATOR = "io.descoped.dc.simulator.";
-
-    // the collectors whose tests are not yet a named module, on the class path, until each moves onto the test kit
-    static final Set<String> ON_THE_CLASS_PATH = Set.of("confluence");
 
     // the plug-ins of the reactor today, which must be found, so the test never passes on nothing
     static final Set<String> KNOWN_PLUG_INS = Set.of("io.descoped.dc.query.css", "io.descoped.dc.content.discarding",
@@ -220,27 +216,26 @@ class SdkBoundaryTest {
         assertEquals(List.of(), found, "a simulator requires the kit's base and the plug-in API alone of dc");
     }
 
-    // a collector whose tests are a named module holds its boundary in them, as a plug-in does; the ones still on the
-    // class path are the ones listed, no more and no fewer
+    // a collector's tests are a named module, and hold its boundary in them, as a plug-in's do
     @Test
-    void thatEveryCollectorOfTheKitHoldsItsBoundary() throws IOException {
-        Set<String> onTheClassPath = new TreeSet<>();
+    void thatEveryCollectorIsANamedModuleThatHoldsItsBoundary() throws IOException {
         List<String> found = new ArrayList<>();
+        int collectors = 0;
         for (Path folder : under("collectors")) {
             if (!Files.isRegularFile(folder.resolve("pom.xml"))) {
                 continue;
             }
+            collectors++;
             String name = folder.getFileName().toString();
-            Path descriptor = folder.resolve("src/test/java/module-info.java");
-            if (!Files.isRegularFile(descriptor)) {
-                onTheClassPath.add(name);
+            if (!Files.isRegularFile(folder.resolve("src/test/java/module-info.java"))) {
+                found.add("collectors/" + name + " has no src/test/java/module-info.java");
                 continue;
             }
             found.addAll(called("collectors/" + name, folder,
                     List.of("io/descoped/dc/testkit/plugin/PluginBoundary")));
         }
-        assertEquals(ON_THE_CLASS_PATH, onTheClassPath, "the collectors still on the class path");
-        assertEquals(List.of(), found, "every collector of the kit holds its boundary in its tests");
+        assertTrue(collectors > 0, "the collectors are read");
+        assertEquals(List.of(), found, "every collector is a named module of tests that holds its boundary");
     }
 
     // what the tests of a module, built since their sources changed, do not call of the kit's assertions

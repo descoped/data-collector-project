@@ -1,4 +1,4 @@
-package io.descoped.dc.collectors.confluence;
+package io.descoped.dc.collectors.confluence.simulator;
 
 import java.time.Clock;
 import java.time.Duration;
@@ -17,7 +17,7 @@ public final class SimulatedClock extends Clock {
     private volatile Duration offset = Duration.ZERO;
     private volatile Instant standing;
 
-    SimulatedClock() {
+    public SimulatedClock() {
     }
 
     /**
