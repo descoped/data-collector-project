@@ -15,6 +15,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.locks.ReentrantReadWriteLock;
 
 /**
  * The limiter as one run sees it: every attempt of every request of the run, to any host, takes a place at the gate
@@ -25,7 +26,10 @@ import java.util.concurrent.atomic.AtomicInteger;
  * <p>
  * A place is held for one attempt's send and answer only: never across a login, a back-off, a pause or a wait for
  * another place. The run counts its places: when it ends, every place it took has been given back, and one that has
- * not (a defect) is logged.
+ * not (a defect) is logged. A request a fetcher makes of its own ({@link #enterOwn}) may end after the run left: the
+ * fetcher stops the waits still on their way when its fetch ends, but waits for them only a while. Its pass then gives
+ * back to the gate it entered, which asks nothing of a run it no longer has and is not dropped while such a request is
+ * out, and a run that left joins no host again: its caps never hold at a host for good.
  * <p>
  * What a gate decides is told through the run's {@link HostEvents} and logged: a block and a pause at INFO, a change
  * of the limit at DEBUG, by the host's name alone. A change of the limit is told only when an answer of the host made
@@ -75,7 +79,12 @@ public final class RunLimits implements AutoCloseable {
     private final LimitSettings settings;
     private final HostEvents events;
     private final Map<String, Gate> joined = new ConcurrentHashMap<>();
+    // the passes of the run's attempts, and of the requests a fetcher makes of its own, not yet closed
     private final AtomicInteger open = new AtomicInteger();
+    private final AtomicInteger own = new AtomicInteger();
+    // a gate is joined under the read lock, and the run leaves under the write lock: after it left, it joins none
+    private final ReentrantReadWriteLock leaving = new ReentrantReadWriteLock();
+    private boolean closed;
 
     private RunLimits(HostLimiters registry, Map<String, HostRules> rules, int places, LimitSettings settings,
                       HostEvents events) {
@@ -195,7 +204,7 @@ public final class RunLimits implements AutoCloseable {
             tell(host, tell);
         }
         open.incrementAndGet();
-        return new GatePass(gate, admission, line, said.budgets());
+        return new GatePass(gate, admission, line, said.budgets(), open);
     }
 
     /**
@@ -214,6 +223,7 @@ public final class RunLimits implements AutoCloseable {
      * @throws InterruptedException     when the thread is interrupted while it waits; it holds nothing then
      * @throws HostBlockedException     when the host has blocked dc
      * @throws HostBudgetSpentException when the units of a budget of the host would not come free in time
+     * @throws IllegalStateException    when the run has left its hosts ({@link #close()}): it joins none again
      */
     public Pass enterOwn(String url, String method, String page, Duration within) throws InterruptedException {
         String host = registry == null ? null : host(url);
@@ -235,8 +245,8 @@ public final class RunLimits implements AutoCloseable {
         if (admission == null) {
             return null;
         }
-        open.incrementAndGet();
-        return new GatePass(gate, admission, line, said.budgets());
+        own.incrementAndGet();
+        return new GatePass(gate, admission, line, said.budgets(), own);
     }
 
     /**
@@ -276,7 +286,7 @@ public final class RunLimits implements AutoCloseable {
      * @return the count
      */
     public int openPasses() {
-        return open.get();
+        return open.get() + own.get();
     }
 
     /**
@@ -287,9 +297,21 @@ public final class RunLimits implements AutoCloseable {
         if (registry == null) {
             return;
         }
+        leaving.writeLock().lock();
+        try {
+            closed = true;
+        } finally {
+            leaving.writeLock().unlock();
+        }
         int left = open.get();
         if (left != 0) {
             LOG.error("A run ended with {} places of the host limiter not given back", left);
+        }
+        int out = own.get();
+        if (out != 0) {
+            // a wait the fetcher stopped that ended after its fetch: its pass gives back what it took when it closes
+            LOG.debug("A run ended with {} requests a fetcher made of its own still out; each gives back what it"
+                    + " took when it ends", out);
         }
         joined.forEach((host, gate) -> {
             List<Gate.Change> tell = new ArrayList<>(1);
@@ -305,8 +327,16 @@ public final class RunLimits implements AutoCloseable {
             return gate;
         }
         List<Gate.Change> tell = new ArrayList<>(1);
-        gate = joined.computeIfAbsent(host, _ -> registry.join(host, this, rules.getOrDefault(host,
-                HostRules.NONE), places, settings, tell));
+        leaving.readLock().lock();
+        try {
+            if (closed) {
+                throw new IllegalStateException("The run has ended: it joins no host");
+            }
+            gate = joined.computeIfAbsent(host, _ -> registry.join(host, this, rules.getOrDefault(host,
+                    HostRules.NONE), places, settings, tell));
+        } finally {
+            leaving.readLock().unlock();
+        }
         tell(host, tell);
         return gate;
     }
@@ -426,13 +456,16 @@ public final class RunLimits implements AutoCloseable {
         private final List<UnitBudget> budgets;
         private Answer answer;
         private Gate.Reading reading;
+        // the count of the run's passes it is one of
+        private final AtomicInteger count;
         private boolean closed;
 
-        GatePass(Gate gate, Gate.Admission admission, Cost line, List<UnitBudget> budgets) {
+        GatePass(Gate gate, Gate.Admission admission, Cost line, List<UnitBudget> budgets, AtomicInteger count) {
             this.gate = gate;
             this.admission = admission;
             this.line = line;
             this.budgets = budgets;
+            this.count = count;
         }
 
         @Override
@@ -468,7 +501,7 @@ public final class RunLimits implements AutoCloseable {
                 return;
             }
             closed = true;
-            open.decrementAndGet();
+            count.decrementAndGet();
             List<Gate.Change> tell = new ArrayList<>(1);
             try {
                 gate.release(RunLimits.this, admission, answer, reading, tell);

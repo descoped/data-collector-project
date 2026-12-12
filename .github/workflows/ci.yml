@@ -6,9 +6,10 @@ name: CI
 # suites at about a tenth of their cases and no test tagged load; full (-P full), on a push to master, every night on
 # master, and on a pull request labelled full-tests, every made-up case, the tests tagged load, and the made-up cases of
 # the engine again on one processor. A run by hand is fast unless its input tier says full. A label put on a pull
-# request starts a run too, whatever the label: a run for another label is a fast run like the one it replaces, and
-# skipping it would leave a skipped Build (JDK 27) as the commit's last word. A pull request and a push to master add
-# coverage and the SonarCloud analysis: a pull request fails when its quality gate fails, so the findings are fixed
+# request starts a run too, whatever the label, since GitHub has no filter on a label's name: one for another label
+# than full-tests runs no job, cancels no run (a concurrency group of its own) and names its last job otherwise, so it
+# leaves no Build (JDK 27) on the commit beside the one of the run that tested it. A pull request and a push to master
+# add coverage and the SonarCloud analysis: a pull request fails when its quality gate fails, so the findings are fixed
 # before the merge and not in another round after it; master's analysis records only.
 # The work is split into jobs that run at once, so a round trip takes about as long as the longest of them: the job
 # Compile builds the reactor once and hands it on (the artifact build), and the test jobs, the made-up cases, the
@@ -67,10 +68,14 @@ permissions:
 
 # A newer push to the same pull request ends the run it replaces. On a branch, runs queue instead: a cancelled
 # snapshot job could leave the modules' SNAPSHOTs at different builds. The nightly run queues apart from master's
-# pushes, so neither replaces the other while it waits.
+# pushes, so neither replaces the other while it waits. A label other than full-tests starts a run that runs no job:
+# the group is evaluated when the run is queued, before any job's condition, so that run has a group of its own (its
+# run id) and never ends the run in progress; full-tests replaces it with a full run, as a push does.
 concurrency:
   group: >-
     ${{ github.workflow }}-${{ github.event_name == 'schedule' && 'nightly'
+    || (github.event.action == 'labeled' && github.event.label.name != 'full-tests')
+    && format('label-{0}', github.run_id)
     || github.event.pull_request.number || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
@@ -95,8 +100,10 @@ jobs:
   # installed: there, ./mvnw verify -pl <module> -am.
   # This job also saves the Maven cache that every job restores, once for each set of POMs; a pull request reads
   # master's when its POMs are master's.
+  # A label other than full-tests changes nothing to test: the run skips this job, and so every job that needs it.
   compile:
     name: Compile
+    if: github.event.action != 'labeled' || github.event.label.name == 'full-tests'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     outputs:
@@ -273,7 +280,8 @@ jobs:
       # loopback, private, link-local, shared and metadata addresses but the site's, its CDP port on the loopback
       # address only and at a fixed number. Each session ends its browser; the image's own start script (run.sh) runs
       # in a loop, so a fresh browser is there as soon as the last one ended, in the same container as a restart by
-      # Docker gives, without the restart delay Docker doubles each time (which made ChromiumTest wait minutes).
+      # Docker gives, without the restart delay Docker doubles each time (which made ChromiumTest wait minutes); a
+      # tenth of a second between two starts bounds a browser that cannot start to ten starts a second.
       # ChromiumTest skips without DC_CHROMIUM_ENDPOINT.
       - name: Chromium
         if: matrix.services
@@ -290,7 +298,7 @@ jobs:
             ubuntu/squid:7.2-26.04_stable@sha256:51e524f1b8c72b5ce15c288ba0b1618771cee09dc1a317b0dd7d81dc4f441312
           docker run -d --name chromium --network dc-browser -p 127.0.0.1:9223:9222 --entrypoint /bin/bash \
             chromedp/headless-shell:159.0.8154.59@sha256:fe9b51771f64909f53ecc9386f2b459ffc671a829f780d8d55ae2b898ab2291f \
-            -c 'while true; do /headless-shell/run.sh "$@"; done' chromium \
+            -c 'while true; do /headless-shell/run.sh "$@"; sleep 0.1; done' chromium \
             --proxy-server=http://egress:3128 '--proxy-bypass-list=<-loopback>' \
             --force-webrtc-ip-handling-policy=disable_non_proxied_udp --disable-background-networking
           {
@@ -661,11 +669,15 @@ jobs:
   # The one check of a build, by the name release.yml asks GitHub for (Build (JDK 27)): it passes when every job above
   # passed, or was left out on purpose (SonarCloud on a fork's pull request, the nightly run and a run by hand; the
   # made-up cases on one processor in the fast tier). It runs whatever the others ended with, so a failure anywhere
-  # fails it, and the job snapshot waits for it.
+  # fails it, and the job snapshot waits for it. In the run of a label other than full-tests, which runs no job, it is
+  # skipped and named otherwise: a skipped check passes, and one named Build (JDK 27) would stand on the commit beside,
+  # and after, the check of the run that tested it, which may have failed.
   build:
-    name: Build (JDK 27)
+    name: >-
+      ${{ (github.event.action == 'labeled' && github.event.label.name != 'full-tests')
+      && 'Build (JDK 27), not run for a label' || 'Build (JDK 27)' }}
     needs: [compile, test, made-up-cases, javadoc, plugin-template, images, sonar]
-    if: always()
+    if: always() && (github.event.action != 'labeled' || github.event.label.name == 'full-tests')
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

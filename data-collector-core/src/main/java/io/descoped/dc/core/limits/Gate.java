@@ -89,6 +89,10 @@ final class Gate {
     private final Map<Object, RunOnHost> runs = new IdentityHashMap<>();
     private Decision decision;
     private int inFlight;
+    // the attempts let through without a place (the requests a fetcher makes of its own) whose answers are not in: the
+    // host is not idle while one is out, so one that ends after its run left the host gives back to this gate, never to
+    // one dropped
+    private int under;
     private long lastStartNanos;
     private boolean started;
     private long idleSinceNanos;
@@ -231,7 +235,7 @@ final class Gate {
                 applyBudgets();
             }
             windows(tell);
-            if (runs.isEmpty() && inFlight == 0) {
+            if (runs.isEmpty() && inFlight == 0 && under == 0) {
                 idleSinceNanos = clocks.now();
             }
         } finally {
@@ -405,6 +409,8 @@ final class Gate {
                 if (place) {
                     inFlight++;
                     peak = Math.max(peak, inFlight);
+                } else {
+                    under++;
                 }
                 lastStartNanos = now;
                 started = true;
@@ -494,12 +500,19 @@ final class Gate {
         try {
             if (admission.place()) {
                 inFlight--;
+            } else {
+                under--;
             }
+            // the run may have left the host already (a request of a fetcher's own whose wait ended after the fetch
+            // returned): what follows asks nothing of the run but finds it gone (runs.get gives null), and the gate is
+            // still the registry's, as it is not idle while such a request is out
             Answer told = spent(run, admission, answer, reading, wall(now), tell);
             if (told != null) {
                 Block before = decision.block();
+                // the latency of a request without a place of its own measures a page's resources, not the host
                 Sample sample = new Sample(admission.startNanos(), later(admission.startNanos(), now),
-                        told.outcome(), told.retryAfter(), admission.inFlight(), admission.generation());
+                        told.outcome(), told.retryAfter(), admission.inFlight(), admission.generation(),
+                        admission.place());
                 Decision next = controller.onSample(now, sample);
                 if (next.block() != null && (before == null || before.count() != next.block().count())) {
                     blockWhy = told.why();
@@ -511,7 +524,7 @@ final class Gate {
             try {
                 windows(tell);
             } finally {
-                if (runs.isEmpty() && inFlight == 0) {
+                if (runs.isEmpty() && inFlight == 0 && under == 0) {
                     idleSinceNanos = now;
                 }
                 signalFirst();
@@ -572,7 +585,8 @@ final class Gate {
     }
 
     /**
-     * Whether the host is idle: no run uses it, no attempt is at it, and none has been for the given time.
+     * Whether the host is idle: no run uses it, no attempt is at it (one with a place, or one without that runs under
+     * another's), and none has been for the given time.
      *
      * @param idle the time
      * @return {@code true} when it is
@@ -580,7 +594,7 @@ final class Gate {
     boolean idle(Duration idle) {
         lock.lock();
         try {
-            return runs.isEmpty() && inFlight == 0 && waiting.isEmpty() && inside.isEmpty()
+            return runs.isEmpty() && inFlight == 0 && under == 0 && waiting.isEmpty() && inside.isEmpty()
                     && clocks.now() - idleSinceNanos >= idle.toNanos();
         } finally {
             lock.unlock();

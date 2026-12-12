@@ -16,9 +16,13 @@ import java.util.Optional;
  * @param inFlightWhenSent   how many attempts to the host were in flight when it was sent, itself included; at least 1
  * @param generationWhenSent the {@link Decision#generation()} in force when it was sent; an answer to an attempt sent
  *                           before the last cut reports the load before it, and does not cut again
+ * @param timed              whether its latency measures the host: {@code false} for a request that runs under the
+ *                           place of another attempt (a script of a page a browser renders), whose outcome counts (a
+ *                           pause, a cut, a block) but whose latency enters neither a window nor the baseline, as it
+ *                           measures a page's small resources and not the host's answer to an attempt of its own
  */
 public record Sample(long sentAtNanos, long firstByteNanos, Outcome outcome, Optional<Duration> retryAfter,
-                     int inFlightWhenSent, long generationWhenSent) {
+                     int inFlightWhenSent, long generationWhenSent, boolean timed) {
 
     /**
      * Checks a sample.
@@ -29,6 +33,7 @@ public record Sample(long sentAtNanos, long firstByteNanos, Outcome outcome, Opt
      * @param retryAfter         the wait its {@code Retry-After} asked for, if it had one
      * @param inFlightWhenSent   the attempts in flight when it was sent, itself included
      * @param generationWhenSent the generation in force when it was sent
+     * @param timed              whether its latency measures the host
      * @throws NullPointerException     when the outcome or the {@code Retry-After} is {@code null}
      * @throws IllegalArgumentException when the first byte is before the send, nothing was in flight or the generation
      *                                  is negative
@@ -45,6 +50,21 @@ public record Sample(long sentAtNanos, long firstByteNanos, Outcome outcome, Opt
         if (generationWhenSent < 0) {
             throw new IllegalArgumentException("A generation is not negative: " + generationWhenSent);
         }
+    }
+
+    /**
+     * A sample of an attempt that holds a place of its own, whose latency measures the host.
+     *
+     * @param sentAtNanos        when the attempt was sent
+     * @param firstByteNanos     when the first byte of its answer came, or its failure was seen
+     * @param outcome            what the answer was
+     * @param retryAfter         the wait its {@code Retry-After} asked for, if it had one
+     * @param inFlightWhenSent   the attempts in flight when it was sent, itself included
+     * @param generationWhenSent the generation in force when it was sent
+     */
+    public Sample(long sentAtNanos, long firstByteNanos, Outcome outcome, Optional<Duration> retryAfter,
+                  int inFlightWhenSent, long generationWhenSent) {
+        this(sentAtNanos, firstByteNanos, outcome, retryAfter, inFlightWhenSent, generationWhenSent, true);
     }
 
     /**

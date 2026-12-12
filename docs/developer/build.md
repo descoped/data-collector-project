@@ -612,15 +612,18 @@ The tests run in the full tier (see [Test tiers](#test-tiers)) on a push to `mas
 that has the label `full-tests`, and a start by hand with `tier` `full`; in the fast tier otherwise. The env `TIER` of
 the workflow says which, and the job `Compile` gives it on as its output `tier`. To run the full tier on a pull
 request, put the label on it (`gh pr edit <number> --add-label full-tests`): that starts a full run, and every push
-after it runs full while the label is there. Any other label starts a run too, a fast one like the one it replaces:
-GitHub has no filter on a label's name, and a run that skipped its jobs would leave a skipped `Build (JDK 27)` as the
-commit's last check, over one that failed. The nightly run queues apart from the pushes to `master`, publishes no
-SNAPSHOTs and has no SonarCloud analysis.
+after it runs full while the label is there. Any other label starts a run too, since GitHub has no filter on a
+label's name, but that run runs no job: `Compile` is skipped (`if:` on the label's name), and with it every job that
+needs it. It has a concurrency group of its own (its run id), so it never ends the run in progress: the group is
+evaluated when the run is queued, before any job's condition. Its last job is skipped and named `Build (JDK 27), not
+run for a label`, because a skipped check passes, and one named `Build (JDK 27)` would stand on the commit beside,
+and after, the check of the run that tested it, which may have failed. The nightly run queues apart from the pushes
+to `master`, publishes no SNAPSHOTs and has no SonarCloud analysis.
 
 It does not run on a tag: `release:prepare` built and tested the release, and its two commits carry `[skip ci]` (see
 [Releasing](../releasing.md)). A push or a pull request that changes only Markdown files, `LICENSE`, `.claude/`,
 `claude.yml`, `pages.yml`, `renovate.json`, `.gitignore` or `site/` does not start it. A newer push to the same pull
-request ends the run in progress, a label's run too. Runs on a branch queue instead, so a publication of SNAPSHOTs is never stopped
+request ends the run in progress, as the label `full-tests` does (another label's run ends nothing). Runs on a branch queue instead, so a publication of SNAPSHOTs is never stopped
 halfway. The workflow has the permission `contents: read`.
 
 The jobs, in the order they start:

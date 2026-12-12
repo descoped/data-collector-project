@@ -259,8 +259,9 @@ A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2
 - The requests a rendered page makes of its own (its scripts, styles, images and data) wait for the host limiter of
   their host, as dc's own requests do: the spacing, the budgets, a pause and a block hold for them, and their answers
   count. One to the page's own host runs under the place the page holds there, so `at most 1 at once` still renders
-  a page; one the limiter refuses is failed in the browser, and the page renders without it. A fetcher of a plug-in
-  asks for this through `FetcherContext.admit`.
+  a page; it is not counted against `at most n at once`, and its time is not taken as the host's latency (a script
+  answers faster than a page renders). One the limiter refuses is failed in the browser, and the page renders without
+  it. A fetcher of a plug-in asks for this through `FetcherContext.admit`.
 
 **Logins** ([auth])
 

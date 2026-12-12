@@ -64,6 +64,10 @@ final class FetcherAdmission implements RequestAdmission {
         } catch (HostBlockedException _) {
             throw new AdmissionRefusedException(AdmissionRefusedException.Reason.BLOCKED, "The host " + host
                     + " blocked dc");
+        } catch (IllegalStateException _) {
+            // the run left its hosts: a wait the fetcher did not stop in time asks after its fetch, and is let go
+            throw new AdmissionRefusedException(AdmissionRefusedException.Reason.LATE, "A request to the host " + host
+                    + " is not let start: the run has ended");
         }
         if (pass == null) {
             throw new AdmissionRefusedException(AdmissionRefusedException.Reason.LATE, "A request to the host " + host

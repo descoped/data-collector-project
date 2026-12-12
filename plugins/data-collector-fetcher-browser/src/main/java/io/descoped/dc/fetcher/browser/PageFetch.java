@@ -179,7 +179,11 @@ final class PageFetch {
     }
 
     // every wait for the limiter still on its way stopped, and every place a request of the page holds given back,
-    // however the fetch ends: a wait that ends after it gives back what it took itself
+    // however the fetch ends: a wait that ends after it gives back what it took itself. The waits are joined for a
+    // while only, so one that ends later may give back after the fetch returned, even after the run left its hosts:
+    // dc's limiter takes that (RunLimits: the gate it entered asks nothing of a run gone and is not dropped while the
+    // request is out, and a run that left joins no host again, so a late wait is refused there), as GateTest's
+    // thatARequestOfAFetchersOwnThatEndsAfterItsRunLeftGivesBackSafely holds
     private void giveBack() {
         long until = System.nanoTime() + STOPPING;
         waiting.values().forEach(Waiting::stop);
