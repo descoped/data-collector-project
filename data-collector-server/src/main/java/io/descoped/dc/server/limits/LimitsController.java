@@ -3,11 +3,11 @@ package io.descoped.dc.server.limits;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
-import io.descoped.dc.application.spi.Controller;
-import io.descoped.dc.application.spi.HttpMethod;
 import io.descoped.dc.core.executor.HostStatus;
 import io.descoped.dc.core.health.HostLimits;
 import io.descoped.dc.server.PrettyJson;
+import io.descoped.dc.server.base.spi.Controller;
+import io.descoped.dc.server.base.spi.HttpMethod;
 import io.undertow.server.HttpServerExchange;
 import io.undertow.util.Headers;
 

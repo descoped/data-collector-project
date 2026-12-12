@@ -3,7 +3,7 @@ package io.descoped.dc.server.content;
 import io.descoped.config.DynamicConfiguration;
 import io.descoped.dc.api.content.ContentStore;
 import io.descoped.dc.api.content.ContentStoreProvider;
-import io.descoped.dc.application.spi.Component;
+import io.descoped.dc.server.base.spi.Component;
 
 import java.util.Objects;
 import java.util.concurrent.atomic.AtomicBoolean;

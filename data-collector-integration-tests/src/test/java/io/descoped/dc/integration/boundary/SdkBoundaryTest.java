@@ -64,7 +64,7 @@ class SdkBoundaryTest {
 
     // the SDK's modules: what every collection needs, and the test kit; every other module of dc is a plug-in
     static final Set<String> SDK = Set.of(API, "io.descoped.dc.dsl", "io.descoped.dc.dsl.model", CORE,
-            "io.descoped.dc.application", "io.descoped.dc.server", "io.descoped.dc.testkit.base",
+            "io.descoped.dc.server.base", "io.descoped.dc.server", "io.descoped.dc.testkit.base",
             "io.descoped.dc.testkit");
 
     // the modules that know no plug-in and no domain: the plug-in API, the language and core

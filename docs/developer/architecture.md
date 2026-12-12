@@ -75,7 +75,7 @@ path. The integration tests and the collectors have tests only.
 | `data-collector-limits-postgres` | `io.descoped.dc.limits.postgres` | Store of host state `postgres`: the budgets and leases of several instances of dc in PostgreSQL 18. Exports nothing, and is in the image. |
 | `data-collector-draft-odata` | `io.descoped.dc.draft.odata` | Reader of API documents `odata`: an OData CSDL XML `$metadata` read into the outline a draft is made from. Exports nothing, and is in the image. |
 | `data-collector-draft-openapi` | `io.descoped.dc.draft.openapi` | Reader of API documents `openapi`: an OpenAPI 3.0 or 3.1 document, JSON or YAML, read into the same outline. Exports nothing, and is in the image, with Jackson's YAML module and SnakeYAML. |
-| `data-collector-server-base` | `io.descoped.dc.application` | The Undertow application: discovery of components, services and controllers, authentication, routing, CORS, health and Prometheus metrics. |
+| `data-collector-server-base` | `io.descoped.dc.server.base` | The Undertow application: discovery of components, services and controllers, authentication, routing, CORS, health and Prometheus metrics. |
 | `data-collector-server` | `io.descoped.dc.server` | The server: plug-in layers, tasks, the check and the dry run of specifications, the language's features, the host limiter's endpoints, the store of host state, integrity check and recovery. The main class is `io.descoped.dc.server.Server`. |
 | `data-collector-testutils` | none (class path) | The test harness of dc's own tests: the embedded test server, its client and authenticator, the event feed of core's and the server's tests (`EventFeed`), a site of the kit on a host of a test (`Sites`), and the test connectors and fetchers. No plug-in's tests use it. |
 | `data-collector-testkit-base` | `io.descoped.dc.testkit.base` | The part of the test kit that runs no specification: the scripted source, the host of simulated sources, an OAuth issuer, recorded answers, a simulated web site and a host with a capacity (`io.descoped.dc.testkit.simulator`), keys and their certificates (`TestKey`), the contracts of the plug-ins (`io.descoped.dc.testkit.contract`), the documents of a plug-in's feature (`FeatureDocuments`), golden files and the golden file of a stream, a content store that refuses a publish, the captured log and the heap canary. It depends on the plug-in API and the language, not on core, and serves its sources with an HTTP/1.1 server of its own (`io.descoped.dc.testkit.http`, not exported), so no HTTP server of a library is on a plug-in's test path. |
@@ -104,7 +104,7 @@ flowchart BT
     browser["fetcher-browser<br/>io.descoped.dc.fetch.browser"]
     sharepoint["connector-sharepoint<br/>io.descoped.dc.connector.sharepoint"]
     postgres["limits-postgres<br/>io.descoped.dc.limits.postgres"]
-    base["server-base<br/>io.descoped.dc.application"]
+    base["server-base<br/>io.descoped.dc.server.base"]
     server["server<br/>io.descoped.dc.server"]
     testutils["testutils (class path)"]
     testkitbase["testkit-base"]

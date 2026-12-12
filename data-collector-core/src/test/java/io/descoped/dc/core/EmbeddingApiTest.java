@@ -109,7 +109,7 @@ class EmbeddingApiTest {
         // opened to every module, for reflection at run time alone: the package the tests' controllers are compiled into
         assertEquals(Set.of(
                         "io.descoped.dc.core",
-                        "io.descoped.dc.core.health to [com.fasterxml.jackson.databind, io.descoped.dc.application]"),
+                        "io.descoped.dc.core.health to [com.fasterxml.jackson.databind, io.descoped.dc.server.base]"),
                 descriptor.opens().stream()
                         .map(opens -> opens.source()
                                 + (opens.isQualified() ? " to " + new TreeSet<>(opens.targets()) : ""))

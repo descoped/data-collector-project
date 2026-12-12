@@ -3,9 +3,9 @@ package io.descoped.dc.server.plugins;
 import io.descoped.config.DynamicConfiguration;
 import io.descoped.dc.api.function.FunctionProvider;
 import io.descoped.dc.api.internal.Providers;
-import io.descoped.dc.application.server.Configurations;
 import io.descoped.dc.api.internal.Plugin;
 import io.descoped.dc.api.internal.PluginException;
+import io.descoped.dc.server.base.Configurations;
 import org.junit.jupiter.api.Test;
 
 import java.io.IOException;

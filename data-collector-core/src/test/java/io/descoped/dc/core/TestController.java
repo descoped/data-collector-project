@@ -1,8 +1,8 @@
 package io.descoped.dc.core;
 
 import io.descoped.config.DynamicConfiguration;
-import io.descoped.dc.application.spi.Controller;
-import io.descoped.dc.application.spi.HttpMethod;
+import io.descoped.dc.server.base.spi.Controller;
+import io.descoped.dc.server.base.spi.HttpMethod;
 import io.undertow.server.HttpServerExchange;
 import io.undertow.util.Headers;
 

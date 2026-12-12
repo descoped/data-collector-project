@@ -72,7 +72,7 @@ The root POM is the parent of every module and lists them in `<modules>` in the 
 | `data-collector-dsl` | `io.descoped.dc.dsl` | yes | yes |
 | `data-collector-dsl-model` | `io.descoped.dc.dsl.model` | yes | yes |
 | `data-collector-testkit-base` | `io.descoped.dc.testkit.base` | yes | yes |
-| `data-collector-server-base` | `io.descoped.dc.application` | yes | yes |
+| `data-collector-server-base` | `io.descoped.dc.server.base` | yes | yes |
 | `data-collector-testutils` | none (class path) | yes | yes |
 | `simulators/<provider>` (`data-collector-simulator-<provider>`) | `io.descoped.dc.simulator.<provider>` | no | no |
 | `data-collector-content-store-discarding` | `io.descoped.dc.content.discarding` | no | yes |

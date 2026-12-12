@@ -20,11 +20,11 @@ the image as an operator runs it in [operations](../user/operations.md), and eve
 
 ## What the two modules are for
 
-`data-collector-server-base` (JPMS module `io.descoped.dc.application`) knows nothing of specifications. It gives:
+`data-collector-server-base` (JPMS module `io.descoped.dc.server.base`) knows nothing of specifications. It gives:
 
 - the configuration sources of dc, `Configurations`;
 - the application, `UndertowApplication`, which makes the parts it finds and holds them until it is stopped;
-- the four kinds of part, in `io.descoped.dc.application.spi`: `Component`, `Service`, `Controller` and
+- the four kinds of part, in `io.descoped.dc.server.base.spi`: `Component`, `Service`, `Controller` and
   `Authenticator`, with `HttpMethod`;
 - the handlers in front of every controller: CORS (`CORSHandler`), authentication (`AuthenticationHandler`) and the
   dispatch by path (`DispatchController`);
@@ -129,8 +129,8 @@ UndertowApplication - Registered component: server.limits.HostStateComponent
 UndertowApplication - Registered service: server.task.WorkerService
 UndertowApplication - Registered service: server.integrity.IntegrityCheckService
 UndertowApplication - Registered service: server.recovery.RecoveryService
-UndertowApplication - Registered controller: /health ->  application.controller.HealthController
-UndertowApplication - Registered controller: /metrics ->  application.controller.MetricsController
+UndertowApplication - Registered controller: /health ->  server.base.controller.HealthController
+UndertowApplication - Registered controller: /metrics ->  server.base.controller.MetricsController
 UndertowApplication - Registered controller: /tasks ->  server.task.TaskController
 UndertowApplication - Registered controller: /check-integrity ->  server.integrity.IntegrityCheckController
 UndertowApplication - Registered controller: /recovery ->  server.recovery.RecoveryController
@@ -229,10 +229,10 @@ components made before it.
 
 | File | Classes, in order |
 |---|---|
-| `io.descoped.dc.application.spi.Component` | `BusinessSSLResourceComponent`, `ContentStoreComponent`, `RecoveryContentStoreComponent`, `HostStateComponent` |
-| `io.descoped.dc.application.spi.Service` | `WorkerService`, `RawdataFileSystemService`, `IntegrityCheckService`, `RecoveryService` |
-| `io.descoped.dc.application.spi.Controller` | `HealthController`, `MetricsController` (in the base), then `TaskController`, `IntegrityCheckController`, `RecoveryController`, `SpecificationController`, `LanguageController`, `LimitsController` |
-| `io.descoped.dc.application.spi.Authenticator` | `BearerTokenAuthenticator` (in the base) |
+| `io.descoped.dc.server.base.spi.Component` | `BusinessSSLResourceComponent`, `ContentStoreComponent`, `RecoveryContentStoreComponent`, `HostStateComponent` |
+| `io.descoped.dc.server.base.spi.Service` | `WorkerService`, `RawdataFileSystemService`, `IntegrityCheckService`, `RecoveryService` |
+| `io.descoped.dc.server.base.spi.Controller` | `HealthController`, `MetricsController` (in the base), then `TaskController`, `IntegrityCheckController`, `RecoveryController`, `SpecificationController`, `LanguageController`, `LimitsController` |
+| `io.descoped.dc.server.base.spi.Authenticator` | `BearerTokenAuthenticator` (in the base) |
 
 `RawdataFileSystemService` is enabled only when `data.collector.rawdata.dump.enabled` is `true`, which is why the log
 above has three services.
@@ -619,8 +619,8 @@ It takes `WorkerService`, an enabled service, as its constructor argument:
 ```java
 package io.descoped.dc.server.task;
 
-import io.descoped.dc.application.spi.Controller;
-import io.descoped.dc.application.spi.HttpMethod;
+import io.descoped.dc.server.base.spi.Controller;
+import io.descoped.dc.server.base.spi.HttpMethod;
 import io.undertow.server.HttpServerExchange;
 import io.undertow.util.Headers;
 
@@ -668,7 +668,7 @@ public class TaskCountController implements Controller {
 }
 ```
 
-It is registered with one line added to `META-INF/services/io.descoped.dc.application.spi.Controller`:
+It is registered with one line added to `META-INF/services/io.descoped.dc.server.base.spi.Controller`:
 
 ```
 io.descoped.dc.server.task.TaskCountController
@@ -705,7 +705,7 @@ What a new part keeps:
   a constructor without parameters. A metric is registered once, in a static field, with Prometheus's default
   registry.
 - An `Authenticator` is different: it is a real service provider, with `provides` in its module's `module-info.java`
-  and a line in `META-INF/services/io.descoped.dc.application.spi.Authenticator`, a public constructor without
+  and a line in `META-INF/services/io.descoped.dc.server.base.spi.Authenticator`, a public constructor without
   parameters, and a `name()` no other provider has. It is chosen with `http.authentication.provider`.
 
 A plug-in cannot add any of these. It gives providers of the plug-in API ([plug-ins](plugins.md)).

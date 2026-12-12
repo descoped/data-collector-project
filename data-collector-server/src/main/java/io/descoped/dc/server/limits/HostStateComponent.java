@@ -3,8 +3,8 @@ package io.descoped.dc.server.limits;
 import io.descoped.config.DynamicConfiguration;
 import io.descoped.dc.api.limits.HostStateStore;
 import io.descoped.dc.api.limits.HostStateStoreProvider;
-import io.descoped.dc.application.spi.Component;
 import io.descoped.dc.core.health.HostLimits;
+import io.descoped.dc.server.base.spi.Component;
 
 import java.time.Duration;
 import java.time.format.DateTimeParseException;

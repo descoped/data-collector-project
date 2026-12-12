@@ -627,6 +627,11 @@ A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2
 - The `browser` fetcher's module and package are `io.descoped.dc.fetch.browser` (were `io.descoped.dc.fetcher.browser`),
   under the API package of its kind as every other plug-in's are; its logger names follow. Its folder and artifact,
   `data-collector-fetcher-browser`, are unchanged.
+- server-base's module is `io.descoped.dc.server.base` (was `io.descoped.dc.application`), as every other module is
+  named for its artifact; its packages are `io.descoped.dc.server.base` (was `…application.server`) and
+  `.spi`, `.controller`, `.health`, `.metrics` and `.security` under it. The services files of the server's
+  components, services, controllers and authenticators are named for `io.descoped.dc.server.base.spi`, and `/health`
+  lists the module by its new name.
 
 ### Removed
 

@@ -1,8 +1,8 @@
 package io.descoped.dc.server.specification;
 
 import io.descoped.config.DynamicConfiguration;
-import io.descoped.dc.application.controller.DispatchController;
-import io.descoped.dc.application.spi.Controller;
+import io.descoped.dc.server.base.controller.DispatchController;
+import io.descoped.dc.server.base.spi.Controller;
 import io.undertow.Undertow;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;

@@ -1,11 +1,11 @@
 package io.descoped.dc.server.task;
 
 import io.descoped.dc.api.model.Specification;
-import io.descoped.dc.application.health.HealthApplicationMonitor;
-import io.descoped.dc.application.health.HealthApplicationResource;
-import io.descoped.dc.application.health.HealthConfigResource;
-import io.descoped.dc.application.health.HealthResourceFactory;
 import io.descoped.dc.server.SpecificationTexts;
+import io.descoped.dc.server.base.health.HealthApplicationMonitor;
+import io.descoped.dc.server.base.health.HealthApplicationResource;
+import io.descoped.dc.server.base.health.HealthConfigResource;
+import io.descoped.dc.server.base.health.HealthResourceFactory;
 import io.descoped.dc.server.content.ContentStoreComponent;
 import io.descoped.dc.test.server.TestServer;
 import io.descoped.dc.test.server.TestServerExtension;

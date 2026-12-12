@@ -154,7 +154,7 @@
                         <configuration>
                             <compilerArgs combine.children="append">
                                 <arg>--add-modules=java.net.http</arg>
-                                <arg>--add-reads=io.descoped.dc.application=java.net.http</arg>
+                                <arg>--add-reads=io.descoped.dc.server.base=java.net.http</arg>
                             </compilerArgs>
                         </configuration>
                     </execution>
@@ -167,7 +167,7 @@
                     <argLine>
                         @{argLine} ${preview.argLine} ${native-access.argLine} ${tmpdir.argLine}
                         --add-modules java.net.http
-                        --add-reads io.descoped.dc.application=java.net.http
+                        --add-reads io.descoped.dc.server.base=java.net.http
                     </argLine>
                 </configuration>
             </plugin>

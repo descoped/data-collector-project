@@ -3,7 +3,7 @@ package io.descoped.dc.server.recovery;
 import io.descoped.config.DynamicConfiguration;
 import io.descoped.dc.api.content.ContentStore;
 import io.descoped.dc.api.content.ContentStoreProvider;
-import io.descoped.dc.application.spi.Component;
+import io.descoped.dc.server.base.spi.Component;
 
 import java.util.LinkedHashMap;
 import java.util.Map;

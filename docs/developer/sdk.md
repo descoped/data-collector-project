@@ -269,7 +269,7 @@ So a plug-in takes and gives JDK types and dc's own records and interfaces, and 
 
 `SdkBoundaryTest` runs in `data-collector-integration-tests`, which is built last and has every module
 of the reactor on its class path. It reads the module descriptor, the classes and the resources of each built module.
-The SDK's modules are `io.descoped.dc.api`, `.dsl`, `.dsl.model`, `.core`, `.application`, `.server` and the test
+The SDK's modules are `io.descoped.dc.api`, `.dsl`, `.dsl.model`, `.core`, `.server.base`, `.server` and the test
 kit's two, `.testkit.base` and `.testkit`. The simulators of closed sources (`simulators/<provider>`, the modules
 `io.descoped.dc.simulator.*`) are framework of the tests, and the collectors (`collectors/<name>`) modules of tests
 alone; every other module of dc is a plug-in, so a module added later is a plug-in unless the test names it. The test

@@ -1,7 +1,7 @@
 package io.descoped.dc.test.server;
 
 import io.descoped.config.DynamicConfiguration;
-import io.descoped.dc.application.server.Configurations;
+import io.descoped.dc.server.base.Configurations;
 import io.descoped.dc.test.client.TestClient;
 
 import java.util.concurrent.atomic.AtomicReference;

@@ -1,9 +1,9 @@
 package io.descoped.dc.server.integrity;
 
 import io.descoped.config.DynamicConfiguration;
-import io.descoped.dc.application.spi.Controller;
-import io.descoped.dc.application.spi.HttpMethod;
 import io.descoped.dc.server.PrettyJson;
+import io.descoped.dc.server.base.spi.Controller;
+import io.descoped.dc.server.base.spi.HttpMethod;
 import io.descoped.rawdata.api.RawdataTopics;
 import io.undertow.server.HttpServerExchange;
 import io.undertow.util.Headers;

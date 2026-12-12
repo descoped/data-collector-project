@@ -71,5 +71,5 @@ module io.descoped.dc.core {
     exports io.descoped.dc.core.util to io.descoped.dc.server;
 
     // the application makes the health resources it finds, and Jackson writes what they give
-    opens io.descoped.dc.core.health to io.descoped.dc.application, com.fasterxml.jackson.databind;
+    opens io.descoped.dc.core.health to io.descoped.dc.server.base, com.fasterxml.jackson.databind;
 }

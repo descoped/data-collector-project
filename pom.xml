@@ -596,7 +596,7 @@
                 <sonar.issue.ignore.multicriteria.e139.resourceKey>**/io/descoped/dc/api/fetch/FetchRequest.java</sonar.issue.ignore.multicriteria.e139.resourceKey>
                 <!-- The application makes its components by their constructors, which it must be allowed to call -->
                 <sonar.issue.ignore.multicriteria.e140.ruleKey>java:S3011</sonar.issue.ignore.multicriteria.e140.ruleKey>
-                <sonar.issue.ignore.multicriteria.e140.resourceKey>**/io/descoped/dc/application/**/InjectionParameters.java</sonar.issue.ignore.multicriteria.e140.resourceKey>
+                <sonar.issue.ignore.multicriteria.e140.resourceKey>**/io/descoped/dc/server/base/**/InjectionParameters.java</sonar.issue.ignore.multicriteria.e140.resourceKey>
                 <!-- A sample run from the command line prints what it collects -->
                 <sonar.issue.ignore.multicriteria.e141.ruleKey>java:S106</sonar.issue.ignore.multicriteria.e141.ruleKey>
                 <sonar.issue.ignore.multicriteria.e141.resourceKey>**/Collect.java</sonar.issue.ignore.multicriteria.e141.resourceKey>

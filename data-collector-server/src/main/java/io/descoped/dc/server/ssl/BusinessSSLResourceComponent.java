@@ -1,8 +1,8 @@
 package io.descoped.dc.server.ssl;
 
 import io.descoped.config.DynamicConfiguration;
-import io.descoped.dc.application.spi.Component;
 import io.descoped.dc.core.certificate.SecretManagerSSLResource;
+import io.descoped.dc.server.base.spi.Component;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 

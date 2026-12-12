@@ -1,7 +1,7 @@
 package io.descoped.dc.server.task;
 
-import io.descoped.dc.application.health.HealthResourceFactory;
 import io.descoped.dc.core.health.HealthWorkerResource;
+import io.descoped.dc.server.base.health.HealthResourceFactory;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;

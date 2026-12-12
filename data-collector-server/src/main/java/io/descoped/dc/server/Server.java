@@ -1,9 +1,9 @@
 package io.descoped.dc.server;
 
 import io.descoped.config.DynamicConfiguration;
-import io.descoped.dc.application.server.Configurations;
-import io.descoped.dc.application.server.UndertowApplication;
 import io.descoped.dc.core.util.JavaUtilLoggerBridge;
+import io.descoped.dc.server.base.Configurations;
+import io.descoped.dc.server.base.UndertowApplication;
 import io.descoped.dc.server.plugins.Plugins;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;

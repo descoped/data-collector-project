@@ -1,11 +1,11 @@
 package io.descoped.dc.server.recovery;
 
-import io.descoped.dc.application.controller.PathDispatcher;
-import io.descoped.dc.application.controller.PathHandler;
-import io.descoped.dc.application.spi.Controller;
-import io.descoped.dc.application.spi.HttpMethod;
 import io.descoped.dc.core.util.CommonUtils;
 import io.descoped.dc.server.PrettyJson;
+import io.descoped.dc.server.base.controller.PathDispatcher;
+import io.descoped.dc.server.base.controller.PathHandler;
+import io.descoped.dc.server.base.spi.Controller;
+import io.descoped.dc.server.base.spi.HttpMethod;
 import io.descoped.rawdata.api.RawdataTopics;
 import io.undertow.server.HttpServerExchange;
 import io.undertow.util.Headers;
@@ -17,9 +17,9 @@ import java.util.List;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 
-import static io.descoped.dc.application.spi.HttpMethod.DELETE;
-import static io.descoped.dc.application.spi.HttpMethod.GET;
-import static io.descoped.dc.application.spi.HttpMethod.PUT;
+import static io.descoped.dc.server.base.spi.HttpMethod.DELETE;
+import static io.descoped.dc.server.base.spi.HttpMethod.GET;
+import static io.descoped.dc.server.base.spi.HttpMethod.PUT;
 
 /**
  * Serves {@code /recovery}: copies a topic to another without duplicate positions.

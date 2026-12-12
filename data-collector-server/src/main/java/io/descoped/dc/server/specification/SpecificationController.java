@@ -2,12 +2,12 @@ package io.descoped.dc.server.specification;
 
 import io.descoped.config.DynamicConfiguration;
 import io.descoped.dc.api.plan.Diagnostic;
-import io.descoped.dc.application.spi.Controller;
-import io.descoped.dc.application.spi.HttpMethod;
 import io.descoped.dc.core.executor.DryRun;
 import io.descoped.dc.core.executor.DryRunRefusedException;
 import io.descoped.dc.core.http.HeaderDefaults;
 import io.descoped.dc.core.security.Masking;
+import io.descoped.dc.server.base.spi.Controller;
+import io.descoped.dc.server.base.spi.HttpMethod;
 import io.descoped.dc.server.task.TaskSettings;
 import io.undertow.server.HttpServerExchange;
 

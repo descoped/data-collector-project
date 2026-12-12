@@ -1,7 +1,7 @@
 /**
  * The data collector application on Undertow: service discovery, routing, CORS, health and Prometheus metrics.
  */
-module io.descoped.dc.application {
+module io.descoped.dc.server.base {
 
     requires transitive io.descoped.dynamic.config;
     requires transitive io.descoped.dc.api;
@@ -19,15 +19,15 @@ module io.descoped.dc.application {
     requires io.prometheus.writer.text;
     requires io.prometheus.metrics.instrumentation.jvm;
 
-    uses io.descoped.dc.application.spi.Authenticator;
-    provides io.descoped.dc.application.spi.Authenticator
-            with io.descoped.dc.application.security.BearerTokenAuthenticator;
+    uses io.descoped.dc.server.base.spi.Authenticator;
+    provides io.descoped.dc.server.base.spi.Authenticator
+            with io.descoped.dc.server.base.security.BearerTokenAuthenticator;
 
-    opens io.descoped.dc.application.health to com.fasterxml.jackson.databind;
+    opens io.descoped.dc.server.base.health to com.fasterxml.jackson.databind;
 
-    exports io.descoped.dc.application.spi;
-    exports io.descoped.dc.application.security;
-    exports io.descoped.dc.application.server;
-    exports io.descoped.dc.application.controller;
-    exports io.descoped.dc.application.health;
+    exports io.descoped.dc.server.base.spi;
+    exports io.descoped.dc.server.base.security;
+    exports io.descoped.dc.server.base;
+    exports io.descoped.dc.server.base.controller;
+    exports io.descoped.dc.server.base.health;
 }

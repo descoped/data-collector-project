@@ -1,7 +1,7 @@
 package io.descoped.dc.test.server;
 
 import io.descoped.config.DynamicConfiguration;
-import io.descoped.dc.application.security.BearerTokenAuthenticator;
+import io.descoped.dc.server.base.security.BearerTokenAuthenticator;
 
 /**
  * The test server's authenticator, {@code test}: a bearer token as {@link BearerTokenAuthenticator} checks it for every

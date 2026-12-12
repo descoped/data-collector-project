@@ -1,6 +1,6 @@
 package io.descoped.dc.core;
 
-import io.descoped.dc.application.spi.Service;
+import io.descoped.dc.server.base.spi.Service;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 

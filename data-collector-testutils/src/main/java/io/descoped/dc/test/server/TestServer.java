@@ -1,7 +1,7 @@
 package io.descoped.dc.test.server;
 
 import io.descoped.config.DynamicConfiguration;
-import io.descoped.dc.application.server.UndertowApplication;
+import io.descoped.dc.server.base.UndertowApplication;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
