@@ -75,7 +75,7 @@ class CertificateScannerTest {
     }
 
     @Test
-    void thatPemBundleIsLoaded(@TempDir Path scanDir) throws IOException {
+    void thatPemBundleIsLoaded(@TempDir Path scanDir) {
         Path bundleDir = pemBundle(scanDir, "pem-bundle");
 
         Map<String, CertificateBundle> bundles = scan(scanDir);
@@ -98,7 +98,7 @@ class CertificateScannerTest {
     }
 
     @Test
-    void thatFactoryBuildsSslContextsFromScannedBundles(@TempDir Path scanDir) throws IOException {
+    void thatFactoryBuildsSslContextsFromScannedBundles(@TempDir Path scanDir) {
         pemBundle(scanDir.resolve("a"), "pem-bundle");
         pemBundle(scanDir.resolve("b"), "other-bundle");
 
@@ -213,7 +213,7 @@ class CertificateScannerTest {
     }
 
     @Test
-    void thatDuplicateBundleNameEndsTheScan(@TempDir Path scanDir) throws IOException {
+    void thatDuplicateBundleNameEndsTheScan(@TempDir Path scanDir) {
         pemBundle(scanDir.resolve("a"), "same-name");
         pemBundle(scanDir.resolve("b"), "same-name");
 
@@ -240,7 +240,7 @@ class CertificateScannerTest {
     }
 
     @Test
-    void thatWorkerUsesTheBundleScannedFromItsDirectory(@TempDir Path scanDir) throws IOException {
+    void thatWorkerUsesTheBundleScannedFromItsDirectory(@TempDir Path scanDir) {
         pemBundle(scanDir, "pem-bundle");
 
         Worker worker = workerWithBundle("pem-bundle").buildCertificateFactory(scanDir).build();

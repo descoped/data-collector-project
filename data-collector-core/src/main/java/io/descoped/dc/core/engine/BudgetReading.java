@@ -30,7 +30,7 @@ final class BudgetReading {
      */
     static boolean readsBody(Cost line) {
         return line != null && (line.reading() instanceof Cost.PerItem
-                || line.reading() instanceof Cost.Told told && told.read() instanceof Cost.BodyNumber);
+                || line.reading() instanceof Cost.Told(Cost.BodyNumber _));
     }
 
     /**
