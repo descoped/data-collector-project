@@ -1,9 +1,11 @@
-package io.descoped.dc.collectors.moveit;
+package io.descoped.dc.collectors.moveit.simulator;
 
-import io.descoped.dc.test.simulator.Documents;
-import io.descoped.dc.test.simulator.SimulatedSource;
-import io.undertow.server.HttpServerExchange;
-import io.undertow.util.Headers;
+import io.descoped.dc.testkit.simulator.Documents;
+import io.descoped.dc.testkit.simulator.ScriptedSource;
+import io.descoped.dc.testkit.simulator.ScriptedSource.Answer;
+import io.descoped.dc.testkit.simulator.ScriptedSource.Received;
+import io.descoped.dc.testkit.simulator.SimulatedSource;
+import io.descoped.dc.testkit.simulator.SourceExchange;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -12,11 +14,9 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
-import java.util.concurrent.CopyOnWriteArrayList;
 
-import static io.descoped.dc.test.simulator.Documents.JSON;
-import static io.descoped.dc.test.simulator.Documents.TEXT;
-import static io.descoped.dc.test.simulator.Documents.send;
+import static io.descoped.dc.testkit.simulator.Documents.JSON;
+import static io.descoped.dc.testkit.simulator.Documents.TEXT;
 
 /**
  * Progress MOVEit Transfer's REST API (v1) as the example specification reads it, after its public API reference: the
@@ -38,15 +38,10 @@ import static io.descoped.dc.test.simulator.Documents.send;
  * <li>{@code GET /api/v1/folders/{id}/files/{fileId}/download}: the file's content; 404 for an unknown file.</li>
  * </ul>
  * Every other call needs the bearer token from the grant, or gets 401. File ids grow with the upload time, so the
- * example's positions are in order. The state (requests) is shared by every test in the JVM, which is safe while test
- * classes run one at a time.
+ * example's positions are in order. It is a simulated source of one origin, the server's ({@link #origins()}), which a
+ * case serves ({@code SpecificationCase.serve}); each test makes its own.
  */
-public final class MoveItSimulator implements SimulatedSource {
-
-    /**
-     * The source's name, its path under {@code /simulated}.
-     */
-    public static final String NAME = "moveit";
+public final class MoveItTransfer implements SimulatedSource {
 
     /**
      * The user the token endpoint takes (made up).
@@ -58,39 +53,49 @@ public final class MoveItSimulator implements SimulatedSource {
      */
     public static final String PASSWORD = "simulert-passord";
 
-    static final String API = "/api/v1";
+    /**
+     * The path of the REST API.
+     */
+    public static final String API = "/api/v1";
     static final String FOLDERS = API + "/folders";
     static final String ROOT_PATH = "/Home/moveitapi";
     static final String HOME_ID = "100000001";
-    static final String ROOT_ID = "100000002";
+    /**
+     * The id of the folder {@value #ROOT_PATH}, which holds the files.
+     */
+    public static final String ROOT_ID = "100000002";
     static final String ARCHIVE_ID = "100000003";
     static final int FILES = 23;
-    static final String TOKEN = "simulated-moveit-" + UUID.nameUUIDFromBytes((USERNAME + " " + PASSWORD).getBytes(StandardCharsets.UTF_8));
+    /**
+     * The bearer token the grant gives the user.
+     */
+    public static final String TOKEN = "simulated-moveit-" + UUID.nameUUIDFromBytes((USERNAME + " " + PASSWORD).getBytes(StandardCharsets.UTF_8));
     static final String PAGING = "paging";
     static final String ITEMS = "items";
     static final String PATH = "path";
     static final String NAME_FIELD = "name";
     static final String UPLOAD_STAMP = "uploadStamp";
 
-    private final List<String> requests = new CopyOnWriteArrayList<>();
+    private final String origin;
+    private final ScriptedSource source = new ScriptedSource();
 
-    MoveItSimulator() {
+    /**
+     * A MOVEit Transfer server at an origin.
+     *
+     * @param origin the server's origin, such as {@code https://moveit.example.com}
+     */
+    public MoveItTransfer(String origin) {
+        this.origin = origin;
+        source.script(MoveItTransfer::answer);
     }
 
     /**
-     * The requests since the last {@link #reset}, each as its method and target, in order.
+     * The requests the server got, each as its method and target, in order.
      *
      * @return the requests
      */
     public List<String> requests() {
-        return List.copyOf(requests);
-    }
-
-    /**
-     * Forgets the requests.
-     */
-    public void reset() {
-        requests.clear();
+        return source.lines();
     }
 
     // the made-up data
@@ -149,46 +154,55 @@ public final class MoveItSimulator implements SimulatedSource {
 
     // the service
 
+    /**
+     * The server's origin.
+     *
+     * @return the origin
+     */
     @Override
-    public void handle(HttpServerExchange exchange, String path) throws IOException {
-        String query = exchange.getQueryString();
-        String method = exchange.getRequestMethod().toString();
-        requests.add(method + " " + path + (query.isEmpty() ? "" : "?" + query));
-        if ((API + "/token").equals(path) && "POST".equals(method)) {
-            grant(exchange);
-        } else if (!("Bearer " + TOKEN).equals(exchange.getRequestHeaders().getFirst(Headers.AUTHORIZATION))) {
-            send(exchange, 401, TEXT, "");
-        } else if (!"GET".equals(method)) {
-            send(exchange, 405, TEXT, "");
-        } else if (FOLDERS.equals(path)) {
-            folderList(exchange);
-        } else if (path.startsWith(FOLDERS + "/")) {
-            folderResource(exchange, path.substring(FOLDERS.length() + 1).split("/"), Documents.query(query));
-        } else {
-            send(exchange, 404, TEXT, "");
-        }
+    public List<String> origins() {
+        return List.of(origin);
     }
 
-    static void grant(HttpServerExchange exchange) throws IOException {
-        exchange.startBlocking();
-        Map<String, List<String>> form = Documents.query(new String(exchange.getInputStream().readAllBytes(), StandardCharsets.UTF_8));
+    @Override
+    public void serve(SourceExchange exchange) throws IOException {
+        source.serve(exchange);
+    }
+
+    static Answer answer(Received request) {
+        String path = request.path();
+        if ((API + "/token").equals(path) && "POST".equals(request.method())) {
+            return grant(request);
+        } else if (!("Bearer " + TOKEN).equals(request.header("Authorization"))) {
+            return Documents.answer(401, TEXT, "");
+        } else if (!"GET".equals(request.method())) {
+            return Documents.answer(405, TEXT, "");
+        } else if (FOLDERS.equals(path)) {
+            return folderList();
+        } else if (path.startsWith(FOLDERS + "/")) {
+            return folderResource(path.substring(FOLDERS.length() + 1).split("/"), Documents.query(request));
+        }
+        return Documents.answer(404, TEXT, "");
+    }
+
+    static Answer grant(Received request) {
+        Map<String, List<String>> form = Documents.query(request.bodyText());
         if (!"password".equals(Documents.first(form, "grant_type"))
                 || !USERNAME.equals(Documents.first(form, "username")) || !PASSWORD.equals(Documents.first(form, "password"))) {
             Map<String, Object> error = new LinkedHashMap<>();
             error.put("error", "invalid_grant");
             error.put("error_description", "The user name or password is incorrect.");
-            send(exchange, 400, JSON, Documents.toJson(error));
-            return;
+            return Documents.answer(400, JSON, Documents.toJson(error));
         }
         Map<String, Object> token = new LinkedHashMap<>();
         token.put("access_token", TOKEN);
         token.put("token_type", "bearer");
         token.put("expires_in", 1200);
         token.put("refresh_token", "simulated-moveit-refresh");
-        send(exchange, 200, JSON, Documents.toJson(token));
+        return Documents.answer(200, JSON, Documents.toJson(token));
     }
 
-    static void folderList(HttpServerExchange exchange) {
+    static Answer folderList() {
         List<Map<String, Object>> folders = List.of(
                 folder(HOME_ID, "Home", "/Home", null),
                 folder(ROOT_ID, "moveitapi", ROOT_PATH, HOME_ID),
@@ -197,22 +211,21 @@ public final class MoveItSimulator implements SimulatedSource {
         answer.put(ITEMS, folders);
         answer.put(PAGING, pagingOf(1, 25, folders.size()));
         answer.put("sorting", sorting(PATH));
-        send(exchange, 200, JSON, Documents.toJson(answer));
+        return Documents.answer(200, JSON, Documents.toJson(answer));
     }
 
-    static void folderResource(HttpServerExchange exchange, String[] segments, Map<String, List<String>> parameters) {
+    static Answer folderResource(String[] segments, Map<String, List<String>> parameters) {
         if (!ROOT_ID.equals(segments[0]) && !HOME_ID.equals(segments[0]) && !ARCHIVE_ID.equals(segments[0])) {
-            send(exchange, 404, TEXT, "");
+            return Documents.answer(404, TEXT, "");
         } else if (segments.length == 2 && "files".equals(segments[1])) {
-            fileList(exchange, ROOT_ID.equals(segments[0]) ? FILES : 0, parameters);
+            return fileList(ROOT_ID.equals(segments[0]) ? FILES : 0, parameters);
         } else if (segments.length == 4 && "files".equals(segments[1]) && "download".equals(segments[3])) {
-            download(exchange, ROOT_ID.equals(segments[0]) ? segments[2] : "");
-        } else {
-            send(exchange, 404, TEXT, "");
+            return download(ROOT_ID.equals(segments[0]) ? segments[2] : "");
         }
+        return Documents.answer(404, TEXT, "");
     }
 
-    static void fileList(HttpServerExchange exchange, int total, Map<String, List<String>> parameters) {
+    static Answer fileList(int total, Map<String, List<String>> parameters) {
         Long page = Documents.number(Documents.first(parameters, "page"));
         Long perPage = Documents.number(Documents.first(parameters, "perPage"));
         long current = page == null || page < 1 ? 1 : page;
@@ -225,16 +238,15 @@ public final class MoveItSimulator implements SimulatedSource {
         answer.put(ITEMS, items);
         answer.put(PAGING, pagingOf(current, size, total));
         answer.put("sorting", sorting(UPLOAD_STAMP));
-        send(exchange, 200, JSON, Documents.toJson(answer));
+        return Documents.answer(200, JSON, Documents.toJson(answer));
     }
 
-    static void download(HttpServerExchange exchange, String fileId) {
+    static Answer download(String fileId) {
         for (int file = 0; file < FILES; file++) {
             if (fileId(file).equals(fileId)) {
-                send(exchange, 200, "application/octet-stream", content(file));
-                return;
+                return Documents.answer(200, "application/octet-stream", content(file));
             }
         }
-        send(exchange, 404, TEXT, "");
+        return Documents.answer(404, TEXT, "");
     }
 }

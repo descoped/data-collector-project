@@ -99,7 +99,9 @@ nothing more. The samples and both kinds of simulators are neither installed nor
 `collectors` is an aggregator of the collectors (group `io.descoped.dc.collectors`), one submodule each: `freg`,
 `sirius`, `toll-tvinn`, `altinn3`, `moveit` and `confluence`. A collector is the specifications of one domain, in its `specs`
 folder, with their tests, the simulator of the source and its golden runs
-([the collectors](../../collectors/README.md)).
+([the collectors](../../collectors/README.md)). A collector whose tests are a named module on the test kit
+(`moveit`; `brreg` and `graph`, which the root POM lists) takes the root POM as its parent, and its artifact is
+`data-collector-collectors-<name>`.
 The collectors are tests only and no part of dc: they are neither installed, deployed nor published, as the samples.
 
 ### One reactor, one version
@@ -459,9 +461,10 @@ Each collector has golden runs of its own specifications, against recordings or 
 form (`collectors/<collector>/src/test/resources/golden`): `brreg` the three Enhetsregisteret specifications against
 answers recorded from the public API, `graph` the delta of a drive simulated from Microsoft Graph's public
 documentation (a run, the drive changes, a run from the carried delta link; and a third run whose delta link has
-expired, `410`, so the drive is listed again). A collector whose tests are a named module (`brreg`, `graph`) runs on
-the module path through the test kit, and its files have `data-collector/*` as core's do; the others still run on the
-class path, where dc's `User-Agent` names no version, so their files have `data-collector`. The golden runs of a
+expired, `410`, so the drive is listed again), `moveit` the files of a folder against a MOVEit Transfer server
+simulated from its public REST API reference. A collector whose tests are a named module (`brreg`, `graph`, `moveit`)
+runs on the module path through the test kit, and its files have `data-collector/*` as core's do; the others still
+run on the class path, where dc's `User-Agent` names no version, so their files have `data-collector`. The golden runs of a
 collector do not see core's compile of the queries (`CompiledRun`), which core's own golden runs assert.
 
 `-Dgolden.update=true` rewrites every golden file a run compares, after a deliberate change. A pull request that moves

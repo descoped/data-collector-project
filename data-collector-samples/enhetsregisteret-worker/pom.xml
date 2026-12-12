@@ -114,6 +114,13 @@
             <scope>test</scope>
         </dependency>
         <dependency>
+            <groupId>io.descoped.dc.collectors</groupId>
+            <artifactId>data-collector-collectors-moveit</artifactId>
+            <version>${project.version}</version>
+            <type>pom</type>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
             <groupId>org.xerial.snappy</groupId>
             <artifactId>snappy-java</artifactId>
             <version>${snappy.version}</version>
