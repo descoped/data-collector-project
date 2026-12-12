@@ -5,20 +5,14 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.descoped.dc.core.crawl.CrawlEntry;
 import io.descoped.dc.core.executor.ParameterException;
 import io.descoped.dc.testkit.RunStatus;
-import io.descoped.dc.test.server.TestServer;
-import io.descoped.dc.test.server.TestServerExtension;
-import io.descoped.dc.test.simulator.SimulatedSite;
-import io.descoped.dc.test.simulator.SimulatedSite.Page;
-import io.descoped.dc.test.simulator.Simulator;
+import io.descoped.dc.testkit.simulator.SimulatedSite;
+import io.descoped.dc.testkit.simulator.SimulatedSite.Page;
 import io.descoped.dc.testkit.Ending;
 import io.descoped.dc.testkit.Message;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
-import javax.inject.Inject;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Instant;
@@ -46,26 +40,19 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * (its record, and its document only when it is not the earlier one), the requests the site got with their conditions,
  * and how the run ended.
  */
-@ExtendWith(TestServerExtension.class)
 class CrawlRecrawlTest {
 
     private static final Instant FIRST = Instant.parse("2026-12-01T10:00:00Z");
 
-    @Inject
-    TestServer testServer;
+    // the site the test lays out, served by each case
+    private final SimulatedSite site = new SimulatedSite();
 
-    @BeforeEach
-    void reset() {
-        Simulator.site().reset();
-    }
-
-    private static SimulatedSite site() {
-        return Simulator.site();
+    private SimulatedSite site() {
+        return site;
     }
 
     private EngineCase crawlCase() {
-        EngineCase crawl = EngineCase.of(testServer);
-        crawl.settings().mapping(SimulatedSite.hostMapping(testServer, SITE));
+        EngineCase crawl = EngineCase.of().site(site, SITE);
         crawl.configure("data.collector.limits.crawl-default.spacing", "PT0S");
         crawl.configure("data.collector.http.backoff.first", "PT0.01S");
         crawl.configure("data.collector.http.backoff.max", "PT0.02S");
@@ -73,14 +60,14 @@ class CrawlRecrawlTest {
     }
 
     // runs the text into a topic, compared with an earlier one, or with none; the site forgets the requests before
-    private static Ending crawl(EngineCase crawl, String text, String topic, String previous)
+    private Ending crawl(EngineCase crawl, String text, String topic, String previous)
             throws InterruptedException {
         site().forgetRequests();
         crawl.settings().topic(topic).previous(previous);
         return crawl.run(text);
     }
 
-    private static void completes(EngineCase crawl, String text, String topic, String previous)
+    private void completes(EngineCase crawl, String text, String topic, String previous)
             throws InterruptedException {
         Ending ending = crawl(crawl, text, topic, previous);
         assertEquals(RunStatus.COMPLETED, ending.status(), ending.causes()::toString);
@@ -99,16 +86,16 @@ class CrawlRecrawlTest {
                 .collect(Collectors.joining());
     }
 
-    private static void sitemap(String... paths) {
-        site().serve(SITE + "/sitemap.xml", Page.xml(CrawlRunTest.urlset(paths)));
+    private void sitemap(String... paths) {
+        site().page(SITE + "/sitemap.xml", Page.xml(CrawlRunTest.urlset(paths)));
     }
 
     // a sitemap of paths with their lastmods, null for none
-    private static void dated(Map<String, String> lastmods) {
+    private void dated(Map<String, String> lastmods) {
         StringBuilder xml = new StringBuilder("<urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\">\n");
         lastmods.forEach((path, lastmod) -> xml.append("  <url><loc>").append(SITE).append(path).append("</loc>")
                 .append(lastmod == null ? "" : "<lastmod>" + lastmod + "</lastmod>").append("</url>\n"));
-        site().serve(SITE + "/sitemap.xml", Page.xml(xml.append("</urlset>\n").toString()));
+        site().page(SITE + "/sitemap.xml", Page.xml(xml.append("</urlset>\n").toString()));
     }
 
     private static Map<String, JsonNode> records(EngineCase crawl, String topic) throws InterruptedException {
@@ -136,7 +123,7 @@ class CrawlRecrawlTest {
     }
 
     // the conditions of the requests the site got for a path, each request as its method and what it asked with
-    private static List<String> asked(String path) {
+    private List<String> asked(String path) {
         return site().received().stream().filter(request -> request.url().equals(SITE + path))
                 .map(request -> request.method()
                         + (request.header("If-None-Match") == null ? "" : " match " + request.header("If-None-Match"))
@@ -153,10 +140,10 @@ class CrawlRecrawlTest {
 
     @Test
     void aRecrawlOfAnUnchangedSiteAsksWithConditionsAndStoresNothing() throws InterruptedException {
-        site().serve(SITE + "/", tagged("start", "s1"))
-                .serve(SITE + "/a", tagged("a", "a1").with("Last-Modified", DATE))
-                .serve(SITE + "/b", html("b").with("Last-Modified", DATE))
-                .serve(SITE + "/c", html("c"));
+        site().page(SITE + "/", tagged("start", "s1"))
+                .page(SITE + "/a", tagged("a", "a1").with("Last-Modified", DATE))
+                .page(SITE + "/b", html("b").with("Last-Modified", DATE))
+                .page(SITE + "/c", html("c"));
         sitemap("/a", "/b", "/c");
         try (EngineCase crawl = crawlCase()) {
             completes(crawl, text(FROM_SITEMAP), "one", null);
@@ -189,24 +176,24 @@ class CrawlRecrawlTest {
 
     @Test
     void changedNewAndRemovedPages() throws InterruptedException {
-        site().serve(SITE + "/", tagged("start", "s1"))
-                .serve(SITE + "/changed", tagged("before", "c1"))
-                .serve(SITE + "/removed", tagged("removed", "r1"))
-                .serve(SITE + "/bytes", html("before"))
-                .serve(SITE + "/gone", tagged("here", "g1"))
-                .serve(SITE + "/back", Page.status(410))
-                .serve(SITE + "/hidden", tagged("hidden", "h1").with("X-Robots-Tag", "noindex"))
-                .serve(SITE + "/failed", Page.status(500));
+        site().page(SITE + "/", tagged("start", "s1"))
+                .page(SITE + "/changed", tagged("before", "c1"))
+                .page(SITE + "/removed", tagged("removed", "r1"))
+                .page(SITE + "/bytes", html("before"))
+                .page(SITE + "/gone", tagged("here", "g1"))
+                .page(SITE + "/back", Page.status(410))
+                .page(SITE + "/hidden", tagged("hidden", "h1").with("X-Robots-Tag", "noindex"))
+                .page(SITE + "/failed", Page.status(500));
         sitemap("/changed", "/removed", "/bytes", "/gone", "/back", "/hidden", "/failed");
         try (EngineCase crawl = crawlCase()) {
             completes(crawl, text(FROM_SITEMAP), "one", null);
-            site().serve(SITE + "/changed", tagged("after", "c2"))
-                    .serve(SITE + "/bytes", html("after"))
-                    .serve(SITE + "/gone", Page.status(404))
-                    .serve(SITE + "/back", tagged("back", "b1"))
-                    .serve(SITE + "/hidden", tagged("hidden", "h1"))
-                    .serve(SITE + "/failed", tagged("failed", "f1"))
-                    .serve(SITE + "/new", tagged("new", "n1"));
+            site().page(SITE + "/changed", tagged("after", "c2"))
+                    .page(SITE + "/bytes", html("after"))
+                    .page(SITE + "/gone", Page.status(404))
+                    .page(SITE + "/back", tagged("back", "b1"))
+                    .page(SITE + "/hidden", tagged("hidden", "h1"))
+                    .page(SITE + "/failed", tagged("failed", "f1"))
+                    .page(SITE + "/new", tagged("new", "n1"));
             sitemap("/changed", "/bytes", "/gone", "/back", "/hidden", "/failed", "/new");
             completes(crawl, text(FROM_SITEMAP), "two", "one");
 
@@ -226,14 +213,14 @@ class CrawlRecrawlTest {
 
     @Test
     void aChainOfRecrawlsPointsToTheCrawlThatStoredEachDocument() throws InterruptedException {
-        site().serve(SITE + "/", tagged("start", "s1"))
-                .serve(SITE + "/a", tagged("a", "a1"))
-                .serve(SITE + "/b", tagged("b", "b1"))
-                .serve(SITE + "/c", html("c"));
+        site().page(SITE + "/", tagged("start", "s1"))
+                .page(SITE + "/a", tagged("a", "a1"))
+                .page(SITE + "/b", tagged("b", "b1"))
+                .page(SITE + "/c", html("c"));
         sitemap("/a", "/b", "/c");
         try (EngineCase crawl = crawlCase()) {
             completes(crawl, text(FROM_SITEMAP), "one", null);
-            site().serve(SITE + "/b", tagged("b again", "b2"));
+            site().page(SITE + "/b", tagged("b again", "b2"));
             completes(crawl, text(FROM_SITEMAP), "two", "one");
             completes(crawl, text(FROM_SITEMAP), "three", "two");
 
@@ -248,13 +235,13 @@ class CrawlRecrawlTest {
             within "/"
             follow links to depth 2""";
 
-    private static void layOutLinked() {
-        site().serve(SITE + "/", tagged(links("/a", "/b", "https://elsewhere.test/x", "mailto:a@b.test")
+    private void layOutLinked() {
+        site().page(SITE + "/", tagged(links("/a", "/b", "https://elsewhere.test/x", "mailto:a@b.test")
                         + "<a rel=\"nofollow\" href=\"/no\">no</a>", "s1"))
-                .serve(SITE + "/a", tagged(links("/c", "/"), "a1"))
-                .serve(SITE + "/b", tagged(links("/c", "/d"), "b1"))
-                .serve(SITE + "/c", tagged(links("/too-deep"), "c1"))
-                .serve(SITE + "/d", tagged("d", "d1"));
+                .page(SITE + "/a", tagged(links("/c", "/"), "a1"))
+                .page(SITE + "/b", tagged(links("/c", "/d"), "b1"))
+                .page(SITE + "/c", tagged(links("/too-deep"), "c1"))
+                .page(SITE + "/d", tagged("d", "d1"));
     }
 
     // the records without what says where the document came from
@@ -279,9 +266,9 @@ class CrawlRecrawlTest {
             assertEquals(frontier(crawl, "one"), frontier(crawl, "two"));
 
             // robots.txt now disallows /b, and /a links a new page: a recrawl follows as a full crawl does
-            site().serve(SITE + "/robots.txt", Page.text("User-agent: *\nDisallow: /b\n"))
-                    .serve(SITE + "/a", tagged(links("/c", "/new"), "a2"))
-                    .serve(SITE + "/new", tagged("new", "n1"));
+            site().page(SITE + "/robots.txt", Page.text("User-agent: *\nDisallow: /b\n"))
+                    .page(SITE + "/a", tagged(links("/c", "/new"), "a2"))
+                    .page(SITE + "/new", tagged("new", "n1"));
             completes(crawl, text(FOLLOWING), "three", "two");
             assertEquals(List.of("/ unchanged 304 in one", "/a stored 200 +document", "/c unchanged 304 in one",
                     "/new stored 200 +document"), stream(crawl, "three"));
@@ -294,17 +281,17 @@ class CrawlRecrawlTest {
 
     @Test
     void theDirectivesOfANotModifiedAnswerHold() throws InterruptedException {
-        site().serve(SITE + "/", tagged(links("/a"), "s1"))
-                .serve(SITE + "/a", tagged("a", "a1"));
+        site().page(SITE + "/", tagged(links("/a"), "s1"))
+                .page(SITE + "/a", tagged("a", "a1"));
         try (EngineCase crawl = crawlCase()) {
             completes(crawl, text(FOLLOWING), "one", null);
-            site().serve(SITE + "/", tagged(links("/a"), "s1").with("X-Robots-Tag", "nofollow"));
+            site().page(SITE + "/", tagged(links("/a"), "s1").with("X-Robots-Tag", "nofollow"));
             completes(crawl, text(FOLLOWING), "two", "one");
             assertEquals(List.of("/ unchanged 304 in one"), stream(crawl, "two"));
             assertEquals("nofollow", records(crawl, "two").get("/").get("links").get("listed").get(0).get("fate")
                     .asText());
 
-            site().serve(SITE + "/", tagged(links("/a"), "s1").with("X-Robots-Tag", "noindex"));
+            site().page(SITE + "/", tagged(links("/a"), "s1").with("X-Robots-Tag", "noindex"));
             completes(crawl, text(FOLLOWING), "three", "one");
             assertEquals(List.of("/ noindex 304", "/a unchanged 304 in one"), stream(crawl, "three"));
         }
@@ -315,8 +302,8 @@ class CrawlRecrawlTest {
         List<String> many = new ArrayList<>(IntStream.range(0, 4096)
                 .mapToObj(i -> "https://elsewhere.test/" + i).toList());
         many.add("/last");
-        site().serve(SITE + "/", tagged(links(many.toArray(String[]::new)), "s1"))
-                .serve(SITE + "/last", tagged("last", "l1"));
+        site().page(SITE + "/", tagged(links(many.toArray(String[]::new)), "s1"))
+                .page(SITE + "/last", tagged("last", "l1"));
         try (EngineCase crawl = crawlCase()) {
             completes(crawl, text(FOLLOWING), "one", null);
             completes(crawl, text(FOLLOWING), "two", "one");
@@ -343,9 +330,9 @@ class CrawlRecrawlTest {
 
     @Test
     void aRedirectedEntryAsksWithConditionsAtTheUrlThatGaveThem() throws InterruptedException {
-        site().serve(SITE + "/", tagged("start", "s1"))
-                .serve(SITE + "/moved", Page.redirect(301, "/target"))
-                .serve(SITE + "/target", tagged("target", "t1"));
+        site().page(SITE + "/", tagged("start", "s1"))
+                .page(SITE + "/moved", Page.redirect(301, "/target"))
+                .page(SITE + "/target", tagged("target", "t1"));
         sitemap("/moved");
         try (EngineCase crawl = crawlCase()) {
             completes(crawl, text(FROM_SITEMAP), "one", null);
@@ -357,8 +344,8 @@ class CrawlRecrawlTest {
             assertEquals(SITE + "/target", records(crawl, "three").get("/moved").get("final-url").asText());
 
             // it leads elsewhere now: that URL is not asked about the other's ETag
-            site().serve(SITE + "/moved", Page.redirect(301, "/other"))
-                    .serve(SITE + "/other", tagged("other", "t1"));
+            site().page(SITE + "/moved", Page.redirect(301, "/other"))
+                    .page(SITE + "/other", tagged("other", "t1"));
             completes(crawl, text(FROM_SITEMAP), "four", "three");
             assertEquals(List.of("/ unchanged 304 in one", "/moved stored 200 +document"), stream(crawl, "four"));
             assertEquals(List.of("GET"), asked("/other"));
@@ -375,7 +362,7 @@ class CrawlRecrawlTest {
         crawl.settings().clock(Clock.fixed(FIRST.plus(days, ChronoUnit.DAYS), ZoneOffset.UTC));
     }
 
-    private static void layOutDated(String b) {
+    private void layOutDated(String b) {
         Map<String, String> lastmods = new LinkedHashMap<>();
         lastmods.put("/a", "2026-11-01");
         lastmods.put("/b", b);
@@ -385,11 +372,11 @@ class CrawlRecrawlTest {
 
     @Test
     void anEntryThatRestsIsNotAskedFor() throws InterruptedException {
-        site().serve(SITE + "/", tagged("start", "s1"))
-                .serve(SITE + "/a", tagged(links("/linked"), "a1"))
-                .serve(SITE + "/b", tagged("b", "b1"))
-                .serve(SITE + "/c", tagged("c", "c1"))
-                .serve(SITE + "/linked", tagged("linked", "l1"));
+        site().page(SITE + "/", tagged("start", "s1"))
+                .page(SITE + "/a", tagged(links("/linked"), "a1"))
+                .page(SITE + "/b", tagged("b", "b1"))
+                .page(SITE + "/c", tagged("c", "c1"))
+                .page(SITE + "/linked", tagged("linked", "l1"));
         layOutDated("2026-11-01");
         try (EngineCase crawl = crawlCase()) {
             at(crawl, 0);
@@ -422,12 +409,12 @@ class CrawlRecrawlTest {
 
     @Test
     void anEntryNothingWasAskedForNeitherAddsToNorEndsTheFailuresInARow() throws InterruptedException {
-        site().serve(SITE + "/", html("start"))
-                .serve(SITE + "/rests", html("rests"))
-                .serve(SITE + "/rests-too", html("rests too"));
+        site().page(SITE + "/", html("start"))
+                .page(SITE + "/rests", html("rests"))
+                .page(SITE + "/rests-too", html("rests too"));
         Map<String, String> lastmods = new LinkedHashMap<>();
         for (String path : List.of("/x1", "/rests", "/x2", "/rests-too", "/x3")) {
-            site().serve(SITE + path, html(path));
+            site().page(SITE + path, html(path));
             lastmods.put(path, "2026-11-01");
         }
         dated(lastmods);
@@ -440,10 +427,10 @@ class CrawlRecrawlTest {
             at(crawl, 0);
             completes(crawl, text(lines), "one", null);
             for (String path : List.of("/x1", "/x2", "/x3")) {
-                site().serve(SITE + path, Page.status(500));
+                site().page(SITE + path, Page.status(500));
                 lastmods.put(path, "2026-12-02");
             }
-            site().serve(SITE + "/", Page.status(500));
+            site().page(SITE + "/", Page.status(500));
             dated(lastmods);
             at(crawl, 1);
             Ending ending = crawl(crawl, text(lines), "two", "one");
@@ -467,19 +454,19 @@ class CrawlRecrawlTest {
     }
 
     // 40 pages in a sitemap, of which some link a page of their own, some rest, some change, and some have no ETag
-    private static void layOutMany(boolean changed) {
+    private void layOutMany(boolean changed) {
         Map<String, String> lastmods = new LinkedHashMap<>();
         for (int i = 0; i < 40; i++) {
             String path = "/p" + i;
             String body = (i % 3 == 0 ? links("/l" + i, "/p" + (i + 1) % 40) : "page " + i)
                     + (changed && i % 7 == 0 ? " changed" : "");
-            site().serve(SITE + path, i % 5 == 0 ? html(body) : tagged(body, path + (changed && i % 7 == 0 ? "b" : "a")));
+            site().page(SITE + path, i % 5 == 0 ? html(body) : tagged(body, path + (changed && i % 7 == 0 ? "b" : "a")));
             if (i % 3 == 0) {
-                site().serve(SITE + "/l" + i, tagged("linked " + i, "l" + i));
+                site().page(SITE + "/l" + i, tagged("linked " + i, "l" + i));
             }
             lastmods.put(path, i % 2 == 0 ? changed && i % 7 == 0 ? "2026-12-02" : "2026-11-01" : null);
         }
-        site().serve(SITE + "/", tagged("start", "s1"));
+        site().page(SITE + "/", tagged("start", "s1"));
         dated(lastmods);
     }
 
@@ -559,8 +546,8 @@ class CrawlRecrawlTest {
 
     @Test
     void anEarlierRecordThatCannotBeReadFailsTheRunBeforeAnythingIsSent() throws InterruptedException {
-        site().serve(SITE + "/", tagged("start", "s1"))
-                .serve(SITE + "/a", tagged("a", "a1"));
+        site().page(SITE + "/", tagged("start", "s1"))
+                .page(SITE + "/a", tagged("a", "a1"));
         dated(Map.of("/a", "2026-11-01"));
         try (EngineCase crawl = crawlCase()) {
             at(crawl, 0);
@@ -575,7 +562,7 @@ class CrawlRecrawlTest {
         }
     }
 
-    private static void fails(EngineCase crawl, String text, String topic, String previous, String why)
+    private void fails(EngineCase crawl, String text, String topic, String previous, String why)
             throws InterruptedException {
         Ending ending = crawl(crawl, text, topic, previous);
         assertEquals(RunStatus.FAILED, ending.status(), ending.causes()::toString);
@@ -605,7 +592,7 @@ class CrawlRecrawlTest {
 
     @Test
     void theRecordOfAnUnchangedEntry() throws InterruptedException {
-        site().serve(SITE + "/", tagged("start", "s1"));
+        site().page(SITE + "/", tagged("start", "s1"));
         sitemap();
         try (EngineCase crawl = crawlCase()) {
             completes(crawl, text(FROM_SITEMAP), "one", null);

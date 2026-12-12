@@ -3,19 +3,15 @@ package io.descoped.dc.core;
 import io.descoped.dc.testkit.RunStatus;
 import io.descoped.dc.core.util.CommonUtils;
 import io.descoped.dc.testkit.log.CapturedLog;
-import io.descoped.dc.test.server.TestServer;
-import io.descoped.dc.test.server.TestServerExtension;
 import io.descoped.dc.testkit.simulator.ScriptedSource.Answer;
 import io.descoped.dc.testkit.simulator.ScriptedSource.Received;
 import io.descoped.dc.testkit.Ending;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
-import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
-import javax.inject.Inject;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
@@ -30,7 +26,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * of a redirect that carries it on only the origin; a failure names the URL masked the same way. A URL that reads no
  * secret is kept as it is.
  */
-@ExtendWith(TestServerExtension.class)
 class UrlSecretsTest {
 
     static final String SECRET = "s3cr3t-api-key";
@@ -52,14 +47,11 @@ class UrlSecretsTest {
             }
             """;
 
-    @Inject
-    TestServer testServer;
-
     @TempDir
     Path directory;
 
     EngineCase engineCase() {
-        EngineCase engineCase = EngineCase.of(testServer);
+        EngineCase engineCase = EngineCase.of();
         engineCase.settings().secrets(directory, Map.of("k", SECRET)).bindOrigins("k", SOURCE);
         return engineCase;
     }

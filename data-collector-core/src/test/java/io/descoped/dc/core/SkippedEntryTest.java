@@ -2,16 +2,12 @@ package io.descoped.dc.core;
 
 import io.descoped.dc.testkit.RunStatus;
 import io.descoped.dc.testkit.content.RefusingContentStore;
-import io.descoped.dc.test.server.TestServer;
-import io.descoped.dc.test.server.TestServerExtension;
 import io.descoped.dc.testkit.simulator.ScriptedSource.Answer;
 import io.descoped.dc.testkit.simulator.ScriptedSource.Received;
 import io.descoped.dc.testkit.Ending;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
-import org.junit.jupiter.api.extension.ExtendWith;
 
-import javax.inject.Inject;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -34,7 +30,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * is the text of a specification (EngineCase) against a source it scripts, and asserts the requests of each run,
  * sorted, as the items of a page send theirs at once and a feed reads its next page ahead.
  */
-@ExtendWith(TestServerExtension.class)
 class SkippedEntryTest {
 
     static final String TOPIC = "skipped";
@@ -104,9 +99,6 @@ class SkippedEntryTest {
             """;
 
     static final Instant EIGHT = Instant.parse("2026-12-10T08:00:00Z");
-
-    @Inject
-    TestServer testServer;
 
     // the source of the tests. Entries: page 0 gives e1, e2 and e3, page 1 gives e4 and e5 and no next page. Times:
     // the entries changed since a time and shown by the clock. Accounts: a1 and a2, each with a history of two pages. A
@@ -187,7 +179,7 @@ class SkippedEntryTest {
     @Test
     @Timeout(60)
     void thatAResumedRunAsksNoDetailOfAnEntryItSkips() throws Exception {
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             scripted(engineCase);
             List<String> stopped = requests(engineCase, RunStatus.FAILED, () -> engineCase.run(DETAILS,
                     RefusingContentStore.refusingFrom(engineCase.store(), TOPIC, "e2")));
@@ -210,7 +202,7 @@ class SkippedEntryTest {
     @Test
     @Timeout(60)
     void thatACarriedRunAsksNoDetailOfTheOverlap() throws Exception {
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             Source source = scripted(engineCase);
             List<List<String>> runs = new ArrayList<>();
             for (int minutes : new int[]{0, 4, 8}) {
@@ -233,7 +225,7 @@ class SkippedEntryTest {
     @Test
     @Timeout(60)
     void thatASkippedEntryWithAListingOfItsOwnStillRunsIt() throws Exception {
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             scripted(engineCase);
             List<String> first = requests(engineCase, NESTED, RunStatus.COMPLETED);
             assertEquals(List.of("GET /accounts", "GET /accounts/a1/history?page=0", "GET /accounts/a1/history?page=1",

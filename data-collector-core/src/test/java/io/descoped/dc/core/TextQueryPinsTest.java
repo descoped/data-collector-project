@@ -1,14 +1,10 @@
 package io.descoped.dc.core;
 
 import io.descoped.dc.testkit.RunStatus;
-import io.descoped.dc.test.server.TestServer;
-import io.descoped.dc.test.server.TestServerExtension;
 import io.descoped.dc.testkit.simulator.ScriptedSource.Answer;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
-import org.junit.jupiter.api.extension.ExtendWith;
 
-import javax.inject.Inject;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -18,18 +14,14 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
  * gave, and gives the first match, or null when nothing matches; an XPath query reads a document with a default
  * namespace by the names without a prefix.
  */
-@ExtendWith(TestServerExtension.class)
 class TextQueryPinsTest {
-
-    @Inject
-    TestServer testServer;
 
     // page 1's link has position=42 between other parameters: the next page is asked for at 42. Page 42's link has
     // no position: the regular expression gives null, so the feed ends
     @Test
     @Timeout(120)
     void thatARegexGivesTheFirstMatchOfTheTextItIsGivenOrNull() throws Exception {
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             engineCase.source().script(request -> Answer.json("1".equals(request.query("position"))
                     ? """
                     {"link": "http://example.com/events?position=42&pageSize=10&position=43", "items": [{"id": "1"}]}"""
@@ -61,7 +53,7 @@ class TextQueryPinsTest {
     @Test
     @Timeout(120)
     void thatAnXPathQueryFindsAnElementOfADocumentWithADefaultNamespaceByItsName() throws Exception {
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             engineCase.source().script(request -> "/feil".equals(request.path())
                     ? Answer.xml("""
                     <?xml version='1.0' encoding='UTF-8'?>

@@ -11,8 +11,6 @@ import io.descoped.dc.core.executor.SpecificationCheck;
 import io.descoped.dc.testkit.RunStatus;
 import io.descoped.dc.core.util.CommonUtils;
 import io.descoped.dc.testkit.log.CapturedLog;
-import io.descoped.dc.test.server.TestServer;
-import io.descoped.dc.test.server.TestServerExtension;
 import io.descoped.dc.simulator.helseid.HelseIdIssuer;
 import io.descoped.dc.testkit.key.TestKey;
 import io.descoped.dc.testkit.simulator.OAuthIssuer;
@@ -20,17 +18,14 @@ import io.descoped.dc.testkit.simulator.OAuthIssuer.Client;
 import io.descoped.dc.testkit.simulator.OAuthIssuer.Received;
 import io.descoped.dc.testkit.simulator.ScriptedSource;
 import io.descoped.dc.testkit.simulator.ScriptedSource.Answer;
-import io.descoped.dc.test.simulator.Simulator;
 import io.descoped.dc.testkit.Ending;
 import io.descoped.dc.testkit.Run;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
-import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
 
-import javax.inject.Inject;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -68,7 +63,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * answer; certificate-bound tokens at the issuer's mTLS alias, used at a resource on TLS; profile fapi 2, its
  * refusals before and at the start of the run, and the pass of HelseID's shape; and the warning of an issuer's clock.
  */
-@ExtendWith(TestServerExtension.class)
 class OAuthBoundTest {
 
     static final String CLIENT_ID = "client-1";
@@ -105,9 +99,6 @@ class OAuthBoundTest {
     static TestKey material;
     static KeyPair ec;
 
-    @Inject
-    TestServer testServer;
-
     @TempDir
     Path directory;
 
@@ -142,7 +133,7 @@ class OAuthBoundTest {
 
     // a case that serves the issuer, and whose source answers every request
     EngineCase oauthCase() {
-        EngineCase engineCase = EngineCase.of(testServer);
+        EngineCase engineCase = EngineCase.of();
         engineCase.serve(oauth);
         engineCase.source().script(_ -> Answer.json("{}"));
         return engineCase;
@@ -684,7 +675,7 @@ class OAuthBoundTest {
         oauth.startTls();
         try {
             tlsBundle();
-            try (EngineCase engineCase = EngineCase.of(testServer)) {
+            try (EngineCase engineCase = EngineCase.of()) {
                 engineCase.source().script(_ -> Answer.json("{}"));
                 engineCase.settings().mapping(oauth.issuerOverTls()).certificates(directory)
                         .bind(KEY, OAuthIssuer.ISSUER).secrets(directory, Map.of(KEY, ecJwk()));
@@ -735,7 +726,7 @@ class OAuthBoundTest {
             oauth.startTls();
             try {
                 tlsBundle();
-                try (EngineCase engineCase = EngineCase.of(testServer)) {
+                try (EngineCase engineCase = EngineCase.of()) {
                     engineCase.source().script(_ -> Answer.json("{}"));
                     engineCase.settings().mapping(oauth.issuerOverTls()).certificates(directory)
                             .bind(KEY, OAuthIssuer.ISSUER).secrets(directory, Map.of(KEY, ecJwk()));

@@ -8,7 +8,6 @@ import io.descoped.dc.api.connector.Download;
 import io.descoped.dc.api.connector.PartChanges;
 import io.descoped.dc.api.connector.StreamSlot;
 import io.descoped.dc.api.connector.Walk;
-import io.descoped.dc.api.connector.WalkContext;
 import io.descoped.dc.api.connector.WalkTasks;
 import io.descoped.dc.api.fetch.FetchInfo;
 import io.descoped.dc.api.model.Template;
@@ -18,15 +17,11 @@ import io.descoped.dc.testkit.SpecificationCase;
 import io.descoped.dc.test.connector.ProbeConnector;
 import io.descoped.dc.testkit.content.RefusingContentStore;
 import io.descoped.dc.testkit.log.CapturedLog;
-import io.descoped.dc.test.server.TestServer;
-import io.descoped.dc.test.server.TestServerExtension;
 import io.descoped.dc.testkit.simulator.ScriptedSource;
 import io.descoped.dc.testkit.Ending;
 import io.descoped.dc.testkit.Message;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.extension.ExtendWith;
 
-import javax.inject.Inject;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
@@ -50,7 +45,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * are registered in this module's test resources, as a deployment registers its own, so the runs go through the test
  * kit as an author's would.
  */
-@ExtendWith(TestServerExtension.class)
 class ConnectorRunTest {
 
     static final String TOPIC = "catalog";
@@ -84,9 +78,6 @@ class ConnectorRunTest {
 
     private static final ObjectMapper JSON = new ObjectMapper();
 
-    @Inject
-    TestServer testServer;
-
     private static CatalogSource catalog() {
         CatalogSource catalog = new CatalogSource().pageSize(2).shelf("history", "History").shelf("fiction", "Fiction");
         catalog.book("fiction", "dune", 3).book("fiction", "emma", 4).book("fiction", "ulysses", 5);
@@ -114,7 +105,7 @@ class ConnectorRunTest {
     @Test
     void aWalkWritesEachShelfAndItsBooksInOrder() throws InterruptedException {
         CatalogSource catalog = catalog();
-        try (ConnectorCase engineCase = ConnectorCase.of(testServer)) {
+        try (ConnectorCase engineCase = ConnectorCase.of()) {
             engineCase.source().script(catalog::answer);
             engineCase.run(TEXT).assertCompleted();
             List<String> positions = engineCase.positions(TOPIC);
@@ -140,7 +131,7 @@ class ConnectorRunTest {
     @Test
     void aSecondPassWritesOnlyWhatChanged() throws InterruptedException {
         CatalogSource catalog = catalog();
-        try (ConnectorCase engineCase = ConnectorCase.of(testServer)) {
+        try (ConnectorCase engineCase = ConnectorCase.of()) {
             engineCase.source().script(catalog::answer);
             engineCase.run(TEXT).assertCompleted();
             int first = engineCase.positions(TOPIC).size();
@@ -168,14 +159,14 @@ class ConnectorRunTest {
     @Test
     void aStoppedRunGoesOnAndWritesEachPositionOnce() throws InterruptedException {
         List<String> whole;
-        try (ConnectorCase engineCase = ConnectorCase.of(testServer)) {
+        try (ConnectorCase engineCase = ConnectorCase.of()) {
             engineCase.source().script(catalog()::answer);
             engineCase.run(TEXT).assertCompleted();
             whole = engineCase.positions(TOPIC);
         }
         for (int threads = 1; threads <= 4; threads += 3) {
             for (String position : whole) {
-                try (ConnectorCase engineCase = ConnectorCase.of(testServer)) {
+                try (ConnectorCase engineCase = ConnectorCase.of()) {
                     engineCase.configure("data.collector.worker.threads", String.valueOf(threads));
                     engineCase.source().script(catalog()::answer);
                     Ending refused = engineCase.run(TEXT, RefusingContentStore.refusingFrom(engineCase.store(),
@@ -192,7 +183,7 @@ class ConnectorRunTest {
     @Test
     void aShelfTheSourceStartsOverWritesNoPositionAgain() throws InterruptedException {
         List<String> whole;
-        try (ConnectorCase engineCase = ConnectorCase.of(testServer)) {
+        try (ConnectorCase engineCase = ConnectorCase.of()) {
             engineCase.source().script(catalog().pageSize(1)::answer);
             engineCase.run(TEXT).assertCompleted();
             whole = engineCase.positions(TOPIC);
@@ -200,7 +191,7 @@ class ConnectorRunTest {
         // stopped within the shelf fiction, after its first page, whose links the catalog then refuses: the shelf is
         // listed again from its start
         for (int stop = 2; stop <= 3; stop++) {
-            try (ConnectorCase engineCase = ConnectorCase.of(testServer)) {
+            try (ConnectorCase engineCase = ConnectorCase.of()) {
                 CatalogSource catalog = catalog().pageSize(1);
                 engineCase.source().script(catalog::answer);
                 engineCase.run(TEXT, RefusingContentStore.refusingFrom(engineCase.store(), TOPIC, whole.get(stop)));
@@ -220,13 +211,13 @@ class ConnectorRunTest {
     @Test
     void aCheckpointBoundsWhatARunReads() throws InterruptedException {
         List<String> whole;
-        try (ConnectorCase engineCase = ConnectorCase.of(testServer)) {
+        try (ConnectorCase engineCase = ConnectorCase.of()) {
             engineCase.source().script(catalog().pageSize(1)::answer);
             engineCase.run(TEXT).assertCompleted();
             whole = engineCase.positions(TOPIC);
         }
         for (String position : whole) {
-            try (ConnectorCase engineCase = ConnectorCase.of(testServer)) {
+            try (ConnectorCase engineCase = ConnectorCase.of()) {
                 // a checkpoint after every walk record, each part a record of its own
                 engineCase.configure("data.collector.walk.checkpoint-records", "1")
                         .configure("data.collector.walk.checkpoint-bytes", "10");
@@ -248,7 +239,7 @@ class ConnectorRunTest {
     void theStreamIsTheSameOnOneThreadAndOnMany() throws InterruptedException {
         List<List<String>> streams = new ArrayList<>();
         for (int threads : new int[]{1, 2, 4}) {
-            try (ConnectorCase engineCase = ConnectorCase.of(testServer)) {
+            try (ConnectorCase engineCase = ConnectorCase.of()) {
                 engineCase.configure("data.collector.worker.threads", String.valueOf(threads));
                 CatalogSource catalog = catalog();
                 engineCase.source().script(request -> catalog.answer(request).after(java.time.Duration.ofMillis(
@@ -269,7 +260,7 @@ class ConnectorRunTest {
     }
 
     private void assertRefused(Walk walk, String code) throws InterruptedException {
-        try (ConnectorCase engineCase = ConnectorCase.of(testServer)) {
+        try (ConnectorCase engineCase = ConnectorCase.of()) {
             Ending ending = probe(engineCase, walk);
             assertEquals(RunStatus.FAILED, ending.status(), code);
             assertTrue(ending.causes().stream().anyMatch(cause -> cause.contains(code)), ending.causes().toString());
@@ -281,7 +272,7 @@ class ConnectorRunTest {
     void anAskGoesOnlyToTheSourcesOrigin() throws InterruptedException {
         assertRefused(context -> context.send(Ask.get("https://elsewhere.test/a")), "connector.origin");
         assertRefused(context -> context.send(Ask.get("https://source.test:8443/a")), "connector.origin");
-        try (ConnectorCase engineCase = ConnectorCase.of(testServer)) {
+        try (ConnectorCase engineCase = ConnectorCase.of()) {
             probe(engineCase, context -> {
                 assertEquals(200, context.send(Ask.get("/relative?x=1")).status());
                 assertEquals(200, context.send(Ask.get("https://source.test/absolute")).status());
@@ -301,7 +292,7 @@ class ConnectorRunTest {
     @Test
     void aDocumentLargerThanAMessageIsDownloadedToAFileAndStoredInParts() throws InterruptedException {
         String document = "0123456789".repeat(250);
-        try (ConnectorCase engineCase = ConnectorCase.of(testServer)) {
+        try (ConnectorCase engineCase = ConnectorCase.of()) {
             engineCase.configure("data.collector.http.max-body-bytes", "1000");
             AtomicReference<String> seen = new AtomicReference<>();
             ProbeConnector.walk(context -> {
@@ -327,7 +318,7 @@ class ConnectorRunTest {
 
     @Test
     void aDownloadIsHeldToTheMostOfAStreamsFile() throws InterruptedException {
-        try (ConnectorCase engineCase = ConnectorCase.of(testServer)) {
+        try (ConnectorCase engineCase = ConnectorCase.of()) {
             engineCase.configure("data.collector.http.max-stream-bytes", "2000");
             ProbeConnector.walk(context -> {
                 try (var _ = context.download(Ask.get("/big"))) {
@@ -358,7 +349,7 @@ class ConnectorRunTest {
         String value = "tag-7c41e2";
         String text = TEXT.replace("files up to 1 MB", "files up to 1 MB\n    tag(setting 'catalog.tag')");
         try (CapturedLog log = CapturedLog.open("io.descoped.dc.core.engine");
-             ConnectorCase engineCase = ConnectorCase.of(testServer)) {
+             ConnectorCase engineCase = ConnectorCase.of()) {
             engineCase.configure("spec.catalog.tag", value);
             CatalogSource catalog = catalog();
             // the listing of the shelves, with the tag in its path, is answered 503 once: dc logs its URL
@@ -386,7 +377,7 @@ class ConnectorRunTest {
     @Test
     void aRefusalStopsTheWalkForGoodEvenWhenTheWalkCatchesIt() throws InterruptedException {
         List<Throwable> after = new ArrayList<>();
-        try (ConnectorCase engineCase = ConnectorCase.of(testServer)) {
+        try (ConnectorCase engineCase = ConnectorCase.of()) {
             Ending ending = probe(engineCase, context -> {
                 try {
                     context.expect(" ");
@@ -426,7 +417,7 @@ class ConnectorRunTest {
     @Test
     void theLimitStopsTheWalkForGoodEvenWhenTheWalkCatchesIt() throws InterruptedException {
         AtomicReference<Throwable> after = new AtomicReference<>();
-        try (ConnectorCase engineCase = ConnectorCase.of(testServer)) {
+        try (ConnectorCase engineCase = ConnectorCase.of()) {
             engineCase.limit(1);
             Ending ending = probe(engineCase, context -> {
                 note(context.expect("a"), "a");
@@ -483,7 +474,7 @@ class ConnectorRunTest {
 
     @Test
     void aPositionAskedForAgainInThePassIsWrittenOnceAtItsFirstPlace() throws InterruptedException {
-        try (ConnectorCase engineCase = ConnectorCase.of(testServer)) {
+        try (ConnectorCase engineCase = ConnectorCase.of()) {
             List<Boolean> repeated = new ArrayList<>();
             probe(engineCase, context -> {
                 for (String position : List.of("a", "a")) {
@@ -542,7 +533,7 @@ class ConnectorRunTest {
     @Test
     void aWalkStoresOnlyWhatDcGaveIt() throws InterruptedException {
         AtomicReference<Throwable> refused = new AtomicReference<>();
-        try (ConnectorCase engineCase = ConnectorCase.of(testServer)) {
+        try (ConnectorCase engineCase = ConnectorCase.of()) {
             probe(engineCase, context -> {
                 StreamSlot slot = context.expect("a");
                 Answer forged = new Answer() {
@@ -597,7 +588,7 @@ class ConnectorRunTest {
 
     @Test
     void aWalkFillsTheValuesOfItsBlockAndReadsItsOwnConfiguration() throws InterruptedException {
-        try (ConnectorCase engineCase = ConnectorCase.of(testServer)) {
+        try (ConnectorCase engineCase = ConnectorCase.of()) {
             engineCase.configure("data.collector.connector.probe.page-size", "50")
                     .configure("data.collector.connector.other.page-size", "60");
             AtomicReference<String> note = new AtomicReference<>();

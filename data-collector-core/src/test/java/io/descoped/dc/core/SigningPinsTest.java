@@ -3,8 +3,6 @@ package io.descoped.dc.core;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.descoped.dc.testkit.RunStatus;
-import io.descoped.dc.test.server.TestServer;
-import io.descoped.dc.test.server.TestServerExtension;
 import io.descoped.dc.testkit.key.TestKey;
 import io.descoped.dc.testkit.simulator.ScriptedSource.Answer;
 import io.descoped.dc.testkit.simulator.ScriptedSource.Received;
@@ -13,10 +11,8 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
-import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
 
-import javax.inject.Inject;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.security.Signature;
@@ -40,7 +36,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * The bundle is made by the kit's TestKey in a directory the case gives the worker, as the server gives its
  * certificate directory.
  */
-@ExtendWith(TestServerExtension.class)
 class SigningPinsTest {
 
     static final String BUNDLE = "test-certs";
@@ -79,9 +74,6 @@ class SigningPinsTest {
 
     static TestKey material;
 
-    @Inject
-    TestServer testServer;
-
     @TempDir
     Path scanDir;
 
@@ -93,7 +85,7 @@ class SigningPinsTest {
     // the token request of a run of the specification
     Received grant() throws Exception {
         material.bundle(scanDir, BUNDLE);
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             engineCase.settings().certificates(scanDir).bind(BUNDLE, "https://source.test/");
             engineCase.source().script(request -> switch (request.path()) {
                 case "/.well-known/oauth-authorization-server" -> Answer.json("{\"issuer\": \"https://source.test/\","

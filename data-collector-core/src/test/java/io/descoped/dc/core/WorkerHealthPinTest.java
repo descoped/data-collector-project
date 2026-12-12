@@ -5,8 +5,6 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.descoped.dc.testkit.RunStatus;
 import io.descoped.dc.core.health.HealthWorkerResource;
-import io.descoped.dc.test.server.TestServer;
-import io.descoped.dc.test.server.TestServerExtension;
 import io.descoped.dc.testkit.simulator.ScriptedSource.Answer;
 import io.descoped.dc.testkit.simulator.ScriptedSource.Received;
 import io.descoped.dc.testkit.stream.StreamSnapshot;
@@ -14,9 +12,7 @@ import io.descoped.dc.testkit.Ending;
 import io.descoped.dc.testkit.Run;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
-import org.junit.jupiter.api.extension.ExtendWith;
 
-import javax.inject.Inject;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Set;
@@ -35,7 +31,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  *
  * Run with -Dgolden.update=true to rewrite the golden file after a deliberate change, and read its diff.
  */
-@ExtendWith(TestServerExtension.class)
 class WorkerHealthPinTest {
 
     private static final ObjectMapper JSON = new ObjectMapper();
@@ -79,9 +74,6 @@ class WorkerHealthPinTest {
             {"items": [{"id": "1003", "name": "third"}], "page": {"number": 1}}""", """
             {"items": [], "page": {"number": 2}}""");
 
-    @Inject
-    TestServer testServer;
-
     // each page as the recording of 2.x's golden run had it, with a line end, so the page documents are as large
     static Answer pages(Received request) {
         return Answer.json(PAGES.get(Integer.parseInt(request.query("page"))) + "\n");
@@ -114,7 +106,7 @@ class WorkerHealthPinTest {
 
     // a case whose runs have their health, against the three pages, read ahead 5
     EngineCase sampleItems() {
-        EngineCase engineCase = EngineCase.of(testServer);
+        EngineCase engineCase = EngineCase.of();
         engineCase.source().script(WorkerHealthPinTest::pages);
         engineCase.settings().health().readAhead(5);
         return engineCase;

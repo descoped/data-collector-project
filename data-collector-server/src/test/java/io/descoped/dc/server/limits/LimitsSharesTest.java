@@ -13,10 +13,11 @@ import io.descoped.dc.core.health.HostLimits;
 import io.descoped.dc.server.db.LmdbEnvironment;
 import io.descoped.dc.test.client.TestClient;
 import io.descoped.dc.test.server.TestServer;
-import io.descoped.dc.test.simulator.Simulator;
 import io.descoped.dc.testkit.simulator.ScriptedSource;
+import io.descoped.dc.testkit.simulator.SourceHost;
 import io.descoped.dc.testkit.simulator.ScriptedSource.Answer;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.AutoClose;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
@@ -53,7 +54,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * every live lease is owed, and this instance's first request waits. The answer says the store is shared, this instance's egress, for the budget this instance's
  * allotment (none granted) and what the store keeps (the count, the other instance's allotment, nothing unallotted),
  * and a store that cannot be read for the host is shown as not read, with what this instance holds. The host is
- * shared.test, mapped to the scripted source of the server under test.
+ * shared.test, mapped to a scripted source on a host of the test's own.
  */
 class LimitsSharesTest {
 
@@ -62,7 +63,10 @@ class LimitsSharesTest {
     private static final String UNITS = "units " + HOST;
     private static final Duration LEASE = Duration.ofMillis(200);
 
-    private final ScriptedSource source = Simulator.scripted();
+    // the scripted source, on a host of the test's own, closed after it
+    private final ScriptedSource source = new ScriptedSource();
+    @AutoClose
+    private final SourceHost host = SourceHost.start().serve(ScriptedSource.NAME, source);
     private final SharedStore store = new SharedStore();
     private Path location;
     private TestServer server;
@@ -183,8 +187,7 @@ class LimitsSharesTest {
                 // a spent budget of an hour is waited for, not a reason to end the run
                 .value("data.collector.limits.budget-wait", "PT3H")
                 .value("data.collector.integrityCheck.database.location", location.toString())
-                .value("data.collector.http.hostMapping", "https://" + HOST + "=http://127.0.0.1:" + port
-                        + Simulator.CONTEXT_PATH + "/" + ScriptedSource.NAME)
+                .value("data.collector.http.hostMapping", "https://" + HOST + "=" + host.url(ScriptedSource.NAME))
                 .build();
         server = new TestServer(configuration, port);
         server.start();

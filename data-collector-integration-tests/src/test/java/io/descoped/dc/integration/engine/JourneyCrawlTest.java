@@ -8,20 +8,18 @@ import io.descoped.dc.core.executor.Worker;
 import io.descoped.dc.testkit.SpecificationCase;
 import io.descoped.dc.fetcher.browser.simulator.ScriptedChromium;
 import io.descoped.dc.fetcher.browser.simulator.ScriptedChromium.Cookie;
-import io.descoped.dc.test.server.TestServer;
-import io.descoped.dc.test.server.TestServerExtension;
-import io.descoped.dc.test.simulator.SimulatedSite;
-import io.descoped.dc.test.simulator.SimulatedSite.Page;
-import io.descoped.dc.test.simulator.Simulator;
+import io.descoped.dc.testkit.simulator.SimulatedSite;
+import io.descoped.dc.testkit.simulator.SimulatedSite.Page;
+import io.descoped.dc.test.source.Sites;
+import io.descoped.dc.testkit.simulator.SourceHost;
 import io.descoped.dc.testkit.stream.StreamSnapshot;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.AutoClose;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
-import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
 
-import javax.inject.Inject;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -39,7 +37,6 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
  * simulated site answers. What a caller sees: the stream, the requests the site got and what they carried, what the
  * browser was asked, and how a run after an ended crawl runs the journey again.
  */
-@ExtendWith(TestServerExtension.class)
 @Timeout(120)
 class JourneyCrawlTest {
 
@@ -72,8 +69,10 @@ class JourneyCrawlTest {
             }
             """;
 
-    @Inject
-    TestServer testServer;
+    // the site, on a host of the test's own, closed after it
+    final SimulatedSite site = new SimulatedSite();
+    @AutoClose
+    final SourceHost siteHost = Sites.serve(site);
 
     @TempDir
     Path folder;
@@ -82,21 +81,20 @@ class JourneyCrawlTest {
 
     @BeforeEach
     void start() {
-        Simulator.site().reset();
         chromium = ScriptedChromium.start();
         chromium.serve(ScriptedChromium.Page.of(SITE + "/login", LOGIN).onClick("button[type=submit]", "/overview"))
                 .serve(ScriptedChromium.Page.of(SITE + "/overview", OVERVIEW)
                         .cookie(Cookie.of("session", "s3cr3t", "www.bank.test"))
                         .cookie(Cookie.of("idp", "idp-value", "idp.test")));
-        Simulator.site()
-                .serve(SITE + "/statements/", html("""
+        site
+                .page(SITE + "/statements/", html("""
                         <html><body>
                           <a href="/statements/2026-11.html">November</a>
                           <a href="/statements/2026-10.html">October</a>
                           <a href="/elsewhere.html">Elsewhere</a>
                         </body></html>"""))
-                .serve(SITE + "/statements/2026-11.html", html("<html><body><p>November</p></body></html>"))
-                .serve(SITE + "/statements/2026-10.html", html("<html><body><p>October</p></body></html>"));
+                .page(SITE + "/statements/2026-11.html", html("<html><body><p>November</p></body></html>"))
+                .page(SITE + "/statements/2026-10.html", html("<html><body><p>October</p></body></html>"));
     }
 
     @AfterEach
@@ -108,8 +106,8 @@ class JourneyCrawlTest {
         return Page.of("text/html", text.getBytes(StandardCharsets.UTF_8));
     }
 
-    // the rawdata store in memory, encrypted, since the journey gives a login its session; the site behind the test
-    // server, the scripted Chromium and the origins the operator allows
+    // the rawdata store in memory, encrypted, since the journey gives a login its session; the site on the test's
+    // host, the scripted Chromium and the origins the operator allows
     private Map<String, String> configuration() throws IOException {
         Path secrets = folder.resolve("encryption.secrets");
         Files.writeString(secrets, "content.key=AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=\n",
@@ -120,7 +118,7 @@ class JourneyCrawlTest {
         configuration.put("rawdata.encryption.secrets.provider", "safe-configuration");
         configuration.put("rawdata.encryption.secrets.property-resource-path", secrets.toString());
         configuration.put("rawdata.encryption.keys", "content.key");
-        configuration.put("data.collector.http.hostMapping", SimulatedSite.hostMapping(testServer, SITE));
+        configuration.put("data.collector.http.hostMapping", Sites.mapping(siteHost, SITE));
         configuration.put("data.collector.http.request.timeout.seconds", "5");
         configuration.put("data.collector.browser.chromium.endpoints", chromium.endpoint().toString());
         configuration.put("data.collector.browser.chromium.egress-proxy", "http://egress.test:3128");
@@ -153,7 +151,7 @@ class JourneyCrawlTest {
             run(configuration, store);
             // a crawl's position is a hash of its URL
             assertEquals(3, positions(store).size(), "the crawl's three entries, the journey's none");
-            List<SimulatedSite.Request> received = Simulator.site().received();
+            List<SimulatedSite.Request> received = site.received();
             assertEquals(List.of("/robots.txt", "/statements/", "/statements/2026-10.html",
                     "/statements/2026-11.html"), received.stream()
                     .map(request -> request.url().substring(SITE.length())).sorted().toList());
@@ -163,12 +161,12 @@ class JourneyCrawlTest {
 
             run(configuration, store);
             assertEquals(3, positions(store).size(), "the ended crawl writes nothing again");
-            assertEquals(received.size(), Simulator.site().received().size(), "the ended crawl asks nothing");
+            assertEquals(received.size(), site.received().size(), "the ended crawl asks nothing");
         }
         assertEquals(List.of(SITE + "/login", SITE + "/overview", SITE + "/login", SITE + "/overview"),
                 chromium.opened(), "each run runs the journey");
         assertEquals(2, chromium.closes());
-        assertFalse(Simulator.site().received().stream().anyMatch(request -> request.url().contains("elsewhere")),
+        assertFalse(site.received().stream().anyMatch(request -> request.url().contains("elsewhere")),
                 "a link outside the scope is not followed");
     }
 

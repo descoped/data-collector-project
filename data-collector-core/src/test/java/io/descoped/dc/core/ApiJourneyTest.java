@@ -1,8 +1,6 @@
 package io.descoped.dc.core;
 
 import io.descoped.dc.api.plan.PlanException;
-import io.descoped.dc.test.server.TestServer;
-import io.descoped.dc.test.server.TestServerExtension;
 import io.descoped.dc.testkit.Ending;
 import io.descoped.dc.testkit.Run;
 import io.descoped.dc.testkit.RunStatus;
@@ -10,10 +8,8 @@ import io.descoped.dc.testkit.simulator.ScriptedSource.Answer;
 import io.descoped.dc.testkit.simulator.ScriptedSource.Received;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
-import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
 
-import javax.inject.Inject;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
@@ -32,7 +28,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * answer, which see the journey's values. The journey writes nothing to the stream; its steps do. Each test is the
  * text of a specification (EngineCase) against a source it scripts.
  */
-@ExtendWith(TestServerExtension.class)
 class ApiJourneyTest {
 
     static final String TOPIC = "extract";
@@ -106,9 +101,6 @@ class ApiJourneyTest {
 
     static final String KEY = "k3y-value";
 
-    @Inject
-    TestServer testServer;
-
     @TempDir
     Path directory;
 
@@ -130,7 +122,7 @@ class ApiJourneyTest {
     }
 
     EngineCase engineCase(AtomicInteger looks, int doneAfter) {
-        EngineCase engineCase = EngineCase.of(testServer);
+        EngineCase engineCase = EngineCase.of();
         engineCase.source().script(request -> answer(request, looks, doneAfter));
         return engineCase;
     }
@@ -210,7 +202,7 @@ class ApiJourneyTest {
     @Timeout(60)
     void aRequestFollowsItsRedirects() throws Exception {
         AtomicInteger looks = new AtomicInteger();
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             engineCase.source().script(request -> switch (request.path()) {
                 case "/jobs/j1" -> Answer.text(302, "");
                 case "/moved/j1" -> Answer.json("{\"parts\": 2, \"status\": \"done\", \"summary\": [{\"id\": \"s1\"}]}");
@@ -232,7 +224,7 @@ class ApiJourneyTest {
     @Test
     @Timeout(60)
     void aLoginRunsBeforeTheRequestThatNamesIt() throws Exception {
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             engineCase.source().script(request -> "/token".equals(request.path())
                     ? Answer.json("{\"token\": \"t1\"}") : answer(request, new AtomicInteger(), 1));
             Ending ending = engineCase.run(GUARDED.formatted("/jobs", ""));
@@ -249,7 +241,7 @@ class ApiJourneyTest {
     @Test
     @Timeout(60)
     void aLoginGoesOnlyToItsOrigins() throws Exception {
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             engineCase.source().script(request -> Answer.json("{\"token\": \"t1\"}"));
             String text = GUARDED.formatted("https://elsewhere.test/jobs", "");
             PlanException refused = assertThrows(PlanException.class, () -> engineCase.run(text));
@@ -265,7 +257,7 @@ class ApiJourneyTest {
     @Timeout(60)
     void aSecretGoesOnlyToTheOriginsItIsBoundTo() throws Exception {
         String text = GUARDED.formatted("/jobs", "header x-key = secret 'k'");
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             engineCase.settings().secrets(directory, Map.of("k", KEY)).bindOrigins("k", "https://source.test");
             engineCase.source().script(request -> "/token".equals(request.path())
                     ? Answer.json("{\"token\": \"t1\"}") : answer(request, new AtomicInteger(), 1));
@@ -274,7 +266,7 @@ class ApiJourneyTest {
             assertEquals(RunStatus.COMPLETED, ending.status(), ending.causes()::toString);
             assertEquals(KEY, engineCase.source().requests().get(1).header("x-key"));
         }
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             engineCase.settings().secrets(directory, Map.of("k", KEY)).bindOrigins("k", "https://elsewhere.test");
             engineCase.source().script(request -> Answer.json("{\"token\": \"t1\"}"));
             Ending ending = engineCase.run(text);
@@ -329,7 +321,7 @@ class ApiJourneyTest {
                   }
                 }
                 """;
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             engineCase.allowRealRequests();
             engineCase.settings().resolve("intranet.test", "10.1.2.3");
             engineCase.source().script(_ -> Answer.json("{\"status\": \"https://intranet.test/jobs/j1\"}"));

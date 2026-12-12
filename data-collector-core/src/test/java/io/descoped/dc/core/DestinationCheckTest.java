@@ -2,16 +2,12 @@ package io.descoped.dc.core;
 
 import io.descoped.dc.core.executor.DestinationCheck;
 import io.descoped.dc.testkit.RunStatus;
-import io.descoped.dc.test.server.TestServer;
-import io.descoped.dc.test.server.TestServerExtension;
 import io.descoped.dc.testkit.simulator.ScriptedSource.Answer;
 import io.descoped.dc.testkit.Ending;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
-import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
 
-import javax.inject.Inject;
 import java.net.URI;
 import java.nio.file.Path;
 import java.util.List;
@@ -31,7 +27,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * fetcher of a plug-in connects, it is DestinationCheckFetcherTest of the integration
  * tests, which have the scripted fetcher.
  */
-@ExtendWith(TestServerExtension.class)
 @Timeout(value = 60, unit = TimeUnit.SECONDS)
 class DestinationCheckTest {
 
@@ -52,9 +47,6 @@ class DestinationCheckTest {
 
     static final String ITEMS = "{\"items\": [{\"id\": \"1\"}]}";
 
-    @Inject
-    TestServer testServer;
-
     // what the check was asked about
     final List<String> asked = new CopyOnWriteArrayList<>();
 
@@ -64,7 +56,7 @@ class DestinationCheckTest {
     };
 
     EngineCase engineCase(DestinationCheck check) {
-        EngineCase engineCase = EngineCase.of(testServer);
+        EngineCase engineCase = EngineCase.of();
         engineCase.source().script(_ -> Answer.json(ITEMS));
         engineCase.worker(builder -> builder.destinationCheck(check));
         return engineCase;

@@ -9,17 +9,21 @@ import io.descoped.dc.application.health.HealthResourceFactory;
 import io.descoped.dc.core.health.HealthWorkerHistoryResource;
 import io.descoped.dc.server.SpecificationTexts;
 import io.descoped.dc.server.content.ContentStoreComponent;
-import io.descoped.dc.test.recorded.RecordedSource;
 import io.descoped.dc.test.server.TestServer;
 import io.descoped.dc.test.server.TestServerExtension;
-import io.descoped.dc.test.simulator.SimulatedSite;
-import io.descoped.dc.test.simulator.Simulator;
+import io.descoped.dc.test.source.Sites;
+import io.descoped.dc.testkit.simulator.RecordedSource;
+import io.descoped.dc.testkit.simulator.ScriptedSource;
+import io.descoped.dc.testkit.simulator.SimulatedSite;
+import io.descoped.dc.testkit.simulator.SourceHost;
 import io.descoped.dc.testkit.stream.StreamSnapshot;
+import org.junit.jupiter.api.AutoClose;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.extension.ExtendWith;
 
 import javax.inject.Inject;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -64,8 +68,14 @@ class SharedTopicPinTest {
     @Inject
     TestServer testServer;
 
+    // the recording and a site, on a host of the test's own, closed after it
+    final RecordedSource recording = RecordedSource.of(Path.of("src/test/resources/recorded", RECORDING));
+    final SimulatedSite site = new SimulatedSite();
+    @AutoClose
+    final SourceHost host = SourceHost.start().serve(RECORDING, recording).serve(Sites.NAME, site);
+
     String url(String target) {
-        return RecordedSource.baseURL(testServer, RECORDING) + target;
+        return host.url(RECORDING) + target;
     }
 
     Specification slow() {
@@ -181,11 +191,10 @@ class SharedTopicPinTest {
     @Test
     @Timeout(60)
     void thatATaskOnTheTopicARecrawlComparesWithIsRefused() throws Exception {
-        Simulator.site().reset();
-        Simulator.site().serve(SITE + "/", SimulatedSite.Page.html("<html><body>start</body></html>"));
+        site.page(SITE + "/", SimulatedSite.Page.html("<html><body>start</body></html>"));
         DynamicConfiguration configuration = DynamicConfiguration.builder()
                 .values(testServer.getConfiguration().asMap())
-                .value("data.collector.http.hostMapping", SimulatedSite.hostMapping(testServer, SITE))
+                .value("data.collector.http.hostMapping", Sites.mapping(host, SITE))
                 .value("data.collector.limits.crawl-default.spacing", "PT0S")
                 .build();
         ContentStoreComponent store = ContentStoreComponent.create(configuration);
@@ -197,7 +206,7 @@ class SharedTopicPinTest {
             assertNotNull(workerService.createOrRejectTask(crawl(), crawlInto(earlier, null)));
             assertTrue(awaitEnd(workerService, CRAWL), "the earlier crawl ends");
 
-            Simulator.site().onRequest(request -> {
+            site.onRequest(request -> {
                 if (request.url().equals(SITE + "/")) {
                     asked.countDown();
                     try {
@@ -221,21 +230,19 @@ class SharedTopicPinTest {
         } finally {
             answer.countDown();
             workerService.stop();
-            Simulator.site().reset();
         }
     }
 
     @Test
     @Timeout(60)
     void thatASecondSpecificationOnATopicThatIsWrittenIsRefused() throws Exception {
-        RecordedSource.reset(RECORDING);
-        RecordedSource.hold(RECORDING, "GET", "/doc");
+        ScriptedSource.Hold hold = recording.hold("GET", "/doc");
         HealthResourceFactory health = HealthResourceFactory.create();
         ContentStoreComponent store = ContentStoreComponent.create(testServer.getConfiguration());
         WorkerService workerService = new WorkerService(testServer.getConfiguration(),health, null, store);
         try {
             assertNotNull(workerService.createOrRejectTask(slow(), TaskSettings.DEFAULTS));
-            assertTrue(RecordedSource.awaitHeld(RECORDING, 20, TimeUnit.SECONDS), "the slow specification has buffered its entry and waits for its document");
+            assertTrue(hold.awaitArrived(20, TimeUnit.SECONDS), "the slow specification has buffered its entry and waits for its document");
 
             assertNull(workerService.createOrRejectTask(quick(), TaskSettings.DEFAULTS), "the topic has a writer, so the second specification is refused");
             assertNull(workerService.createOrRejectTask(onThePageTopic(), TaskSettings.DEFAULTS), "and so is one that would write to its page topic");
@@ -246,14 +253,14 @@ class SharedTopicPinTest {
             assertNotNull(workerService.createOrRejectTask(named(), new TaskSettings(null, null, null,
                     Map.of("name", "k2-other"), null)), "on another topic, it runs beside the slow one");
             assertTrue(awaitEnd(workerService, NAMED), "the specification on the other topic ends");
-            RecordedSource.release(RECORDING);
+            hold.release();
             assertTrue(awaitEnd(workerService, SLOW), "the slow specification ends");
 
             assertNotNull(workerService.createOrRejectTask(quick(), TaskSettings.DEFAULTS), "the topic is free again");
             assertTrue(awaitEnd(workerService, QUICK), "the quick specification ends");
         } finally {
             // a failure above leaves nothing held and no task running on the shared test server
-            RecordedSource.release(RECORDING);
+            hold.release();
             workerService.stop();
         }
 

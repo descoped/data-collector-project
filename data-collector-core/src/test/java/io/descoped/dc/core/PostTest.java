@@ -1,16 +1,12 @@
 package io.descoped.dc.core;
 
 import io.descoped.dc.testkit.RunStatus;
-import io.descoped.dc.test.server.TestServer;
-import io.descoped.dc.test.server.TestServerExtension;
 import io.descoped.dc.testkit.simulator.ScriptedSource.Answer;
 import io.descoped.dc.testkit.simulator.ScriptedSource.Received;
 import io.descoped.dc.testkit.Ending;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
-import org.junit.jupiter.api.extension.ExtendWith;
 
-import javax.inject.Inject;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -19,18 +15,14 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
  * A POST: a run that posts a form to get a token and pages with it, written as text (EngineCase) against the scripted
  * source. The body publishers a builder makes are BodyPublisherHandlerTest's.
  */
-@ExtendWith(TestServerExtension.class)
 public class PostTest {
-
-    @Inject
-    TestServer testServer;
 
     // a password grant posted as a form, its values read from the configuration; the token it answers is an argument
     // of the feed, which every page requires and sends as its bearer token. The feed is empty, so one page
     @Test
     @Timeout(120)
     void authorizeResource() throws Exception {
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             engineCase.source().script(request -> "/api/authorize".equals(request.path())
                     ? Answer.json("{\"access_token\": \"t0k3n\"}")
                     : Answer.xml("<feed></feed>"));

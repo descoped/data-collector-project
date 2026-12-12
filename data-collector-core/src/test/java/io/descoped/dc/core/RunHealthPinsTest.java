@@ -5,8 +5,6 @@ import io.descoped.dc.testkit.RunStatus;
 import io.descoped.dc.core.health.HealthWorkerMonitor;
 import io.descoped.dc.core.health.HealthWorkerResource;
 import io.descoped.dc.core.observer.EngineObservers;
-import io.descoped.dc.test.server.TestServer;
-import io.descoped.dc.test.server.TestServerExtension;
 import io.descoped.dc.test.source.EventFeed;
 import io.descoped.dc.testkit.simulator.SourceHost;
 import io.descoped.dc.testkit.simulator.ScriptedSource.Answer;
@@ -16,9 +14,7 @@ import io.descoped.dc.testkit.Run;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
-import org.junit.jupiter.api.extension.ExtendWith;
 
-import javax.inject.Inject;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
@@ -37,13 +33,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * a failed run started with runAsync, as the server starts it (from WorkerTest); and a request whose thread is
  * interrupted is not retried.
  */
-@ExtendWith(TestServerExtension.class)
 class RunHealthPinsTest {
 
     static final String EMPTY = "{}";
-
-    @Inject
-    TestServer testServer;
 
     // the monitors a test listens with, removed after it
     private final List<HealthWorkerMonitor> monitors = new CopyOnWriteArrayList<>();
@@ -67,7 +59,7 @@ class RunHealthPinsTest {
     @Test
     @Timeout(120)
     void thatARunUpdatesTheHealthMonitor() throws Exception {
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             engineCase.source().script(request -> Answer.json(EMPTY));
             AtomicReference<HealthWorkerMonitor> monitor = new AtomicReference<>();
 
@@ -92,7 +84,7 @@ class RunHealthPinsTest {
     @Test
     @Timeout(120)
     void thatAFeedUpdatesTheHealthMonitor() throws Exception {
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             engineCase.source().script(request -> Answer.json(EMPTY));
             AtomicReference<HealthWorkerMonitor> monitor = new AtomicReference<>();
 
@@ -158,7 +150,7 @@ class RunHealthPinsTest {
     @Test
     @Timeout(120)
     void thatAnInterruptedRequestIsNotRetried() throws Exception {
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             engineCase.source().script(request -> Answer.json(EMPTY));
             engineCase.settings().configure("data.collector.http.request.retryCount", "3");
             Hold hold = engineCase.source().hold("GET", "/page");

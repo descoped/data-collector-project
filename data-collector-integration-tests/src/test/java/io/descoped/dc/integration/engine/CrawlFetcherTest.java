@@ -9,18 +9,15 @@ import io.descoped.dc.core.executor.SpecificationCheck;
 import io.descoped.dc.core.executor.Worker;
 import io.descoped.dc.testkit.SpecificationCase;
 import io.descoped.dc.test.fetch.ScriptedFetcher;
-import io.descoped.dc.test.server.TestServer;
-import io.descoped.dc.test.server.TestServerExtension;
-import io.descoped.dc.test.simulator.SimulatedSite;
-import io.descoped.dc.test.simulator.SimulatedSite.Page;
-import io.descoped.dc.test.simulator.Simulator;
+import io.descoped.dc.testkit.simulator.SimulatedSite;
+import io.descoped.dc.testkit.simulator.SimulatedSite.Page;
+import io.descoped.dc.test.source.Sites;
+import io.descoped.dc.testkit.simulator.SourceHost;
 import io.descoped.dc.testkit.stream.StreamSnapshot;
-import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.AutoClose;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
-import org.junit.jupiter.api.extension.ExtendWith;
 
-import javax.inject.Inject;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -41,7 +38,6 @@ import static org.junit.jupiter.api.Assertions.assertNull;
  * answers the entry. In a recrawl an HTML page is rendered again and compared by its bytes; the {@code HEAD} of another
  * document asks with the conditions, and a {@code 304} ends it.
  */
-@ExtendWith(TestServerExtension.class)
 class CrawlFetcherTest {
 
     static final String SITE = "https://www.site.test";
@@ -61,28 +57,25 @@ class CrawlFetcherTest {
             }
             """.formatted(RENDERED);
 
-    @Inject
-    TestServer testServer;
-
-    @BeforeEach
-    void reset() {
-        Simulator.site().reset();
-    }
+    // the site, on a host of the test's own, closed after it
+    final SimulatedSite site = new SimulatedSite();
+    @AutoClose
+    final SourceHost siteHost = Sites.serve(site);
 
     @Test
     @Timeout(60)
     void thatTheHtmlOfACrawlIsFetchedThroughItsFetcherAndTheRestThroughHttp() throws Exception {
         byte[] pdf = "%PDF-1.7\n".getBytes(StandardCharsets.UTF_8);
-        Simulator.site().serve(SITE + "/robots.txt", Page.status(404))
-                .serve(SITE + "/", Page.html("<html><body>the site's own page, without links</body></html>"))
-                .serve(SITE + "/a", Page.html("<html><body>a</body></html>"))
-                .serve(SITE + "/doc.pdf", Page.of("application/pdf", pdf))
-                .serve(SITE + "/legacy", Page.status(405));
+        site.page(SITE + "/robots.txt", Page.status(404))
+                .page(SITE + "/", Page.html("<html><body>the site's own page, without links</body></html>"))
+                .page(SITE + "/a", Page.html("<html><body>a</body></html>"))
+                .page(SITE + "/doc.pdf", Page.of("application/pdf", pdf))
+                .page(SITE + "/legacy", Page.status(405));
         String journal = UUID.randomUUID().toString();
         Map<String, String> configuration = new LinkedHashMap<>();
         configuration.put("content.store", "rawdata");
         configuration.put("rawdata.client.provider", "memory");
-        configuration.put("data.collector.http.hostMapping", SimulatedSite.hostMapping(testServer, SITE));
+        configuration.put("data.collector.http.hostMapping", Sites.mapping(siteHost, SITE));
         configuration.put("data.collector.limits.crawl-default.spacing", "PT0S");
         configuration.put(ScriptedFetcher.JOURNAL_KEY, journal);
         try (ContentStore store = ContentStoreInitializer.open("rawdata", configuration)) {
@@ -108,7 +101,7 @@ class CrawlFetcherTest {
             assertEquals(List.of("/ scripted", "/a scripted", "/doc.pdf http", "/legacy scripted"),
                     fetched.stream().sorted().toList(), "the links of the fetcher's page, each through its fetcher");
         }
-        List<String> requests = Simulator.site().requests();
+        List<String> requests = site.requests();
         assertEquals(List.of("GET " + SITE + "/doc.pdf", "GET " + SITE + "/robots.txt", "HEAD " + SITE + "/",
                         "HEAD " + SITE + "/a", "HEAD " + SITE + "/doc.pdf", "HEAD " + SITE + "/legacy"),
                 requests.stream().sorted().toList(), "an HTML page is asked for its HEAD only");
@@ -122,13 +115,13 @@ class CrawlFetcherTest {
     }
 
     private Crawled crawl(String options) throws Exception {
-        Simulator.site().serve(SITE + "/robots.txt", Page.text("User-agent: *\nDisallow: /private\n"))
-                .serve(SITE + "/", Page.html("<html><body>start</body></html>"));
+        site.page(SITE + "/robots.txt", Page.text("User-agent: *\nDisallow: /private\n"))
+                .page(SITE + "/", Page.html("<html><body>start</body></html>"));
         String journal = UUID.randomUUID().toString();
         Map<String, String> configuration = new LinkedHashMap<>();
         configuration.put("content.store", "rawdata");
         configuration.put("rawdata.client.provider", "memory");
-        configuration.put("data.collector.http.hostMapping", SimulatedSite.hostMapping(testServer, SITE));
+        configuration.put("data.collector.http.hostMapping", Sites.mapping(siteHost, SITE));
         configuration.put("data.collector.limits.crawl-default.spacing", "PT0S");
         configuration.put(ScriptedFetcher.JOURNAL_KEY, journal);
         String text = """
@@ -207,22 +200,22 @@ class CrawlFetcherTest {
     @Timeout(60)
     void thatARecrawlRendersItsPagesAgainAndAsksForTheRestWithConditions() throws Exception {
         byte[] pdf = "%PDF-1.7\n".getBytes(StandardCharsets.UTF_8);
-        Simulator.site().serve(SITE + "/robots.txt", Page.status(404))
-                .serve(SITE + "/", Page.html("<html><body>start</body></html>").with("ETag", "\"s1\""))
-                .serve(SITE + "/a", Page.html("<html><body>a</body></html>"))
-                .serve(SITE + "/doc.pdf", Page.of("application/pdf", pdf).with("ETag", "\"d1\""))
-                .serve(SITE + "/legacy", Page.status(405));
+        site.page(SITE + "/robots.txt", Page.status(404))
+                .page(SITE + "/", Page.html("<html><body>start</body></html>").with("ETag", "\"s1\""))
+                .page(SITE + "/a", Page.html("<html><body>a</body></html>"))
+                .page(SITE + "/doc.pdf", Page.of("application/pdf", pdf).with("ETag", "\"d1\""))
+                .page(SITE + "/legacy", Page.status(405));
         String journal = UUID.randomUUID().toString();
         Map<String, String> configuration = new LinkedHashMap<>();
         configuration.put("content.store", "rawdata");
         configuration.put("rawdata.client.provider", "memory");
-        configuration.put("data.collector.http.hostMapping", SimulatedSite.hostMapping(testServer, SITE));
+        configuration.put("data.collector.http.hostMapping", Sites.mapping(siteHost, SITE));
         configuration.put("data.collector.limits.crawl-default.spacing", "PT0S");
         configuration.put(ScriptedFetcher.JOURNAL_KEY, journal);
         List<String> entries = new ArrayList<>();
         try (ContentStore store = ContentStoreInitializer.open("rawdata", configuration)) {
             for (String topic : List.of("site", "again")) {
-                Simulator.site().forgetRequests();
+                site.forgetRequests();
                 Worker.newBuilder()
                         // the fetcher gives the site's ETag of the start page, as a browser gives its source's
                         .specification(SpecificationCase.read(
@@ -249,7 +242,7 @@ class CrawlFetcherTest {
                 "/legacy unchanged 200"), entries.stream().sorted().toList(),
                 "the links of the page rendered again are followed");
         assertEquals(List.of("HEAD " + SITE + "/ null", "HEAD " + SITE + "/a null",
-                "HEAD " + SITE + "/doc.pdf \"d1\"", "HEAD " + SITE + "/legacy null"), Simulator.site().received().stream()
+                "HEAD " + SITE + "/doc.pdf \"d1\"", "HEAD " + SITE + "/legacy null"), site.received().stream()
                 .filter(request -> !request.url().endsWith("/robots.txt"))
                 .map(request -> request.line() + " " + request.header("If-None-Match")).sorted().toList());
         assertEquals(List.of(SITE + "/", SITE + "/", SITE + "/a", SITE + "/a", SITE + "/legacy", SITE + "/legacy"),

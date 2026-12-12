@@ -1,12 +1,8 @@
 package io.descoped.dc.integration.connector;
 
-import io.descoped.dc.test.server.TestServer;
-import io.descoped.dc.test.server.TestServerExtension;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
-import org.junit.jupiter.api.extension.ExtendWith;
 
-import javax.inject.Inject;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
@@ -21,11 +17,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * places and checkpoints of every size. {@code -Dcomparison.seed=... -Dcomparison.walk=...} runs one again alone,
  * {@code -Dcomparison.walks=...} more.
  */
-@ExtendWith(TestServerExtension.class)
 class GeneratedWalksTest {
-
-    @Inject
-    TestServer testServer;
 
     @Test
     @Timeout(value = 20, unit = TimeUnit.MINUTES)
@@ -34,7 +26,7 @@ class GeneratedWalksTest {
         WalkOracle.Coverage coverage = new WalkOracle.Coverage();
         for (int number : WalkGenerator.numbers()) {
             WalkGenerator.WalkCase walkCase = WalkGenerator.generate(WalkGenerator.seed(), number);
-            List<String> wrong = WalkOracle.broken(testServer, walkCase, coverage);
+            List<String> wrong = WalkOracle.broken(walkCase, coverage);
             if (!wrong.isEmpty() && broken.add(number + " " + wrong.getFirst()) && broken.size() == 1) {
                 broken.add(walkCase.describe() + "\n" + String.join("\n", wrong));
             }

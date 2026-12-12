@@ -1,4 +1,0 @@
-[
-  {"method": "GET", "target": "/a%20b?q=a%20b", "status": 200, "headers": {"Content-Type": ["text/plain"]}, "body": "first.txt"},
-  {"method": "GET", "target": "/a%20b?q=a%20b", "status": 200, "headers": {"Content-Type": ["text/plain"]}, "body": "second.txt"}
-]

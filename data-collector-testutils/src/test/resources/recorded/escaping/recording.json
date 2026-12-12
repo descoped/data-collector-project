@@ -1,3 +1,0 @@
-[
-  {"method": "GET", "target": "/x", "status": 200, "headers": {}, "body": "../encoded/first.txt"}
-]

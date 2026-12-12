@@ -3,8 +3,6 @@ package io.descoped.dc.core;
 import io.descoped.dc.testkit.RunStatus;
 import io.descoped.dc.simulator.maskinporten.MaskinportenIssuer;
 import io.descoped.dc.testkit.key.TestKey;
-import io.descoped.dc.test.server.TestServer;
-import io.descoped.dc.test.server.TestServerExtension;
 import io.descoped.dc.testkit.simulator.ScriptedSource.Answer;
 import io.descoped.dc.testkit.simulator.ScriptedSource.Received;
 import io.descoped.dc.testkit.Ending;
@@ -13,13 +11,11 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
-import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
-import javax.inject.Inject;
 import java.nio.file.Path;
 import java.util.Base64;
 import java.util.List;
@@ -40,7 +36,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * it refuses; or the scripted source, which serves metadata of its own. The bundle is made by the kit's TestKey and
  * given to the worker as the server gives it, a directory to scan.
  */
-@ExtendWith(TestServerExtension.class)
 class JwtGrantPinTest {
 
     static final String BUNDLE = "test-certs";
@@ -65,9 +60,6 @@ class JwtGrantPinTest {
 
     // the simulated Maskinporten of a test
     final MaskinportenIssuer maskinporten = new MaskinportenIssuer();
-
-    @Inject
-    TestServer testServer;
 
     @TempDir
     Path scanDir;
@@ -115,7 +107,7 @@ class JwtGrantPinTest {
     // a case whose worker scans the bundle directory, sends Maskinporten's requests to the simulator and the source's
     // to the scripted source, which answers every request
     EngineCase grantCase() {
-        EngineCase engineCase = EngineCase.of(testServer);
+        EngineCase engineCase = EngineCase.of();
         engineCase.serve(maskinporten);
         engineCase.settings().certificates(scanDir).bind(BUNDLE, ISSUERS);
         engineCase.source().script(_ -> Answer.json("{}"));
@@ -199,7 +191,7 @@ class JwtGrantPinTest {
     @Test
     @Timeout(120)
     void thatTheTokenEndpointComesFromTheMetadataAndARefusedGrantFailsAtOnce() throws Exception {
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             engineCase.settings().certificates(scanDir).bind(BUNDLE, ISSUERS);
             engineCase.source().script(request -> switch (request.path()) {
                 case METADATA -> Answer.json("{\"issuer\": \"https://source.test/\", \"token_endpoint\":"
@@ -265,7 +257,7 @@ class JwtGrantPinTest {
     @Timeout(120)
     @ValueSource(ints = {404, 410})
     void thatAnIssuerWithoutRfc8414MetadataIsReadByOpenIdConnectDiscovery(int status) throws Exception {
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             engineCase.settings().certificates(scanDir).bind(BUNDLE, ISSUERS);
             engineCase.source().script(request -> switch (request.path()) {
                 case OIDC -> Answer.json("{\"issuer\":"
@@ -290,7 +282,7 @@ class JwtGrantPinTest {
     @Test
     @Timeout(120)
     void thatMetadataThatFailsIsNotAReasonToTryOpenIdConnect() throws Exception {
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             engineCase.settings().certificates(scanDir).bind(BUNDLE, ISSUERS).configure(BACKOFF, "PT0.01S");
             engineCase.source().script(request -> switch (request.path()) {
                 case OIDC -> Answer.json("{\"issuer\":"
@@ -311,7 +303,7 @@ class JwtGrantPinTest {
     @Test
     @Timeout(120)
     void thatATokenThatIsNotABearerTokenFailsTheLogin() throws Exception {
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             engineCase.settings().certificates(scanDir).bind(BUNDLE, ISSUERS);
             engineCase.source().script(request -> switch (request.path()) {
                 case METADATA -> Answer.json("{\"issuer\": \"https://source.test/\", \"token_endpoint\":"

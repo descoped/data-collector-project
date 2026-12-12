@@ -6,16 +6,12 @@ import io.descoped.dc.core.health.HealthWorkerMonitor;
 import io.descoped.dc.core.health.HealthWorkerResource;
 import io.descoped.dc.core.observer.EngineObservers;
 import io.descoped.dc.core.util.CommonUtils;
-import io.descoped.dc.test.server.TestServer;
-import io.descoped.dc.test.server.TestServerExtension;
 import io.descoped.dc.testkit.simulator.ScriptedSource.Answer;
 import io.descoped.dc.testkit.Ending;
 import io.descoped.dc.testkit.Message;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
-import org.junit.jupiter.api.extension.ExtendWith;
 
-import javax.inject.Inject;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.List;
@@ -33,7 +29,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * refusal names no URL, header value or body, and
  * the request headers of the run's health and manifests are masked.
  */
-@ExtendWith(TestServerExtension.class)
 class MaskingPinsTest {
 
     static final String TOKEN = "eyJhbGciOiJSUzI1NiJ9.secret-token-value";
@@ -54,13 +49,10 @@ class MaskingPinsTest {
             }
             """;
 
-    @Inject
-    TestServer testServer;
-
     // the page is XML that is not closed and holds a token: the run fails, and neither the failure, nor its causes,
     // nor their stack trace hold the token; a cause says of the document what is given, a number
     void assertNotShown(String items, String given) throws Exception {
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             engineCase.source().script(request -> new Answer(200, "application/xml", BROKEN, Duration.ZERO));
 
             Ending ending = engineCase.run(PAGE.formatted(items));
@@ -91,7 +83,7 @@ class MaskingPinsTest {
     @Test
     @Timeout(120)
     void thatARefusalNamesNoUrlHeaderValueOrBody() {
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             PlanException refusal = assertThrows(PlanException.class, () -> engineCase.start("""
                     specification MASKING "a refused text" {
                       uses api 1
@@ -122,7 +114,7 @@ class MaskingPinsTest {
     @Test
     @Timeout(120)
     void thatTheHealthAndTheManifestsMaskASecretHeader() throws Exception {
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             engineCase.source().script(request -> Answer.json("""
                     {"items": [{"id": "1"}]}"""));
             AtomicReference<HealthWorkerMonitor> monitor = new AtomicReference<>();

@@ -3,18 +3,12 @@ package io.descoped.dc.core;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.descoped.dc.testkit.RunStatus;
-import io.descoped.dc.test.server.TestServer;
-import io.descoped.dc.test.server.TestServerExtension;
-import io.descoped.dc.test.simulator.SimulatedSite;
-import io.descoped.dc.test.simulator.SimulatedSite.Page;
-import io.descoped.dc.test.simulator.Simulator;
+import io.descoped.dc.testkit.simulator.SimulatedSite;
+import io.descoped.dc.testkit.simulator.SimulatedSite.Page;
 import io.descoped.dc.testkit.Ending;
 import io.descoped.dc.testkit.Message;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.extension.ExtendWith;
 
-import javax.inject.Inject;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
@@ -34,32 +28,25 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * the commit records of the page topic; the requests the site got; and how a run ends, at the start or on the way. The
  * golden run of the example is {@code SiteCrawlGoldenRunTest}.
  */
-@ExtendWith(TestServerExtension.class)
 class CrawlRunTest {
 
     static final String SITE = "https://www.site.test";
     static final String FILES = "https://files.site.test";
     private static final ObjectMapper JSON = new ObjectMapper();
 
-    @Inject
-    TestServer testServer;
-
-    @BeforeEach
-    void reset() {
-        Simulator.site().reset();
-    }
+    // the site the test lays out, served by each case
+    private final SimulatedSite site = new SimulatedSite();
 
     private EngineCase crawlCase() {
-        EngineCase crawl = EngineCase.of(testServer);
-        crawl.settings().mapping(SimulatedSite.hostMapping(testServer, SITE, FILES));
+        EngineCase crawl = EngineCase.of().site(site, SITE, FILES);
         crawl.configure("data.collector.limits.crawl-default.spacing", "PT0S");
         crawl.configure("data.collector.http.backoff.first", "PT0.01S");
         crawl.configure("data.collector.http.backoff.max", "PT0.02S");
         return crawl;
     }
 
-    private static SimulatedSite site() {
-        return Simulator.site();
+    private SimulatedSite site() {
+        return site;
     }
 
     // a crawl of the site, its lines in the block
@@ -109,19 +96,19 @@ class CrawlRunTest {
     }
 
     private void layOut() {
-        site().serve(SITE + "/robots.txt", Page.text("""
+        site().page(SITE + "/robots.txt", Page.text("""
                         User-agent: *
                         Disallow: /private
                         Sitemap: https://www.site.test/sitemap.xml
                         """))
-                .serve(SITE + "/sitemap.xml", Page.xml(urlset("/a", "/private/x", "/b", "https://elsewhere.test/c",
+                .page(SITE + "/sitemap.xml", Page.xml(urlset("/a", "/private/x", "/b", "https://elsewhere.test/c",
                         "/a", "/doc.pdf", "/gone", "/moved")))
-                .serve(SITE + "/", Page.html("<html><body>start</body></html>"))
-                .serve(SITE + "/a", Page.html("<html><body>a</body></html>"))
-                .serve(SITE + "/b", Page.of("text/plain", "b".getBytes(StandardCharsets.UTF_8)))
-                .serve(SITE + "/doc.pdf", Page.of("application/pdf", "%PDF-1.7\n".getBytes(StandardCharsets.UTF_8)))
-                .serve(SITE + "/gone", Page.status(410))
-                .serve(SITE + "/moved", Page.redirect(301, "https://elsewhere.test/moved"));
+                .page(SITE + "/", Page.html("<html><body>start</body></html>"))
+                .page(SITE + "/a", Page.html("<html><body>a</body></html>"))
+                .page(SITE + "/b", Page.of("text/plain", "b".getBytes(StandardCharsets.UTF_8)))
+                .page(SITE + "/doc.pdf", Page.of("application/pdf", "%PDF-1.7\n".getBytes(StandardCharsets.UTF_8)))
+                .page(SITE + "/gone", Page.status(410))
+                .page(SITE + "/moved", Page.redirect(301, "https://elsewhere.test/moved"));
     }
 
     @Test
@@ -157,16 +144,16 @@ class CrawlRunTest {
     // a hop of an entry is checked as an entry is: in the scope, and where robots.txt allows it, or the override; one
     // that is not is never requested
     private void layOutRedirects() {
-        site().serve(SITE + "/robots.txt", Page.text("User-agent: *\nDisallow: /private/\n"))
-                .serve(FILES + "/robots.txt", Page.text("User-agent: *\nDisallow: /secret/\n"))
-                .serve(SITE + "/sitemap.xml", Page.xml(urlset("/jump", "/to-files", "/fine")))
-                .serve(SITE + "/", Page.html("<html>start</html>"))
-                .serve(SITE + "/jump", Page.redirect(301, "/private/hidden"))
-                .serve(SITE + "/to-files", Page.redirect(302, FILES + "/secret/doc"))
-                .serve(SITE + "/fine", Page.redirect(302, FILES + "/open/doc"))
-                .serve(SITE + "/private/hidden", Page.html("<html>hidden</html>"))
-                .serve(FILES + "/secret/doc", Page.html("<html>secret</html>"))
-                .serve(FILES + "/open/doc", Page.html("<html>open</html>"));
+        site().page(SITE + "/robots.txt", Page.text("User-agent: *\nDisallow: /private/\n"))
+                .page(FILES + "/robots.txt", Page.text("User-agent: *\nDisallow: /secret/\n"))
+                .page(SITE + "/sitemap.xml", Page.xml(urlset("/jump", "/to-files", "/fine")))
+                .page(SITE + "/", Page.html("<html>start</html>"))
+                .page(SITE + "/jump", Page.redirect(301, "/private/hidden"))
+                .page(SITE + "/to-files", Page.redirect(302, FILES + "/secret/doc"))
+                .page(SITE + "/fine", Page.redirect(302, FILES + "/open/doc"))
+                .page(SITE + "/private/hidden", Page.html("<html>hidden</html>"))
+                .page(FILES + "/secret/doc", Page.html("<html>secret</html>"))
+                .page(FILES + "/open/doc", Page.html("<html>open</html>"));
     }
 
     @Test
@@ -193,12 +180,12 @@ class CrawlRunTest {
     @Test
     void aRedirectToAnotherOriginOfTheScopeIsKeptWhole() throws InterruptedException {
         String signed = FILES + "/open/sig-in-the-path-7f3a/doc?X-Amz-Signature=sig-in-the-query-9c1d";
-        site().serve(SITE + "/robots.txt", Page.text("User-agent: *\n"))
-                .serve(FILES + "/robots.txt", Page.text("User-agent: *\n"))
-                .serve(SITE + "/sitemap.xml", Page.xml(urlset("/fine")))
-                .serve(SITE + "/", Page.html("<html>start</html>"))
-                .serve(SITE + "/fine", Page.redirect(302, signed))
-                .serve(signed, Page.html("<html>open</html>"));
+        site().page(SITE + "/robots.txt", Page.text("User-agent: *\n"))
+                .page(FILES + "/robots.txt", Page.text("User-agent: *\n"))
+                .page(SITE + "/sitemap.xml", Page.xml(urlset("/fine")))
+                .page(SITE + "/", Page.html("<html>start</html>"))
+                .page(SITE + "/fine", Page.redirect(302, signed))
+                .page(signed, Page.html("<html>open</html>"));
         try (EngineCase crawl = crawlCase()) {
             Ending ending = crawl.run(text("""
                     within "/"
@@ -240,10 +227,10 @@ class CrawlRunTest {
     @Test
     void aHostWithoutLimitsHasTheCrawlDefaults() throws InterruptedException {
         List<String> paths = IntStream.range(0, 6).mapToObj(i -> "/d" + i).toList();
-        site().serve(SITE + "/robots.txt", Page.status(404))
-                .serve(SITE + "/sitemap.xml", Page.xml(urlset(paths.toArray(String[]::new))))
-                .serve(SITE + "/", Page.html("<html>start</html>"));
-        paths.forEach(path -> site().serve(SITE + path, Page.html("<html>" + path + "</html>")));
+        site().page(SITE + "/robots.txt", Page.status(404))
+                .page(SITE + "/sitemap.xml", Page.xml(urlset(paths.toArray(String[]::new))))
+                .page(SITE + "/", Page.html("<html>start</html>"));
+        paths.forEach(path -> site().page(SITE + path, Page.html("<html>" + path + "</html>")));
         String text = text("""
                 within "/"
                 sitemaps from "/sitemap.xml\"""");
@@ -308,7 +295,7 @@ class CrawlRunTest {
     @Test
     void aRobotsTxtThatCannotBeReadFailsTheRunBeforeAPageIsFetched() throws InterruptedException {
         layOut();
-        site().serve(SITE + "/robots.txt", Page.status(503));
+        site().page(SITE + "/robots.txt", Page.status(503));
         try (EngineCase crawl = crawlCase()) {
             Ending ending = crawl.run(text("""
                     within "/"
@@ -329,10 +316,10 @@ class CrawlRunTest {
     void robotsTxtIsReadThroughFiveRedirectsAndNoMore() throws InterruptedException {
         layOut();
         for (int i = 1; i <= 5; i++) {
-            site().serve(SITE + "/robots" + i, Page.redirect(302, SITE + "/robots" + (i + 1)));
+            site().page(SITE + "/robots" + i, Page.redirect(302, SITE + "/robots" + (i + 1)));
         }
-        site().serve(SITE + "/robots.txt", Page.redirect(301, SITE + "/robots1"));
-        site().serve(SITE + "/robots6", Page.status(404));
+        site().page(SITE + "/robots.txt", Page.redirect(301, SITE + "/robots1"));
+        site().page(SITE + "/robots6", Page.status(404));
         try (EngineCase crawl = crawlCase()) {
             crawl.configure("data.collector.http.redirects.max", "1");
             Ending ending = crawl.run(text("""
@@ -342,7 +329,7 @@ class CrawlRunTest {
             assertTrue(ending.causes().getFirst().contains("cannot be read"), ending.causes()::toString);
         }
         site().forgetRequests();
-        site().serve(SITE + "/robots.txt", Page.redirect(301, SITE + "/robots2"));
+        site().page(SITE + "/robots.txt", Page.redirect(301, SITE + "/robots2"));
         try (EngineCase crawl = crawlCase()) {
             crawl.configure("data.collector.http.redirects.max", "1");
             Ending ending = crawl.run(text("""
@@ -358,7 +345,7 @@ class CrawlRunTest {
     @Test
     void anOverrideOfAListedHostFetchesWhatRobotsDisallows() throws InterruptedException {
         layOut();
-        site().serve(SITE + "/private/x", Page.html("<html>x</html>"));
+        site().page(SITE + "/private/x", Page.html("<html>x</html>"));
         try (EngineCase crawl = crawlCase()) {
             crawl.configure("data.collector.crawl.robots-override-hosts", "*.site.test");
             Ending ending = crawl.run(text("""
@@ -395,7 +382,7 @@ class CrawlRunTest {
     @Test
     void anOverrideAtTheRootBypassesARobotsTxtThatCannotBeRead() throws InterruptedException {
         layOut();
-        site().serve(SITE + "/robots.txt", Page.status(500));
+        site().page(SITE + "/robots.txt", Page.status(500));
         try (EngineCase crawl = crawlCase()) {
             crawl.configure("data.collector.crawl.robots-override-hosts", "www.site.test");
             Ending ending = crawl.run(text("""
@@ -411,7 +398,7 @@ class CrawlRunTest {
     @Test
     void aCrawlDelayAboveTheMostFailsTheRunAtTheStart() throws InterruptedException {
         layOut();
-        site().serve(SITE + "/robots.txt", Page.text("User-agent: *\nCrawl-delay: 60\n"));
+        site().page(SITE + "/robots.txt", Page.text("User-agent: *\nCrawl-delay: 60\n"));
         try (EngineCase crawl = crawlCase()) {
             Ending ending = crawl.run(text("""
                     within "/"
@@ -427,11 +414,11 @@ class CrawlRunTest {
     @Test
     void tenFailedEntriesInARowFailTheRun() throws InterruptedException {
         List<String> paths = IntStream.range(0, 14).mapToObj(i -> "/e" + i).toList();
-        site().serve(SITE + "/robots.txt", Page.status(404))
-                .serve(SITE + "/sitemap.xml", Page.xml(urlset(paths.toArray(String[]::new))))
-                .serve(SITE + "/", Page.html("<html>start</html>"));
-        paths.forEach(path -> site().serve(SITE + path, Page.status(500)));
-        site().serve(SITE + "/e0", Page.html("<html>e0</html>"));
+        site().page(SITE + "/robots.txt", Page.status(404))
+                .page(SITE + "/sitemap.xml", Page.xml(urlset(paths.toArray(String[]::new))))
+                .page(SITE + "/", Page.html("<html>start</html>"));
+        paths.forEach(path -> site().page(SITE + path, Page.status(500)));
+        site().page(SITE + "/e0", Page.html("<html>e0</html>"));
         try (EngineCase crawl = crawlCase()) {
             Ending ending = crawl.run(text("""
                     within "/"
@@ -452,13 +439,13 @@ class CrawlRunTest {
     @Test
     void theFailedEntriesInARowCountOnAcrossAResume() throws InterruptedException {
         List<String> paths = IntStream.range(0, 20).mapToObj(i -> "/e" + i).toList();
-        site().serve(SITE + "/robots.txt", Page.status(404))
-                .serve(SITE + "/sitemap.xml", Page.xml(urlset(paths.toArray(String[]::new))))
-                .serve(SITE + "/", Page.html("<html>start</html>"));
-        paths.forEach(path -> site().serve(SITE + path, Page.html("<html>" + path + "</html>")));
+        site().page(SITE + "/robots.txt", Page.status(404))
+                .page(SITE + "/sitemap.xml", Page.xml(urlset(paths.toArray(String[]::new))))
+                .page(SITE + "/", Page.html("<html>start</html>"));
+        paths.forEach(path -> site().page(SITE + path, Page.html("<html>" + path + "</html>")));
         // the first batch is / and /e0 to /e14: it ends with two entries that fail, and the next starts with a third
-        site().serve(SITE + "/e13", Page.status(500)).serve(SITE + "/e14", Page.status(500))
-                .serve(SITE + "/e15", Page.status(500));
+        site().page(SITE + "/e13", Page.status(500)).page(SITE + "/e14", Page.status(500))
+                .page(SITE + "/e15", Page.status(500));
         String text = text("""
                 within "/"
                 sitemaps from "/sitemap.xml\"""");
@@ -481,7 +468,7 @@ class CrawlRunTest {
             assertEquals(16, crawl.messages("site").size(), "nothing more written");
             assertEquals(2, commits(crawl).size());
 
-            site().serve(SITE + "/e15", Page.html("<html>/e15</html>"));
+            site().page(SITE + "/e15", Page.html("<html>/e15</html>"));
             Ending answered = crawl.run(text);
             assertEquals(RunStatus.COMPLETED, answered.status(), answered.causes()::toString);
             List<String> stream = stream(crawl);
@@ -494,10 +481,10 @@ class CrawlRunTest {
     @Test
     void theTaskLimitCountsTheEntriesStarted() throws InterruptedException {
         List<String> paths = IntStream.range(0, 40).mapToObj(i -> "/p" + i).toList();
-        site().serve(SITE + "/robots.txt", Page.status(404))
-                .serve(SITE + "/sitemap.xml", Page.xml(urlset(paths.toArray(String[]::new))))
-                .serve(SITE + "/", Page.html("<html>start</html>"));
-        paths.forEach(path -> site().serve(SITE + path, Page.html("<html>" + path + "</html>")));
+        site().page(SITE + "/robots.txt", Page.status(404))
+                .page(SITE + "/sitemap.xml", Page.xml(urlset(paths.toArray(String[]::new))))
+                .page(SITE + "/", Page.html("<html>start</html>"));
+        paths.forEach(path -> site().page(SITE + path, Page.html("<html>" + path + "</html>")));
         try (EngineCase crawl = crawlCase()) {
             crawl.settings().stopAtNumberOfIterations(20);
             String text = text("""
@@ -527,10 +514,10 @@ class CrawlRunTest {
     void aLongSeedingResumesAfterItsFirstRecord() throws InterruptedException {
         List<String> first = IntStream.range(0, 17_000).mapToObj(i -> "/one/" + i).toList();
         List<String> second = IntStream.range(0, 2_999).mapToObj(i -> "/two/" + i).toList();
-        site().serve(SITE + "/robots.txt", Page.status(404))
-                .serve(SITE + "/one.xml", Page.xml(urlset(first.toArray(String[]::new))))
-                .serve(SITE + "/two.xml", Page.status(503))
-                .serve(SITE + "/", Page.html("<html>start</html>"));
+        site().page(SITE + "/robots.txt", Page.status(404))
+                .page(SITE + "/one.xml", Page.xml(urlset(first.toArray(String[]::new))))
+                .page(SITE + "/two.xml", Page.status(503))
+                .page(SITE + "/", Page.html("<html>start</html>"));
         String text = text("""
                 within "/"
                 sitemaps from "/one.xml", "/two.xml"
@@ -545,7 +532,7 @@ class CrawlRunTest {
             assertEquals(List.of(), crawl.messages("site"));
             assertNull(records.getFirst().get("sitemaps"), "one.xml is reported when it is read to its end");
 
-            site().serve(SITE + "/two.xml", Page.xml(urlset(second.toArray(String[]::new))));
+            site().page(SITE + "/two.xml", Page.xml(urlset(second.toArray(String[]::new))));
             crawl.settings().stopAtNumberOfIterations(2);
             Ending resumed = crawl.run(text);
             assertEquals(RunStatus.COMPLETED, resumed.status(), resumed.causes()::toString);

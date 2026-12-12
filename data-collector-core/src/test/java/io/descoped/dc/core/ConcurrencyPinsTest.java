@@ -1,23 +1,18 @@
 package io.descoped.dc.core;
 
 import io.descoped.dc.testkit.RunStatus;
-import io.descoped.dc.test.server.TestServer;
-import io.descoped.dc.test.server.TestServerExtension;
 import io.descoped.dc.testkit.simulator.ScriptedSource;
 import io.descoped.dc.testkit.simulator.ScriptedSource.Answer;
 import io.descoped.dc.testkit.simulator.ScriptedSource.Received;
-import io.descoped.dc.test.simulator.Simulator;
 import io.descoped.dc.testkit.Ending;
 import io.descoped.dc.testkit.Run;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
-import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
-import javax.inject.Inject;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.time.Duration;
@@ -43,7 +38,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * looks again after a short window to see that no more came; a slow machine can only make the window less able to catch
  * more, never make the test fail.
  */
-@ExtendWith(TestServerExtension.class)
 class ConcurrencyPinsTest {
 
     static final String TOPIC = "concurrency";
@@ -99,9 +93,6 @@ class ConcurrencyPinsTest {
             }
             """;
 
-    @Inject
-    TestServer testServer;
-
     Set<Path> tempFiles;
     // the script adds to it on the source's threads
     final List<byte[]> served = new CopyOnWriteArrayList<>();
@@ -116,10 +107,9 @@ class ConcurrencyPinsTest {
         served.forEach(body -> LeftBehindFiles.deleteHolding(tempFiles, body));
     }
 
-    // a case once no request of an earlier test is in flight at the source, so its counts are this test's
+    // a case with a source of its own, so its counts are this test's
     EngineCase quietCase() {
-        EngineCase.await(() -> Simulator.scripted().inFlight() == 0, "no request of an earlier test is in flight");
-        return EngineCase.of(testServer);
+        return EngineCase.of();
     }
 
     static String ids(int from, int to) {

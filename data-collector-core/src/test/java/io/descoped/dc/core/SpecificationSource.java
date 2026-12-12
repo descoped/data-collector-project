@@ -32,7 +32,7 @@ public final class SpecificationSource {
     public static final Path SPECS = Path.of("src/test/specs");
 
     /**
-     * The specification the server's tests run against the test server's event feed.
+     * The specification the server's tests run against the event feed of dc's tests ({@code EventFeed}).
      */
     public static final Path PAGE_TEST = REPOSITORY.resolve("data-collector-server/src/test/resources/page-test.dc");
 

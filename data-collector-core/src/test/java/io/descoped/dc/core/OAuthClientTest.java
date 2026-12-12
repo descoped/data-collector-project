@@ -9,13 +9,10 @@ import io.descoped.dc.core.util.CommonUtils;
 import io.descoped.dc.simulator.entra.EntraIssuer;
 import io.descoped.dc.testkit.key.TestKey;
 import io.descoped.dc.testkit.log.CapturedLog;
-import io.descoped.dc.test.server.TestServer;
-import io.descoped.dc.test.server.TestServerExtension;
 import io.descoped.dc.testkit.simulator.OAuthIssuer;
 import io.descoped.dc.testkit.simulator.OAuthIssuer.Client;
 import io.descoped.dc.testkit.simulator.OAuthIssuer.Received;
 import io.descoped.dc.testkit.simulator.ScriptedSource.Answer;
-import io.descoped.dc.test.simulator.Simulator;
 import io.descoped.dc.testkit.Ending;
 import io.descoped.dc.testkit.Message;
 import io.descoped.dc.testkit.Run;
@@ -23,10 +20,8 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
-import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
 
-import javax.inject.Inject;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -58,7 +53,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * description is logged with what the login sent masked, a redirect that fails the login, and secret '...' kept out of
  * the stream, the logs, a failure and a dry run's answer.
  */
-@ExtendWith(TestServerExtension.class)
 class OAuthClientTest {
 
     static final String CLIENT_ID = "client-1";
@@ -92,9 +86,6 @@ class OAuthClientTest {
     static TestKey material;
     static KeyPair rsa;
 
-    @Inject
-    TestServer testServer;
-
     @TempDir
     Path directory;
 
@@ -120,7 +111,7 @@ class OAuthClientTest {
 
     // a case that serves the issuer, and whose source answers every request
     EngineCase oauthCase() {
-        EngineCase engineCase = EngineCase.of(testServer);
+        EngineCase engineCase = EngineCase.of();
         engineCase.serve(oauth);
         engineCase.source().script(_ -> Answer.json("{}"));
         return engineCase;
@@ -284,7 +275,7 @@ class OAuthClientTest {
         String text = ENTRA.formatted("client certificate \"client-certs\"\n    audience token endpoint");
         for (boolean audience : List.of(true, false)) {
             oauth = new EntraIssuer().client(Client.withCertificate(CLIENT_ID, material.certificate()));
-            try (EngineCase engineCase = EngineCase.of(testServer)) {
+            try (EngineCase engineCase = EngineCase.of()) {
                 engineCase.source().script(_ -> Answer.json("{}"));
                 engineCase.serve(oauth);
                 engineCase.settings().certificates(directory).bind("client-certs", issuer);
@@ -328,7 +319,7 @@ class OAuthClientTest {
     @Timeout(120)
     void thatAClientSecretLoginOfEntrasShapeIsIssued() throws Exception {
         oauth = new EntraIssuer().client(Client.withSecret(CLIENT_ID, CLIENT_SECRET));
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             engineCase.source().script(_ -> Answer.json("{}"));
             engineCase.serve(oauth);
             engineCase.settings().bind("client-pw", EntraIssuer.issuer(EntraIssuer.TENANT))
@@ -674,7 +665,7 @@ class OAuthClientTest {
                 }
                 """;
         String secret = "s3cr3t-value";
-        try (CapturedLog log = CapturedLog.open(); EngineCase engineCase = EngineCase.of(testServer)) {
+        try (CapturedLog log = CapturedLog.open(); EngineCase engineCase = EngineCase.of()) {
             engineCase.settings().health().secrets(directory, Map.of("source.password", secret))
                     .bindOrigins("source.password", "https://source.test");
             engineCase.source().script(_ -> Answer.json("{\"items\": [{\"id\": \"1\"}]}"));
@@ -722,7 +713,7 @@ class OAuthClientTest {
                   }
                 }
                 """;
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             engineCase.settings().bindOrigins("absent", "https://source.test");
             engineCase.source().script(_ -> Answer.json("{}"));
             Ending ending = engineCase.run(text);
@@ -730,7 +721,7 @@ class OAuthClientTest {
             assertTrue(ending.causes().toString().contains("no secrets provider"), ending.causes()::toString);
             assertEquals(List.of(), engineCase.source().requests());
         }
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             engineCase.settings().secrets(directory, Map.of("other", "x")).bindOrigins("absent", "https://source.test");
             engineCase.source().script(_ -> Answer.json("{}"));
             Ending ending = engineCase.run(text);

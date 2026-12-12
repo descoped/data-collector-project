@@ -8,7 +8,6 @@ import io.descoped.dc.integration.connector.WalkGenerator.WalkCase;
 import io.descoped.dc.testkit.RunStatus;
 import io.descoped.dc.test.connector.CatalogSource;
 import io.descoped.dc.testkit.content.RefusingContentStore;
-import io.descoped.dc.test.server.TestUriResolver;
 import io.descoped.dc.testkit.Ending;
 import io.descoped.dc.testkit.Message;
 import io.descoped.dc.testkit.engine.CaseEngine;
@@ -291,13 +290,12 @@ final class WalkOracle {
     /**
      * Runs a case on the engine, pass by pass, and gives what its runs break of the reference.
      *
-     * @param testServer the test server
      * @param walkCase   the case
      * @param coverage   what the case covers is counted here
      * @return each difference, as text; empty when the runs are the reference's
      * @throws InterruptedException when the test is interrupted
      */
-    static List<String> broken(TestUriResolver testServer, WalkCase walkCase, Coverage coverage)
+    static List<String> broken(WalkCase walkCase, Coverage coverage)
             throws InterruptedException {
         List<String> broken = new ArrayList<>();
         String topic = WalkGenerator.TOPIC;
@@ -306,7 +304,7 @@ final class WalkOracle {
         TreeMap<String, Part> parts = new TreeMap<>();
         List<Place> expected = new ArrayList<>();
         AtomicReference<Integer> limit = new AtomicReference<>();
-        try (ConnectorCase engineCase = ConnectorCase.of(testServer)) {
+        try (ConnectorCase engineCase = ConnectorCase.of()) {
             CaseEngine.worker(engineCase, builder -> {
                 if (limit.get() != null) {
                     builder.stopAtNumberOfIterations(limit.get());

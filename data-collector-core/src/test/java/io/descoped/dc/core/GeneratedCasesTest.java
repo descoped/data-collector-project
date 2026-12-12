@@ -1,13 +1,10 @@
 package io.descoped.dc.core;
 
 import io.descoped.dc.core.CaseRunner.CaseOutcome;
-import io.descoped.dc.test.server.TestServer;
-import io.descoped.dc.test.server.TestServerExtension;
+import org.junit.jupiter.api.AutoClose;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
-import org.junit.jupiter.api.extension.ExtendWith;
 
-import javax.inject.Inject;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
@@ -34,16 +31,18 @@ import static org.junit.jupiter.api.Assertions.fail;
  * held to the reference ({@link ListingOracle}); {@code -Dcomparison.seed=... -Dcomparison.listing=...} runs one
  * again alone, {@code -Dcomparison.listings=...} more.
  */
-@ExtendWith(TestServerExtension.class)
 class GeneratedCasesTest {
 
-    @Inject
-    TestServer testServer;
+    // a runner of the made-up cases and one of the made-up crawls, each with a host of its own, closed after each test
+    @AutoClose
+    final CaseRunner caseRunner = new CaseRunner();
+    @AutoClose
+    final CrawlRunner crawlRunner = new CrawlRunner();
 
     @Test
     @Timeout(value = 60, unit = TimeUnit.MINUTES)
     void thatEveryCaseKeepsTheGuaranteesOfTheStream() throws InterruptedException {
-        CaseRunner runner = new CaseRunner(testServer);
+        CaseRunner runner = caseRunner;
         CaseCoverage coverage = new CaseCoverage();
         List<Integer> broken = new ArrayList<>();
         GeneratedCase first = null;
@@ -79,7 +78,7 @@ class GeneratedCasesTest {
     @Test
     @Timeout(value = 30, unit = TimeUnit.MINUTES)
     void thatEveryCrawlKeepsTheGuaranteesOfTheStream() throws InterruptedException {
-        CrawlRunner runner = new CrawlRunner(testServer);
+        CrawlRunner runner = crawlRunner;
         CaseCoverage coverage = CaseCoverage.ofCrawls();
         List<Integer> broken = new ArrayList<>();
         GeneratedCrawl first = null;
@@ -116,7 +115,7 @@ class GeneratedCasesTest {
     @Test
     @Timeout(value = 30, unit = TimeUnit.MINUTES)
     void thatARecrawlOfEveryCrawlsUnchangedSiteGivesTheCrawlUnchanged() throws InterruptedException {
-        CrawlRunner runner = new CrawlRunner(testServer);
+        CrawlRunner runner = crawlRunner;
         List<String> broken = new ArrayList<>();
         int recrawled = 0;
         int resumed = 0;
@@ -149,7 +148,7 @@ class GeneratedCasesTest {
         List<String> broken = new ArrayList<>();
         for (int number : ListingGenerator.numbers()) {
             ListingGenerator.ListingCase listingCase = ListingGenerator.generate(CaseGenerator.seed(), number);
-            List<String> wrong = ListingOracle.broken(testServer, listingCase);
+            List<String> wrong = ListingOracle.broken(listingCase);
             if (!wrong.isEmpty() && broken.add(number + " " + wrong.getFirst()) && broken.size() == 1) {
                 broken.add(listingCase.describe() + "\n" + String.join("\n", wrong));
             }

@@ -7,16 +7,12 @@ import io.descoped.dc.core.executor.ParameterException;
 import io.descoped.dc.core.executor.Worker;
 import io.descoped.dc.testkit.RunStatus;
 import io.descoped.dc.core.util.CommonUtils;
-import io.descoped.dc.test.server.TestServer;
-import io.descoped.dc.test.server.TestServerExtension;
 import io.descoped.dc.testkit.simulator.ScriptedSource.Answer;
 import io.descoped.dc.testkit.simulator.ScriptedSource.Received;
 import io.descoped.dc.testkit.Message;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
-import org.junit.jupiter.api.extension.ExtendWith;
 
-import javax.inject.Inject;
 import java.util.List;
 import java.util.Map;
 
@@ -31,18 +27,14 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * specification's. Each test is the text of a specification (EngineCase) against the
  * scripted source, which answers /items-w and /first with two items, 1001 and 1002, and anything else with no items.
  */
-@ExtendWith(TestServerExtension.class)
 class RunStartVariablesTest {
 
     static final String TOPIC = "variables";
     static final String SECRET = "s3cr3t";
     static final String FAILED_AT_THE_START = "The default of the specification's parameter 'bad' could not be had";
 
-    @Inject
-    TestServer testServer;
-
-    static EngineCase variablesCase(TestServer testServer) {
-        EngineCase engineCase = EngineCase.of(testServer);
+    static EngineCase variablesCase() {
+        EngineCase engineCase = EngineCase.of();
         engineCase.source().script(RunStartVariablesTest::answer);
         engineCase.settings().configure("spec.token", SECRET);
         return engineCase;
@@ -62,7 +54,7 @@ class RunStartVariablesTest {
     @Test
     @Timeout(120)
     void thatAStepBeforeAnyFeedSeesTheEvaluatedValuesAndALaterVariableReadsAnEarlierOne() throws Exception {
-        try (EngineCase engineCase = variablesCase(testServer)) {
+        try (EngineCase engineCase = variablesCase()) {
             assertEquals(RunStatus.COMPLETED, engineCase.run("""
                     specification VARIABLES "evaluated at the start" {
                       uses api 1
@@ -86,7 +78,7 @@ class RunStartVariablesTest {
     @Test
     @Timeout(120)
     void thatAParameterATaskGivesWinsAndIsNotEvaluated() throws Exception {
-        try (EngineCase engineCase = variablesCase(testServer)) {
+        try (EngineCase engineCase = variablesCase()) {
             engineCase.settings().parameter("v", "${worker}").parameter("kind", "w");
             assertEquals(RunStatus.COMPLETED, engineCase.run("""
                     specification VARIABLES "worker variables" {
@@ -120,7 +112,7 @@ class RunStartVariablesTest {
     @Test
     @Timeout(120)
     void thatAVariableThatReadsANameNobodySetsIsRefused() {
-        try (EngineCase engineCase = variablesCase(testServer)) {
+        try (EngineCase engineCase = variablesCase()) {
             PlanException refused = assertThrows(PlanException.class, () -> engineCase.start("""
                     specification VARIABLES "a failing variable" {
                       uses api 1
@@ -149,7 +141,7 @@ class RunStartVariablesTest {
     @Test
     @Timeout(120)
     void thatADefaultThatCannotBeFilledInShowsNoValue() {
-        try (EngineCase engineCase = variablesCase(testServer)) {
+        try (EngineCase engineCase = variablesCase()) {
             ParameterException failed = assertThrows(ParameterException.class, () -> engineCase.run("""
                     specification VARIABLES "a failing default" {
                       uses api 1
@@ -210,7 +202,7 @@ class RunStartVariablesTest {
     @Test
     @Timeout(120)
     void thatTwoFeedsStartFromTheVariablesOfTheRunsStart() throws Exception {
-        try (EngineCase engineCase = variablesCase(testServer)) {
+        try (EngineCase engineCase = variablesCase()) {
             assertEquals(RunStatus.COMPLETED, engineCase.run("""
                     specification VARIABLES "two feeds" {
                       uses api 1, jq 1

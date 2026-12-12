@@ -619,8 +619,8 @@ removal or a change needs a major. The contracts of the plug-ins (`io.descoped.d
 `io.descoped.dc.testkit.connector`, in the kit, for those that read, check and run texts with dc,
 `ConnectorGrammarContract` and `ConnectorContract`) are
 described in [writing plug-ins](plugins.md). `data-collector-testutils` is the harness of dc's own tests, with its
-test server and the scripted OAuth issuer of a journey, and may change in any version; a case for a journey that uses
-them, as the sample's `JourneyOAuthTest` does, depends on types that are not stable.
+test server, and may change in any version; a test that uses it, as the integration tests' `JourneyOAuthTest` does
+for its site, depends on types that are not stable.
 
 `TestKitApiTest` holds the kit's signatures and `TestKitBaseApiTest` its base's. Each reads every class of its
 module's exported packages as it was built, and every class a caller sees there (public, or protected in a class open

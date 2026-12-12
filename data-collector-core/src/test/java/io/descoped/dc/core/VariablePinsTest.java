@@ -1,16 +1,12 @@
 package io.descoped.dc.core;
 
 import io.descoped.dc.testkit.RunStatus;
-import io.descoped.dc.test.server.TestServer;
-import io.descoped.dc.test.server.TestServerExtension;
 import io.descoped.dc.testkit.simulator.ScriptedSource.Answer;
 import io.descoped.dc.testkit.Ending;
 import io.descoped.dc.testkit.Message;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
-import org.junit.jupiter.api.extension.ExtendWith;
 
-import javax.inject.Inject;
 import java.util.Arrays;
 import java.util.List;
 
@@ -21,7 +17,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
  * behaviours), written as text on EngineCase. Each pins what the engine does, also where that looks wrong; a test of
  * an odd behaviour carries the tag "odd" and names its id.
  */
-@ExtendWith(TestServerExtension.class)
 class VariablePinsTest {
 
     static final String TOPIC = "variables";
@@ -29,9 +24,6 @@ class VariablePinsTest {
     static final String START = "/start";
 
     static final String LIST = "/list";
-
-    @Inject
-    TestServer testServer;
 
     static List<String> get(String... targets) {
         return Arrays.stream(targets).map(target -> GET + " " + target).toList();
@@ -42,7 +34,7 @@ class VariablePinsTest {
     @Test
     @Timeout(120)
     void thatAStepAfterACallReadsItsOwnFunctionsResponse() throws Exception {
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             engineCase.source().script(request -> switch (request.path()) {
                 case START -> Answer.json("""
                         {"x": "from-start"}""");
@@ -78,7 +70,7 @@ class VariablePinsTest {
     @Test
     @Timeout(120)
     void thatItemsAfterACallSplitTheirOwnFunctionsResponse() throws Exception {
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             engineCase.source().script(request -> Answer.json(LIST.equals(request.path()) ? """
                     {"items": [{"id": "1"}, {"id": "2"}]}""" : """
                     {"items": [{"id": "8"}, {"id": "9"}]}"""));
@@ -112,7 +104,7 @@ class VariablePinsTest {
     @Test
     @Timeout(120)
     void thatAPageWithACallBeforeItsItemsPagesOnItsOwnResponse() throws Exception {
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             engineCase.source().script(request -> Answer.json(!"/items".equals(request.path()) ? """
                     {"items": [{"id": "8"}, {"id": "9"}]}""" : "0".equals(request.query("page")) ? """
                     {"items": [{"id": "1"}, {"id": "2"}], "next": "1"}""" : """
@@ -150,7 +142,7 @@ class VariablePinsTest {
     @Test
     @Timeout(120)
     void thatACalledFunctionGivesNothingBack() throws Exception {
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             engineCase.source().script(request -> Answer.json(START.equals(request.path()) ? """
                     {"name": "n1"}""" : """
                     {"v": "from-a"}"""));
@@ -189,7 +181,7 @@ class VariablePinsTest {
     @Test
     @Timeout(120)
     void thatWhatAStepInAnEachGivesBackIsNotSeenAfterIt() throws Exception {
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             engineCase.source().script(request -> Answer.json(START.equals(request.path()) ? """
                     {"parts": [{"name": "p1"}]}""" : """
                     {"v": "from-a"}"""));

@@ -1,16 +1,12 @@
 package io.descoped.dc.core;
 
 import io.descoped.dc.testkit.RunStatus;
-import io.descoped.dc.test.server.TestServer;
-import io.descoped.dc.test.server.TestServerExtension;
 import io.descoped.dc.testkit.simulator.ScriptedSource.Answer;
 import io.descoped.dc.testkit.simulator.ScriptedSource.Received;
 import io.descoped.dc.testkit.Ending;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
-import org.junit.jupiter.api.extension.ExtendWith;
 
-import javax.inject.Inject;
 import java.util.List;
 import java.util.Map;
 
@@ -28,7 +24,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * a specification (EngineCase) against a source it scripts, and looks at the headers the source got and at the
  * manifest stored with each entry.
  */
-@ExtendWith(TestServerExtension.class)
 class SpecificationHeadersTest {
 
     static final String TOPIC = "headers";
@@ -40,9 +35,6 @@ class SpecificationHeadersTest {
     static final String X_BOTH = "x-both";
     static final String REFUSED = "GET /refused";
     static final List<String> REQUESTS = List.of("GET /start", "GET /item/one", "GET /item/two");
-
-    @Inject
-    TestServer testServer;
 
     // start, then the item function twice, with v one and then two; each item request publishes its one item. The
     // headers of the source are put in at the mark.
@@ -83,7 +75,7 @@ class SpecificationHeadersTest {
     }
 
     EngineCase headersCase() {
-        EngineCase engineCase = EngineCase.of(testServer);
+        EngineCase engineCase = EngineCase.of();
         engineCase.source().script(SpecificationHeadersTest::headers);
         engineCase.settings().configure("spec.token", SECRET);
         return engineCase;

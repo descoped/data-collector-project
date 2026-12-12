@@ -7,18 +7,14 @@ import io.descoped.dc.api.observer.RequestEvent;
 import io.descoped.dc.testkit.RunStatus;
 import io.descoped.dc.core.metrics.MetricSamples;
 import io.descoped.dc.testkit.content.RefusingContentStore;
-import io.descoped.dc.test.server.TestServer;
-import io.descoped.dc.test.server.TestServerExtension;
 import io.descoped.dc.testkit.simulator.ScriptedSource.Answer;
 import io.descoped.dc.testkit.Ending;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
-import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
-import javax.inject.Inject;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -35,7 +31,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * metrics are the JVM's, so this holds while test classes run one after another. The events of requests that fail
  * are heard by an observer the case listens with.
  */
-@ExtendWith(TestServerExtension.class)
 class EngineObserverMetricsTest {
 
     static final String LOCATION = "location";
@@ -47,9 +42,6 @@ class EngineObserverMetricsTest {
     static final String SPECIFICATION = "specification";
     static final String ATTEMPT_FAILED = "attemptFailed ";
     static final String DOES_NOT_EXIST = "GET /does-not-exist";
-
-    @Inject
-    TestServer testServer;
 
     // a metric's name and labels, read before and after a run
     record Sample(String name, String[] labelNames, String[] labelValues) {
@@ -118,7 +110,7 @@ class EngineObserverMetricsTest {
         Sample publishes = Sample.of("dc_content_stream_pagination_entry_publish_position_duration_count", TOPIC, topic);
         double publishesBefore = publishes.value();
         Map<String, Double> rise;
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             engineCase.source().script(WorkerHealthEventsTest::events);
             rise = rise(samples, () -> assertEquals(RunStatus.COMPLETED, engineCase.run("""
                     specification observer-feed "feed" {
@@ -183,7 +175,7 @@ class EngineObserverMetricsTest {
         FailedRequests failed = new FailedRequests();
         List<String> lines;
         Map<String, Double> rise;
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             engineCase.settings().configure("data.collector.http.request.retryCount", "3");
             engineCase.listen(failed);
             engineCase.source().script(request -> Answer.json(404, EngineEdgePinsTest.NOT_FOUND));
@@ -250,7 +242,7 @@ class EngineObserverMetricsTest {
                 Sample.of("dc_content_stream_pagination_entry_publish_position_count_total", TOPIC, topic),
                 Sample.of("dc_content_stream_pagination_entry_publish_position_duration_count", TOPIC, topic));
         Map<String, Double> rise;
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             // one thread, so that the entries are buffered and published one after the other and the counts are fixed
             engineCase.settings().configure("data.collector.worker.threads", "1");
             engineCase.source().script(request -> Answer.json("""

@@ -4,7 +4,6 @@ import io.descoped.dc.core.ListingGenerator.ListingCase;
 import io.descoped.dc.core.ListingGenerator.Shape;
 import io.descoped.dc.testkit.RunStatus;
 import io.descoped.dc.testkit.content.RefusingContentStore;
-import io.descoped.dc.test.server.TestUriResolver;
 import io.descoped.dc.testkit.Ending;
 
 import java.util.ArrayList;
@@ -98,14 +97,13 @@ final class ListingOracle {
     /**
      * Runs a case on the engine, its three runs on one topic, and gives what they break of the reference.
      *
-     * @param testServer  the test server
      * @param listingCase the case
      * @return each difference, as text; empty when the runs are the reference's
      * @throws InterruptedException when the test is interrupted
      */
-    static List<String> broken(TestUriResolver testServer, ListingCase listingCase) throws InterruptedException {
+    static List<String> broken(ListingCase listingCase) throws InterruptedException {
         List<String> broken = new ArrayList<>();
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             engineCase.configure("data.collector.task.read-ahead", String.valueOf(listingCase.readAhead()));
             ListingGenerator.Source source = new ListingGenerator.Source(listingCase);
             engineCase.source().script(source::answer);

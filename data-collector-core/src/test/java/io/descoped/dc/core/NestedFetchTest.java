@@ -1,17 +1,13 @@
 package io.descoped.dc.core;
 
 import io.descoped.dc.testkit.RunStatus;
-import io.descoped.dc.test.server.TestServer;
-import io.descoped.dc.test.server.TestServerExtension;
 import io.descoped.dc.testkit.simulator.ScriptedSource.Answer;
 import io.descoped.dc.testkit.simulator.ScriptedSource.Received;
 import io.descoped.dc.testkit.Ending;
 import io.descoped.dc.testkit.Message;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
-import org.junit.jupiter.api.extension.ExtendWith;
 
-import javax.inject.Inject;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.Stream;
@@ -24,7 +20,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
  * referral gives. Each called function reads the response it fetched itself, so one record per entity holds all four
  * parts.
  */
-@ExtendWith(TestServerExtension.class)
 class NestedFetchTest {
 
     static final String TOPIC = "nested";
@@ -60,9 +55,6 @@ class NestedFetchTest {
             }
             """;
 
-    @Inject
-    TestServer testServer;
-
     // page 0 holds the entities e1 and e2, page 1 none; document x names referral r-x, referral r-x names document
     // x-referred
     static Answer answer(Received request) {
@@ -86,7 +78,7 @@ class NestedFetchTest {
     @Test
     @Timeout(120)
     void eachCalledFunctionReadsTheResponseItFetched() throws Exception {
-        try (EngineCase engineCase = EngineCase.of(testServer).configure("data.collector.worker.threads", "1")) {
+        try (EngineCase engineCase = EngineCase.of().configure("data.collector.worker.threads", "1")) {
             engineCase.source().script(NestedFetchTest::answer);
             Ending ending = engineCase.run(FEED);
 

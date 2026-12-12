@@ -11,18 +11,14 @@ import io.descoped.dc.core.executor.SpecificationCheck;
 import io.descoped.dc.dsl.model.ReadResult;
 import io.descoped.dc.dsl.model.SpecificationReader;
 import io.descoped.dc.test.connector.ProbeConnector;
-import io.descoped.dc.test.server.TestServer;
-import io.descoped.dc.test.server.TestServerExtension;
 import io.descoped.dc.testkit.Ending;
 import io.descoped.dc.testkit.Message;
 import io.descoped.dc.testkit.RunStatus;
 import io.descoped.dc.testkit.simulator.OAuthIssuer;
 import io.descoped.dc.testkit.simulator.ScriptedSource;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
 
-import javax.inject.Inject;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -43,7 +39,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * alone; a login the block does not name is refused; and no token is stored.
  * Each origin comes to the scripted source under a path of its own, so the test sees where each request went.
  */
-@ExtendWith(TestServerExtension.class)
 class ConnectorLoginsTest {
 
     private static final String TEXT = """
@@ -86,9 +81,6 @@ class ConnectorLoginsTest {
     private static final String GRAPH_SECRET = "the graph secret";
     private static final String REST_SECRET = "the rest secret";
 
-    @Inject
-    TestServer testServer;
-
     @TempDir
     Path secrets;
 
@@ -100,7 +92,7 @@ class ConnectorLoginsTest {
     // a case that serves both issuers, and whose source serves the source's origin and each login's origin under a
     // path of its own
     private ConnectorCase loginCase(Function<ScriptedSource.Received, ScriptedSource.Answer> resources) {
-        ConnectorCase engineCase = ConnectorCase.of(testServer);
+        ConnectorCase engineCase = ConnectorCase.of();
         engineCase.serve(graph, rest)
                 .scripted("https://graph.test", "graph").scripted("https://rest.test", "rest")
                 .secrets(secrets, Map.of("graph-secret", GRAPH_SECRET, "rest-secret", REST_SECRET))

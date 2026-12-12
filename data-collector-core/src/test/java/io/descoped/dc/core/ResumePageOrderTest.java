@@ -1,8 +1,6 @@
 package io.descoped.dc.core;
 
 import io.descoped.dc.testkit.RunStatus;
-import io.descoped.dc.test.server.TestServer;
-import io.descoped.dc.test.server.TestServerExtension;
 import io.descoped.dc.testkit.simulator.ScriptedSource;
 import io.descoped.dc.testkit.simulator.ScriptedSource.Answer;
 import io.descoped.dc.testkit.simulator.ScriptedSource.Received;
@@ -10,9 +8,7 @@ import io.descoped.dc.testkit.Ending;
 import io.descoped.dc.testkit.Run;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
-import org.junit.jupiter.api.extension.ExtendWith;
 
-import javax.inject.Inject;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
@@ -27,7 +23,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * makes the order certain: the entries of the next page are done before the last entry of the page before them, the
  * run is stopped at the publish that holds the first of them, and the run is then resumed.
  */
-@ExtendWith(TestServerExtension.class)
 class ResumePageOrderTest {
 
     static final String TOPIC = "order";
@@ -54,9 +49,6 @@ class ResumePageOrderTest {
             }
             """;
 
-    @Inject
-    TestServer testServer;
-
     // page p has the items 2p + 1 and 2p + 2 and the next page, up to page 3, which has none
     static Answer source(Received request) {
         if (!"/items".equals(request.path())) {
@@ -77,7 +69,7 @@ class ResumePageOrderTest {
     @Test
     @Timeout(120)
     void thatAResumeAfterAStopAtTheFirstEntryOfAPageWritesNoEntryTwice() throws Exception {
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             engineCase.configure(StopPinsTest.THREADS, "2");
             engineCase.settings().readAhead(10);
             engineCase.source().script(ResumePageOrderTest::source);

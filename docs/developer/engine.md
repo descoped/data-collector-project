@@ -879,7 +879,7 @@ Tests: `DryRunTest`, the Brreg collector's `EnheterDryRunTest` and `DownloadDryR
 
 All in `data-collector-core/src/test/java/io/descoped/dc/core` unless named otherwise. An engine test is written
 against the text of a specification and what a caller sees, through `EngineCase` (the test kit's `SpecificationCase`
-with what only dc's tests ask of the engine) and the scripted source of the test harness. The test kit is in
+with what only dc's tests ask of the engine) and a scripted source of the case's own. The test kit is in
 [the test kit](testkit.md).
 
 | Test | What it holds |

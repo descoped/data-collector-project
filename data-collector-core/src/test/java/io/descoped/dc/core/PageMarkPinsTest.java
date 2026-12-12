@@ -3,16 +3,12 @@ package io.descoped.dc.core;
 import io.descoped.dc.core.engine.MarkValues;
 import io.descoped.dc.core.engine.RecordPosition;
 import io.descoped.dc.testkit.RunStatus;
-import io.descoped.dc.test.server.TestServer;
-import io.descoped.dc.test.server.TestServerExtension;
 import io.descoped.dc.testkit.simulator.ScriptedSource.Answer;
 import io.descoped.dc.testkit.simulator.ScriptedSource.Received;
 import io.descoped.dc.testkit.Ending;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
-import org.junit.jupiter.api.extension.ExtendWith;
 
-import javax.inject.Inject;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
@@ -31,7 +27,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  *
  * The feed's pages: page 0 and page 1 have one item each and the next page; page 2 has none, which ends the stream.
  */
-@ExtendWith(TestServerExtension.class)
 class PageMarkPinsTest {
 
     static final String TOPIC = "marks";
@@ -98,9 +93,6 @@ class PageMarkPinsTest {
             }
             """;
 
-    @Inject
-    TestServer testServer;
-
     // the folders list answers the folder of the reference; a folder's pages are as the class says
     static Answer source(Received request, AtomicReference<String> folder) {
         if ("/folders".equals(request.path())) {
@@ -134,7 +126,7 @@ class PageMarkPinsTest {
     @Test
     @Timeout(120)
     void thatAFeedResumesForTheSameArgumentAndStartsOverForAnother() throws Exception {
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             AtomicReference<String> folder = new AtomicReference<>("a");
             engineCase.source().script(request -> source(request, folder));
 
@@ -156,7 +148,7 @@ class PageMarkPinsTest {
     @Test
     @Timeout(120)
     void thatAParameterOfTheSpecificationDoesNotCountInTheMark() throws Exception {
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             engineCase.source().script(request -> source(request, new AtomicReference<>()));
 
             engineCase.settings().configure("spec.folder", "a");
@@ -179,7 +171,7 @@ class PageMarkPinsTest {
     @Test
     @Timeout(120)
     void thatASecretDoesNotChangeTheMark() throws Exception {
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             engineCase.source().script(request -> source(request, new AtomicReference<>()));
 
             engineCase.settings().parameter("givenCredential", "first-credential").parameter("givenKey", "first-key");
@@ -221,7 +213,7 @@ class PageMarkPinsTest {
                   }
                 }
                 """;
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             engineCase.source().script(request -> source(request, new AtomicReference<>()));
 
             engineCase.settings().configure("spec.api.key", "first-key");
@@ -243,7 +235,7 @@ class PageMarkPinsTest {
     @Test
     @Timeout(120)
     void thatAParameterOfTheFeedThatIsNotSecretCountsInTheMark() throws Exception {
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             engineCase.source().script(request -> source(request, new AtomicReference<>("a")));
 
             run(engineCase, CALLED);
@@ -260,7 +252,7 @@ class PageMarkPinsTest {
     @Test
     @Timeout(120)
     void thatAPagingValueLongerThanAPositionIsKeptInTheMark() throws Exception {
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             String token = "t".repeat(2500);
             engineCase.source().script(request -> "first".equals(request.query("token"))
                     ? Answer.json("{\"items\": [{\"id\": \"1\"}], \"next\": \"" + token + "\"}")

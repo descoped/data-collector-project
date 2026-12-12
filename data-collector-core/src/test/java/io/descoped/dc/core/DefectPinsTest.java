@@ -3,17 +3,13 @@ package io.descoped.dc.core;
 import io.descoped.dc.core.EngineCase.Observer;
 import io.descoped.dc.testkit.RunStatus;
 import io.descoped.dc.core.metrics.MetricSamples;
-import io.descoped.dc.test.server.TestServer;
-import io.descoped.dc.test.server.TestServerExtension;
 import io.descoped.dc.testkit.simulator.ScriptedSource.Answer;
 import io.descoped.dc.testkit.simulator.ScriptedSource.Received;
 import io.descoped.dc.testkit.Ending;
 import io.descoped.dc.testkit.Message;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
-import org.junit.jupiter.api.extension.ExtendWith;
 
-import javax.inject.Inject;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -36,7 +32,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * - C10 (L1): a start observer that throws left the observers before it without their finish. Now each observer
  *   that started hears the end.
  */
-@ExtendWith(TestServerExtension.class)
 class DefectPinsTest {
 
     static final String LIST_REQUEST = "GET /list";
@@ -58,9 +53,6 @@ class DefectPinsTest {
             {"part": "a part"}""";
     static final String SPECIFICATION_LABEL = "specification";
     static final String FIRST_START = "first start";
-
-    @Inject
-    TestServer testServer;
 
     static Answer pages(Received request) {
         return "/items".equals(request.path())
@@ -100,7 +92,7 @@ class DefectPinsTest {
     @Test
     @Timeout(120)
     void thatAFeedWithoutReadAheadReadsOnePageAtATime() throws Exception {
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             engineCase.source().script(DefectPinsTest::pages);
             assertEquals(RunStatus.COMPLETED, engineCase.run(WITHOUT_READ_AHEAD).status());
             assertEquals(List.of(FIRST_PAGE, "GET /items?page=1", "GET /items?page=2"), engineCase.source().lines());
@@ -116,7 +108,7 @@ class DefectPinsTest {
     @Test
     @Timeout(120)
     void thatAPositionWithoutContentHoldsNothingBack() throws Exception {
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             engineCase.source().script(DefectPinsTest::parts);
             Ending ending = engineCase.run("""
                     specification C5 "a position without content" {
@@ -157,7 +149,7 @@ class DefectPinsTest {
     @Test
     @Timeout(120)
     void thatTheFirstFailedStepEndsTheOperation() throws Exception {
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             engineCase.source().script(DefectPinsTest::parts);
             Ending ending = engineCase.run("""
                     specification C9 "a step after a failed step" {
@@ -216,7 +208,7 @@ class DefectPinsTest {
         String[] value = {C10};
         double startedBefore = MetricSamples.value("dc_worker_started_total", label, value);
         double finishedBefore = finished(C10);
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             engineCase.source().script(DefectPinsTest::parts);
             List<String> events = Collections.synchronizedList(new ArrayList<>());
             engineCase.settings()
@@ -242,7 +234,7 @@ class DefectPinsTest {
     @Test
     @Timeout(120)
     void thatAFinishObserverThatThrowsAnErrorStillEndsTheRunForTheObserversBeforeIt() throws Exception {
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             engineCase.source().script(DefectPinsTest::parts);
             List<String> events = Collections.synchronizedList(new ArrayList<>());
             engineCase.settings()

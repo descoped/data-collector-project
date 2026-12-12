@@ -2,16 +2,12 @@ package io.descoped.dc.core;
 
 import io.descoped.dc.testkit.RunStatus;
 import io.descoped.dc.testkit.content.RefusingContentStore;
-import io.descoped.dc.test.server.TestServer;
-import io.descoped.dc.test.server.TestServerExtension;
 import io.descoped.dc.testkit.simulator.ScriptedSource.Answer;
 import io.descoped.dc.testkit.simulator.ScriptedSource.Received;
 import io.descoped.dc.testkit.Run;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
-import org.junit.jupiter.api.extension.ExtendWith;
 
-import javax.inject.Inject;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -32,7 +28,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * end it gives a whole page, the entries from that position on with a link to the next page, and from its end on an
  * empty page. A page is kept under its mark, whose paging value is the position of its first entry.
  */
-@ExtendWith(TestServerExtension.class)
 class DurableStreamTest {
 
     static final int ENTRIES = 3000;
@@ -68,9 +63,6 @@ class DurableStreamTest {
     // the stops of stopAndResume: each run is stopped once the stream holds this many entries and its first page is
     // kept
     static final long[] STOPS = {1, 1000, 2000};
-
-    @Inject
-    TestServer testServer;
 
     // the feed from position 1
     static String specification() {
@@ -134,7 +126,7 @@ class DurableStreamTest {
     // three runs, each stopped once the stream holds STOPS[n] entries and a page, and at least one entry of the run's
     // own (a stopped run can write past the next stop before it ends), then a run to the end
     List<Long> stopAndResume() throws Exception {
-        try (EngineCase engineCase = feed(EngineCase.of(testServer), new Feed(10, ENTRIES))) {
+        try (EngineCase engineCase = feed(EngineCase.of(), new Feed(10, ENTRIES))) {
             for (long stop : STOPS) {
                 long reached = Math.max(stop, last(engineCase) + 1);
                 Run run = engineCase.start(specification());
@@ -197,7 +189,7 @@ class DurableStreamTest {
     // after four entries, and 22 cuts a page before its first entry. Each cut run completes before the feed's end.
     List<Long> cutByTheEntryLimitAndResume() throws Exception {
         int end = 100;
-        try (EngineCase engineCase = feed(EngineCase.of(testServer), new Feed(10, end))) {
+        try (EngineCase engineCase = feed(EngineCase.of(), new Feed(10, end))) {
             for (int limit : new int[]{26, 22}) {
                 engineCase.settings().stopAtNumberOfIterations(limit);
                 assertEquals(RunStatus.COMPLETED, engineCase.run(specification()).status());
@@ -225,7 +217,7 @@ class DurableStreamTest {
     @Test
     @Timeout(120)
     void thatARunFromAMultipleOfTenEndsOneBeforeTheFeedsEnd() throws Exception {
-        try (EngineCase engineCase = feed(EngineCase.of(testServer), new Feed(10, ENTRIES))) {
+        try (EngineCase engineCase = feed(EngineCase.of(), new Feed(10, ENTRIES))) {
             assertEquals(RunStatus.COMPLETED, engineCase.run(specification(String.valueOf(ENTRIES - 10))).status());
             assertEquals(LongStream.rangeClosed(ENTRIES - 10, ENTRIES - 1).boxed().toList(), numbers(engineCase.positions(TOPIC)));
         }
@@ -245,7 +237,7 @@ class DurableStreamTest {
     @Timeout(120)
     void thatAGrownLastPageKeepsItsNewEntries() throws Exception {
         AtomicReference<Feed> feed = new AtomicReference<>(new Feed(10, 25, true));
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             engineCase.source().script(request -> answer(request, feed.get()));
             assertEquals(RunStatus.COMPLETED, engineCase.run(ENDS_AT_THE_LAST_PAGE).status());
             feed.set(new Feed(20, 45, true));
@@ -262,7 +254,7 @@ class DurableStreamTest {
     @Test
     @Timeout(120)
     void thatAFailedPageIsNotCommitted() throws Exception {
-        try (EngineCase engineCase = feed(EngineCase.of(testServer), new Feed(10, ENTRIES))) {
+        try (EngineCase engineCase = feed(EngineCase.of(), new Feed(10, ENTRIES))) {
             String failingEntries = SPECIFICATION.formatted("1", "call entry()", "", """
                     get entry "https://source.test/does-not-exist" {
                         accept 200..299
@@ -281,7 +273,7 @@ class DurableStreamTest {
     @Test
     @Timeout(120)
     void thatNothingIsPublishedAfterARefusedPublish() throws Exception {
-        try (EngineCase engineCase = feed(EngineCase.of(testServer), new Feed(10, 60))) {
+        try (EngineCase engineCase = feed(EngineCase.of(), new Feed(10, 60))) {
             String specification = specification();
             assertEquals(RunStatus.FAILED,
                     engineCase.run(specification, RefusingContentStore.refusingFrom(engineCase.store(), TOPIC, "25")).status());

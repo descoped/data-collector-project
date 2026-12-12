@@ -10,13 +10,14 @@ import io.descoped.dc.testkit.RunStatus;
 import io.descoped.dc.core.health.HealthWorkerResource;
 import io.descoped.dc.core.limits.HostLimiters;
 import io.descoped.dc.core.observer.EngineObservers;
-import io.descoped.dc.test.server.TestUriResolver;
-import io.descoped.dc.test.simulator.Simulator;
+import io.descoped.dc.test.source.Sites;
 import io.descoped.dc.testkit.BuiltWorker;
 import io.descoped.dc.testkit.Run;
 import io.descoped.dc.testkit.SpecificationCase;
 import io.descoped.dc.testkit.engine.CaseEngine;
 import io.descoped.dc.testkit.simulator.ScriptedSource;
+import io.descoped.dc.testkit.simulator.SimulatedSite;
+import io.descoped.dc.testkit.simulator.SourceHost;
 
 import java.net.InetAddress;
 import java.net.UnknownHostException;
@@ -49,9 +50,14 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
  * The worker's guard against addresses it must not reach resolves a host name with the case's resolver, never the
  * system's: a name has the addresses a test gives it ({@link Settings#resolve}), and any other none. So no case
  * resolves a real name.
+ * <p>
+ * Each case has a scripted source and a host of its own on the loopback address, which close with it, as a case of
+ * {@link SpecificationCase#open()} has.
  */
 final class EngineCase extends SpecificationCase {
 
+    // the host of the case's scripted source, and of a site it serves
+    private final SourceHost host;
     private final Settings settings = new Settings();
     // the engine observers the case listens with, and the health of each worker that has one
     private final List<EngineObserver> listeners = new ArrayList<>();
@@ -59,9 +65,9 @@ final class EngineCase extends SpecificationCase {
     // the health of the worker being built, or null when it has none
     private AtomicReference<HealthWorkerResource> health;
 
-    private EngineCase(TestUriResolver testServer) {
-        // the scripted source of the test server, which can tell a request the client gave up on
-        super(Simulator.scripted(), Simulator.baseURL(testServer, ScriptedSource.NAME));
+    private EngineCase(SourceHost host, ScriptedSource source) {
+        super(source, host.url(ScriptedSource.NAME));
+        this.host = host;
         HostLimiters.shared().clear();
         // what only dc's own tests give a worker, through what the kit gives them of it (CaseEngine), before what a
         // test gives it
@@ -74,13 +80,35 @@ final class EngineCase extends SpecificationCase {
     }
 
     /**
-     * Starts a case: the scripted source is reset and a store is opened.
+     * Starts a case: a scripted source of its own on a host of its own, and a store.
      *
-     * @param testServer the test server
      * @return the case
      */
-    public static EngineCase of(TestUriResolver testServer) {
-        return new EngineCase(testServer);
+    public static EngineCase of() {
+        SourceHost host = SourceHost.start();
+        try {
+            ScriptedSource source = new ScriptedSource();
+            host.serve(ScriptedSource.NAME, source);
+            return new EngineCase(host, source);
+        } catch (RuntimeException | Error e) {
+            host.close();
+            throw e;
+        }
+    }
+
+    /**
+     * Serves a web site a test lays out for a crawl on the case's host, and sends each origin's requests to it, the
+     * origin's host the first element of their path (every origin {@code https}), as the site reads them: an origin
+     * with no page answers {@code 404}.
+     *
+     * @param site    the site
+     * @param origins the origins, such as {@code https://www.site.test}
+     * @return this case
+     */
+    EngineCase site(SimulatedSite site, String... origins) {
+        host.serve(Sites.NAME, site);
+        settings.mapping(Sites.mapping(host, origins));
+        return this;
     }
 
     /**
@@ -161,6 +189,7 @@ final class EngineCase extends SpecificationCase {
         try {
             super.close();
         } finally {
+            host.close();
             CaseEngine.forget(this);
             listeners.forEach(EngineObservers.instance()::remove);
             // the health monitor of a run that never reported its end is still among the engine's observers
@@ -224,7 +253,7 @@ final class EngineCase extends SpecificationCase {
     /**
      * What a caller gives the worker beside the text of a specification, as the engine tests say it: headers,
      * parameters, a topic, processors, a directory of certificate bundles, observers, more configuration, more origins
-     * sent to the test server's simulated sources, and whether a run closes its topics at its end; and what the
+     * sent to the case's scripted source, and whether a run closes its topics at its end; and what the
      * embedding API does not have. A case without settings runs a text as the server does, but that its topics stay
      * open, so that a test can read them.
      */
@@ -272,15 +301,15 @@ final class EngineCase extends SpecificationCase {
         }
 
         /**
-         * Sends the requests for one more origin to a simulated source of the test server.
+         * Sends the requests for one more origin to the case's scripted source, as {@link SpecificationCase#scripted}
+         * does.
          *
-         * @param testServer the test server
-         * @param origin     the origin, such as {@code https://api.example.no}
-         * @param source     the simulated source's name
+         * @param origin the origin, such as {@code https://api.example.no}
          * @return these settings
          */
-        Settings route(TestUriResolver testServer, String origin, String source) {
-            return mapping(Simulator.hostMapping(testServer, origin, source));
+        Settings route(String origin) {
+            EngineCase.this.scripted(origin);
+            return this;
         }
 
         /**

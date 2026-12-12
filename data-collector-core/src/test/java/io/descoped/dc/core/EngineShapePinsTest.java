@@ -1,8 +1,6 @@
 package io.descoped.dc.core;
 
 import io.descoped.dc.testkit.RunStatus;
-import io.descoped.dc.test.server.TestServer;
-import io.descoped.dc.test.server.TestServerExtension;
 import io.descoped.dc.testkit.simulator.ScriptedSource.Answer;
 import io.descoped.dc.testkit.simulator.ScriptedSource.Received;
 import io.descoped.dc.testkit.Ending;
@@ -10,9 +8,7 @@ import io.descoped.dc.testkit.Message;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
-import org.junit.jupiter.api.extension.ExtendWith;
 
-import javax.inject.Inject;
 import java.time.Duration;
 import java.util.List;
 
@@ -36,7 +32,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * - C11 (A24): a topic given to the worker is the topic of everything the run does: the producers, the page marks a
  *   feed resumes from, and publishing.
  */
-@ExtendWith(TestServerExtension.class)
 class EngineShapePinsTest {
 
     static final String ITEMS = """
@@ -55,9 +50,6 @@ class EngineShapePinsTest {
     static final String FROM_LAST = "GET /c11/items?from=1002";
     static final List<String> BOTH = List.of("1001", "1002");
 
-    @Inject
-    TestServer testServer;
-
     // the list and the documents; the document of 1002 answers 404 the first time and 500 after that
     static Answer shapes(Received request) {
         String path = request.path();
@@ -74,7 +66,7 @@ class EngineShapePinsTest {
     }
 
     EngineCase shapesCase() {
-        EngineCase engineCase = EngineCase.of(testServer);
+        EngineCase engineCase = EngineCase.of();
         engineCase.source().script(EngineShapePinsTest::shapes);
         return engineCase;
     }

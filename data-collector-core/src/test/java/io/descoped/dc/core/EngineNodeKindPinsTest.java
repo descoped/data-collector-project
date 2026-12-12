@@ -2,17 +2,13 @@ package io.descoped.dc.core;
 
 import io.descoped.dc.core.TestProcessors.Recorder;
 import io.descoped.dc.testkit.RunStatus;
-import io.descoped.dc.test.server.TestServer;
-import io.descoped.dc.test.server.TestServerExtension;
 import io.descoped.dc.testkit.simulator.ScriptedSource.Answer;
 import io.descoped.dc.testkit.simulator.ScriptedSource.Received;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
-import org.junit.jupiter.api.extension.ExtendWith;
 
-import javax.inject.Inject;
 import java.util.List;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -26,14 +22,10 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
  * the source got (the method, the target, the Content-Type, the header x-pin and the body) and at what a step after
  * the request read of its answer. The processor of the process step is TestProcessors$Recorder.
  */
-@ExtendWith(TestServerExtension.class)
 class EngineNodeKindPinsTest {
 
     static final String CONTENT_TYPE = "Content-Type";
     static final Pattern BOUNDARY = Pattern.compile("boundary=([^;\\s]+)");
-
-    @Inject
-    TestServer testServer;
 
     @BeforeEach
     void reset() {
@@ -42,7 +34,7 @@ class EngineNodeKindPinsTest {
 
     // every request is answered with its method and target
     EngineCase captureCase() {
-        EngineCase engineCase = EngineCase.of(testServer);
+        EngineCase engineCase = EngineCase.of();
         engineCase.source().script(request -> Answer.json("""
                 {"method": "%s", "target": "%s"}""".formatted(request.method(), request.target())));
         return engineCase;

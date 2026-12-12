@@ -2,17 +2,13 @@ package io.descoped.dc.core;
 
 import io.descoped.dc.core.executor.DryRun;
 import io.descoped.dc.testkit.RunStatus;
-import io.descoped.dc.test.server.TestServer;
-import io.descoped.dc.test.server.TestServerExtension;
 import io.descoped.dc.testkit.simulator.ScriptedSource.Answer;
 import io.descoped.dc.testkit.simulator.ScriptedSource.Received;
 import io.descoped.dc.testkit.Ending;
 import io.descoped.dc.testkit.Run;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
-import org.junit.jupiter.api.extension.ExtendWith;
 
-import javax.inject.Inject;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.ZoneOffset;
@@ -35,7 +31,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * the source saw, each with a margin a slow machine cannot break: a wait is asserted at least as long as asked, never
  * at most, except where a much longer wait (the back-off, set long) would be the wrong rule.
  */
-@ExtendWith(TestServerExtension.class)
 class PolitenessTest {
 
     static final String TOPIC = "polite";
@@ -44,9 +39,6 @@ class PolitenessTest {
     // a back-off this long would show in a wait: a wait shorter than half of it is not the back-off's
     static final String LONG_BACKOFF = "PT10S";
     static final long HALF_THE_BACKOFF_MILLIS = 5_000;
-
-    @Inject
-    TestServer testServer;
 
     // a list of the items 1 to n
     static String items(int count) {
@@ -112,7 +104,7 @@ class PolitenessTest {
     @Test
     @Timeout(60)
     void thatA429WithRetryAfterInSecondsIsSentAgainAfterThoseSeconds() throws Exception {
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             engineCase.configure("data.collector.http.backoff.first", LONG_BACKOFF)
                     .configure("data.collector.http.backoff.max", LONG_BACKOFF);
             engineCase.source().script(request -> request.repeat() == 0 ? Answer.text(429, "busy")
@@ -135,7 +127,7 @@ class PolitenessTest {
     @Test
     @Timeout(60)
     void thatA503WithRetryAfterAsADateIsSentAgainAtThatTime() throws Exception {
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             engineCase.configure("data.collector.http.backoff.first", LONG_BACKOFF)
                     .configure("data.collector.http.backoff.max", LONG_BACKOFF);
             engineCase.source().script(request -> request.repeat() == 0 ? Answer.text(503, "maintenance")
@@ -162,7 +154,7 @@ class PolitenessTest {
     @Test
     @Timeout(60)
     void thatA429WithoutRetryAfterBacksOffWithinTheAttempts() throws Exception {
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             engineCase.configure("data.collector.http.request.retryCount", "3")
                     .configure("data.collector.http.backoff.first", "PT0.2S")
                     .configure("data.collector.http.backoff.max", "PT1S");
@@ -190,7 +182,7 @@ class PolitenessTest {
     @Test
     @Timeout(60)
     void thatARetryAfterAboveTheBoundFailsTheRequestAtOnce() throws Exception {
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             engineCase.configure("data.collector.http.retry-after.max", "PT2S");
             engineCase.source().script(request -> Answer.text(429, "busy"));
             engineCase.source().answerHeaders(request -> Map.of("Retry-After", "3600"));
@@ -215,7 +207,7 @@ class PolitenessTest {
     @Test
     @Timeout(60)
     void thatA429AcceptOrRetryWhileTakesIsTheirs() throws Exception {
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             engineCase.configure("data.collector.http.backoff.first", LONG_BACKOFF)
                     .configure("data.collector.http.backoff.max", LONG_BACKOFF);
             engineCase.source().script(request -> switch (request.path()) {
@@ -279,7 +271,7 @@ class PolitenessTest {
     @Test
     @Timeout(60)
     void thatAStopEndsTheWaitForARetryAfterAtOnce() throws Exception {
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             engineCase.source().script(request -> Answer.text(503, "maintenance"));
             engineCase.source().answerHeaders(request -> Map.of("Retry-After", "60"));
 
@@ -303,7 +295,7 @@ class PolitenessTest {
     @Test
     @Timeout(120)
     void thatAtMostNAtOnceHoldsAcrossTheItemsReadAtOnce() throws Exception {
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             engineCase.configure("data.collector.worker.threads", "8");
             engineCase.source().script(request -> "/items".equals(request.path()) ? Answer.json(items(ITEMS))
                     : Answer.json("{}").after(Duration.ofMillis(150)));
@@ -321,9 +313,9 @@ class PolitenessTest {
     @Test
     @Timeout(120)
     void thatTheLimitsHoldForTheSourcesHostOnly() throws Exception {
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             engineCase.configure("data.collector.worker.threads", "8");
-            engineCase.settings().route(testServer, "https://other.test", "scripted");
+            engineCase.settings().route("https://other.test");
             engineCase.source().script(request -> "/items".equals(request.path()) ? Answer.json(items(ITEMS))
                     : Answer.json("{}").after(Duration.ofMillis(300)));
 
@@ -342,7 +334,7 @@ class PolitenessTest {
     @Test
     @Timeout(120)
     void thatAtMostNPerSecondHoldsOverARun() throws Exception {
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             engineCase.configure("data.collector.worker.threads", "8");
             engineCase.source().script(request -> "/items".equals(request.path()) ? Answer.json(items(10))
                     : Answer.json("{}"));
@@ -369,7 +361,7 @@ class PolitenessTest {
     @Test
     @Timeout(60)
     void thatEveryRequestSendsDcsUserAgent() throws Exception {
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             engineCase.source().script(request -> Answer.json(items(1)));
 
             Ending ending = engineCase.run(list("source \"https://source.test\""));
@@ -386,7 +378,7 @@ class PolitenessTest {
     @Test
     @Timeout(60)
     void thatTheConfigurationTheSourceOrTheRequestSetsTheUserAgent() throws Exception {
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             engineCase.configure("data.collector.http.user-agent", "a-crawler/1 (ops@example.org)");
             engineCase.source().script(request -> "/items".equals(request.path()) ? Answer.json(items(1))
                     : Answer.json("{}"));

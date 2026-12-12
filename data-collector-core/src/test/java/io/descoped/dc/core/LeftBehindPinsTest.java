@@ -1,8 +1,6 @@
 package io.descoped.dc.core;
 
 import io.descoped.dc.testkit.RunStatus;
-import io.descoped.dc.test.server.TestServer;
-import io.descoped.dc.test.server.TestServerExtension;
 import io.descoped.dc.testkit.simulator.ScriptedSource;
 import io.descoped.dc.testkit.simulator.ScriptedSource.Answer;
 import io.descoped.dc.testkit.Ending;
@@ -10,11 +8,9 @@ import io.descoped.dc.testkit.Run;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
-import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 
-import javax.inject.Inject;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.time.Duration;
@@ -35,7 +31,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * the scripted source sees requests, not connections. The engine deletes the file of an item stream when the steps of
  * its function have ended, however they end (X4).
  */
-@ExtendWith(TestServerExtension.class)
 class LeftBehindPinsTest {
 
     static final String TOPIC = "leftbehind";
@@ -65,9 +60,6 @@ class LeftBehindPinsTest {
 
     static final String PAGE = """
             {"items": [{"id": "1"}, {"id": "2"}, {"id": "3"}]}""";
-
-    @Inject
-    TestServer testServer;
 
     enum Ends {
         COMPLETED, FAILED, STOPPED
@@ -106,7 +98,7 @@ class LeftBehindPinsTest {
     @Timeout(60)
     void thatARunLeavesNoThreadAndNothingBufferedHoweverItEnds(Ends end) throws Exception {
         Set<Thread> before = Thread.getAllStackTraces().keySet();
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             // four threads: items 1 and 3 run beside item 2, whose document is held
             engineCase.settings().configure("data.collector.worker.threads", "4");
             engineCase.source().script(request -> page(request, end));
@@ -143,7 +135,7 @@ class LeftBehindPinsTest {
     @Timeout(60)
     void thatAWorkerBuiltAndNotRunStartsNoThread() {
         Set<Thread> before = Thread.getAllStackTraces().keySet();
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             engineCase.build(JQ);
 
             assertEquals(Set.of(), started(before));
@@ -160,7 +152,7 @@ class LeftBehindPinsTest {
         byte[] body = """
                 <feed><entry><id>1</id><m>left behind by xml-items</m></entry></feed>""".getBytes(StandardCharsets.UTF_8);
         List<Path> left = List.of();
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             engineCase.source().script(request -> ITEMS_PATH.equals(request.path())
                     ? new Answer(200, "application/xml", body, Duration.ZERO) : Answer.json(EMPTY));
             Ending ending = engineCase.run(SPECIFICATION.formatted("xml-items", "xpath '/entry/id'", "xpath '/entry/id'"));
@@ -182,7 +174,7 @@ class LeftBehindPinsTest {
         byte[] body = """
                 [{"id": "1", "m": "left behind by a stopped run"}, {"id": "2"}, {"id": "3"}]""".getBytes(StandardCharsets.UTF_8);
         List<Path> left = List.of();
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             engineCase.source().script(request -> ITEMS_PATH.equals(request.path())
                     ? new Answer(200, "application/json", body, Duration.ZERO) : Answer.json(EMPTY));
             ScriptedSource.Hold hold = engineCase.source().hold("GET", DOC_2);

@@ -1,17 +1,13 @@
 package io.descoped.dc.core;
 
 import io.descoped.dc.testkit.RunStatus;
-import io.descoped.dc.test.server.TestServer;
-import io.descoped.dc.test.server.TestServerExtension;
 import io.descoped.dc.testkit.simulator.ScriptedSource.Answer;
 import io.descoped.dc.testkit.simulator.ScriptedSource.Received;
 import io.descoped.dc.testkit.Ending;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
-import org.junit.jupiter.api.extension.ExtendWith;
 
-import javax.inject.Inject;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
@@ -24,15 +20,13 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /*
  * Pins of what a source receives from the engine, byte for byte where a caller can see it (inventory group F):
- * the request line, the headers as the test server sees them, and the body. The scripted source records each request
- * as Undertow gives it: a header's name in the case Undertow keeps for it, and the headers in no order the wire had
- * (Undertow's header map does not keep it), so the headers are compared as a sorted map. The headers the JDK's HTTP
+ * the request line, the headers as the case's host sees them, and the body. The scripted source records each request
+ * as the kit's host gives it, and the headers are compared as a sorted map. The headers the JDK's HTTP
  * client adds on its own (Connection, HTTP2-Settings, Host, Upgrade, Content-Length), and dc's User-Agent, are part of
  * what a source receives, so they are pinned too.
  *
  * Signed bodies are pinned in SigningPinsTest; what the source's statuses do in RequestStatusPinsTest.
  */
-@ExtendWith(TestServerExtension.class)
 class RequestPinsTest {
 
     static final String TOPIC = "requests";
@@ -48,10 +42,17 @@ class RequestPinsTest {
     static final String ITEMS = """
             {"items": [{"id": "1"}]}""";
 
-    @Inject
-    TestServer testServer;
+    // the host and port of the source of the case a test opened last, which the requests name in Host
+    private String host;
 
-    // the headers of a request, sorted by name as the test server sees it; dc's User-Agent and the h2c settings are
+    // a case whose source's host the pins expect
+    EngineCase pinsCase() {
+        EngineCase engineCase = EngineCase.of();
+        host = URI.create(engineCase.sourceUrl()).getAuthority();
+        return engineCase;
+    }
+
+    // the headers of a request, sorted by name as the case's host sees it; dc's User-Agent and the h2c settings are
     // given as what they start with and that they are there, since dc and the JDK write their versions there
     static Map<String, List<String>> headers(Received request) {
         Map<String, List<String>> headers = new TreeMap<>(request.headers());
@@ -64,14 +65,14 @@ class RequestPinsTest {
 
     // the headers every request has: dc's User-Agent, its Accept-Encoding and, when nothing reads the answer and no line
     // sets another, its Accept */*; and what the JDK's client adds: it asks to upgrade to HTTP/2 over plain HTTP (h2c) on every request,
-    // and the test server never takes it up, so every request stays HTTP/1.1
+    // and the case's host never takes it up, so every request stays HTTP/1.1
     Map<String, List<String>> clientHeaders() {
         Map<String, List<String>> headers = new TreeMap<>();
         headers.put("Accept", List.of("*/*"));
         headers.put("Accept-Encoding", List.of("gzip, deflate"));
         headers.put(CONNECTION, List.of("Upgrade, HTTP2-Settings"));
         headers.put(HTTP2_SETTINGS, List.of("<settings>"));
-        headers.put(HOST, List.of(URI.create(testServer.testURL("/")).getAuthority()));
+        headers.put(HOST, List.of(host));
         headers.put(UPGRADE, List.of("h2c"));
         headers.put(USER_AGENT, List.of("data-collector/<version>"));
         return headers;
@@ -90,7 +91,7 @@ class RequestPinsTest {
     @Test
     @Timeout(60)
     void thatAGetSendsTheHeadersOfTheSpecificationAndTheRequestAndThoseTheClientAdds() throws Exception {
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = pinsCase()) {
             engineCase.source().script(request -> Answer.json("/items".equals(request.path()) ? ITEMS : EMPTY));
             Ending ending = engineCase.run("""
                     specification requests "a GET" {
@@ -131,7 +132,7 @@ class RequestPinsTest {
     @Test
     @Timeout(60)
     void thatAPostSendsItsTextBodyFilledInUtf8WithoutAContentType() throws Exception {
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = pinsCase()) {
             engineCase.source().script(request -> Answer.json(EMPTY));
             Ending ending = engineCase.run("""
                     specification requests "a POST" {
@@ -158,7 +159,7 @@ class RequestPinsTest {
     @Test
     @Timeout(60)
     void thatAPostWithoutABodySendsAnEmptyOne() throws Exception {
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = pinsCase()) {
             engineCase.source().script(request -> Answer.json(EMPTY));
             Ending ending = engineCase.run("""
                     specification requests "a POST" {
@@ -185,7 +186,7 @@ class RequestPinsTest {
     @Tag("odd")
     @Timeout(60)
     void thatAMultipartBodyFillsItsPartsAndDropsTheirCharset() throws Exception {
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = pinsCase()) {
             engineCase.source().script(request -> Answer.json(EMPTY));
             Ending ending = engineCase.run("""
                     specification requests "a multipart POST" {

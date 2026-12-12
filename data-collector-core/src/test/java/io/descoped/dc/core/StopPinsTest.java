@@ -1,8 +1,6 @@
 package io.descoped.dc.core;
 
 import io.descoped.dc.testkit.RunStatus;
-import io.descoped.dc.test.server.TestServer;
-import io.descoped.dc.test.server.TestServerExtension;
 import io.descoped.dc.testkit.simulator.ScriptedSource;
 import io.descoped.dc.testkit.simulator.ScriptedSource.Answer;
 import io.descoped.dc.testkit.simulator.ScriptedSource.Received;
@@ -11,9 +9,7 @@ import io.descoped.dc.testkit.Run;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
-import org.junit.jupiter.api.extension.ExtendWith;
 
-import javax.inject.Inject;
 import java.util.Arrays;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
@@ -29,7 +25,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * its odd behaviours), written as text on EngineCase. Each pins what the engine does, also where that looks wrong; a
  * test of an odd behaviour carries the tag "odd" and names its id. A run is stopped as the server stops a task.
  */
-@ExtendWith(TestServerExtension.class)
 class StopPinsTest {
 
     static final String TOPIC = "stop";
@@ -44,9 +39,6 @@ class StopPinsTest {
     static final String DOC = """
             {"doc": true}""";
 
-    @Inject
-    TestServer testServer;
-
     static List<String> get(String... targets) {
         return Arrays.stream(targets).map(target -> GET + " " + target).toList();
     }
@@ -60,7 +52,7 @@ class StopPinsTest {
     @Test
     @Timeout(120)
     void thatAStopEndsARunWithoutItems() throws Exception {
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             engineCase.source().script(request -> Answer.json(DOC));
             ScriptedSource.Hold second = engineCase.source().hold(GET, "/second");
             Run run = engineCase.start("""
@@ -101,7 +93,7 @@ class StopPinsTest {
     @Test
     @Timeout(120)
     void thatItemsOutsideAFeedSeeAStop() throws Exception {
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             engineCase.configure(THREADS, "4");
             engineCase.source().script(request -> Answer.json("/list".equals(request.path()) ? """
                     {"items": [{"id": "1"}, {"id": "2"}, {"id": "3"}]}""" : DOC));
@@ -149,7 +141,7 @@ class StopPinsTest {
         String list = IntStream.rangeClosed(1, 400).mapToObj(id -> "{\"id\": \"" + id + "\"}")
                 .collect(Collectors.joining(", ", "{\"items\": [", "]}"));
         for (int round = 1; round <= 10; round++) {
-            try (EngineCase engineCase = EngineCase.of(testServer)) {
+            try (EngineCase engineCase = EngineCase.of()) {
                 engineCase.configure(THREADS, "8");
                 CompletableFuture<Run> started = new CompletableFuture<>();
                 engineCase.source().script(request -> {
@@ -191,7 +183,7 @@ class StopPinsTest {
     @Test
     @Timeout(120)
     void thatAStopAbortsTheRequestInFlightAndItsRetries() throws Exception {
-        try (EngineCase engineCase = EngineCase.of(testServer).configure("data.collector.http.request.timeout.seconds", "1")) {
+        try (EngineCase engineCase = EngineCase.of().configure("data.collector.http.request.timeout.seconds", "1")) {
             engineCase.source().script(request -> Answer.json(DOC));
             ScriptedSource.Hold slow = engineCase.source().hold(GET, SLOW);
             Run run = engineCase.start("""
@@ -223,7 +215,7 @@ class StopPinsTest {
     @Test
     @Timeout(120)
     void thatAStopEndsARetryWhileLoop() throws Exception {
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             engineCase.source().script(request -> Answer.json(404, """
                     {"status": "not yet"}"""));
             Run run = engineCase.start("""
@@ -280,7 +272,7 @@ class StopPinsTest {
 
     // runs the feed with the task's limit; it completes
     EngineCase limited(int limit) throws InterruptedException {
-        EngineCase engineCase = EngineCase.of(testServer);
+        EngineCase engineCase = EngineCase.of();
         engineCase.source().script(StopPinsTest::pagesOfTen);
         engineCase.settings().stopAtNumberOfIterations(limit);
         assertEquals(RunStatus.COMPLETED, engineCase.run(LIMITED).status());
@@ -326,7 +318,7 @@ class StopPinsTest {
     @Test
     @Timeout(120)
     void thatALimitOutsideAFeedWritesThatManyEntries() throws Exception {
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             engineCase.source().script(StopPinsTest::pagesOfTen);
             engineCase.settings().stopAtNumberOfIterations(5);
             Ending ending = engineCase.run("""
@@ -355,7 +347,7 @@ class StopPinsTest {
     @Test
     @Timeout(120)
     void thatAStopOfAStreamedItemIsCanceled() throws Exception {
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             engineCase.configure(THREADS, "5");
             engineCase.source().script(request -> Answer.json("/items".equals(request.path())
                     ? """
@@ -400,7 +392,7 @@ class StopPinsTest {
     @Test
     @Timeout(120)
     void thatAStopOfAFeedCalledFromAFunctionIsCanceled() throws Exception {
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             engineCase.source().script(request -> Answer.json("""
                     {"items": [{"id": "1"}], "next": "1"}"""));
             ScriptedSource.Hold page = engineCase.source().hold(GET, PAGE_0);

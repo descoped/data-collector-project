@@ -478,6 +478,14 @@ A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2
   on a host of its own; its pages, their links and the event documents are as they were, so `page-test`'s golden run
   keeps its lengths and hashes and lost only the `Connection: keep-alive` the test server's Undertow sent. What no test
   read is gone: the Atom feed, the authorization page, `retries`, `404withResponseError` and the random ids.
+- dc's own tests serve their sources as the kit's cases do, each on a host of the test's own that closes with it: core's
+  `EngineCase` and the integration tests' `ConnectorCase` have a scripted source and a host each, as a case of
+  `SpecificationCase.open()` has, so no two tests share one; the crawl tests lay out the kit's `SimulatedSite`, which
+  testutils' `Sites` serves for every origin a test names; and the golden runs on recordings read the kit's
+  `RecordedSource`. The test server serves dc's endpoints alone, and its authenticator asks every request for its token.
+  Gone from testutils: `Simulator` with its controller, `HostedSource`, its own `SimulatedSource`, `SimulatedSite` and
+  `RecordedSource` with its controller, and their tests. The golden runs keep their streams but for the
+  `Connection: keep-alive` the test server's Undertow sent.
 
 **Operating**
 

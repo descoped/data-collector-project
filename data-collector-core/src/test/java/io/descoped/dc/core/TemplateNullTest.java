@@ -1,15 +1,11 @@
 package io.descoped.dc.core;
 
 import io.descoped.dc.testkit.RunStatus;
-import io.descoped.dc.test.server.TestServer;
-import io.descoped.dc.test.server.TestServerExtension;
 import io.descoped.dc.testkit.simulator.ScriptedSource.Answer;
 import io.descoped.dc.testkit.Ending;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
-import org.junit.jupiter.api.extension.ExtendWith;
 
-import javax.inject.Inject;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -22,7 +18,6 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
  * specification (EngineCase) against the scripted source, which answers /items with two items; the parameter absent
  * reads a setting that is not set, and token one that is.
  */
-@ExtendWith(TestServerExtension.class)
 class TemplateNullTest {
 
     static final String TOPIC = "nulls";
@@ -46,11 +41,8 @@ class TemplateNullTest {
             }
             """;
 
-    @Inject
-    TestServer testServer;
-
-    static EngineCase nullsCase(TestServer testServer) {
-        EngineCase engineCase = EngineCase.of(testServer);
+    static EngineCase nullsCase() {
+        EngineCase engineCase = EngineCase.of();
         engineCase.source().script(request -> Answer.json("""
                 {"items": [{"id": "1001"}, {"id": "1002"}]}"""));
         engineCase.settings().configure("spec.token", SECRET);
@@ -79,7 +71,7 @@ class TemplateNullTest {
     @Test
     @Timeout(120)
     void thatANullInTheUrlFailsBeforeTheRequest() throws Exception {
-        try (EngineCase engineCase = nullsCase(testServer)) {
+        try (EngineCase engineCase = nullsCase()) {
             String failure = failure(engineCase, """
                     specification NULLS "a null in a template" {
                       uses api 1
@@ -101,7 +93,7 @@ class TemplateNullTest {
     @Test
     @Timeout(120)
     void thatANullInARequestHeaderFailsBeforeTheRequest() throws Exception {
-        try (EngineCase engineCase = nullsCase(testServer)) {
+        try (EngineCase engineCase = nullsCase()) {
             String failure = failure(engineCase, """
                     specification NULLS "a null in a template" {
                       uses api 1
@@ -123,7 +115,7 @@ class TemplateNullTest {
     @Test
     @Timeout(120)
     void thatANullInABodyTextFailsBeforeTheRequest() throws Exception {
-        try (EngineCase engineCase = nullsCase(testServer)) {
+        try (EngineCase engineCase = nullsCase()) {
             String failure = failure(engineCase, """
                     specification NULLS "a null in a template" {
                       uses api 1
@@ -145,7 +137,7 @@ class TemplateNullTest {
     @Test
     @Timeout(120)
     void thatANullInAContentKeyFailsBeforeAnythingIsPublished() throws Exception {
-        try (EngineCase engineCase = nullsCase(testServer)) {
+        try (EngineCase engineCase = nullsCase()) {
             String failure = failure(engineCase, ITEMS.formatted("store \"key-${absent}\""));
 
             assertEquals(message(ABSENT, "contentKey"), failure);
@@ -157,7 +149,7 @@ class TemplateNullTest {
     @Test
     @Timeout(120)
     void thatANullInAStateValueFailsBeforeAnythingIsPublished() throws Exception {
-        try (EngineCase engineCase = nullsCase(testServer)) {
+        try (EngineCase engineCase = nullsCase()) {
             String failure = failure(engineCase, ITEMS.formatted("""
                     store entry with {
                         note = "${absent}"

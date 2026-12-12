@@ -2,16 +2,12 @@ package io.descoped.dc.core;
 
 import io.descoped.dc.testkit.RunStatus;
 import io.descoped.dc.core.limits.HostLimiters;
-import io.descoped.dc.test.server.TestServer;
-import io.descoped.dc.test.server.TestServerExtension;
 import io.descoped.dc.testkit.simulator.ScriptedSource.Answer;
 import io.descoped.dc.testkit.simulator.ScriptedSource.Received;
 import io.descoped.dc.testkit.Ending;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
-import org.junit.jupiter.api.extension.ExtendWith;
 
-import javax.inject.Inject;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.List;
@@ -23,7 +19,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * Which statuses a request accepts (D15, F12, F13), as text (EngineCase), as a caller sees it. The scripted source answers /status?code=c&error=e with the status c and the body
  * <feil><kode>e</kode></feil>. An answer not accepted is a failed attempt: it is tried three times, then the run fails.
  */
-@ExtendWith(TestServerExtension.class)
 class StatusPinsTest {
 
     static final String HTTP_ERROR = "HttpErrorException: ";
@@ -42,16 +37,13 @@ class StatusPinsTest {
             }
             """;
 
-    @Inject
-    TestServer testServer;
-
     static Answer answer(Received request) {
         return new Answer(Integer.parseInt(request.query("code")), "application/xml",
                 ("<feil><kode>" + request.query("error") + "</kode></feil>").getBytes(StandardCharsets.UTF_8), Duration.ZERO);
     }
 
-    static EngineCase statusCase(TestServer testServer) {
-        EngineCase engineCase = EngineCase.of(testServer);
+    static EngineCase statusCase() {
+        EngineCase engineCase = EngineCase.of();
         engineCase.source().script(StatusPinsTest::answer);
         return engineCase;
     }
@@ -76,7 +68,7 @@ class StatusPinsTest {
     @Test
     @Timeout(120)
     void thatWithoutAnAcceptOnly200IsAccepted() throws Exception {
-        try (EngineCase engineCase = statusCase(testServer)) {
+        try (EngineCase engineCase = statusCase()) {
             assertEquals(RunStatus.COMPLETED, status(engineCase, "", 200, NONE));
             assertEquals(RunStatus.FAILED, status(engineCase, "", 201, NONE));
             assertEquals(RunStatus.FAILED, status(engineCase, "", 404, NONE));
@@ -88,7 +80,7 @@ class StatusPinsTest {
     @Test
     @Timeout(120)
     void thatARangeAcceptsEveryCodeInIt() throws Exception {
-        try (EngineCase engineCase = statusCase(testServer)) {
+        try (EngineCase engineCase = statusCase()) {
             assertEquals(RunStatus.COMPLETED, status(engineCase, RANGE, 200, NONE));
             assertEquals(RunStatus.COMPLETED, status(engineCase, RANGE, 206, NONE));
             assertEquals(RunStatus.COMPLETED, status(engineCase, RANGE, 207, NONE));
@@ -109,7 +101,7 @@ class StatusPinsTest {
                 accept 200
                     accept 404 when xpath '/feil/kode' is "SM-001", "SM-002"
                 """;
-        try (EngineCase engineCase = statusCase(testServer)) {
+        try (EngineCase engineCase = statusCase()) {
             assertEquals(RunStatus.COMPLETED, status(engineCase, accepts, 200, NONE));
             assertEquals(RunStatus.COMPLETED, status(engineCase, accepts, 404, "SM-001"));
             assertEquals(RunStatus.COMPLETED, status(engineCase, accepts, 404, "SM-002"));
@@ -127,7 +119,7 @@ class StatusPinsTest {
                     accept 404, 410 when xpath '/feil/kode' is "A", "B"
                     accept 410
                 """;
-        try (EngineCase engineCase = statusCase(testServer)) {
+        try (EngineCase engineCase = statusCase()) {
             assertEquals(RunStatus.COMPLETED, status(engineCase, accepts, 404, "A"));
             assertEquals(RunStatus.FAILED, status(engineCase, accepts, 404, "C"));
             assertEquals(RunStatus.COMPLETED, status(engineCase, accepts, 410, "C"));
@@ -139,7 +131,7 @@ class StatusPinsTest {
     @Test
     @Timeout(120)
     void thatACodeThatIsNotKnownIsRefusedAndReportedWithItsNumber() throws Exception {
-        try (EngineCase engineCase = statusCase(testServer)) {
+        try (EngineCase engineCase = statusCase()) {
             Ending ending = ending(engineCase, "accept 200", 429, NONE);
 
             assertEquals(RunStatus.FAILED, ending.status());

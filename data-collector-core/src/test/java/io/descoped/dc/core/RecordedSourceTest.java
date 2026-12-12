@@ -1,15 +1,13 @@
 package io.descoped.dc.core;
 
 import io.descoped.dc.testkit.RunStatus;
-import io.descoped.dc.test.recorded.RecordedSource;
-import io.descoped.dc.test.server.TestServer;
-import io.descoped.dc.test.server.TestServerExtension;
+import io.descoped.dc.testkit.simulator.RecordedSource;
+import io.descoped.dc.testkit.simulator.ScriptedSource;
+import io.descoped.dc.testkit.simulator.SourceHost;
 import io.descoped.dc.testkit.stream.StreamSnapshot;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
-import org.junit.jupiter.api.extension.ExtendWith;
 
-import javax.inject.Inject;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -26,17 +24,15 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 
 /*
  * The harness of the golden runs: a specification with an absolute production host runs offline against a recorded
- * source (data.collector.http.hostMapping sends the host to the test server), and what it published is compared with a
- * golden file. The specification is text, run on EngineCase with the recording in place of the scripted source. Run
+ * source (the kit's RecordedSource, which the case serves for the host), and what it published is compared with a
+ * golden file. The specification is text, run on EngineCase with the recording beside the scripted source. Run
  * with -Dgolden.update=true to rewrite the golden files.
  */
-@ExtendWith(TestServerExtension.class)
 class RecordedSourceTest {
 
     static final String RECORDING = "sample-items";
 
-    @Inject
-    TestServer testServer;
+    final RecordedSource recording = recording();
 
     // the specification of the recording: its pages of two items, each item stored at its id, the pages kept. The
     // blank: the query that splits a page into its items
@@ -68,25 +64,29 @@ class RecordedSourceTest {
         return SPECIFICATION.formatted(items);
     }
 
-    // a case whose requests to api.example.test go to the recording
-    static EngineCase recordedCase(TestServer testServer) {
-        RecordedSource.reset(RECORDING);
-        EngineCase engineCase = EngineCase.of(testServer);
-        engineCase.settings().configure("data.collector.http.hostMapping",
-                RecordedSource.hostMapping(testServer, "https://api.example.test", RECORDING));
+    // the recording, which answers for api.example.test
+    static RecordedSource recording() {
+        return RecordedSource.of(Recordings.FOLDER.resolve(RECORDING), "https://api.example.test");
+    }
+
+    // a case whose requests to api.example.test go to the recording, from its first answers
+    static EngineCase recordedCase(RecordedSource recording) {
+        recording.reset();
+        EngineCase engineCase = EngineCase.of();
+        engineCase.serve(recording);
         return engineCase;
     }
 
     @Test
     @Timeout(120)
     void thatASpecificationRunsOfflineAgainstARecordingAndMatchesItsGoldenStream() throws Exception {
-        try (EngineCase engineCase = recordedCase(testServer)) {
+        try (EngineCase engineCase = recordedCase(recording)) {
             assertEquals(RunStatus.COMPLETED, engineCase.run(text()).status());
 
             assertEquals(List.of(
                     "GET /api/items?page=0&size=2",
                     "GET /api/items?page=1&size=2",
-                    "GET /api/items?page=2&size=2"), RecordedSource.requests(RECORDING), "the requests the source received");
+                    "GET /api/items?page=2&size=2"), recording.requests(), "the requests the source received");
             StreamSnapshot.assertGolden(StreamSnapshot.read(engineCase.store(), "sample-items"),
                     Path.of("src/test/resources/golden/sample-items/stream.txt"));
             StreamSnapshot.assertGolden(StreamSnapshot.read(engineCase.store(), "sample-items-pages"),
@@ -98,19 +98,19 @@ class RecordedSourceTest {
     @Test
     @Timeout(60)
     void thatAHeldRequestIsAnsweredWhenItIsReleased() throws Exception {
-        RecordedSource.reset(RECORDING);
         String target = "/api/items?page=0&size=2";
-        RecordedSource.hold(RECORDING, "GET", target);
-        try (HttpClient client = HttpClient.newHttpClient()) {
+        ScriptedSource.Hold hold = recording.hold("GET", target);
+        try (SourceHost host = SourceHost.start().serve(RECORDING, recording);
+             HttpClient client = HttpClient.newHttpClient()) {
             CompletableFuture<HttpResponse<String>> answer = client.sendAsync(
-                    HttpRequest.newBuilder(URI.create(RecordedSource.baseURL(testServer, RECORDING) + target)).build(),
+                    HttpRequest.newBuilder(URI.create(host.url(RECORDING) + target)).build(),
                     HttpResponse.BodyHandlers.ofString());
             try {
-                assertTrue(RecordedSource.awaitHeld(RECORDING, 20, TimeUnit.SECONDS), "the request has arrived");
-                assertEquals(List.of("GET " + target), RecordedSource.requests(RECORDING), "and is listed while it is held");
+                assertTrue(hold.awaitArrived(20, TimeUnit.SECONDS), "the request has arrived");
+                assertEquals(List.of("GET " + target), recording.requests(), "and is listed while it is held");
                 assertThrows(TimeoutException.class, () -> answer.get(300, TimeUnit.MILLISECONDS), "no answer while it is held");
             } finally {
-                RecordedSource.release(RECORDING);
+                hold.release();
             }
             assertEquals(200, answer.get(20, TimeUnit.SECONDS).statusCode());
         }

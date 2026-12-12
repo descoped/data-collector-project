@@ -13,10 +13,9 @@ import io.descoped.dc.core.executor.WorkerInternals;
 import io.descoped.dc.core.executor.WorkerObserver;
 import io.descoped.dc.core.limits.HostLimiters;
 import io.descoped.dc.testkit.content.RefusingContentStore;
-import io.descoped.dc.test.server.TestUriResolver;
 import io.descoped.dc.testkit.simulator.ScriptedSource;
+import io.descoped.dc.testkit.simulator.SourceHost;
 import io.descoped.dc.testkit.simulator.ScriptedSource.Received;
-import io.descoped.dc.test.simulator.Simulator;
 import io.descoped.dc.testkit.Message;
 
 import java.io.IOException;
@@ -41,9 +40,10 @@ import java.util.regex.Pattern;
  * then runs once more without the fault on a store of its own: the stream the resume must end with.
  * <p>
  * A run is awaited for at most {@link #BOUND}: a run that does not end by then is stopped, and is {@code HUNG}. The
- * scripted source is shared by the JVM, as for every test of the engine; a run resets it before it starts.
+ * runner has a scripted source of its own on a host of its own, which close with it; a run resets the source before
+ * it starts.
  */
-final class CaseRunner {
+final class CaseRunner implements AutoCloseable {
 
     /**
      * How long a run is awaited.
@@ -63,13 +63,14 @@ final class CaseRunner {
     private static final int SETTLED_CHECKS = 5;
 
     private final Map<String, String> configuration = new LinkedHashMap<>();
+    private final SourceHost host = SourceHost.start();
+    private final ScriptedSource source = new ScriptedSource();
 
     /**
-     * A runner whose workers send the case's requests to the scripted source of the test server.
-     *
-     * @param testServer the test server
+     * A runner whose workers send the case's requests to its scripted source.
      */
-    CaseRunner(TestUriResolver testServer) {
+    CaseRunner() {
+        host.serve(ScriptedSource.NAME, source);
         configuration.put("content.store", "rawdata");
         configuration.put("rawdata.client.provider", "memory");
         configuration.put("data.collector.http.request.napOnRetryInMillis", "0");
@@ -77,7 +78,7 @@ final class CaseRunner {
         configuration.put("data.collector.http.backoff.first", "PT0.02S");
         configuration.put("data.collector.http.backoff.max", "PT0.1S");
         configuration.put("data.collector.http.hostMapping",
-                Simulator.hostMapping(testServer, EngineCase.ORIGIN, ScriptedSource.NAME));
+                host.mapping(EngineCase.ORIGIN, ScriptedSource.NAME));
     }
 
     /**
@@ -146,7 +147,6 @@ final class CaseRunner {
     // one run of a text on a store, with the fault given; afterAFault: the run before it on this store ended early
     private CaseRun once(ContentStore store, GeneratedCase generated, String text, int workerLimit, CaseFault fault,
                          boolean afterAFault) throws InterruptedException {
-        ScriptedSource source = Simulator.scripted();
         source.reset();
         AtomicReference<Worker> worker = new AtomicReference<>();
         CaseSource answers = new CaseSource(generated.shape(), fault, () -> worker.get().terminate());
@@ -385,5 +385,13 @@ final class CaseRunner {
                     + (resume == null ? "" : "\n  resume: " + resume)
                     + (reference == null ? "" : "\n  run without the fault: " + reference);
         }
+    }
+
+    /**
+     * Stops the runner's host.
+     */
+    @Override
+    public void close() {
+        host.close();
     }
 }

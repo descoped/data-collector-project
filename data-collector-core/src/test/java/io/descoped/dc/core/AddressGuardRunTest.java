@@ -1,19 +1,14 @@
 package io.descoped.dc.core;
 
 import io.descoped.dc.testkit.RunStatus;
-import io.descoped.dc.test.server.TestServer;
-import io.descoped.dc.test.server.TestServerExtension;
 import io.descoped.dc.testkit.simulator.ScriptedSource;
 import io.descoped.dc.testkit.simulator.ScriptedSource.Answer;
-import io.descoped.dc.test.simulator.Simulator;
 import io.descoped.dc.testkit.Ending;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
-import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
-import javax.inject.Inject;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -27,11 +22,10 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * is refused on any address dc must not reach, unless the operator allows it. The case's resolver gives each name its
  * addresses: no real name is resolved.
  *
- * The scripted source answers for https://source.test; the test server is at 127.0.0.1, which the client reaches
+ * The scripted source answers for https://source.test; the case's host is at 127.0.0.1, which the client reaches
  * whatever the case's resolver tells the guard. The cases that follow a link allow real requests, so that the guard is
  * what answers for an origin they do not map, not the test kit.
  */
-@ExtendWith(TestServerExtension.class)
 class AddressGuardRunTest {
 
     // a list of the source whose items give a link, which a function fetches; the blank is more of the text
@@ -55,18 +49,24 @@ class AddressGuardRunTest {
             }
             """;
 
-    @Inject
-    TestServer testServer;
-
-    // the URL of the scripted source's /landing on the test server, with the host given
-    String landing(String host) {
-        String url = testServer.testURL(Simulator.CONTEXT_PATH + "/" + ScriptedSource.NAME + "/landing");
-        return url.replace("://127.0.0.1:", "://" + host + ":");
+    // the URL of the case's scripted source's /landing, with the host given
+    static String landing(EngineCase engineCase, String host) {
+        return (engineCase.sourceUrl() + "/landing").replace("://127.0.0.1:", "://" + host + ":");
     }
 
     // a case whose list gives one item with the link
     EngineCase engineCase(String link) {
-        EngineCase engineCase = EngineCase.of(testServer);
+        return engineCase(link, null);
+    }
+
+    // a case whose list gives one item with a link to its source's /landing at the host given
+    EngineCase landingCase(String host) {
+        return engineCase(null, host);
+    }
+
+    private EngineCase engineCase(String given, String host) {
+        EngineCase engineCase = EngineCase.of();
+        String link = given == null ? landing(engineCase, host) : given;
         engineCase.allowRealRequests();
         engineCase.source().script(request -> "/items".equals(request.path())
                 ? Answer.json("{\"items\": [{\"id\": \"1\", \"link\": \"" + link + "\"}]}")
@@ -97,11 +97,11 @@ class AddressGuardRunTest {
     }
 
     // a link to a host whose addresses are public passes: here localhost, which the case's resolver tells the guard is
-    // a public address, and which the client reaches on the test server
+    // a public address, and which the client reaches on the case's host
     @Test
     @Timeout(60)
     void thatALinkToAPublicAddressPasses() throws Exception {
-        try (EngineCase engineCase = engineCase(landing("localhost"))) {
+        try (EngineCase engineCase = landingCase("localhost")) {
             engineCase.settings().resolve("localhost", "192.0.2.10");
             Ending ending = engineCase.run(SPECIFICATION.formatted(""));
 
@@ -115,7 +115,7 @@ class AddressGuardRunTest {
     @Test
     @Timeout(60)
     void thatALinkToAHostTheTextWritesPasses() throws Exception {
-        try (EngineCase engineCase = engineCase(landing("localhost"))) {
+        try (EngineCase engineCase = landingCase("localhost")) {
             engineCase.settings().resolve("localhost", "127.0.0.1");
             Ending ending = engineCase.run(SPECIFICATION.formatted("""
 
@@ -130,13 +130,13 @@ class AddressGuardRunTest {
         }
     }
 
-    // the operator's allow list lets a link reach a deployment's own private service: here the test server on the
+    // the operator's allow list lets a link reach a deployment's own private service: here the case's host on the
     // loopback address, which is refused without it
     @ParameterizedTest
     @CsvSource({"'', FAILED", "127.0.0.0/8, COMPLETED", "'10.0.0.0/8, 127.0.0.1', COMPLETED"})
     @Timeout(60)
     void thatTheAllowListLetsALinkToAPrivateAddressPass(String allowed, RunStatus status) throws Exception {
-        try (EngineCase engineCase = engineCase(landing("127.0.0.1"))) {
+        try (EngineCase engineCase = landingCase("127.0.0.1")) {
             engineCase.settings().configure("data.collector.http.allowed-addresses", allowed);
             Ending ending = engineCase.run(SPECIFICATION.formatted(""));
 
@@ -154,7 +154,7 @@ class AddressGuardRunTest {
     @Test
     @Timeout(60)
     void thatAPrivateHostTheTextWritesPasses() throws Exception {
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             engineCase.source().script(_ -> Answer.json("{\"items\": [{\"id\": \"1\"}]}"));
             Ending ending = engineCase.run("""
                     specification OWN "own" {
@@ -167,7 +167,7 @@ class AddressGuardRunTest {
                         }
                       }
                     }
-                    """.formatted(landing("127.0.0.1")));
+                    """.formatted(landing(engineCase, "127.0.0.1")));
 
             assertEquals(RunStatus.COMPLETED, ending.status(), ending.causes()::toString);
             assertEquals(List.of("GET /landing"), engineCase.source().lines());

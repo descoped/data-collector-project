@@ -411,10 +411,11 @@ for n in $(seq 1 10); do ./mvnw -B -q verify || break; done
 services and components the test class path lists in `META-INF/services`. A test class takes it with
 `@ExtendWith(TestServerExtension.class)` and gets the server and its client injected. Each server listens on a port
 the system chooses. Tests without a configuration profile or override share one server, and a test method with one
-gets a server of its own. The servers also serve the sources a test runs against: the scripted source
-(`Simulator.scripted()`), the site a crawl test lays out (`Simulator.site()`), and the recorded sources (`RecordedSource`). What each of them does is in [the test kit](testkit.md).
-The event feed that core's and the server's tests read (`EventFeed`, `/api/events` and `/api/large-array`) is a source
-of the kit's kind, which a test serves on a host of its own (`EventFeed.serve()`).
+gets a server of its own. The test servers serve dc's endpoints only. The sources a test runs against are the kit's,
+each on a host of the test's own that closes with it (`SourceHost`): a case's scripted source, a site a crawl test lays
+out (`SimulatedSite`, which testutils' `Sites` serves for every origin a test names), the recorded answers of a source
+(`RecordedSource`), and the event feed that core's and the server's tests read (`EventFeed`, `/api/events` and
+`/api/large-array`, `EventFeed.serve()`). What each of them does is in [the test kit](testkit.md).
 
 The test servers keep their LMDB under the module's `target/test-server`, the store of host state
 (`lmdb/_host-limits`) among it. The first test server of a JVM removes that store, so no block or learned limit of an
@@ -426,8 +427,8 @@ servers a directory of its own.
 An engine test is written against the text of a [specification](../glossary.md#specification) and what a caller can
 see: the [stream](../glossary.md#content-stream) and its pages, the requests the source got, and how the run ended. It
 never names a class of the engine. `EngineCase` (data-collector-core's tests) is the test kit's `SpecificationCase` with
-what only dc's own tests ask of the engine: it runs a text against the scripted source, and the kit builds every
-worker from the model of the text. What an author of specifications needs goes in the kit; what names a class of the
+what only dc's own tests ask of the engine: it runs a text against a scripted source of its own, on a host of its own
+that closes with it, and the kit builds every worker from the model of the text. What an author of specifications needs goes in the kit; what names a class of the
 engine stays in `EngineCase`. A test that needs a model takes it from a text too (`TextModels`), and a test reads a
 worker's services through `WorkerInternals`.
 

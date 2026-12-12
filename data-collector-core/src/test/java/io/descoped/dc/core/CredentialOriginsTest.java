@@ -1,16 +1,12 @@
 package io.descoped.dc.core;
 
 import io.descoped.dc.testkit.RunStatus;
-import io.descoped.dc.test.server.TestServer;
-import io.descoped.dc.test.server.TestServerExtension;
 import io.descoped.dc.testkit.simulator.ScriptedSource.Answer;
 import io.descoped.dc.testkit.simulator.ScriptedSource.Received;
 import io.descoped.dc.testkit.Ending;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
-import org.junit.jupiter.api.extension.ExtendWith;
 
-import javax.inject.Inject;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -27,7 +23,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * against the scripted source, which answers for https://source.test and for the other origins a test routes to it,
  * and tells the origins apart by their paths: /elsewhere/ is https://other.test, /files/ is https://files.test.
  */
-@ExtendWith(TestServerExtension.class)
 class CredentialOriginsTest {
 
     static final String TOPIC = "origins";
@@ -98,9 +93,6 @@ class CredentialOriginsTest {
             }
             """;
 
-    @Inject
-    TestServer testServer;
-
     static Answer answer(Received request) {
         return switch (request.path()) {
             case "/token" -> Answer.json("{\"access_token\": \"tok-1\"}");
@@ -112,8 +104,8 @@ class CredentialOriginsTest {
     }
 
     EngineCase engineCase() {
-        EngineCase engineCase = EngineCase.of(testServer);
-        engineCase.settings().route(testServer, OTHER, "scripted").route(testServer, FILES, "scripted");
+        EngineCase engineCase = EngineCase.of();
+        engineCase.settings().route(OTHER).route(FILES);
         engineCase.settings().configure("spec.token", SECRET);
         engineCase.source().script(CredentialOriginsTest::answer);
         return engineCase;

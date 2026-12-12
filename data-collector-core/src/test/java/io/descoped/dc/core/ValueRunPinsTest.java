@@ -2,17 +2,13 @@ package io.descoped.dc.core;
 
 import io.descoped.dc.api.plan.PlanException;
 import io.descoped.dc.testkit.RunStatus;
-import io.descoped.dc.test.server.TestServer;
-import io.descoped.dc.test.server.TestServerExtension;
 import io.descoped.dc.testkit.simulator.ScriptedSource.Answer;
 import io.descoped.dc.testkit.Ending;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
-import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
-import javax.inject.Inject;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -25,7 +21,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * provider gives, which refuse the worker. The arguments of the call of a feed (section 5, C21, H2c) are pinned in
  * PaginationPinsTest.
  */
-@ExtendWith(TestServerExtension.class)
 class ValueRunPinsTest {
 
     static final String SPECIFICATION = """
@@ -46,11 +41,8 @@ class ValueRunPinsTest {
             }
             """;
 
-    @Inject
-    TestServer testServer;
-
     EngineCase engineCase() {
-        EngineCase engineCase = EngineCase.of(testServer);
+        EngineCase engineCase = EngineCase.of();
         engineCase.source().script(request -> Answer.json("/items".equals(request.path())
                 ? """
                 {"items": [{"id": "1", "n": 2.50}]}""" : "{}"));

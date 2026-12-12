@@ -9,20 +9,18 @@ import io.descoped.dc.fetcher.browser.simulator.ScriptedChromium;
 import io.descoped.dc.fetcher.browser.simulator.ScriptedChromium.Cookie;
 import io.descoped.dc.test.fetch.ScriptedFetcher;
 import io.descoped.dc.testkit.heap.HeapCanary;
-import io.descoped.dc.test.server.TestServer;
-import io.descoped.dc.test.server.TestServerExtension;
-import io.descoped.dc.test.simulator.SimulatedSite;
-import io.descoped.dc.test.simulator.SimulatedSite.Page;
-import io.descoped.dc.test.simulator.Simulator;
+import io.descoped.dc.testkit.simulator.SimulatedSite;
+import io.descoped.dc.testkit.simulator.SimulatedSite.Page;
+import io.descoped.dc.test.source.Sites;
+import io.descoped.dc.testkit.simulator.SourceHost;
 import io.descoped.dc.testkit.stream.StreamSnapshot;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.AutoClose;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
-import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
 
-import javax.inject.Inject;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -50,7 +48,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * through dc's own requests, which the simulated site answers. What a caller sees: the stream, the requests the site
  * got and what they carried, what the browser was asked, and how the run ended.
  */
-@ExtendWith(TestServerExtension.class)
 @Timeout(120)
 class JourneyRunTest {
 
@@ -148,8 +145,10 @@ class JourneyRunTest {
 
     static final String PASSWORD = "pw-of-the-test \"quoted\" \\ and\ttabbed";
 
-    @Inject
-    TestServer testServer;
+    // the site, on a host of the test's own, closed after it
+    final SimulatedSite site = new SimulatedSite();
+    @AutoClose
+    final SourceHost siteHost = Sites.serve(site);
 
     @TempDir
     Path folder;
@@ -158,7 +157,6 @@ class JourneyRunTest {
 
     @BeforeEach
     void start() {
-        Simulator.site().reset();
         chromium = ScriptedChromium.start();
         // the person chooses the account and logs in; the bank asks for an approval in the app, which the person
         // gives after a while; the browser holds a cookie of the bank, one of its parent domain and one of an
@@ -178,8 +176,8 @@ class JourneyRunTest {
         chromium.close();
     }
 
-    // the configuration of a run: the rawdata store in memory, encrypted, the site behind the test server, the
-    // scripted Chromium and the origins the operator allows
+    // the configuration of a run: the rawdata store in memory, encrypted, the site on the test's host, the scripted
+    // Chromium and the origins the operator allows
     private Map<String, String> configuration() throws IOException {
         Path secrets = folder.resolve("encryption.secrets");
         Files.writeString(secrets, "content.key=AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=\n",
@@ -190,7 +188,7 @@ class JourneyRunTest {
         configuration.put("rawdata.encryption.secrets.provider", "safe-configuration");
         configuration.put("rawdata.encryption.secrets.property-resource-path", secrets.toString());
         configuration.put("rawdata.encryption.keys", "content.key");
-        configuration.put("data.collector.http.hostMapping", SimulatedSite.hostMapping(testServer, SITE));
+        configuration.put("data.collector.http.hostMapping", Sites.mapping(siteHost, SITE));
         configuration.put("data.collector.http.request.timeout.seconds", "5");
         configuration.put("data.collector.browser.chromium.endpoints", chromium.endpoint().toString());
         configuration.put("data.collector.browser.chromium.egress-proxy", "http://egress.test:3128");
@@ -237,9 +235,9 @@ class JourneyRunTest {
 
     @Test
     void aJourneyLogsInInTheBrowserAndItsSessionReadsTheSource() throws Exception {
-        Simulator.site().serve(SITE + "/api/accounts/1001/transactions", Page.of("application/json",
+        site.page(SITE + "/api/accounts/1001/transactions", Page.of("application/json",
                         "[{\"id\": \"t1\"}, {\"id\": \"t2\"}]".getBytes(StandardCharsets.UTF_8)))
-                .serve(SITE + "/api/accounts/1002/transactions", Page.of("application/json",
+                .page(SITE + "/api/accounts/1002/transactions", Page.of("application/json",
                         "[{\"id\": \"t3\"}]".getBytes(StandardCharsets.UTF_8)));
         Map<String, String> configuration = configuration();
         try (ContentStore store = ContentStoreInitializer.open("rawdata", configuration)) {
@@ -261,7 +259,7 @@ class JourneyRunTest {
         assertEquals(Set.of(), chromium.commands().stream().filter(method -> method.endsWith(".enable"))
                 .collect(Collectors.toSet()));
 
-        List<SimulatedSite.Request> received = Simulator.site().received();
+        List<SimulatedSite.Request> received = site.received();
         assertEquals(List.of("GET " + SITE + "/api/accounts/1001/transactions",
                 "GET " + SITE + "/api/accounts/1002/transactions"), received.stream()
                 .map(request -> request.method() + " " + request.url()).sorted().toList());
@@ -281,7 +279,7 @@ class JourneyRunTest {
             assertEquals(List.of(), positions(store));
         }
         assertEquals(1, chromium.closes(), "the browser is closed however the journey ends");
-        assertEquals(List.of(), Simulator.site().requests());
+        assertEquals(List.of(), site.requests());
     }
 
     // a journey whose browser ends on a page of another origin than the journey's, with a ticket in its path and its
@@ -367,18 +365,18 @@ class JourneyRunTest {
             }
         }
         assertEquals(List.of(), chromium.commands(), "a refused run opens no browser");
-        assertEquals(List.of(), Simulator.site().requests());
+        assertEquals(List.of(), site.requests());
     }
 
     // a session that ends ends the run: its login is not run again, as a person may be needed; a later run, with a
     // person again, resumes the feed from its last complete page
     @Test
     void aSessionThatEndsEndsTheRunAndALaterRunResumes() throws Exception {
-        Simulator.site().serve(SITE + "/api/transactions?page=1", json("{\"items\": [{\"id\": \"a\"}, {\"id\":"
+        site.page(SITE + "/api/transactions?page=1", json("{\"items\": [{\"id\": \"a\"}, {\"id\":"
                         + " \"b\"}], \"next\": \"2\"}"))
-                .serve(SITE + "/api/transactions?page=2", Page.status(401), json("{\"items\": [{\"id\": \"c\"}],"
+                .page(SITE + "/api/transactions?page=2", Page.status(401), json("{\"items\": [{\"id\": \"c\"}],"
                         + " \"next\": \"3\"}"))
-                .serve(SITE + "/api/transactions?page=3", json("{\"items\": [], \"next\": null}"));
+                .page(SITE + "/api/transactions?page=3", json("{\"items\": [], \"next\": null}"));
         Map<String, String> configuration = configuration();
         try (ContentStore store = ContentStoreInitializer.open("rawdata", configuration)) {
             RuntimeException failure = assertThrows(RuntimeException.class, () -> run(FEED, configuration, store));
@@ -390,7 +388,7 @@ class JourneyRunTest {
             assertEquals(List.of("a", "b", "c"), positions(store), "each position once, in the source's order");
         }
         assertEquals(2, chromium.closes(), "each run opened a fresh browser, and closed it");
-        List<String> requests = new ArrayList<>(Simulator.site().requests());
+        List<String> requests = new ArrayList<>(site.requests());
         assertEquals(List.of("GET " + SITE + "/api/transactions?page=1", "GET " + SITE + "/api/transactions?page=2",
                 "GET " + SITE + "/api/transactions?page=2", "GET " + SITE + "/api/transactions?page=3"), requests,
                 "the 401 is not tried again, and the later run starts at the page after the last complete one");
@@ -527,7 +525,7 @@ class JourneyRunTest {
             assertEquals(List.of(), positions(store));
         }
         assertEquals(1, chromium.closes());
-        assertEquals(List.of(), Simulator.site().requests());
+        assertEquals(List.of(), site.requests());
     }
 
     // a session that opens after the journey gave its opening up is closed as it comes: the test fetcher opens it
@@ -553,7 +551,7 @@ class JourneyRunTest {
         }
         assertEquals(1, ScriptedFetcher.journal(journal).sessions());
         assertEquals(1, ScriptedFetcher.journal(journal).sessionCloses(), "the late session is closed");
-        assertEquals(List.of(), Simulator.site().requests());
+        assertEquals(List.of(), site.requests());
     }
 
     // a page given as a file that a later failure keeps from being read is deleted with the session's close

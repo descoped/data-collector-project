@@ -4,17 +4,13 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.descoped.dc.core.engine.RecordPosition;
 import io.descoped.dc.testkit.RunStatus;
-import io.descoped.dc.test.server.TestServer;
-import io.descoped.dc.test.server.TestServerExtension;
 import io.descoped.dc.testkit.simulator.ScriptedSource.Answer;
 import io.descoped.dc.testkit.Ending;
 import io.descoped.dc.testkit.Message;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
-import org.junit.jupiter.api.extension.ExtendWith;
 
-import javax.inject.Inject;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -38,7 +34,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * A message of the rawdata store holds each content under its key and the manifest under "manifest.json": one entry
  * per content, with its metadata (content key, resource type, correlation id) and, for some, its state.
  */
-@ExtendWith(TestServerExtension.class)
 class StorePinsTest {
 
     static final String TOPIC = "store";
@@ -53,9 +48,6 @@ class StorePinsTest {
     static final String PART = "part";
     static final String LIST = "/list";
     static final ObjectMapper MAPPER = new ObjectMapper();
-
-    @Inject
-    TestServer testServer;
 
     // each manifest entry of a message by its content key
     static Map<String, JsonNode> manifest(Message message) throws IOException {
@@ -77,7 +69,7 @@ class StorePinsTest {
     @Tag("odd")
     @Timeout(120)
     void thatAStoreUnderACallDropsItsState() throws Exception {
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             engineCase.source().script(request -> Answer.json(LIST.equals(request.path())
                     ? """
                     {"items": [{"id": "1"}]}"""
@@ -125,7 +117,7 @@ class StorePinsTest {
     @Test
     @Timeout(60)
     void thatADocumentsDurationIsInNanoseconds() throws Exception {
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             engineCase.source().script(request -> {
                 if (LIST.equals(request.path())) {
                     return Answer.json("""
@@ -172,7 +164,7 @@ class StorePinsTest {
     @Tag("odd")
     @Timeout(120)
     void thatAStoreInAnEachWithoutACallStoresThePage() throws Exception {
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             engineCase.source().script(request -> Answer.json(PAGE_BODY));
             Ending ending = engineCase.run("""
                     specification STORE "each" {
@@ -205,7 +197,7 @@ class StorePinsTest {
     @Test
     @Timeout(120)
     void thatAStoreInAnEachAfterACallStoresTheResponseOfItsOwnFunction() throws Exception {
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             engineCase.source().script(request -> Answer.json(LIST.equals(request.path())
                     ? PAGE_BODY
                     : """
@@ -239,7 +231,7 @@ class StorePinsTest {
     @Tag("odd")
     @Timeout(120)
     void thatAPositionAgainOnALaterPageIsPublishedAgain() throws Exception {
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             engineCase.source().script(request -> Answer.json(switch (request.query("page")) {
                 case "0" -> """
                         {"items": [{"id": "1", "v": "a"}, {"id": "2", "v": "b"}], "next": "1"}""";
@@ -278,7 +270,7 @@ class StorePinsTest {
     @Test
     @Timeout(120)
     void thatAnItemWithoutAKeyFailsTheRun() throws Exception {
-        try (EngineCase engineCase = EngineCase.of(testServer).configure("data.collector.worker.threads", "1")) {
+        try (EngineCase engineCase = EngineCase.of().configure("data.collector.worker.threads", "1")) {
             engineCase.source().script(request -> Answer.json("""
                     {"items": [{"id": "1"}, {"name": "no id"}, {"id": "3"}]}"""));
             Ending ending = engineCase.run("""
@@ -309,7 +301,7 @@ class StorePinsTest {
             gzip.write("""
                     {"items": [{"id": "1"}]}""".getBytes(StandardCharsets.UTF_8));
         }
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             engineCase.source().script(request -> new Answer(200, "application/json", zipped.toByteArray(), Duration.ZERO));
             Ending ending = engineCase.run("""
                     specification STORE "gzip" {
@@ -338,7 +330,7 @@ class StorePinsTest {
     @Test
     @Timeout(120)
     void thatAKeptPageReadWithJsonItemsHasAnEmptyBody() throws Exception {
-        try (EngineCase engineCase = EngineCase.of(testServer).configure("data.collector.worker.threads", "4")) {
+        try (EngineCase engineCase = EngineCase.of().configure("data.collector.worker.threads", "4")) {
             engineCase.source().script(request -> Answer.json("""
                     [{"id": "1"}, {"id": "2"}]"""));
             Ending ending = engineCase.run("""

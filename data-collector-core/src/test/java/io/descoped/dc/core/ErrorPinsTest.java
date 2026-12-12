@@ -3,8 +3,6 @@ package io.descoped.dc.core;
 import io.descoped.dc.api.plan.Diagnostic;
 import io.descoped.dc.api.plan.PlanException;
 import io.descoped.dc.testkit.RunStatus;
-import io.descoped.dc.test.server.TestServer;
-import io.descoped.dc.test.server.TestServerExtension;
 import io.descoped.dc.testkit.simulator.ScriptedSource;
 import io.descoped.dc.testkit.simulator.ScriptedSource.Answer;
 import io.descoped.dc.testkit.simulator.ScriptedSource.Received;
@@ -13,9 +11,7 @@ import io.descoped.dc.testkit.Run;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
-import org.junit.jupiter.api.extension.ExtendWith;
 
-import javax.inject.Inject;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
@@ -37,7 +33,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * Each item asks for its document; the document of 1002 is always refused (404), so its item fails after three
  * attempts (the case naps 0 ms between attempts).
  */
-@ExtendWith(TestServerExtension.class)
 class ErrorPinsTest {
 
     static final String TOPIC = "errors";
@@ -88,9 +83,6 @@ class ErrorPinsTest {
             }
             """;
 
-    @Inject
-    TestServer testServer;
-
     // a page of the map, a document, or 404; the document of 1002 is refused
     static Answer feed(Received request, Map<String, String> pages) {
         String page = pages.get(request.target());
@@ -104,7 +96,7 @@ class ErrorPinsTest {
     }
 
     EngineCase feedCase(Map<String, String> pages, int threads) {
-        EngineCase engineCase = EngineCase.of(testServer).configure(THREADS, Integer.toString(threads));
+        EngineCase engineCase = EngineCase.of().configure(THREADS, Integer.toString(threads));
         engineCase.source().script(request -> feed(request, pages));
         return engineCase;
     }
@@ -228,7 +220,7 @@ class ErrorPinsTest {
     @Test
     @Timeout(120)
     void thatAFailedStepInAnEachFailsTheRun() throws Exception {
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             engineCase.source().script(request -> switch (request.path()) {
                 case "/list" -> Answer.json("""
                         {"items": [{"id": "1", "parts": [{"name": "a"}, {"name": "b"}]}]}""");
@@ -267,7 +259,7 @@ class ErrorPinsTest {
     @Tag("odd")
     @Timeout(120)
     void thatAnInvalidUrlFailsAtOnceWithoutARequest() throws Exception {
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             engineCase.source().script(request -> Answer.json(DOC));
             Ending ending = engineCase.run("""
                     specification ERRORS "an invalid URL" {
@@ -292,7 +284,7 @@ class ErrorPinsTest {
     @Test
     @Timeout(120)
     void thatAnAcceptWhenThatCannotParseTheBodyFailsEachAttempt() throws Exception {
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             engineCase.source().script(request -> Answer.text(404, ""));
             Ending ending = engineCase.run("""
                     specification ERRORS "accept when on an empty body" {
@@ -336,7 +328,7 @@ class ErrorPinsTest {
     @Test
     @Timeout(120)
     void thatACallThatPassesAMissingNameIsRefused() {
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             engineCase.source().script(request -> Answer.json(DOC));
             String text = PASSES_TOKEN.formatted("");
             PlanException refused = assertThrows(PlanException.class, () -> engineCase.build(text));
@@ -355,7 +347,7 @@ class ErrorPinsTest {
     @Test
     @Timeout(120)
     void thatACallThatPassesANameAProcessorDidNotSetFails() throws Exception {
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             engineCase.source().script(request -> Answer.json(DOC));
             engineCase.settings().processor(TestProcessors.Registered.class);
             Ending ending = engineCase.run(PASSES_TOKEN.formatted("process \""
@@ -373,7 +365,7 @@ class ErrorPinsTest {
     @Test
     @Timeout(120)
     void thatAnArgumentThatIsNullIsGiven() throws Exception {
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             engineCase.source().script(request -> Answer.json(DOC));
             Ending ending = engineCase.run("""
                     specification ERRORS "a null argument" {
@@ -398,7 +390,7 @@ class ErrorPinsTest {
     @Test
     @Timeout(120)
     void thatAnEachSplitWithXPathWalksItsNodes() throws Exception {
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             engineCase.source().script(request -> "/feed".equals(request.path())
                     ? Answer.xml("<feed><entry><id>1</id><part>a</part></entry></feed>")
                     : Answer.json(DOC));
@@ -432,7 +424,7 @@ class ErrorPinsTest {
     @Tag("odd")
     @Timeout(120)
     void thatAJqSplitOfAnArrayFails() throws Exception {
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             engineCase.source().script(request -> Answer.json("""
                     [{"id": "1"}, {"id": "2"}]"""));
             Ending ending = engineCase.run("""
@@ -460,7 +452,7 @@ class ErrorPinsTest {
     @Tag("odd")
     @Timeout(120)
     void thatAnXPathNextThatFindsNothingFailsThePage() throws Exception {
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             engineCase.source().script(request -> Answer.xml("<feed><entry><id>1</id></entry></feed>"));
             Ending ending = engineCase.run("""
                     specification ERRORS "a missing next link" {
@@ -489,7 +481,7 @@ class ErrorPinsTest {
     @Test
     @Timeout(120)
     void thatItemsThatFailAtOnceFailTheRunWithAnItemsFailure() throws Exception {
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             engineCase.settings().configure(THREADS, "6").configure("data.collector.http.request.retryCount", "1");
             CountDownLatch arrived = new CountDownLatch(6);
             engineCase.source().script(request -> {

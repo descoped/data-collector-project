@@ -4,14 +4,10 @@ import io.descoped.dc.api.observer.EngineObserver;
 import io.descoped.dc.api.observer.RunEvent;
 import io.descoped.dc.testkit.RunStatus;
 import io.descoped.dc.core.security.Masking;
-import io.descoped.dc.test.server.TestServer;
-import io.descoped.dc.test.server.TestServerExtension;
 import io.descoped.dc.testkit.simulator.ScriptedSource.Answer;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
-import org.junit.jupiter.api.extension.ExtendWith;
 
-import javax.inject.Inject;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -25,7 +21,6 @@ import static org.junit.jupiter.api.Assertions.assertNull;
  * secret values masked), the certificate bundle and the number of items the run works on at once, told from the
  * model and plain values.
  */
-@ExtendWith(TestServerExtension.class)
 class RunStartEventTest {
 
     private static final String ACCEPT = "Accept";
@@ -48,9 +43,6 @@ class RunStartEventTest {
             }
             """;
 
-    @Inject
-    TestServer testServer;
-
     // the events of the runs of the specification, of this test's case only
     private static List<RunEvent> listen(EngineCase engineCase) {
         List<RunEvent> started = new CopyOnWriteArrayList<>();
@@ -68,7 +60,7 @@ class RunStartEventTest {
     @Test
     @Timeout(120)
     void theEventOfARunsStartTellsWhatTheRunIsSetUpWith() throws Exception {
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             List<RunEvent> started = listen(engineCase);
             engineCase.source().script(_ -> Answer.json("{\"items\":[{\"id\":\"1\"}]}"));
             engineCase.configure("data.collector.worker.threads", "3")
@@ -91,7 +83,7 @@ class RunStartEventTest {
     @Test
     @Timeout(120)
     void theHeadersGivenToTheWorkerAreTheHeadersOfTheEvent() throws Exception {
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             List<RunEvent> started = listen(engineCase);
             engineCase.source().script(_ -> Answer.json("{\"items\":[]}"));
             engineCase.settings().header(ACCEPT, "application/xml");

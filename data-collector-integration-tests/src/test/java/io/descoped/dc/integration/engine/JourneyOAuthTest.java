@@ -6,12 +6,11 @@ import io.descoped.dc.core.executor.WorkerSeams;
 import io.descoped.dc.core.executor.WorkerSeams.Exchange;
 import io.descoped.dc.core.http.Request;
 import io.descoped.dc.fetcher.browser.simulator.ScriptedChromium;
-import io.descoped.dc.test.server.TestServer;
-import io.descoped.dc.test.server.TestServerExtension;
 import io.descoped.dc.test.fetch.ScriptedFetcher;
-import io.descoped.dc.test.simulator.SimulatedSite;
-import io.descoped.dc.test.simulator.SimulatedSite.Page;
-import io.descoped.dc.test.simulator.Simulator;
+import io.descoped.dc.testkit.simulator.SimulatedSite;
+import io.descoped.dc.testkit.simulator.SimulatedSite.Page;
+import io.descoped.dc.test.source.Sites;
+import io.descoped.dc.testkit.simulator.SourceHost;
 import io.descoped.dc.simulator.helseid.HelseIdIssuer;
 import io.descoped.dc.testkit.SpecificationCase;
 import io.descoped.dc.testkit.engine.CaseEngine;
@@ -20,12 +19,11 @@ import io.descoped.dc.testkit.simulator.OAuthIssuer.Client;
 import io.descoped.dc.testkit.simulator.OAuthIssuer.Received;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.AutoClose;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
-import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
 
-import javax.inject.Inject;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.net.URI;
@@ -68,7 +66,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * scripted Chromium, which catches the redirect with the one pattern of {@code Fetch.enable}. What a caller sees: the stream,
  * the requests the issuer and the source got, what the browser was asked, and how the run ended.
  */
-@ExtendWith(TestServerExtension.class)
 @Timeout(120)
 class JourneyOAuthTest {
 
@@ -115,8 +112,10 @@ class JourneyOAuthTest {
 
     static KeyPair ec;
 
-    @Inject
-    TestServer testServer;
+    // the site, on a host of the test's own, closed after it
+    final SimulatedSite site = new SimulatedSite();
+    @AutoClose
+    final SourceHost siteHost = Sites.serve(site);
 
     @TempDir
     Path folder;
@@ -131,14 +130,15 @@ class JourneyOAuthTest {
     // the issuer of a case, made anew for each
     OAuthIssuer oauth;
 
+    // the issuer made anew and the site laid out from nothing, before each test and again where a test starts over
     @BeforeEach
     void reset() {
-        Simulator.site().reset();
+        site.reset();
         oauth = new HelseIdIssuer().client(Client.withKey(CLIENT_ID, KID, ec.getPublic()));
-        Simulator.site().serve(SITE + "/api/records", Page.of("application/json", ITEMS));
+        site.page(SITE + "/api/records", Page.of("application/json", ITEMS));
     }
 
-    // a case of the run: the site behind the test server and the issuer served by the case, a topic its
+    // a case of the run: the site on the test's host and the issuer served by the case, a topic its
     // configuration says is encrypted, the client's key in a mounted folder bound to the issuer, the issuer's origin
     // allowed to the journey's browser, and the scripted browser's person approving at the issuer
     private SpecificationCase records() throws IOException {
@@ -151,7 +151,7 @@ class JourneyOAuthTest {
         String journal = "journey-oauth-" + UUID.randomUUID();
         ScriptedFetcher.journal(journal).issuer(oauth);
         return SpecificationCase.open()
-                .map(SimulatedSite.hostMapping(testServer, SITE))
+                .map(Sites.mapping(siteHost, SITE))
                 .serve(oauth)
                 .configure(ScriptedFetcher.JOURNAL_KEY, journal)
                 .configure("rawdata.encryption.secrets.provider", "safe-configuration")
@@ -175,7 +175,7 @@ class JourneyOAuthTest {
             records.run(text).assertFailed(expected);
             assertEquals(List.of(), records.positions(TOPIC));
         }
-        assertEquals(List.of(), Simulator.site().requests(), "the source is never read");
+        assertEquals(List.of(), site.requests(), "the source is never read");
     }
 
     @Test
@@ -211,7 +211,7 @@ class JourneyOAuthTest {
         assertEquals(1, tokens.stream().filter(token -> "authorization_code".equals(token.form("grant_type")))
                 .filter(token -> token.header("DPoP") != null).map(token -> token.form("code")).distinct().count());
 
-        String authorization = Simulator.site().received().getFirst().header("authorization");
+        String authorization = site.received().getFirst().header("authorization");
         assertTrue(authorization.startsWith("DPoP access-token-"), authorization);
     }
 
@@ -219,7 +219,7 @@ class JourneyOAuthTest {
     // a person's login is never run again
     @Test
     void aTokenThatEndsIsRenewedWithTheRefreshTokenInMemoryAndNeverByAPersonAgain() throws Exception {
-        Simulator.site().serve(SITE + "/api/records", Page.status(401), Page.of("application/json", ITEMS));
+        site.page(SITE + "/api/records", Page.status(401), Page.of("application/json", ITEMS));
         try (SpecificationCase records = records()) {
             records.run(RECORDS).assertCompleted();
             assertEquals(List.of("r1", "r2"), records.positions(TOPIC));
@@ -234,7 +234,7 @@ class JourneyOAuthTest {
 
         reset();
         oauth.refreshWithCode(false);
-        Simulator.site().serve(SITE + "/api/records", Page.status(401), Page.of("application/json", ITEMS));
+        site.page(SITE + "/api/records", Page.status(401), Page.of("application/json", ITEMS));
         try (SpecificationCase records = records()) {
             records.run(RECORDS).assertFailed("login.expired");
         }
@@ -300,7 +300,7 @@ class JourneyOAuthTest {
     // of a request's body copies the array anew for each subscriber, so it shows what the array holds now
     @Test
     void thePushedRequestTheExchangeOfTheCodeAndTheRenewalAreWiped() throws Exception {
-        Simulator.site().serve(SITE + "/api/records", Page.status(401), Page.of("application/json", ITEMS));
+        site.page(SITE + "/api/records", Page.status(401), Page.of("application/json", ITEMS));
         AtomicReference<WorkerSeams.Recording> recorded = new AtomicReference<>();
         try (SpecificationCase records = records()) {
             CaseEngine.worker(records, builder -> recorded.set(WorkerSeams.recording(builder)));

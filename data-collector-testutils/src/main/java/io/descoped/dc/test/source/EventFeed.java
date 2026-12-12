@@ -54,6 +54,13 @@ public final class EventFeed implements SimulatedSource {
     private static final String TEXT = "text/plain";
 
     /**
+     * Creates a feed; {@link #serve()} starts a host that serves one.
+     */
+    public EventFeed() {
+        // the feed holds nothing: each answer is made from its request
+    }
+
+    /**
      * Starts a host on the loopback address that serves a feed under {@value #NAME}; the caller closes it.
      *
      * @return the host

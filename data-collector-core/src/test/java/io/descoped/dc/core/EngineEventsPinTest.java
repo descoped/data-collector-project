@@ -12,8 +12,6 @@ import io.descoped.dc.api.observer.RunEvent;
 import io.descoped.dc.api.observer.WorkerEvent;
 import io.descoped.dc.core.EngineCase.Observer;
 import io.descoped.dc.testkit.RunStatus;
-import io.descoped.dc.test.server.TestServer;
-import io.descoped.dc.test.server.TestServerExtension;
 import io.descoped.dc.testkit.simulator.ScriptedSource.Answer;
 import io.descoped.dc.testkit.simulator.ScriptedSource.Received;
 import io.descoped.dc.testkit.stream.StreamSnapshot;
@@ -22,9 +20,7 @@ import io.descoped.dc.testkit.Run;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
-import org.junit.jupiter.api.extension.ExtendWith;
 
-import javax.inject.Inject;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
@@ -62,7 +58,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * The events are in golden files: run with -Dgolden.update=true to rewrite them after a deliberate change, and read
  * their diff.
  */
-@ExtendWith(TestServerExtension.class)
 class EngineEventsPinTest {
 
     static final Path GOLDEN = Path.of("src/test/resources/golden/events");
@@ -97,9 +92,6 @@ class EngineEventsPinTest {
             {"page": {"number": 0}, "items": [{"id": "1001"}, {"id": "1002"}]}""", """
             {"page": {"number": 1}, "items": [{"id": "1003"}, {"id": "1004"}]}""", """
             {"page": {"number": 2}, "items": []}""");
-
-    @Inject
-    TestServer testServer;
 
     // the pages under /items, and the same under /refused/items but that page 1 is refused (404)
     static Answer pages(Received request) {
@@ -265,7 +257,7 @@ class EngineEventsPinTest {
     // the lines the recorder wrote down in one run, after every request has ended
     List<String> recorded(String path, RunStatus expected, List<Ending> ending) throws InterruptedException {
         Recorder recorder = new Recorder();
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             engineCase.source().script(EngineEventsPinTest::pages);
             // one place; what is pinned here does not depend on it: the events of pages and items are counted, not
             // ordered
@@ -360,7 +352,7 @@ class EngineEventsPinTest {
     void thatARunWhoseTopicFailsToCloseIsHeardAsCompletedAndThrows() throws Exception {
         Recorder recorder = new Recorder();
         List<RunStatus> finished = new CopyOnWriteArrayList<>();
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             engineCase.source().script(EngineEventsPinTest::pages);
             engineCase.settings().closeTopicsAtEnd().health()
                     .observer(new Observer(() -> {
@@ -395,7 +387,7 @@ class EngineEventsPinTest {
     @Timeout(60)
     void thatARunWhoseDiscardFailsStillClosesItsTopics() throws Exception {
         List<String> closed = new CopyOnWriteArrayList<>();
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             engineCase.source().script(EngineEventsPinTest::pages);
             engineCase.settings().closeTopicsAtEnd();
             ContentStore failingDiscard = RunEndPinsTest.proxy(ContentStore.class, (proxy, method, args) -> {

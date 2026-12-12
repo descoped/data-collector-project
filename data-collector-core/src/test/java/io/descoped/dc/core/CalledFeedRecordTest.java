@@ -2,8 +2,6 @@ package io.descoped.dc.core;
 
 import io.descoped.dc.api.observer.EngineObserver;
 import io.descoped.dc.api.observer.NodeEvent;
-import io.descoped.dc.test.server.TestServer;
-import io.descoped.dc.test.server.TestServerExtension;
 import io.descoped.dc.testkit.Ending;
 import io.descoped.dc.testkit.Run;
 import io.descoped.dc.testkit.RunStatus;
@@ -12,9 +10,7 @@ import io.descoped.dc.testkit.simulator.ScriptedSource.Answer;
 import io.descoped.dc.testkit.simulator.ScriptedSource.Received;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
-import org.junit.jupiter.api.extension.ExtendWith;
 
-import javax.inject.Inject;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -28,7 +24,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * it are done, and the run goes on. The test makes the order certain: the list's last entry is held until the feed's
  * first page is complete, its entry done while the page after it is read ahead.
  */
-@ExtendWith(TestServerExtension.class)
 class CalledFeedRecordTest {
 
     static final String TOPIC = "called";
@@ -60,9 +55,6 @@ class CalledFeedRecordTest {
             }
             """;
 
-    @Inject
-    TestServer testServer;
-
     static Answer source(Received request) {
         return switch (request.path()) {
             case "/list" -> Answer.json("{\"items\": [{\"id\": \"a1\"}, {\"id\": \"a2\"}]}");
@@ -76,7 +68,7 @@ class CalledFeedRecordTest {
     @Test
     @Timeout(120)
     void thatTheFirstPageOfAFeedIsKeptAfterTheEntriesOfTheListThatCalledIt() throws Exception {
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             engineCase.configure(StopPinsTest.THREADS, "4");
             engineCase.settings().readAhead(2);
             engineCase.source().script(CalledFeedRecordTest::source);

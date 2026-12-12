@@ -3,15 +3,11 @@ package io.descoped.dc.core;
 import io.descoped.dc.api.content.ContentStore;
 import io.descoped.dc.api.content.ContentStoreInitializer;
 import io.descoped.dc.core.executor.Worker;
-import io.descoped.dc.test.recorded.RecordedSource;
-import io.descoped.dc.test.server.TestServer;
-import io.descoped.dc.test.server.TestServerExtension;
 import io.descoped.dc.testkit.stream.StreamSnapshot;
+import org.junit.jupiter.api.AutoClose;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
-import org.junit.jupiter.api.extension.ExtendWith;
 
-import javax.inject.Inject;
 import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Instant;
@@ -32,7 +28,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  *
  * Run with -Dgolden.update=true to rewrite the golden files after a deliberate change, and read their diff.
  */
-@ExtendWith(TestServerExtension.class)
 class ChangedRecordsGoldenRunTest {
 
     static final String RECORDING = "changed-records";
@@ -41,15 +36,15 @@ class ChangedRecordsGoldenRunTest {
     static final String RECORDS = "GET /api/v1/records?changed-since=";
     static final Instant EIGHT = Instant.parse("2026-12-10T08:00:00Z");
 
-    @Inject
-    TestServer testServer;
+    // the recordings, on a host of the test's own, closed after it
+    @AutoClose
+    final Recordings recordings = new Recordings(RECORDING);
 
     Map<String, String> configuration() {
         return Map.of(
                 "content.store", "rawdata",
                 "rawdata.client.provider", "memory",
-                "data.collector.http.hostMapping", RecordedSource.hostMapping(testServer,
-                        "https://records.example.test", RECORDING));
+                "data.collector.http.hostMapping", recordings.mapping("https://records.example.test", RECORDING));
     }
 
     // one run at a time of the clock, on a store that stays open
@@ -67,13 +62,13 @@ class ChangedRecordsGoldenRunTest {
     @Test
     @Timeout(60)
     void changedRecords() throws Exception {
-        RecordedSource.reset(RECORDING);
+        recordings.get(RECORDING).reset();
         try (ContentStore contentStore = ContentStoreInitializer.open("rawdata", configuration())) {
             run(contentStore, EIGHT);
             run(contentStore, EIGHT.plusSeconds(240));
             run(contentStore, EIGHT.plusSeconds(480));
 
-            List<String> requests = RecordedSource.requests(RECORDING);
+            List<String> requests = recordings.get(RECORDING).requests();
             assertTrue(requests.stream().noneMatch(line -> line.startsWith("MISS ")), requests::toString);
             assertEquals(List.of(RECORDS + "2026-12-01T00:00:00Z&page=1", RECORDS + "2026-12-01T00:00:00Z&page=2",
                     RECORDS + "2026-12-10T07:50:00Z&page=1", RECORDS + "2026-12-10T07:54:00Z&page=1"), requests);
