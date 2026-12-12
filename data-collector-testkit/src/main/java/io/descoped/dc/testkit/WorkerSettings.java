@@ -2,6 +2,8 @@ package io.descoped.dc.testkit;
 
 import io.descoped.dc.api.Processor;
 
+import java.nio.file.Path;
+import java.time.Clock;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -18,4 +20,6 @@ final class WorkerSettings {
     Integer limit;
     Integer readAhead;
     String previous;
+    Path certificates;
+    Clock clock;
 }

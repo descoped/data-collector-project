@@ -45,7 +45,7 @@ The `# Title` of the file is the heading of the page.
 
 - A link to another file of `docs/` (`../glossary.md#page-mark`) becomes that page's address, under the path the site
   is served under. krantho does this.
-- A link to any other file of the repository (`../CHANGELOG.md`, `api-1.json`, `../../examples/specs`) goes to that
+- A link to any other file of the repository (`../CHANGELOG.md`, `api-1.json`, `../../collectors/brreg/specs`) goes to that
   file or folder on GitHub, as it does when GitHub shows the Markdown (`resolveRepositoryUrl` in `lib/krantho.ts`).
 - Every heading gets the id GitHub gives it (`lib/html.ts`, with `github-slugger`), so a link to a section leads to
   the same place on the site as on GitHub. The `##` and `###` headings are the page's contents, beside it.

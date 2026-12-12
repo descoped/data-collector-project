@@ -15,8 +15,7 @@ import io.descoped.dc.api.fetch.SessionRequest;
 import io.descoped.dc.api.fetch.SessionWait;
 import io.descoped.dc.api.function.ArgumentType;
 import io.descoped.dc.api.model.FeatureVersion;
-import io.descoped.dc.test.simulator.OAuthProvider;
-import io.descoped.dc.test.simulator.Simulator;
+import io.descoped.dc.testkit.simulator.OAuthIssuer;
 
 import java.io.IOException;
 import java.net.HttpCookie;
@@ -79,8 +78,9 @@ import java.util.concurrent.locks.LockSupport;
  * {@code stubborn = true}, a step in the browser does nothing, a wait matches at once, the page is {@code body} of
  * {@code contentType} ({@code text/html} without it), as a file with {@code file = true}, and the session holds no
  * cookie; with {@code cookiesFail = true} reading its cookies fails; a redirect it is asked to catch is caught at once:
- * the redirect of the simulated issuer ({@link OAuthProvider#authorize}) when the session opened at its authorization
- * endpoint, and only when it is the request's, or else one with the code {@code scripted-code}. The journal counts the
+ * the redirect of the journal's issuer ({@link Journal#issuer(OAuthIssuer)}, {@link OAuthIssuer#authorize}) when the
+ * session opened at its authorization endpoint, and only when it is the request's, or else one with the code
+ * {@code scripted-code}. The journal counts the
  * sessions opened and closed.
  */
 public final class ScriptedFetcher implements FetcherProvider {
@@ -182,8 +182,20 @@ public final class ScriptedFetcher implements FetcherProvider {
         private final List<Call> calls = Collections.synchronizedList(new ArrayList<>());
         private final List<Path> files = Collections.synchronizedList(new ArrayList<>());
         private final List<Boolean> reached = Collections.synchronizedList(new ArrayList<>());
+        private volatile OAuthIssuer issuer;
 
         private Journal() {
+        }
+
+        /**
+         * The issuer whose person approves at once in a session that opens at its authorization endpoint.
+         *
+         * @param approving the issuer
+         * @return this journal
+         */
+        public Journal issuer(OAuthIssuer approving) {
+            this.issuer = approving;
+            return this;
         }
 
         /**
@@ -308,15 +320,16 @@ public final class ScriptedFetcher implements FetcherProvider {
             return true;
         }
 
-        // the person approves at once: at the simulated issuer's authorization endpoint, its redirect, caught only
+        // the person approves at once: at the journal's issuer's authorization endpoint, its redirect, caught only
         // when it is the request's, as a browser's pattern would; elsewhere a redirect with the code scripted-code
         @Override
         public Optional<URI> waitForRedirect(Duration upTo) throws IOException {
             if (redirect == null) {
                 throw new FetchFailedException("The session catches no redirect");
             }
-            if (url.toString().startsWith(OAuthProvider.ISSUER + OAuthProvider.AUTHORIZE)) {
-                return Simulator.oauth().authorize(url).map(URI::create).filter(redirect::isIt);
+            OAuthIssuer issuer = journal.issuer;
+            if (issuer != null && url.toString().startsWith(issuer.authorizationEndpoint())) {
+                return issuer.authorize(url).map(URI::create).filter(redirect::isIt);
             }
             String uri = redirect.uri().toString();
             return Optional.of(URI.create(uri + (redirect.uri().getRawQuery() == null ? "?" : "&")

@@ -2,8 +2,6 @@ package io.descoped.dc.core;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import io.descoped.dc.api.content.ContentStore;
-import io.descoped.dc.api.content.ContentStoreInitializer;
 import io.descoped.dc.testkit.RunStatus;
 import io.descoped.dc.test.server.TestServer;
 import io.descoped.dc.test.server.TestServerExtension;
@@ -11,8 +9,6 @@ import io.descoped.dc.testkit.simulator.ScriptedSource.Answer;
 import io.descoped.dc.testkit.simulator.ScriptedSource.Received;
 import io.descoped.dc.testkit.Ending;
 import io.descoped.dc.testkit.Message;
-import io.descoped.dc.testkit.Run;
-import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -23,14 +19,12 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.List;
-import java.util.Map;
 import java.util.TreeSet;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import java.util.zip.GZIPOutputStream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -203,38 +197,6 @@ class RunPinsTest {
             assertEquals(range(1, 10), messages.stream().map(Message::position).toList());
             assertEquals("{\"id\":\"3\",\"event-id\":\"1003\"}", messages.get(2).text("entry"));
             assertEquals(List.of("GET /events?gzip=true&position=1&pageSize=10"), engineCase.source().lines());
-        }
-    }
-
-    // the whole download of enhetsregisteret, from the real service, read with json-items: a live test, run by -P live.
-    // More than a million entries: the run writes to the store that drops what it is given, since the case's own
-    // store keeps every entry in memory, which the test JVM does not have
-    @Tag("live")
-    @Test
-    @Timeout(3600)
-    void thatTheBrregDownloadIsReadWithJsonItems() throws Exception {
-        // the store first, so it is closed last: the case stops a run that still writes before its store closes
-        try (ContentStore dropping = ContentStoreInitializer.open("discarding", Map.of());
-             EngineCase engineCase = EngineCase.of(testServer)) {
-            engineCase.settings()
-                    .configure("data.collector.http.client.timeout.seconds", "3600")
-                    .configure("data.collector.http.request.timeout.seconds", "3600");
-            Run run = engineCase.start("""
-                    specification test "getPage" {
-                      uses api 1, jq 1
-                      topic "topic"
-
-                      get page "https://data.brreg.no/enhetsregisteret/api/enheter/lastned" {
-                        items json-items key jq '.organisasjonsnummer' {
-                          store entry
-                        }
-                      }
-                    }
-                    """, dropping);
-            run.thread().join(Duration.ofSeconds(3500).toMillis());
-            Ending ending = run.awaitEnd();
-            assertEquals(RunStatus.COMPLETED, ending.status(), ending.causes()::toString);
-            assertNotNull(dropping.lastPosition(TOPIC), "the download holds entries");
         }
     }
 

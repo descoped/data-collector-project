@@ -1,0 +1,129 @@
+package io.descoped.dc.collectors.brreg.updates;
+
+import io.descoped.dc.testkit.Ending;
+import io.descoped.dc.testkit.RunStatus;
+import io.descoped.dc.testkit.SpecificationCase;
+import io.descoped.dc.testkit.simulator.ScriptedSource.Answer;
+import io.descoped.dc.testkit.simulator.ScriptedSource.Received;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+
+import java.util.List;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+
+/*
+ * Pins of the jq queries the updates feed of Enhetsregisteret (specs/enhetsregisteret-updates-spec.dc) is read with,
+ * on a feed of the same shape: the first position is the first update of a page of one ([0]?), the next position is the
+ * last update of a page ([-1], with or without ?), and a page without updates has no _embedded at all, which the items
+ * query guards with []?. Written as text, against the case's scripted source.
+ *
+ * The feed: the first page gives the update 100; from 100 the page holds the updates 100, 101 and 105; from 105 the
+ * page has no updates and no _embedded.
+ */
+class UpdatesQueryPinsTest {
+
+    static final String TOPIC = "updates";
+    static final String FIRST = "/updates?size=1";
+    static final String FROM_100 = "/updates?oppdateringsid=100";
+    static final String FROM_105 = "/updates?oppdateringsid=105";
+    static final String GET = "GET ";
+    static final String FIRST_UPDATE = "._embedded.oppdaterteEnheter[0]?.oppdateringsid";
+    static final String GUARDED_ITEMS = "._embedded | .oppdaterteEnheter[]?";
+    static final String LAST_UPDATE = "._embedded | .oppdaterteEnheter[-1] | .oppdateringsid";
+    static final String NO_UPDATES = """
+            {"_links": {"self": {"href": "https://source.test/updates?oppdateringsid=105&page=0&size=20"}},
+             "page": {"size": 20, "totalElements": 0, "totalPages": 0, "number": 0}}""";
+
+    // the feed, whose start is the first update of a page of one. The blanks, in order: the query of the first
+    // position, the query of the items and the query of the next position
+    static final String FEED = """
+            specification UPDATES "updates" {
+              uses api 1, jq 1
+              topic "updates"
+
+              feed loop "https://source.test/updates?oppdateringsid=${fromPosition}" {
+                start fromPosition = get "https://source.test/updates?size=1" jq '%s'
+                items jq '%s' key jq '.oppdateringsid' {
+                  store entry
+                }
+                next fromPosition = jq '%s'
+              }
+            }
+            """;
+
+    static String updates(long... ids) {
+        StringBuilder updates = new StringBuilder();
+        for (long id : ids) {
+            if (!updates.isEmpty()) {
+                updates.append(", ");
+            }
+            updates.append("""
+                    {"oppdateringsid": %d, "endringstype": "Endring", "_links": {"enhet": {"href": "https://source.test/enheter/%d"}}}"""
+                    .formatted(id, id));
+        }
+        return """
+                {"_embedded": {"oppdaterteEnheter": [%s]}, "page": {"size": 20, "number": 0}}""".formatted(updates);
+    }
+
+    static Answer feed(Received request, String first) {
+        return switch (request.target()) {
+            case FIRST -> Answer.json(first);
+            case FROM_100 -> Answer.json(updates(100, 101, 105));
+            case FROM_105 -> Answer.json(NO_UPDATES);
+            default -> Answer.text(404, "Not found");
+        };
+    }
+
+    static Ending run(SpecificationCase engineCase, String first, String firstQuery, String itemsQuery,
+                      String nextQuery) throws InterruptedException {
+        engineCase.source().script(request -> feed(request, first));
+        return engineCase.run(FEED.formatted(firstQuery, itemsQuery, nextQuery));
+    }
+
+    // the last update of a page gives the next position, written with ? on the last element or as a pipe without it;
+    // the page from that position has no _embedded, so the guarded items give no entry and the next position is
+    // null: the run ends there
+    @ParameterizedTest
+    @ValueSource(strings = {"._embedded.oppdaterteEnheter[-1]?.oppdateringsid", LAST_UPDATE})
+    @Timeout(120)
+    void thatTheLastUpdateOfAPageIsTheNextPosition(String nextQuery) throws Exception {
+        try (SpecificationCase engineCase = SpecificationCase.open()) {
+            Ending ending = run(engineCase, updates(100), FIRST_UPDATE, GUARDED_ITEMS, nextQuery);
+            assertEquals(RunStatus.COMPLETED, ending.status(), () -> ending.causes().toString());
+            assertEquals(List.of(GET + FIRST, GET + FROM_100, GET + FROM_105), engineCase.source().lines());
+            assertEquals(List.of("100", "101", "105"), engineCase.positions(TOPIC));
+        }
+    }
+
+    // the items query without its guard fails on the page that has no _embedded: jq cannot iterate over null. The run
+    // fails there, after the entries of the page before are published
+    @Test
+    @Timeout(120)
+    void thatItemsWithoutTheGuardFailOnAPageWithoutUpdates() throws Exception {
+        try (SpecificationCase engineCase = SpecificationCase.open()) {
+            Ending ending = run(engineCase, updates(100), FIRST_UPDATE, "._embedded | .oppdaterteEnheter[]",
+                    LAST_UPDATE);
+            assertEquals(RunStatus.FAILED, ending.status());
+            assertEquals("QueryException: JsonQueryException => Error with query: \"._embedded | .oppdaterteEnheter[]\""
+                    + " on data: OBJECT of 2 elements", ending.causes().getLast());
+            assertEquals(List.of(GET + FIRST, GET + FROM_100, GET + FROM_105), engineCase.source().lines());
+            assertEquals(List.of("100", "101", "105"), engineCase.positions(TOPIC));
+        }
+    }
+
+    // a first page without updates: [0]? gives null, not a failure. A start of null asks for no page: the feed has
+    // nothing to start from, and the run completes
+    @Test
+    @Timeout(120)
+    void thatAFirstPageWithoutUpdatesGivesNoFirstPosition() throws Exception {
+        try (SpecificationCase engineCase = SpecificationCase.open()) {
+            Ending ending = run(engineCase, updates(), FIRST_UPDATE, GUARDED_ITEMS, LAST_UPDATE);
+            assertEquals(RunStatus.COMPLETED, ending.status(), () -> ending.causes().toString());
+            assertEquals(List.of(GET + FIRST), engineCase.source().lines());
+            assertEquals(List.of(), engineCase.positions(TOPIC));
+        }
+    }
+}

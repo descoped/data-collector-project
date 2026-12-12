@@ -50,10 +50,8 @@ class OAuthIssuerTest {
     }
 
     static SpecificationCase loginCase(OAuthIssuer issuer) {
-        SpecificationCase engineCase = SpecificationCase.open().scripted(LOGIN).scripted(API);
-        engineCase.source().script(request -> issuer.serves(request) ? issuer.answer(request)
-                : Answer.json(200, "{\"records\":[{\"id\":\"r1\"}]}"));
-        engineCase.source().answerHeaders(request -> issuer.serves(request) ? issuer.headers(request) : Map.of());
+        SpecificationCase engineCase = SpecificationCase.open().serve(issuer).scripted(API);
+        engineCase.source().script(request -> Answer.json(200, "{\"records\":[{\"id\":\"r1\"}]}"));
         return engineCase;
     }
 
@@ -85,7 +83,7 @@ class OAuthIssuerTest {
 
             assertTrue(ending.isFailed());
             assertEquals(0, issuer.issued());
-            assertEquals(List.of("invalid_client"), issuer.refusals());
+            assertEquals(List.of("the client secret of dc-collector is wrong"), issuer.refusals());
             assertEquals(List.of(), authorizations(engineCase));
         }
     }
@@ -112,7 +110,7 @@ class OAuthIssuerTest {
     void anIssuerThatHearsTheTokenEndpointGetsItAsTheAudience(@TempDir Path directory) throws InterruptedException {
         TestKey key = TestKey.rsa();
         OAuthIssuer issuer = new OAuthIssuer(LOGIN, "/tenant").clientKey("dc-collector", key.publicKey())
-                .tokenEndpointAudience();
+                .audience(OAuthIssuer.Audience.TOKEN_ENDPOINT);
         try (SpecificationCase engineCase = loginCase(issuer).secrets(directory, Map.of("client-key", key.pem()))
                 .bindIssuers("client-key", issuer.issuer())) {
             engineCase.run(text("client key \"client-key\"\n    audience token endpoint")).assertCompleted();

@@ -33,7 +33,7 @@ just up
 
 # Run a specification: the public Enhetsregisteret API (data.brreg.no). The task's setting limit ends the run early;
 # without it, the task fails after 10 000 organisations, where the API stops paging
-just run examples/specs/enhetsregisteret-test-spec.dc limit=499
+just run collectors/brreg/specs/enhetsregisteret-test-spec.dc limit=499
 just tasks
 just health
 
@@ -105,7 +105,8 @@ decided yet. Releases of the image are made as [Releasing](docs/releasing.md) sa
 | [data-collector-testutils](data-collector-testutils) | (class path) | JUnit harness of dc's own tests: embedded test server with mock data, test client, simulated sources |
 | [data-collector-testkit-base](data-collector-testkit-base) | (class path) | The part of the test kit that runs no specification: the contracts of the plug-ins, the documents of a plug-in's feature, the captured log |
 | [data-collector-testkit](data-collector-testkit) | (class path) | The test kit: run a specification against a scripted or recorded source and assert on what it did ([The test kit](docs/developer/testkit.md)) |
-| [data-collector-simulators](data-collector-simulators) | (class path) | Maskinporten and the shape of one issuer (HelseID), simulated for dc's tests and the collectors'; not published |
+| [simulators](simulators) | `io.descoped.dc.simulator.*` | The simulators of closed sources on the test kit's base: Maskinporten, Microsoft Entra ID, HelseID and Microsoft Graph's tenant, for dc's tests and the collectors'; not published |
+| [data-collector-simulators](data-collector-simulators) | (class path) | Maskinporten on the test server and the certificates of tests, for three collectors until they move onto the test kit; not published |
 | [data-collector-samples](data-collector-samples) | (class path) | Example specifications run as tests; not published |
 | [collectors](collectors) | (class path) | The specifications of one domain each, with a simulator of the source; no part of dc, not published |
 | [data-collector-bom](data-collector-bom) | | Bill of materials for the published modules |

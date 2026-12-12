@@ -21,7 +21,7 @@ import static org.junit.jupiter.api.Assertions.fail;
 
 /**
  * The dump of three models built by hand, each against a golden file in {@code src/test/resources/page-model}: two
- * follow their documents in data-collector-dsl line by line, the third has every kind and every optional part. A
+ * follow texts of data-collector-dsl-model's tests line by line, the third has every kind and every optional part. A
  * missing golden file is written and the test fails, so that it is read before it is kept. Run with
  * {@code -Dgolden.update=true} to rewrite the golden files after a deliberate change, and read their diff.
  */
@@ -33,9 +33,9 @@ class SpecificationDumpTest {
     private static final Pattern RECORD_LINE = Pattern.compile("^ *([A-Z][A-Za-z]*)", Pattern.MULTILINE);
 
     @Test
-    void enhetsregisteretTestSpec() {
-        String dump = SpecificationDump.dump(Models.enhetsregisteretTest());
-        assertEquals(golden("enhetsregisteret-test-spec.txt", dump), dump);
+    void pagedFeedSpec() {
+        String dump = SpecificationDump.dump(Models.pagedFeed());
+        assertEquals(golden("paged-feed-spec.txt", dump), dump);
     }
 
     @Test

@@ -67,7 +67,6 @@ specification, and the application. Through its runtime dependencies it puts on 
 | `data-collector-server/src/main/resources/application-defaults.properties` | The server's defaults. |
 | `data-collector-server/src/main/resources/META-INF/services/` | The server's components, services and controllers. |
 | `data-collector-server/src/main/resources/log4j2.xml`, `log4j2-logstash.xml`, `log4j2-check.xml` | The logging of the server, of the image's JSON logs, and of the check. |
-| `data-collector-server/src/main/resources/worker.config/page-test.dc` | An example specification, which the tests of the language read. |
 | `data-collector-server/Dockerfile`, `docker/` | The image and the files it adds. |
 | `data-collector-server/compose.yaml`, `compose.*.yaml`, `compose/` | The stack for a developer's machine and its setups, which the root's `justfile` starts ([operations](../user/operations.md#the-stack)). |
 

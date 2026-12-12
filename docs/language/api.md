@@ -1623,23 +1623,24 @@ These keys of the server's configuration change how a specification runs. A text
 
 ## Further examples
 
-Real specifications are in [`examples/specs`](../../examples/specs). The tests of dc read, check and run every one.
+The examples of core's tests, in [`data-collector-core/src/test/specs`](../../data-collector-core/src/test/specs),
+collect from made-up sources; the tests of dc read, check and run every one.
 
 | File | Shows |
 |---|---|
-| [`enhetsregisteret-test-spec.dc`](../../examples/specs/enhetsregisteret-test-spec.dc) | a feed of a JSON API paged with jq, the next page one more than the page (`+ 1`) |
-| [`enhetsregisteret-updates-spec.dc`](../../examples/specs/enhetsregisteret-updates-spec.dc) | a feed whose start is a request: the first update of a page of one |
-| [`enhetsregisteret-download-spec.dc`](../../examples/specs/enhetsregisteret-download-spec.dc) | one large JSON array streamed with `json-items` |
-| [`extract-job-spec.dc`](../../examples/specs/extract-job-spec.dc) | an extract job: a [journey by requests](journey.md#a-journey-by-requests) starts it, reads its id (`next jobId`) and hands it over to a feed (`call batches(jobId)`), the feed counts its batches itself (`next batch = batch + 1`) and asks again while a batch is not ready (`retry while 404`), each item's key is given to a call (`call customer(id = key)`), and the empty batch ends it |
-| [`html-list-spec.dc`](../../examples/specs/html-list-spec.dc) | an HTML list read with CSS selectors: each element an item, its text and an attribute, the next page from a link; the limits of a source (`at most 2 at once`, `at most 10 per second`) |
-| [`changed-records-spec.dc`](../../examples/specs/changed-records-spec.dc) | the records changed since the pass before started, with an overlap of ten minutes (`carry since = started minus 10m ...`), whose positions the next pass skips |
-| [`drive-delta-spec.dc`](../../examples/specs/drive-delta-spec.dc) | the changes of a drive by its delta, as Microsoft Graph gives them: pages linked by a full URL, and the delta link the last page gives, which the feed carries (`carry link = ...`), so the next pass asks only what changed; a delta link that expired is answered `410`, and the feed lists the drive again (`restart when status 410`) |
+| [`extract-job-spec.dc`](../../data-collector-core/src/test/specs/extract-job-spec.dc) | an extract job: a [journey by requests](journey.md#a-journey-by-requests) starts it, reads its id (`next jobId`) and hands it over to a feed (`call batches(jobId)`), the feed counts its batches itself (`next batch = batch + 1`) and asks again while a batch is not ready (`retry while 404`), each item's key is given to a call (`call customer(id = key)`), and the empty batch ends it |
+| [`html-list-spec.dc`](../../data-collector-core/src/test/specs/html-list-spec.dc) | an HTML list read with CSS selectors: each element an item, its text and an attribute, the next page from a link; the limits of a source (`at most 2 at once`, `at most 10 per second`) |
+| [`changed-records-spec.dc`](../../data-collector-core/src/test/specs/changed-records-spec.dc) | the records changed since the pass before started, with an overlap of ten minutes (`carry since = started minus 10m ...`), whose positions the next pass skips |
 
-The [collectors](../../collectors/README.md) hold the specifications of one domain each, run by their own golden
-runs against a simulator of their source:
+The [collectors](../../collectors/README.md) hold the specifications of one source each, run by their own golden
+runs against recordings or a simulator of their source:
 
 | File | Shows |
 |---|---|
+| [`enhetsregisteret-test-spec.dc`](../../collectors/brreg/specs/enhetsregisteret-test-spec.dc) | a feed of a JSON API paged with jq, the next page one more than the page (`+ 1`) |
+| [`enhetsregisteret-updates-spec.dc`](../../collectors/brreg/specs/enhetsregisteret-updates-spec.dc) | a feed whose start is a request: the first update of a page of one |
+| [`enhetsregisteret-download-spec.dc`](../../collectors/brreg/specs/enhetsregisteret-download-spec.dc) | one large JSON array streamed with `json-items` |
+| [`drive-delta-spec.dc`](../../collectors/graph/specs/drive-delta-spec.dc) | the changes of a drive by its delta, as Microsoft Graph gives them: pages linked by a full URL, and the delta link the last page gives, which the feed carries (`carry link = ...`), so the next pass asks only what changed; a delta link that expired is answered `410`, and the feed lists the drive again (`restart when status 410`) |
 | [`altinn3-test-spec.dc`](../../collectors/altinn3/specs/altinn3-test-spec.dc) | an `oauth` login to Maskinporten (`grant jwt bearer`), whose token a login by requests exchanges for an Altinn token (`auth` in a login's request, `body`); `each`, the state of a `store` |
 | [`confluence-spec.dc`](../../collectors/confluence/specs/confluence-spec.dc) | an `oauth` login by the client credentials grant with a client secret; feeds paged by a next link the body gives (`next link = jq '._links.next'`), whose items are cut by a time each listing carries from its run before (`select(...) with { since }`, `carry since = started minus 10m ...`), six listings in one topic, each resuming by its own records; a detail request and a download called from each item into its message; a download whose `302` leads to another host, which the login's token never reaches; an `each` that downloads only a file of the size a body may have; the scoped token as a source header in `confluence-token-spec.dc` |
 | [`moveit-test-spec.dc`](../../collectors/moveit/specs/moveit-test-spec.dc) | a login whose token expires (`auth`, `expires after`), a text body built from parameters that read settings, a `stop when` that compares two numbers, a binding |
@@ -1648,8 +1649,8 @@ runs against a simulator of their source:
 | [`ske-sirius-person-spec.dc`](../../collectors/sirius/specs/ske-sirius-person-spec.dc) | one text for two events: a parameter (`event`, `utkast` by default, `fastsatt` given by the task) in the topic and the source; `accept ... when` |
 | [`toll-tvinn-test-spec.dc`](../../collectors/toll-tvinn/specs/toll-tvinn-test-spec.dc) | an `oauth` login to Maskinporten and an XML feed |
 
-[`page-test.dc`](../../data-collector-server/src/main/resources/worker.config/page-test.dc) is the example task the
-server ships. It pages through an XML feed, stores each entry and the event document it calls under the entry's
+[`page-test.dc`](../../data-collector-server/src/test/resources/page-test.dc) is the specification the server's tests
+run against the test server. It pages through an XML feed, stores each entry and the event document it calls under the entry's
 position, and keeps the pages. The default of its parameter `base`, the source's URL, holds the placeholder `PORT`,
 which a test of the image replaces before it sends the file to `PUT /tasks`. A task gives another URL with
 `PUT /tasks?base=...`.

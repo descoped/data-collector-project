@@ -2,8 +2,8 @@ package io.descoped.dc.connector.sharepoint.tests;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import io.descoped.dc.connector.sharepoint.simulator.EntraIssuer;
-import io.descoped.dc.connector.sharepoint.simulator.GraphTenant;
+import io.descoped.dc.simulator.entra.EntraIssuer;
+import io.descoped.dc.simulator.graph.GraphTenant;
 import io.descoped.dc.testkit.Ending;
 import io.descoped.dc.testkit.Message;
 import io.descoped.dc.testkit.SpecificationCase;
@@ -82,26 +82,20 @@ class SharePointRunTest {
     }
 
     private SpecificationCase tenantCase() {
-        SpecificationCase engineCase = SpecificationCase.open().scripted(GRAPH).scripted(FILES)
-                .scripted(EntraIssuer.HOST)
+        return SpecificationCase.open().serve(entra, tenant)
                 .configure("spec.entra.clientId", CLIENT_ID)
                 .bindIssuers("sharepoint-client-secret", entra.issuer())
                 .secrets(secrets, Map.of("sharepoint-client-secret", CLIENT_SECRET))
                 .parameter("tenant", TENANT);
-        // one source answers the three hosts: the issuer's paths start with the tenant's id or /.well-known
-        engineCase.source().script(request -> entra.serves(request) ? entra.answer(request) : tenant.answer(request));
-        engineCase.source().answerHeaders(request -> entra.serves(request) ? entra.headers(request)
-                : tenant.headers());
-        return engineCase;
     }
 
     private static List<String> positions(SpecificationCase engineCase) throws InterruptedException {
         return engineCase.positions(TOPIC);
     }
 
-    // the lines of the requests a scripted origin got, by the path that only it serves
-    private static List<ScriptedSource.Received> downloads(SpecificationCase engineCase) {
-        return engineCase.source().requests().stream()
+    // the requests of the file host's pre-authenticated downloads, by the path that only it serves
+    private List<ScriptedSource.Received> downloads() {
+        return tenant.source().requests().stream()
                 .filter(request -> request.path().equals(GraphTenant.DOWNLOAD)).toList();
     }
 
@@ -132,9 +126,9 @@ class SharePointRunTest {
                     positions::toString);
 
             // the Bearer went to Graph only: the file host got every download without it, by Graph's redirect
-            assertEquals(5, downloads(engineCase).size());
-            downloads(engineCase).forEach(download -> assertNull(download.header("Authorization")));
-            engineCase.source().requests().stream().filter(request -> request.path().startsWith("/v1.0/"))
+            assertEquals(5, downloads().size());
+            downloads().forEach(download -> assertNull(download.header("Authorization")));
+            tenant.source().requests().stream().filter(request -> request.path().startsWith("/v1.0/"))
                     .forEach(request -> assertTrue(String.valueOf(request.header("Authorization"))
                             .startsWith("Bearer "), request::line));
 
@@ -256,10 +250,10 @@ class SharePointRunTest {
         try (SpecificationCase engineCase = tenantCase()) {
             engineCase.run(example()).assertCompleted();
             tenant.file("hr-docs", "handbook.txt", "The handbook, second edition").forgetDeltaLinks();
-            int before = engineCase.source().requests().size();
+            int before = tenant.source().requests().size();
             engineCase.run(example()).assertCompleted();
             // each drive asked its changes from ten minutes before its pass began: no part listed again
-            List<String> times = engineCase.source().requests().stream().skip(before)
+            List<String> times = tenant.source().requests().stream().skip(before)
                     .map(ScriptedSource.Received::target)
                     .filter(target -> target.matches("/v1\\.0/drives/[^/]+/root/delta\\?token=\\d{4}-.*")).toList();
             assertEquals(4, times.size(), times::toString);
@@ -303,7 +297,7 @@ class SharePointRunTest {
             // the first pass lists the drive from its start: every previous version
             assertEquals(List.of("2.0", "1.0"), ids(handbook.contents().get("versions")));
             // Graph gives each version a pre-authenticated URL, a credential: the stored list holds none
-            assertTrue(engineCase.source().requests().stream().anyMatch(request -> request.path()
+            assertTrue(tenant.source().requests().stream().anyMatch(request -> request.path()
                     .endsWith("/versions")));
             assertFalse(handbook.text("versions").contains("downloadUrl"), handbook.text("versions"));
             assertFalse(handbook.text("versions").contains("tempauth"), handbook.text("versions"));
@@ -334,7 +328,7 @@ class SharePointRunTest {
             assertEquals(List.of("item", "manifest.json", "versions"),
                     handbook.contents().keySet().stream().sorted().toList());
             assertEquals(List.of("2.0", "1.0"), ids(handbook.contents().get("versions")));
-            assertEquals(List.of(), downloads(engineCase));
+            assertEquals(List.of(), downloads());
         }
     }
 
@@ -437,7 +431,7 @@ class SharePointRunTest {
                             .map(position -> position.substring(0, position.lastIndexOf(':'))).toList());
             assertEquals(1, positions.stream().filter(position -> position.startsWith("listitem:")).count());
             assertTrue(positions.stream().noneMatch(position -> position.startsWith("page:")), positions::toString);
-            assertTrue(engineCase.source().requests().stream().noneMatch(request -> request.path()
+            assertTrue(tenant.source().requests().stream().noneMatch(request -> request.path()
                     .contains("/pages/")));
         }
     }
@@ -475,7 +469,7 @@ class SharePointRunTest {
             assertEquals(1, positions.stream().filter(position -> position.startsWith(handbook)).count(),
                     positions::toString);
             // the second time, its file is not downloaded again
-            assertEquals(5, downloads(engineCase).size());
+            assertEquals(5, downloads().size());
         }
         // the handbook's first page is committed, and the run stops at the page that gives it again
         String stop = reference.stream().map(Message::position).filter(position -> position.startsWith(forms))
@@ -555,7 +549,7 @@ class SharePointRunTest {
             try (SpecificationCase engineCase = tenantCase()) {
                 Ending ending = engineCase.run(text).assertFailed(Codes.NOT_A_SITE);
                 assertTrue(ending.causes().stream().noneMatch(cause -> cause.contains(site)), () -> ending.causes().toString());
-                assertTrue(engineCase.source().requests().stream().noneMatch(request -> request.path()
+                assertTrue(tenant.source().requests().stream().noneMatch(request -> request.path()
                         .startsWith("/v1.0/sites/")), site);
             }
         }

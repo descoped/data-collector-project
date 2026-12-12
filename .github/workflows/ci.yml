@@ -518,7 +518,7 @@ jobs:
               if ($2 != "0/0" || ($1 !~ /^l/ && $1 ~ /^.....w|^........w/)) print } END { if (!seen) print "no /opt/dc listed" }')"
             [ -z "$writable" ] || { echo "$writable"; echo "::error::The $target image has files dc could write"; exit 1; }
             docker rm "$container" > /dev/null
-            check "$target" examples/specs/enhetsregisteret-test-spec.dc 0 '/spec.dc: valid'
+            check "$target" collectors/brreg/specs/enhetsregisteret-test-spec.dc 0 '/spec.dc: valid'
             check "$target" data-collector-server/src/test/resources/check/browser.dc 0 '/spec.dc: valid'
             check "$target" data-collector-server/src/test/resources/check/unknown-feature.dc 1 \
               '/spec.dc: ERROR spec.unknown-feature (specification) (uses\[sign\]) at /spec.dc:2:15: The feature sign is not one dc has: *'

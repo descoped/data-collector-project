@@ -634,7 +634,7 @@ counted adds nothing and lets nothing be left out, so the count never falls belo
 
 Tests: `limits/ControllerTest`, `limits/ControllerPropertyTest`, `limits/ControllerConvergenceTest`, `limits/GateTest`,
 `limits/OutcomesTest`, `limits/RetryAfterTest`, `limits/HostStateKeptTest`, `limits/MemoryHostStateStoreTest`,
-`limits/LeasesTest`, `limits/SharedHostsTest` (three registries on one shared store against `CapacityModel`),
+`limits/LeasesTest`, `limits/SharedHostsTest` (three registries on one shared store against the kit's `Capacity`),
 `limits/AllotmentsTest`, `limits/SharedBudgetsTest` (two registries sharing a host's units),
 `limits/SpendingCasesTest` (made-up cases of one to four instances, with crashes and outages of the store, held to an
 oracle of every budget's window),
@@ -850,7 +850,7 @@ take, a feed whose start is a request without its paging value,
 a function with a `process` step, a saved status its `retry while` would send again, a journey and a connector. The endpoint is in
 [the REST API](../user/rest-api.md).
 
-Tests: `DryRunTest`, `DryRunGoldenTest`, `CrawlDryRunTest`, `RedirectsTest.thatADryRunTellsASavedRedirect`,
+Tests: `DryRunTest`, the Brreg collector's `EnheterDryRunTest` and `DownloadDryRunTest`, `CrawlDryRunTest`, `RedirectsTest.thatADryRunTellsASavedRedirect`,
 `DefaultHeadersTest.thatADryRunTellsWhatARunWouldAdd`.
 
 ## Rules to keep
@@ -885,7 +885,7 @@ with what only dc's tests ask of the engine) and the scripted source of the test
 | Test | What it holds |
 |---|---|
 | `executor/SpecificationCheckTest`, `compile/*Test` | The steps of the compile, their order and their codes. |
-| `*GoldenRunTest` (`BrregGoldenRunTest`, `FregGoldenRunTest`, `SiteCrawlGoldenRunTest` and others) | What every example specification collects, against the golden files in `src/test/resources/golden`. |
+| `*GoldenRunTest` (`SiteCrawlGoldenRunTest` and the others of core, each collector's, such as `EnheterGoldenRunTest` and `FregGoldenRunTest`) | What every example specification collects, against the golden files in `src/test/resources/golden`. |
 | `GeneratedCasesTest` | 400 made-up specifications, 200 made-up crawls and 200 made-up listings (a tenth of them in the fast tier), each kept to the stream's guarantees, resumed after its fault. |
 | `DurableStreamTest`, `ResumePageOrderTest`, `PageMarkPinsTest`, `CommittedPositionsPinsTest`, `ListingResumeTest` | Page marks, listings, resume and the committed positions. |
 | `StopPinsTest`, `engine/TaskGroupTest`, `ConcurrencyPinsTest` | The stop, the groups, the places and the read-ahead. |
@@ -893,7 +893,7 @@ with what only dc's tests ask of the engine) and the scripted source of the test
 | `limits/*Test`, `HostLimiterTest`, `PolitenessTest` | The host limiter. |
 | `LoginTest`, `OAuthClientTest`, `OAuthBoundTest` | Logins. |
 | `Crawl*Test`, `crawl/*Test` | The crawl. |
-| `DryRunTest`, `DryRunGoldenTest` | The dry run. |
+| `DryRunTest`; the Brreg collector's `EnheterDryRunTest`, `DownloadDryRunTest` | The dry run. |
 | `SecretsWipedTest`, `SecretOriginsTest`, `UrlSecretsTest` | Where secrets go and that they are wiped. |
 | `*PinsTest` | The behaviours the engine keeps, among them the odd ones listed in [architecture](architecture.md). |
 

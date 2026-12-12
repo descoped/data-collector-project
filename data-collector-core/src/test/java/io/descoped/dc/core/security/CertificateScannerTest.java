@@ -5,7 +5,7 @@ import io.descoped.dc.core.certificate.BusinessSSLResource;
 import io.descoped.dc.core.executor.Worker;
 import io.descoped.dc.core.executor.WorkerInternals;
 import io.descoped.dc.core.http.Client;
-import io.descoped.dc.test.closed.TestCertificates;
+import io.descoped.dc.testkit.key.TestKey;
 import org.bouncycastle.openssl.PKCS8Generator;
 import org.bouncycastle.openssl.jcajce.JcaPEMWriter;
 import org.bouncycastle.openssl.jcajce.JcaPKCS8Generator;
@@ -20,6 +20,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import java.io.IOException;
 import java.io.StringWriter;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.KeyPair;
 import java.util.List;
@@ -37,27 +38,34 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  */
 class CertificateScannerTest {
 
-    static final String PASSPHRASE = TestCertificates.PASSPHRASE;
+    static final String PASSPHRASE = TestKey.PASSPHRASE;
 
     static KeyPair keyPair;
     static String privateKeyPem;
     static String publicCertPem;
-    static TestCertificates.Material material;
+    static TestKey material;
 
     @BeforeAll
     static void generateKeyMaterial() throws Exception {
-        material = TestCertificates.generate("dc-test");
-        keyPair = material.keyPair();
-        privateKeyPem = material.privateKeyPem();
+        material = TestKey.certified("dc-test");
+        keyPair = new KeyPair(material.publicKey(), material.privateKey());
+        privateKeyPem = material.pem();
         publicCertPem = material.certificatePem();
     }
 
     static Path bundle(Path scanDir, String bundleName, Map<String, String> secrets, Map<String, byte[]> files) throws IOException {
-        return TestCertificates.bundle(scanDir, bundleName, secrets, files);
+        Path bundleDir = Files.createDirectories(scanDir.resolve(bundleName));
+        StringBuilder properties = new StringBuilder();
+        secrets.forEach((key, value) -> properties.append(key).append('=').append(value).append('\n'));
+        Files.writeString(bundleDir.resolve("secret.properties"), properties.toString());
+        for (Map.Entry<String, byte[]> file : files.entrySet()) {
+            Files.write(bundleDir.resolve(file.getKey()), file.getValue());
+        }
+        return bundleDir;
     }
 
     static Path pemBundle(Path scanDir, String bundleName) throws IOException {
-        return TestCertificates.pemBundle(scanDir, bundleName, material);
+        return material.bundle(scanDir, bundleName);
     }
 
     static Map<String, CertificateBundle> scan(Path scanDir) {
@@ -151,12 +159,12 @@ class CertificateScannerTest {
     // issuer's follows, and a certificate on no path from it is left out
     @Test
     void thatTheCertificateOfTheKeyLeadsTheChain(@TempDir Path scanDir) throws Exception {
-        TestCertificates.Material ca = TestCertificates.generate("dc-test-ca");
-        TestCertificates.Material leaf = TestCertificates.issue("dc-test-leaf", ca);
-        TestCertificates.Material unrelated = TestCertificates.generate("dc-test-unrelated");
+        TestKey ca = TestKey.certified("dc-test-ca");
+        TestKey leaf = ca.issue("dc-test-leaf");
+        TestKey unrelated = TestKey.certified("dc-test-unrelated");
         bundle(scanDir, "pem-bundle",
                 Map.of("private.key", "key.pem", "public.certificate", "chain.pem"),
-                Map.of("key.pem", leaf.privateKeyPem().getBytes(StandardCharsets.UTF_8),
+                Map.of("key.pem", leaf.pem().getBytes(StandardCharsets.UTF_8),
                         "chain.pem", (ca.certificatePem() + unrelated.certificatePem() + leaf.certificatePem())
                                 .getBytes(StandardCharsets.UTF_8)));
 
@@ -164,12 +172,12 @@ class CertificateScannerTest {
 
         assertEquals(leaf.certificate(), context.clientCertificates()[0]);
         assertEquals(List.of(leaf.certificate(), ca.certificate()), SslPEMKeyStore.chain(
-                List.of(ca.certificate(), unrelated.certificate(), leaf.certificate()), leaf.keyPair().getPrivate()));
+                List.of(ca.certificate(), unrelated.certificate(), leaf.certificate()), leaf.privateKey()));
     }
 
     @Test
     void thatABundleWithoutTheCertificateOfItsKeyIsRefused(@TempDir Path scanDir) throws Exception {
-        TestCertificates.Material other = TestCertificates.generate("dc-test-other");
+        TestKey other = TestKey.certified("dc-test-other");
         bundle(scanDir, "pem-bundle",
                 Map.of("private.key", "key.pem", "public.certificate", "cert.pem"),
                 Map.of("key.pem", privateKeyPem.getBytes(StandardCharsets.UTF_8),

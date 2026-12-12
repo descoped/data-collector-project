@@ -3,8 +3,8 @@ package io.descoped.dc.core;
 import io.descoped.dc.testkit.RunStatus;
 import io.descoped.dc.test.server.TestServer;
 import io.descoped.dc.test.server.TestServerExtension;
-import io.descoped.dc.test.simulator.CapacityModel;
-import io.descoped.dc.test.simulator.CapacityModel.Quota;
+import io.descoped.dc.testkit.simulator.Capacity;
+import io.descoped.dc.testkit.simulator.Capacity.Quota;
 import io.descoped.dc.testkit.simulator.ScriptedSource.Answer;
 import io.descoped.dc.testkit.Ending;
 import org.junit.jupiter.api.Test;
@@ -20,7 +20,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /*
- * A host that meters what it is asked by a quota (CapacityModel's), as an API does by points or units, each case the
+ * A host that meters what it is asked by a quota (Capacity's), as an API does by points or units, each case the
  * text of a specification against the scripted source. What is asserted is what a caller sees: how the run ended, the
  * requests the quota refused, what was stored. The windows a text may write are a minute or longer, so the cases that
  * run to their end are paced by what the source says (what is left and when it renews) or by its Retry-After.
@@ -51,7 +51,7 @@ class HostBudgetTest {
         try (EngineCase engineCase = EngineCase.of(testServer)) {
             engineCase.configure("data.collector.worker.threads", "2")
                     .configure("data.collector.http.retry-after.max", "PT0.5S");
-            CapacityModel host = CapacityModel.of(4, Duration.ofMillis(5),
+            Capacity host = Capacity.of(4, Duration.ofMillis(5),
                     request -> HostLimiterTest.listOrDocument(request, 10, Duration.ZERO))
                     .quota(Quota.requests(3, Duration.ofSeconds(2), true).told());
             host.install(engineCase.source());
@@ -73,7 +73,7 @@ class HostBudgetTest {
         try (EngineCase engineCase = EngineCase.of(testServer)) {
             engineCase.configure("data.collector.worker.threads", "2")
                     .configure("data.collector.limits.budget-wait", "PT0.05S");
-            CapacityModel host = CapacityModel.of(4, Duration.ofMillis(5),
+            Capacity host = Capacity.of(4, Duration.ofMillis(5),
                     request -> HostLimiterTest.listOrDocument(request, 10, Duration.ZERO))
                     .quota(Quota.requests(3, Duration.ofSeconds(2), true).told());
             host.install(engineCase.source());
@@ -99,7 +99,7 @@ class HostBudgetTest {
                     .configure("data.collector.http.retry-after.max", "PT0.5S");
             HostLimiterTest.Limits limits = new HostLimiterTest.Limits();
             engineCase.listen(limits);
-            CapacityModel host = CapacityModel.of(4, Duration.ofMillis(5),
+            Capacity host = Capacity.of(4, Duration.ofMillis(5),
                     request -> HostLimiterTest.listOrDocument(request, 5, Duration.ZERO))
                     .quota(Quota.requests(3, Duration.ofSeconds(2), true));
             host.install(engineCase.source());

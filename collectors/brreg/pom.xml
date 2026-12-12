@@ -1,0 +1,68 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+
+    <modelVersion>4.0.0</modelVersion>
+
+    <!-- the root POM, as the collectors' POM still hands out the dependencies of the collectors on the class path -->
+    <parent>
+        <groupId>io.descoped.dc</groupId>
+        <artifactId>data-collector-project</artifactId>
+        <version>4.0.0-SNAPSHOT</version>
+        <relativePath>../../pom.xml</relativePath>
+    </parent>
+    <groupId>io.descoped.dc.collectors</groupId>
+
+    <artifactId>data-collector-collectors-brreg</artifactId>
+    <packaging>jar</packaging>
+
+    <name>Data Collector Collectors Brreg</name>
+    <description>The collector of Brønnøysundregistrene's Enhetsregisteret, a public register: its specifications, their
+        golden runs against answers recorded from the register, and the live tests that run them against it. A module
+        of tests alone, on the test kit. Not published, and no part of dc.</description>
+
+    <properties>
+        <!-- never published, not even as a SNAPSHOT (docs/releasing.md) -->
+        <maven.deploy.skip>true</maven.deploy.skip>
+        <maven.install.skip>true</maven.install.skip>
+        <maven.javadoc.skip>true</maven.javadoc.skip>
+        <!-- the dependency tree and the effective POM, which PluginBoundary reads in the tests -->
+        <plugin-boundary.phase>generate-test-resources</plugin-boundary.phase>
+    </properties>
+
+    <dependencies>
+        <!-- the test kit: the case that runs a specification on dc's engine as a deployment does, the recorded source
+             and the boundary -->
+        <dependency>
+            <groupId>io.descoped.dc</groupId>
+            <artifactId>data-collector-testkit-base</artifactId>
+            <version>${project.version}</version>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>io.descoped.dc</groupId>
+            <artifactId>data-collector-testkit</artifactId>
+            <version>${project.version}</version>
+            <scope>test</scope>
+        </dependency>
+        <!-- the store that drops what it is given, for the live download of more than a million entries -->
+        <dependency>
+            <groupId>io.descoped.dc</groupId>
+            <artifactId>data-collector-content-store-discarding</artifactId>
+            <version>${project.version}</version>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>com.fasterxml.jackson.core</groupId>
+            <artifactId>jackson-databind</artifactId>
+            <version>${jackson.version}</version>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.junit.jupiter</groupId>
+            <artifactId>junit-jupiter</artifactId>
+            <version>${junit.version}</version>
+            <scope>test</scope>
+        </dependency>
+    </dependencies>
+
+</project>

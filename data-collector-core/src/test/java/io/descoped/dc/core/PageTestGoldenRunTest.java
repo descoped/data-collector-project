@@ -18,8 +18,8 @@ import java.util.Map;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 /*
- * Golden run of page-test.dc (plan row 0.7), the specification the server ships as its example task
- * (data-collector-server, worker.config), unedited, against the mock event feed of the test server (/api/events:
+ * Golden run of page-test.dc (plan row 0.7), the specification the server's tests run against the test server
+ * (data-collector-server/src/test/resources), unedited, against the mock event feed of the test server (/api/events:
  * pages of 10, the last one starting below 25, then an empty page).
  *
  * Each run takes the example's text (SpecificationSource), read into the model.

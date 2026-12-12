@@ -43,12 +43,19 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * - The plug-in API, the language and core require no plug-in, and no class or resource of theirs names a plug-in's
  *   module or package.
  * - The plug-in API, the language and core name no domain: no class or resource of theirs holds the name of a closed
- *   source of the collectors or the samples (DOMAINS). Their tests and test resources may.
+ *   source of the collectors or the samples (DOMAINS). Their tests and test resources may, and so may the POM a jar
+ *   carries (META-INF/maven), whose test dependencies are the simulators of those sources.
  * - A plug-in holds, in its own tests, what it takes of dc and that it loads as the server loads it, as a plug-in
  *   written outside this repository does: its tests call the test kit's PluginBoundary (its classes and resources,
- *   resolved dependencies and effective POM take of dc the plug-in API, and in its tests the kit, alone) and
- *   PluginCheck. Read from its folder's target/test-classes, which the reactor built before the samples; classes older
- *   than their sources, or missing, fail the test, so it never passes on an earlier build.
+ *   resolved dependencies and effective POM take of dc the plug-in API, and in its tests the kit and the simulators,
+ *   alone) and PluginCheck. Read from its folder's target/test-classes, which the reactor built before the samples;
+ *   classes older than their sources, or missing, fail the test, so it never passes on an earlier build.
+ * - A simulator of a closed source (simulators/<provider>, the modules io.descoped.dc.simulator.*) is framework, no
+ *   plug-in: it requires of dc the test kit's base and the plug-in API alone, and may name its domain.
+ * - A collector (collectors/<name>) is a module of tests alone; one whose tests are a named module
+ *   (src/test/java/module-info.java) holds its boundary as a plug-in does, with PluginBoundary in its tests, read from
+ *   its target/test-classes as a plug-in's are. The collectors still on the class path are listed, and the list holds
+ *   exactly those, so it only shrinks.
  */
 class SdkBoundaryTest {
 
@@ -63,6 +70,13 @@ class SdkBoundaryTest {
 
     // the modules that know no plug-in and no domain: the plug-in API, the language and core
     static final Set<String> GENERIC = Set.of(API, "io.descoped.dc.dsl", "io.descoped.dc.dsl.model", CORE);
+
+    // the modules of the simulators of closed sources, framework of the tests, by the start of their names
+    static final String SIMULATOR = "io.descoped.dc.simulator.";
+
+    // the collectors whose tests are not yet a named module, on the class path, until each moves onto the test kit
+    static final Set<String> ON_THE_CLASS_PATH = Set.of("altinn3", "confluence", "freg", "moveit", "sirius",
+            "toll-tvinn");
 
     // the plug-ins of the reactor today, which must be found, so the test never passes on nothing
     static final Set<String> KNOWN_PLUG_INS = Set.of("io.descoped.dc.query.css", "io.descoped.dc.content.discarding",
@@ -110,11 +124,29 @@ class SdkBoundaryTest {
     private static Set<String> plugIns() {
         Set<String> plugIns = new TreeSet<>(modules.keySet());
         plugIns.removeAll(SDK);
+        plugIns.removeIf(name -> name.startsWith(SIMULATOR));
         return plugIns;
     }
 
+    private static Set<String> simulators() {
+        Set<String> simulators = new TreeSet<>(modules.keySet());
+        simulators.removeIf(name -> !name.startsWith(SIMULATOR));
+        return simulators;
+    }
+
+    // the folders under a folder of the repository, none when it has none
+    private static List<Path> under(String folder) throws IOException {
+        Path dir = repository().resolve(folder);
+        if (!Files.isDirectory(dir)) {
+            return List.of();
+        }
+        try (Stream<Path> under = Files.list(dir)) {
+            return under.filter(Files::isDirectory).sorted().toList();
+        }
+    }
+
     // the folder of each module of the repository with a module-info.java, by its module's name: the folders at the
-    // root, and those under plugins/
+    // root, and those under plugins/ and simulators/
     private static Map<String, Path> folders() throws IOException {
         Map<String, Path> folders = new TreeMap<>();
         Path repository = repository();
@@ -122,12 +154,8 @@ class SdkBoundaryTest {
         try (Stream<Path> root = Files.list(repository)) {
             dirs.addAll(root.toList());
         }
-        Path plugins = repository.resolve("plugins");
-        if (Files.isDirectory(plugins)) {
-            try (Stream<Path> under = Files.list(plugins)) {
-                dirs.addAll(under.toList());
-            }
-        }
+        dirs.addAll(under("plugins"));
+        dirs.addAll(under("simulators"));
         for (Path dir : dirs) {
             // the test kit keeps its descriptor in a folder of its own, since core's tests compile its sources
             Path kit = dir.resolve("src/main/module/module-info.java");
@@ -167,22 +195,71 @@ class SdkBoundaryTest {
         Map<String, Path> folders = folders();
         List<String> found = new ArrayList<>();
         for (String plugIn : plugIns()) {
-            Path folder = folders.get(plugIn);
-            Path testClasses = folder.resolve("target/test-classes");
-            found.addAll(stale(plugIn, folder.resolve("src/test/java"), testClasses));
-            StringBuilder named = new StringBuilder();
-            if (Files.isDirectory(testClasses)) {
-                try (Stream<Path> files = Files.walk(testClasses)) {
-                    for (Path file : files.filter(each -> each.toString().endsWith(".class")).toList()) {
-                        named.append(new String(Files.readAllBytes(file), StandardCharsets.ISO_8859_1));
-                    }
-                }
-            }
-            PLUGIN_ASSERTIONS.stream().filter(assertion -> named.indexOf(assertion) < 0)
-                    .forEach(assertion -> found.add(plugIn + " has no test that calls "
-                            + assertion.substring(assertion.lastIndexOf('/') + 1)));
+            found.addAll(called(plugIn, folders.get(plugIn), PLUGIN_ASSERTIONS));
         }
         assertEquals(List.of(), found, "every plug-in's tests hold its boundary and load it as the server does");
+    }
+
+    // a simulator is framework of the tests: of dc it requires the test kit's base and the plug-in API alone, never the
+    // test kit that runs dc, core or a plug-in
+    @Test
+    void thatASimulatorRequiresOfDcTheKitsBaseAndTheApiAlone() throws IOException {
+        Set<String> allowed = Set.of(API, "io.descoped.dc.testkit.base");
+        List<String> found = new ArrayList<>();
+        for (String simulator : simulators()) {
+            for (ModuleDescriptor.Requires requires : modules.get(simulator).descriptor().requires()) {
+                if (requires.name().startsWith(DC) && !allowed.contains(requires.name())) {
+                    found.add(simulator + " requires " + requires.name());
+                }
+            }
+        }
+        for (Path folder : under("simulators")) {
+            if (folders().values().stream().noneMatch(folder::equals)) {
+                found.add(folder.getFileName() + " under simulators/ has no module-info.java");
+            }
+        }
+        assertEquals(List.of(), found, "a simulator requires the kit's base and the plug-in API alone of dc");
+    }
+
+    // a collector whose tests are a named module holds its boundary in them, as a plug-in does; the ones still on the
+    // class path are the ones listed, no more and no fewer
+    @Test
+    void thatEveryCollectorOfTheKitHoldsItsBoundary() throws IOException {
+        Set<String> onTheClassPath = new TreeSet<>();
+        List<String> found = new ArrayList<>();
+        for (Path folder : under("collectors")) {
+            if (!Files.isRegularFile(folder.resolve("pom.xml"))) {
+                continue;
+            }
+            String name = folder.getFileName().toString();
+            Path descriptor = folder.resolve("src/test/java/module-info.java");
+            if (!Files.isRegularFile(descriptor)) {
+                onTheClassPath.add(name);
+                continue;
+            }
+            found.addAll(called("collectors/" + name, folder,
+                    List.of("io/descoped/dc/testkit/plugin/PluginBoundary")));
+        }
+        assertEquals(ON_THE_CLASS_PATH, onTheClassPath, "the collectors still on the class path");
+        assertEquals(List.of(), found, "every collector of the kit holds its boundary in its tests");
+    }
+
+    // what the tests of a module, built since their sources changed, do not call of the kit's assertions
+    private static List<String> called(String name, Path folder, List<String> assertions) throws IOException {
+        Path testClasses = folder.resolve("target/test-classes");
+        List<String> found = new ArrayList<>(stale(name, folder.resolve("src/test/java"), testClasses));
+        StringBuilder named = new StringBuilder();
+        if (Files.isDirectory(testClasses)) {
+            try (Stream<Path> files = Files.walk(testClasses)) {
+                for (Path file : files.filter(each -> each.toString().endsWith(".class")).toList()) {
+                    named.append(new String(Files.readAllBytes(file), StandardCharsets.ISO_8859_1));
+                }
+            }
+        }
+        assertions.stream().filter(assertion -> named.indexOf(assertion) < 0)
+                .forEach(assertion -> found.add(name + " has no test that calls "
+                        + assertion.substring(assertion.lastIndexOf('/') + 1)));
+        return found;
     }
 
     // the template is built against the version of dc this repository builds, which CI's step gives it too
@@ -249,6 +326,10 @@ class SdkBoundaryTest {
         List<String> found = new ArrayList<>();
         for (String generic : GENERIC) {
             entries(modules.get(generic), (entry, text) -> {
+                // the POM a jar carries lists the module's test dependencies, which may be simulators of a domain
+                if (entry.startsWith("META-INF/maven/")) {
+                    return;
+                }
                 String lower = text.toLowerCase(Locale.ROOT);
                 DOMAINS.stream().filter(lower::contains)
                         .forEach(domain -> found.add(generic + " " + entry + " names " + domain));
@@ -275,13 +356,14 @@ class SdkBoundaryTest {
         void read(String entry, String text);
     }
 
-    // the root of the repository: the folder above that holds examples/specs
+    // the root of the repository: the folder above that holds the Maven wrapper's properties, which only the root has
     private static Path repository() {
         for (Path dir = Path.of("").toAbsolutePath(); dir != null; dir = dir.getParent()) {
-            if (Files.isDirectory(dir.resolve("examples").resolve("specs"))) {
+            if (Files.isRegularFile(dir.resolve(".mvn/wrapper/maven-wrapper.properties"))) {
                 return dir;
             }
         }
-        throw new IllegalStateException("examples/specs not found above " + Path.of("").toAbsolutePath());
+        throw new IllegalStateException(".mvn/wrapper/maven-wrapper.properties not found above "
+                + Path.of("").toAbsolutePath());
     }
 }

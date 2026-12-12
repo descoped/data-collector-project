@@ -16,33 +16,48 @@ import static org.junit.jupiter.api.Assertions.fail;
 
 /**
  * Where a golden run, and every other test of an example, takes its specification from: the text of the example, in
- * {@code examples/specs}, or the server's {@code page-test.dc}, read into the model.
+ * {@code src/test/specs}, or the server's {@code page-test.dc}, read into the model.
  */
 public final class SpecificationSource {
 
     /**
-     * The example specifications.
+     * The repository root: the nearest directory above the working directory that has the Maven wrapper's
+     * {@code .mvn/wrapper/maven-wrapper.properties}, which only the root has.
      */
-    public static final Path EXAMPLES = BrregGoldenRunTest.REPOSITORY.resolve("examples/specs");
+    public static final Path REPOSITORY = repository();
 
     /**
-     * The specification the server ships as its example task.
+     * The example specifications, which core's golden runs run.
      */
-    public static final Path PAGE_TEST =
-            BrregGoldenRunTest.REPOSITORY.resolve("data-collector-server/src/main/resources/worker.config/page-test.dc");
+    public static final Path SPECS = Path.of("src/test/specs");
+
+    /**
+     * The specification the server's tests run against the test server's event feed.
+     */
+    public static final Path PAGE_TEST = REPOSITORY.resolve("data-collector-server/src/test/resources/page-test.dc");
 
     private SpecificationSource() {
     }
 
+    private static Path repository() {
+        for (Path dir = Path.of("").toAbsolutePath(); dir != null; dir = dir.getParent()) {
+            if (Files.isRegularFile(dir.resolve(".mvn/wrapper/maven-wrapper.properties"))) {
+                return dir;
+            }
+        }
+        throw new IllegalStateException(".mvn/wrapper/maven-wrapper.properties not found above "
+                + Path.of("").toAbsolutePath());
+    }
+
     /**
-     * The example specifications: every {@code examples/specs/*.dc} and the server's {@code page-test.dc}, sorted
-     * by file name.
+     * The example specifications: every {@code src/test/specs/*.dc} and the server's {@code page-test.dc}, sorted by
+     * file name.
      *
      * @return the files
      */
     public static List<Path> documents() {
         List<Path> documents;
-        try (Stream<Path> files = Files.list(EXAMPLES)) {
+        try (Stream<Path> files = Files.list(SPECS)) {
             documents = new ArrayList<>(files.filter(file -> file.toString().endsWith(".dc")).toList());
         } catch (IOException e) {
             throw new UncheckedIOException(e);
@@ -59,7 +74,7 @@ public final class SpecificationSource {
      * @return the model
      */
     public static io.descoped.dc.api.model.Specification example(String name) {
-        return model(EXAMPLES.resolve(name + "-spec.dc"));
+        return model(SPECS.resolve(name + "-spec.dc"));
     }
 
     /**

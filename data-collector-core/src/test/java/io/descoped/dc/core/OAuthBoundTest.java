@@ -9,22 +9,22 @@ import io.descoped.dc.api.plan.Diagnostic;
 import io.descoped.dc.core.executor.DryRun;
 import io.descoped.dc.core.executor.SpecificationCheck;
 import io.descoped.dc.testkit.RunStatus;
-import io.descoped.dc.test.closed.TestCertificates;
 import io.descoped.dc.core.util.CommonUtils;
 import io.descoped.dc.testkit.log.CapturedLog;
-import io.descoped.dc.test.closed.HelseIdShape;
 import io.descoped.dc.test.server.TestServer;
 import io.descoped.dc.test.server.TestServerExtension;
-import io.descoped.dc.test.simulator.OAuthProvider;
-import io.descoped.dc.test.simulator.OAuthProvider.Client;
-import io.descoped.dc.test.simulator.OAuthProvider.Received;
+import io.descoped.dc.simulator.helseid.HelseIdIssuer;
+import io.descoped.dc.testkit.key.TestKey;
+import io.descoped.dc.testkit.simulator.OAuthIssuer;
+import io.descoped.dc.testkit.simulator.OAuthIssuer.Client;
+import io.descoped.dc.testkit.simulator.OAuthIssuer.Received;
 import io.descoped.dc.testkit.simulator.ScriptedSource;
 import io.descoped.dc.testkit.simulator.ScriptedSource.Answer;
 import io.descoped.dc.test.simulator.Simulator;
 import io.descoped.dc.testkit.Ending;
 import io.descoped.dc.testkit.Run;
 import org.junit.jupiter.api.BeforeAll;
-import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -34,6 +34,7 @@ import javax.inject.Inject;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
 import java.nio.file.attribute.BasicFileAttributes;
 import java.security.KeyPair;
 import java.security.KeyPairGenerator;
@@ -101,7 +102,7 @@ class OAuthBoundTest {
             }
             """;
 
-    static TestCertificates.Material material;
+    static TestKey material;
     static KeyPair ec;
 
     @Inject
@@ -112,15 +113,18 @@ class OAuthBoundTest {
 
     @BeforeAll
     static void generate() throws Exception {
-        material = TestCertificates.generate("dc-oauth-bound");
+        material = TestKey.certified("dc-oauth-bound");
         KeyPairGenerator generator = KeyPairGenerator.getInstance("EC");
         generator.initialize(new ECGenParameterSpec("secp256r1"));
         ec = generator.generateKeyPair();
     }
 
-    @BeforeEach
-    void reset() {
-        Simulator.oauth().reset();
+    // the issuer of a test, made anew where a test runs more than one case
+    OAuthIssuer oauth = new OAuthIssuer();
+
+    @AfterEach
+    void stop() {
+        oauth.close();
     }
 
     static String specification(String client, String grant, String lines) {
@@ -136,19 +140,19 @@ class OAuthBoundTest {
         return specification("client secret \"client-pw\"", "refresh token \"" + REFRESH + "\"", lines);
     }
 
-    // a case whose issuer is the provider and whose source answers every request
+    // a case that serves the issuer, and whose source answers every request
     EngineCase oauthCase() {
         EngineCase engineCase = EngineCase.of(testServer);
-        engineCase.settings().oauth(testServer);
+        engineCase.serve(oauth);
         engineCase.source().script(_ -> Answer.json("{}"));
         return engineCase;
     }
 
     // the client secret and the refresh token in a safe-configuration file, each bound to the issuer
     void refreshSecrets(EngineCase engineCase) {
-        Simulator.oauth().client(Client.withSecret(CLIENT_ID, CLIENT_SECRET));
-        Simulator.oauth().refreshToken(CLIENT_ID, FIRST_REFRESH);
-        engineCase.settings().bind("client-pw", OAuthProvider.ISSUER).bind(REFRESH, OAuthProvider.ISSUER)
+        oauth.client(Client.withSecret(CLIENT_ID, CLIENT_SECRET));
+        oauth.refreshToken(CLIENT_ID, FIRST_REFRESH);
+        engineCase.settings().bind("client-pw", OAuthIssuer.ISSUER).bind(REFRESH, OAuthIssuer.ISSUER)
                 .secrets(directory, Map.of("client-pw", CLIENT_SECRET, REFRESH, FIRST_REFRESH));
     }
 
@@ -170,13 +174,13 @@ class OAuthBoundTest {
         }
     }
 
-    static List<Received> tokenRequests() {
-        return Simulator.oauth().requests().stream().filter(request -> request.line().equals(TOKEN)).toList();
+    List<Received> tokenRequests() {
+        return oauth.requests().stream().filter(request -> request.line().equals(TOKEN)).toList();
     }
 
-    static void assertCompleted(Ending ending) {
+    void assertCompleted(Ending ending) {
         assertEquals(RunStatus.COMPLETED, ending.status(), ending.causes()::toString);
-        assertEquals(List.of(), Simulator.oauth().refusals());
+        assertEquals(List.of(), oauth.refusals());
     }
 
     // the refresh token grant: the client proves itself as for client credentials, the issuer rotates the refresh
@@ -213,7 +217,7 @@ class OAuthBoundTest {
             assertEquals(2, tokens.size());
             String second = tokens.get(1).form("refresh_token");
             assertNotEquals(FIRST_REFRESH, second);
-            assertFalse(Simulator.oauth().revoked(second));
+            assertFalse(oauth.revoked(second));
             assertTrue(secretsFile().contains(REFRESH + "="), "the file still holds the secret");
             assertFalse(secretsFile().contains(second), "rotated again");
         }
@@ -224,7 +228,7 @@ class OAuthBoundTest {
     @Test
     @Timeout(120)
     void thatAFailedWriteBackFailsTheRunWithoutTheValue() throws Exception {
-        Simulator.oauth().nextRefreshToken("rotated-secret\nsecond-line");
+        oauth.nextRefreshToken("rotated-secret\nsecond-line");
         try (CapturedLog log = CapturedLog.open(); EngineCase engineCase = oauthCase()) {
             refreshSecrets(engineCase);
 
@@ -248,12 +252,12 @@ class OAuthBoundTest {
     @Test
     @Timeout(120)
     void thatAProviderThatCannotWriteIsRefusedBeforeTheRun() throws Exception {
-        Simulator.oauth().client(Client.withSecret(CLIENT_ID, CLIENT_SECRET));
+        oauth.client(Client.withSecret(CLIENT_ID, CLIENT_SECRET));
         Path mounted = Files.createDirectory(directory.resolve("mounted"));
         Files.writeString(mounted.resolve("client-pw"), CLIENT_SECRET);
         Files.writeString(mounted.resolve(REFRESH), FIRST_REFRESH);
         try (EngineCase engineCase = oauthCase()) {
-            engineCase.settings().bind("client-pw", OAuthProvider.ISSUER).bind(REFRESH, OAuthProvider.ISSUER)
+            engineCase.settings().bind("client-pw", OAuthIssuer.ISSUER).bind(REFRESH, OAuthIssuer.ISSUER)
                     .configure("data.collector.secrets.provider", "mounted")
                     .configure("data.collector.secrets.mounted.directory", mounted.toString());
 
@@ -263,7 +267,7 @@ class OAuthBoundTest {
             String causes = ending.causes().toString();
             assertTrue(causes.contains("must be written back when the issuer rotates it"), causes);
             assertTrue(causes.contains("cannot write the secret '" + REFRESH + "'"), causes);
-            assertEquals(List.of(), Simulator.oauth().requests());
+            assertEquals(List.of(), oauth.requests());
             assertEquals(List.of(), engineCase.source().requests());
         }
     }
@@ -272,9 +276,9 @@ class OAuthBoundTest {
     @Test
     @Timeout(120)
     void thatARefreshTokenNotBoundToTheIssuerIsRefused() throws Exception {
-        Simulator.oauth().client(Client.withSecret(CLIENT_ID, CLIENT_SECRET));
+        oauth.client(Client.withSecret(CLIENT_ID, CLIENT_SECRET));
         try (EngineCase engineCase = oauthCase()) {
-            engineCase.settings().bind("client-pw", OAuthProvider.ISSUER)
+            engineCase.settings().bind("client-pw", OAuthIssuer.ISSUER)
                     .secrets(directory, Map.of("client-pw", CLIENT_SECRET, REFRESH, FIRST_REFRESH));
 
             Ending ending = engineCase.run(refreshSpecification(""));
@@ -282,7 +286,7 @@ class OAuthBoundTest {
             assertEquals(RunStatus.FAILED, ending.status());
             assertTrue(ending.causes().toString().contains("its refresh token '" + REFRESH
                     + "' is not bound to its issuer"), ending.causes()::toString);
-            assertEquals(List.of(), Simulator.oauth().requests());
+            assertEquals(List.of(), oauth.requests());
         }
     }
 
@@ -292,7 +296,7 @@ class OAuthBoundTest {
     @Test
     @Timeout(120)
     void thatARotatedRefreshTokenIsWrittenWhenTheRestOfTheAnswerFailsTheLogin() throws Exception {
-        Simulator.oauth().tokenType("Bearer");
+        oauth.tokenType("Bearer");
         try (EngineCase engineCase = oauthCase()) {
             refreshSecrets(engineCase);
 
@@ -303,16 +307,16 @@ class OAuthBoundTest {
             assertEquals(List.of(), engineCase.source().requests());
             assertFalse(secretsFile().contains(FIRST_REFRESH), "the rotated one is written");
 
-            Simulator.oauth().tokenType(null);
+            oauth.tokenType(null);
             assertCompleted(engineCase.run(refreshSpecification("bind dpop")));
             assertNotEquals(FIRST_REFRESH, tokenRequests().get(1).form("refresh_token"));
         }
 
-        Simulator.oauth().reset();
-        Simulator.oauth().refreshToken(CLIENT_ID, "refresh-given-1");
+        oauth = new OAuthIssuer();
+        oauth.refreshToken(CLIENT_ID, "refresh-given-1");
         AtomicInteger answers = new AtomicInteger();
-        Simulator.oauth().script(request -> request.line().equals(TOKEN) && answers.incrementAndGet() == 1
-                ? OAuthProvider.Answer.json(200, "{\"access_token\": \" \", \"token_type\": \"Bearer\","
+        oauth.script(request -> request.line().equals(TOKEN) && answers.incrementAndGet() == 1
+                ? Answer.json(200, "{\"access_token\": \" \", \"token_type\": \"Bearer\","
                 + " \"refresh_token\": \"refresh-given-1\"}") : null);
         try (EngineCase engineCase = oauthCase()) {
             refreshSecrets(engineCase);
@@ -325,7 +329,7 @@ class OAuthBoundTest {
 
             assertCompleted(engineCase.run(refreshSpecification("")));
             assertEquals("refresh-given-1", tokenRequests().get(1).form("refresh_token"));
-            assertFalse(Simulator.oauth().revoked("refresh-given-1"));
+            assertFalse(oauth.revoked("refresh-given-1"));
         }
     }
 
@@ -336,10 +340,10 @@ class OAuthBoundTest {
     @Timeout(120)
     void thatARefreshGrantIsTriedAgainOnlyAfterA429OrA503() throws Exception {
         for (int status : List.of(503, 429)) {
-            Simulator.oauth().reset();
+            oauth = new OAuthIssuer();
             AtomicInteger answers = new AtomicInteger();
-            Simulator.oauth().script(request -> request.line().equals(TOKEN) && answers.incrementAndGet() == 1
-                    ? OAuthProvider.Answer.json(status, "{}") : null);
+            oauth.script(request -> request.line().equals(TOKEN) && answers.incrementAndGet() == 1
+                    ? Answer.json(status, "{}") : null);
             try (EngineCase engineCase = oauthCase()) {
                 refreshSecrets(engineCase);
 
@@ -348,11 +352,10 @@ class OAuthBoundTest {
             }
         }
 
-        for (OAuthProvider.Answer refusal : List.of(OAuthProvider.Answer.json(500, "{}"),
-                OAuthProvider.Answer.json(502, "{}"),
-                new OAuthProvider.Answer(503, Map.of("Content-Type", "application/json", "Retry-After", "60"), "{}"))) {
-            Simulator.oauth().reset();
-            Simulator.oauth().script(request -> request.line().equals(TOKEN) ? refusal : null);
+        for (Answer refusal : List.of(Answer.json(500, "{}"), Answer.json(502, "{}"),
+                Answer.json(503, "{}").header("Retry-After", "60"))) {
+            oauth = new OAuthIssuer();
+            oauth.script(request -> request.line().equals(TOKEN) ? refusal : null);
             try (EngineCase engineCase = oauthCase()) {
                 refreshSecrets(engineCase);
 
@@ -374,7 +377,7 @@ class OAuthBoundTest {
     @Test
     @Timeout(120)
     void thatASecondRunWritesNoVersionToProveTheProviderCanWrite() throws Exception {
-        Simulator.oauth().rotate(false);
+        oauth.rotate(false);
         try (EngineCase engineCase = oauthCase()) {
             refreshSecrets(engineCase);
             Path file = directory.resolve("dc.secrets");
@@ -421,14 +424,14 @@ class OAuthBoundTest {
     @Test
     @Timeout(120)
     void thatDpopBindsTheTokenAndEveryRequestCarriesAProof() throws Exception {
-        Simulator.oauth().client(Client.withSecret(CLIENT_ID, CLIENT_SECRET));
-        Simulator.oauth().requireDpop(true);
+        oauth.client(Client.withSecret(CLIENT_ID, CLIENT_SECRET));
+        oauth.requireDpop(true);
         try (EngineCase engineCase = oauthCase()) {
-            engineCase.settings().bind("client-pw", OAuthProvider.ISSUER)
+            engineCase.settings().bind("client-pw", OAuthIssuer.ISSUER)
                     .secrets(directory, Map.of("client-pw", CLIENT_SECRET));
             List<String> refused = new CopyOnWriteArrayList<>();
             engineCase.source().script(request -> {
-                Simulator.oauth().proofRefusal(request.header("DPoP"), request.method(), "https://source.test/page",
+                oauth.proofRefusal(request.header("DPoP"), request.method(), "https://source.test/page",
                         request.header("Authorization")).ifPresent(refused::add);
                 return Answer.json("{}");
             });
@@ -461,14 +464,14 @@ class OAuthBoundTest {
     @Test
     @Timeout(120)
     void thatEachHopOfARedirectCarriesANewDpopProof() throws Exception {
-        Simulator.oauth().client(Client.withSecret(CLIENT_ID, CLIENT_SECRET));
-        Simulator.oauth().requireDpop(true);
+        oauth.client(Client.withSecret(CLIENT_ID, CLIENT_SECRET));
+        oauth.requireDpop(true);
         try (EngineCase engineCase = oauthCase()) {
-            engineCase.settings().bind("client-pw", OAuthProvider.ISSUER)
+            engineCase.settings().bind("client-pw", OAuthIssuer.ISSUER)
                     .secrets(directory, Map.of("client-pw", CLIENT_SECRET));
             List<String> refused = new CopyOnWriteArrayList<>();
             engineCase.source().script(request -> {
-                Simulator.oauth().proofRefusal(request.header("DPoP"), request.method(),
+                oauth.proofRefusal(request.header("DPoP"), request.method(),
                         "https://source.test" + request.path(), request.header("Authorization"))
                         .ifPresent(refused::add);
                 return "/page".equals(request.path()) ? Answer.text(302, "") : Answer.json("{}");
@@ -498,11 +501,11 @@ class OAuthBoundTest {
     @Test
     @Timeout(120)
     void thatDpopNoncesOfTheIssuerAndOfAResourceAreHonoured() throws Exception {
-        Simulator.oauth().client(Client.withSecret(CLIENT_ID, CLIENT_SECRET));
-        Simulator.oauth().requireDpop(true);
-        Simulator.oauth().requireNonce(true);
+        oauth.client(Client.withSecret(CLIENT_ID, CLIENT_SECRET));
+        oauth.requireDpop(true);
+        oauth.requireNonce(true);
         try (EngineCase engineCase = oauthCase()) {
-            engineCase.settings().bind("client-pw", OAuthProvider.ISSUER)
+            engineCase.settings().bind("client-pw", OAuthIssuer.ISSUER)
                     .secrets(directory, Map.of("client-pw", CLIENT_SECRET));
             AtomicInteger pages = new AtomicInteger();
             engineCase.source().script(_ -> pages.incrementAndGet() == 1 ? Answer.json(401, "{}") : Answer.json("{}"));
@@ -531,13 +534,13 @@ class OAuthBoundTest {
     @Test
     @Timeout(120)
     void thatEachAttemptCarriesANewProof() throws Exception {
-        Simulator.oauth().client(Client.withSecret(CLIENT_ID, CLIENT_SECRET));
-        Simulator.oauth().requireDpop(true);
+        oauth.client(Client.withSecret(CLIENT_ID, CLIENT_SECRET));
+        oauth.requireDpop(true);
         AtomicInteger tokenAttempts = new AtomicInteger();
-        Simulator.oauth().script(request -> request.line().equals(TOKEN) && tokenAttempts.incrementAndGet() == 1
-                ? OAuthProvider.Answer.json(503, "{}") : null);
+        oauth.script(request -> request.line().equals(TOKEN) && tokenAttempts.incrementAndGet() == 1
+                ? Answer.json(503, "{}") : null);
         try (EngineCase engineCase = oauthCase()) {
-            engineCase.settings().bind("client-pw", OAuthProvider.ISSUER)
+            engineCase.settings().bind("client-pw", OAuthIssuer.ISSUER)
                     .secrets(directory, Map.of("client-pw", CLIENT_SECRET));
             AtomicInteger pages = new AtomicInteger();
             engineCase.source().script(_ -> pages.incrementAndGet() == 1 ? Answer.json(503, "{}") : Answer.json("{}"));
@@ -559,10 +562,10 @@ class OAuthBoundTest {
     @Test
     @Timeout(120)
     void thatABearerAnswerIsRefusedUnderBindDpop() throws Exception {
-        Simulator.oauth().client(Client.withSecret(CLIENT_ID, CLIENT_SECRET));
-        Simulator.oauth().tokenType("Bearer");
+        oauth.client(Client.withSecret(CLIENT_ID, CLIENT_SECRET));
+        oauth.tokenType("Bearer");
         try (EngineCase engineCase = oauthCase()) {
-            engineCase.settings().bind("client-pw", OAuthProvider.ISSUER)
+            engineCase.settings().bind("client-pw", OAuthIssuer.ISSUER)
                     .secrets(directory, Map.of("client-pw", CLIENT_SECRET));
 
             Ending ending = engineCase.run(specification("client secret \"client-pw\"", "client credentials",
@@ -578,10 +581,10 @@ class OAuthBoundTest {
     @Test
     @Timeout(120)
     void thatAProofIsInNoLogAndADryRunShowsTheMask() throws Exception {
-        Simulator.oauth().client(Client.withSecret(CLIENT_ID, CLIENT_SECRET));
+        oauth.client(Client.withSecret(CLIENT_ID, CLIENT_SECRET));
         String text = specification("client secret \"client-pw\"", "client credentials", "bind dpop");
         try (CapturedLog log = CapturedLog.open(); EngineCase engineCase = oauthCase()) {
-            engineCase.settings().bind("client-pw", OAuthProvider.ISSUER)
+            engineCase.settings().bind("client-pw", OAuthIssuer.ISSUER)
                     .secrets(directory, Map.of("client-pw", CLIENT_SECRET)).debug();
 
             assertCompleted(engineCase.run(text));
@@ -611,30 +614,29 @@ class OAuthBoundTest {
     @Test
     @Timeout(120)
     void thatACertificateBoundTokenIsUsedWithItsCertificate() throws Exception {
-        Simulator.oauth().client(Client.withCertificate(CLIENT_ID, material.certificate()));
-        Simulator.oauth().bindTls(true);
-        Simulator.oauth().startTls();
+        oauth.client(Client.withCertificate(CLIENT_ID, material.certificate())).bindTls(true);
+        String tls = oauth.startTls();
         try {
             tlsBundle();
-            String text = specification(OAuthProvider.RESOURCE, " {\n    certificate \"tls-certs\"\n  }",
+            String text = specification(oauth.resourceOrigin(), " {\n    certificate \"tls-certs\"\n  }",
                     "client tls \"tls-certs\"", "client credentials", "bind tls",
-                    OAuthProvider.RESOURCE + "/resource/page");
+                    oauth.resourceOrigin() + "/resource/page");
             try (EngineCase engineCase = oauthCase()) {
-                engineCase.settings().certificates(directory).bind("tls-certs", OAuthProvider.ISSUER);
+                engineCase.settings().mapping(tls).certificates(directory).bind("tls-certs", OAuthIssuer.ISSUER);
 
                 assertCompleted(engineCase.run(text));
 
                 Received token = tokenRequests().getFirst();
                 assertTrue(token.tls(), "at the mTLS alias");
-                Received resource = Simulator.oauth().requests().stream()
+                Received resource = oauth.requests().stream()
                         .filter(request -> request.path().startsWith("/resource")).findFirst().orElseThrow();
-                assertNotNull(Simulator.oauth().tokenOf(resource.header("Authorization")).orElseThrow().x5t());
+                assertNotNull(oauth.tokenOf(resource.header("Authorization")).orElseThrow().x5t());
             }
 
             // an issuer whose metadata does not say it binds tokens to certificates gets no token request
-            Simulator.oauth().bindTls(false);
+            oauth.bindTls(false);
             try (EngineCase engineCase = oauthCase()) {
-                engineCase.settings().certificates(directory).bind("tls-certs", OAuthProvider.ISSUER);
+                engineCase.settings().mapping(tls).certificates(directory).bind("tls-certs", OAuthIssuer.ISSUER);
 
                 Ending ending = engineCase.run(text);
 
@@ -644,7 +646,7 @@ class OAuthBoundTest {
                 assertEquals(1, tokenRequests().size(), "none more");
             }
         } finally {
-            Simulator.oauth().stopTls();
+            oauth.stopTls();
         }
     }
 
@@ -659,9 +661,10 @@ class OAuthBoundTest {
                 "client secret \"client-pw\"", "client credentials", "profile fapi 2")));
         assertEquals(List.of(AuthCodes.TLS_BUNDLE), codes(specification("client tls \"tls-certs\"",
                 "client credentials", "bind tls\n    profile fapi 2")));
-        assertEquals(List.of(), codes(specification(OAuthProvider.RESOURCE, " {\n    certificate \"tls-certs\"\n  }",
+        String resource = new OAuthIssuer().resourceOrigin();
+        assertEquals(List.of(), codes(specification(resource, " {\n    certificate \"tls-certs\"\n  }",
                 "client tls \"tls-certs\"", "client credentials", "bind tls\n    profile fapi 2",
-                OAuthProvider.RESOURCE + "/resource")));
+                resource + "/resource")));
         assertEquals(List.of(), codes(specification("client key \"" + KEY + "\"", "refresh token \"" + REFRESH
                 + "\"", "bind dpop\n    profile fapi 2")));
     }
@@ -676,15 +679,15 @@ class OAuthBoundTest {
     @Test
     @Timeout(120)
     void thatHelseIdsShapePassesFapi2() throws Exception {
-        Simulator.oauth().client(new Client(CLIENT_ID, null, Map.of(KID, ec.getPublic()), material.certificate()));
-        HelseIdShape.apply(Simulator.oauth());
-        Simulator.oauth().startTls();
+        oauth = new HelseIdIssuer().client(new Client(CLIENT_ID, null, Map.of(KID, ec.getPublic()),
+                material.certificate()));
+        oauth.startTls();
         try {
             tlsBundle();
             try (EngineCase engineCase = EngineCase.of(testServer)) {
                 engineCase.source().script(_ -> Answer.json("{}"));
-                engineCase.settings().mapping(Simulator.oauth().issuerOverTls()).certificates(directory)
-                        .bind(KEY, OAuthProvider.ISSUER).secrets(directory, Map.of(KEY, ecJwk()));
+                engineCase.settings().mapping(oauth.issuerOverTls()).certificates(directory)
+                        .bind(KEY, OAuthIssuer.ISSUER).secrets(directory, Map.of(KEY, ecJwk()));
 
                 assertCompleted(engineCase.run(fapiSpecification()));
 
@@ -698,7 +701,7 @@ class OAuthBoundTest {
                 assertTrue(engineCase.source().requests().getFirst().header("Authorization").startsWith("DPoP "));
             }
         } finally {
-            Simulator.oauth().stopTls();
+            oauth.stopTls();
         }
     }
 
@@ -708,9 +711,9 @@ class OAuthBoundTest {
     @Timeout(120)
     void thatFapi2RefusesAnIssuerThatDoesNotMeetIt() throws Exception {
         // over plain HTTP: the provider's issuer is not on TLS
-        Simulator.oauth().client(Client.withKey(CLIENT_ID, KID, ec.getPublic()));
+        oauth.client(Client.withKey(CLIENT_ID, KID, ec.getPublic()));
         try (EngineCase engineCase = oauthCase()) {
-            engineCase.settings().bind(KEY, OAuthProvider.ISSUER).secrets(directory, Map.of(KEY, ecJwk()));
+            engineCase.settings().bind(KEY, OAuthIssuer.ISSUER).secrets(directory, Map.of(KEY, ecJwk()));
 
             Ending ending = engineCase.run(fapiSpecification());
 
@@ -723,21 +726,19 @@ class OAuthBoundTest {
         for (Map.Entry<String, List<String>> metadata : List.of(
                 Map.entry("token_endpoint_auth_signing_alg_values_supported", List.of("RS256")),
                 Map.entry("dpop_signing_alg_values_supported", List.of("PS256")))) {
-            Simulator.oauth().reset();
-            Simulator.oauth().client(new Client(CLIENT_ID, null, Map.of(KID, ec.getPublic()),
-                    material.certificate()));
-            HelseIdShape.apply(Simulator.oauth());
-            Simulator.oauth().metadata(served -> {
+            oauth = new HelseIdIssuer().client(new Client(CLIENT_ID, null,
+                    Map.of(KID, ec.getPublic()), material.certificate()));
+            oauth.metadata(served -> {
                 served.put(metadata.getKey(), metadata.getValue());
                 return served;
             });
-            Simulator.oauth().startTls();
+            oauth.startTls();
             try {
                 tlsBundle();
                 try (EngineCase engineCase = EngineCase.of(testServer)) {
                     engineCase.source().script(_ -> Answer.json("{}"));
-                    engineCase.settings().mapping(Simulator.oauth().issuerOverTls()).certificates(directory)
-                            .bind(KEY, OAuthProvider.ISSUER).secrets(directory, Map.of(KEY, ecJwk()));
+                    engineCase.settings().mapping(oauth.issuerOverTls()).certificates(directory)
+                            .bind(KEY, OAuthIssuer.ISSUER).secrets(directory, Map.of(KEY, ecJwk()));
 
                     Ending ending = engineCase.run(fapiSpecification());
 
@@ -748,7 +749,7 @@ class OAuthBoundTest {
                     assertEquals(List.of(), tokenRequests(), metadata::toString);
                 }
             } finally {
-                Simulator.oauth().stopTls();
+                oauth.stopTls();
             }
         }
     }
@@ -765,11 +766,11 @@ class OAuthBoundTest {
     @Test
     @Timeout(120)
     void thatAnIssuersClockOffByMoreThanTenSecondsIsWarnedOf() throws Exception {
-        Simulator.oauth().client(Client.withSecret(CLIENT_ID, CLIENT_SECRET));
-        Simulator.oauth().answerHeaders(Map.of("Date", DateTimeFormatter.RFC_1123_DATE_TIME.format(
+        oauth.client(Client.withSecret(CLIENT_ID, CLIENT_SECRET));
+        oauth.answerHeaders(Map.of("Date", DateTimeFormatter.RFC_1123_DATE_TIME.format(
                 ZonedDateTime.now(ZoneOffset.UTC).plusSeconds(90))));
         try (CapturedLog log = CapturedLog.open(); EngineCase engineCase = oauthCase()) {
-            engineCase.settings().bind("client-pw", OAuthProvider.ISSUER)
+            engineCase.settings().bind("client-pw", OAuthIssuer.ISSUER)
                     .secrets(directory, Map.of("client-pw", CLIENT_SECRET));
 
             assertCompleted(engineCase.run(specification("client secret \"client-pw\"", "client credentials", "")));
@@ -779,10 +780,10 @@ class OAuthBoundTest {
             assertTrue(warned.getFirst().contains("The clock of the issuer of the login 'provider'"), warned::toString);
         }
 
-        Simulator.oauth().reset();
-        Simulator.oauth().client(Client.withSecret(CLIENT_ID, CLIENT_SECRET));
+        oauth = new OAuthIssuer();
+        oauth.client(Client.withSecret(CLIENT_ID, CLIENT_SECRET));
         try (CapturedLog log = CapturedLog.open(); EngineCase engineCase = oauthCase()) {
-            engineCase.settings().bind("client-pw", OAuthProvider.ISSUER)
+            engineCase.settings().bind("client-pw", OAuthIssuer.ISSUER)
                     .secrets(directory, Map.of("client-pw", CLIENT_SECRET));
 
             assertCompleted(engineCase.run(specification("client secret \"client-pw\"", "client credentials", "")));
@@ -792,13 +793,11 @@ class OAuthBoundTest {
         }
     }
 
-    // the certificate bundle tls-certs: the key and certificate of the material, trusting the provider's TLS endpoint
+    // the certificate bundle tls-certs: the key and certificate of the material, trusting the issuer's TLS endpoint
     void tlsBundle() throws Exception {
-        TestCertificates.bundle(directory, "tls-certs", Map.of("secret.passphrase", TestCertificates.PASSPHRASE,
-                "private.key", "key.pem", "public.certificate", "cert.pem", "trust.certificates", "trust.pem"),
-                Map.of("key.pem", material.privateKeyPem().getBytes(StandardCharsets.UTF_8),
-                        "cert.pem", material.certificatePem().getBytes(StandardCharsets.UTF_8),
-                        "trust.pem", TestCertificates.pem(Simulator.oauth().tlsCertificate())
-                                .getBytes(StandardCharsets.UTF_8)));
+        Path bundle = material.bundle(directory, "tls-certs");
+        Files.writeString(bundle.resolve("secret.properties"), "trust.certificates=trust.pem\n",
+                StandardCharsets.UTF_8, StandardOpenOption.APPEND);
+        Files.writeString(bundle.resolve("trust.pem"), TestKey.pem(oauth.tlsCertificate()), StandardCharsets.UTF_8);
     }
 }

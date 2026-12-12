@@ -6,18 +6,18 @@ import io.descoped.dc.core.executor.WorkerSeams;
 import io.descoped.dc.core.executor.WorkerSeams.Exchange;
 import io.descoped.dc.core.http.Request;
 import io.descoped.dc.fetcher.browser.simulator.ScriptedChromium;
-import io.descoped.dc.test.closed.HelseIdShape;
 import io.descoped.dc.test.server.TestServer;
 import io.descoped.dc.test.server.TestServerExtension;
-import io.descoped.dc.test.simulator.OAuthProvider;
-import io.descoped.dc.test.simulator.OAuthProvider.Client;
-import io.descoped.dc.test.simulator.OAuthProvider.Received;
+import io.descoped.dc.test.fetch.ScriptedFetcher;
 import io.descoped.dc.test.simulator.SimulatedSite;
 import io.descoped.dc.test.simulator.SimulatedSite.Page;
 import io.descoped.dc.test.simulator.Simulator;
+import io.descoped.dc.simulator.helseid.HelseIdIssuer;
 import io.descoped.dc.testkit.SpecificationCase;
 import io.descoped.dc.testkit.engine.CaseEngine;
-import org.junit.jupiter.api.AfterEach;
+import io.descoped.dc.testkit.simulator.OAuthIssuer;
+import io.descoped.dc.testkit.simulator.OAuthIssuer.Client;
+import io.descoped.dc.testkit.simulator.OAuthIssuer.Received;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -45,6 +45,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Flow;
 import java.util.concurrent.TimeUnit;
@@ -62,9 +63,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * A login of the authorization code grant: a person logs in at the issuer in the browser of a journey, dc pushes its
  * request (PAR), catches the issuer's redirect there, checks it and exchanges the code with the PKCE verifier, checks
  * the ID token, and reads the source with the token, renewing it with the refresh token it holds in memory. The issuer
- * is the simulated one of the tests ({@link OAuthProvider}, given {@link HelseIdShape}: a client key, DPoP with its
- * nonce); the browser is the scripted fetcher's, whose person approves at once ({@code scripted 1}), or the scripted
- * Chromium, which catches the redirect with the one pattern of {@code Fetch.enable}. What a caller sees: the stream,
+ * is one of HelseID's shape ({@link HelseIdIssuer}, on the test kit's {@link OAuthIssuer}: a client key, DPoP with
+ * its nonce); the browser is the scripted fetcher's, whose person approves at once ({@code scripted 1}), or the
+ * scripted Chromium, which catches the redirect with the one pattern of {@code Fetch.enable}. What a caller sees: the stream,
  * the requests the issuer and the source got, what the browser was asked, and how the run ended.
  */
 @ExtendWith(TestServerExtension.class)
@@ -127,23 +128,19 @@ class JourneyOAuthTest {
         ec = generator.generateKeyPair();
     }
 
+    // the issuer of a case, made anew for each
+    OAuthIssuer oauth;
+
     @BeforeEach
     void reset() {
         Simulator.site().reset();
-        Simulator.oauth().reset();
-        Simulator.oauth().client(Client.withKey(CLIENT_ID, KID, ec.getPublic()));
-        HelseIdShape.apply(Simulator.oauth());
+        oauth = new HelseIdIssuer().client(Client.withKey(CLIENT_ID, KID, ec.getPublic()));
         Simulator.site().serve(SITE + "/api/records", Page.of("application/json", ITEMS));
     }
 
-    @AfterEach
-    void forget() {
-        Simulator.oauth().reset();
-    }
-
-    // a case of the run: the site and the issuer behind the test server, a topic its configuration says is encrypted,
-    // the client's key in a mounted folder bound to the issuer, and the issuer's origin allowed to the journey's
-    // browser
+    // a case of the run: the site behind the test server and the issuer served by the case, a topic its
+    // configuration says is encrypted, the client's key in a mounted folder bound to the issuer, the issuer's origin
+    // allowed to the journey's browser, and the scripted browser's person approving at the issuer
     private SpecificationCase records() throws IOException {
         Path secrets = folder.resolve("encryption.secrets");
         Files.writeString(secrets, "content.key=AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=\n",
@@ -151,22 +148,25 @@ class JourneyOAuthTest {
         Path mounted = Files.createDirectories(folder.resolve("mounted"));
         Files.writeString(mounted.resolve(KEY), new ECKey.Builder(Curve.P_256, (ECPublicKey) ec.getPublic())
                 .privateKey((ECPrivateKey) ec.getPrivate()).keyID(KID).build().toJSONString(), StandardCharsets.UTF_8);
+        String journal = "journey-oauth-" + UUID.randomUUID();
+        ScriptedFetcher.journal(journal).issuer(oauth);
         return SpecificationCase.open()
                 .map(SimulatedSite.hostMapping(testServer, SITE))
-                .map(OAuthProvider.hostMapping(testServer))
+                .serve(oauth)
+                .configure(ScriptedFetcher.JOURNAL_KEY, journal)
                 .configure("rawdata.encryption.secrets.provider", "safe-configuration")
                 .configure("rawdata.encryption.secrets.property-resource-path", secrets.toString())
                 .configure("rawdata.encryption.keys", "content.key")
                 .configure("data.collector.secrets.provider", "mounted")
                 .configure("data.collector.secrets.mounted.directory", mounted.toString())
-                .bindIssuers(KEY, OAuthProvider.ISSUER)
+                .bindIssuers(KEY, oauth.issuer())
                 .configure("data.collector.http.request.timeout.seconds", "5")
-                .configure("data.collector.journey.allowed-origins", OAuthProvider.ISSUER)
+                .configure("data.collector.journey.allowed-origins", oauth.origin())
                 .readAhead(0);
     }
 
-    private static List<Received> requests(String line) {
-        return Simulator.oauth().requests().stream().filter(request -> request.line().equals(line)).toList();
+    private List<Received> requests(String line) {
+        return oauth.requests().stream().filter(request -> request.line().equals(line)).toList();
     }
 
     // a run that fails: the stream holds nothing, and its message has the text
@@ -184,7 +184,7 @@ class JourneyOAuthTest {
             records.run(RECORDS).assertCompleted();
             assertEquals(List.of("r1", "r2"), records.positions(TOPIC));
         }
-        assertEquals(List.of(), Simulator.oauth().refusals());
+        assertEquals(List.of(), oauth.refusals());
 
         // the request pushed with the client's proof and a DPoP proof (sent again with the issuer's nonce), with a
         // state, a nonce, the PKCE challenge and the level; nothing of it in the browser
@@ -212,7 +212,7 @@ class JourneyOAuthTest {
                 .filter(token -> token.header("DPoP") != null).map(token -> token.form("code")).distinct().count());
 
         String authorization = Simulator.site().received().getFirst().header("authorization");
-        assertTrue(authorization.startsWith("DPoP oauth-token-"), authorization);
+        assertTrue(authorization.startsWith("DPoP access-token-"), authorization);
     }
 
     // a source that answers 401 renews the token with the refresh token the run holds; without one the run ends, as
@@ -232,9 +232,8 @@ class JourneyOAuthTest {
         Files.list(folder.resolve("mounted")).forEach(file -> assertEquals(KEY, file.getFileName().toString(),
                 "the refresh token is never written to the secrets provider"));
 
-        Simulator.oauth().reset();
         reset();
-        Simulator.oauth().refreshWithCode(false);
+        oauth.refreshWithCode(false);
         Simulator.site().serve(SITE + "/api/records", Page.status(401), Page.of("application/json", ITEMS));
         try (SpecificationCase records = records()) {
             records.run(RECORDS).assertFailed("login.expired");
@@ -252,7 +251,7 @@ class JourneyOAuthTest {
                 "gave no code: access_denied");
         for (Map.Entry<UnaryOperator<String>, String> each : spoiled.entrySet()) {
             reset();
-            Simulator.oauth().redirect(each.getKey());
+            oauth.redirect(each.getKey());
             fails(RECORDS, each.getValue());
             assertEquals(List.of(), requests("POST /token").stream()
                     .filter(token -> "authorization_code".equals(token.form("grant_type"))).toList(),
@@ -263,7 +262,7 @@ class JourneyOAuthTest {
     // a redirect with another state is not the request's: the browser never catches it, and the wait ends
     @Test
     void aRedirectWithAnotherStateIsNeverCaught() throws Exception {
-        Simulator.oauth().redirect(redirect -> redirect.replaceFirst("state=[^&]*", "state=another"));
+        oauth.redirect(redirect -> redirect.replaceFirst("state=[^&]*", "state=another"));
         fails(RECORDS.replace("up to 10s", "up to 1s"), "journey.timeout");
         assertEquals(List.of(), requests("POST /token"));
     }
@@ -273,20 +272,20 @@ class JourneyOAuthTest {
     @Test
     void anIdTokenThatFailsItsChecksFailsTheLogin() throws Exception {
         Map<Runnable, String> spoiled = new LinkedHashMap<>();
-        spoiled.put(() -> Simulator.oauth().idToken(claims -> {
+        spoiled.put(() -> oauth.idToken(claims -> {
             claims.put("nonce", "another");
             return claims;
         }), "(nonce)");
-        spoiled.put(() -> Simulator.oauth().idToken(claims -> {
+        spoiled.put(() -> oauth.idToken(claims -> {
             claims.put("acr", "level-low");
             return claims;
         }), "(acr)");
-        spoiled.put(() -> Simulator.oauth().idToken(claims -> {
+        spoiled.put(() -> oauth.idToken(claims -> {
             claims.put("aud", "another-client");
             return claims;
         }), "(aud)");
-        spoiled.put(() -> Simulator.oauth().idTokenAlgorithm("HS256"), "an algorithm dc does not take");
-        spoiled.put(() -> Simulator.oauth().idTokenAlgorithm("none"), "is not a signed JWT");
+        spoiled.put(() -> oauth.idTokenAlgorithm("HS256"), "an algorithm dc does not take");
+        spoiled.put(() -> oauth.idTokenAlgorithm("none"), "is not a signed JWT");
         for (Map.Entry<Runnable, String> each : spoiled.entrySet()) {
             reset();
             each.getKey().run();
@@ -365,7 +364,7 @@ class JourneyOAuthTest {
     @Test
     void theIssuersKeysAreReadOnceAgainWhenNoneHasTheKid() throws Exception {
         AtomicInteger served = new AtomicInteger();
-        Simulator.oauth().jwks(keys -> served.getAndIncrement() == 0 ? new LinkedHashMap<>(Map.of("keys", List.of()))
+        oauth.jwks(keys -> served.getAndIncrement() == 0 ? new LinkedHashMap<>(Map.of("keys", List.of()))
                 : keys);
         try (SpecificationCase records = records()) {
             records.run(RECORDS).assertCompleted();
@@ -374,7 +373,7 @@ class JourneyOAuthTest {
         assertEquals(2, requests("GET /jwks").size());
 
         reset();
-        Simulator.oauth().jwks(_ -> new LinkedHashMap<>(Map.of("keys", List.of())));
+        oauth.jwks(_ -> new LinkedHashMap<>(Map.of("keys", List.of())));
         fails(RECORDS, "names no key of its issuer's jwks_uri");
         assertEquals(2, requests("GET /jwks").size(), "read once again, and no more");
     }
@@ -395,7 +394,7 @@ class JourneyOAuthTest {
     // case's destination check before the request is pushed: the test reaches no real issuer
     @Test
     void anAuthorizationEndpointTheCaseDoesNotMapIsRefusedBeforeThePush() throws Exception {
-        Simulator.oauth().metadata(metadata -> {
+        oauth.metadata(metadata -> {
             metadata.put("authorization_endpoint", "https://login.elsewhere.test/authorize");
             return metadata;
         });
@@ -413,8 +412,8 @@ class JourneyOAuthTest {
     @Test
     void theBrowserCatchesTheRedirectBeforeItLeavesIt() throws Exception {
         try (ScriptedChromium chromium = ScriptedChromium.start()) {
-            chromium.route(OAuthProvider.ISSUER + OAuthProvider.AUTHORIZE, url -> ScriptedChromium.Page.of(
-                    url.toString(), APPROVE).onClick("#approve", Simulator.oauth().authorize(url).orElseThrow()));
+            chromium.route(oauth.authorizationEndpoint(), url -> ScriptedChromium.Page.of(
+                    url.toString(), APPROVE).onClick("#approve", oauth.authorize(url).orElseThrow()));
             String text = RECORDS.replace("scripted 1", "css 1, browser 1")
                     .replace("fetch with scripted()", "fetch with browser(engine = 'chromium')\n    click css"
                             + " '#approve'");
@@ -426,7 +425,7 @@ class JourneyOAuthTest {
             }
             assertEquals(1, chromium.opened().size(), chromium.opened()::toString);
             URI opened = URI.create(chromium.opened().getFirst());
-            assertTrue(opened.toString().startsWith(OAuthProvider.ISSUER + OAuthProvider.AUTHORIZE));
+            assertTrue(opened.toString().startsWith(oauth.authorizationEndpoint()));
             assertEquals(Set.of("client_id", "request_uri"), Arrays.stream(opened.getRawQuery().split("&"))
                     .map(pair -> pair.substring(0, pair.indexOf('='))).collect(Collectors.toSet()));
             assertEquals(1, chromium.caught().size());
@@ -437,6 +436,6 @@ class JourneyOAuthTest {
                     .filter(method -> method.endsWith(".enable")).collect(Collectors.toSet()));
             assertEquals(1, chromium.closes());
         }
-        assertEquals(List.of(), Simulator.oauth().refusals());
+        assertEquals(List.of(), oauth.refusals());
     }
 }

@@ -7,11 +7,10 @@ import io.descoped.dc.api.plan.PlanException;
 import io.descoped.dc.core.executor.DryRun;
 import io.descoped.dc.core.executor.SpecificationCheck;
 import io.descoped.dc.testkit.RunStatus;
-import io.descoped.dc.test.closed.TestCertificates;
 import io.descoped.dc.core.util.CommonUtils;
 import io.descoped.dc.dsl.model.SpecificationReader;
-import io.descoped.dc.test.closed.ClosedSources;
-import io.descoped.dc.test.closed.MaskinportenSimulator;
+import io.descoped.dc.simulator.maskinporten.MaskinportenIssuer;
+import io.descoped.dc.testkit.key.TestKey;
 import io.descoped.dc.test.server.TestServer;
 import io.descoped.dc.test.server.TestServerExtension;
 import io.descoped.dc.testkit.simulator.ScriptedSource.Answer;
@@ -379,10 +378,11 @@ class LoginTest {
     @Test
     @Timeout(120)
     void thatAnOAuthLoginGetsItsTokenAndALoginThatUsesItExchangesIt() throws Exception {
-        TestCertificates.pemBundle(scanDir, SigningPinsTest.BUNDLE, TestCertificates.generate("dc-login"));
-        ClosedSources.maskinporten().reset();
+        TestKey.certified("dc-login").bundle(scanDir, SigningPinsTest.BUNDLE);
+        MaskinportenIssuer maskinporten = new MaskinportenIssuer();
         try (EngineCase engineCase = EngineCase.of(testServer)) {
-            engineCase.settings().certificates(scanDir).maskinporten(testServer)
+            engineCase.serve(maskinporten);
+            engineCase.settings().certificates(scanDir)
                     .bind(SigningPinsTest.BUNDLE, "https://test.maskinporten.no/");
             engineCase.source().script(request -> switch (request.path()) {
                 case "/exchange" -> Answer.text(200, "exchanged-" + request.header("Authorization"));
@@ -393,9 +393,9 @@ class LoginTest {
             Ending ending = engineCase.run(OAUTH);
 
             assertEquals(RunStatus.COMPLETED, ending.status(), ending.causes()::toString);
-            assertEquals(List.of(), ClosedSources.maskinporten().refusals());
-            assertEquals(1, ClosedSources.maskinporten().grants().size());
-            MaskinportenSimulator.Grant grant = ClosedSources.maskinporten().grants().getFirst();
+            assertEquals(List.of(), maskinporten.refusals());
+            assertEquals(1, maskinporten.grants().size());
+            MaskinportenIssuer.Grant grant = maskinporten.grants().getFirst();
             assertEquals(Set.of("aud", "iss", "iat", "exp", "jti", "scope", "resource"), grant.claims().keySet());
             assertEquals("https://test.maskinporten.no/", grant.claims().get("aud"));
             assertEquals("client-1", grant.claims().get("iss"));
@@ -408,7 +408,7 @@ class LoginTest {
             assertEquals(List.of("GET /exchange", "GET /page"), lines.subList(0, 2));
             assertEquals(4, lines.size(), lines::toString);
             String bearer = lines(engineCase, "GET /exchange").getFirst().header("Authorization");
-            assertEquals(Optional.of("read"), ClosedSources.maskinporten().scopeOf(bearer));
+            assertEquals(Optional.of("read"), maskinporten.scopeOf(bearer));
             String expected = "Bearer exchanged-" + bearer;
             assertEquals(expected, lines(engineCase, "GET /page").getFirst().header("Authorization"));
             lines(engineCase, "GET /detail/").forEach(detail -> assertEquals(expected, detail.header("Authorization")));
@@ -420,10 +420,11 @@ class LoginTest {
     @Test
     @Timeout(120)
     void thatAnIssuerTheMetadataDoesNotNameFailsTheLogin() throws Exception {
-        TestCertificates.pemBundle(scanDir, SigningPinsTest.BUNDLE, TestCertificates.generate("dc-login"));
-        ClosedSources.maskinporten().reset();
+        TestKey.certified("dc-login").bundle(scanDir, SigningPinsTest.BUNDLE);
+        MaskinportenIssuer maskinporten = new MaskinportenIssuer();
         try (EngineCase engineCase = EngineCase.of(testServer)) {
-            engineCase.settings().certificates(scanDir).maskinporten(testServer)
+            engineCase.serve(maskinporten);
+            engineCase.settings().certificates(scanDir)
                     .bind(SigningPinsTest.BUNDLE, "https://test.maskinporten.no/",
                             "https://test.maskinporten.no");
             engineCase.source().script(request -> Answer.json("{}"));
@@ -434,7 +435,7 @@ class LoginTest {
             assertEquals(RunStatus.FAILED, ending.status());
             String causes = ending.causes().toString();
             assertTrue(causes.contains("names another issuer"), causes);
-            assertEquals(List.of(), ClosedSources.maskinporten().grants());
+            assertEquals(List.of(), maskinporten.grants());
             assertEquals(List.of(), engineCase.source().lines());
         }
     }

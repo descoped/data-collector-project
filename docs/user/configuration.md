@@ -547,7 +547,7 @@ Some keys are read when `PUT /tasks` makes a task: `data.collector.http.allowed-
 `data.collector.credentials.<name>.origins`, `data.collector.http.version`, `data.collector.http.hostMapping`,
 `data.collector.http.client.timeout.seconds` and `data.collector.worker.threads`. A wrong value makes `PUT /tasks`
 answer `500` with no body, and the log names the key. In these runs `brreg.dc` is the example
-`examples/specs/enhetsregisteret-test-spec.dc`. With `DC_data.collector.http.allowed-addresses=10.0.0.0/33`:
+`collectors/brreg/specs/enhetsregisteret-test-spec.dc`. With `DC_data.collector.http.allowed-addresses=10.0.0.0/33`:
 
 ```console
 $ curl -s -X PUT -H "Authorization: Bearer $(cat secrets/bearer-token)" --data-binary @brreg.dc \

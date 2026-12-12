@@ -1,8 +1,8 @@
 package io.descoped.dc.connector.sharepoint.tests;
 
-import io.descoped.dc.connector.sharepoint.simulator.EntraIssuer;
-import io.descoped.dc.connector.sharepoint.simulator.GraphTenant;
-import io.descoped.dc.connector.sharepoint.simulator.GraphTenant.Grant;
+import io.descoped.dc.simulator.entra.EntraIssuer;
+import io.descoped.dc.simulator.graph.GraphTenant;
+import io.descoped.dc.simulator.graph.GraphTenant.Grant;
 import io.descoped.dc.testkit.key.TestKey;
 import io.descoped.dc.testkit.content.RefusingContentStore;
 import io.descoped.dc.testkit.Ending;
@@ -58,7 +58,7 @@ class SharePointWalksTest {
     static final String TOPIC = "sharepoint-walks";
     static final String TENANT = "aaaabbbb-0000-cccc-1111-dddd2222eeee";
     static final String CLIENT_ID = "11112222-bbbb-3333-cccc-4444dddd5555";
-    static final TestKey KEY = TestKey.ec();
+    static final TestKey KEY = TestKey.rsa();
     // the login of SharePoint's REST API, which the walks that read role assignments declare
     static final String REST_LOGIN = """
               auth rest oauth {
@@ -524,25 +524,23 @@ class SharePointWalksTest {
                 big ? "none" : rest, layout, passes);
     }
 
-    // the case's source answers the tenant's Graph and its SharePoint host, and, for a text with a login of the REST API,
-    // the issuer
+    // the case serves the tenant's Graph and its SharePoint host, and, for a text with a login of the REST API, the
+    // issuer
     private static SpecificationCase engineCase(GraphTenant tenant, EntraIssuer entra, WalkCase walkCase) {
-        SpecificationCase engineCase = SpecificationCase.open().scripted(GRAPH).scripted(FILES);
+        SpecificationCase engineCase = SpecificationCase.open().serve(tenant);
         if (!walkCase.rest().equals("none")) {
             try {
-                engineCase.scripted(EntraIssuer.HOST).bindIssuers("walks-key", entra.issuer())
+                engineCase.serve(entra).bindIssuers("walks-key", entra.issuer())
                         .secrets(Files.createTempDirectory("walks"), Map.of("walks-key", KEY.pem()));
             } catch (IOException e) {
                 throw new UncheckedIOException(e);
             }
         }
-        engineCase.source().script(request -> entra.serves(request) ? entra.answer(request) : tenant.answer(request));
-        engineCase.source().answerHeaders(request -> entra.serves(request) ? entra.headers(request) : tenant.headers());
         return engineCase;
     }
 
     private static EntraIssuer issuer() {
-        return new EntraIssuer(TENANT).clientKey(CLIENT_ID, KEY.publicKey()).tokenEndpointAudience().sharePoint(FILES);
+        return new EntraIssuer(TENANT).clientKey(CLIENT_ID, KEY.publicKey()).sharePoint(FILES);
     }
 
     private static GraphTenant tenant(WalkCase walkCase, EntraIssuer entra) {

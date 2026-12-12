@@ -13,8 +13,9 @@
     <packaging>jar</packaging>
 
     <name>Data Collector Simulators</name>
-    <description>The simulated closed sources that dc's own tests and the collectors' need: Maskinporten and the shape of
-        HelseID, with made-up data, and the certificate bundles of tests. Not published: they are no part of the SDK.
+    <description>Maskinporten on the test server and the certificate bundles of tests, for the collectors altinn3, freg
+        and toll-tvinn alone until they move onto the test kit, which has the simulators of closed sources
+        (simulators/*) and TestKey. Not published: they are no part of the SDK.
     </description>
 
     <properties>

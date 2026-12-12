@@ -5,22 +5,22 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.nimbusds.jose.jwk.RSAKey;
 import io.descoped.dc.core.executor.DryRun;
 import io.descoped.dc.testkit.RunStatus;
-import io.descoped.dc.test.closed.EntraShape;
-import io.descoped.dc.test.closed.TestCertificates;
 import io.descoped.dc.core.util.CommonUtils;
+import io.descoped.dc.simulator.entra.EntraIssuer;
+import io.descoped.dc.testkit.key.TestKey;
 import io.descoped.dc.testkit.log.CapturedLog;
 import io.descoped.dc.test.server.TestServer;
 import io.descoped.dc.test.server.TestServerExtension;
-import io.descoped.dc.test.simulator.OAuthProvider;
-import io.descoped.dc.test.simulator.OAuthProvider.Client;
-import io.descoped.dc.test.simulator.OAuthProvider.Received;
+import io.descoped.dc.testkit.simulator.OAuthIssuer;
+import io.descoped.dc.testkit.simulator.OAuthIssuer.Client;
+import io.descoped.dc.testkit.simulator.OAuthIssuer.Received;
 import io.descoped.dc.testkit.simulator.ScriptedSource.Answer;
 import io.descoped.dc.test.simulator.Simulator;
 import io.descoped.dc.testkit.Ending;
 import io.descoped.dc.testkit.Message;
 import io.descoped.dc.testkit.Run;
 import org.junit.jupiter.api.BeforeAll;
-import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -28,13 +28,16 @@ import org.junit.jupiter.api.io.TempDir;
 
 import javax.inject.Inject;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
 import java.security.KeyPair;
 import java.security.KeyPairGenerator;
 import java.security.MessageDigest;
 import java.security.PrivateKey;
 import java.security.interfaces.RSAPublicKey;
 import java.security.spec.ECGenParameterSpec;
+import java.time.Duration;
 import java.util.Base64;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -86,7 +89,7 @@ class OAuthClientTest {
             }
             """;
 
-    static TestCertificates.Material material;
+    static TestKey material;
     static KeyPair rsa;
 
     @Inject
@@ -97,25 +100,28 @@ class OAuthClientTest {
 
     @BeforeAll
     static void generate() throws Exception {
-        material = TestCertificates.generate("dc-oauth-client");
+        material = TestKey.certified("dc-oauth-client");
         KeyPairGenerator generator = KeyPairGenerator.getInstance("RSA");
         generator.initialize(2048);
         rsa = generator.generateKeyPair();
     }
 
-    @BeforeEach
-    void reset() {
-        Simulator.oauth().reset();
+    // the issuer of a test, made anew where a test runs more than one case
+    OAuthIssuer oauth = new OAuthIssuer();
+
+    @AfterEach
+    void stop() {
+        oauth.close();
     }
 
     static String specification(String client, String grant) {
         return SPECIFICATION.formatted(client, grant);
     }
 
-    // a case whose issuer is the provider and whose source answers every request
+    // a case that serves the issuer, and whose source answers every request
     EngineCase oauthCase() {
         EngineCase engineCase = EngineCase.of(testServer);
-        engineCase.settings().oauth(testServer);
+        engineCase.serve(oauth);
         engineCase.source().script(_ -> Answer.json("{}"));
         return engineCase;
     }
@@ -137,16 +143,16 @@ class OAuthClientTest {
         });
     }
 
-    static List<Received> tokenRequests() {
-        return Simulator.oauth().requests().stream().filter(request -> request.line().equals(TOKEN)).toList();
+    List<Received> tokenRequests() {
+        return oauth.requests().stream().filter(request -> request.line().equals(TOKEN)).toList();
     }
 
-    static void assertIssued(EngineCase engineCase, Ending ending) {
+    void assertIssued(EngineCase engineCase, Ending ending) {
         assertEquals(RunStatus.COMPLETED, ending.status(), ending.causes()::toString);
-        assertEquals(List.of(), Simulator.oauth().refusals());
+        assertEquals(List.of(), oauth.refusals());
         String authorization = engineCase.source().requests().getLast().header("Authorization");
-        assertTrue(Simulator.oauth().issued(authorization), authorization);
-        assertEquals(CLIENT_ID, Simulator.oauth().tokenOf(authorization).orElseThrow().clientId());
+        assertTrue(oauth.issued(authorization), authorization);
+        assertEquals(CLIENT_ID, oauth.tokenOf(authorization).orElseThrow().clientId());
     }
 
     // client credentials with a client secret: the secret goes as Authorization: Basic to the token endpoint, and
@@ -154,9 +160,9 @@ class OAuthClientTest {
     @Test
     @Timeout(120)
     void thatAClientSecretGoesOnlyAsBasicToTheTokenEndpoint() throws Exception {
-        Simulator.oauth().client(Client.withSecret(CLIENT_ID, CLIENT_SECRET));
+        oauth.client(Client.withSecret(CLIENT_ID, CLIENT_SECRET));
         try (EngineCase engineCase = oauthCase()) {
-            engineCase.settings().bind("client-pw", OAuthProvider.ISSUER)
+            engineCase.settings().bind("client-pw", OAuthIssuer.ISSUER)
                     .secrets(directory, Map.of("client-pw", CLIENT_SECRET));
 
             Ending ending = engineCase.run(specification("client secret \"client-pw\"", "client credentials"));
@@ -167,7 +173,7 @@ class OAuthClientTest {
             Received token = tokens.getFirst();
             assertTrue(token.header("Authorization").startsWith("Basic "), token.header("Authorization"));
             assertEquals(Map.of("grant_type", "client_credentials", "scope", "read"), token.form());
-            for (Received request : Simulator.oauth().requests()) {
+            for (Received request : oauth.requests()) {
                 assertFalse(request.body().contains("s3cr3t"), request::body);
                 if (!request.line().equals(TOKEN)) {
                     assertNull(request.header("Authorization"), request::line);
@@ -185,17 +191,17 @@ class OAuthClientTest {
     @Test
     @Timeout(120)
     void thatAClientKeySignsAClientAssertion() throws Exception {
-        Simulator.oauth().client(Client.withKey(CLIENT_ID, KID, rsa.getPublic()));
-        Simulator.oauth().requireType("client-authentication+jwt");
+        oauth.client(Client.withKey(CLIENT_ID, KID, rsa.getPublic()));
+        oauth.requireType("client-authentication+jwt");
         try (EngineCase engineCase = oauthCase()) {
-            engineCase.settings().bind(KEY, OAuthProvider.ISSUER).secrets(directory, Map.of(KEY, jwk(rsa)));
+            engineCase.settings().bind(KEY, OAuthIssuer.ISSUER).secrets(directory, Map.of(KEY, jwk(rsa)));
 
             Ending ending = engineCase.run(specification("client key \"" + KEY + "\"", "client credentials"));
 
             assertIssued(engineCase, ending);
             Received token = tokenRequests().getFirst();
             assertNull(token.header("Authorization"));
-            assertEquals(OAuthProvider.ASSERTION_TYPE, token.form("client_assertion_type"));
+            assertEquals(OAuthIssuer.ASSERTION_TYPE, token.form("client_assertion_type"));
             String assertion = token.form("client_assertion");
             Map<String, Object> header = decoded(assertion, 0);
             assertEquals(Map.of("alg", "PS256", "typ", "client-authentication+jwt", "kid", KID), header,
@@ -203,7 +209,7 @@ class OAuthClientTest {
             Map<String, Object> claims = decoded(assertion, 1);
             assertEquals(CLIENT_ID, claims.get("iss"));
             assertEquals(CLIENT_ID, claims.get("sub"));
-            assertEquals(OAuthProvider.ISSUER, claims.get("aud"));
+            assertEquals(OAuthIssuer.ISSUER, claims.get("aud"));
             assertEquals(60L, ((Number) claims.get("exp")).longValue() - ((Number) claims.get("iat")).longValue());
         }
     }
@@ -221,19 +227,22 @@ class OAuthClientTest {
         keys.put("ES256", p256);
         keys.put("EdDSA", ed25519);
         for (Map.Entry<String, KeyPair> key : keys.entrySet()) {
-            Simulator.oauth().reset();
+            oauth = new OAuthIssuer();
+            String kid;
             try (EngineCase engineCase = oauthCase()) {
-                engineCase.settings().bind(KEY, OAuthProvider.ISSUER)
+                engineCase.settings().bind(KEY, OAuthIssuer.ISSUER)
                         .secrets(directory, Map.of(KEY, pkcs8(key.getValue().getPrivate())));
-                // the provider knows the key by the kid dc gives it: the thumbprint, read from the first refusal
+                // the issuer knows the key by the kid dc gives it: the thumbprint, read from the first refusal
                 Ending refused = engineCase.run(specification("client key \"" + KEY + "\"", "client credentials"));
                 assertEquals(RunStatus.FAILED, refused.status());
                 assertEquals(1, tokenRequests().size(), refused.causes()::toString);
-                String kid = (String) decoded(tokenRequests().getFirst().form("client_assertion"), 0).get("kid");
+                kid = (String) decoded(tokenRequests().getFirst().form("client_assertion"), 0).get("kid");
                 assertEquals(key.getKey(), decoded(tokenRequests().getFirst().form("client_assertion"), 0).get("alg"));
-                Simulator.oauth().reset();
-                Simulator.oauth().client(Client.withKey(CLIENT_ID, kid, key.getValue().getPublic()));
-
+            }
+            oauth = new OAuthIssuer().client(Client.withKey(CLIENT_ID, kid, key.getValue().getPublic()));
+            try (EngineCase engineCase = oauthCase()) {
+                engineCase.settings().bind(KEY, OAuthIssuer.ISSUER)
+                        .secrets(directory, Map.of(KEY, pkcs8(key.getValue().getPrivate())));
                 assertIssued(engineCase, engineCase.run(specification("client key \"" + KEY + "\"",
                         "client credentials")));
             }
@@ -244,10 +253,10 @@ class OAuthClientTest {
     @Test
     @Timeout(120)
     void thatAClientCertificateSignsAClientAssertion() throws Exception {
-        TestCertificates.pemBundle(directory, "client-certs", material);
-        Simulator.oauth().client(Client.withCertificate(CLIENT_ID, material.certificate()));
+        material.bundle(directory, "client-certs");
+        oauth.client(Client.withCertificate(CLIENT_ID, material.certificate()));
         try (EngineCase engineCase = oauthCase()) {
-            engineCase.settings().certificates(directory).bind("client-certs", OAuthProvider.ISSUER);
+            engineCase.settings().certificates(directory).bind("client-certs", OAuthIssuer.ISSUER);
 
             Ending ending = engineCase.run(specification("client certificate \"client-certs\"",
                     "client credentials"));
@@ -259,7 +268,7 @@ class OAuthClientTest {
                     header.get("x5c"));
             assertEquals(thumbprint(), header.get("x5t#S256"));
             assertEquals("client-authentication+jwt", header.get("typ"));
-            assertEquals(OAuthProvider.ISSUER, decoded(token.form("client_assertion"), 1).get("aud"));
+            assertEquals(OAuthIssuer.ISSUER, decoded(token.form("client_assertion"), 1).get("aud"));
             assertEquals(CLIENT_ID, token.form("client_id"), "the client id beside the assertion");
         }
     }
@@ -270,22 +279,20 @@ class OAuthClientTest {
     @Test
     @Timeout(120)
     void thatACertificateLoginOfEntrasShapeSaysItsAudience() throws Exception {
-        TestCertificates.pemBundle(directory, "client-certs", material);
-        String issuer = EntraShape.issuer(EntraShape.TENANT);
+        material.bundle(directory, "client-certs");
+        String issuer = EntraIssuer.issuer(EntraIssuer.TENANT);
         String text = ENTRA.formatted("client certificate \"client-certs\"\n    audience token endpoint");
         for (boolean audience : List.of(true, false)) {
-            Simulator.oauth().reset();
-            EntraShape.apply(Simulator.oauth());
-            Simulator.oauth().client(Client.withCertificate(CLIENT_ID, material.certificate()));
+            oauth = new EntraIssuer().client(Client.withCertificate(CLIENT_ID, material.certificate()));
             try (EngineCase engineCase = EngineCase.of(testServer)) {
                 engineCase.source().script(_ -> Answer.json("{}"));
-                engineCase.settings().mapping(EntraShape.hostMapping(testServer)).certificates(directory)
-                        .bind("client-certs", issuer);
+                engineCase.serve(oauth);
+                engineCase.settings().certificates(directory).bind("client-certs", issuer);
 
                 Ending ending = engineCase.run(audience ? text : text.replace("\n    audience token endpoint", ""));
 
-                List<Received> tokens = Simulator.oauth().requests().stream().filter(request -> request.line()
-                        .equals("POST /" + EntraShape.TENANT + "/oauth2/v2.0/token")).toList();
+                List<Received> tokens = oauth.requests().stream().filter(request -> request.line()
+                        .equals("POST /" + EntraIssuer.TENANT + "/oauth2/v2.0/token")).toList();
                 assertEquals(1, tokens.size(), ending.causes()::toString);
                 Map<String, Object> claims = decoded(tokens.getFirst().form("client_assertion"), 1);
                 if (!audience) {
@@ -295,22 +302,22 @@ class OAuthClientTest {
                     assertEquals(issuer, claims.get("aud"));
                     assertEquals("client-authentication+jwt", decoded(tokens.getFirst().form("client_assertion"), 0)
                             .get("typ"));
-                    assertEquals(List.of("typ must be JWT"), Simulator.oauth().refusals());
+                    assertEquals(List.of("typ must be JWT"), oauth.refusals());
                     continue;
                 }
                 assertIssued(engineCase, ending);
                 Map<String, Object> header = decoded(tokens.getFirst().form("client_assertion"), 0);
                 assertEquals("JWT", header.get("typ"));
                 assertEquals(thumbprint(), header.get("x5t#S256"));
-                assertEquals(EntraShape.tokenEndpoint(EntraShape.TENANT), claims.get("aud"));
+                assertEquals(EntraIssuer.tokenEndpoint(EntraIssuer.TENANT), claims.get("aud"));
                 assertEquals(CLIENT_ID, claims.get("iss"));
                 assertEquals(CLIENT_ID, claims.get("sub"));
                 assertEquals(Map.of("grant_type", "client_credentials", "scope",
                         "https://graph.microsoft.com/.default", "client_id", CLIENT_ID, "client_assertion_type",
-                        OAuthProvider.ASSERTION_TYPE), without(tokens.getFirst().form(), "client_assertion"));
-                assertEquals(List.of("GET /.well-known/oauth-authorization-server/" + EntraShape.TENANT + "/v2.0",
-                        "GET /" + EntraShape.TENANT + "/v2.0/.well-known/openid-configuration"),
-                        Simulator.oauth().requests().stream().map(Received::line).filter(line -> line.startsWith(
+                        OAuthIssuer.ASSERTION_TYPE), without(tokens.getFirst().form(), "client_assertion"));
+                assertEquals(List.of("GET /.well-known/oauth-authorization-server/" + EntraIssuer.TENANT + "/v2.0",
+                        "GET /" + EntraIssuer.TENANT + "/v2.0/.well-known/openid-configuration"),
+                        oauth.requests().stream().map(Received::line).filter(line -> line.startsWith(
                                 "GET")).toList(), "RFC 8414's path answers 404: dc asks OpenID Connect's next");
             }
         }
@@ -320,12 +327,11 @@ class OAuthClientTest {
     @Test
     @Timeout(120)
     void thatAClientSecretLoginOfEntrasShapeIsIssued() throws Exception {
-        EntraShape.apply(Simulator.oauth());
-        Simulator.oauth().client(Client.withSecret(CLIENT_ID, CLIENT_SECRET));
+        oauth = new EntraIssuer().client(Client.withSecret(CLIENT_ID, CLIENT_SECRET));
         try (EngineCase engineCase = EngineCase.of(testServer)) {
             engineCase.source().script(_ -> Answer.json("{}"));
-            engineCase.settings().mapping(EntraShape.hostMapping(testServer))
-                    .bind("client-pw", EntraShape.issuer(EntraShape.TENANT))
+            engineCase.serve(oauth);
+            engineCase.settings().bind("client-pw", EntraIssuer.issuer(EntraIssuer.TENANT))
                     .secrets(directory, Map.of("client-pw", CLIENT_SECRET));
 
             assertIssued(engineCase, engineCase.run(ENTRA.formatted("client secret \"client-pw\"")));
@@ -338,11 +344,11 @@ class OAuthClientTest {
     @Timeout(120)
     void thatAJwtBearerGrantTakesTheTokenEndpointAsItsAudienceWhenTheLoginSaysSo() throws Exception {
         for (boolean audience : List.of(true, false)) {
-            Simulator.oauth().reset();
-            Simulator.oauth().audience(OAuthProvider.Audience.TOKEN_ENDPOINT);
-            Simulator.oauth().client(Client.withKey(CLIENT_ID, KID, rsa.getPublic()));
+            oauth = new OAuthIssuer();
+            oauth.audience(OAuthIssuer.Audience.TOKEN_ENDPOINT);
+            oauth.client(Client.withKey(CLIENT_ID, KID, rsa.getPublic()));
             try (EngineCase engineCase = oauthCase()) {
-                engineCase.settings().bind(KEY, OAuthProvider.ISSUER).secrets(directory, Map.of(KEY, jwk(rsa)));
+                engineCase.settings().bind(KEY, OAuthIssuer.ISSUER).secrets(directory, Map.of(KEY, jwk(rsa)));
 
                 Ending ending = engineCase.run(specification("client key \"" + KEY + "\""
                         + (audience ? "\n    audience token endpoint" : ""), "jwt bearer"));
@@ -350,11 +356,11 @@ class OAuthClientTest {
                 Map<String, Object> claims = decoded(tokenRequests().getFirst().form("assertion"), 1);
                 if (audience) {
                     assertIssued(engineCase, ending);
-                    assertEquals(Simulator.oauth().tokenEndpoint(), claims.get("aud"));
+                    assertEquals(oauth.tokenEndpoint(), claims.get("aud"));
                     assertEquals("JWT", decoded(tokenRequests().getFirst().form("assertion"), 0).get("typ"));
                 } else {
                     assertEquals(RunStatus.FAILED, ending.status());
-                    assertEquals(OAuthProvider.ISSUER, claims.get("aud"));
+                    assertEquals(OAuthIssuer.ISSUER, claims.get("aud"));
                 }
             }
         }
@@ -396,15 +402,15 @@ class OAuthClientTest {
     @Test
     @Timeout(120)
     void thatAJwtBearerGrantIsSignedWithAClientKey() throws Exception {
-        Simulator.oauth().client(Client.withKey(CLIENT_ID, KID, rsa.getPublic()));
+        oauth.client(Client.withKey(CLIENT_ID, KID, rsa.getPublic()));
         try (EngineCase engineCase = oauthCase()) {
-            engineCase.settings().bind(KEY, OAuthProvider.ISSUER).secrets(directory, Map.of(KEY, jwk(rsa)));
+            engineCase.settings().bind(KEY, OAuthIssuer.ISSUER).secrets(directory, Map.of(KEY, jwk(rsa)));
 
             Ending ending = engineCase.run(specification("client key \"" + KEY + "\"", "jwt bearer"));
 
             assertIssued(engineCase, ending);
             Received token = tokenRequests().getFirst();
-            assertEquals(OAuthProvider.JWT_BEARER, token.form("grant_type"));
+            assertEquals(OAuthIssuer.JWT_BEARER, token.form("grant_type"));
             assertEquals(KID, decoded(token.form("assertion"), 0).get("kid"));
             assertEquals("read", decoded(token.form("assertion"), 1).get("scope"));
         }
@@ -414,14 +420,14 @@ class OAuthClientTest {
     @Test
     @Timeout(120)
     void thatAJwtBearerGrantIsSignedWithAClientCertificate() throws Exception {
-        TestCertificates.pemBundle(directory, "client-certs", material);
-        Simulator.oauth().client(Client.withCertificate(CLIENT_ID, material.certificate()));
+        material.bundle(directory, "client-certs");
+        oauth.client(Client.withCertificate(CLIENT_ID, material.certificate()));
         try (EngineCase engineCase = oauthCase()) {
-            engineCase.settings().certificates(directory).bind("client-certs", OAuthProvider.ISSUER);
+            engineCase.settings().certificates(directory).bind("client-certs", OAuthIssuer.ISSUER);
 
             assertIssued(engineCase, engineCase.run(specification("client certificate \"client-certs\"",
                     "jwt bearer")));
-            assertEquals(OAuthProvider.JWT_BEARER, tokenRequests().getFirst().form("grant_type"));
+            assertEquals(OAuthIssuer.JWT_BEARER, tokenRequests().getFirst().form("grant_type"));
         }
     }
 
@@ -430,12 +436,12 @@ class OAuthClientTest {
     @Test
     @Timeout(120)
     void thatClientTlsOffersTheBundleAtTheMtlsAlias() throws Exception {
-        Simulator.oauth().client(Client.withCertificate(CLIENT_ID, material.certificate()));
-        Simulator.oauth().startTls();
+        oauth.client(Client.withCertificate(CLIENT_ID, material.certificate()));
+        String tls = oauth.startTls();
         try {
             tlsBundle(material);
             try (EngineCase engineCase = oauthCase()) {
-                engineCase.settings().certificates(directory).bind("tls-certs", OAuthProvider.ISSUER);
+                engineCase.settings().mapping(tls).certificates(directory).bind("tls-certs", OAuthIssuer.ISSUER);
 
                 Ending ending = engineCase.run(specification("client tls \"tls-certs\"", "client credentials"));
 
@@ -448,7 +454,7 @@ class OAuthClientTest {
                 assertNull(token.header("Authorization"));
             }
         } finally {
-            Simulator.oauth().stopTls();
+            oauth.stopTls();
         }
     }
 
@@ -457,35 +463,33 @@ class OAuthClientTest {
     @Test
     @Timeout(120)
     void thatClientTlsWithACertificateTheProviderWasNotGivenIsRefusedInTheHandshake() throws Exception {
-        Simulator.oauth().client(Client.withCertificate(CLIENT_ID, material.certificate()));
-        Simulator.oauth().startTls();
+        oauth.client(Client.withCertificate(CLIENT_ID, material.certificate()));
+        String tls = oauth.startTls();
         try {
-            tlsBundle(TestCertificates.generate("dc-oauth-other"));
+            tlsBundle(TestKey.certified("dc-oauth-other"));
             try (EngineCase engineCase = oauthCase()) {
-                engineCase.settings().certificates(directory).bind("tls-certs", OAuthProvider.ISSUER);
+                engineCase.settings().mapping(tls).certificates(directory).bind("tls-certs", OAuthIssuer.ISSUER);
 
                 Ending ending = engineCase.run(specification("client tls \"tls-certs\"", "client credentials"));
 
                 assertEquals(RunStatus.FAILED, ending.status(), ending.causes()::toString);
                 assertTrue(ending.causes().toString().contains("The login 'provider' failed"),
                         ending.causes()::toString);
-                assertTrue(Simulator.oauth().requests().stream().noneMatch(Received::tls),
-                        () -> Simulator.oauth().requests().toString());
+                assertTrue(oauth.requests().stream().noneMatch(Received::tls),
+                        () -> oauth.requests().toString());
                 assertEquals(List.of(), engineCase.source().lines());
             }
         } finally {
-            Simulator.oauth().stopTls();
+            oauth.stopTls();
         }
     }
 
-    // the certificate bundle tls-certs: the key and certificate of the material, trusting the provider's TLS endpoint
-    void tlsBundle(TestCertificates.Material offered) throws Exception {
-        TestCertificates.bundle(directory, "tls-certs", Map.of("secret.passphrase", TestCertificates.PASSPHRASE,
-                "private.key", "key.pem", "public.certificate", "cert.pem", "trust.certificates", "trust.pem"),
-                Map.of("key.pem", offered.privateKeyPem().getBytes(StandardCharsets.UTF_8),
-                        "cert.pem", offered.certificatePem().getBytes(StandardCharsets.UTF_8),
-                        "trust.pem", TestCertificates.pem(Simulator.oauth().tlsCertificate())
-                                .getBytes(StandardCharsets.UTF_8)));
+    // the certificate bundle tls-certs: the key and certificate offered, trusting the issuer's TLS endpoint
+    void tlsBundle(TestKey offered) throws Exception {
+        Path bundle = offered.bundle(directory, "tls-certs");
+        Files.writeString(bundle.resolve("secret.properties"), "trust.certificates=trust.pem\n",
+                StandardCharsets.UTF_8, StandardOpenOption.APPEND);
+        Files.writeString(bundle.resolve("trust.pem"), TestKey.pem(oauth.tlsCertificate()), StandardCharsets.UTF_8);
     }
 
     // a credential not bound to the login's issuer is refused at the start of the run: nothing is sent, not even to
@@ -494,7 +498,7 @@ class OAuthClientTest {
     @Timeout(120)
     void thatACredentialNotBoundToTheIssuerIsRefusedBeforeAnyRequest() throws Exception {
         for (String bound : List.of("https://other.issuer.test", "")) {
-            Simulator.oauth().reset();
+            oauth = new OAuthIssuer();
             try (EngineCase engineCase = oauthCase()) {
                 if (!bound.isEmpty()) {
                     engineCase.settings().bind(KEY, bound);
@@ -507,7 +511,7 @@ class OAuthClientTest {
                 String causes = ending.causes().toString();
                 assertTrue(causes.contains("is not bound to its issuer"), causes);
                 assertTrue(causes.contains("data.collector.credentials.client-key.issuers"), causes);
-                assertEquals(List.of(), Simulator.oauth().requests());
+                assertEquals(List.of(), oauth.requests());
                 assertEquals(List.of(), engineCase.source().requests());
             }
         }
@@ -519,13 +523,13 @@ class OAuthClientTest {
     @Test
     @Timeout(120)
     void thatNoneAndHs256AreRefusedBeforeAnythingIsSent() throws Exception {
-        Simulator.oauth().client(Client.withKey(CLIENT_ID, KID, rsa.getPublic()));
-        Simulator.oauth().metadata(metadata -> {
+        oauth.client(Client.withKey(CLIENT_ID, KID, rsa.getPublic()));
+        oauth.metadata(metadata -> {
             metadata.put("token_endpoint_auth_signing_alg_values_supported", List.of("HS256", "none"));
             return metadata;
         });
         try (EngineCase engineCase = oauthCase()) {
-            engineCase.settings().bind(KEY, OAuthProvider.ISSUER).secrets(directory, Map.of(KEY, jwk(rsa)));
+            engineCase.settings().bind(KEY, OAuthIssuer.ISSUER).secrets(directory, Map.of(KEY, jwk(rsa)));
 
             Ending ending = engineCase.run(specification("client key \"" + KEY + "\"", "client credentials"));
 
@@ -537,10 +541,10 @@ class OAuthClientTest {
 
         for (String key : List.of("{\"kty\": \"oct\", \"k\": \"c2VjcmV0LXNlY3JldC1zZWNyZXQtc2VjcmV0\"}",
                 jwk(rsa).replace("\"kty\"", "\"alg\":\"HS256\",\"kty\""))) {
-            Simulator.oauth().reset();
-            Simulator.oauth().client(Client.withKey(CLIENT_ID, KID, rsa.getPublic()));
+            oauth = new OAuthIssuer();
+            oauth.client(Client.withKey(CLIENT_ID, KID, rsa.getPublic()));
             try (EngineCase engineCase = oauthCase()) {
-                engineCase.settings().bind(KEY, OAuthProvider.ISSUER).secrets(directory, Map.of(KEY, key));
+                engineCase.settings().bind(KEY, OAuthIssuer.ISSUER).secrets(directory, Map.of(KEY, key));
 
                 Ending ending = engineCase.run(specification("client key \"" + KEY + "\"", "client credentials"));
 
@@ -557,17 +561,17 @@ class OAuthClientTest {
     @Test
     @Timeout(120)
     void thatEachAttemptCarriesANewAssertion() throws Exception {
-        Simulator.oauth().client(Client.withKey(CLIENT_ID, KID, rsa.getPublic()));
+        oauth.client(Client.withKey(CLIENT_ID, KID, rsa.getPublic()));
         List<String> seen = new CopyOnWriteArrayList<>();
-        Simulator.oauth().script(request -> {
+        oauth.script(request -> {
             if (!request.line().equals(TOKEN)) {
                 return null;
             }
             seen.add(request.form("client_assertion"));
-            return seen.size() < 3 ? OAuthProvider.Answer.json(503, "{}") : null;
+            return seen.size() < 3 ? Answer.json(503, "{}") : null;
         });
         try (EngineCase engineCase = oauthCase()) {
-            engineCase.settings().bind(KEY, OAuthProvider.ISSUER).secrets(directory, Map.of(KEY, jwk(rsa)));
+            engineCase.settings().bind(KEY, OAuthIssuer.ISSUER).secrets(directory, Map.of(KEY, jwk(rsa)));
 
             Ending ending = engineCase.run(specification("client key \"" + KEY + "\"", "client credentials"));
 
@@ -589,12 +593,12 @@ class OAuthClientTest {
     @Test
     @Timeout(120)
     void thatAnErrorDescriptionIsLoggedWithWhatTheLoginSentMasked() throws Exception {
-        Simulator.oauth().script(request -> request.line().equals(TOKEN)
-                ? OAuthProvider.Answer.json(400, "{\"error\": \"invalid_client\", \"error_description\": \"you sent "
+        oauth.script(request -> request.line().equals(TOKEN)
+                ? Answer.json(400, "{\"error\": \"invalid_client\", \"error_description\": \"you sent "
                 + request.form("client_assertion") + " and " + CLIENT_SECRET + "\"}") : null);
-        Simulator.oauth().client(Client.withKey(CLIENT_ID, KID, rsa.getPublic()));
+        oauth.client(Client.withKey(CLIENT_ID, KID, rsa.getPublic()));
         try (CapturedLog log = CapturedLog.open(); EngineCase engineCase = oauthCase()) {
-            engineCase.settings().bind(KEY, OAuthProvider.ISSUER).secrets(directory, Map.of(KEY, jwk(rsa)));
+            engineCase.settings().bind(KEY, OAuthIssuer.ISSUER).secrets(directory, Map.of(KEY, jwk(rsa)));
 
             Ending ending = engineCase.run(specification("client key \"" + KEY + "\"", "client credentials"));
 
@@ -609,12 +613,12 @@ class OAuthClientTest {
             log.lines().forEach(line -> assertFalse(line.contains(assertion), line));
         }
 
-        Simulator.oauth().reset();
-        Simulator.oauth().script(request -> request.line().equals(TOKEN)
-                ? OAuthProvider.Answer.json(401, "{\"error\": \"invalid_client\", \"error_description\": \"the"
+        oauth = new OAuthIssuer();
+        oauth.script(request -> request.line().equals(TOKEN)
+                ? Answer.json(401, "{\"error\": \"invalid_client\", \"error_description\": \"the"
                 + " secret " + CLIENT_SECRET + " is wrong\"}") : null);
         try (CapturedLog log = CapturedLog.open(); EngineCase engineCase = oauthCase()) {
-            engineCase.settings().bind("client-pw", OAuthProvider.ISSUER)
+            engineCase.settings().bind("client-pw", OAuthIssuer.ISSUER)
                     .secrets(directory, Map.of("client-pw", CLIENT_SECRET));
 
             Ending ending = engineCase.run(specification("client secret \"client-pw\"", "client credentials"));
@@ -631,11 +635,12 @@ class OAuthClientTest {
     @Test
     @Timeout(120)
     void thatARedirectFromTheTokenEndpointFailsTheLogin() throws Exception {
-        Simulator.oauth().client(Client.withKey(CLIENT_ID, KID, rsa.getPublic()));
-        Simulator.oauth().script(request -> request.line().equals(TOKEN)
-                ? OAuthProvider.Answer.redirect("https://elsewhere.test/token") : null);
+        oauth.client(Client.withKey(CLIENT_ID, KID, rsa.getPublic()));
+        oauth.script(request -> request.line().equals(TOKEN)
+                ? new Answer(302, null, new byte[0], Duration.ZERO).header("Location", "https://elsewhere.test/token")
+                : null);
         try (EngineCase engineCase = oauthCase()) {
-            engineCase.settings().bind(KEY, OAuthProvider.ISSUER).secrets(directory, Map.of(KEY, jwk(rsa)));
+            engineCase.settings().bind(KEY, OAuthIssuer.ISSUER).secrets(directory, Map.of(KEY, jwk(rsa)));
 
             Ending ending = engineCase.run(specification("client key \"" + KEY + "\"", "client credentials"));
 

@@ -1,6 +1,5 @@
 package io.descoped.dc.server;
 
-import io.descoped.dc.core.util.CommonUtils;
 import io.descoped.dc.test.client.ResponseHelper;
 import io.descoped.dc.test.client.TestClient;
 import io.descoped.dc.test.server.TestServer;
@@ -12,6 +11,8 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import javax.inject.Inject;
+import java.io.IOException;
+import java.nio.file.Files;
 
 @ExtendWith(TestServerExtension.class)
 class DockerServerTest {
@@ -35,8 +36,8 @@ class DockerServerTest {
     }
 
     @Test
-    void testPutTask() throws InterruptedException {
-        String spec = CommonUtils.readFileOrClasspathResource("worker.config/page-test.dc").replace("PORT", Integer.valueOf(server.getTestServerServicePort()).toString());
+    void testPutTask() throws InterruptedException, IOException {
+        String spec = Files.readString(SpecificationTexts.PAGE_TEST).replace("PORT", Integer.valueOf(server.getTestServerServicePort()).toString());
         client.put("/tasks", spec).expect201Created();
         LOG.trace("list: {}", client.get("/tasks").expect200Ok().body());
         client.put("/tasks", spec).expectAnyOf(StatusCodes.CONFLICT);

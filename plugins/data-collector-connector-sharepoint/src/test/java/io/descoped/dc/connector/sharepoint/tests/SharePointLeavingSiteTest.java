@@ -1,6 +1,6 @@
 package io.descoped.dc.connector.sharepoint.tests;
 
-import io.descoped.dc.connector.sharepoint.simulator.GraphTenant;
+import io.descoped.dc.simulator.graph.GraphTenant;
 import io.descoped.dc.testkit.Ending;
 import io.descoped.dc.testkit.SpecificationCase;
 import io.descoped.dc.testkit.content.RefusingContentStore;
@@ -56,10 +56,7 @@ class SharePointLeavingSiteTest {
     }
 
     private static SpecificationCase engineCase(GraphTenant tenant) {
-        SpecificationCase engineCase = SpecificationCase.open().scripted(GRAPH).scripted(FILES);
-        engineCase.source().script(tenant::answer);
-        engineCase.source().answerHeaders(request -> tenant.headers());
-        return engineCase;
+        return SpecificationCase.open().serve(tenant);
     }
 
     private static boolean leaving(String position) {

@@ -179,8 +179,9 @@ kit](testkit.md#adding-the-kit-to-a-build) tells both setups). Two methods of `P
   [the SDK](sdk.md#the-modules-of-the-jdk)): the server would not start with it.
 
 - `PluginBoundary.assertHeld("org.example.dc.lines")` holds what the plug-in takes of dc: the plug-in API, and in
-  its tests the test kit, alone, each by the packages its module descriptor exports to every module (a package of the
-  kit it does not export is refused). It reads what the build made and what the
+  its tests the test kit and dc's simulators of closed sources (`io.descoped.dc.simulator.*`), alone, the API and the
+  kit each by the packages its module descriptor exports to every module (a package of the kit it does not export is
+  refused), and never the jar of a module's tests. It reads what the build made and what the
   tests run with: the classes and resources of the plug-in and of its tests (a class file's names, a text with dots,
   a `META-INF/services` file), the libraries of the tests' class path and module path that are not dc's artifacts,
   which may name no more of dc than the tests may, the dependency tree the build resolved,
@@ -188,8 +189,8 @@ kit](testkit.md#adding-the-kit-to-a-build) tells both setups). Two methods of `P
   Surefire's `additionalClasspath*`, every profile, and the arguments of a JVM or a compiler: an `argLine`, a
   compiler's `arg`, Surefire's `environmentVariables` `JDK_JAVA_OPTIONS`, `JAVA_TOOL_OPTIONS` and `_JAVA_OPTIONS`,
   which may change no module of dc with `--add-opens`, `--add-exports`, `--add-reads` or
-  `--patch-module`, give one but the API and the kit with `--add-reads` or `--add-modules`, or put dc's jars on
-  `--module-path` or `--class-path`; the plug-in's own module is the one allowed, which may be opened, exported or
+  `--patch-module`, give one but the API, the kit and a simulator with `--add-reads` or `--add-modules`, or put
+  dc's jars on `--module-path` or `--class-path`; the plug-in's own module is the one allowed, which may be opened, exported or
   patched). The POM writes the two files before the tests run, with the
   dependency plugin's `tree` (`outputType` `json`, `target/dc-dependencies.json`) and the help plugin's
   `effective-pom` (`target/effective-pom.xml`), as the template's POM does.
@@ -1148,7 +1149,8 @@ state the walk left. The records are in [the engine](engine.md#a-connectors-walk
 The connector `sharepoint 1` (data-collector-connector-sharepoint) is a whole connector on the plug-in API alone:
 each drive and each list a part, walked by its delta link page by page, each page a batch, the delta link the state a
 later pass goes on from, and a delta Graph answers `410` read again from its start. Its tests run it on the test kit
-alone, against its own simulator of a tenant and its Entra ID login.
+alone, against dc's simulators of a tenant of Microsoft Graph and its Entra ID login (`simulators/graph`,
+`simulators/entra`).
 
 ### The contracts
 

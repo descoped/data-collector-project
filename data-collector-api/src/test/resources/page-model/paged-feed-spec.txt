@@ -1,0 +1,76 @@
+Specification
+  id "Companies"
+  name "Collect the companies of a register"
+  uses
+    "api"
+      FeatureVersion 1.0
+    "jq"
+      FeatureVersion 1.0
+  topic
+    Template "companies"
+  parameters {}
+  source
+    Source
+      url
+        Template "https://register.example.test/api"
+      headers
+        "accept"
+          Template "application/json"
+      certificate null
+      limits null
+      limitsFor []
+      signer null
+  logins []
+  functions
+    Feed
+      id "companies"
+      parameters []
+      url
+        Template "/companies/?page=${page}&size=20"
+      login null
+      signer null
+      fetch null
+      headers {}
+      retry null
+      accept []
+      start
+        Start
+          name "page"
+          value
+            Literal 0
+          url null
+          query null
+      steps
+        Items
+          split
+            LanguageQuery
+              language "jq"
+              text "._embedded.companies[]"
+              input null
+              bindings {}
+          key
+            LanguageQuery
+              language "jq"
+              text ".number"
+              input null
+              bindings {}
+          variables {}
+          steps
+            Store
+              key
+                Template "company"
+              state {}
+      next
+        Next
+          name "page"
+          query
+            LanguageQuery
+              language "jq"
+              text ".page.number"
+              input null
+              bindings {}
+          add 1
+      stop null
+      carry []
+      restart null
+  start "companies"

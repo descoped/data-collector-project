@@ -21,7 +21,7 @@ names are described in [Configuration](configuration.md), and what dc protects a
   configuration writes it. A line longer than this page allows is broken here, and the rest is indented.
 - An answer of the server is shown with its status line, the headers that matter and its body.
 - The runs with a shared store of host state used PostgreSQL 18.
-- The tasks of the runs used the specification `examples/specs/enhetsregisteret-test-spec.dc`, which reads the public
+- The tasks of the runs used the specification `collectors/brreg/specs/enhetsregisteret-test-spec.dc`, which reads the public
   API of Enhetsregisteret, with a small `limit`.
 
 ## The parts of a running dc

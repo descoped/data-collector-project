@@ -13,17 +13,22 @@ import io.descoped.dc.dsl.model.ReadResult;
 import io.descoped.dc.dsl.model.SpecificationReader;
 import io.descoped.dc.testkit.content.RefusingContentStore;
 import io.descoped.dc.testkit.simulator.ScriptedSource;
+import io.descoped.dc.testkit.simulator.SimulatedSource;
+import io.descoped.dc.testkit.simulator.SourceExchange;
 import io.descoped.dc.testkit.simulator.SourceHost;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.io.IOException;
+import java.io.OutputStream;
 import java.io.UncheckedIOException;
 import java.net.InetAddress;
 import java.net.URI;
+import java.net.URISyntaxException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Clock;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -31,6 +36,7 @@ import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -66,9 +72,18 @@ import static org.junit.jupiter.api.Assertions.fail;
  * }</pre>
  * <p>
  * The source is the case's scripted source ({@link #source()}), which a {@link SourceHost} of the case serves on the
- * loopback address, or any URL the test names ({@link #map(String)}), such as a simulator of the test's own on a host
- * of its own. A request goes there when its origin is mapped: {@link #ORIGIN} is mapped to the scripted source from
- * the start, and every other origin a text names is mapped with {@link #scripted(String)} or {@link #map(String)}.
+ * loopback address, a simulated source that says which origins it answers for ({@link #serve(SimulatedSource...)}),
+ * or any URL the test names ({@link #map(String)}), such as a simulator of the test's own on a host of its own. A
+ * request goes there when its origin is mapped: {@link #ORIGIN} is mapped to the scripted source from the start, and
+ * every other origin a text names is mapped with {@link #scripted(String)}, {@link #serve(SimulatedSource...)} or
+ * {@link #map(String)}:
+ * <pre>{@code
+ * OAuthIssuer issuer = new OAuthIssuer("https://login.example.test", "/tenant").client("dc-collector", SECRET);
+ * RecordedSource api = RecordedSource.of(Path.of("src/test/resources/recorded/api"), "https://api.example.com");
+ * try (SpecificationCase engineCase = SpecificationCase.open().serve(issuer, api)) {
+ *     engineCase.run(text).assertCompleted();
+ * }
+ * }</pre>
  * <p>
  * <strong>A run of a case reaches no real service by accident.</strong> A request for an origin that is not mapped,
  * and whose host is not a loopback address written as one ({@code 127.0.0.1}, {@code [::1]}; {@code localhost} is a
@@ -109,10 +124,15 @@ public class SpecificationCase implements AutoCloseable {
 
     private final ScriptedSource source;
     private final String sourceUrl;
-    // the host the case started, which it closes; null when the test hosts the source
+    // the host the case started, which it closes: the scripted source's, or the one it started for the sources it
+    // serves; null when the test hosts the scripted source and the case serves no other
     private SourceHost host;
     private final Map<String, String> configuration = new LinkedHashMap<>();
     private final List<String> mappings = new ArrayList<>();
+    // the sources the case serves for their origins, and the source of each origin and the name it is served under
+    // on the case's host
+    private final List<SimulatedSource> served = new ArrayList<>();
+    private final Map<String, Served> servedOrigins = new LinkedHashMap<>();
     private final WorkerSettings settings = new WorkerSettings();
     private final ContentStore store;
     private boolean realRequests;
@@ -216,6 +236,76 @@ public class SpecificationCase implements AutoCloseable {
     }
 
     /**
+     * Serves simulated sources for the origins each answers for ({@link SimulatedSource#origins()}): each origin is
+     * sent to the case's own host on the loopback address, which gives each request to its source and tells it the
+     * origin it was sent to ({@link SourceExchange#origin()}). Each case serves its own instances, so tests that run at
+     * once share nothing. A source that answers for more origins once the test has laid it out, such as a
+     * {@link io.descoped.dc.testkit.simulator.SimulatedSite}, is asked again each time the case builds a worker.
+     *
+     * @param sources the sources
+     * @return this case
+     * @throws IllegalArgumentException when an origin is not one ({@code scheme://host[:port]}, http or https), or is
+     *                                  served already, or is {@link #ORIGIN}
+     */
+    public SpecificationCase serve(SimulatedSource... sources) {
+        for (SimulatedSource source : sources) {
+            Objects.requireNonNull(source, "source");
+            synchronized (served) {
+                if (served.stream().noneMatch(each -> each == source)) {
+                    served.add(source);
+                }
+            }
+            serveOrigins(source);
+        }
+        return this;
+    }
+
+    // serves each origin of a source that is not served yet, under a name of its own on the case's host
+    private void serveOrigins(SimulatedSource source) {
+        synchronized (served) {
+            for (String given : source.origins()) {
+                String origin = origin(given);
+                Served earlier = servedOrigins.get(origin);
+                if (earlier != null) {
+                    if (earlier.source() == source) {
+                        continue;
+                    }
+                    throw new IllegalArgumentException("Two sources answer for " + origin);
+                }
+                if (origin.equals(ORIGIN)) {
+                    throw new IllegalArgumentException(ORIGIN + " is the scripted source's");
+                }
+                if (host == null) {
+                    host = SourceHost.start();
+                }
+                String name = "served-" + servedOrigins.size();
+                host.serve(name, exchange -> source.serve(new ForOrigin(exchange, origin)));
+                servedOrigins.put(origin, new Served(source, name));
+            }
+        }
+    }
+
+    // an origin as dc keys its host mapping: the scheme and host in lower case, a port only when it is not the
+    // scheme's own
+    static String origin(String given) {
+        URI uri;
+        try {
+            uri = new URI(Objects.requireNonNull(given, "origin"));
+        } catch (URISyntaxException e) {
+            throw new IllegalArgumentException("Not an origin: " + given, e);
+        }
+        String scheme = uri.getScheme() == null ? "" : uri.getScheme().toLowerCase(Locale.ROOT);
+        boolean noPath = uri.getRawPath() == null || uri.getRawPath().isEmpty() || uri.getRawPath().equals("/");
+        if (!(scheme.equals("http") || scheme.equals("https")) || uri.getHost() == null || !noPath
+                || uri.getRawQuery() != null || uri.getRawFragment() != null || uri.getRawUserInfo() != null) {
+            throw new IllegalArgumentException("Not an origin, scheme://host[:port] of http or https: " + given);
+        }
+        int port = uri.getPort();
+        boolean own = port == -1 || scheme.equals("http") && port == 80 || scheme.equals("https") && port == 443;
+        return scheme + "://" + uri.getHost().toLowerCase(Locale.ROOT) + (own ? "" : ":" + port);
+    }
+
+    /**
      * Adds pairs of the setting {@code data.collector.http.hostMapping}, as they are given: {@code origin=URL}, several
      * joined with {@code ;}.
      *
@@ -248,6 +338,45 @@ public class SpecificationCase implements AutoCloseable {
      */
     public SpecificationCase configure(String key, String value) {
         configuration.put(key, value);
+        return this;
+    }
+
+    /**
+     * Sets keys of configuration for the workers built from now on, each as {@link #configure(String, String)} sets
+     * one, in the order the map gives them.
+     *
+     * @param keys the keys and their values
+     * @return this case
+     */
+    public SpecificationCase configure(Map<String, String> keys) {
+        keys.forEach((key, value) -> configure(Objects.requireNonNull(key, "key"),
+                Objects.requireNonNull(value, "value")));
+        return this;
+    }
+
+    /**
+     * Gives every worker built from now on a folder of certificate bundles, as the server gives it one: a text's
+     * business certificate or an {@code oauth} login's client certificate is a bundle of it, by its name. A test makes
+     * a bundle with {@link io.descoped.dc.testkit.key.TestKey#bundle(Path, String)}.
+     *
+     * @param folder the folder of bundles, each a folder of its own
+     * @return this case
+     */
+    public SpecificationCase certificates(Path folder) {
+        settings.certificates = Objects.requireNonNull(folder, "folder");
+        return this;
+    }
+
+    /**
+     * Gives every worker built from now on a clock: the time a feed's pass started and that it carries, and the days
+     * a crawl's {@code revisit after} counts, are the clock's, so a test with a simulated source on its own clock gets
+     * the same stream each run.
+     *
+     * @param clock the clock
+     * @return this case
+     */
+    public SpecificationCase clock(Clock clock) {
+        settings.clock = Objects.requireNonNull(clock, "clock");
         return this;
     }
 
@@ -301,6 +430,17 @@ public class SpecificationCase implements AutoCloseable {
      */
     public SpecificationCase limit(int entries) {
         settings.limit = entries;
+        return this;
+    }
+
+    /**
+     * Lets every run built from now on write every entry, as a task without a {@code limit} does: what
+     * {@link #limit(int)} set no longer holds.
+     *
+     * @return this case
+     */
+    public SpecificationCase noLimit() {
+        settings.limit = null;
         return this;
     }
 
@@ -459,7 +599,8 @@ public class SpecificationCase implements AutoCloseable {
         DryRun.SentRequest request = result.request();
         return new TriedPage(request == null ? null : request.method(), request == null ? null : request.url(),
                 request == null ? Map.of() : request.headers(), items,
-                result.next() == null ? null : String.valueOf(result.next()), result.endOfStream(), result.failure());
+                result.next() == null ? null : String.valueOf(result.next()), result.endOfStream(), result.keptPage(),
+                result.failure());
     }
 
     /**
@@ -743,12 +884,66 @@ public class SpecificationCase implements AutoCloseable {
         return realRequests;
     }
 
-    // the configuration of a worker built now: the keys, and the pairs of the host mapping joined
+    // the configuration of a worker built now: the keys, and the pairs of the host mapping joined, the origins of the
+    // sources the case serves among them
     Map<String, String> configuration() {
         Map<String, String> all = new LinkedHashMap<>(configuration);
         for (String pairs : mappings) {
             all.merge(HOST_MAPPING, pairs, (mapping, more) -> mapping + ";" + more);
         }
+        synchronized (served) {
+            served.forEach(this::serveOrigins);
+            servedOrigins.forEach((origin, each) -> all.merge(HOST_MAPPING, origin + "=" + host.url(each.name()),
+                    (mapping, more) -> mapping + ";" + more));
+        }
         return all;
+    }
+
+    // a source the case serves for an origin, and the name the origin is served under on the case's host
+    private record Served(SimulatedSource source, String name) {
+    }
+
+    // a request of the case's host for one origin of a served source, which tells the source that origin
+    private record ForOrigin(SourceExchange exchange, String origin) implements SourceExchange {
+
+        @Override
+        public String method() {
+            return exchange.method();
+        }
+
+        @Override
+        public String target() {
+            return exchange.target();
+        }
+
+        @Override
+        public Map<String, List<String>> headers() {
+            return exchange.headers();
+        }
+
+        @Override
+        public byte[] body() {
+            return exchange.body();
+        }
+
+        @Override
+        public boolean closedByTheClient() {
+            return exchange.closedByTheClient();
+        }
+
+        @Override
+        public void answer(int status, Map<String, List<String>> headers, byte[] body) throws IOException {
+            exchange.answer(status, headers, body);
+        }
+
+        @Override
+        public OutputStream stream(int status, Map<String, List<String>> headers) throws IOException {
+            return exchange.stream(status, headers);
+        }
+
+        @Override
+        public void abort() {
+            exchange.abort();
+        }
     }
 }

@@ -9,7 +9,7 @@ import io.descoped.dc.core.health.HostLimits;
 import io.descoped.dc.core.limits.MemoryHostStateStore;
 import io.descoped.dc.test.server.TestServer;
 import io.descoped.dc.test.server.TestServerExtension;
-import io.descoped.dc.test.simulator.CapacityModel;
+import io.descoped.dc.testkit.simulator.Capacity;
 import io.descoped.dc.testkit.simulator.ScriptedSource.Answer;
 import io.descoped.dc.testkit.Ending;
 import org.junit.jupiter.api.Test;
@@ -53,7 +53,7 @@ class HostStateFromTextTest {
             HostLimits.useStore(store, Duration.ofDays(7));
             engineCase.configure("data.collector.worker.threads", "2");
             engineCase.source().script(request -> switch (request.path()) {
-                case "/docs/4" -> new Answer(200, "text/html", CapacityModel.CHALLENGE.getBytes(StandardCharsets.UTF_8),
+                case "/docs/4" -> new Answer(200, "text/html", Capacity.CHALLENGE.getBytes(StandardCharsets.UTF_8),
                         Duration.ZERO);
                 case "/items" -> Answer.json(items(10));
                 default -> Answer.json("{}");

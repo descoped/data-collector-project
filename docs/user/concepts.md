@@ -480,7 +480,7 @@ in how the run decides its next request. One test tells them apart. Ask, in this
    anything to read? Then it is a **journey**. A journey prepares.
 3. Otherwise it is **api**: the text says what to read and how to page. api reads.
 
-The verb of a request is not the test. `examples/specs/extract-job-spec.dc` creates an export job with a `get`: that
+The verb of a request is not the test. `data-collector-core/src/test/specs/extract-job-spec.dc` creates an export job with a `get`: that
 request prepares, and reading the job's batches reads. So the text creates the job in a journey by requests and hands
 its id over to the feed that reads the batches; a later run never creates the job twice.
 

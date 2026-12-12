@@ -4,7 +4,7 @@ import io.descoped.dc.api.limits.Budget;
 import io.descoped.dc.api.limits.HostStateStore;
 import io.descoped.dc.api.limits.StoredHost;
 import io.descoped.dc.api.observer.LimitWindow;
-import io.descoped.dc.test.simulator.CapacityModel;
+import io.descoped.dc.testkit.simulator.Capacity;
 import io.descoped.dc.testkit.simulator.ScriptedSource;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
@@ -231,11 +231,11 @@ class SharedHostsTest {
                 .toList();
     }
 
-    static CapacityModel capacity() {
-        return CapacityModel.of(8, Duration.ofMillis(2), request -> ScriptedSource.Answer.text(200, "{}"));
+    static Capacity capacity() {
+        return Capacity.of(8, Duration.ofMillis(2), request -> ScriptedSource.Answer.text(200, "{}"));
     }
 
-    static IntFunction<Duration> answeredBy(CapacityModel model) {
+    static IntFunction<Duration> answeredBy(Capacity model) {
         return load -> model.answer(new ScriptedSource.Received("GET", "/", Map.of(), new byte[0], Instant.now(), 0,
                 load)).delay();
     }
@@ -246,7 +246,7 @@ class SharedHostsTest {
     @Timeout(60)
     void thatThreeInstancesTogetherStayWithinTheBudget() throws Exception {
         MemoryHostStateStore store = new MemoryHostStateStore(100, true);
-        CapacityModel model = capacity();
+        Capacity model = capacity();
         Host host = new Host();
         List<Instance> instances = new ArrayList<>();
         try {

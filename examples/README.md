@@ -1,7 +1,7 @@
 # Examples
 
-Real-world specifications, and two setups that show what runs beside dc: a crawl through a browser and a journey
-through a browser. The server itself, with its setups for PostgreSQL, encryption, metrics and buckets, is started from
+Two setups that show what runs beside dc, a crawl through a browser and a journey through a browser, and where the
+specifications are. The server itself, with its setups for PostgreSQL, encryption, metrics and buckets, is started from
 the root of the repository with [`just up`](../docs/user/operations.md#the-stack).
 
 - [A crawl through a browser](#a-crawl-through-a-browser)
@@ -114,21 +114,15 @@ private address is let through. `docker compose down -v` stops it and deletes wh
 
 ## Specifications
 
-`specs/` holds specifications for real APIs, in the [specification language](../docs/language/README.md),
-the text the server takes as the body of `PUT /tasks`. The tests run each of them: core's golden runs replay every one
-against a recording, and the server checks that each is valid.
+The specifications of real sources are [the collectors](../collectors/README.md), one source each, with its
+specifications in its `specs/`, its tests and the recordings or simulator of its source. The first run of
+[Getting started](../docs/user/getting-started.md) is the Brreg collector's: Brønnøysundregistrene's Enhetsregisteret,
+a public register that needs nothing (`just run collectors/brreg/specs/enhetsregisteret-test-spec.dc limit=499`;
+without the task setting `limit` the task fails after 10 000 organisations, where the API stops paging). The
+specifications that show what dc can do against made-up sources are core's examples, in
+[`data-collector-core/src/test/specs`](../data-collector-core/src/test/specs), which core's golden runs run.
 
-| Specification | Source | Needs |
-|---|---|---|
-| `enhetsregisteret-test-spec.dc` | Brønnøysundregistrene, Enhetsregisteret (public) | Nothing: a good first run, with the task setting `limit` (`just run examples/specs/enhetsregisteret-test-spec.dc limit=499`); without it the task fails after 10 000 organisations, where the API stops paging |
-| `enhetsregisteret-updates-spec.dc` | Enhetsregisteret updates (public) | Nothing |
-| `enhetsregisteret-download-spec.dc` | Enhetsregisteret full download (public, large) | Nothing |
-| `html-list-spec.dc` | An HTML list of books at `books.example.test`, a made-up host: read with `css` | A site of your own in its place |
-| `extract-job-spec.dc` | The customer register of Acme at `api.acme.example.com`, a made-up host: read through an extract job | A register of your own in its place |
-| `site-crawl-spec.dc` | A crawl of `www.example.test` and its file server, made-up hosts | A site of your own in its place ([Crawling a site](../docs/user/crawling.md)) |
-
-The specifications of one domain each, with a simulator of the source, are [the collectors](../collectors/README.md);
-each collector's README says what its source needs: the agreement with its owner, the client certificate or login,
+Each collector's README says what its source needs: the agreement with its owner, the client certificate or login,
 and the settings. Their configuration goes in `data-collector-server/local/conf/application.properties`, which the
 stack mounts on `/conf` (`just restart` reads it again), their client certificates in
 `data-collector-server/local/certs`, one folder for each bundle, mounted on `/certs`, and their secrets in

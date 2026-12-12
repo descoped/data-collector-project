@@ -358,7 +358,8 @@ A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2
   dependencies, Surefire's `additionalClasspath*`, every profile, and an `argLine` or a compiler's argument that
   changes, gives or puts on a path a module of dc but the plug-in's own, Surefire's `JDK_JAVA_OPTIONS` and
   `JAVA_TOOL_OPTIONS` too), which the POM writes before the tests run; the API and the kit by the packages their
-  descriptors export, and the libraries the tests run with by the same rule. Every
+  descriptors export, and the libraries the tests run with by the same rule. A module without main code, whose
+  module is its tests' (a module of tests alone, as a collector's can be), is held on its tests' classes. Every
   plug-in and the template call it; `SdkBoundaryTest` fails a plug-in that does not, or whose tests are not built
   since a source changed.
 - What a plug-in's tests need of a login or a signer is in the test kit: `OAuthIssuer`, an OAuth 2.0 issuer a scripted
@@ -366,6 +367,38 @@ A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2
   SharePoint's simulated Entra ID builds on; `TestKey`, a key made for the test whose PEM a case gives as a secret;
   and `SpecificationCase.secrets` takes a value of more than one line, such as a PEM key, through the provider
   `mounted`. A processor has a contract, `ProcessorContract`.
+- A case serves simulated sources for the origins each says it answers for (`SpecificationCase.serve`, with
+  `SimulatedSource.origins()`), each on a host of the case's own that tells a request's source the origin it was sent
+  to (`SourceExchange.origin()`): an `OAuthIssuer`, the recorded answers of a real source (`RecordedSource`, a folder
+  with a `recording.json`), a web site for a crawl (`SimulatedSite`), or a simulator of a product's, as SharePoint's
+  tenant and Entra ID login are. The kit's base has a host with a capacity (`Capacity`) and the helpers of a
+  simulator's documents (`Documents`), and `TestKey` makes certificates (`certified`, `issue`) and writes a key's
+  certificate bundle (`bundle`). A case gives its workers a folder of certificate bundles (`certificates`), a clock
+  (`clock`) and keys of configuration in bulk (`configure(map)`), and `SpecificationTexts` holds the texts a module
+  keeps as dc's own are: in the formatter's layout, printed back to the same model, and passing dc's check.
+- The simulators of closed sources are modules of their own under `simulators/`, on the test kit's base alone and
+  served by a case for their origins: `MaskinportenIssuer` (`data-collector-simulator-maskinporten`), `EntraIssuer`
+  (`-entra`, SharePoint's Entra issuer and the Entra shape of the tests made one, as strict as Microsoft documents
+  it), `HelseIdIssuer` (`-helseid`) and `GraphTenant` (`-graph`, out of the SharePoint connector's tests, which no
+  longer make a jar of their simulator). Core's tests, SharePoint's and the samples' use them, and core's tests make
+  their certificates with `TestKey`; `data-collector-simulators` keeps Maskinporten on the test server and
+  `TestCertificates` for the collectors altinn3, freg and toll-tvinn alone.
+- `PluginBoundary` knows dc's artifacts by their group, in a repository of Maven and in dc's reactor (the group of the
+  POM beside what a module built, or its parent's), not by the name of a module's folder. A plug-in's tests may use dc's simulators of closed sources
+  (`io.descoped.dc.simulator.*`, `data-collector-simulator-*`), and a collector's tests, of the group
+  `io.descoped.dc.collectors`, dc's plug-ins too; no build depends on the jar of a module's tests. `SdkBoundaryTest`
+  reads `simulators/` and `collectors/`: a simulator requires of dc the kit's base and the API alone, and a collector
+  whose tests are a named module calls `PluginBoundary`.
+- The kit's `OAuthIssuer` is the one OAuth issuer of every test, dc's own too: one instance for each test, served by
+  the case. Beside the client credentials grant it has, each on a test's word, the JWT bearer grant, refresh tokens
+  (rotated, a family revoked when a used token comes again), the authorization code grant with pushed requests, PKCE
+  and an ID token, DPoP with the issuer's nonce, `tls_client_auth` and certificate-bound tokens on a TLS endpoint of
+  its own (the kit's loopback server speaks HTTPS with a client certificate), its keys at its `jwks_uri`, an issuer
+  with a path, the audience, `typ`, `x5t#S256`, `client_id` and the algorithms it takes. A client secret goes by HTTP
+  Basic, in the form only when the issuer says so (`secretInForm`); `audience(Audience)` replaces
+  `tokenEndpointAudience()`; `refusals()` gives the descriptions of the refusals. The scripted issuer of testutils
+  (`Simulator.oauth()`) is gone, and so is the dispatch of an issuer's requests from a scripted source (`serves`,
+  `answer`, `headers`): a case serves the issuer for its own origin.
 - `TestKitApiTest` and `TestKitBaseApiTest` hold every class of the kit's exported packages, with its supertypes,
   fields and nested types, to the types of the JDK, the plug-in API, core's embedding API, JUnit and the kit.
   `CapturedLog` holds a Log4j appender instead of being one, so no logging library's type is in the kit's API.
@@ -391,10 +424,24 @@ A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2
   from the plug-in's module at `/docs/extensions/<feature>/`, so a new plug-in's reference joins it with no change to
   dc's documents. A plug-in's reference starts with front matter (`title`, `description`): `FeatureTables.skeleton`
   writes it, and `FeatureDocuments` fails a reference without it.
-- The examples in `examples/specs` collect from public or made-up sources only. The specifications of particular
-  sources (MOVEit, Confluence Cloud, and FREG, Sirius, Toll TVINN and Altinn 3, kept as deprecated prior art) are in `collectors/`, each
-  with a simulator of its source and its golden runs ([collectors]). Confluence collects a site into one topic, in
-  full and then by what changed since each listing's run before.
+- The examples that show what dc can do against made-up sources (`changed-records`, `extract-job`, `html-list`,
+  `site-crawl`) are in `data-collector-core/src/test/specs`, which core's golden runs run and the language's tests
+  read. `page-test.dc`, the text the server's tests run against the test server, is in the server's test resources:
+  the server's jar no longer carries it, and its module opens no package of resources.
+- The specifications of real sources are in `collectors/`, each with its recordings or a simulator of its source and
+  its golden runs ([collectors]): Brønnøysundregistrene's Enhetsregisteret (`collectors/brreg`, its three
+  specifications, their golden runs against answers recorded from the register, the dry runs of a page, the pins of
+  the updates feed's queries, the live tests and the host limiter's soak run), Microsoft Graph (`collectors/graph`, the
+  delta of a drive, its golden runs, and the draft of the same from Graph's metadata with the reader `odata`), MOVEit,
+  Confluence Cloud, and FREG, Sirius, Toll TVINN and Altinn 3, kept as deprecated prior art. `examples/specs` is gone.
+  `brreg` and `graph` are modules of tests alone on the test kit (an open test module of their own, its boundary held
+  by `PluginBoundary`), each read in its one folder; their golden runs run on the module path, where the kit's host
+  sends no `Connection: keep-alive`, and no longer assert core's compile of the queries (`CompiledRun`). The soak run
+  records the limiter through an engine observer its module provides, as a deployment adds one, and asserts that
+  every request the run sent ended in place of reading the JVM's host limiters. Confluence collects a site into one
+  topic, in full and then by what changed since each listing's run before.
+- A case lifts its entry limit for the runs built after it (`SpecificationCase.noLimit()`), and a tried page gives the
+  mark of the page it would keep (`TriedPage.keptPage()`).
 
 **Operating**
 
