@@ -195,12 +195,18 @@ class PluginBoundaryTest {
         PluginBoundary.assertHeld(MODULE, build);
     }
 
-    // a module without main code, a collector's, is its tests' module: its build has no classes, and what its tests
-    // name is held as a plug-in's tests' is
+    // a module without main code, a collector's, is its tests' module: its build has no classes and its tests a
+    // descriptor of their own, and what its tests name is held as a plug-in's tests' is; a build without classes or
+    // such a descriptor is not made
     @Test
     void aModuleWithoutMainCodeIsHeldOnItsTests(@TempDir Path build) throws IOException {
         layOut(build, "", "");
         Files.delete(build.resolve("classes"));
+        AssertionFailedError unmade = assertThrows(AssertionFailedError.class,
+                () -> PluginBoundary.assertHeld(MODULE, build));
+        assertTrue(unmade.getMessage().contains("the build has not made it"), unmade::getMessage);
+
+        write(build.resolve("test-classes/module-info.class"), "module org.example.collector.tests");
         write(build.resolve("test-classes/org/example/CollectorTest.class"),
                 "io/descoped/dc/testkit/key/TestKey io.descoped.dc.testkit.simulator.ScriptedSource");
 

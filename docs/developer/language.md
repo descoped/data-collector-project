@@ -724,8 +724,9 @@ of the productions, 49. A new production needs its test and the new count.
 
 The examples are the 15 specifications of `examples/specs` and the server's
 `data-collector-server/src/main/resources/worker.config/page-test.dc`: the tests call them the 16 documents of the
-language's design. Each module's tests find the repository root by `examples/specs`, so a change that breaks an
-example fails the build in each of the three modules. How to run one test class is in [the build](build.md).
+language's design. Each module's tests find the repository root by the Maven wrapper's
+`.mvn/wrapper/maven-wrapper.properties`, which only the root has, and read the examples there, so a change that breaks
+an example fails the build in each of the three modules. How to run one test class is in [the build](build.md).
 
 ## The rules of change
 

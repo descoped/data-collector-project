@@ -466,8 +466,8 @@ a golden file shows the difference and says why. The answers of Enhetsregisteret
 
 The tests of data-collector-dsl and data-collector-dsl-model read every example too (each module's `DocumentsTest`,
 against its golden syntax tree or model), and core checks every example with no diagnostic
-(`SpecificationCheckTest`), each finding the repository root by `examples/specs`. So a change that breaks an example
-fails the build.
+(`SpecificationCheckTest`), each finding the repository root by the Maven wrapper's
+`.mvn/wrapper/maven-wrapper.properties`, which only the root has. So a change that breaks an example fails the build.
 `LanguageDocumentsTest` (core) checks the JSON documents and the tables of `docs/language` against the tables of the
 language, and `-Dgolden.update=true` writes them (see [the language in code](language.md)).
 
