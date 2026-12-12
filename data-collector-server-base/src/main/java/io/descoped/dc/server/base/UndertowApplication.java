@@ -1,6 +1,7 @@
 package io.descoped.dc.server.base;
 
 import io.descoped.config.DynamicConfiguration;
+import io.descoped.dc.api.internal.ConfigurationDuration;
 import io.descoped.dc.server.base.controller.CORSHandler;
 import io.descoped.dc.server.base.controller.CorsPolicy;
 import io.descoped.dc.server.base.controller.DispatchController;
@@ -25,6 +26,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.net.InetSocketAddress;
+import java.time.Duration;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -41,6 +43,8 @@ import java.util.stream.Stream;
 public class UndertowApplication {
 
     private static final Logger LOG = LoggerFactory.getLogger(UndertowApplication.class);
+    // how long a browser may keep the answer to a preflight, an ISO-8601 duration
+    private static final String CORS_MAX_AGE = "data.collector.server.cors.allow.max-age";
 
     private final Undertow server;
     private final String host;
@@ -112,7 +116,9 @@ public class UndertowApplication {
         Set<String> corsAllowHeaders = Set.of(configuration.get("data.collector.server.cors.allow.headers", "Content-Type,Authorization")
                 .split(","));
         boolean corsAllowCredentials = Boolean.parseBoolean(configuration.find("data.collector.server.cors.allow.credentials").orElse(null));
-        int corsMaxAge = configuration.find("data.collector.server.cors.allow.max-age").map(Integer::parseInt).orElse(900);
+        Duration maxAge = ConfigurationDuration.read(CORS_MAX_AGE, configuration.find(CORS_MAX_AGE).orElse(null),
+                Duration.ofMinutes(15));
+        int corsMaxAge = (int) Math.min(Integer.MAX_VALUE, maxAge.toSeconds());
 
         return new CORSHandler(next, new CorsPolicy(corsAllowOrigin, corsAllowCredentials, StatusCodes.NO_CONTENT,
                 corsMaxAge, corsAllowMethods, corsAllowHeaders));

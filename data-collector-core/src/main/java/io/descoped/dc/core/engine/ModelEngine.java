@@ -260,12 +260,9 @@ public final class ModelEngine {
         CertificateContext context = certificates.getCertificateContext(bundle);
         Client.Builder builder = Client.newClientBuilder().sslContext(context.sslContext())
                 .x509TrustManager(context.trustManager());
-        String timeout = configuration.asMap().get("data.collector.http.client.timeout.seconds");
-        if (timeout != null && !timeout.isBlank()) {
-            builder.connectTimeout(Duration.ofSeconds(Long.parseLong(timeout.strip())));
-        }
+        builder.connectTimeout(Settings.connectTimeout(configuration));
         Client client = builder.build();
-        String mapping = configuration.asMap().get("data.collector.http.hostMapping");
+        String mapping = configuration.asMap().get("data.collector.http.host-mapping");
         return mapping == null ? client : HostMappingClient.of(client, mapping);
     }
 

@@ -23,13 +23,23 @@ import static org.lmdbjava.DbiFlags.MDB_CREATE;
  */
 public class LmdbEnvironment implements AutoCloseable {
 
+    /**
+     * The setting of the folder of the server's LMDB databases: the topics' indexes and the local store of host state.
+     */
+    public static final String DIRECTORY_KEY = "data.collector.lmdb.directory";
+    /**
+     * The setting of the most bytes each LMDB database may grow to.
+     */
+    public static final String MAX_BYTES_KEY = "data.collector.lmdb.max-bytes";
+
+    private static final long MAX_BYTES = 50L << 20;
     private static final Logger LOG = LoggerFactory.getLogger(LmdbEnvironment.class);
 
     private final Path databaseDir;
     private final Env<ByteBuffer> env;
     private final String topic;
     private final AtomicBoolean closed = new AtomicBoolean(false);
-    private final int mapSize;
+    private final long mapSize;
     private Dbi<ByteBuffer> db;
 
     /**
@@ -47,7 +57,7 @@ public class LmdbEnvironment implements AutoCloseable {
         this.databaseDir = directory;
         createDirectories(this.databaseDir);
         this.topic = database;
-        mapSize = configuration != null ? configuration.find("data.collector.integrityCheck.dbSizeInMb").map(Integer::parseInt).orElse(50) : 50;
+        mapSize = configuration == null ? MAX_BYTES : maxBytes(configuration.find(MAX_BYTES_KEY).orElse(null));
         env = createEnvironment();
     }
 
@@ -126,13 +136,29 @@ public class LmdbEnvironment implements AutoCloseable {
         }
     }
 
+    // the most bytes of a database: a whole number of 1 or more, 50 MiB when it is not set
+    static long maxBytes(String value) {
+        if (value == null || value.isBlank()) {
+            return MAX_BYTES;
+        }
+        long bytes;
+        try {
+            bytes = Long.parseLong(value.strip());
+        } catch (NumberFormatException _) {
+            throw new IllegalArgumentException(MAX_BYTES_KEY + " is not a number of bytes");
+        }
+        if (bytes < 1) {
+            throw new IllegalArgumentException(MAX_BYTES_KEY + " is under 1");
+        }
+        return bytes;
+    }
+
     private Env<ByteBuffer> createEnvironment() {
         int numberOfDbs = 3;
-        int dbSize = mapSize * 1024 * 1024;
-        LOG.info("Create Lmdb database with numberOfDbs: {}, size: {}", numberOfDbs, dbSize);
+        LOG.info("Create Lmdb database with numberOfDbs: {}, size: {}", numberOfDbs, mapSize);
         return Env.create()
                 // LMDB also needs to know how large our DB might be. Over-estimating is OK.
-                .setMapSize(dbSize)
+                .setMapSize(mapSize)
                 // LMDB also needs to know how many DBs (Dbi) we want to store in this Env.
                 .setMaxDbs(numberOfDbs)
                 // Now let's open the Env. The same path can be concurrently opened and

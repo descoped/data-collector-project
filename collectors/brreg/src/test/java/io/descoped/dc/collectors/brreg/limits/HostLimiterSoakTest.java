@@ -87,8 +87,8 @@ class HostLimiterSoakTest {
         Duration duration = duration();
         try (SpecificationCase engineCase = SpecificationCase.open().allowRealRequests().readAhead(40)
                 .configure("data.collector.worker.threads", "8")
-                .configure("data.collector.http.client.timeout.seconds", "30")
-                .configure("data.collector.http.request.timeout.seconds", "30")) {
+                .configure("data.collector.http.connect-timeout", "PT30S")
+                .configure("data.collector.http.request-timeout", "PT30S")) {
             BuiltWorker worker = engineCase.build(TEXT);
             Instant started = Instant.now();
             try (LimitsRecord soak = new LimitsRecord(worker.id(), RECORD)) {

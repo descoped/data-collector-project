@@ -1,9 +1,9 @@
 package io.descoped.dc.core.engine;
 
+import io.descoped.dc.api.internal.ConfigurationDuration;
 import io.descoped.dc.core.util.ConfigurationMap;
 
 import java.time.Duration;
-import java.time.format.DateTimeParseException;
 import java.util.Arrays;
 import java.util.List;
 
@@ -97,18 +97,6 @@ record CrawlSettings(long maxPages, List<String> overrideHosts, Duration maxCraw
 
     // an ISO-8601 duration, such as PT30S, of zero or more
     private static Duration duration(ConfigurationMap configuration, String key, Duration otherwise) {
-        String text = text(configuration, key);
-        if (text == null) {
-            return otherwise;
-        }
-        try {
-            Duration duration = Duration.parse(text);
-            if (duration.isNegative()) {
-                throw new IllegalArgumentException(key + " is below zero");
-            }
-            return duration;
-        } catch (DateTimeParseException _) {
-            throw new IllegalArgumentException(key + " is not an ISO-8601 duration, such as PT30S");
-        }
+        return ConfigurationDuration.read(key, configuration.get(key), otherwise);
     }
 }

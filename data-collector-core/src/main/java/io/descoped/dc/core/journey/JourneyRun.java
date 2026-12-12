@@ -77,7 +77,7 @@ import java.util.function.Consumer;
  * {@code data.collector.content.rawdata.encryption.keys} it is refused ({@value #NOT_ENCRYPTED}).
  * <p>
  * Every step runs on one thread of the journey's own, the same for each, under dc's deadline: the opening under twice
- * the time of an attempt ({@code data.collector.http.request.timeout.seconds}: it takes a browser and opens the first
+ * the time of an attempt ({@code data.collector.http.request-timeout}: it takes a browser and opens the first
  * page), a {@code wait for} under its bound and the time of an attempt (its last look takes a step's time), and the
  * others under the time of an attempt. A {@code type} reads its secret on that thread into guarded memory
  * ({@link CredentialStore#typing}), gives it to the session, which types it only into a page and a field of an origin

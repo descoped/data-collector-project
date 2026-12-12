@@ -105,7 +105,7 @@ CORS is off. A browser on another origin cannot read the server's answers until 
 key is a list of regular expressions separated by commas, and an `Origin` that one of them matches in full is allowed.
 `data.collector.server.cors.allow.methods` and `data.collector.server.cors.allow.headers` are the methods and headers a preflight may ask for,
 `data.collector.server.cors.allow.credentials` set to `true` adds `Access-Control-Allow-Credentials: true`, and
-`data.collector.server.cors.allow.max-age` is how many seconds a browser may keep a preflight's answer. A preflight (`OPTIONS` with an
+`data.collector.server.cors.allow.max-age` is how long a browser may keep a preflight's answer (`PT15M` by default). A preflight (`OPTIONS` with an
 `Origin`) is answered without the token; every other request still needs it.
 
 JMX is off in every image. Only the debug image has the parts of Java that remote JMX needs, and nothing turns them on
@@ -137,7 +137,7 @@ store with the prefix's first part taken off, so `data.collector.content.rawdata
 | The server's token | `data.collector.server.authentication.secrets.*` | `data.collector.server.authentication.safe.*` |
 | The secrets of specifications: `secret '...'`, a login's client key, client secret and refresh token, a signer's key, a secret a journey types | `data.collector.secrets.*` | `data.collector.safe.*` |
 | The keys that encrypt content | `data.collector.content.rawdata.encryption.secrets.*` | `data.collector.content.rawdata.encryption.safe.*` |
-| A certificate bundle | `data.collector.sslBundle.secrets.*` | `data.collector.sslBundle.safe.*` |
+| A certificate bundle | `data.collector.ssl-bundle.secrets.*` | `data.collector.ssl-bundle.safe.*` |
 | The password of the store of host state `postgres`, a plug-in | `data.collector.limits.postgres.secrets.*` | |
 
 `data.collector.secrets.provider` names the store of a specification's secrets. Without it, a specification that reads
@@ -338,7 +338,7 @@ and host names, separated by commas or spaces, and is empty by default. A host w
 block passes, and so does a host listed by its name, a metadata service too. An entry that is none of these fails each
 task when its worker is made, and the message names the key and the entry's number, never its value.
 
-**The host mapping.** An origin that `data.collector.http.hostMapping` sends to another address passes the guard: dc
+**The host mapping.** An origin that `data.collector.http.host-mapping` sends to another address passes the guard: dc
 never connects to the addresses of its name, and where the mapping sends it is the operator's choice.
 
 **What the guard does not remove.** dc checks the addresses its resolver gives just before a hop is sent, and Java's
@@ -479,7 +479,7 @@ bundle. A server's TLS chain is always verified up to a trust anchor, never trus
 
 ### From a folder
 
-Without `data.collector.sslBundle.secrets.provider`, the server looks for bundles in the folder
+Without `data.collector.ssl-bundle.secrets.provider`, the server looks for bundles in the folder
 `data.collector.certs.directory` and the folders under it. Each folder with a file `secret.properties` is a bundle,
 named after the folder:
 
@@ -532,25 +532,25 @@ same way: `openssl pkcs8 -topk8 -nocrypt -in old.pem -out key.pem`.
 
 ### From a secret store
 
-With `data.collector.sslBundle.secrets.provider`, the server reads one bundle from that secret store instead. The other
-keys under `data.collector.sslBundle.secrets.` are given to the store with `data.collector.sslBundle.` taken off, and
-`data.collector.sslBundle.safe.*` configures its guarded memory. The bundle is described by these keys:
+With `data.collector.ssl-bundle.secrets.provider`, the server reads one bundle from that secret store instead. The other
+keys under `data.collector.ssl-bundle.secrets.` are given to the store with `data.collector.ssl-bundle.` taken off, and
+`data.collector.ssl-bundle.safe.*` configures its guarded memory. The bundle is described by these keys:
 
-- `data.collector.sslBundle.name` is the bundle's name, by which a specification names it.
-- `data.collector.sslBundle.publicCertificate` and `data.collector.sslBundle.privateCertificate` name the secrets of
+- `data.collector.ssl-bundle.name` is the bundle's name, by which a specification names it.
+- `data.collector.ssl-bundle.public-certificate` and `data.collector.ssl-bundle.private-certificate` name the secrets of
   the bundle's certificate and key, in PEM.
-- `data.collector.sslBundle.passphrase` names the secret of the passphrase of an encrypted key; a key that is not
+- `data.collector.ssl-bundle.passphrase` names the secret of the passphrase of an encrypted key; a key that is not
   encrypted needs none.
-- `data.collector.sslBundle.trustCertificates` names the secret of the bundle's CA certificates in PEM. Once the key is
+- `data.collector.ssl-bundle.trust-certificates` names the secret of the bundle's CA certificates in PEM. Once the key is
   set, a missing or empty secret stops the bundle from being made.
 
 ```properties
-data.collector.sslBundle.secrets.provider=google-secret-manager
-data.collector.sslBundle.secrets.project-id=my-project
-data.collector.sslBundle.secrets.credentials=metadata
-data.collector.sslBundle.name=ssb-test-certs
-data.collector.sslBundle.publicCertificate=ssb-test-certificate
-data.collector.sslBundle.privateCertificate=ssb-test-private-key
+data.collector.ssl-bundle.secrets.provider=google-secret-manager
+data.collector.ssl-bundle.secrets.project-id=my-project
+data.collector.ssl-bundle.secrets.credentials=metadata
+data.collector.ssl-bundle.name=ssb-test-certs
+data.collector.ssl-bundle.public-certificate=ssb-test-certificate
+data.collector.ssl-bundle.private-certificate=ssb-test-private-key
 ```
 
 With `mounted`, each secret is a file in the folder, the PEM files as they are.

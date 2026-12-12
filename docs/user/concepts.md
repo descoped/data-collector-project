@@ -748,7 +748,7 @@ names:
 The image ships every plug-in of this repository: the content stores `rawdata` and `discarding`, the query language
 `css`, the fetcher `browser`, the connector `sharepoint`, the store of host state `postgres` and the readers of API
 documents `odata` and `openapi`, besides `jq`, `xpath` and `regex`, which are part of dc. An operator installs a plug-in
-of another as a folder in the plug-ins' folder (`data.collector.plugins.dir`, `/opt/dc/plugins` in the image), and the
+of another as a folder in the plug-ins' folder (`data.collector.plugins.directory`, `/opt/dc/plugins` in the image), and the
 server starts with all of its plug-ins or not at all. Every plug-in of a kind passes the same tests, so a run sees no difference between two of them.
 [Operations](operations.md) tells how to add one, and [the plug-ins](../developer/plugins.md) how to write one.
 

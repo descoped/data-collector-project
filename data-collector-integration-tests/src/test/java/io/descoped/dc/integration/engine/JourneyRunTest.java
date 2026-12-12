@@ -188,8 +188,8 @@ class JourneyRunTest {
         configuration.put("data.collector.content.rawdata.encryption.secrets.provider", "safe-configuration");
         configuration.put("data.collector.content.rawdata.encryption.secrets.property-resource-path", secrets.toString());
         configuration.put("data.collector.content.rawdata.encryption.keys", "content.key");
-        configuration.put("data.collector.http.hostMapping", Sites.mapping(siteHost, SITE));
-        configuration.put("data.collector.http.request.timeout.seconds", "5");
+        configuration.put("data.collector.http.host-mapping", Sites.mapping(siteHost, SITE));
+        configuration.put("data.collector.http.request-timeout", "PT5S");
         configuration.put("data.collector.browser.chromium.endpoints", chromium.endpoint().toString());
         configuration.put("data.collector.browser.chromium.egress-proxy", "http://egress.test:3128");
         configuration.put("data.collector.journey.allowed-origins", SITE);
@@ -536,7 +536,7 @@ class JourneyRunTest {
     void aSessionThatOpensAfterItsOpeningWasGivenUpIsClosed() throws Exception {
         String journal = "journey-run-" + UUID.randomUUID();
         Map<String, String> configuration = configuration();
-        configuration.put("data.collector.http.request.timeout.seconds", "1");
+        configuration.put("data.collector.http.request-timeout", "PT1S");
         configuration.put(ScriptedFetcher.JOURNAL_KEY, journal);
         try (ContentStore store = ContentStoreProvider.open("rawdata", configuration)) {
             String text = scripted("delay = 6000, stubborn = true");

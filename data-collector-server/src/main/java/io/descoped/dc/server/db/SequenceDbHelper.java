@@ -53,13 +53,13 @@ public class SequenceDbHelper {
     }
 
     /**
-     * The directory of the topics' indexes: {@code data.collector.integrityCheck.database.location}, or {@code lmdb} in the working directory.
+     * The directory of the topics' indexes: {@code data.collector.lmdb.directory}, or {@code lmdb} in the working directory.
      *
      * @param configuration the configuration
      * @return the directory
      */
     public static Path getSequenceDatabaseLocation(DynamicConfiguration configuration) {
-        String location = configuration.find("data.collector.integrityCheck.database.location").orElse(null);
+        String location = configuration.find(LmdbEnvironment.DIRECTORY_KEY).orElse(null);
         return ((Supplier<Path>) () -> {
             if (location == null || location.isEmpty()) {
                 // dev directory

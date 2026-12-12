@@ -313,7 +313,7 @@ class HostLimiterTest {
     @Timeout(60)
     void thatARetryTheBudgetRefusesFailsTheRequestSayingSo() throws Exception {
         try (EngineCase engineCase = EngineCase.of()) {
-            engineCase.configure("data.collector.http.request.retryCount", "6")
+            engineCase.configure("data.collector.http.attempts", "6")
                     .configure("data.collector.worker.threads", "3");
             Limits limits = new Limits();
             engineCase.listen(limits);

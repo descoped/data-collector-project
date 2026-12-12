@@ -178,15 +178,15 @@ A case makes these settings when it is created:
 |---|---|---|
 | `data.collector.content.store` | `rawdata` | the store of the case |
 | `rawdata.client.provider` | `memory` | the store lives in the JVM, opened with the case and closed with it |
-| `data.collector.http.request.napOnRetryInMillis` | `0` | a retry does not wait |
-| `data.collector.http.hostMapping` | `https://source.test=<the scripted source>` | the origin `SpecificationCase.ORIGIN` is mapped from the start |
+| `data.collector.http.retry-wait` | `PT0S` | a retry does not wait |
+| `data.collector.http.host-mapping` | `https://source.test=<the scripted source>` | the origin `SpecificationCase.ORIGIN` is mapped from the start |
 
 The keys are described in [the configuration](../user/configuration.md).
 
 ## The sources a case maps
 
 A request of a run goes to a source of the test when its origin is mapped. A mapping is a pair of the setting
-`data.collector.http.hostMapping`, `origin=URL`, which sends the requests for the origin to the URL and keeps the
+`data.collector.http.host-mapping`, `origin=URL`, which sends the requests for the origin to the URL and keeps the
 origin in the manifest. A case maps an origin in one of these ways:
 
 | Method | Where the requests go |

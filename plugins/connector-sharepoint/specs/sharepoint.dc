@@ -54,7 +54,7 @@ specification SHAREPOINT "Every site, library, file, list and page the collector
   // A login the text declares needs its credentials bound by the operator (data.collector.credentials.<name>.issuers)
   // before a run, whether a line uses it or not: so SharePoint's REST API's login is declared only where it is used.
   // To read the role assignments of sites, lists and list items, uncomment this login and the limits above, bind the
-  // certificate "sharepoint-certificate" (data.collector.sslBundle.*) to the issuer, and write site-permissions below.
+  // certificate "sharepoint-certificate" (data.collector.ssl-bundle.*) to the issuer, and write site-permissions below.
   // SharePoint's REST API takes an app-only token only for an app that proves itself with a certificate (a client
   // secret gives a token it refuses), and only for the tenant's own host, which the login lists with for: its token
   // goes nowhere else, Graph's origin included.

@@ -59,7 +59,7 @@
 #
 # The secrets client locks its memory (mlock). A container whose locked-memory limit is too small for it fails with
 # "Cannot lock": raise the limit (docker run --ulimit memlock=...), or give guarded memory safe.memory.lock=preferred
-# (data.collector.content.rawdata.encryption.safe.memory.lock, data.collector.sslBundle.safe.memory.lock), which accepts swap.
+# (data.collector.content.rawdata.encryption.safe.memory.lock, data.collector.ssl-bundle.safe.memory.lock), which accepts swap.
 
 # No shell, no package manager, no program; OpenSSL 3's libraries.
 FROM gcr.io/distroless/base-debian13:latest@sha256:c2a088eab6618548f6f9077d9db72fe5a8ddc4829e20c7d4a93d1e1bd3105cec AS base-distroless

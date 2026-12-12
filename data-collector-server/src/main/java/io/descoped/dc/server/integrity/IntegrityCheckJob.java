@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.descoped.config.DynamicConfiguration;
 import io.descoped.dc.api.content.ContentStore;
+import io.descoped.dc.api.internal.ConfigurationDuration;
 import io.descoped.dc.api.content.ContentStream;
 import io.descoped.dc.api.content.ContentStreamBuffer;
 import io.descoped.dc.api.content.ContentStreamConsumer;
@@ -17,6 +18,7 @@ import org.slf4j.LoggerFactory;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Set;
@@ -33,6 +35,11 @@ import java.util.concurrent.atomic.AtomicReference;
  */
 public class IntegrityCheckJob {
 
+    /**
+     * The setting of how long the check waits for the next message of a topic before it ends, an ISO-8601 duration.
+     */
+    public static final String TIMEOUT = "data.collector.integrity-check.timeout";
+
     private static final Logger LOG = LoggerFactory.getLogger(IntegrityCheckJob.class);
 
     private final DynamicConfiguration configuration;
@@ -40,6 +47,17 @@ public class IntegrityCheckJob {
     private final IntegrityCheckIndex index;
     private final IntegrityCheckJobSummary summary;
     private final AtomicBoolean terminated = new AtomicBoolean(false);
+
+    /**
+     * How long the check waits for the next message of a topic before it ends ({@value #TIMEOUT}).
+     *
+     * @param configuration the configuration
+     * @return the time, 15 seconds when it is not set
+     * @throws IllegalArgumentException when it is not an ISO-8601 duration of zero or more; the message names the key
+     */
+    public static Duration timeout(DynamicConfiguration configuration) {
+        return ConfigurationDuration.read(TIMEOUT, configuration.find(TIMEOUT).orElse(null), Duration.ofSeconds(15));
+    }
 
     /**
      * Creates the job.
@@ -79,10 +97,10 @@ public class IntegrityCheckJob {
             ContentStreamBuffer buffer;
             ContentStreamBuffer peekBuffer = null;
             boolean test = true;
-            int timeoutInSeconds = configuration.find("data.collector.integrityCheck.consumer.timeoutInSeconds").map(Integer::parseInt).orElse(15);
+            int timeout = (int) Math.min(Integer.MAX_VALUE, timeout(configuration).toMillis());
             try {
                 LOG.info("Check integrity for topic: {}", topic);
-                while (!terminated.get() && (buffer = consumer.receive(timeoutInSeconds, TimeUnit.SECONDS)) != null) {
+                while (!terminated.get() && (buffer = consumer.receive(timeout, TimeUnit.MILLISECONDS)) != null) {
                     peekBuffer = buffer;
                     summary.setCurrentPosition(buffer.position());
                     summary.incrementPositionCount();

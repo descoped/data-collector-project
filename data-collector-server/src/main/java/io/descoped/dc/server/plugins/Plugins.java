@@ -30,7 +30,7 @@ public final class Plugins {
     /**
      * The folder of the plug-ins; none are installed when it is not set or the folder is not there.
      */
-    public static final String DIRECTORY = "data.collector.plugins.dir";
+    public static final String DIRECTORY = "data.collector.plugins.directory";
 
     private static final Logger LOG = LoggerFactory.getLogger(Plugins.class);
 

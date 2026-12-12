@@ -43,7 +43,7 @@ public class TestServerFactory {
         return DynamicConfiguration.builder()
                 .source(Configurations.propertiesResource("application-defaults.properties"))
                 .value("data.collector.server.host", "127.0.0.1")
-                .value("data.collector.integrityCheck.database.location", "./target/test-server")
+                .value("data.collector.lmdb.directory", "./target/test-server")
                 .source(Configurations.propertiesResource("application-test.properties"))
                 .source(Configurations.systemProperties())
                 .source(Configurations.environment("DC_"))

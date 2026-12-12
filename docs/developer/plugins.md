@@ -48,7 +48,7 @@ mvn verify -Dgolden.update=true     # writes the documents again from the tables
 ```
 
 The jar `mvn package` makes is the plug-in: an operator puts it, with any library it needs that dc does not have, in a
-folder of its own under `data.collector.plugins.dir` ([Adding plug-ins](../user/operations.md#adding-plug-ins)).
+folder of its own under `data.collector.plugins.directory` ([Adding plug-ins](../user/operations.md#adding-plug-ins)).
 
 ## The kinds of plug-in
 
@@ -780,7 +780,7 @@ public List<String> check(Map<String, Object> options) {
 - **Each attempt** is a `FetchRequest`: `method()`, `url()`, `headers()`, `body()`, `options()` (the values of the
   options by their names) and `attempt()` (from 1). dc calls `fetch` on a virtual thread of its own, named
   `dc-fetch-<name>`, and the items of a run fetch at once, so `fetch` runs on several threads at the same time.
-- **A timeout.** An attempt that takes longer than `context.timeout()` (`data.collector.http.request.timeout.seconds`)
+- **A timeout.** An attempt that takes longer than `context.timeout()` (`data.collector.http.request-timeout`)
   is cancelled by interrupting its thread. The fetcher stops and throws. The attempt counts as failed, and the file of
   an answer that comes after is deleted.
 - **The headers** of a request are its own `header` lines, its body's `Content-Type` and the headers dc adds where the

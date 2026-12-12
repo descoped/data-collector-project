@@ -188,9 +188,9 @@ class SecretsWipedTest {
     private void runVault(Path folder, HeapCanary canary, Path secrets, String issuerUrl, String sourceUrl)
             throws Exception {
         Properties configuration = new Properties();
-        configuration.setProperty("data.collector.http.hostMapping", "https://source.test=" + sourceUrl + ";"
+        configuration.setProperty("data.collector.http.host-mapping", "https://source.test=" + sourceUrl + ";"
                 + oauth.origin() + "=" + issuerUrl);
-        configuration.setProperty("data.collector.http.request.napOnRetryInMillis", "0");
+        configuration.setProperty("data.collector.http.retry-wait", "PT0S");
         configuration.setProperty("data.collector.secrets.provider", "safe-configuration");
         configuration.setProperty("data.collector.secrets.property-resource-path", secrets.toString());
         configuration.setProperty("data.collector.credentials.client-pw.issuers", oauth.issuer());

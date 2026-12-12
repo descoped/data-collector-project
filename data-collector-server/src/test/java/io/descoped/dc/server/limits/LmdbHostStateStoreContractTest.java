@@ -17,6 +17,7 @@ import java.nio.file.Path;
 import java.nio.file.attribute.PosixFilePermission;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.ServiceConfigurationError;
@@ -45,7 +46,7 @@ class LmdbHostStateStoreContractTest extends HostStateStoreContract {
 
     private DynamicConfiguration configuration(Map<String, String> more) {
         return DynamicConfiguration.builder()
-                .value("data.collector.integrityCheck.database.location", location.toString())
+                .value("data.collector.lmdb.directory", location.toString())
                 .values(more)
                 .build();
     }
@@ -87,18 +88,21 @@ class LmdbHostStateStoreContractTest extends HostStateStoreContract {
         IllegalArgumentException kept = assertThrows(IllegalArgumentException.class,
                 () -> LmdbHostStateStore.open(zero));
         assertEquals("data.collector.limits.hosts-kept is not a whole number of 1 or more", kept.getMessage());
-        for (String value : List.of("a week", "PT0S", "-P1D")) {
+        Map<String, String> refusals = new LinkedHashMap<>();
+        refusals.put("a week", "data.collector.limits.forget is not an ISO-8601 duration, such as PT30S");
+        refusals.put("PT0S", "data.collector.limits.forget is not above zero");
+        refusals.put("-P1D", "data.collector.limits.forget is below zero");
+        refusals.forEach((value, message) -> {
             HostStateComponent component = new HostStateComponent(configuration(Map.of(HostLimits.FORGET, value)));
             IllegalArgumentException forget = assertThrows(IllegalArgumentException.class, component::initialize,
                     "the server does not start");
-            assertEquals("data.collector.limits.forget is not an ISO-8601 duration above zero, such as P7D",
-                    forget.getMessage(), value);
+            assertEquals(message, forget.getMessage(), value);
             assertFalse(component.isOpen(), "no store is opened");
-        }
+        });
         DynamicConfiguration words = configuration(Map.of(HostStateComponent.LEASE, "ten seconds"));
         IllegalArgumentException lease = assertThrows(IllegalArgumentException.class,
                 () -> HostStateComponent.lease(words));
-        assertEquals("data.collector.limits.lease is not an ISO-8601 duration, such as PT10S", lease.getMessage());
+        assertEquals("data.collector.limits.lease is not an ISO-8601 duration, such as PT30S", lease.getMessage());
         assertEquals(Duration.ofSeconds(10), HostStateComponent.lease(configuration(Map.of())));
     }
 
@@ -160,7 +164,7 @@ class LmdbHostStateStoreContractTest extends HostStateStoreContract {
                 .value("data.collector.content.store", "rawdata")
                 .value("rawdata.client.provider", "memory")
                 .value("data.collector.server.host", "127.0.0.1")
-                .value("data.collector.integrityCheck.database.location", file.toString())
+                .value("data.collector.lmdb.directory", file.toString())
                 .build();
         assertThrows(RuntimeException.class, () -> TestServer.create(configuration));
     }
@@ -181,7 +185,7 @@ class LmdbHostStateStoreContractTest extends HostStateStoreContract {
         IllegalStateException refused = assertThrows(IllegalStateException.class,
                 () -> LmdbHostStateStore.open(configuration(Map.of())));
         assertEquals("The store of host state local cannot be opened: _host-limits under"
-                + " data.collector.integrityCheck.database.location is not a database it can read"
+                + " data.collector.lmdb.directory is not a database it can read"
                 + " (Env.FileInvalidException). Remove that directory to start without what the host limiter"
                 + " learned and without the blocks in force", refused.getMessage());
         assertFalse(refused.getMessage().contains(location.toString()), "no configured value");

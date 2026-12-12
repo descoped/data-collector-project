@@ -32,10 +32,9 @@ class TopicDumpServiceTest {
             .value("data.collector.content.store", "rawdata")
             .value("rawdata.client.provider", "memory")
             .value("data.collector.dump.enabled", "true")
-            .value("data.collector.dump.location", CommonUtils.currentPath().resolve("target").resolve("storage").toFile().getAbsolutePath())
+            .value("data.collector.dump.directory", CommonUtils.currentPath().resolve("target").resolve("storage").toFile().getAbsolutePath())
             .value("data.collector.dump.topic", "test-stream")
-            .value("data.collector.consumer.timeoutInSeconds", "1")
-            .value("data.collector.integrityCheck.database.location", "./target/test-server")
+            .value("data.collector.lmdb.directory", "./target/test-server")
             .build();
     static TestServer server;
     static TestClient client;

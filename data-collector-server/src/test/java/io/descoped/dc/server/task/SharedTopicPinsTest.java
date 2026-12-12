@@ -194,7 +194,7 @@ class SharedTopicPinsTest {
         site.page(SITE + "/", SimulatedSite.Page.html("<html><body>start</body></html>"));
         DynamicConfiguration configuration = DynamicConfiguration.builder()
                 .values(testServer.getConfiguration().asMap())
-                .value("data.collector.http.hostMapping", Sites.mapping(host, SITE))
+                .value("data.collector.http.host-mapping", Sites.mapping(host, SITE))
                 .value("data.collector.limits.crawl-default.spacing", "PT0S")
                 .build();
         ContentStoreComponent store = ContentStoreComponent.create(configuration);

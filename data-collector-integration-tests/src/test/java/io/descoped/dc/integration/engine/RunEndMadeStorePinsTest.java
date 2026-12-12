@@ -63,8 +63,8 @@ class RunEndMadeStorePinsTest {
         Map<String, String> configuration = new LinkedHashMap<>();
         configuration.put("data.collector.content.store", "recording");
         configuration.put("data.collector.worker.threads", "1");
-        configuration.put("data.collector.http.request.napOnRetryInMillis", "0");
-        configuration.put("data.collector.http.hostMapping", ORIGIN + "=" + source.url());
+        configuration.put("data.collector.http.retry-wait", "PT0S");
+        configuration.put("data.collector.http.host-mapping", ORIGIN + "=" + source.url());
         return configuration;
     }
 

@@ -29,9 +29,9 @@ class RecoveryServiceTest {
                 .value("data.collector.content.store", "rawdata")
                 .value("rawdata.client.provider", "memory")
                 // an empty topic: the check waits this long for a first message, then ends
-                .value("data.collector.integrityCheck.consumer.timeoutInSeconds", "3")
-                .value("data.collector.integrityCheck.dbSizeInMb", "10")
-                .value("data.collector.integrityCheck.database.location", "./" + location)
+                .value("data.collector.integrity-check.timeout", "PT3S")
+                .value("data.collector.lmdb.max-bytes", "10485760")
+                .value("data.collector.lmdb.directory", "./" + location)
                 .build();
         // a recovery is refused before anything else when the location of the indexes does not exist
         Files.createDirectories(SequenceDbHelper.getSequenceDatabaseLocation(configuration));
@@ -77,9 +77,9 @@ class RecoveryServiceTest {
         DynamicConfiguration configuration = DynamicConfiguration.builder()
                 .value("data.collector.content.store", "rawdata")
                 .value("rawdata.client.provider", "memory")
-                .value("data.collector.integrityCheck.consumer.timeoutInSeconds", "1")
-                .value("data.collector.integrityCheck.dbSizeInMb", "10")
-                .value("data.collector.integrityCheck.database.location", "./" + location)
+                .value("data.collector.integrity-check.timeout", "PT1S")
+                .value("data.collector.lmdb.max-bytes", "10485760")
+                .value("data.collector.lmdb.directory", "./" + location)
                 .build();
         Files.createDirectories(SequenceDbHelper.getSequenceDatabaseLocation(configuration));
         ContentStoreComponent store = ContentStoreComponent.create(configuration);

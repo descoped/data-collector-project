@@ -311,7 +311,7 @@ A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2
 
 **Plug-ins, library use and tests** ([SDK])
 
-- Each folder under `data.collector.plugins.dir` (`/opt/dc/plugins` in the image) is a plug-in: query languages,
+- Each folder under `data.collector.plugins.directory` (`/opt/dc/plugins` in the image) is a plug-in: query languages,
   fetchers, functions, request signers (`signed by`), processors, content stores, stores of host state and engine
   observers. `GET /language` lists the features a server has, with a JSON description of each for tools.
 - A Java application can run dc without the server: `SpecificationReader`, `SpecificationCheck`, `Worker` and
@@ -502,7 +502,7 @@ A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2
 - The rawdata provider `s3` (Amazon S3 and compatible stores), beside `filesystem`, `gcs` and `postgres`.
 - Secrets come from `mounted` files, Google Secret Manager, AWS Secrets Manager or a local file (`safe-configuration`).
 - `data.collector.http.contact` puts your address in dc's `User-Agent`. Set it for any crawl.
-- `data.collector.http.hostMapping` sends the requests for an origin somewhere else, for tests and staging.
+- `data.collector.http.host-mapping` sends the requests for an origin somewhere else, for tests and staging.
 - New metrics for workers, retries, pages, entries and each host's limits. `/health` shows the host limiter and its
   store.
 
@@ -633,7 +633,7 @@ A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2
   components, services, controllers and authenticators are named for `io.descoped.dc.server.base.spi`, and `/health`
   lists the module by its new name.
 - The server's export of a topic to files is `TopicDumpService` (was `RawdataFileSystemService`), configured by
-  `data.collector.dump.enabled`, `.location` and `.topic` (were `data.collector.rawdata.dump.*`): it reads any
+  `data.collector.dump.enabled`, `.directory` and `.topic` (were `data.collector.rawdata.dump.*`): it reads any
   content store. The server checks topic names with the API's `ContentTopics` and no longer requires
   rawdata-client's API; the rawdata providers stay in the image.
 - Every configuration key dc reads starts with `data.collector.`; the rawdata client's own keys keep the library's
@@ -647,6 +647,32 @@ A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2
   The server's defaults no longer set the unread `file.system.provider.directory` nor the `postgres` provider's
   `postgres.driver.*`. A test holds that every key the shipped modules read is under `data.collector.` or the
   library's, and CI's image job checks that what each image stores is encrypted.
+- Every key of dc has one form ([configuration]): lower case words joined by `-`, a duration one
+  ISO-8601 value under a key that names no unit, a size in bytes under a key that says `bytes`, and a folder under a
+  key that ends with `directory`. These keys change; every other key keeps its name:
+
+  | Was | Is |
+  |---|---|
+  | `data.collector.worker.stop.timeoutInSeconds` (`30`) | `data.collector.worker.stop-timeout` (`PT30S`) |
+  | `data.collector.http.client.timeout.seconds` (`20`) | `data.collector.http.connect-timeout` (`PT20S`) |
+  | `data.collector.http.request.timeout.seconds` (`15`) | `data.collector.http.request-timeout` (`PT15S`) |
+  | `data.collector.http.request.retryCount` (`3`) | `data.collector.http.attempts` (`3`) |
+  | `data.collector.http.request.napOnRetryInMillis` (`150`) | `data.collector.http.retry-wait` (`PT0.15S`) |
+  | `data.collector.http.hostMapping` | `data.collector.http.host-mapping` |
+  | `data.collector.parallel.queueBuffer.threshold` | `data.collector.worker.item-batch` |
+  | `data.collector.integrityCheck.database.location` | `data.collector.lmdb.directory` |
+  | `data.collector.integrityCheck.dbSizeInMb` (`50`, MiB) | `data.collector.lmdb.max-bytes` (`52428800`) |
+  | `data.collector.integrityCheck.consumer.timeoutInSeconds` (`15`) | `data.collector.integrity-check.timeout` (`PT15S`) |
+  | `data.collector.sslBundle.*` | `data.collector.ssl-bundle.*` |
+  | `data.collector.sslBundle.publicCertificate`, `.privateCertificate`, `.trustCertificates` | `data.collector.ssl-bundle.public-certificate`, `.private-certificate`, `.trust-certificates` |
+  | `data.collector.plugins.dir` | `data.collector.plugins.directory` |
+  | `data.collector.dump.location` | `data.collector.dump.directory` |
+  | `data.collector.server.cors.allow.max-age` (`900`, seconds) | the same key, a duration (`PT15M`) |
+
+  Every duration is read the one way (`ConfigurationDuration`), so a value that is not one is refused with the key's
+  name and never its value. `data.collector.lmdb.max-bytes` is a 64-bit number, so a database may be 2 GiB or more,
+  and `data.collector.integrity-check.timeout` is checked when the server starts. `ConfigurationKeysTest` fails on a
+  key of dc with an upper case letter or a unit of time in its name.
 - The BOM manages the SDK's modules only: it no longer manages `data-collector-server-base`, which is the server's,
   nor `data-collector-testutils`, the harness of dc's own tests.
 
@@ -690,7 +716,7 @@ A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2
 - A SharePoint site may have any number of drives and lists. The hash of each one's record is kept in its own part of
   the walk's state, no longer in its site's part, which more than about 700 of them together made larger than the
   64 KiB dc allows a part, so the run failed.
-- `data.collector.http.request.napOnRetryInMillis` is the pause between attempts.
+- `data.collector.http.retry-wait` is the pause between attempts.
 - A specification is read as UTF-8.
 - Integrity check and recovery: a check runs to the topic's last message, takes long positions and is read after a
   restart; a failed recovery says `FAILED`.
@@ -777,6 +803,7 @@ A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2
 [check]: https://github.com/descoped/data-collector-project/blob/v4.0.0/docs/user/operations.md#checking-a-specification-file
 [instances]: https://github.com/descoped/data-collector-project/blob/v4.0.0/docs/user/operations.md#several-instances-postgres
 [storage]: https://github.com/descoped/data-collector-project/blob/v4.0.0/docs/user/configuration.md#the-content-store
+[configuration]: https://github.com/descoped/data-collector-project/blob/v4.0.0/docs/user/configuration.md#the-form-of-a-key
 [guard]: https://github.com/descoped/data-collector-project/blob/v4.0.0/docs/user/security.md#the-address-guard
 [redirects]: https://github.com/descoped/data-collector-project/blob/v4.0.0/docs/user/security.md#redirects-and-credentials
 [certificates]: https://github.com/descoped/data-collector-project/blob/v4.0.0/docs/user/security.md#a-pkcs12-archive

@@ -44,7 +44,7 @@ class ChangedRecordsGoldenRunTest {
         return Map.of(
                 "data.collector.content.store", "rawdata",
                 "rawdata.client.provider", "memory",
-                "data.collector.http.hostMapping", recordings.mapping("https://records.example.test", RECORDING));
+                "data.collector.http.host-mapping", recordings.mapping("https://records.example.test", RECORDING));
     }
 
     // one run at a time of the clock, on a store that stays open

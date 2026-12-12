@@ -126,8 +126,8 @@ What is in each image:
 | `/rawdata` | A directory for the files of a content store. No key points at it by default. | the user `dc` and the group root |
 
 The image's defaults, in `/opt/dc/application-defaults.properties`, name the folder of the plug-ins
-(`data.collector.plugins.dir`), the directory of the indexes (`data.collector.integrityCheck.database.location`) and
-the directory of the dump (`data.collector.dump.location`).
+(`data.collector.plugins.directory`), the directory of the indexes (`data.collector.lmdb.directory`) and
+the directory of the dump (`data.collector.dump.directory`).
 
 This is the image as it ran:
 
@@ -294,7 +294,7 @@ A message of a start that fails names the key, never its value.
 `docker stop` sends the signal TERM to `java`, and the server stops in this order:
 
 1. It closes its port. A request after this gets no answer.
-2. It cancels every running task and waits for them, at most `data.collector.worker.stop.timeoutInSeconds` (30 seconds
+2. It cancels every running task and waits for them, at most `data.collector.worker.stop-timeout` (`PT30S`
    by default) in all.
 3. It stops the integrity checks and waits as long for them, and then the recoveries, as long again.
 4. It closes the content stores, and the store of host state, which writes what the host limiter learned since it
@@ -406,7 +406,7 @@ dc and the proxy are on it besides the browser. [Logins](logins.md) tells how a 
 The image ships the plug-ins of this repository (`rawdata`, `discarding`, `css`, `browser`, `sharepoint`, `postgres`,
 `odata` and `openapi`), so they need nothing added. A plug-in of your own, or of another, adds a query language, a
 provider of functions or signers, a fetcher, a connector, a content store, a store of host state, a processor, an
-engine observer or a reader of API documents. The server loads the plug-ins of the folder `data.collector.plugins.dir`,
+engine observer or a reader of API documents. The server loads the plug-ins of the folder `data.collector.plugins.directory`,
 in the image `/opt/dc/plugins`, when it starts. [Configuration](configuration.md) has the key.
 
 - Each plug-in is a folder of its own in that folder, with its jar and the libraries it brings. The name of the folder
@@ -443,7 +443,7 @@ A plug-in that is loaded from the folder is one line of the log, with what it gi
 A jar directly in the folder:
 
 ```
-Exception in thread "main" io.descoped.dc.api.internal.PluginException: data.collector.plugins.dir holds the jar
+Exception in thread "main" io.descoped.dc.api.internal.PluginException: data.collector.plugins.directory holds the jar
   thing.jar outside a plug-in's folder: each plug-in is a folder of its own, with its jar and its libraries
 ```
 
@@ -520,7 +520,7 @@ still in force after a start holds. [Concepts](concepts.md) tells what the limit
 ### One instance: `local`
 
 As it comes, the server keeps the state in a database in the directory `_host-limits` under
-`data.collector.integrityCheck.database.location`, in the image `/var/lib/dc/lmdb/_host-limits`. No topic can have that
+`data.collector.lmdb.directory`, in the image `/var/lib/dc/lmdb/_host-limits`. No topic can have that
 name, so no integrity check removes it. Mount a volume on `/var/lib/dc` to keep it when the container is replaced.
 
 It is written at once on a block and when a block is cleared (`DELETE /limits/<host>`), and otherwise at most once a
@@ -533,7 +533,7 @@ itself, since it may hold a block in force. In a run whose `data.mdb` was overwr
 
 ```
 Exception in thread "main" java.lang.IllegalStateException: The store of host state local cannot be opened:
-  _host-limits under data.collector.integrityCheck.database.location is not a database it can read
+  _host-limits under data.collector.lmdb.directory is not a database it can read
   (Env.FileInvalidException). Remove that directory to start without what the host limiter learned and without the
   blocks in force
 ```
@@ -844,8 +844,8 @@ copies.
 
 `PUT /check-integrity/<topic>` deletes the topic's index if there is one, and reads the topic through the content
 store from its first message, keeping each position and message id in an index in
-`data.collector.integrityCheck.database.location`, in the image `/var/lib/dc/lmdb/<topic>`. It ends at the topic's
-last message, when no message comes for `data.collector.integrityCheck.consumer.timeoutInSeconds` (15 by default), or
+`data.collector.lmdb.directory`, in the image `/var/lib/dc/lmdb/<topic>`. It ends at the topic's
+last message, when no message comes for `data.collector.integrity-check.timeout` (`PT15S` by default), or
 when it is stopped with `DELETE /check-integrity/<topic>`. Its report is written in `report` under the index. One check
 of a topic runs at a time. A check of a topic of 5 entries:
 

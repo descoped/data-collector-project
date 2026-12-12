@@ -69,9 +69,9 @@ public class TopicDumpService implements Service {
             return;
         }
 
-        String location = configuration.find("data.collector.dump.location").orElse(null);
+        String location = configuration.find("data.collector.dump.directory").orElse(null);
         if (location == null) {
-            LOG.warn("Unable to start file exporter. No location is defined");
+            LOG.warn("Unable to start file exporter: data.collector.dump.directory is not set");
             return;
         }
 

@@ -45,7 +45,7 @@ class FunctionsTest {
     static Worker worker(PinSource source, String call) {
         return Worker.newBuilder()
                 .specification(SpecificationCase.read(SPECIFICATION.formatted(call)))
-                .configuration(Map.of("data.collector.http.hostMapping", ORIGIN + "=" + source.url()))
+                .configuration(Map.of("data.collector.http.host-mapping", ORIGIN + "=" + source.url()))
                 .build();
     }
 

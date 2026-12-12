@@ -13,7 +13,7 @@ import java.util.stream.Collectors;
 
 /**
  * The business certificate bundle read from the secrets provider named in {@value #PROVIDER_KEY}, configured with the
- * {@code data.collector.sslBundle.secrets.*} keys, which it is given as {@code secrets.*}.
+ * {@code data.collector.ssl-bundle.secrets.*} keys, which it is given as {@code secrets.*}.
  */
 public class SecretManagerSSLResource implements BusinessSSLResource {
 
@@ -21,11 +21,11 @@ public class SecretManagerSSLResource implements BusinessSSLResource {
      * The configuration key of the secrets provider that holds the bundle. When it is set, the server reads its one
      * bundle from that provider instead of scanning a directory.
      */
-    public static final String PROVIDER_KEY = "data.collector.sslBundle.secrets.provider";
+    public static final String PROVIDER_KEY = "data.collector.ssl-bundle.secrets.provider";
 
     private static final Logger LOG = LoggerFactory.getLogger(SecretManagerSSLResource.class);
 
-    private static final String BUNDLE = "data.collector.sslBundle.";
+    private static final String BUNDLE = "data.collector.ssl-bundle.";
     private static final String SECRETS = BUNDLE + "secrets.";
     // the guarded memory the secrets client keeps the bundle in (safe-buffers)
     private static final String MEMORY = BUNDLE + "safe.";
@@ -36,7 +36,7 @@ public class SecretManagerSSLResource implements BusinessSSLResource {
     /**
      * Creates the resource from the configuration, with a secrets client of the provider in {@value #PROVIDER_KEY}.
      *
-     * @param configuration the configuration, copied: the {@code data.collector.sslBundle.*} keys, which name the
+     * @param configuration the configuration, copied: the {@code data.collector.ssl-bundle.*} keys, which name the
      *                      bundle and the secrets that hold it
      * @throws IllegalStateException when {@value #PROVIDER_KEY} is not set, or names no secrets provider
      * @throws NullPointerException  when the configuration is {@code null}, or a bundle key in it has a {@code null}
@@ -65,7 +65,7 @@ public class SecretManagerSSLResource implements BusinessSSLResource {
         }
     }
 
-    // the configuration of the secrets client: every data.collector.sslBundle.secrets.* and .safe.* key, as secrets.*
+    // the configuration of the secrets client: every data.collector.ssl-bundle.secrets.* and .safe.* key, as secrets.*
     // and safe.*
     static Map<String, String> secretsConfiguration(Map<String, String> configuration) {
         Map<String, String> secrets = new LinkedHashMap<>();
@@ -84,23 +84,23 @@ public class SecretManagerSSLResource implements BusinessSSLResource {
 
     @Override
     public char[] publicCertificate() {
-        return chars(BUNDLE + "publicCertificate");
+        return chars(BUNDLE + "public-certificate");
     }
 
     @Override
     public char[] privateCertificate() {
-        return chars(BUNDLE + "privateCertificate");
+        return chars(BUNDLE + "private-certificate");
     }
 
     @Override
     public char[] trustCertificates() {
         // once configured, the trust anchors must be there: a handshake that fails later would hide the cause
-        if (!configuration.containsKey(BUNDLE + "trustCertificates")) {
+        if (!configuration.containsKey(BUNDLE + "trust-certificates")) {
             return new char[0];
         }
-        char[] certificates = chars(BUNDLE + "trustCertificates");
+        char[] certificates = chars(BUNDLE + "trust-certificates");
         if (certificates.length == 0) {
-            throw new IllegalStateException("The secret named by data.collector.sslBundle.trustCertificates is missing or empty");
+            throw new IllegalStateException("The secret named by data.collector.ssl-bundle.trust-certificates is missing or empty");
         }
         return certificates;
     }

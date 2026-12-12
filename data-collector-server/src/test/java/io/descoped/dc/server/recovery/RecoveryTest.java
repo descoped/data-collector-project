@@ -94,8 +94,8 @@ class RecoveryTest {
         DynamicConfiguration configuration = DynamicConfiguration.builder()
                 .value("data.collector.content.store", "rawdata")
                 .value("rawdata.client.provider", "memory")
-                .value("data.collector.integrityCheck.consumer.timeoutInSeconds", "1")
-                .value("data.collector.integrityCheck.dbSizeInMb", "100")
+                .value("data.collector.integrity-check.timeout", "PT1S")
+                .value("data.collector.lmdb.max-bytes", "104857600")
                 .build();
 
         Path dbLocation = CommonUtils.currentPath().resolve("certs").resolve("lmdb");
@@ -125,9 +125,9 @@ class RecoveryTest {
         DynamicConfiguration configuration = DynamicConfiguration.builder()
                 .value("data.collector.content.store", "rawdata")
                 .value("rawdata.client.provider", "memory")
-                .value("data.collector.integrityCheck.consumer.timeoutInSeconds", "1")
-                .value("data.collector.integrityCheck.dbSizeInMb", "100")
-                .value("data.collector.integrityCheck.database.location", "./target")
+                .value("data.collector.integrity-check.timeout", "PT1S")
+                .value("data.collector.lmdb.max-bytes", "104857600")
+                .value("data.collector.lmdb.directory", "./target")
                 .build();
 
         TestServer server = TestServer.create(configuration);
@@ -192,9 +192,9 @@ class RecoveryTest {
         DynamicConfiguration configuration = DynamicConfiguration.builder()
                 .value("data.collector.content.store", "rawdata")
                 .value("rawdata.client.provider", "memory")
-                .value("data.collector.integrityCheck.consumer.timeoutInSeconds", "1")
-                .value("data.collector.integrityCheck.dbSizeInMb", "100")
-                .value("data.collector.integrityCheck.database.location", "./target")
+                .value("data.collector.integrity-check.timeout", "PT1S")
+                .value("data.collector.lmdb.max-bytes", "104857600")
+                .value("data.collector.lmdb.directory", "./target")
                 .build();
 
         TestServer server = TestServer.create(configuration);
@@ -252,9 +252,9 @@ class RecoveryTest {
         DynamicConfiguration configuration = DynamicConfiguration.builder()
                 .value("data.collector.content.store", "rawdata")
                 .value("rawdata.client.provider", "memory")
-                .value("data.collector.integrityCheck.consumer.timeoutInSeconds", "1")
-                .value("data.collector.integrityCheck.dbSizeInMb", "100")
-                .value("data.collector.integrityCheck.database.location", "./target")
+                .value("data.collector.integrity-check.timeout", "PT1S")
+                .value("data.collector.lmdb.max-bytes", "104857600")
+                .value("data.collector.lmdb.directory", "./target")
                 .build();
         ContentStoreComponent contentStoreComponent = ContentStoreComponent.create(configuration);
         RecoveryContentStoreComponent recoveryContentStoreComponent = RecoveryContentStoreComponent.create(configuration);

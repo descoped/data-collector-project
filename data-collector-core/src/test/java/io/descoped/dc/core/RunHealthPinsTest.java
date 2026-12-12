@@ -130,7 +130,7 @@ class RunHealthPinsTest {
                           }
                         }
                         """.formatted(url)))
-                .configuration(Map.of("data.collector.http.request.napOnRetryInMillis", "0"))
+                .configuration(Map.of("data.collector.http.retry-wait", "PT0S"))
                 .build();
         HealthWorkerMonitor monitor = new HealthWorkerResource(worker.getWorkerId(), null).getMonitor();
         monitors.add(monitor);
@@ -152,7 +152,7 @@ class RunHealthPinsTest {
     void thatAnInterruptedRequestIsNotRetried() throws Exception {
         try (EngineCase engineCase = EngineCase.of()) {
             engineCase.source().script(request -> Answer.json(EMPTY));
-            engineCase.settings().configure("data.collector.http.request.retryCount", "3");
+            engineCase.settings().configure("data.collector.http.attempts", "3");
             Hold hold = engineCase.source().hold("GET", "/page");
             AtomicReference<HealthWorkerMonitor> monitor = new AtomicReference<>();
             Run run = startWithHealth(engineCase, """

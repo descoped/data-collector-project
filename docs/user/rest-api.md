@@ -1334,7 +1334,7 @@ leaves out those of the JVM, are described in [Operations](operations.md).
 
 An integrity check reads a topic from its first message to its last, and finds each
 [position](../glossary.md#position) the topic holds more than once. It writes an index of the topic's positions and
-message ids under `data.collector.integrityCheck.database.location` (`/var/lib/dc/lmdb` in the image), with a summary
+message ids under `data.collector.lmdb.directory` (`/var/lib/dc/lmdb` in the image), with a summary
 and a report of the duplicates, which a [recovery](#recovery) reads. One check runs for a topic at a time, and a check
 does not start on a topic a recovery reads or writes.
 
@@ -1347,7 +1347,7 @@ does not start on a topic a recovery reads or writes.
 | `DELETE /check-integrity/{topic}` | 200 with no body: the running check is asked to stop. 400: no check of the topic runs. |
 
 A check reads until it reaches the topic's last message, or until no message comes for
-`data.collector.integrityCheck.consumer.timeoutInSeconds` (15 by default). A check of a topic that has no message ends
+`data.collector.integrity-check.timeout` (`PT15S` by default). A check of a topic that has no message ends
 after that wait, with nothing checked.
 
 ```console
@@ -1430,7 +1430,7 @@ through the content store that `data.collector.content.store` names, as a task w
 | Method and address | Answer |
 |---|---|
 | `PUT /recovery/{topic}?toTopic={target}` | 201 with no body: the recovery of `{topic}` to `{target}` starts. 409: a recovery of the topic runs, or an integrity check or another recovery holds one of the two topics. 400: `toTopic` is missing, or a name is not a topic name. |
-| `GET /recovery` | 200 with a JSON array of the topics that have an index under `data.collector.integrityCheck.database.location`: those an integrity check indexed, and the targets of recoveries. |
+| `GET /recovery` | 200 with a JSON array of the topics that have an index under `data.collector.lmdb.directory`: those an integrity check indexed, and the targets of recoveries. |
 | `GET /recovery/{topic}` | 200 with the summary of the topic's recovery. 400: the topic has no recovery since the server started. |
 | `DELETE /recovery/{topic}` | 200 with no body: the running recovery is asked to stop. 404: no recovery of the topic runs. |
 

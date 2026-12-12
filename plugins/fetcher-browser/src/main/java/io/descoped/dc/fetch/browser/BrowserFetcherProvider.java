@@ -37,7 +37,7 @@ import java.util.concurrent.ConcurrentHashMap;
  *     <li>{@code engine}: {@code lightpanda}, the default, which renders pages, or {@code chromium}, which opens the
  *     browser session of a journey ({@code fetch with browser(engine = 'chromium')}), and renders no page.</li>
  * </ul>
- * Both wait within the time of the attempt ({@code data.collector.http.request.timeout.seconds}); a page that does not
+ * Both wait within the time of the attempt ({@code data.collector.http.request-timeout}); a page that does not
  * get there in time fails the attempt, and its slot is given back. The pools of slots are the provider's, shared by
  * every run of the process that names the same endpoints.
  */

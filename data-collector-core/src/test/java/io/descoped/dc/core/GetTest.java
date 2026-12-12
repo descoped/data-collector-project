@@ -251,7 +251,7 @@ class GetTest {
         try (EngineCase engineCase = EngineCase.of()) {
             engineCase.source().script(request -> feed(request, 25));
             engineCase.settings().header(ACCEPT, XML).parameter(NEXT_POSITION, 1)
-                    .configure("data.collector.http.request.timeout.seconds", "0");
+                    .configure("data.collector.http.request-timeout", "PT0S");
 
             Ending ending = engineCase.run(EMPTY_FEED);
 
@@ -362,7 +362,7 @@ class GetTest {
     void thatAFeedWhoseEntriesFanOutInBatchesWritesEachEntryOnce() throws Exception {
         try (EngineCase engineCase = EngineCase.of()) {
             engineCase.source().script(request -> feed(request, 101));
-            engineCase.settings().configure("data.collector.parallel.queueBuffer.threshold", "5").readAhead(15)
+            engineCase.settings().configure("data.collector.worker.item-batch", "5").readAhead(15)
                     .stopAtNumberOfIterations(100);
 
             assertEquals(RunStatus.COMPLETED, engineCase.run(PAGES_SPECIFICATION.formatted(20)).status());

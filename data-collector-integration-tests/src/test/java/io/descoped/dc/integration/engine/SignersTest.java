@@ -166,7 +166,7 @@ class SignersTest {
     static Worker worker(SignedSource source, String text) {
         return Worker.newBuilder()
                 .specification(SpecificationCase.read(text))
-                .configuration(Map.of("data.collector.http.hostMapping",
+                .configuration(Map.of("data.collector.http.host-mapping",
                         ORIGIN + "=" + source.url() + ";" + OTHER + "=" + source.url(),
                         "data.collector.settings.hmac.secret", SECRET))
                 .build();
@@ -298,7 +298,7 @@ class SignersTest {
         try (SignedSource source = new SignedSource()) {
             Worker worker = Worker.newBuilder()
                     .specification(SpecificationCase.read(typed(host, "/challenge", "application/json")))
-                    .configuration(Map.of("data.collector.http.hostMapping", host + "=" + source.url()))
+                    .configuration(Map.of("data.collector.http.host-mapping", host + "=" + source.url()))
                     .build();
 
             RuntimeException failure = assertThrows(RuntimeException.class, worker::run);

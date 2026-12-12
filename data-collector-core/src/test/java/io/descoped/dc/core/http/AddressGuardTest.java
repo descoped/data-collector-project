@@ -142,7 +142,7 @@ class AddressGuardTest {
     @Test
     void thatAMappedOriginPasses() {
         AtomicInteger resolved = new AtomicInteger();
-        AddressGuard guard = AddressGuard.of(Map.of("data.collector.http.hostMapping",
+        AddressGuard guard = AddressGuard.of(Map.of("data.collector.http.host-mapping",
                 "https://intranet.test=http://localhost:9999/sim"), host -> {
             resolved.incrementAndGet();
             return RESOLVER.resolve(host);

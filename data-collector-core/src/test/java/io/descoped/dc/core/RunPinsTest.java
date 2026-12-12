@@ -145,8 +145,8 @@ class RunPinsTest {
     void thatARefusedConnectionFailsAfterTheConfiguredRetries() throws Exception {
         try (EngineCase engineCase = EngineCase.of()) {
             engineCase.settings()
-                    .configure("data.collector.http.request.retryCount", "1")
-                    .configure("data.collector.http.request.napOnRetryInMillis", "10");
+                    .configure("data.collector.http.attempts", "1")
+                    .configure("data.collector.http.retry-wait", "PT0.01S");
             Ending ending = engineCase.run("""
                     specification test "page" {
                       uses api 1

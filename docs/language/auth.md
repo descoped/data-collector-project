@@ -332,7 +332,7 @@ writes, and passes.
 
 ### The client
 
-- **`client certificate "bundle"`** names a certificate bundle the server loaded (`data.collector.sslBundle.*`, or its
+- **`client certificate "bundle"`** names a certificate bundle the server loaded (`data.collector.ssl-bundle.*`, or its
   folder of certificates; see [Security](../user/security.md#client-certificates)). Its private key signs, and its
   certificates go with what it signs as `x5c`, each checked for validity, with the SHA-256 thumbprint of the first, its
   own, as `x5t#S256` (RFC 7515 4.1.8), by which an issuer that does not read `x5c` finds the certificate it registered.

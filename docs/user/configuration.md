@@ -113,10 +113,32 @@ before its next part.
 A value is taken as it is written. `${name}` in a value is not replaced by another key's value, and nothing in a value
 is evaluated. A value that holds `${` keeps it. One key cannot be defined from another.
 
+### The form of a key
+
+Every key of dc has one form, and `ConfigurationKeysTest` holds it for every key the server and its plug-ins read:
+
+- It starts with `data.collector.`, and its parts between the dots are lower case words joined by `-`:
+  `data.collector.limits.blocks-per-run`, never `blocksPerRun` or `blocks_per_run`.
+- A key that holds a duration names no unit of time (`data.collector.http.request-timeout`, not `...timeout.seconds`
+  or `...InMillis`). Its value is one ISO-8601 duration, which says its unit itself: `PT15S`, `PT0.15S`, `P7D`.
+- A key that holds a size in bytes says so with `bytes` in its name (`data.collector.http.max-body-bytes`), and its
+  value is a number of bytes.
+- A key that names a folder ends with `directory` (`data.collector.plugins.directory`). The secret stores, whose keys
+  dc hands on, name their folder `directory` (`data.collector.secrets.mounted.directory`), so dc's keys use the same
+  word.
+- A key is named after what it holds. `data.collector.lmdb.directory` is the folder of the server's LMDB databases:
+  the topics' indexes and the local store of host state.
+
+The keys that dc hands on to a library keep the library's names under dc's prefix: those under
+`data.collector.secrets.`, `data.collector.safe.` and each `...secrets.` and `...safe.` of a part, such as
+`data.collector.ssl-bundle.secrets.project-id`. A key of `data.collector.settings.`, `data.collector.credentials.` and
+`data.collector.connector.` holds a name a specification or a connector gives.
+
 ### The form of a value
 
-- A duration is an ISO-8601 duration: `PT30S` is 30 seconds, `PT5M` five minutes, `P7D` seven days. Spaces around it
-  are taken away.
+- A duration is an ISO-8601 duration: `PT30S` is 30 seconds, `PT0.5S` half a second, `PT5M` five minutes, `P7D`
+  seven days. Spaces around it are taken away. A value that is not one, or is below zero, is refused with the key's
+  name.
 - A truth value is `true` or `false`. The keys that check it refuse any other value. A few keys, named in their
   rows, take `true` in any case as `true` and any other value as `false`.
 - A number is a whole number. A size in bytes is written in bytes: `268435456` is 256 MiB.
@@ -192,9 +214,9 @@ everything in `/conf`, the variables and the system properties:
 
 | Key | Value | What it does |
 |---|---|---|
-| `data.collector.plugins.dir` | `/opt/dc/plugins` | The folder of the [plug-ins](../glossary.md#plug-in). It is empty in the image. |
-| `data.collector.integrityCheck.database.location` | `/var/lib/dc/lmdb` | The indexes of the integrity check and the server's local store of host state. |
-| `data.collector.dump.location` | `/var/lib/dc/storage` | Where a dump of a topic to files goes, when one is turned on. |
+| `data.collector.plugins.directory` | `/opt/dc/plugins` | The folder of the [plug-ins](../glossary.md#plug-in). It is empty in the image. |
+| `data.collector.lmdb.directory` | `/var/lib/dc/lmdb` | The folder of the server's LMDB databases: the indexes of the integrity check and the local store of host state. |
+| `data.collector.dump.directory` | `/var/lib/dc/storage` | Where a dump of a topic to files goes, when one is turned on. |
 
 `/opt/dc` belongs to root and the server cannot write there. What the server writes goes under `/var/lib/dc` or
 `/rawdata`. A server started from the build, outside the image, has no such file in its working directory: it loads
@@ -230,7 +252,7 @@ is not set, or is set and empty. "None" means the key has no value and what it t
 | `data.collector.server.host` | `0.0.0.0` (built-in defaults) | The address the server listens on. | `127.0.0.1` |
 | `data.collector.server.port` | `9990` (built-in defaults) | The port the server listens on. The server does not start without it. | `8080` |
 | `data.collector.server.max-body-bytes` | `16777216` (16 MiB) | The largest body of `PUT /tasks`, `POST /specifications/validate` and `POST /specifications/dry-run`, in bytes. A larger body is answered `413` and is not read. | `1048576` |
-| `data.collector.worker.stop.timeoutInSeconds` | `30` | When the server stops, it cancels the running tasks and waits this long for them to end, in seconds. | `60` |
+| `data.collector.worker.stop-timeout` | `PT30S` | When the server stops, it cancels the running tasks and waits this long for them to end. | `PT1M` |
 | `data.collector.print-specification` | `false` | `true` logs the model of each specification a task runs. Any value but `true`, in any case, is `false`. | `true` |
 | `data.collector.metrics.jvm.disabled` | `false` | `true` leaves the metrics of the JVM and the process out of `/metrics`. Any value but `true`, in any case, is `false`. | `true` |
 
@@ -257,7 +279,7 @@ CORS is off until `data.collector.server.cors.allow.origin` is set. [Security](s
 | `data.collector.server.cors.allow.methods` | `POST,GET,PUT,DELETE,HEAD` | The methods a browser may ask for, separated by commas without spaces. | `GET,PUT` |
 | `data.collector.server.cors.allow.headers` | `Content-Type,Authorization` | The request headers a browser may ask for, separated by commas without spaces. | `Content-Type,Authorization,X-Request-Id` |
 | `data.collector.server.cors.allow.credentials` | `false` | `true` adds `Access-Control-Allow-Credentials: true`. Any value but `true`, in any case, is `false`. | `true` |
-| `data.collector.server.cors.allow.max-age` | `900` | The seconds a browser may keep the answer to a preflight. | `60` |
+| `data.collector.server.cors.allow.max-age` | `PT15M` | How long a browser may keep the answer to a preflight, sent in whole seconds. | `PT1M` |
 
 In a properties file a backslash in `data.collector.server.cors.allow.origin` is written twice: `https://app\\.example\\.no`.
 
@@ -265,7 +287,7 @@ In a properties file a backslash in `data.collector.server.cors.allow.origin` is
 
 | Key | Default | Meaning | Example |
 |---|---|---|---|
-| `data.collector.plugins.dir` | `/opt/dc/plugins` in the image; none outside it | The folder of the plug-ins. Each folder in it is one plug-in, its jar and its libraries. No plug-in is loaded when the key is not set or the folder is not there. A jar directly in the folder, or a plug-in that cannot be loaded, stops the start. | `/opt/dc/plugins` |
+| `data.collector.plugins.directory` | `/opt/dc/plugins` in the image; none outside it | The folder of the plug-ins. Each folder in it is one plug-in, its jar and its libraries. No plug-in is loaded when the key is not set or the folder is not there. A jar directly in the folder, or a plug-in that cannot be loaded, stops the start. | `/opt/dc/plugins` |
 
 [Operations](operations.md) tells how to add a plug-in. The check of specification files in the image reads this key
 too, so it checks a specification with the plug-ins the server has.
@@ -319,7 +341,7 @@ their defaults when a task gives none. The server checks them when it starts.
 | `data.collector.task.read-ahead` | `0` | How many positions a feed may have counted and not yet released before it asks for its next page, a whole number from 0. `0` asks for the next page once a page is complete. | `5` |
 | `data.collector.task.debug` | `false` | `true` makes each task log every response it fetches: its status, its URL, the values with secret ones masked, and the body. | `true` |
 | `data.collector.worker.threads` | the processors of the machine and 2 | The most items a task works on at once. `-1` is the default too. Another value under 1, or one that is not a number, makes `PUT /tasks` answer `500`. | `20` |
-| `data.collector.parallel.queueBuffer.threshold` | `0` | The items of a response that a query splits are started in batches of this many, each batch waited for before the next. `0` starts them without batches. | `100` |
+| `data.collector.worker.item-batch` | `0` | The items of a response that a query splits are started in batches of this many, each batch waited for before the next. `0` starts them without batches. | `100` |
 
 [Concepts](concepts.md#task-settings) tells what the settings do to a run.
 
@@ -338,10 +360,10 @@ These keys are read by each task, when it is made or when it starts.
 
 | Key | Default | Meaning | Example |
 |---|---|---|---|
-| `data.collector.http.client.timeout.seconds` | `20` | How long a connection may take to open, in seconds. | `10` |
-| `data.collector.http.request.timeout.seconds` | `15` | How long an attempt waits for its answer, in seconds. A journey's steps have deadlines made from it too. | `60` |
-| `data.collector.http.request.retryCount` | `3` | How many attempts a request has. | `5` |
-| `data.collector.http.request.napOnRetryInMillis` | `150` | The wait after a failed attempt, in milliseconds. | `500` |
+| `data.collector.http.connect-timeout` | `PT20S` | How long a connection may take to open. Above zero. | `PT10S` |
+| `data.collector.http.request-timeout` | `PT15S` | How long an attempt waits for its answer. A journey's steps have deadlines made from it too. | `PT1M` |
+| `data.collector.http.attempts` | `3` | How many attempts a request has. | `5` |
+| `data.collector.http.retry-wait` | `PT0.15S` | The wait after a failed attempt. | `PT0.5S` |
 | `data.collector.http.retry-after.max` | `PT5M` | The longest wait a `Retry-After` of a `429` or `503` may ask for. A longer one fails the request. A host is paused at most this long. | `PT1M` |
 | `data.collector.http.backoff.first` | `PT1S` | The most a request waits after its first `429` or `503` without `Retry-After`. The wait doubles after each one, with full jitter. | `PT2S` |
 | `data.collector.http.backoff.max` | `PT1M` | The most a request waits after a `429` or `503` without `Retry-After`. Not shorter than `backoff.first`. | `PT5M` |
@@ -352,7 +374,7 @@ These keys are read by each task, when it is made or when it starts.
 | `data.collector.http.contact` | none | How to reach whoever runs dc: an `http` or `https` URL, or a `mailto:` address. dc's `User-Agent` becomes `data-collector/<version> (+<contact>)`. Checked at the start. | `mailto:ops@example.no` |
 | `data.collector.http.accept-language` | none: no header | The `Accept-Language` dc sends, a list of language ranges. Checked at the start. | `nb-NO, nb;q=0.9, en;q=0.8` |
 | `data.collector.secret-headers` | none | More header names whose values are masked in logs and manifests, separated by commas. `Authorization`, `Cookie` and names with `key`, `token`, `secret`, `signature` or `password` are masked without it. | `X-Api-Ident` |
-| `data.collector.http.hostMapping` | none | Sends the requests for an origin to another base URL: `origin=baseURL` pairs separated by `;`. The manifest and a failure keep the URL the specification asked for. For tests against a recorded source; the server logs a warning when it is set. | `https://data.brreg.no=http://localhost:9999/recorded/brreg` |
+| `data.collector.http.host-mapping` | none | Sends the requests for an origin to another base URL: `origin=baseURL` pairs separated by `;`. The manifest and a failure keep the URL the specification asked for. For tests against a recorded source; the server logs a warning when it is set. | `https://data.brreg.no=http://localhost:9999/recorded/brreg` |
 
 A header line of a source, a login or a request takes the place of the `User-Agent` and the `Accept-Language` above.
 dc sends `Accept` from what reads the answer and never poses as a browser.
@@ -390,7 +412,7 @@ server starts. [Operations](operations.md) tells how to run several servers on o
 
 | Key | Default | Meaning | Example |
 |---|---|---|---|
-| `data.collector.limits.store` | `local` | The store: `local`, in the server's own LMDB under `data.collector.integrityCheck.database.location` (in `_host-limits`), or the name of a store a plug-in gives, such as `postgres`. | `postgres` |
+| `data.collector.limits.store` | `local` | The store: `local`, in the server's own LMDB under `data.collector.lmdb.directory` (in `_host-limits`), or the name of a store a plug-in gives, such as `postgres`. | `postgres` |
 | `data.collector.limits.hosts-kept` | `10000` | The most hosts the store keeps. The one written longest ago is dropped first, never one whose budget instances share now. | `50000` |
 | `data.collector.limits.egress` | none | The name of the network this server sends from, up to 100 letters, digits and `. _ : / -`. Servers that share a store and an egress share each host's budget. | `nat-gw-1` |
 | `data.collector.limits.lease` | `PT10S` | How often a server renews its leases on a shared store, from `PT0.001S` to `PT1H`. A store that cannot be reached refuses calls for one lease. | `PT5S` |
@@ -478,33 +500,30 @@ A specification that names a certificate bundle gets it from one of two places.
 
 | Key | Default | Meaning | Example |
 |---|---|---|---|
-| `data.collector.certs.directory` | none | A folder whose subfolders are bundles, each with its `secret.properties`. Used when `data.collector.sslBundle.secrets.provider` is not set. The image does not set it. | `/certs` |
-| `data.collector.sslBundle.secrets.provider` | none | The secret store that holds one bundle. When it is set, the folder is not read. | `google-secret-manager` |
-| `data.collector.sslBundle.secrets.*` | none | The store's own keys, with `data.collector.sslBundle.` taken off. | `data.collector.sslBundle.secrets.project-id=my-project` |
-| `data.collector.sslBundle.safe.*` | none | The guarded memory of the bundle. | `data.collector.sslBundle.safe.memory.lock=preferred` |
-| `data.collector.sslBundle.name` | none | The name of the bundle, as the specification names it. | `client-certs` |
-| `data.collector.sslBundle.publicCertificate`, `.privateCertificate` | none | The names of the secrets that hold the certificate and its key, in PEM. | `client-cert` |
-| `data.collector.sslBundle.passphrase` | none | The name of the secret that holds the passphrase of an encrypted key. | `client-certs-passphrase` |
-| `data.collector.sslBundle.trustCertificates` | none: the JVM's trust store | The name of the secret that holds the CA certificates of the servers, in PEM. Once set, the secret must be there. | `client-certs-ca` |
+| `data.collector.certs.directory` | none | A folder whose subfolders are bundles, each with its `secret.properties`. Used when `data.collector.ssl-bundle.secrets.provider` is not set. The image does not set it. | `/certs` |
+| `data.collector.ssl-bundle.secrets.provider` | none | The secret store that holds one bundle. When it is set, the folder is not read. | `google-secret-manager` |
+| `data.collector.ssl-bundle.secrets.*` | none | The store's own keys, with `data.collector.ssl-bundle.` taken off. | `data.collector.ssl-bundle.secrets.project-id=my-project` |
+| `data.collector.ssl-bundle.safe.*` | none | The guarded memory of the bundle. | `data.collector.ssl-bundle.safe.memory.lock=preferred` |
+| `data.collector.ssl-bundle.name` | none | The name of the bundle, as the specification names it. | `client-certs` |
+| `data.collector.ssl-bundle.public-certificate`, `.private-certificate` | none | The names of the secrets that hold the certificate and its key, in PEM. | `client-cert` |
+| `data.collector.ssl-bundle.passphrase` | none | The name of the secret that holds the passphrase of an encrypted key. | `client-certs-passphrase` |
+| `data.collector.ssl-bundle.trust-certificates` | none: the JVM's trust store | The name of the secret that holds the CA certificates of the servers, in PEM. Once set, the secret must be there. | `client-certs-ca` |
 
 A specification that names a bundle when neither `data.collector.certs.directory` nor
-`data.collector.sslBundle.secrets.provider` is set is refused.
+`data.collector.ssl-bundle.secrets.provider` is set is refused.
 
-### Integrity check, recovery and the dump
+### The server's databases, the integrity check, recovery and the dump
 
 [Operations](operations.md) tells how to run an integrity check and a recovery.
 
 | Key | Default | Meaning | Example |
 |---|---|---|---|
-| `data.collector.integrityCheck.database.location` | `/var/lib/dc/lmdb` in the image; `lmdb` in the working directory outside it | The folder of the topics' indexes, which also holds the local store of host state. A path that starts with `.` is under the working directory, with `lmdb` added. | `/data/lmdb` |
-| `data.collector.integrityCheck.dbSizeInMb` | `50` | The largest size of each index, in MiB, under 2048. The local store of host state is opened with it too. | `200` |
-| `data.collector.integrityCheck.consumer.timeoutInSeconds` | `15` | How long the check waits for the next message of a topic before it ends, in seconds. | `60` |
+| `data.collector.lmdb.directory` | `/var/lib/dc/lmdb` in the image; `lmdb` in the working directory outside it | The folder of the server's LMDB databases: the topics' indexes and the local store of host state. A path that starts with `.` is under the working directory, with `lmdb` added. | `/data/lmdb` |
+| `data.collector.lmdb.max-bytes` | `52428800` (50 MiB) | The most bytes each of those databases may grow to, 1 or more. | `209715200` |
+| `data.collector.integrity-check.timeout` | `PT15S` | How long the check waits for the next message of a topic before it ends. | `PT1M` |
 | `data.collector.dump.enabled` | `false` | `true` writes the messages of one topic to files as they are stored. Any value but `true`, in any case, is `false`. | `true` |
 | `data.collector.dump.topic` | none | The topic to write to files. Without a valid topic name nothing is written, and a warning is logged. | `demo-site` |
-| `data.collector.dump.location` | `/var/lib/dc/storage` in the image | The folder the files go to, one folder for the topic. Empty is `storage` in the working directory. | `/rawdata/files` |
-
-Not finished: a value of `data.collector.integrityCheck.dbSizeInMb` of 2048 or more is not read as a larger size.
-The server turns it into bytes as a 32-bit number, which overflows.
+| `data.collector.dump.directory` | `/var/lib/dc/storage` in the image | The folder the files go to, one folder for the topic. Empty is `storage` in the working directory. | `/rawdata/files` |
 
 ## When a value is wrong
 
@@ -513,10 +532,11 @@ A wrong value is found in one of three places. A message names the key and what 
 ### At the start
 
 The server checks these when it starts, and does not start with a wrong one: the server's token and its secret store,
-`data.collector.server.port`, `data.collector.server.max-body-bytes`, `data.collector.worker.stop.timeoutInSeconds`, the three task defaults,
-`data.collector.http.contact`, `data.collector.http.accept-language`, the plug-ins' folder, the content store and its
-encryption, the store of host state with `data.collector.limits.forget`, `.egress`, `.lease` and `.hosts-kept`, and
-the CORS keys when CORS is on. The JVM then ends with exit code 1. The message is the last `Caused by` of the log:
+`data.collector.server.port`, `data.collector.server.max-body-bytes`, `data.collector.worker.stop-timeout`,
+`data.collector.integrity-check.timeout`, the three task defaults, `data.collector.http.contact`,
+`data.collector.http.accept-language`, the plug-ins' folder, the content store and its encryption, the store of host
+state with `data.collector.limits.forget`, `.egress`, `.lease` and `.hosts-kept` (and `data.collector.lmdb.max-bytes`
+for the store `local`), and the CORS keys when CORS is on. The JVM then ends with exit code 1. The message is the last `Caused by` of the log:
 
 ```console
 $ docker run --rm --name dc-config-doc -v "$PWD/secrets:/dc-secrets:ro" --env-file token.env \
@@ -547,8 +567,8 @@ Exception in thread "main" java.lang.IllegalArgumentException: data.collector.li
 ### When a task is made
 
 Some keys are read when `PUT /tasks` makes a task: `data.collector.http.allowed-addresses`,
-`data.collector.credentials.<name>.origins`, `data.collector.http.version`, `data.collector.http.hostMapping`,
-`data.collector.http.client.timeout.seconds` and `data.collector.worker.threads`. A wrong value makes `PUT /tasks`
+`data.collector.credentials.<name>.origins`, `data.collector.http.version`, `data.collector.http.host-mapping`,
+`data.collector.http.connect-timeout` and `data.collector.worker.threads`. A wrong value makes `PUT /tasks`
 answer `500` with no body, and the log names the key. In these runs `brreg.dc` is the example
 `collectors/brreg/specs/enhetsregisteret-test-spec.dc`. With `DC_data.collector.http.allowed-addresses=10.0.0.0/33`:
 

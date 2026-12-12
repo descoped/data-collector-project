@@ -114,7 +114,7 @@ public class SpecificationCase implements AutoCloseable {
     public static final String ORIGIN = "https://source.test";
 
     private static final Logger LOG = LoggerFactory.getLogger(SpecificationCase.class);
-    private static final String HOST_MAPPING = "data.collector.http.hostMapping";
+    private static final String HOST_MAPPING = "data.collector.http.host-mapping";
     private static final long RUN_SECONDS = 30;
     private static final long AWAIT_SECONDS = 20;
     // how long close waits for a run once it has interrupted the run's thread
@@ -154,7 +154,7 @@ public class SpecificationCase implements AutoCloseable {
         source.reset();
         configuration.put("data.collector.content.store", "rawdata");
         configuration.put("rawdata.client.provider", "memory");
-        configuration.put("data.collector.http.request.napOnRetryInMillis", "0");
+        configuration.put("data.collector.http.retry-wait", "PT0S");
         configuration.put(HOST_MAPPING, ORIGIN + "=" + sourceUrl);
         store = ContentStoreProvider.open("rawdata", configuration);
     }
@@ -308,7 +308,7 @@ public class SpecificationCase implements AutoCloseable {
     }
 
     /**
-     * Adds pairs of the setting {@code data.collector.http.hostMapping}, as they are given: {@code origin=URL}, several
+     * Adds pairs of the setting {@code data.collector.http.host-mapping}, as they are given: {@code origin=URL}, several
      * joined with {@code ;}.
      *
      * @param pairs the pairs

@@ -36,8 +36,8 @@ import static org.lmdbjava.DbiFlags.MDB_CREATE;
  * The server's store of host state ({@code local}): one LMDB database {@code host-limits}, keyed by the host name in
  * UTF-8, each value the host's state in {@link HostStateForm}, and one database {@code host-leases} beside it, each value
  * the leases of the budget in the form of {@link HostStateForm#writeLeases}. It lives in an environment of its own,
- * {@code _host-limits} under the directory of the integrity check's indexes
- * ({@code data.collector.integrityCheck.database.location}): a name no topic can have, so no integrity check removes
+ * {@code _host-limits} in the folder of the server's LMDB databases, beside the integrity check's
+ * indexes ({@code data.collector.lmdb.directory}): a name no topic can have, so no integrity check removes
  * it. Every save, update, delete and sweep is one write transaction, committed to disk before it returns; at most
  * {@code data.collector.limits.hosts-kept} hosts are kept (10 000), the one written longest ago dropped first.
  * <p>
@@ -112,7 +112,7 @@ public final class LmdbHostStateStore implements HostStateStore {
         String failure = e.getClass().getName().substring(e.getClass().getPackageName().length() + 1)
                 .replace('$', '.');
         return new IllegalStateException("The store of host state local cannot be opened: " + DIRECTORY + " under"
-                + " data.collector.integrityCheck.database.location is not a database it can read (" + failure + ")."
+                + " " + LmdbEnvironment.DIRECTORY_KEY + " is not a database it can read (" + failure + ")."
                 + " Remove that directory to start without what the host limiter learned and without the blocks in"
                 + " force", e);
     }
@@ -121,7 +121,7 @@ public final class LmdbHostStateStore implements HostStateStore {
      * Opens the store of a configuration, or joins the one open on its directory in this process. A store that cannot
      * be opened fails: the server does not start without it. A server that joins a store open on its directory gets
      * it with the settings of the server that opened it ({@code data.collector.limits.hosts-kept} and
-     * {@code data.collector.integrityCheck.dbSizeInMb}); its own are checked, not used.
+     * {@code data.collector.lmdb.max-bytes}); its own are checked, not used.
      *
      * @param configuration the configuration
      * @return the store, which the caller closes

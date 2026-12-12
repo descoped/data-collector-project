@@ -66,7 +66,7 @@ final class ItemFanOut {
      * @param places    the places of the run
      * @param events    what the engine reports
      * @param batch     how many items of a response split by a query start before they are waited for, or 0 for
-     *                  no wait ({@code data.collector.parallel.queueBuffer.threshold})
+     *                  no wait ({@code data.collector.worker.item-batch})
      */
     ItemFanOut(QueryRunner queries, StreamWriter writer, TopicState committed, EntryLimit limit, Places places,
                EngineEvents events, int batch) {

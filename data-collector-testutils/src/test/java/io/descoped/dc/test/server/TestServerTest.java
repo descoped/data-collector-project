@@ -21,7 +21,7 @@ class TestServerTest {
                 .value("data.collector.server.cors.allow.headers", "Content-Type,Authorization")
                 .value("data.collector.server.cors.allow.methods", "POST,GET,PUT,DELETE,HEAD")
                 .value("data.collector.server.cors.allow.credentials", "false")
-                .value("data.collector.server.cors.allow.max-age", "900")
+                .value("data.collector.server.cors.allow.max-age", "PT15M")
                 .build();
 
         Phaser phaser = new Phaser(1);

@@ -1026,7 +1026,7 @@ public class OAuthIssuer implements SimulatedSource, AutoCloseable {
      * the certificate is the client's. Register the clients first. The metadata names it as the issuer's
      * {@code mtls_endpoint_aliases} at {@link #mtlsOrigin()}.
      *
-     * @return the pairs of the setting {@code data.collector.http.hostMapping} that send the mTLS alias and the
+     * @return the pairs of the setting {@code data.collector.http.host-mapping} that send the mTLS alias and the
      *         resource to it, which a case adds ({@code SpecificationCase.map})
      * @throws IllegalStateException when no registered client has a certificate
      */

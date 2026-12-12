@@ -374,7 +374,7 @@ credentials bound to the hop's origin. [The engine](engine.md) has the gates, co
 ### Providers in one place
 
 dc finds every provider of its plug-in API through `io.descoped.dc.api.internal.Providers`: its own, in the boot
-layer and on the class path, and those of the plug-ins the server loads from `data.collector.plugins.dir`, each folder
+layer and on the class path, and those of the plug-ins the server loads from `data.collector.plugins.directory`, each folder
 in a module layer of its own. The API module declares `uses` for the eight services (`ProcessorProvider`,
 `ContentStoreProvider`, `FetcherProvider`, `FunctionProvider`, `HostStateStoreProvider`, `EngineObserver`,
 `QueryLanguage`, `SignerProvider`). The server makes and checks every provider of every plug-in before it installs
@@ -494,7 +494,7 @@ where it is one test. One that is removed goes from this list and gets an entry 
 | Only a `get` that fails is told as a failed step (`operationFailed`, `dc_client_request_failure`); a `post`, `put` or `delete` is not. | `EngineObserverMetricsTest.thatAFailedPostPutOrDeleteIsNotCountedAsAFailedStep` |
 | A `get` is told as failed when its request fails or a step on its own thread fails, so a `get` whose call fails is told as well as the `get` it called; the failure of one of its items is not its own. | `EngineEventsPinsTest`, `EngineObserverMetricsTest.thatAFailedGetIsCounted` (the request only) |
 | A failure or a stop inside a feed is wrapped in one `CompletionException`; outside a feed it is not. | `ItemsFanOutTest.thatAFailingEntryFailsThePagination`, `StopPinsTest.thatAStopOfAStreamedItemIsCanceled`, `StopPinsTest.thatAStopOfAFeedCalledFromAFunctionIsCanceled` |
-| An item stream waits for its items at each thousand, and a split by a query at each `data.collector.parallel.queueBuffer.threshold` when it is set. | `ConcurrencyPinsTest.thatJsonItemsWaitsForEachThousandItems`, `ItemsFanOutTest.thatBufferedFanOutWaitsAtEachThreshold` |
+| An item stream waits for its items at each thousand, and a split by a query at each `data.collector.worker.item-batch` when it is set. | `ConcurrencyPinsTest.thatJsonItemsWaitsForEachThousandItems`, `ItemsFanOutTest.thatBufferedFanOutWaitsAtEachThreshold` |
 | A run's status is decided before its topics close: a close that then throws makes the run throw, but the observers and health heard `COMPLETED`. A discard that fails at the end still closes both topics. | `EngineEventsPinsTest.thatARunWhoseTopicFailsToCloseIsHeardAsCompletedAndThrows`, `EngineEventsPinsTest.thatARunWhoseDiscardFailsStillClosesItsTopics` |
 | A worker that is built and not run has made its HTTP client and starts no thread. | `LeftBehindPinsTest.thatAWorkerBuiltAndNotRunStartsNoThread` |
 | A JWT bearer grant holds exactly the claims the issuer lists, and its token request is a form of `grant_type` and the assertion, with no `Authorization` header. | `JwtGrantPinsTest.thatTheGrantIsSignedWithTheBundleAndHoldsDigdirsClaimsOnly`, `SigningPinsTest.thatTheTokenRequestIsAFormOfTheGrantTypeAndTheAssertion`, `SigningPinsTest.thatTheGrantHoldsTheLinesOfTheLoginFilledIn` |

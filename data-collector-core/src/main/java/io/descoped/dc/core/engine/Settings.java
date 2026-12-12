@@ -1,21 +1,20 @@
 package io.descoped.dc.core.engine;
 
+import io.descoped.dc.api.internal.ConfigurationDuration;
 import io.descoped.dc.core.http.HeaderDefaults;
 import io.descoped.dc.core.limits.LimitSettings;
 import io.descoped.dc.core.security.Masking;
 import io.descoped.dc.core.util.ConfigurationMap;
 
 import java.time.Duration;
-import java.time.format.DateTimeParseException;
 
 /**
  * What the configuration sets for a run, with its defaults.
  *
- * @param requestTimeout how long an attempt waits for its answer ({@code data.collector.http.request.timeout.seconds},
+ * @param requestTimeout how long an attempt waits for its answer ({@code data.collector.http.request-timeout},
  *                       15 seconds)
- * @param retryCount     how many attempts a request has ({@code data.collector.http.request.retryCount}, 3)
- * @param nap            the wait after a failed attempt ({@code data.collector.http.request.napOnRetryInMillis},
- *                       150 milliseconds)
+ * @param retryCount     how many attempts a request has ({@code data.collector.http.attempts}, 3)
+ * @param nap            the wait after a failed attempt ({@code data.collector.http.retry-wait}, 150 milliseconds)
  * @param retryAfterMax  the longest wait a {@code Retry-After} of a 429 or a 503 may ask for
  *                       ({@code data.collector.http.retry-after.max}, 5 minutes); a longer one fails the request, and
  *                       the host is paused at most this long
@@ -30,7 +29,7 @@ import java.time.format.DateTimeParseException;
  * @param places         the most items worked on at once ({@code data.collector.worker.threads}, the processors
  *                       plus two)
  * @param batch          how many items of a response split by a query start before they are waited for
- *                       ({@code data.collector.parallel.queueBuffer.threshold}, 0 for no wait, the default)
+ *                       ({@code data.collector.worker.item-batch}, 0 for no wait, the default)
  * @param redirects      the most redirects a request follows ({@code data.collector.http.redirects.max}, 10); 0
  *                       follows none, and a redirect is the answer
  * @param maxBodyBytes   the most decoded bytes of a body dc holds or stores whole
@@ -63,14 +62,15 @@ public record Settings(Duration requestTimeout, int retryCount, Duration nap, Du
     // the most an array holds, which a body in memory is
     private static final long MOST_IN_MEMORY = Integer.MAX_VALUE - 8L;
 
-    private static final String REQUEST_TIMEOUT = "data.collector.http.request.timeout.seconds";
-    private static final String RETRY_COUNT = "data.collector.http.request.retryCount";
-    private static final String NAP = "data.collector.http.request.napOnRetryInMillis";
+    private static final String CONNECT_TIMEOUT = "data.collector.http.connect-timeout";
+    private static final String REQUEST_TIMEOUT = "data.collector.http.request-timeout";
+    private static final String ATTEMPTS = "data.collector.http.attempts";
+    private static final String RETRY_WAIT = "data.collector.http.retry-wait";
     private static final String RETRY_AFTER_MAX = "data.collector.http.retry-after.max";
     private static final String BACKOFF_FIRST = "data.collector.http.backoff.first";
     private static final String BACKOFF_MAX = "data.collector.http.backoff.max";
     private static final String THREADS = "data.collector.worker.threads";
-    private static final String BATCH = "data.collector.parallel.queueBuffer.threshold";
+    private static final String BATCH = "data.collector.worker.item-batch";
     private static final String REDIRECTS_MAX = "data.collector.http.redirects.max";
     private static final String BLOCK_COOL_DOWN = "data.collector.limits.block-cool-down";
     private static final String IDLE = "data.collector.limits.idle";
@@ -110,9 +110,9 @@ public record Settings(Duration requestTimeout, int retryCount, Duration nap, Du
                         ? configuration.get(LimitSettings.FORGET) : null))
                 .withBudgetWait(duration(configuration, BUDGET_WAIT, LimitSettings.BUDGET_WAIT));
         return new Settings(
-                Duration.ofSeconds(number(configuration, REQUEST_TIMEOUT, 15)),
-                number(configuration, RETRY_COUNT, 3),
-                Duration.ofMillis(number(configuration, NAP, 150)),
+                requestTimeout(configuration),
+                number(configuration, ATTEMPTS, 3),
+                duration(configuration, RETRY_WAIT, Duration.ofMillis(150)),
                 retryAfterMax,
                 backoffFirst,
                 backoffMax,
@@ -141,6 +141,30 @@ public record Settings(Duration requestTimeout, int retryCount, Duration nap, Du
             throw new IllegalArgumentException(REDIRECTS_MAX + " is under 0");
         }
         return redirects;
+    }
+
+    /**
+     * How long a connection may take to open ({@code data.collector.http.connect-timeout}, 20 seconds).
+     *
+     * @param configuration the configuration
+     * @return the time, above zero
+     * @throws IllegalArgumentException when it is not an ISO-8601 duration above zero; the message names the key
+     */
+    public static Duration connectTimeout(ConfigurationMap configuration) {
+        return ConfigurationDuration.positive(CONNECT_TIMEOUT, configuration.get(CONNECT_TIMEOUT),
+                Duration.ofSeconds(20));
+    }
+
+    /**
+     * How long an attempt waits for its answer ({@code data.collector.http.request-timeout}, 15 seconds).
+     *
+     * @param configuration the configuration
+     * @return the time, zero or more: zero waits for no answer, so every attempt fails
+     * @throws IllegalArgumentException when it is not an ISO-8601 duration of zero or more; the message names the key
+     */
+    public static Duration requestTimeout(ConfigurationMap configuration) {
+        return ConfigurationDuration.read(REQUEST_TIMEOUT, configuration.get(REQUEST_TIMEOUT),
+                Duration.ofSeconds(15));
     }
 
     // a number of bytes from 1 to the most
@@ -183,17 +207,6 @@ public record Settings(Duration requestTimeout, int retryCount, Duration nap, Du
 
     // an ISO-8601 duration, such as PT5M, of zero or more
     private static Duration duration(ConfigurationMap configuration, String key, Duration otherwise) {
-        if (!configuration.contains(key) || configuration.get(key).isBlank()) {
-            return otherwise;
-        }
-        try {
-            Duration duration = Duration.parse(configuration.get(key).strip());
-            if (duration.isNegative()) {
-                throw new IllegalArgumentException(key + " is below zero");
-            }
-            return duration;
-        } catch (DateTimeParseException _) {
-            throw new IllegalArgumentException(key + " is not an ISO-8601 duration, such as PT5M");
-        }
+        return ConfigurationDuration.read(key, configuration.get(key), otherwise);
     }
 }

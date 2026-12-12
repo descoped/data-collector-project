@@ -74,7 +74,7 @@ public final class Collect {
         Map<String, String> configuration = new LinkedHashMap<>();
         configuration.put("data.collector.content.store", "rawdata");
         configuration.put("rawdata.client.provider", "memory");
-        configuration.put("data.collector.http.hostMapping", hostMapping);
+        configuration.put("data.collector.http.host-mapping", hostMapping);
         return configuration;
     }
 

@@ -16,8 +16,8 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 /**
- * The bundle is read from the secrets provider in data.collector.sslBundle.secrets.provider, here a directory of
- * secret files (mounted), configured with the data.collector.sslBundle.secrets.* keys.
+ * The bundle is read from the secrets provider in data.collector.ssl-bundle.secrets.provider, here a directory of
+ * secret files (mounted), configured with the data.collector.ssl-bundle.secrets.* keys.
  */
 class SecretManagerSSLResourceTest {
 
@@ -26,9 +26,9 @@ class SecretManagerSSLResourceTest {
 
     Map<String, String> configuration(String... keyValues) {
         Map<String, String> values = new LinkedHashMap<>();
-        values.put("data.collector.sslBundle.secrets.provider", "mounted");
-        values.put("data.collector.sslBundle.secrets.mounted.directory", secrets.toString());
-        values.put("data.collector.sslBundle.name", "a-bundle");
+        values.put("data.collector.ssl-bundle.secrets.provider", "mounted");
+        values.put("data.collector.ssl-bundle.secrets.mounted.directory", secrets.toString());
+        values.put("data.collector.ssl-bundle.name", "a-bundle");
         for (int i = 0; i < keyValues.length; i += 2) {
             values.put(keyValues[i], keyValues[i + 1]);
         }
@@ -46,10 +46,10 @@ class SecretManagerSSLResourceTest {
         write("passphrase", "pässphrase".getBytes(StandardCharsets.UTF_8));
         write("anchors", "-----BEGIN CERTIFICATE-----\nMIIC\n-----END CERTIFICATE-----\n".getBytes(StandardCharsets.UTF_8));
         try (SecretManagerSSLResource resource = new SecretManagerSSLResource(configuration(
-                "data.collector.sslBundle.publicCertificate", "certificate",
-                "data.collector.sslBundle.privateCertificate", "key",
-                "data.collector.sslBundle.passphrase", "passphrase",
-                "data.collector.sslBundle.trustCertificates", "anchors"))) {
+                "data.collector.ssl-bundle.public-certificate", "certificate",
+                "data.collector.ssl-bundle.private-certificate", "key",
+                "data.collector.ssl-bundle.passphrase", "passphrase",
+                "data.collector.ssl-bundle.trust-certificates", "anchors"))) {
             assertEquals("a-bundle", resource.bundleName());
             assertEquals("-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----\n", new String(resource.publicCertificate()));
             assertEquals("-----BEGIN PRIVATE KEY-----\nMIIE\n-----END PRIVATE KEY-----\n", new String(resource.privateCertificate()));
@@ -61,8 +61,8 @@ class SecretManagerSSLResourceTest {
     @Test
     void thatAMissingSecretIsEmpty() {
         try (SecretManagerSSLResource resource = new SecretManagerSSLResource(configuration(
-                "data.collector.sslBundle.privateCertificate", "no-such-key",
-                "data.collector.sslBundle.passphrase", "no-such-passphrase"))) {
+                "data.collector.ssl-bundle.private-certificate", "no-such-key",
+                "data.collector.ssl-bundle.passphrase", "no-such-passphrase"))) {
             assertArrayEquals(new char[0], resource.privateCertificate());
             assertArrayEquals(new char[0], resource.passphrase());
             assertArrayEquals(new char[0], resource.trustCertificates(), "no trust anchors configured: cacerts only");
@@ -72,26 +72,26 @@ class SecretManagerSSLResourceTest {
     @Test
     void thatMissingTrustCertificatesAreRefused() {
         try (SecretManagerSSLResource resource = new SecretManagerSSLResource(configuration(
-                "data.collector.sslBundle.trustCertificates", "no-such-anchors"))) {
+                "data.collector.ssl-bundle.trust-certificates", "no-such-anchors"))) {
             IllegalStateException e = assertThrows(IllegalStateException.class, resource::trustCertificates);
-            assertEquals("The secret named by data.collector.sslBundle.trustCertificates is missing or empty", e.getMessage());
+            assertEquals("The secret named by data.collector.ssl-bundle.trust-certificates is missing or empty", e.getMessage());
         }
     }
 
     @Test
     void thatABundleWithoutAProviderIsRefused() {
-        Map<String, String> configuration = Map.of("data.collector.sslBundle.name", "a-bundle");
+        Map<String, String> configuration = Map.of("data.collector.ssl-bundle.name", "a-bundle");
         IllegalStateException e = assertThrows(IllegalStateException.class, () -> new SecretManagerSSLResource(configuration));
-        assertEquals("The certificate bundle has no secrets provider: data.collector.sslBundle.secrets.provider is not set", e.getMessage());
+        assertEquals("The certificate bundle has no secrets provider: data.collector.ssl-bundle.secrets.provider is not set", e.getMessage());
     }
 
     @Test
     void thatABundleWithAnUnknownProviderIsRefusedWithTheSettingsName() {
-        Map<String, String> configuration = Map.of("data.collector.sslBundle.name", "a-bundle",
-                "data.collector.sslBundle.secrets.provider", "no-such-provider");
+        Map<String, String> configuration = Map.of("data.collector.ssl-bundle.name", "a-bundle",
+                "data.collector.ssl-bundle.secrets.provider", "no-such-provider");
         IllegalStateException e = assertThrows(IllegalStateException.class, () -> new SecretManagerSSLResource(configuration));
         assertEquals("The certificate bundle's secrets provider cannot be made: no secrets provider has the name in "
-                + "data.collector.sslBundle.secrets.provider", e.getMessage());
+                + "data.collector.ssl-bundle.secrets.provider", e.getMessage());
         assertNull(e.getCause(), "the provider's own message is not carried");
     }
 
@@ -99,9 +99,9 @@ class SecretManagerSSLResourceTest {
     void thatOnlyTheSecretsKeysArePassedToTheProvider() {
         assertEquals(Map.of("secrets.provider", "google-secret-manager", "secrets.project-id", "a-project"),
                 SecretManagerSSLResource.secretsConfiguration(Map.of(
-                        "data.collector.sslBundle.secrets.provider", "google-secret-manager",
-                        "data.collector.sslBundle.secrets.project-id", "a-project",
-                        "data.collector.sslBundle.passphrase", "passphrase",
+                        "data.collector.ssl-bundle.secrets.provider", "google-secret-manager",
+                        "data.collector.ssl-bundle.secrets.project-id", "a-project",
+                        "data.collector.ssl-bundle.passphrase", "passphrase",
                         "secrets.provider", "safe-configuration")));
     }
 }
