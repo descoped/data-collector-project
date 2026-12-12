@@ -339,7 +339,7 @@ final class Allotments {
         // never takes the renewer's own part or its need
         long owedEach = Math.min(Spending.burst(units), pool / (theirs.size() + 2));
         long owed = owedEach + theirs.stream().mapToLong(one -> Math.max(0, owedEach - one.granted())).sum();
-        long keep = Math.min(free, Math.max(owedEach, use.need()));
+        long keep = Math.clamp(use.need(), Math.min(owedEach, free), free);
         long limit = Math.max(free - owed, keep);
         long wanted = Math.max(Math.max(fair[n - 1] + Math.max(0, unallocated), owedEach), use.need());
         return Math.min(Math.min(wanted, limit), free);

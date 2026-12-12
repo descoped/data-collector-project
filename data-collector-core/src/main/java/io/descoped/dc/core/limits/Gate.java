@@ -304,7 +304,7 @@ final class Gate {
         Waiter me = new Waiter(lock.newCondition());
         ArrayDeque<Waiter> line = place ? waiting : inside;
         line.addLast(me);
-        long until = within == null ? 0 : clocks.now() + Math.min(Math.max(0, within.toNanos()), LONGEST_WAIT_NANOS);
+        long until = within == null ? 0 : clocks.now() + Math.clamp(within.toNanos(), 0, LONGEST_WAIT_NANOS);
         try {
             RunOnHost mine = runs.get(run);
             while (true) {
@@ -403,7 +403,7 @@ final class Gate {
                     // it waits for its start time; woken before it (a new decision, a place given back) or when it
                     // came, it looks again, since the decision may have changed while it waited: the loop reads the
                     // clock anew, so the time the wait had left is not needed
-                    long _ = me.condition.awaitNanos(at - now);
+                    me.condition.awaitNanos(at - now);
                     continue;
                 }
                 line.removeFirst();

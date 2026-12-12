@@ -85,7 +85,7 @@ public class CertificateFactory {
         if (LOG.isInfoEnabled()) {
             LOG.info("Certificate location: {}", scanDirectory.toAbsolutePath().normalize());
         }
-        CertificateScanner scanner = new CertificateScanner(scanDirectory); // TODO refactor CertificateScanner.findSecurityPropertyFilesAndLoad to use BusinessSSLResource
+        CertificateScanner scanner = new CertificateScanner(scanDirectory);
         scanner.scan();
         CertificateFactory.Builder factoryBuilder = new CertificateFactory.Builder();
         scanner.getCertificateBundles().forEach(factoryBuilder::bundle);

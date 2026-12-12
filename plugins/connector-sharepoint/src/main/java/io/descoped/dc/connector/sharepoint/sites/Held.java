@@ -39,7 +39,7 @@ public final class Held {
                     held.drives.computeIfAbsent(site, _ -> new TreeSet<>()).add(key.substring(Parts.DRIVE.length()));
                 }
             } else if (key.startsWith(Parts.LIST)) {
-                // list:{siteId}/{listId}
+                // the word list, a colon, the site's id, a slash and the list's id
                 String site = siteOf(state, key);
                 // a part whose key and site disagree is none of a site's
                 if (site != null && key.startsWith(Parts.LIST + site + "/")) {

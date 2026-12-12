@@ -120,8 +120,9 @@ final class ConnectorGrammar implements Grammar {
                 }
                 case Part.Slot slot -> pieces.add(new Piece.Filled(slot.name(), slot(slot)));
                 case Part.Option(var parts) when next(parts.getFirst()) -> parts(parts);
-                // an option that does not start here is left out
-                case Part.Option _ -> { }
+                case Part.Option _ -> {
+                    // an option that does not start here is left out
+                }
                 case Part.Choice(var choices) -> parts(choice(choices));
                 case Part.Repeat(var parts, var separator) -> {
                     parts(parts);

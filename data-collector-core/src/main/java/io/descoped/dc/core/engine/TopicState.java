@@ -283,8 +283,8 @@ public final class TopicState {
 
         @Override
         public boolean equals(Object other) {
-            return other instanceof Kept kept && Arrays.equals(content, kept.content)
-                    && Arrays.equals(manifest, kept.manifest);
+            return other instanceof Kept(byte[] otherContent, byte[] otherManifest)
+                    && Arrays.equals(content, otherContent) && Arrays.equals(manifest, otherManifest);
         }
 
         @Override

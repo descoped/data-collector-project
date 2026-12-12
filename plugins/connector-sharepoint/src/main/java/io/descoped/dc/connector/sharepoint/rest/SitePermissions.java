@@ -15,6 +15,7 @@ import java.net.URISyntaxException;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Locale;
+import java.util.Optional;
 import java.util.Set;
 
 /**
@@ -52,8 +53,8 @@ public final class SitePermissions {
      */
     static final String KEY = "permissions";
 
-    // a position that holds a document of role assignments, by the thing's base: site:{id}, list:{site}/{list} or
-    // listitem:{site}/{list}/{item}
+    // a position that holds a document of role assignments, by the thing's base: the word site, list or listitem, a
+    // colon, and the ids of the site, the list and the item it is, joined by slashes
     static String document(String base, String hash) {
         return base + "/" + KEY + ":" + hash;
     }
@@ -276,11 +277,11 @@ public final class SitePermissions {
             state = settle(context, part, state, read, Parts.list(site.id(), listId), pass);
         }
         if (items && state.path(ITEMS_PASS).asLong() != pass) {
-            Set<Long> buckets = ListItems.scan(rest, context, held.list(site.id(), listId), site.id(), listId, at,
-                    keepUrls, pass);
-            if (buckets != null) {
+            Optional<Set<Long>> buckets = ListItems.scan(rest, context, held.list(site.id(), listId), site.id(), listId,
+                    at, keepUrls, pass);
+            if (buckets.isPresent()) {
                 // the list was deleted during the scan
-                listGone(context, site.id(), listId, buckets, true, state, part, pass);
+                listGone(context, site.id(), listId, buckets.get(), true, state, part, pass);
                 return;
             }
             state.put(ITEMS_PASS, pass);
@@ -385,7 +386,7 @@ public final class SitePermissions {
         return url.substring(0, end);
     }
 
-    // whether a site is a personal one: its host is {tenant}-my.{domain}
+    // whether a site is a personal one: the first label of its host ends with -my, as in contoso-my.sharepoint.com
     private static boolean personal(String webUrl) {
         try {
             String host = new URI(webUrl).getHost();

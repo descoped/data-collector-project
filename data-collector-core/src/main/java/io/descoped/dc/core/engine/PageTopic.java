@@ -148,22 +148,30 @@ final class PageTopic {
             if (summary.has("started")) {
                 pagesAt(summary, PASS_AT);
             }
-        } else if (before != null) {
-            for (String place : new String[]{SINCE, PASS_AT}) {
-                if (before.has(place)) {
-                    summary.set(place, before.get(place).deepCopy());
-                }
-            }
+        } else {
+            keep(summary, before, SINCE, PASS_AT);
         }
         if (RecordPosition.JOURNEY.equals(pageRecord.kind()) && pageRecord.document() != null) {
             pagesAt(summary, RECORD_AT);
         }
         if (pageRecord.checkpoint().closes() && opening != null) {
             summary.set(CHECKPOINT, opening.deepCopy());
-        } else if (before != null && before.has(CHECKPOINT)) {
-            summary.set(CHECKPOINT, before.get(CHECKPOINT).deepCopy());
+        } else {
+            keep(summary, before, CHECKPOINT);
         }
         return summary;
+    }
+
+    // what the key's summary before held at each place, where it held one, kept in the new summary
+    private static void keep(ObjectNode summary, ObjectNode before, String... places) {
+        if (before == null) {
+            return;
+        }
+        for (String place : places) {
+            if (before.has(place)) {
+                summary.set(place, before.get(place).deepCopy());
+            }
+        }
     }
 
     // where in the page topic a record is: after the message the topic had last as the run began, and after how many

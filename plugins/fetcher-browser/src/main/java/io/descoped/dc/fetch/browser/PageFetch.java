@@ -191,17 +191,22 @@ final class PageFetch {
         sent.values().forEach(AdmittedRequest::close);
         sent.clear();
         for (Waiting stopped : waiting.values()) {
-            try {
-                long left = until - System.nanoTime();
-                if (left <= 0 || !stopped.thread.join(Duration.ofNanos(left))) {
-                    break;
-                }
-            } catch (InterruptedException _) {
-                Thread.currentThread().interrupt();
+            if (!joined(stopped, until)) {
                 break;
             }
         }
         waiting.clear();
+    }
+
+    // waits for the thread of a stopped request until the time is up: false when it is, or the wait was interrupted
+    private static boolean joined(Waiting stopped, long until) {
+        long left = until - System.nanoTime();
+        try {
+            return left > 0 && stopped.thread.join(Duration.ofNanos(left));
+        } catch (InterruptedException _) {
+            Thread.currentThread().interrupt();
+            return false;
+        }
     }
 
     // the browser and its version, as it tells them; nothing when it does not
@@ -551,14 +556,12 @@ final class PageFetch {
                 AdmittedRequest given = null;
                 try {
                     given = context.admit(request, url, method, within);
-                } catch (AdmissionRefusedException _) {
-                    // refused: the request fails in the browser
                 } catch (InterruptedException _) {
                     // stopped: it took nothing, and nothing waits for it; the thread ends interrupted
                     Thread.currentThread().interrupt();
                     return;
-                } catch (RuntimeException _) {
-                    // a limiter that failed lets nothing through
+                } catch (AdmissionRefusedException | RuntimeException _) {
+                    // refused, or a limiter that failed, which lets nothing through: the request fails in the browser
                 }
                 synchronized (this) {
                     if (stopped) {

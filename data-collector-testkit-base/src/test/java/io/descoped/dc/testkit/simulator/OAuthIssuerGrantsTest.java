@@ -52,6 +52,8 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -68,6 +70,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * authorization code grant with a pushed request, PKCE and an ID token, a scripted answer and the record.
  */
 class OAuthIssuerGrantsTest {
+
+    static final Pattern CODE = Pattern.compile("[?&]code=([^&]*)");
 
     static final String CLIENT_ID = "client-1";
     static final String KID = "key-1";
@@ -114,6 +118,13 @@ class OAuthIssuerGrantsTest {
 
     static String encode(String text) {
         return URLEncoder.encode(text, StandardCharsets.UTF_8);
+    }
+
+    // the code of the redirect a person's approval ends with
+    static String code(String redirect) {
+        Matcher code = CODE.matcher(redirect);
+        assertTrue(code.find(), redirect);
+        return code.group(1);
     }
 
     static String basic(String id, String secret) {
@@ -554,7 +565,7 @@ class OAuthIssuerGrantsTest {
         assertTrue(approved.startsWith(redirect + "?code="), approved);
         assertTrue(approved.contains("&state=s1&iss=" + encode(OAuthIssuer.ISSUER)), approved);
         assertEquals(Optional.empty(), issuer.authorize(opened), "the request_uri is taken once");
-        String code = approved.replaceFirst(".*code=([^&]*).*", "$1");
+        String code = code(approved);
 
         String exchange = "grant_type=authorization_code&code=" + code + "&redirect_uri=" + encode(redirect)
                 + "&code_verifier=";
@@ -567,7 +578,7 @@ class OAuthIssuerGrantsTest {
                 + "&redirect_uri=" + encode(redirect) + "&state=s2&nonce=n2&code_challenge=" + s256(verifier)
                 + "&code_challenge_method=S256&scope=" + encode("openid records"), basic(CLIENT_ID, "pw"), null))
                 .get("request_uri")))).orElseThrow();
-        String secondCode = again.replaceFirst(".*code=([^&]*).*", "$1");
+        String secondCode = code(again);
         String secondExchange = "grant_type=authorization_code&code=" + secondCode + "&redirect_uri="
                 + encode(redirect) + "&code_verifier=" + verifier;
         HttpResponse<String> exchanged = token(secondExchange, basic(CLIENT_ID, "pw"));

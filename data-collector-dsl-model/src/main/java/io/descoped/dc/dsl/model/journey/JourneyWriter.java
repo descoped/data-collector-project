@@ -58,23 +58,20 @@ public final class JourneyWriter {
         io.descoped.dc.dsl.syntax.Value url = null;
         List<JourneyLine> lines = new ArrayList<>();
         switch (journey.walk()) {
-            case InBrowser browser -> {
-                url = browser.url() == null ? null : ValueWriter.value(printing, browser.url(), at, "url",
-                        "the URL of " + named);
-                lines.add(ValueWriter.fetch(printing, browser.fetch(), at, named));
-                for (int i = 0; i < browser.steps().size(); i++) {
-                    lines.add(step(printing, browser.steps().get(i), at.part("browserSteps").index(i),
-                            "a step of " + named));
+            case InBrowser(var opens, var fetch, var steps) -> {
+                url = opens == null ? null : ValueWriter.value(printing, opens, at, "url", "the URL of " + named);
+                lines.add(ValueWriter.fetch(printing, fetch, at, named));
+                for (int i = 0; i < steps.size(); i++) {
+                    lines.add(step(printing, steps.get(i), at.part("browserSteps").index(i), "a step of " + named));
                 }
             }
-            case ByRequests requests -> {
+            case ByRequests(var requests, var restart) -> {
                 Set<String> nextNames = new HashSet<>();
-                for (int i = 0; i < requests.requests().size(); i++) {
-                    lines.add(request(printing, requests.requests().get(i), at.part("requests").index(i), i, named,
-                            nextNames));
+                for (int i = 0; i < requests.size(); i++) {
+                    lines.add(request(printing, requests.get(i), at.part("requests").index(i), i, named, nextNames));
                 }
-                if (requests.restart() != null) {
-                    lines.add(RequestWriter.restart(requests.restart(), printing.trivia(at.part("restart"))));
+                if (restart != null) {
+                    lines.add(RequestWriter.restart(restart, printing.trivia(at.part("restart"))));
                 }
             }
         }

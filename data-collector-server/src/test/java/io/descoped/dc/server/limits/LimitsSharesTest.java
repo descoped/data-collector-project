@@ -324,8 +324,8 @@ class LimitsSharesTest {
     @Test
     @Timeout(120)
     void thatAStoreThatIsNotSharedShowsTheBudgetWhole() {
-        source.script(request -> "/items".equals(request.path()) ? Answer.json("{\"items\":[{\"id\":1},{\"id\":2}]}")
-                : Answer.json("{}"));
+        source.script(request -> Answer.json("/items".equals(request.path()) ? "{\"items\":[{\"id\":1},{\"id\":2}]}"
+                : "{}"));
         start();
         client.put("/tasks", """
                 specification shares-alone "a host with a budget of one unit an hour" {

@@ -27,55 +27,55 @@ public final class LimitsObserver implements EngineObserver {
     /**
      * Passes what the limiter decides to a record, until it is followed no more.
      *
-     * @param record the record, or {@code null} for none
+     * @param current the record, or {@code null} for none
      */
-    static void follow(LimitsRecord record) {
-        followed = record;
+    static void follow(LimitsRecord current) {
+        followed = current;
     }
 
     @Override
     public RequestObservation requestStarted(RequestEvent request) {
-        LimitsRecord record = followed;
-        return record == null ? RequestObservation.NONE : record.requestStarted(request);
+        LimitsRecord current = followed;
+        return current == null ? RequestObservation.NONE : current.requestStarted(request);
     }
 
     @Override
     public void limitWindowEnded(HostEvent host, LimitWindow window) {
-        LimitsRecord record = followed;
-        if (record != null) {
-            record.limitWindowEnded(host, window);
+        LimitsRecord current = followed;
+        if (current != null) {
+            current.limitWindowEnded(host, window);
         }
     }
 
     @Override
     public void limitChanged(HostEvent host, int from, int to, String why) {
-        LimitsRecord record = followed;
-        if (record != null) {
-            record.limitChanged(host, from, to, why);
+        LimitsRecord current = followed;
+        if (current != null) {
+            current.limitChanged(host, from, to, why);
         }
     }
 
     @Override
     public void hostPaused(HostEvent host, Instant until, String why) {
-        LimitsRecord record = followed;
-        if (record != null) {
-            record.hostPaused(host, until, why);
+        LimitsRecord current = followed;
+        if (current != null) {
+            current.hostPaused(host, until, why);
         }
     }
 
     @Override
     public void hostBlocked(HostEvent host, String why, boolean last) {
-        LimitsRecord record = followed;
-        if (record != null) {
-            record.hostBlocked(host, why, last);
+        LimitsRecord current = followed;
+        if (current != null) {
+            current.hostBlocked(host, why, last);
         }
     }
 
     @Override
     public void retryRefused(HostEvent host) {
-        LimitsRecord record = followed;
-        if (record != null) {
-            record.retryRefused(host);
+        LimitsRecord current = followed;
+        if (current != null) {
+            current.retryRefused(host);
         }
     }
 }

@@ -1008,7 +1008,7 @@ public class Worker {
 
         private CertificateFactory createSslFactory() {
             if (sslFactoryScanDirectory != null) {
-                // TODO use businessSSLResourceSupplier and implement load ssl bundle secret.properties
+                // the bundles of the folder, each with its secret.properties; a supplier of a bundle is not asked then
                 return CertificateFactory.scanAndCreate(sslFactoryScanDirectory);
             }
             if (businessSSLResourceSupplier == null) {

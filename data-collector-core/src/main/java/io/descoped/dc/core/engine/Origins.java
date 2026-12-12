@@ -142,12 +142,12 @@ public final class Origins {
                     urls.add(crawl.url());
                     crawl.within().forEach(within -> urls.add(within.prefix()));
                 }
-                // dc sends no request to the URLs of a journey in a browser: the browser opens them, where the
-                // operator allows; a journey by requests sends each of its requests
-                case Journey journey -> {
-                    if (journey.walk() instanceof ByRequests requests) {
+                // a journey by requests sends each of its requests
+                case Journey journey when journey.walk() instanceof ByRequests requests ->
                         requests.requests().stream().map(JourneyRequest::url).forEach(urls::add);
-                    }
+                case Journey _ -> {
+                    // dc sends no request to the URLs of a journey in a browser: the browser opens them, where the
+                    // operator allows
                 }
                 case Connector _ -> {
                     // a host in a connector's value is not a host the text writes: it never opens the address guard

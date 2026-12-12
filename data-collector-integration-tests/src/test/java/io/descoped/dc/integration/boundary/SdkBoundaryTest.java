@@ -48,13 +48,14 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * - A plug-in holds, in its own tests, what it takes of dc and that it loads as the server loads it, as a plug-in
  *   written outside this repository does: its tests call the test kit's PluginBoundary (its classes and resources,
  *   resolved dependencies and effective POM take of dc the plug-in API, and in its tests the kit and the simulators,
- *   alone) and PluginCheck. Read from its folder's target/test-classes, which the reactor built before the integration tests;
- *   classes older than their sources, or missing, fail the test, so it never passes on an earlier build.
- * - A simulator of a closed source (simulators/<provider>, the modules io.descoped.dc.simulator.*) is framework, no
- *   plug-in: it requires of dc the test kit's base and the plug-in API alone, and may name its domain.
- * - A collector (collectors/<name>) is a module of tests alone, a named module (src/test/java/module-info.java), and
- *   holds its boundary as a plug-in does, with PluginBoundary in its tests, read from its target/test-classes as a
- *   plug-in's are.
+ *   alone) and PluginCheck. Its tests are read from its folder's target/test-classes, which the reactor built before
+ *   the integration tests, and classes older than their sources, or missing, fail the test, so it never passes on an
+ *   earlier build.
+ * - A simulator of a closed source (a module under simulators, named under io.descoped.dc.simulator) is framework,
+ *   no plug-in: it requires of dc the test kit's base and the plug-in API alone, and may name its domain.
+ * - A collector (a module under collectors) is a module of tests alone, a named module (a module-info.java in its
+ *   test sources), and holds its boundary as a plug-in does, with PluginBoundary in its tests, read from its
+ *   target/test-classes as a plug-in's are.
  */
 class SdkBoundaryTest {
 

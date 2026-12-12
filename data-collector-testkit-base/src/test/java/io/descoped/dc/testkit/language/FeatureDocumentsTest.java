@@ -6,6 +6,8 @@ import io.descoped.dc.api.query.QueryBinding;
 import io.descoped.dc.api.query.QueryLanguage;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.opentest4j.AssertionFailedError;
 import org.opentest4j.MultipleFailuresError;
 
@@ -61,27 +63,17 @@ class FeatureDocumentsTest {
         assertTrue(failed.getMessage().contains("no front matter"), failed.getMessage());
     }
 
-    @Test
-    void theNameOfAQueryLanguageOfDcsCoreIsRefused(@TempDir Path docs) {
-        FeatureDocuments documents = FeatureDocuments.of(new Language("regex")).in(docs);
+    // the name of a query language of dc's core, of a plug-in the image ships, and of a built-in feature
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', quoteCharacter = '"', textBlock = """
+            regex | regex 1 has the name of a feature every server of dc has
+            css   | css 1 has the name of a feature every server of dc has
+            crawl | cannot stand beside dc's features
+            """)
+    void theNameOfAFeatureOfDcIsRefused(String name, String refusal, @TempDir Path docs) {
+        FeatureDocuments documents = FeatureDocuments.of(new Language(name)).in(docs);
         AssertionFailedError failed = assertThrows(AssertionFailedError.class, documents::assertJson);
-        assertTrue(failed.getMessage().contains("regex 1 has the name of a feature every server of dc has"),
-                failed.getMessage());
-    }
-
-    @Test
-    void theNameOfAPlugInTheImageShipsIsRefused(@TempDir Path docs) {
-        FeatureDocuments documents = FeatureDocuments.of(new Language("css")).in(docs);
-        AssertionFailedError failed = assertThrows(AssertionFailedError.class, documents::assertJson);
-        assertTrue(failed.getMessage().contains("css 1 has the name of a feature every server of dc has"),
-                failed.getMessage());
-    }
-
-    @Test
-    void theNameOfABuiltInFeatureIsRefused(@TempDir Path docs) {
-        FeatureDocuments documents = FeatureDocuments.of(new Language("crawl")).in(docs);
-        AssertionFailedError failed = assertThrows(AssertionFailedError.class, documents::assertJson);
-        assertTrue(failed.getMessage().contains("cannot stand beside dc's features"), failed.getMessage());
+        assertTrue(failed.getMessage().contains(refusal), failed.getMessage());
     }
 
     @Test
