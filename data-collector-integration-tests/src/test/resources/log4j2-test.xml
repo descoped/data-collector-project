@@ -22,11 +22,11 @@
                 additivity="false">
             <AppenderRef ref="Console"/>
         </Logger>
-        <Logger name="io.descoped.dc.content.provider.discarding.DiscardingContentStore"
+        <Logger name="io.descoped.dc.content.discarding.DiscardingContentStore"
                 level="${sys:log4j2.level:-${env:LOG4J_LEVEL:-${TEST_LOG_LEVEL}}}" additivity="false">
             <AppenderRef ref="Console"/>
         </Logger>
-        <Logger name="io.descoped.dc.content.provider.discarding.DiscardingContentStreamBuffer"
+        <Logger name="io.descoped.dc.content.discarding.DiscardingContentStreamBuffer"
                 level="${sys:log4j2.level:-${env:LOG4J_LEVEL:-${TEST_LOG_LEVEL}}}" additivity="false">
             <AppenderRef ref="Console"/>
         </Logger>

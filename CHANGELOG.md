@@ -403,10 +403,11 @@ A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2
 - `TestKitApiTest` and `TestKitBaseApiTest` hold every class of the kit's exported packages, with its supertypes,
   fields and nested types, to the types of the JDK, the plug-in API, core's embedding API, JUnit and the kit.
   `CapturedLog` holds a Log4j appender instead of being one, so no logging library's type is in the kit's API.
-- The plug-ins of this repository are under `plugins/`: `plugins/data-collector-content-store-discarding`,
-  `-content-store-rawdata`, `-query-css`, `-limits-postgres`, `-fetcher-browser` and `-connector-sharepoint`. Their
-  module names, artifact ids and packages are the same; a build of one names its folder, as
-  `./mvnw package -pl plugins/data-collector-limits-postgres -am`.
+- The plug-ins of this repository are under `plugins/`, each in a folder of its kind and name:
+  `plugins/content-store-discarding`, `content-store-rawdata`, `query-css`, `limits-postgres`, `fetcher-browser`,
+  `connector-sharepoint`, `draft-odata` and `draft-openapi`. Their module names, artifact ids
+  (`data-collector-<kind>-<name>`) and packages are the same; a build of one names its folder, as
+  `./mvnw package -pl plugins/limits-postgres -am`.
 - A plug-in template, `examples/plugin-template`: the query language `lines`, written as someone outside this
   repository writes a plug-in, on the published plug-in API, test kit and BOM alone, with its contract, its documents
   and a run of a text that uses it. CI builds it after the reactor, from a local repository of its own that holds the

@@ -14,8 +14,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * Made-up walks of the test connector {@code catalog 1} ({@link WalkGenerator}: a catalog, a text, one to three passes
  * after changes of the catalog, each perhaps stopped by a refused publish or the task's limit, and shelves the catalog
  * starts over before the run that goes on), held pass by pass to the reference ({@link WalkOracle}), on one to four
- * places and checkpoints of every size. {@code -Dcomparison.seed=... -Dcomparison.walk=...} runs one again alone,
- * {@code -Dcomparison.walks=...} more.
+ * places and checkpoints of every size. {@code -Dconnector.seed=... -Dconnector.walk=...} runs one again alone,
+ * {@code -Dconnector.walks=...} more.
  */
 class GeneratedWalksTest {
 

@@ -30,7 +30,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /*
  * Pins of the token request of an oauth login, as a closed source (Maskinporten) receives it: the form with the grant
  * in it, and the grant's header and claims, decoded, with the lines of the login filled in from the parameters of the
- * specification. JwtGrantPinTest pins the grant against the simulated Maskinporten; these runs are from text,
+ * specification. JwtGrantPinsTest pins the grant against the simulated Maskinporten; these runs are from text,
  * against the scripted source, which serves the issuer's metadata and keeps the bytes.
  *
  * The bundle is made by the kit's TestKey in a directory the case gives the worker, as the server gives its

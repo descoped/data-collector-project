@@ -30,12 +30,12 @@ final class WalkGenerator {
      */
     static final String TOPIC = "made-up-walks";
 
-    static final String WALKS_PROPERTY = "comparison.walks";
-    static final String WALK_PROPERTY = "comparison.walk";
-    static final String SEED_PROPERTY = "comparison.seed";
+    static final String WALKS_PROPERTY = "connector.walks";
+    static final String WALK_PROPERTY = "connector.walk";
+    static final String SEED_PROPERTY = "connector.seed";
 
     /**
-     * The seed of the cases: {@code -Dcomparison.seed=...}, 1 by default.
+     * The seed of the cases: {@code -Dconnector.seed=...}, 1 by default.
      *
      * @return the seed
      */
@@ -189,7 +189,7 @@ final class WalkGenerator {
     }
 
     /**
-     * The numbers of the cases a run makes: {@code -Dcomparison.walk=...} one, {@code -Dcomparison.walks=...} more.
+     * The numbers of the cases a run makes: {@code -Dconnector.walk=...} one, {@code -Dconnector.walks=...} more.
      *
      * @return the numbers
      */

@@ -706,7 +706,7 @@ of the productions, 49. A new production needs its test and the new count.
 | `LexerTest` | dsl | each lexical rule, and the readings of the grammar the lexer settles |
 | `GrammarTest` | dsl | every production with its smallest valid form, each optional part and each alternative; one test per production of the documents |
 | `LanguageTest` | dsl | no feature takes a word of the core or of another feature; every word stands in a defined block and says what it means; the parser reads each block by its table; the words `auth`, `crawl` and `journey` take |
-| `MistakesTest` | dsl | each file of `src/test/resources/mistakes` gives the diagnostics of its `.txt`, exact message and place; together they cover every `syntax.*` code but the two limits, and every `spec.*` code the parser gives |
+| `DiagnosticsTest` | dsl | each file of `src/test/resources/diagnostics` gives the diagnostics of its `.txt`, exact message and place; together they cover every `syntax.*` code but the two limits, and every `spec.*` code the parser gives |
 | `RecoveryTest`, `LimitsTest` | dsl | two and three mistakes are each reported once; nesting, the most mistakes, a large text and rubbish |
 | `SecretsTest` | dsl, dsl-model | no message shows any part of a string, a raw literal or an expression |
 | `CommentsTest` | dsl | walking the tree (`TokenWalk`) gives back every token and comment of each example, and of `comments/every-place.dc` |
@@ -773,7 +773,7 @@ example: its pull request touched each of the places below.
 5. **The tests of data-collector-dsl.** Add the record to `TokenWalk`, which gives back the tokens of each kind of
    node in order, so `CommentsTest` sees it. `SyntaxDump` reads the records' components and needs no change. A new
    production gets its test in `GrammarTest`, and the count of productions changes. A new mistake gets a file in
-   `src/test/resources/mistakes` with its `.txt`. A golden file of a mistake whose message lists the words that may
+   `src/test/resources/diagnostics` with its `.txt`. A golden file of a mistake whose message lists the words that may
    stand next changes too, since that list now has the new word.
 6. **The model.** When the word says something the model must hold, add it to the record of
    `io.descoped.dc.api.model` (the `Crawl` record has `revisit`), to `SpecificationDump`, and to the model checks of

@@ -25,7 +25,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * What the simulated Maskinporten serves and refuses, as Digdir documents it: the metadata of each environment, a 404
  * for the old path and a request of no environment of it, and the claims of a grant it refuses (an unknown claim, a
  * lifetime over 120 seconds, an aud that is not the issuer). The engine's grants, signed, are in data-collector-core's
- * JwtGrantPinTest; the claims are checked here as the endpoint checks them after the signature. Each environment is
+ * JwtGrantPinsTest; the claims are checked here as the endpoint checks them after the signature. Each environment is
  * served on the kit's host under a name of its own, which tells the issuer its origin, as a case does.
  */
 class MaskinportenIssuerTest {

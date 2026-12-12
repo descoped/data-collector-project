@@ -37,16 +37,16 @@
         <module>simulators/graph</module>
         <module>data-collector-server-base</module>
         <module>data-collector-testutils</module>
-        <module>plugins/data-collector-content-store-discarding</module>
-        <module>plugins/data-collector-content-store-rawdata</module>
-        <module>plugins/data-collector-query-css</module>
-        <module>plugins/data-collector-limits-postgres</module>
-        <module>plugins/data-collector-fetcher-browser</module>
+        <module>plugins/content-store-discarding</module>
+        <module>plugins/content-store-rawdata</module>
+        <module>plugins/query-css</module>
+        <module>plugins/limits-postgres</module>
+        <module>plugins/fetcher-browser</module>
         <module>data-collector-core</module>
         <module>data-collector-testkit</module>
-        <module>plugins/data-collector-connector-sharepoint</module>
-        <module>plugins/data-collector-draft-odata</module>
-        <module>plugins/data-collector-draft-openapi</module>
+        <module>plugins/connector-sharepoint</module>
+        <module>plugins/draft-odata</module>
+        <module>plugins/draft-openapi</module>
         <module>data-collector-server</module>
         <!-- the collectors, the specifications of one domain each with the simulators of their sources and their
              tests, no part of dc; before the integration tests, whose SdkBoundaryTest reads their built tests -->
@@ -91,11 +91,11 @@
              of a full run, which are the tests' own defaults (a run in an IDE is full). Case n is the same case
              whatever the count, so a case that fails in full runs again alone with its -D...case=n. Each is a system
              property of every test JVM; -D on the command line wins, as before. -->
-        <comparison.cases>40</comparison.cases>
-        <comparison.crawls>20</comparison.crawls>
-        <comparison.listings>20</comparison.listings>
-        <comparison.spendings>30</comparison.spendings>
-        <comparison.walks>20</comparison.walks>
+        <engine.cases>40</engine.cases>
+        <engine.crawls>20</engine.crawls>
+        <engine.listings>20</engine.listings>
+        <limits.spendings>30</limits.spendings>
+        <connector.walks>20</connector.walks>
         <grammar.cases>20</grammar.cases>
         <draft.cases>20</draft.cases>
         <sharepoint.walks>10</sharepoint.walks>
@@ -220,11 +220,11 @@
             <id>full</id>
             <properties>
                 <surefire.excludedGroups>live</surefire.excludedGroups>
-                <comparison.cases>400</comparison.cases>
-                <comparison.crawls>200</comparison.crawls>
-                <comparison.listings>200</comparison.listings>
-                <comparison.spendings>300</comparison.spendings>
-                <comparison.walks>200</comparison.walks>
+                <engine.cases>400</engine.cases>
+                <engine.crawls>200</engine.crawls>
+                <engine.listings>200</engine.listings>
+                <limits.spendings>300</limits.spendings>
+                <connector.walks>200</connector.walks>
                 <grammar.cases>200</grammar.cases>
                 <draft.cases>200</draft.cases>
                 <sharepoint.walks>100</sharepoint.walks>
@@ -287,7 +287,7 @@
                 <sonar.issue.ignore.multicriteria.e5.resourceKey>**/io/descoped/dc/core/executor/ModelEngineRun.java</sonar.issue.ignore.multicriteria.e5.resourceKey>
                 <!-- The rawdata client is closed on every failure path (the catch closes it and rethrows), and on success the store it is given to owns it and closes it -->
                 <sonar.issue.ignore.multicriteria.e6.ruleKey>java:S2095</sonar.issue.ignore.multicriteria.e6.ruleKey>
-                <sonar.issue.ignore.multicriteria.e6.resourceKey>**/io/descoped/dc/content/provider/rawdata/RawdataClientContentStoreInitializer.java</sonar.issue.ignore.multicriteria.e6.resourceKey>
+                <sonar.issue.ignore.multicriteria.e6.resourceKey>**/io/descoped/dc/content/rawdata/RawdataClientContentStoreInitializer.java</sonar.issue.ignore.multicriteria.e6.resourceKey>
                 <!-- A literal here is a word of the language, the name of a field of the model, a key of a JSON document or a part of a message, and is read where it stands; a constant for each would hide the text it is -->
                 <sonar.issue.ignore.multicriteria.e7.ruleKey>java:S1192</sonar.issue.ignore.multicriteria.e7.ruleKey>
                 <sonar.issue.ignore.multicriteria.e7.resourceKey>**/io/descoped/dc/dsl/**/*.java</sonar.issue.ignore.multicriteria.e7.resourceKey>
@@ -317,7 +317,7 @@
                 <sonar.issue.ignore.multicriteria.e17.ruleKey>java:S1181</sonar.issue.ignore.multicriteria.e17.ruleKey>
                 <sonar.issue.ignore.multicriteria.e17.resourceKey>**/io/descoped/dc/core/executor/Worker.java</sonar.issue.ignore.multicriteria.e17.resourceKey>
                 <sonar.issue.ignore.multicriteria.e18.ruleKey>java:S1181</sonar.issue.ignore.multicriteria.e18.ruleKey>
-                <sonar.issue.ignore.multicriteria.e18.resourceKey>**/io/descoped/dc/content/provider/rawdata/RawdataClientContentStoreInitializer.java</sonar.issue.ignore.multicriteria.e18.resourceKey>
+                <sonar.issue.ignore.multicriteria.e18.resourceKey>**/io/descoped/dc/content/rawdata/RawdataClientContentStoreInitializer.java</sonar.issue.ignore.multicriteria.e18.resourceKey>
                 <!-- The compare idiom, difference != 0 ? difference : next, reads in the order the keys are compared -->
                 <sonar.issue.ignore.multicriteria.e19.ruleKey>java:S9435</sonar.issue.ignore.multicriteria.e19.ruleKey>
                 <sonar.issue.ignore.multicriteria.e19.resourceKey>**/*.java</sonar.issue.ignore.multicriteria.e19.resourceKey>
@@ -348,7 +348,7 @@
                 <sonar.issue.ignore.multicriteria.e29.resourceKey>**/io/descoped/dc/dsl/core/Parser.java</sonar.issue.ignore.multicriteria.e29.resourceKey>
                 <!-- null is the answer for no such content, no address a URL can be made of, and a request already answered with 400; callers read it so -->
                 <sonar.issue.ignore.multicriteria.e30.ruleKey>java:S1168</sonar.issue.ignore.multicriteria.e30.ruleKey>
-                <sonar.issue.ignore.multicriteria.e30.resourceKey>**/io/descoped/dc/content/provider/discarding/DiscardingContentStreamBuffer.java</sonar.issue.ignore.multicriteria.e30.resourceKey>
+                <sonar.issue.ignore.multicriteria.e30.resourceKey>**/io/descoped/dc/content/discarding/DiscardingContentStreamBuffer.java</sonar.issue.ignore.multicriteria.e30.resourceKey>
                 <sonar.issue.ignore.multicriteria.e31.ruleKey>java:S1168</sonar.issue.ignore.multicriteria.e31.ruleKey>
                 <sonar.issue.ignore.multicriteria.e31.resourceKey>**/io/descoped/dc/core/crawl/CanonicalUrl.java</sonar.issue.ignore.multicriteria.e31.resourceKey>
                 <sonar.issue.ignore.multicriteria.e32.ruleKey>java:S1168</sonar.issue.ignore.multicriteria.e32.ruleKey>
@@ -565,9 +565,9 @@
                 <sonar.issue.ignore.multicriteria.e126.resourceKey>**/io/descoped/dc/fetcher/browser/BrowserFetcherTest.java</sonar.issue.ignore.multicriteria.e126.resourceKey>
                 <!-- A store catches an Error only to fail closed: it closes what it opened and rethrows -->
                 <sonar.issue.ignore.multicriteria.e127.ruleKey>java:S1181</sonar.issue.ignore.multicriteria.e127.ruleKey>
-                <sonar.issue.ignore.multicriteria.e127.resourceKey>**/io/descoped/dc/content/provider/rawdata/ContentKeys.java</sonar.issue.ignore.multicriteria.e127.resourceKey>
+                <sonar.issue.ignore.multicriteria.e127.resourceKey>**/io/descoped/dc/content/rawdata/ContentKeys.java</sonar.issue.ignore.multicriteria.e127.resourceKey>
                 <sonar.issue.ignore.multicriteria.e128.ruleKey>java:S1181</sonar.issue.ignore.multicriteria.e128.ruleKey>
-                <sonar.issue.ignore.multicriteria.e128.resourceKey>**/io/descoped/dc/content/provider/rawdata/RawdataClientContentStore.java</sonar.issue.ignore.multicriteria.e128.resourceKey>
+                <sonar.issue.ignore.multicriteria.e128.resourceKey>**/io/descoped/dc/content/rawdata/RawdataClientContentStore.java</sonar.issue.ignore.multicriteria.e128.resourceKey>
                 <sonar.issue.ignore.multicriteria.e129.ruleKey>java:S1181</sonar.issue.ignore.multicriteria.e129.ruleKey>
                 <sonar.issue.ignore.multicriteria.e129.resourceKey>**/io/descoped/dc/limits/postgres/PostgresHostStateStore.java</sonar.issue.ignore.multicriteria.e129.resourceKey>
                 <!-- The repeated literal is a piece of SQL or of an English message, read where it stands -->
@@ -693,7 +693,7 @@
                 <sonar.issue.ignore.multicriteria.e177.resourceKey>**/io/descoped/dc/core/engine/RequestSender.java</sonar.issue.ignore.multicriteria.e177.resourceKey>
                 <!-- The comment is prose that says what the test is about, not code -->
                 <sonar.issue.ignore.multicriteria.e178.ruleKey>java:S125</sonar.issue.ignore.multicriteria.e178.ruleKey>
-                <sonar.issue.ignore.multicriteria.e178.resourceKey>**/io/descoped/dc/core/JwtGrantPinTest.java</sonar.issue.ignore.multicriteria.e178.resourceKey>
+                <sonar.issue.ignore.multicriteria.e178.resourceKey>**/io/descoped/dc/core/JwtGrantPinsTest.java</sonar.issue.ignore.multicriteria.e178.resourceKey>
                 <!-- The readers of the model take a line of the syntax tree in a case of a switch, and the check that a line
                      stands once (reading.once, first) reports a second one of its kind as a diagnostic. That makes the
                      case a statement, not a guard: a guard that reports, with an empty case after it only for the
@@ -774,11 +774,11 @@
                         <groups>${surefire.groups}</groups>
                         <excludedGroups>${surefire.excludedGroups}</excludedGroups>
                         <systemPropertyVariables>
-                            <comparison.cases>${comparison.cases}</comparison.cases>
-                            <comparison.crawls>${comparison.crawls}</comparison.crawls>
-                            <comparison.listings>${comparison.listings}</comparison.listings>
-                            <comparison.spendings>${comparison.spendings}</comparison.spendings>
-                            <comparison.walks>${comparison.walks}</comparison.walks>
+                            <engine.cases>${engine.cases}</engine.cases>
+                            <engine.crawls>${engine.crawls}</engine.crawls>
+                            <engine.listings>${engine.listings}</engine.listings>
+                            <limits.spendings>${limits.spendings}</limits.spendings>
+                            <connector.walks>${connector.walks}</connector.walks>
                             <grammar.cases>${grammar.cases}</grammar.cases>
                             <draft.cases>${draft.cases}</draft.cases>
                             <sharepoint.walks>${sharepoint.walks}</sharepoint.walks>

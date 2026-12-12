@@ -116,9 +116,9 @@ and the [`uses` line](../glossary.md#uses-line) names every feature the text use
 | [`jq 1`](../language/jq.md) | query language | Queries of JSON. |
 | [`xpath 1`](../language/xpath.md) | query language | Queries of XML. |
 | [`regex 1`](../language/regex.md) | query language | Regular expressions on a text. |
-| [`css 1`](../../plugins/data-collector-query-css/docs/css.md) | query language | CSS selectors on HTML. |
-| [`browser 1`](../../plugins/data-collector-fetcher-browser/docs/browser.md) | fetcher | Pages rendered in a browser. |
-| [`sharepoint 1`](../../plugins/data-collector-connector-sharepoint/docs/sharepoint.md) | connector | SharePoint Online through Microsoft Graph. |
+| [`css 1`](../../plugins/query-css/docs/css.md) | query language | CSS selectors on HTML. |
+| [`browser 1`](../../plugins/fetcher-browser/docs/browser.md) | fetcher | Pages rendered in a browser. |
+| [`sharepoint 1`](../../plugins/connector-sharepoint/docs/sharepoint.md) | connector | SharePoint Online through Microsoft Graph. |
 
 A plug-in a deployment installs is a feature too: a query language, a provider of functions, a provider of signers, a
 fetcher or a connector. The server's image has the fetcher `browser` and the connector `sharepoint`. The server lists

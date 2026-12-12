@@ -143,7 +143,7 @@ Tests: `executor/SpecificationCheckTest` (the order of the steps, an error that 
 a test reads a service through `WorkerInternals` (in `executor`, in core's tests).
 
 Tests: `executor/WorkerTest`, `executor/ModelWorkerBuildTest`, `WorkerPageTopicTest`, `RunEndPinsTest`,
-`EngineEventsPinTest.thatARunWhoseDiscardFailsStillClosesItsTopics`, `TaskDefaultsTest`, `BackgroundRunTest`.
+`EngineEventsPinsTest.thatARunWhoseDiscardFailsStillClosesItsTopics`, `TaskDefaultsTest`, `BackgroundRunTest`.
 
 ## The engine and its threads
 
@@ -170,7 +170,7 @@ stop's failure whichever of its threads ended first; a failure of its own is kep
 content store tell what they do (`ObservedClient`, `ObservedContentStore`).
 
 Tests: `engine/TaskGroupTest`, `StopPinsTest` (a stop before, during and after items, a feed and a retry),
-`ConcurrencyPinsTest` (the places, the read-ahead held back by the places alone), `EngineEventsPinTest`,
+`ConcurrencyPinsTest` (the places, the read-ahead held back by the places alone), `EngineEventsPinsTest`,
 `EngineObserverMetricsTest`, `ThrowingObserverTest`.
 
 ## Functions, items and each
@@ -408,7 +408,7 @@ Tests: `value/ValuesTest`, `value/WipedTextTest`, `TemplateNullTest`, `SecretOri
 In a dry run no login runs: a request is made with each header of its login as `****`.
 
 Tests: `LoginTest`, `OAuthClientTest`, `OAuthBoundTest` (refresh tokens, DPoP, certificate-bound tokens, FAPI 2),
-`JwtGrantPinTest`, `engine/GrantSignerTest`, `engine/DpopTest`, `engine/LoginCookiesTest`, `limits/RenewalsTest`.
+`JwtGrantPinsTest`, `engine/GrantSignerTest`, `engine/DpopTest`, `engine/LoginCookiesTest`, `limits/RenewalsTest`.
 
 ## One request
 
@@ -633,7 +633,7 @@ answered by then from the word's time to now instead of adding them again. A wor
 counted adds nothing and lets nothing be left out, so the count never falls below what dc counted itself.
 
 Tests: `limits/ControllerTest`, `limits/ControllerPropertyTest`, `limits/ControllerConvergenceTest`, `limits/GateTest`,
-`limits/OutcomesTest`, `limits/RetryAfterTest`, `limits/HostStateKeptTest`, `limits/MemoryHostStateStoreTest`,
+`limits/OutcomesTest`, `limits/RetryAfterTest`, `limits/HostStateKeptTest`, `limits/MemoryHostStateStoreContractTest`,
 `limits/LeasesTest`, `limits/SharedHostsTest` (three registries on one shared store against the kit's `Capacity`),
 `limits/AllotmentsTest`, `limits/SharedBudgetsTest` (two registries sharing a host's units),
 `limits/SpendingCasesTest` (made-up cases of one to four instances, with crashes and outages of the store, held to an

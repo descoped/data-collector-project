@@ -7,7 +7,7 @@ import { extensions } from './extensions'
 // one folder, so each folder of docs/ is a collection of its own: docs/ itself (README.md is the documentation's home
 // page, glossary.md the glossary), docs/user/, docs/language/ (README.md its home page), docs/extensions/ (README.md
 // the home page of the extension languages) and docs/developer/. The reference of each plug-in's language is in its
-// module, plugins/<module>/docs/<feature>.md, a collection of its own under /docs/extensions/ (extensions.ts). Each
+// module, plugins/<kind>-<name>/docs/<feature>.md, a collection of its own under /docs/extensions/ (extensions.ts). Each
 // path ends in a slash: every page is a folder in the static output.
 const fields = z.object({
   title: z.string(),

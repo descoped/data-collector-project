@@ -681,7 +681,7 @@ class OAuthClientTest {
                     assertFalse(message.text(key).contains(secret), () -> key + ": " + message.text(key));
                 }
             }
-            String health = WorkerHealthPinTest.rendered(engineCase.health(run)).toString();
+            String health = WorkerHealthPinsTest.rendered(engineCase.health(run)).toString();
             assertFalse(health.contains(secret), health);
             log.lines().forEach(line -> assertFalse(line.contains(secret), line));
         }

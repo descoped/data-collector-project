@@ -106,13 +106,10 @@ class EmbeddingApiTest {
                         .filter(ModuleDescriptor.Exports::isQualified)
                         .map(export -> export.source() + " to " + new TreeSet<>(export.targets()))
                         .collect(Collectors.toSet()));
-        // opened to every module, for reflection at run time alone: the packages the tests are compiled into
+        // opened to every module, for reflection at run time alone: the package the tests' controllers are compiled into
         assertEquals(Set.of(
                         "io.descoped.dc.core",
-                        "io.descoped.dc.core.controller",
-                        "io.descoped.dc.core.health to [com.fasterxml.jackson.databind, io.descoped.dc.application]",
-                        "io.descoped.dc.core.server",
-                        "io.descoped.dc.core.service"),
+                        "io.descoped.dc.core.health to [com.fasterxml.jackson.databind, io.descoped.dc.application]"),
                 descriptor.opens().stream()
                         .map(opens -> opens.source()
                                 + (opens.isQualified() ? " to " + new TreeSet<>(opens.targets()) : ""))

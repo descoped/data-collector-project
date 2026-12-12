@@ -34,7 +34,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * are never a language (2), no token spans a line end (4), the escapes of a string (5), a <code>${</code> in a string (6),
  * ASCII letters and a trailing {@code -} in a name (7), the units of a duration and {@code 200..206} (8), {@code //}
  * in a literal is not a comment (9). Readings 10 to 13 are about the grammar and are in {@link GrammarTest} and
- * {@link MistakesTest}; reading 3 is gone, since bindings are now written in braces.
+ * {@link DiagnosticsTest}; reading 3 is gone, since bindings are now written in braces.
  */
 class LexerTest {
 

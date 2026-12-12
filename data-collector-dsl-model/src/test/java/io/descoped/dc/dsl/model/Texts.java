@@ -25,7 +25,7 @@ import static org.junit.jupiter.api.Assertions.fail;
 final class Texts {
 
     static final Path RESOURCES = Path.of("src/test/resources");
-    static final Path MISTAKES = Path.of("../data-collector-dsl/src/test/resources/mistakes");
+    static final Path SYNTAX_DIAGNOSTICS = Path.of("../data-collector-dsl/src/test/resources/diagnostics");
     static final Path PAGE_MODEL = Path.of("../data-collector-api/src/test/resources/page-model");
     /**
      * The repository root: the nearest directory above the working directory that has the Maven wrapper's

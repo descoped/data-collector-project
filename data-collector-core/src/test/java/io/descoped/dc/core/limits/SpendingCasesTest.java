@@ -43,8 +43,8 @@ import static org.junit.jupiter.api.Assertions.fail;
  * started no attempt in a hold it read, or took at a renewal; that its rate clock was kept (a burst of a sixtieth, then
  * the mean rate); and that it gave back every reserve, unless it crashed.
  * <p>
- * A case that breaks it is made smaller and printed with its seed and number: {@code -Dcomparison.seed=...
- * -Dcomparison.spending=...} runs it again alone, {@code -Dcomparison.spendings=...} runs more.
+ * A case that breaks it is made smaller and printed with its seed and number: {@code -Dlimits.seed=...
+ * -Dlimits.spending=...} runs it again alone, {@code -Dlimits.spendings=...} runs more.
  */
 class SpendingCasesTest {
 
@@ -128,14 +128,14 @@ class SpendingCasesTest {
     record Renewed(int instance, long at, long holdUntil) implements Event {
     }
 
-    // the cases of a full run; the fast tier runs fewer (the root POM's comparison.spendings)
+    // the cases of a full run; the fast tier runs fewer (the root POM's limits.spendings)
     private static final int SPENDINGS = 300;
 
     @Test
     void thatEveryCaseKeepsItsBudgets() {
-        long seed = Long.getLong("comparison.seed", 1);
-        Integer only = Integer.getInteger("comparison.spending");
-        int count = Integer.getInteger("comparison.spendings", SPENDINGS);
+        long seed = Long.getLong("limits.seed", 1);
+        Integer only = Integer.getInteger("limits.spending");
+        int count = Integer.getInteger("limits.spendings", SPENDINGS);
         List<Integer> numbers = only != null ? List.of(only) : IntStream.range(0, count).boxed().toList();
         List<Integer> broken = new ArrayList<>();
         Case first = null;

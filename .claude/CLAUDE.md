@@ -296,8 +296,8 @@ dc writes of its own has no request and the resource type `record`. The
   `_host-limits` there, so a build starts from nothing.
 - Test tiers (owner's decision, 2026-12-12; `docs/developer/build.md`, *Test tiers*): **fast** is `./mvnw verify` and
   CI on a pull request: every test but those tagged `load` or `live`, the made-up suites with seed 1 and about a tenth
-  of their cases (the root POM's properties `comparison.cases` 40, `.crawls` 20, `.listings` 20, `.spendings` 30,
-  `.walks` 20, `grammar.cases` 20, `draft.cases` 20, `sharepoint.walks` 10, each given to every test JVM by Surefire;
+  of their cases (the root POM's properties `engine.cases` 40, `.crawls` 20, `.listings` 20, `limits.spendings`
+  30, `connector.walks` 20, `grammar.cases` 20, `draft.cases` 20, `sharepoint.walks` 10, each given to every test JVM by Surefire;
   `-D` wins). **full** is `./mvnw verify -P full` and CI on a push to master, nightly on master and on a pull request
   labelled `full-tests`: the full counts (the tests' own defaults, the counts named below), the tests tagged `load`,
   and the made-up cases of core on one processor. **live** is `-P live` and `live.yml`. Case n is made from the seed
@@ -309,16 +309,16 @@ dc writes of its own has no request and the resource type `record`. The
   list or a feed paged by position or by page, ending at a null next or a `stop when`, read ahead 0 to 5; seed 1, about
   half with a fault, each resumed after its fault) and requires each to keep the guarantees of the stream
   (`CaseGuarantees`, with the kit's `StreamGuarantees`). A case that breaks one is made smaller and printed with its seed and number:
-  `-Dcomparison.seed=… -Dcomparison.case=…` runs it again, `-Dcomparison.cases=…` runs more. The test is never weakened
+  `-Dengine.seed=… -Dengine.case=…` runs it again, `-Dengine.cases=…` runs more. The test is never weakened
   to hide a broken case. CI's full tier runs it a second time on one processor, in a job of its own. It also runs 200 made-up crawls
   (`CrawlGenerator`, held message for message to `CrawlOracle`, which works the crawl out on one thread from the site and
-  the text alone, each also resumed after its fault, and each that ends recrawled on its unchanged site): `-Dcomparison.crawl=…` runs one, `-Dcomparison.crawls=…` more. And 200 made-up cases of more than one listing (`ListingGenerator`, a random of its own: a list then a feed, two lists, two feeds, a new job id each run), each run with a fault, resumed and run again after its source grew, held to `ListingOracle`: `-Dcomparison.listing=…` runs one, `-Dcomparison.listings=…` more.
+  the text alone, each also resumed after its fault, and each that ends recrawled on its unchanged site): `-Dengine.crawl=…` runs one, `-Dengine.crawls=…` more. And 200 made-up cases of more than one listing (`ListingGenerator`, a random of its own: a list then a feed, two lists, two feeds, a new job id each run), each run with a fault, resumed and run again after its source grew, held to `ListingOracle`: `-Dengine.listing=…` runs one, `-Dengine.listings=…` more.
   `GeneratedWalksTest` (data-collector-samples, where the test connectors are installed) runs 200 made-up walks of the
   connector `catalog 1` (`WalkGenerator`, seed 1: a catalog, a text, one to three passes after changes of the catalog,
   each perhaps stopped by a refused publish or the task's limit, shelves the catalog starts over before the run that
   goes on, one to four places, checkpoints of every size), held pass by pass to `WalkOracle`, which works each pass
-  out from the catalog's state on one thread: `-Dcomparison.seed=… -Dcomparison.walk=…` runs one,
-  `-Dcomparison.walks=…` more.
+  out from the catalog's state on one thread: `-Dconnector.seed=… -Dconnector.walk=…` runs one,
+  `-Dconnector.walks=…` more.
   `GeneratedGrammarTest` (data-collector-dsl-model) makes up 200 connectors within the language's rules (seed 1),
   with texts from their parts, each of which must read, print in the formatter's layout and read back to the same
   model: `-Dgrammar.seed=… -Dgrammar.case=…` runs one again, `-Dgrammar.cases=…` more.

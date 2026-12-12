@@ -41,10 +41,11 @@ service, except the tests tagged `live` (see [Live tests](#live-tests)), which t
 |---|---|
 | `pom.xml` (root) | Parent and aggregator, `io.descoped.dc:data-collector-project`. The list of modules, the JDK, the version of every dependency (properties), the versions and settings of the plugins (`pluginManagement`), the profiles, the repository of SNAPSHOTs it reads, and the enforcer plugin. |
 | `data-collector-bom/pom.xml` | The BOM. It manages the versions of the SDK's modules and of safe-buffers, and nothing else. |
-| `plugins/<module>` | The plug-ins of this repository (`discarding`, `rawdata`, `css`, `postgres`, `browser`, `sharepoint`), modules of the reactor like the others, each with its documents in its `docs`. Their parent is the root POM, two folders up (`relativePath`). |
+| `plugins/<kind>-<name>` | The plug-ins of this repository (`content-store-discarding`, `content-store-rawdata`, `query-css`, `limits-postgres`, `fetcher-browser`, `connector-sharepoint`, `draft-odata`, `draft-openapi`), modules of the reactor like the others, artifacts `data-collector-<kind>-<name>`, each with its documents in its `docs` when it has a feature of the language. Their parent is the root POM, two folders up (`relativePath`). |
+| `collectors/<name>` | The collectors, one module each of tests alone on the test kit, artifacts `data-collector-collectors-<name>` ([collectors/README.md](../../collectors/README.md)). Their parent is `collectors/pom.xml`, which holds only their group and settings. |
 | `simulators/<provider>` | The simulators of closed sources (`maskinporten`, `entra`, `helseid`, `graph`), framework of the tests on the kit's base alone, artifacts `data-collector-simulator-<provider>`. Their parent is the root POM, two folders up. |
 | `<module>/pom.xml` | The dependencies of the module, its `lint.exclusions`, and the `argLine` of its tests where it needs one. |
-| `<module>/src/main/java/module-info.java` | The module descriptor of every module but testutils, testkit-base and testkit. |
+| `<module>/src/main/java/module-info.java` | The module descriptor of every module with main code but testutils and testkit, whose descriptor is in `src/main/module` (core compiles its `src/main/java`). A module of tests alone, such as a collector, has its descriptor in `src/test/java`. |
 | `examples/plugin-template` | A plug-in built as an outsider builds one, on the published plug-in API, test kit and BOM; no module of the reactor ([Plug-in template](#ci)). |
 | `examples/embedding` | An application that embeds dc, built as an outsider builds one, on the published core, dsl-model, content store `rawdata`, test kit and BOM; no module of the reactor ([Embedding](#ci)). |
 | `mvnw`, `mvnw.cmd`, `.mvn/wrapper/maven-wrapper.properties` | The Maven wrapper: which Maven is used, and the checksum of its download. |
@@ -81,6 +82,9 @@ The root POM is the parent of every module and lists them in `<modules>` in the 
 | `data-collector-fetcher-browser` | `io.descoped.dc.fetcher.browser` | no | yes |
 | `data-collector-core` | `io.descoped.dc.core` | yes | yes |
 | `data-collector-testkit` | `io.descoped.dc.testkit` | yes | yes |
+| `data-collector-connector-sharepoint` | `io.descoped.dc.connector.sharepoint` | no | yes |
+| `data-collector-draft-odata` | `io.descoped.dc.draft.odata` | no | yes |
+| `data-collector-draft-openapi` | `io.descoped.dc.draft.openapi` | no | yes |
 | `data-collector-server` | `io.descoped.dc.server` | no | yes |
 | `data-collector-integration-tests` | none (class path) | no | no |
 | `collectors` | each collector's tests a module of their own, `io.descoped.dc.collectors.<name>.tests` | no | no |
@@ -343,18 +347,18 @@ the root POM's property of the same name, which `-P full` changes and `-D` on th
 
 | Suite | Module | Property | Fast | Full |
 |---|---|---|---|---|
-| `GeneratedCasesTest`, made-up specifications | data-collector-core | `comparison.cases` | 40 | 400 |
-| `GeneratedCasesTest`, made-up crawls | data-collector-core | `comparison.crawls` | 20 | 200 |
-| `GeneratedCasesTest`, made-up listings | data-collector-core | `comparison.listings` | 20 | 200 |
-| `SpendingCasesTest`, made-up budgets | data-collector-core | `comparison.spendings` | 30 | 300 |
-| `GeneratedWalksTest`, made-up walks of `catalog 1` | data-collector-integration-tests | `comparison.walks` | 20 | 200 |
+| `GeneratedCasesTest`, made-up specifications | data-collector-core | `engine.cases` | 40 | 400 |
+| `GeneratedCasesTest`, made-up crawls | data-collector-core | `engine.crawls` | 20 | 200 |
+| `GeneratedCasesTest`, made-up listings | data-collector-core | `engine.listings` | 20 | 200 |
+| `SpendingCasesTest`, made-up budgets | data-collector-core | `limits.spendings` | 30 | 300 |
+| `GeneratedWalksTest`, made-up walks of `catalog 1` | data-collector-integration-tests | `connector.walks` | 20 | 200 |
 | `GeneratedGrammarTest`, made-up connectors | data-collector-dsl-model | `grammar.cases` | 20 | 200 |
 | `GeneratedDraftsTest`, made-up outlines | data-collector-dsl-model | `draft.cases` | 20 | 200 |
-| `SharePointWalksTest`, made-up walks of a tenant | plugins/data-collector-connector-sharepoint | `sharepoint.walks` | 10 | 100 |
+| `SharePointWalksTest`, made-up walks of a tenant | plugins/connector-sharepoint | `sharepoint.walks` | 10 | 100 |
 
 The full counts are the tests' own defaults, so a test run from an IDE is full. Case n is made from the seed and n
 alone, so it is the same case in either tier: a case that fails in a full run runs again alone with its `-D...case=n`
-(`comparison.case`, `.crawl`, `.listing`, `.spending`, `.walk`, `grammar.case`, `draft.case`, `sharepoint.walk`).
+(`engine.case`, `.crawl`, `.listing`, `limits.spending`, `connector.walk`, `grammar.case`, `draft.case`, `sharepoint.walk`).
 What a suite checks of the whole set, that its cases cover every shape and every kind of fault, holds only at the
 full count, so the fast tier leaves it out.
 
@@ -387,8 +391,8 @@ the API's loader among them, so the kit's `PluginCheck` reaches it with no flag 
 every member of the kit, so the kit's jars hold no class that gives out a type of core, whatever its visibility
 (`TestKitApiTest`): what dc's own tests reach of a case's worker (`CaseEngine`) is in
 `data-collector-testkit/src/engine/java`, which core and the integration tests compile into their tests. `PluginBoundary` refuses an
-`argLine` or a compiler's argument that changes a module of dc. Core opens four packages to every module, for its
-tests; `OpenPackagesTest` holds them to the tests' anchor class alone. Every plug-in has a test that loads it as the server loads it
+`argLine` or a compiler's argument that changes a module of dc. Core opens one package to every module, `io.descoped.dc.core`,
+for its tests; `OpenPackagesTest` holds it to the tests' anchor class alone. Every plug-in has a test that loads it as the server loads it
 (`PluginCheck.assertLoads`).
 
 The root POM gives every test a timeout of 5 minutes (`junit.jupiter.execution.timeout.default`, from
@@ -495,8 +499,8 @@ the stream (`CaseGuarantees`, with the kit's `StreamGuarantees`). It also runs 2
 recrawled on its unchanged site, and the recrawl is held to the crawl. And it runs 200 made-up specifications of more than
 one listing (`ListingGenerator`, from a random of its own, so the 400 cases stay as they are): a list then a feed, two
 lists, two feeds, a job created again with a new id. Each runs three times on one topic, with a fault, resumed, and
-after its source grew, held message for message to `ListingOracle`; `-Dcomparison.listing=…` runs one,
-`-Dcomparison.listings=…` more. The same seed and number give the same case on every machine. These are the counts
+after its source grew, held message for message to `ListingOracle`; `-Dengine.listing=…` runs one,
+`-Dengine.listings=…` more. The same seed and number give the same case on every machine. These are the counts
 of the full tier; the fast tier runs 40 cases, 20 crawls and 20 listings (see [Test tiers](#test-tiers)).
 
 A case that breaks a guarantee is made smaller (`CaseShrinker`) and printed with its seed and number, its text, the
@@ -505,13 +509,13 @@ script of its source and its outcome. These system properties run other cases:
 ```sh
 # one case again, alone
 ./mvnw test -pl data-collector-core -am -Dtest=GeneratedCasesTest -Dsurefire.failIfNoSpecifiedTests=false \
-    -Dcomparison.seed=1 -Dcomparison.case=137
+    -Dengine.seed=1 -Dengine.case=137
 # one crawl again, alone
 ./mvnw test -pl data-collector-core -am -Dtest=GeneratedCasesTest -Dsurefire.failIfNoSpecifiedTests=false \
-    -Dcomparison.seed=1 -Dcomparison.crawl=42
+    -Dengine.seed=1 -Dengine.crawl=42
 # another seed, and more cases and crawls
 ./mvnw test -pl data-collector-core -am -Dtest=GeneratedCasesTest -Dsurefire.failIfNoSpecifiedTests=false \
-    -Dcomparison.seed=7 -Dcomparison.cases=2000 -Dcomparison.crawls=1000
+    -Dengine.seed=7 -Dengine.cases=2000 -Dengine.crawls=1000
 ```
 
 The test is never weakened to hide a broken case. Only a run of at least the full set also checks that the cases
@@ -542,19 +546,19 @@ environment variable is not set, so a build without them passes. CI starts all t
 
 | Test | Service | Environment |
 |---|---|---|
-| `PostgresHostStateStoreTest` (data-collector-limits-postgres) | PostgreSQL 18 | `DC_LIMITS_POSTGRES_HOST` (without it the tests skip), `DC_LIMITS_POSTGRES_PORT`, `DC_LIMITS_POSTGRES_USER`, `DC_LIMITS_POSTGRES_DATABASE`, `DC_LIMITS_POSTGRES_PASSWORD` |
+| `PostgresHostStateStoreContractTest` (data-collector-limits-postgres) | PostgreSQL 18 | `DC_LIMITS_POSTGRES_HOST` (without it the tests skip), `DC_LIMITS_POSTGRES_PORT`, `DC_LIMITS_POSTGRES_USER`, `DC_LIMITS_POSTGRES_DATABASE`, `DC_LIMITS_POSTGRES_PASSWORD` |
 | `LightpandaTest` (data-collector-fetcher-browser) | Lightpanda, its DevTools endpoint | `DC_BROWSER_ENDPOINT` (`ws://127.0.0.1:9222/`), `DC_BROWSER_SITE_HOST` (the host the browser reaches the test's site by, `host.docker.internal`), `DC_BROWSER_SITE_BIND` (the address the site listens on, `127.0.0.1` by default) |
 | `ChromiumTest` (data-collector-fetcher-browser) | Chromium (`chromedp/headless-shell`) behind a Squid egress proxy | `DC_CHROMIUM_ENDPOINT` (`http://127.0.0.1:9223`), `DC_CHROMIUM_EGRESS` (the proxy as the browser reaches it, `http://egress:3128`), and the two `DC_BROWSER_SITE_*` |
 
 To run them on a workstation, start the services as the steps `Lightpanda` and `Chromium` of `ci.yml` do (the same
-images by digest, the same flags; Squid with `plugins/data-collector-fetcher-browser/src/test/egress/squid.conf`), and give the
+images by digest, the same flags; Squid with `plugins/fetcher-browser/src/test/egress/squid.conf`), and give the
 same variables. A PostgreSQL 18 on localhost is enough for the first:
 
 ```sh
 docker run -d --name dc-postgres -e POSTGRES_USER=dc -e POSTGRES_DB=dc -e POSTGRES_PASSWORD=dc \
     -p 127.0.0.1:5432:5432 postgres:18
 DC_LIMITS_POSTGRES_HOST=localhost DC_LIMITS_POSTGRES_USER=dc DC_LIMITS_POSTGRES_DATABASE=dc \
-    DC_LIMITS_POSTGRES_PASSWORD=dc ./mvnw verify -pl plugins/data-collector-limits-postgres -am
+    DC_LIMITS_POSTGRES_PASSWORD=dc ./mvnw verify -pl plugins/limits-postgres -am
 ```
 
 The plug-ins' tests extend the contracts of their kinds (`FetcherContract`, `HostStateStoreContract`, ...), which
@@ -648,7 +652,7 @@ The jobs, in the order they start:
 | `Made-up cases on one processor` | In the full tier only: `GeneratedCasesTest` of core again, at its full counts (`-P full`), with `JDK_JAVA_OPTIONS=-XX:ActiveProcessorCount=1` and `-Djacoco.skip=true`. |
 | `Javadoc` | `./mvnw javadoc:javadoc` of every module, doclint's warnings failing it. |
 | `Plug-in template` | Builds `examples/plugin-template` with `-f` and `--no-snapshot-updates`, as an outsider builds a plug-in, on the plug-in API, the test kit and the BOM that `Compile` installed: on the branch's artifacts, never on a newer SNAPSHOT of maven.descoped.io. On a machine of your own, install them into a folder you throw away: `-Dmaven.repo.local=<folder> --no-snapshot-updates install -pl data-collector-bom,data-collector-testkit -am -DskipTests`, then the template's build with the same two options. |
-| `Embedding` | Builds `examples/embedding` in the same way, on core, dsl-model, the content store `rawdata`, the test kit and the BOM that `Compile` installed; on a machine of your own, as the template, with `data-collector-core,data-collector-dsl-model,plugins/data-collector-content-store-rawdata` beside the BOM and the kit in `-pl`. |
+| `Embedding` | Builds `examples/embedding` in the same way, on core, dsl-model, the content store `rawdata`, the test kit and the BOM that `Compile` installed; on a machine of your own, as the template, with `data-collector-core,data-collector-dsl-model,plugins/content-store-rawdata` beside the BOM and the kit in `-pl`. |
 | `Images` | Builds the three images (`regular`, `distroless`, `debug`) from the build's jars for the runner's platform, pushes none, checks each (below), and starts the stack. |
 | `SonarCloud` (`sonar`) | After the test jobs, on a pull request and a push to `master`: their JaCoCo data put back at each module (core's two jobs' joined), then `verify -DskipTests` with `-P sonar,coverage`, which writes each module's report and the reactor's (`data-collector-coverage`) without compiling again, and the scanner with the secret `SONARCLOUD_TOKEN`. On a pull request it waits for the quality gate (`sonar.qualitygate.wait`) and fails the build when the gate fails. On `master` it has `continue-on-error`, so an outage or a fault of the token does not fail master's build. A pull request from a fork gets no secrets, so it is built and tested but not analysed. |
 | `Build (JDK 27)` (`build`) | Passes when every job above passed or was left out on purpose (`SonarCloud`; `Made-up cases on one processor` in the fast tier, which in the full tier must pass); the check `release.yml` asks for by name. |

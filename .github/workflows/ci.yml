@@ -197,21 +197,21 @@ jobs:
             tests: '**/Test*,**/*Test,**/*Tests,**/*TestCase,!*GoldenRunTest,!Generated*Test,!**/core/limits/**'
           - name: SharePoint
             key: sharepoint
-            modules: plugins/data-collector-connector-sharepoint
+            modules: plugins/connector-sharepoint
           - name: server
             key: server
             modules: data-collector-server
           - name: browser and PostgreSQL
             key: services
             services: true
-            modules: plugins/data-collector-fetcher-browser,plugins/data-collector-limits-postgres
+            modules: plugins/fetcher-browser,plugins/limits-postgres
           - name: integration tests
             key: integration-tests
             modules: data-collector-integration-tests
           - name: the language, the test kit, the collectors and the rest
             key: rest
             modules: >-
-              !data-collector-core,!plugins/data-collector-connector-sharepoint,!data-collector-server,!plugins/data-collector-fetcher-browser,!plugins/data-collector-limits-postgres,!data-collector-integration-tests,!data-collector-coverage
+              !data-collector-core,!plugins/connector-sharepoint,!data-collector-server,!plugins/fetcher-browser,!plugins/limits-postgres,!data-collector-integration-tests,!data-collector-coverage
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
@@ -275,7 +275,7 @@ jobs:
 
       # Chromium, the browser of a journey's session, from chromedp/headless-shell pinned by digest and unchanged, as
       # an operator runs it: behind an egress proxy (Squid, Canonical's image,
-      # plugins/data-collector-fetcher-browser/src/test/egress) that lets through the test's site alone and refuses
+      # plugins/fetcher-browser/src/test/egress) that lets through the test's site alone and refuses
       # loopback, private, link-local, shared and metadata addresses but the site's, its CDP port on the loopback
       # address only and at a fixed number. Each session ends its browser; the image's own start script (run.sh) runs
       # in a loop, so a fresh browser is there as soon as the last one ended, in the same container as a restart by
@@ -292,7 +292,7 @@ jobs:
           echo "$gateway/32" > "$egress/site-address"
           docker network create dc-browser
           docker run -d --name egress --network dc-browser --add-host=host.docker.internal:host-gateway \
-            -v "$PWD/plugins/data-collector-fetcher-browser/src/test/egress/squid.conf:/etc/squid/squid.conf:ro" \
+            -v "$PWD/plugins/fetcher-browser/src/test/egress/squid.conf:/etc/squid/squid.conf:ro" \
             -v "$egress/allowed-hosts:/etc/squid/allowed-hosts:ro" -v "$egress/site-address:/etc/squid/site-address:ro" \
             ubuntu/squid:7.2-26.04_stable@sha256:51e524f1b8c72b5ce15c288ba0b1618771cee09dc1a317b0dd7d81dc4f441312
           docker run -d --name chromium --network dc-browser -p 127.0.0.1:9223:9222 --entrypoint /bin/bash \
@@ -537,9 +537,9 @@ jobs:
             "$probe/module-info.java" "$probe/ci/probe/Probe.java"
           jar --create --file image-plugins/probe/probe.jar -C plugin-classes .
           chmod -R a+rX image-plugins
-          graph=plugins/data-collector-draft-odata/src/test/resources/documents/graph-v1.0-cut.xml
-          shaped=plugins/data-collector-draft-openapi/src/test/resources/documents/confluence-shaped.json
-          helpdesk=plugins/data-collector-draft-openapi/src/test/resources/documents/helpdesk.yaml
+          graph=plugins/draft-odata/src/test/resources/documents/graph-v1.0-cut.xml
+          shaped=plugins/draft-openapi/src/test/resources/documents/confluence-shaped.json
+          helpdesk=plugins/draft-openapi/src/test/resources/documents/helpdesk.yaml
           for target in regular distroless debug; do
             docker build --quiet --target "$target" --tag "data-collector:$target" data-collector-server
             container="$(docker create "data-collector:$target")"
@@ -553,7 +553,7 @@ jobs:
             check "$target" data-collector-server/src/test/resources/check/browser.dc 0 '/spec.dc: valid'
             check "$target" data-collector-server/src/test/resources/check/unknown-feature.dc 1 \
               '/spec.dc: ERROR spec.unknown-feature (specification) (uses\[sign\]) at /spec.dc:2:15: The feature sign is not one dc has: *'
-            check "$target" plugins/data-collector-connector-sharepoint/specs/sharepoint.dc 0 '/spec.dc: valid'
+            check "$target" plugins/connector-sharepoint/specs/sharepoint.dc 0 '/spec.dc: valid'
             # the third command drafts from Graph's cut with the reader odata the image ships: the text alone on
             # standard output, its first line the draft's, and the status 0
             status=0

@@ -4,7 +4,7 @@ description: >-
   The standard and the way of working for Data Collector's documentation site (site/, a krantho static site) and its
   landing page, and for the documentation it shows: docs/user ("Using dc", for operators who run the server and write
   specifications), docs/language ("The specification language", the reference of each feature), docs/extensions
-  ("Extension languages", with the reference each plug-in keeps in plugins/<module>/docs), docs/developer
+  ("Extension languages", with the reference each plug-in keeps in plugins/<kind>-<name>/docs), docs/developer
   ("Developing with dc", for those who write plug-ins, embed dc or change it) and the root (index, What's new, roadmap,
   glossary). Use whenever a task touches site/ or docs/, the landing page's words, rows or figures, the sidebar, the
   Pages workflow, or a document's structure, front matter or links.
@@ -29,7 +29,7 @@ for this repository (`site-plan-*.md`, and `docs-rewrite-brief-*.md` for the map
   Developing with dc (`docCollections` in `site/lib/krantho.ts`). Within a group, by `order`, then title, indented
   under `section`.
 - **Extension languages** (owner's decision, 2026-12-11): the reference of each plug-in's language stays in the
-  plug-in's module, `plugins/<module>/docs/<feature>.md`, written from its tables, and the site shows it from there
+  plug-in's module, `plugins/<kind>-<name>/docs/<feature>.md`, written from its tables, and the site shows it from there
   at `/docs/extensions/<feature>/` (`site/extensions.ts` reads `plugins/` at build); `docs/extensions/README.md`
   says what an extension language is. A new plug-in's reference joins the section with no change to `docs/` or
   `site/`; dc's documents link to it and hold none of it.

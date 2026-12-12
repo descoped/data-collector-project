@@ -561,7 +561,7 @@ class LoginTest {
 
             assertEquals(RunStatus.COMPLETED, ending.status(), ending.causes()::toString);
             assertEquals("Bearer tok-7", lines(engineCase, "GET /detail/").getFirst().header("X-Session"), "it is sent");
-            String health = WorkerHealthPinTest.rendered(engineCase.health(run)).toString();
+            String health = WorkerHealthPinsTest.rendered(engineCase.health(run)).toString();
             assertFalse(health.contains("tok-7"), health);
             assertFalse(health.contains(SECRET), health);
             List<Message> messages = engineCase.messages("login");

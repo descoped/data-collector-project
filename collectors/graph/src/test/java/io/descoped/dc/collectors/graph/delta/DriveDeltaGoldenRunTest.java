@@ -29,16 +29,19 @@ class DriveDeltaGoldenRunTest {
     static final String RECORDING = "drive-delta";
     static final String RESYNC = "drive-delta-resync";
     static final String TOPIC = "drive-changes";
-    static final Path GOLDEN = Path.of("src/test/resources/golden/drive-delta");
+    static final Path GOLDEN = Path.of("src/test/resources/golden");
     static final String DELTA = "GET /v1.0/drives/drive-1/root/delta";
 
     static RecordedSource recording(String name) {
         return RecordedSource.of(Path.of("src/test/resources/recorded").resolve(name), Graph.ORIGIN);
     }
 
-    static void assertGolden(SpecificationCase engineCase, String stream, String pages) throws InterruptedException {
-        StreamSnapshot.assertGolden(StreamSnapshot.read(engineCase.store(), TOPIC), GOLDEN.resolve(stream));
-        StreamSnapshot.assertGolden(StreamSnapshot.read(engineCase.store(), TOPIC + "-pages"), GOLDEN.resolve(pages));
+    // the stream and its pages, in the golden files stream.txt and pages.txt of the run's own folder
+    static void assertGolden(SpecificationCase engineCase, String folder) throws InterruptedException {
+        StreamSnapshot.assertGolden(StreamSnapshot.read(engineCase.store(), TOPIC),
+                GOLDEN.resolve(folder).resolve("stream.txt"));
+        StreamSnapshot.assertGolden(StreamSnapshot.read(engineCase.store(), TOPIC + "-pages"),
+                GOLDEN.resolve(folder).resolve("pages.txt"));
     }
 
     // the first pass, then the drive changes, then the pass from the carried delta link
@@ -53,7 +56,7 @@ class DriveDeltaGoldenRunTest {
             assertEquals(List.of(), graph.misses(), "requests the recording has no answer for");
             assertEquals(List.of(DELTA, DELTA + "?token=page-2", DELTA + "?token=delta-1"), graph.requests(),
                     "the second pass asks the carried delta link alone");
-            assertGolden(engineCase, "stream.txt", "pages.txt");
+            assertGolden(engineCase, SPEC);
         }
     }
 
@@ -70,7 +73,7 @@ class DriveDeltaGoldenRunTest {
 
             assertEquals(List.of(DELTA, DELTA + "?token=page-2", DELTA + "?token=delta-1", DELTA + "?token=delta-2",
                     DELTA), graph.requests());
-            assertGolden(engineCase, "resync-stream.txt", "resync-pages.txt");
+            assertGolden(engineCase, RESYNC);
         }
     }
 
@@ -86,7 +89,7 @@ class DriveDeltaGoldenRunTest {
             engineCase.run(Graph.spec(SPEC)).assertCompleted();
             assertEquals(List.of(), graph.misses(), "requests the recording has no answer for");
             assertEquals(DELTA + "?token=delta-1", graph.requests().getLast());
-            assertGolden(engineCase, "stream.txt", "pages.txt");
+            assertGolden(engineCase, SPEC);
         }
     }
 }

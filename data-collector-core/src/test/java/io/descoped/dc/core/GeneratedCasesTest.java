@@ -17,19 +17,19 @@ import static org.junit.jupiter.api.Assertions.fail;
  * Made-up cases ({@link CaseGenerator}), each run on the engine: every case keeps the guarantees of the stream
  * ({@link CaseGuarantees}), with its fault and after its resume. A case that breaks one is made as small as it can be ({@link CaseShrinker}), and the
  * failure shows its seed and number, the text of its specification, the script of its source and its outcome;
- * {@code -Dcomparison.seed=... -Dcomparison.case=...} runs it again alone.
+ * {@code -Dengine.seed=... -Dengine.case=...} runs it again alone.
  * <p>
  * Made-up crawls ({@link CaseGenerator#crawl}) run the same way: each run's stream and page topic must be those of the
  * reference ({@link CrawlOracle}), also after its fault and its resume, whatever its places; a crawl that breaks a
- * guarantee is made smaller, and {@code -Dcomparison.seed=... -Dcomparison.crawl=...} runs it again alone.
+ * guarantee is made smaller, and {@code -Dengine.seed=... -Dengine.crawl=...} runs it again alone.
  * <p>
  * Every made-up crawl that ends is recrawled on its unchanged site, and the recrawl is held to the crawl
  * ({@link CrawlRunner.Recrawls}).
  * <p>
  * Made-up cases of more than one listing ({@link ListingGenerator}: a list then a feed, two lists, two feeds, a job
  * created again with a new id) run three times on one topic, with a fault, resumed, and after the source grew, each
- * held to the reference ({@link ListingOracle}); {@code -Dcomparison.seed=... -Dcomparison.listing=...} runs one
- * again alone, {@code -Dcomparison.listings=...} more.
+ * held to the reference ({@link ListingOracle}); {@code -Dengine.seed=... -Dengine.listing=...} runs one
+ * again alone, {@code -Dengine.listings=...} more.
  */
 class GeneratedCasesTest {
 

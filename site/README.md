@@ -28,7 +28,7 @@ https://dc.descoped.io (`krantho.config.ts`), which every canonical link, the si
 | `/docs/language/` | `../docs/language/README.md` |
 | `/docs/language/<name>/` | `../docs/language/<name>.md`, the reference of each feature of the language |
 | `/docs/extensions/` | `../docs/extensions/README.md`, what an extension language is, and below it the list of the plug-ins' references, made at build (`app/docs/extensions/page.tsx`) |
-| `/docs/extensions/<feature>/` | `../plugins/<module>/docs/<feature>.md`, the reference of a plug-in's language, which the plug-in keeps in its module |
+| `/docs/extensions/<feature>/` | `../plugins/<kind>-<name>/docs/<feature>.md`, the reference of a plug-in's language, which the plug-in keeps in its module |
 | `/docs/developer/<name>/` | `../docs/developer/<name>.md`, for those who build on dc or change it |
 
 Each folder of `docs/` is a collection of its own, because a collection reads one folder, and so is the `docs` folder

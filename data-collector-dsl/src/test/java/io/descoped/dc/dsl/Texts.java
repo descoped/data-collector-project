@@ -26,7 +26,7 @@ import static org.junit.jupiter.api.Assertions.fail;
 final class Texts {
 
     static final Path RESOURCES = Path.of("src/test/resources");
-    static final Path MISTAKES = RESOURCES.resolve("mistakes");
+    static final Path DIAGNOSTICS = RESOURCES.resolve("diagnostics");
     /**
      * The repository root: the nearest directory above the working directory that has the Maven wrapper's
      * {@code .mvn/wrapper/maven-wrapper.properties}, which only the root has.

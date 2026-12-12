@@ -22,7 +22,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * Defects of the engine that were found by reading, reproduced (plan row 0.5c). Each test is the text of a
  * specification (EngineCase) against a source it scripts, and pins the defect as it is, so the row that fixes it
  * changes the test on purpose. C4 is in EngineShapePinsTest; N7 and K2 need the server module
- * (DisagreeingMarksPinTest, SharedTopicPinTest). C9 and C10 are fixed (plan row 0.6): their tests now hold the fix.
+ * (DisagreeingMarksPinsTest, SharedTopicPinsTest). C9 and C10 are fixed (plan row 0.6): their tests now hold the fix.
  *
  * - C3 (X1, C14): a feed without read-ahead (the default, 0) never reads ahead, so it stops after a first page
  *   that is not the last, and waits for ever. C6 (X2, E8) shows too: a stop does not end the wait; an interrupt does.

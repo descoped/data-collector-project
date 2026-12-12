@@ -247,7 +247,7 @@ class FormatterTest {
     void aTextWithMistakesGivesItsDiagnosticsAndNoText() {
         for (String name : List.of("trial-01-missing-closing-brace", "trial-10-two-mistakes", "lex-unclosed-string",
                 "header-out-of-order", "file-only-comments")) {
-            String text = Texts.read(Texts.MISTAKES.resolve(name + ".dc"));
+            String text = Texts.read(Texts.DIAGNOSTICS.resolve(name + ".dc"));
             FormatResult result = SpecificationFormatter.format(name + ".dc", text);
             assertTrue(result.hasErrors(), name);
             assertNull(result.text(), name);
