@@ -212,7 +212,7 @@ written in these places, and they change together:
 | Where | What |
 |---|---|
 | root `pom.xml`, `java.version` | `maven.compiler.release` and the enforcer rule. |
-| `.github/workflows/*.yml` | `actions/setup-java` with `java-version: '27'`, distribution `temurin`, in `ci.yml` (both jobs), `codeql.yml`, `live.yml`, `claude.yml` (job `respond`) and `release.yml`; the job name `Build (JDK 27)`, which `release.yml` asks for by name. |
+| `.github/workflows/*.yml` | `actions/setup-java` with `java-version: '27'`, distribution `temurin`, in `ci.yml` (the job `Compile`, and `.github/actions/restore-build` for every job after it), `codeql.yml`, `live.yml`, `claude.yml` (job `respond`) and `release.yml`; the job name `Build (JDK 27)`, which `release.yml` asks for by name. |
 | `data-collector-server/Dockerfile` | The stage `runtime`, `FROM eclipse-temurin:27...-jdk-resolute@sha256:...` (a release of 27, such as `27.0.1.1_4`), whose `jlink` makes the runtime of the image. |
 | `.github/renovate.json` | A rule that switches off `java-jdk` in the workflows, and one that allows `eclipse-temurin` versions of 27 only. |
 | `.claude/CLAUDE.md` | The invariant of the baseline. |
@@ -281,7 +281,7 @@ qualified exports name dc's modules that are built after them.
 The Javadoc plugin runs with doclint `all${doclint.exclusions}` and `failOnWarnings` `true`, with
 `--enable-preview` and the release of the compiler. Every public element has Javadoc, and a fault in it fails the
 build. No module sets `doclint.exclusions` now. The Javadoc is not part of the lifecycle: it runs when
-`javadoc:javadoc` is named, as CI does (`verify javadoc:javadoc`), so a plain `./mvnw verify` does not check it.
+`javadoc:javadoc` is named, as CI's job `Javadoc` does, so a plain `./mvnw verify` does not check it.
 testutils and simulators, which run on the class path, set `detectOfflineLinks` to `false`.
 
 ### JPMS
@@ -477,7 +477,7 @@ processors: a `CompletableFuture.supplyAsync` or `runAsync` in main code names i
 ### Tests that need a service
 
 Three groups of tests need a service that the build does not start. Each skips (JUnit's `assumeTrue`) when its
-environment variable is not set, so a build without them passes. CI starts all three in the job `build`.
+environment variable is not set, so a build without them passes. CI starts all three in the test job `browser, PostgreSQL and the collectors`.
 
 | Test | Service | Environment |
 |---|---|---|
@@ -552,8 +552,8 @@ How the limiter decides is in [the engine](engine.md).
 
 ### ci.yml
 
-`.github/workflows/ci.yml` has two jobs: `Build (JDK 27)` (`build`), on `ubuntu-latest` with a limit of 30 minutes,
-and `Publish SNAPSHOTs` (`snapshot`), which runs after it. It runs on:
+`.github/workflows/ci.yml` splits the build into jobs that run at once, all on `ubuntu-latest`, so a round trip
+takes about as long as the longest of them. It runs on:
 
 - a push to `master`;
 - a pull request to `master`;
@@ -565,47 +565,58 @@ It does not run on a tag: `release:prepare` built and tested the release, and it
 request ends the run in progress. Runs on a branch queue instead, so a publication of SNAPSHOTs is never stopped
 halfway. The workflow has the permission `contents: read`.
 
-The job `build` has a PostgreSQL 18 service (`postgres:18`, by digest) with a password made for each run, and sets the
-`DC_*` variables of [Tests that need a service](#tests-that-need-a-service). Its steps:
+The jobs, in the order they start:
 
-| Step | What it does |
+| Job | What it does |
 |---|---|
-| checkout, `setup-java` | JDK 27 (Temurin) with the Maven cache. The whole history only when the analysis runs. |
-| `Lightpanda` | Starts Lightpanda from its official image by digest: telemetry off, `--block-private-networks` with the one exception of the address of Docker's bridge, where the test's site listens, and its DevTools port on 127.0.0.1:9222 only. Waits until `/json/version` answers. |
-| `Chromium` | Starts Squid (`ubuntu/squid`, by digest) with the test's `squid.conf`, which lets through the test's site alone, and Chromium (`chromedp/headless-shell`, by digest) behind it on a network of their own, its DevTools port on 127.0.0.1:9223 only, restarted by Docker each time a session ends it. |
-| `Build, test and Javadoc` | `./mvnw --batch-mode --no-transfer-progress --update-snapshots verify javadoc:javadoc`, on a start by hand. `--update-snapshots` tests a SNAPSHOT dependency at its newest build. |
-| `Build, test, Javadoc and coverage` | The same with `-P coverage`, on a pull request and a push to `master`. |
-| `Made-up cases on one processor` | `GeneratedCasesTest` again, with `JDK_JAVA_OPTIONS=-XX:ActiveProcessorCount=1` and `-Djacoco.skip=true`. |
-| `Plug-in template` | installs the BOM and the test kit with what they need into a local repository of the step's own (`-Dmaven.repo.local`, `install -pl data-collector-bom,data-collector-testkit -am -DskipTests`), then builds `examples/plugin-template` with `-f` from the same repository and `--no-snapshot-updates`, as an outsider builds a plug-in, so it builds on the branch's artifacts and never on a newer SNAPSHOT of maven.descoped.io. The only install of the build; nothing is deployed. On a machine of your own, do the same with a folder you throw away: `-Dmaven.repo.local=<folder> --no-snapshot-updates` on both commands. |
-| `Keep the test reports of a failed build` | On a failure or a cancel, uploads every `target/surefire-reports/` for 7 days. |
-| `Images` | Builds the three images (`regular`, `distroless`, `debug`) for the runner's platform, pushes none, and checks each (below). |
-| `SonarCloud` | On a pull request and a push to `master`, `package -DskipTests` and the scanner with `-P sonar` and the secret `SONARCLOUD_TOKEN`: the jars of the modules are there, so the scanner gets every module's class path. On a pull request it waits for the quality gate (`sonar.qualitygate.wait`) and fails the build when the gate fails. On `master` it has `continue-on-error`, so an outage or a fault of the token does not fail master's build. A pull request from a fork gets no secrets, so it is built and tested but not analysed. |
+| `Compile` (`compile`) | Builds the reactor once: `./mvnw --update-snapshots install -DskipTests -P coverage -Dmaven.install.skip=false`, into the runner's own local repository, which is thrown away with it. `--update-snapshots` takes a SNAPSHOT dependency at its newest build. It hands on the artifact `build`: every module's `target` folder and `io/descoped` of the local repository (dc's modules as installed, the Descoped libraries as resolved), each a `tar.zst`. It then takes dc's modules out of the repository and saves the Maven cache (`~/.m2/repository` and `~/.m2/wrapper`, keyed on every `pom.xml` and the wrapper's properties), once for each set of POMs; a pull request reads master's when its POMs are master's. |
+| `Test (...)` (`test`) | Four jobs at once, each about as long as the others: `core`; `SharePoint and the samples`; `browser, PostgreSQL and the collectors`; `server, language and the rest`, which takes every module the others do not name, so a new module is tested without a change to the workflow. Each restores the build, runs `./mvnw --no-snapshot-updates verify -pl <its modules>` (with `-P coverage` when the analysis runs, its JaCoCo data kept for SonarCloud), and starts only the services its tests need: the third starts PostgreSQL, Lightpanda and Chromium and sets the `DC_*` variables of [Tests that need a service](#tests-that-need-a-service). |
+| `Made-up cases on one processor` | `GeneratedCasesTest` of core again, with `JDK_JAVA_OPTIONS=-XX:ActiveProcessorCount=1` and `-Djacoco.skip=true`. |
+| `Javadoc` | `./mvnw javadoc:javadoc` of every module, doclint's warnings failing it. |
+| `Plug-in template` | Builds `examples/plugin-template` with `-f` and `--no-snapshot-updates`, as an outsider builds a plug-in, on the plug-in API, the test kit and the BOM that `Compile` installed: on the branch's artifacts, never on a newer SNAPSHOT of maven.descoped.io. On a machine of your own, install them into a folder you throw away: `-Dmaven.repo.local=<folder> --no-snapshot-updates install -pl data-collector-bom,data-collector-testkit -am -DskipTests`, then the template's build with the same two options. |
+| `Images` | Builds the three images (`regular`, `distroless`, `debug`) from the build's jars for the runner's platform, pushes none, checks each (below), and starts the stack. |
+| `SonarCloud` (`sonar`) | After the test jobs, on a pull request and a push to `master`: their JaCoCo data put back at each module, then `verify -DskipTests` with `-P sonar,coverage`, which writes each module's report and the reactor's (`data-collector-coverage`) without compiling again, and the scanner with the secret `SONARCLOUD_TOKEN`. On a pull request it waits for the quality gate (`sonar.qualitygate.wait`) and fails the build when the gate fails. On `master` it has `continue-on-error`, so an outage or a fault of the token does not fail master's build. A pull request from a fork gets no secrets, so it is built and tested but not analysed. |
+| `Build (JDK 27)` (`build`) | Passes when every job above passed or was left out on purpose (`SonarCloud`); the check `release.yml` asks for by name. |
+| `Publish SNAPSHOTs` (`snapshot`) | After `Build (JDK 27)`; see [SNAPSHOTs](#snapshots). |
+
+Each job after `Compile` restores the build with the local action `.github/actions/restore-build`: JDK 27, the Maven
+cache, and the artifact, its `target` folders unpacked with the time of the unpacking, so they are newer than the
+sources of the checkout and the compiler finds them up to date. No job after `Compile` compiles a module of dc
+again. Every job that runs tests uploads every `target/surefire-reports/` for 7 days on a failure or a cancel.
 
 A pull request gets coverage and the analysis, so SonarCloud's findings are fixed before the merge, in the same pull
 request, rather than in another one after it. The analysis of `master` keeps the base that a pull request's new code is
 compared with.
 
-The step `Images` checks, for each of the three images, that:
+Lightpanda runs from its official image by digest: telemetry off, `--block-private-networks` with the one exception
+of the address of Docker's bridge, where the test's site listens, and its DevTools port on 127.0.0.1:9222 only.
+Chromium (`chromedp/headless-shell`, by digest) runs behind Squid (`ubuntu/squid`, by digest) with the test's
+`squid.conf`, which lets through the test's site alone, on a network of their own, its DevTools port on
+127.0.0.1:9223 only. Each session ends its browser; the image's start script runs in a loop, so the next browser
+starts at once, where Docker's `restart: always` would wait a delay that doubles with each restart.
+
+The job `Images` checks, for each of the three images, that:
 
 - it has OpenSSL 3 (`libssl.so.3`), which the Google and AWS secret stores need;
 - nothing under `/opt/dc` belongs to another user than root or can be written by group or others;
-- its check command (`java @/opt/dc/check.args`) finds `examples/specs/enhetsregisteret-test-spec.dc` and
-  `data-collector-server/src/test/resources/check/browser.dc` valid and ends with 0, and prints the diagnostic
-  `spec.unknown-feature` for `check/unknown-feature.dc` and ends with 1, each on one line;
+- its check command (`java @/opt/dc/check.args`) finds `examples/specs/enhetsregisteret-test-spec.dc`,
+  `data-collector-server/src/test/resources/check/browser.dc` and the example of the connector sharepoint valid and
+  ends with 0, and prints the diagnostic `spec.unknown-feature` for `check/unknown-feature.dc` and ends with 1, each
+  on one line;
+- its draft command (`java @/opt/dc/draft.args`) drafts with the readers the image ships, `odata` from a cut of
+  Graph's `$metadata` and `openapi` from a JSON and a YAML document;
 - it starts with the topics on the filesystem provider and the content encrypted (the content key and the bearer token
-  as files in `/secrets`, read with the secrets client, and `--ulimit memlock=8388608`), set by `DC_` variables, and
-  answers `/health/ready` within 60 seconds.
+  as files in `/secrets`, read with the secrets client, and `--ulimit memlock=8388608`), set by `DC_` variables,
+  answers `/health/ready` within 60 seconds, and lists the connector sharepoint in `GET /language`.
 
 For the regular image it also compiles a test plug-in, a function provider in
 `data-collector-server/src/test/resources/image-plugin`, against the jars of the build, and mounts it on
 `/opt/dc/plugins`: the check must find its feature, and the started server must list it in `GET /language`. What the
 image holds is in [operations](../user/operations.md) and [the server](server.md).
 
-The step `Stack` starts the stack of `data-collector-server/compose.yaml` with the setups `postgres` and `encrypted`,
+Then it starts the stack of `data-collector-server/compose.yaml` with the setups `postgres` and `encrypted`,
 as `just up postgres encrypted` does, waits until every service is healthy, asks the server's `/health/ready` with the
 token, and removes the stack with its volumes.
-
-The job `snapshot` is described in [SNAPSHOTs](#snapshots).
 
 The actions of every workflow are pinned by commit, with the version in a comment. Renovate moves them.
 

@@ -110,7 +110,7 @@ jobs:
         run: |
           mkdir -p "$RUNNER_TEMP/build"
           find . -name target -type d -prune -not -path './examples/*' -print0 \
-            | tar --zstd -cf "$RUNNER_TEMP/build/targets.tar.zst" --null -T - --exclude='target/tmp'
+            | tar --zstd --exclude='target/tmp' -cf "$RUNNER_TEMP/build/targets.tar.zst" --null -T -
           tar --zstd -cf "$RUNNER_TEMP/build/repository.tar.zst" -C ~/.m2/repository io/descoped
           rm -rf ~/.m2/repository/io/descoped/dc
           ls -l "$RUNNER_TEMP/build"
