@@ -2,12 +2,11 @@ package io.descoped.dc.server.content;
 
 import io.descoped.dc.api.content.ContentStore;
 import io.descoped.dc.api.content.ContentStoreInitializer;
-import io.descoped.dc.test.server.TestServer;
-import io.descoped.dc.test.server.TestServerExtension;
+import io.descoped.dc.test.source.EventFeed;
+import io.descoped.dc.testkit.simulator.SourceHost;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.extension.ExtendWith;
 
-import javax.inject.Inject;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
@@ -25,14 +24,17 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
  * page 21 and the entry topic at 20. The resumed run starts the feed from that mark's next page, 31, as from a page an
  * earlier run completed, so it never asks for 21 to 30 again.
  */
-@ExtendWith(TestServerExtension.class)
 class DisagreeingMarksPinTest {
 
     static final String TOPIC = "crash";
     static final String PAGE_TOPIC = "crash-pages";
 
-    @Inject
-    TestServer testServer;
+    final SourceHost feed = EventFeed.serve();
+
+    @AfterEach
+    void stopTheFeed() {
+        feed.close();
+    }
 
     @Test
     void thatALostEntryBufferLosesTheEntriesOfThePageThePageTopicKept() throws Exception {
@@ -42,21 +44,21 @@ class DisagreeingMarksPinTest {
         // the first process ends well: closing its store uploads pages 1 and 11 and entries 1 to 20
         Map<String, String> first = CrashResumeTest.configuration(store, Files.createDirectories(root.resolve("temp-first")));
         try (ContentStore contentStore = ContentStoreInitializer.open("rawdata", first)) {
-            CrashResumeTest.run(contentStore, first, CrashResumeTest.specification(testServer, 20));
+            CrashResumeTest.run(contentStore, first, CrashResumeTest.specification(feed, 20));
         }
 
         // the second process writes page 21 and entries 21 to 30, and crashes: its store is left open on purpose
         Path crashedTemp = Files.createDirectories(root.resolve("temp-crashed"));
         Map<String, String> second = CrashResumeTest.configuration(store, crashedTemp);
         ContentStore crashed = ContentStoreInitializer.open("rawdata", second);
-        CrashResumeTest.run(crashed, second, CrashResumeTest.specification(testServer, 30));
+        CrashResumeTest.run(crashed, second, CrashResumeTest.specification(feed, 30));
 
         // the next process starts on the page topic's buffer folder alone: the entry topic's is lost
         Path resumedTemp = root.resolve("temp-resumed");
         CrashResumeTest.copy(crashedTemp.resolve(PAGE_TOPIC), resumedTemp.resolve(PAGE_TOPIC));
         Map<String, String> third = CrashResumeTest.configuration(store, resumedTemp);
         try (ContentStore resumed = ContentStoreInitializer.open("rawdata", third)) {
-            CrashResumeTest.run(resumed, third, CrashResumeTest.specification(testServer, 50));
+            CrashResumeTest.run(resumed, third, CrashResumeTest.specification(feed, 50));
         }
 
         Map<String, String> reading = CrashResumeTest.configuration(store, Files.createDirectories(root.resolve("temp-reader")));

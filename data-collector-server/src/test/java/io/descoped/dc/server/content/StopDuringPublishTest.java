@@ -7,13 +7,12 @@ import io.descoped.dc.core.executor.Worker;
 import io.descoped.dc.core.executor.WorkerObserver;
 import io.descoped.dc.core.executor.WorkerStatus;
 import io.descoped.dc.server.SpecificationTexts;
-import io.descoped.dc.test.server.TestServer;
-import io.descoped.dc.test.server.TestServerExtension;
+import io.descoped.dc.test.source.EventFeed;
+import io.descoped.dc.testkit.simulator.SourceHost;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
-import org.junit.jupiter.api.extension.ExtendWith;
 
-import javax.inject.Inject;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
@@ -34,21 +33,24 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /*
  * A stop while a publish runs: the stop interrupts the run's threads, and one of them can be inside
- * ContentStore.publish of the rawdata filesystem provider. A run of the test server's feed is stopped many times, each
+ * ContentStore.publish of the rawdata filesystem provider. A run of the event feed is stopped many times, each
  * time from inside a publish picked at random, so the run's threads are interrupted while that publish writes; each
  * stopped run is resumed from its page mark, on the same store, as a server runs one task after another. At the end
  * every position is on the stream once, in order, and no run failed: an interrupt never breaks the store. The feed
  * gives a whole page of 10 from any position below its end, so the stream ends near the feed's end, not on it.
  */
-@ExtendWith(TestServerExtension.class)
 class StopDuringPublishTest {
 
     static final String TOPIC = "stop-during-publish";
     static final int ENTRIES = 300;
     static final int STOPS = 25;
 
-    @Inject
-    TestServer testServer;
+    final SourceHost feed = EventFeed.serve();
+
+    @AfterEach
+    void stopTheFeed() {
+        feed.close();
+    }
 
     // the feed to its end, in pages of 10 from position 1, or from the page mark of a run before, each entry stored
     // (the run reads ahead 15)
@@ -69,7 +71,7 @@ class StopDuringPublishTest {
                     next fromPosition = xpath '/feed/link[@rel="next"]/@href' | regex '(?<=[?&]position=)[^&]*'
                   }
                 }
-                """.formatted(testServer.testURL(""), testServer.testURL("/api/events"), ENTRIES));
+                """.formatted(EventFeed.root(feed), EventFeed.url(feed, "/api/events"), ENTRIES));
     }
 
     // the store, but that the publish a countdown reaches stops the worker first, then publishes

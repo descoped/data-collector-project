@@ -7,6 +7,8 @@ import io.descoped.dc.core.health.HealthWorkerResource;
 import io.descoped.dc.core.observer.EngineObservers;
 import io.descoped.dc.test.server.TestServer;
 import io.descoped.dc.test.server.TestServerExtension;
+import io.descoped.dc.test.source.EventFeed;
+import io.descoped.dc.testkit.simulator.SourceHost;
 import io.descoped.dc.testkit.simulator.ScriptedSource.Answer;
 import io.descoped.dc.testkit.simulator.ScriptedSource.Hold;
 import io.descoped.dc.testkit.Ending;
@@ -114,11 +116,17 @@ class RunHealthPinsTest {
         }
     }
 
-    // runAsync, as the server's work manager starts a run, passes the failure on in its future: the test server's
-    // mock data has no /api/does-not-exist and answers 404
+    // runAsync, as the server's work manager starts a run, passes the failure on in its future: the event feed has no
+    // /api/does-not-exist and answers 404
     @Test
     @Timeout(120)
     void thatRunAsyncPassesTheFailureOn() {
+        try (SourceHost feed = EventFeed.serve()) {
+            runAsyncPassesTheFailureOn(EventFeed.url(feed, "/api/does-not-exist"));
+        }
+    }
+
+    private void runAsyncPassesTheFailureOn(String url) {
         Worker worker = Worker.newBuilder()
                 .specification(EngineCase.read("""
                         specification test "page" {
@@ -129,7 +137,7 @@ class RunHealthPinsTest {
                             accept 200..299
                           }
                         }
-                        """.formatted(testServer.testURL("/api/does-not-exist"))))
+                        """.formatted(url)))
                 .configuration(Map.of("data.collector.http.request.napOnRetryInMillis", "0"))
                 .build();
         HealthWorkerMonitor monitor = new HealthWorkerResource(worker.getWorkerId(), null).getMonitor();

@@ -28,8 +28,8 @@ public final class SpecificationTexts {
     public static final Path SPECS = REPOSITORY.resolve("data-collector-core/src/test/specs");
 
     /**
-     * The specification of the test server's event feed, its source's URL a placeholder ({@code PORT}) a test fills
-     * in.
+     * The specification of the event feed of dc's tests ({@code EventFeed}), its source's URL a placeholder
+     * ({@code http://0.0.0.0:PORT}) a test fills in.
      */
     public static final Path PAGE_TEST = Path.of("src/test/resources/page-test.dc");
 
@@ -59,10 +59,10 @@ public final class SpecificationTexts {
     }
 
     /**
-     * The text of {@code WORKER-TEST}, which pages through the test server's event feed ({@code /api/events}) and
-     * stores each entry and its event document.
+     * The text of {@code WORKER-TEST}, which pages through the event feed of dc's tests ({@code /api/events},
+     * {@code EventFeed}) and stores each entry and its event document.
      *
-     * @param baseURL   the test server's URL
+     * @param baseURL   the URL of the feed's host, {@code EventFeed.root}
      * @param pageQuery what the URL of a page adds to its query, such as {@code &stopAt=1000}
      * @param eventPath what the URL of an event document adds after its id, such as {@code ?type=event}
      * @return the text

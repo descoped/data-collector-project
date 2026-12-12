@@ -102,7 +102,7 @@ decided yet. Releases of the image are made as [Releasing](docs/releasing.md) sa
 | [data-collector-draft-openapi](plugins/data-collector-draft-openapi) | `io.descoped.dc.draft.openapi` | Reader of API documents `openapi`: an OpenAPI 3.0 or 3.1 document, JSON or YAML, read the same way ([Drafting](docs/user/drafts.md)) |
 | [data-collector-server-base](data-collector-server-base) | `io.descoped.dc.application` | The Undertow application: configuration, authentication, routing, CORS, health, Prometheus metrics |
 | [data-collector-server](data-collector-server) | `io.descoped.dc.server` | The server: tasks, integrity check (LMDB) and recovery; the Docker image |
-| [data-collector-testutils](data-collector-testutils) | (class path) | JUnit harness of dc's own tests: embedded test server with mock data, test client, simulated sources |
+| [data-collector-testutils](data-collector-testutils) | (class path) | JUnit harness of dc's own tests: embedded test server, test client, the event feed of core's and the server's tests, simulated sources |
 | [data-collector-testkit-base](data-collector-testkit-base) | (class path) | The part of the test kit that runs no specification: the contracts of the plug-ins, the documents of a plug-in's feature, the captured log |
 | [data-collector-testkit](data-collector-testkit) | (class path) | The test kit: run a specification against a scripted or recorded source and assert on what it did ([The test kit](docs/developer/testkit.md)) |
 | [simulators](simulators) | `io.descoped.dc.simulator.*` | The simulators of closed sources on the test kit's base: Maskinporten, Microsoft Entra ID, HelseID and Microsoft Graph's tenant, for dc's tests and the collectors'; not published |

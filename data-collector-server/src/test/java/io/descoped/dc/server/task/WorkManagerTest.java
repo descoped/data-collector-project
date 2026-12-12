@@ -3,12 +3,11 @@ package io.descoped.dc.server.task;
 import io.descoped.dc.core.executor.TerminationException;
 import io.descoped.dc.core.executor.Worker;
 import io.descoped.dc.server.SpecificationTexts;
-import io.descoped.dc.test.server.TestServer;
-import io.descoped.dc.test.server.TestServerExtension;
+import io.descoped.dc.test.source.EventFeed;
+import io.descoped.dc.testkit.simulator.SourceHost;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.extension.ExtendWith;
 
-import javax.inject.Inject;
 import java.time.Duration;
 import java.util.Map;
 import java.util.Objects;
@@ -23,15 +22,18 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /*
  * The work manager runs workers built from the text of a specification, read into its model as the server reads the
- * body of PUT /tasks, against the test server's feed.
+ * body of PUT /tasks, against the event feed of dc's tests (EventFeed).
  */
-@ExtendWith(TestServerExtension.class)
 class WorkManagerTest {
 
-    @Inject
-    TestServer testServer;
+    final SourceHost feed = EventFeed.serve();
 
-    // pages through the mock feed to stopAt; -1 never stops
+    @AfterEach
+    void stopTheFeed() {
+        feed.close();
+    }
+
+    // pages through the event feed to stopAt; -1 never stops
     Worker worker(String specificationId, int stopAt) {
         String text = """
                 specification %s "pages" {
@@ -49,7 +51,7 @@ class WorkManagerTest {
                     next fromPosition = xpath '/feed/link[@rel="next"]/@href' | regex '(?<=[?&]position=)[^&]*'
                   }
                 }
-                """.formatted(specificationId, specificationId, testServer.testURL(""), stopAt);
+                """.formatted(specificationId, specificationId, EventFeed.root(feed), stopAt);
         return Worker.newBuilder()
                 .specification(SpecificationTexts.read(text))
                 .readAhead(5)

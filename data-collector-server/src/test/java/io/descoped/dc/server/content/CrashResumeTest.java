@@ -8,13 +8,11 @@ import io.descoped.dc.api.content.ContentStreamConsumer;
 import io.descoped.dc.api.model.Specification;
 import io.descoped.dc.core.executor.Worker;
 import io.descoped.dc.server.SpecificationTexts;
-import io.descoped.dc.test.server.TestServer;
-import io.descoped.dc.test.server.TestServerExtension;
-import io.descoped.dc.test.server.TestUriResolver;
+import io.descoped.dc.test.source.EventFeed;
+import io.descoped.dc.testkit.simulator.SourceHost;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.extension.ExtendWith;
 
-import javax.inject.Inject;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -36,19 +34,22 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
  * topic's last message holds it once a producer of the topic exists, which the worker opens before it reads what is
  * committed). The specification is text, read into its model as the server reads the body of PUT /tasks.
  */
-@ExtendWith(TestServerExtension.class)
 class CrashResumeTest {
 
-    @Inject
-    TestServer testServer;
+    final SourceHost feed = EventFeed.serve();
 
-    Specification specification(int stopAt) {
-        return specification(testServer, stopAt);
+    @AfterEach
+    void stopTheFeed() {
+        feed.close();
     }
 
-    // the test server's feed to stopAt, in pages of 10 from position 1, or from the page mark a run before kept, the
+    Specification specification(int stopAt) {
+        return specification(feed, stopAt);
+    }
+
+    // the event feed to stopAt, in pages of 10 from position 1, or from the page mark a run before kept, the
     // pages kept and each entry stored (the run reads ahead 15)
-    static Specification specification(TestUriResolver testServer, int stopAt) {
+    static Specification specification(SourceHost feed, int stopAt) {
         return SpecificationTexts.read("""
                 specification crash "pages" {
                   uses api 1, jq 1, xpath 1, regex 1
@@ -65,7 +66,7 @@ class CrashResumeTest {
                     next fromPosition = xpath '/feed/link[@rel="next"]/@href' | regex '(?<=[?&]position=)[^&]*'
                   }
                 }
-                """.formatted(testServer.testURL(""), testServer.testURL("/api/events"), stopAt));
+                """.formatted(EventFeed.root(feed), EventFeed.url(feed, "/api/events"), stopAt));
     }
 
     static Map<String, String> configuration(Path store, Path temp) {

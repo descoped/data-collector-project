@@ -10,6 +10,9 @@ import io.descoped.dc.server.specification.RefusedSpecificationException;
 import io.descoped.dc.test.client.TestClient;
 import io.descoped.dc.test.server.TestServer;
 import io.descoped.dc.test.server.TestServerExtension;
+import io.descoped.dc.test.source.EventFeed;
+import io.descoped.dc.testkit.simulator.SourceHost;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 
@@ -36,6 +39,13 @@ class WorkerServiceTest {
     @Inject
     TestServer testServer;
 
+    final SourceHost feed = EventFeed.serve();
+
+    @AfterEach
+    void stopTheFeed() {
+        feed.close();
+    }
+
     @Test
     void testWorkerService() throws InterruptedException {
         WorkerService workerService = new WorkerService(testServer.getConfiguration(),
@@ -43,7 +53,7 @@ class WorkerServiceTest {
                 null,
                 ContentStoreComponent.create(testServer.getConfiguration()));
 
-        Specification specification = specification(testServer.testURL(""), "");
+        Specification specification = specification(EventFeed.root(feed), "");
         String workerId = workerService.createOrRejectTask(specification, TaskSettings.DEFAULTS);
         assertNull(workerService.createOrRejectTask(specification, TaskSettings.DEFAULTS),
                 "a running task writes to the topic");
@@ -62,7 +72,7 @@ class WorkerServiceTest {
                 null,
                 ContentStoreComponent.create(testServer.getConfiguration()));
 
-        Specification specification = specification(testServer.testURL(""), "&failWithStatusCode=404&failAt=1005");
+        Specification specification = specification(EventFeed.root(feed), "&failWithStatusCode=404&failAt=1005");
         try {
             workerService.createOrRejectTask(specification, TaskSettings.DEFAULTS);
 
@@ -81,8 +91,8 @@ class WorkerServiceTest {
                 HealthResourceFactory.create(),
                 null,
                 ContentStoreComponent.create(testServer.getConfiguration()));
-        Specification specification = specification(testServer.testURL(""), "");
-        Specification namesABundle = SpecificationTexts.read(SpecificationTexts.eventFeed(testServer.testURL(""), "",
+        Specification specification = specification(EventFeed.root(feed), "");
+        Specification namesABundle = SpecificationTexts.read(SpecificationTexts.eventFeed(EventFeed.root(feed), "",
                 "?type=event").replace("    header origin = \"http://localhost\"\n",
                 "    header origin = \"http://localhost\"\n    certificate \"a-bundle\"\n"));
         assertEquals("a-bundle", namesABundle.certificate());
@@ -128,7 +138,7 @@ class WorkerServiceTest {
                   get list "%s" {
                   }
                 }
-                """.formatted(testServer.testURL(""), testServer.testURL("/api/events?position=1&pageSize=1")));
+                """.formatted(EventFeed.root(feed), EventFeed.url(feed, "/api/events?position=1&pageSize=1")));
 
         RefusedSpecificationException refused = assertThrows(RefusedSpecificationException.class, () -> workerService.createOrRejectTask(specification, TaskSettings.DEFAULTS));
 

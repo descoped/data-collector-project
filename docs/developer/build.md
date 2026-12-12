@@ -413,6 +413,8 @@ services and components the test class path lists in `META-INF/services`. A test
 the system chooses. Tests without a configuration profile or override share one server, and a test method with one
 gets a server of its own. The servers also serve the sources a test runs against: the scripted source
 (`Simulator.scripted()`), the site a crawl test lays out (`Simulator.site()`), and the recorded sources (`RecordedSource`). What each of them does is in [the test kit](testkit.md).
+The event feed that core's and the server's tests read (`EventFeed`, `/api/events` and `/api/large-array`) is a source
+of the kit's kind, which a test serves on a host of its own (`EventFeed.serve()`).
 
 The test servers keep their LMDB under the module's `target/test-server`, the store of host state
 (`lmdb/_host-limits`) among it. The first test server of a JVM removes that store, so no block or learned limit of an

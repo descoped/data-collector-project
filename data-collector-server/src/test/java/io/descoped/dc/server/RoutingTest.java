@@ -1,8 +1,10 @@
 package io.descoped.dc.server;
 
 import io.descoped.dc.test.client.TestClient;
-import io.descoped.dc.test.server.TestServer;
 import io.descoped.dc.test.server.TestServerExtension;
+import io.descoped.dc.test.source.EventFeed;
+import io.descoped.dc.testkit.simulator.SourceHost;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -17,8 +19,12 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 @ExtendWith(TestServerExtension.class)
 class RoutingTest {
 
-    @Inject
-    TestServer server;
+    final SourceHost feed = EventFeed.serve();
+
+    @AfterEach
+    void stopTheFeed() {
+        feed.close();
+    }
 
     @Inject
     TestClient client;
@@ -50,7 +56,7 @@ class RoutingTest {
                   get list "%s" {
                   }
                 }
-                """.formatted(name, server.testURL("/api/events?position=1&pageSize=1"));
+                """.formatted(name, EventFeed.url(feed, "/api/events?position=1&pageSize=1"));
 
         client.put("/tasks", specification).expect201Created();
 

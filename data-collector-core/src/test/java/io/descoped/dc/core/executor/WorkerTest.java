@@ -3,12 +3,11 @@ package io.descoped.dc.core.executor;
 import io.descoped.dc.api.model.Specification;
 import io.descoped.dc.core.TextModels;
 import io.descoped.dc.core.http.Client;
-import io.descoped.dc.test.server.TestServer;
-import io.descoped.dc.test.server.TestServerExtension;
+import io.descoped.dc.test.source.EventFeed;
+import io.descoped.dc.testkit.simulator.SourceHost;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.extension.ExtendWith;
 
-import javax.inject.Inject;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -20,13 +19,16 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * Unit tests of the Worker: its builder, the client it makes and closes. The runs that pinned the health monitor are
  * written as text in RunHealthPinsTest.
  */
-@ExtendWith(TestServerExtension.class)
 class WorkerTest {
 
     static final String EVENTS = "/api/events?position=1&pageSize=1";
 
-    @Inject
-    TestServer testServer;
+    final SourceHost feed = EventFeed.serve();
+
+    @AfterEach
+    void stopTheFeed() {
+        feed.close();
+    }
 
     Specification specification(String path) {
         return TextModels.read("""
@@ -38,7 +40,7 @@ class WorkerTest {
                     accept 200..299
                   }
                 }
-                """.formatted(testServer.testURL(path)));
+                """.formatted(EventFeed.url(feed, path)));
     }
 
     @Test

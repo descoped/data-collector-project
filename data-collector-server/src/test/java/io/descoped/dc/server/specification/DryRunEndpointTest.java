@@ -8,6 +8,8 @@ import io.descoped.dc.test.client.ResponseHelper;
 import io.descoped.dc.test.client.TestClient;
 import io.descoped.dc.test.server.TestServer;
 import io.descoped.dc.test.server.TestServerExtension;
+import io.descoped.dc.test.source.EventFeed;
+import io.descoped.dc.testkit.simulator.SourceHost;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -84,18 +86,22 @@ class DryRunEndpointTest {
         return positions;
     }
 
-    // page-test.dc, the specification of the test server's event feed, against a page of the test server's event feed, saved: ten entries,
+    // page-test.dc, the specification of the event feed (EventFeed), against a page of the feed, saved: ten entries,
     // each stored, each with the call of its event document told and not followed. The default of its parameter base
     // is a placeholder that is not a URL (http://0.0.0.0:PORT), so the dry run is given one, as a task gives it
     @Test
     @Timeout(60)
-    void thatAPageOfPageTestIsTriedAgainstASavedFeed() throws IOException {
-        ResponseHelper<String> feed = client.get("/api/events?position=1&pageSize=10", "Accept", "application/xml")
-                .expect200Ok();
+    void thatAPageOfPageTestIsTriedAgainstASavedFeed() throws IOException, InterruptedException {
+        HttpResponse<String> feed;
+        try (SourceHost host = EventFeed.serve(); HttpClient http = HttpClient.newHttpClient()) {
+            feed = http.send(HttpRequest.newBuilder(URI.create(EventFeed.url(host, "/api/events?position=1&pageSize=10")))
+                    .header("Accept", "application/xml").build(), HttpResponse.BodyHandlers.ofString());
+        }
+        assertEquals(200, feed.statusCode());
         String pageTest = Files.readString(SpecificationTexts.PAGE_TEST);
 
         JsonNode answer = tried("events", body(pageTest, 200,
-                feed.response().headers().firstValue("Content-Type").orElseThrow(), feed.body(),
+                feed.headers().firstValue("Content-Type").orElseThrow(), feed.body(),
                 Map.of("base", "http://page-test.example"), Map.of()));
 
         assertEquals("events", answer.get("function").textValue());

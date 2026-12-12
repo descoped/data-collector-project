@@ -849,8 +849,10 @@ The tests of `data-collector-server-base` are in its module: `AuthenticationTest
 `PathDispatcherEscapeTest` and `ServiceProviderDiscoveryTest`.
 
 The tests of `data-collector-server` start the test server of `data-collector-testutils` (`TestServerExtension`), which
-is the same `UndertowApplication` with the server's parts, on a free port, with a test authenticator and a source of
-mock data. Among them, by package:
+is the same `UndertowApplication` with the server's parts, on a free port, with a test authenticator. The tasks they
+run read the event feed of `data-collector-testutils` (`EventFeed`: pages of entries in JSON or XML, each entry's
+document, a large array), a source of the test kit's kind that a test serves on a host of its own. Among them, by
+package:
 
 | Package | Tests |
 |---|---|

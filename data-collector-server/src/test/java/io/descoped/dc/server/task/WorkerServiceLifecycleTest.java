@@ -10,6 +10,8 @@ import io.descoped.dc.server.content.ContentStoreComponent;
 import io.descoped.dc.test.server.TestServer;
 import io.descoped.dc.test.server.TestServerExtension;
 import io.descoped.dc.test.server.TestServerFactory;
+import io.descoped.dc.test.source.EventFeed;
+import io.descoped.dc.testkit.simulator.SourceHost;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -37,8 +39,11 @@ class WorkerServiceLifecycleTest {
 
     static final Map<WorkerLifecycleCallback.Kind, AtomicInteger> lifecycleCounter = new ConcurrentHashMap<>();
 
-    static Specification createSpecification(TestServer testServer, String listQueryString, String eventQueryString) {
-        return SpecificationTexts.read(SpecificationTexts.eventFeed(testServer.testURL(""), listQueryString, eventQueryString));
+    // the event feed the tasks read, closed once every test has run
+    static final SourceHost FEED = EventFeed.serve();
+
+    static Specification createSpecification(String listQueryString, String eventQueryString) {
+        return SpecificationTexts.read(SpecificationTexts.eventFeed(EventFeed.root(FEED), listQueryString, eventQueryString));
     }
 
     static Stream<Task> specificationProvider() {
@@ -53,57 +58,57 @@ class WorkerServiceLifecycleTest {
                 null, ContentStoreComponent.create(testServer.getConfiguration()), false, WorkerServiceLifecycleTest::workerLifecycleCallback);
 
         if (false) {
-            return Stream.of(new Task(workerService, createSpecification(testServer, "&stopAt=1000", "?failWithStatusCode=404&failAt=1105"), true));
+            return Stream.of(new Task(workerService, createSpecification("&stopAt=1000", "?failWithStatusCode=404&failAt=1105"), true));
         }
 
         return Stream.of(
-                new Task(workerService, createSpecification(testServer, "&stopAt=1000", ""), false)
-                , new Task(workerService, createSpecification(testServer, "&stopAt=1000", ""), false)
-                , new Task(workerService, createSpecification(testServer, "&stopAt=1000", "?failWithStatusCode=404&failAt=1105"), true)
-                , new Task(workerService, createSpecification(testServer, "&stopAt=1000", ""), true)
-                , new Task(workerService, createSpecification(testServer, "&stopAt=1000", ""), true)
-                , new Task(workerService, createSpecification(testServer, "&stopAt=1000", "?failWithStatusCode=404&failAt=1105"), true)
-                , new Task(workerService, createSpecification(testServer, "&stopAt=1000", ""), true)
-                , new Task(workerService, createSpecification(testServer, "&stopAt=1000", ""), true)
-                , new Task(workerService, createSpecification(testServer, "&stopAt=1000", ""), true)
-                , new Task(workerService, createSpecification(testServer, "&stopAt=1000", ""), true)
-                , new Task(workerService, createSpecification(testServer, "&stopAt=1000", "?failWithStatusCode=404&failAt=1105"), true) // hangs here
-                , new Task(workerService, createSpecification(testServer, "&stopAt=1000", ""), true)
-                , new Task(workerService, createSpecification(testServer, "&stopAt=1000", ""), true)
-                , new Task(workerService, createSpecification(testServer, "&stopAt=1000", ""), true)
-                , new Task(workerService, createSpecification(testServer, "&stopAt=1000", "?failWithStatusCode=404&failAt=1105"), true)
-                , new Task(workerService, createSpecification(testServer, "&stopAt=1000", ""), true)
-                , new Task(workerService, createSpecification(testServer, "&stopAt=1000", ""), true)
-                , new Task(workerService, createSpecification(testServer, "&stopAt=1000", ""), true)
-                , new Task(workerService, createSpecification(testServer, "&stopAt=1000", "?failWithStatusCode=404&failAt=1105"), true)
-                , new Task(workerService, createSpecification(testServer, "&stopAt=1000", ""), true)
-                , new Task(workerService, createSpecification(testServer, "&stopAt=1000", ""), true)
-                , new Task(workerService, createSpecification(testServer, "&stopAt=1000", ""), true)
-                , new Task(workerService, createSpecification(testServer, "&stopAt=1000", "?failWithStatusCode=404&failAt=1105"), true)
-                , new Task(workerService, createSpecification(testServer, "&stopAt=1000", ""), true)
-                , new Task(workerService, createSpecification(testServer, "&stopAt=1000", ""), true)
-                , new Task(workerService, createSpecification(testServer, "&stopAt=1000", ""), true)
-                , new Task(workerService, createSpecification(testServer, "&stopAt=1000", ""), true)
-                , new Task(workerService, createSpecification(testServer, "&stopAt=1000", "?failWithStatusCode=404&failAt=1105"), true)
-                , new Task(workerService, createSpecification(testServer, "&stopAt=1000", ""), true)
-                , new Task(workerService, createSpecification(testServer, "&stopAt=1000", ""), true)
-                , new Task(workerService, createSpecification(testServer, "&stopAt=1000", ""), true)
-                , new Task(workerService, createSpecification(testServer, "&stopAt=1000", ""), true)
-                , new Task(workerService, createSpecification(testServer, "&stopAt=1000", "?failWithStatusCode=404&failAt=1105"), true)
-                , new Task(workerService, createSpecification(testServer, "&stopAt=1000", ""), true)
-                , new Task(workerService, createSpecification(testServer, "&stopAt=1000", ""), true)
-                , new Task(workerService, createSpecification(testServer, "&stopAt=1000", ""), true)
-                , new Task(workerService, createSpecification(testServer, "&stopAt=1000", ""), true)
-                , new Task(workerService, createSpecification(testServer, "&stopAt=1000", "?failWithStatusCode=404&failAt=1105"), true)
-                , new Task(workerService, createSpecification(testServer, "&stopAt=1000", ""), true)
-                , new Task(workerService, createSpecification(testServer, "&stopAt=1000", ""), true)
-                , new Task(workerService, createSpecification(testServer, "&stopAt=1000", ""), true)
-                , new Task(workerService, createSpecification(testServer, "&stopAt=1000", ""), true)
-                , new Task(workerService, createSpecification(testServer, "&stopAt=1000", "?failWithStatusCode=404&failAt=1105"), true)
-                , new Task(workerService, createSpecification(testServer, "&stopAt=1000", ""), true)
-                , new Task(workerService, createSpecification(testServer, "&stopAt=1000", ""), true)
-                , new Task(workerService, createSpecification(testServer, "&stopAt=1000", ""), true)
-                , new Task(workerService, createSpecification(testServer, "&stopAt=1000", ""), true)
+                new Task(workerService, createSpecification("&stopAt=1000", ""), false)
+                , new Task(workerService, createSpecification("&stopAt=1000", ""), false)
+                , new Task(workerService, createSpecification("&stopAt=1000", "?failWithStatusCode=404&failAt=1105"), true)
+                , new Task(workerService, createSpecification("&stopAt=1000", ""), true)
+                , new Task(workerService, createSpecification("&stopAt=1000", ""), true)
+                , new Task(workerService, createSpecification("&stopAt=1000", "?failWithStatusCode=404&failAt=1105"), true)
+                , new Task(workerService, createSpecification("&stopAt=1000", ""), true)
+                , new Task(workerService, createSpecification("&stopAt=1000", ""), true)
+                , new Task(workerService, createSpecification("&stopAt=1000", ""), true)
+                , new Task(workerService, createSpecification("&stopAt=1000", ""), true)
+                , new Task(workerService, createSpecification("&stopAt=1000", "?failWithStatusCode=404&failAt=1105"), true) // hangs here
+                , new Task(workerService, createSpecification("&stopAt=1000", ""), true)
+                , new Task(workerService, createSpecification("&stopAt=1000", ""), true)
+                , new Task(workerService, createSpecification("&stopAt=1000", ""), true)
+                , new Task(workerService, createSpecification("&stopAt=1000", "?failWithStatusCode=404&failAt=1105"), true)
+                , new Task(workerService, createSpecification("&stopAt=1000", ""), true)
+                , new Task(workerService, createSpecification("&stopAt=1000", ""), true)
+                , new Task(workerService, createSpecification("&stopAt=1000", ""), true)
+                , new Task(workerService, createSpecification("&stopAt=1000", "?failWithStatusCode=404&failAt=1105"), true)
+                , new Task(workerService, createSpecification("&stopAt=1000", ""), true)
+                , new Task(workerService, createSpecification("&stopAt=1000", ""), true)
+                , new Task(workerService, createSpecification("&stopAt=1000", ""), true)
+                , new Task(workerService, createSpecification("&stopAt=1000", "?failWithStatusCode=404&failAt=1105"), true)
+                , new Task(workerService, createSpecification("&stopAt=1000", ""), true)
+                , new Task(workerService, createSpecification("&stopAt=1000", ""), true)
+                , new Task(workerService, createSpecification("&stopAt=1000", ""), true)
+                , new Task(workerService, createSpecification("&stopAt=1000", ""), true)
+                , new Task(workerService, createSpecification("&stopAt=1000", "?failWithStatusCode=404&failAt=1105"), true)
+                , new Task(workerService, createSpecification("&stopAt=1000", ""), true)
+                , new Task(workerService, createSpecification("&stopAt=1000", ""), true)
+                , new Task(workerService, createSpecification("&stopAt=1000", ""), true)
+                , new Task(workerService, createSpecification("&stopAt=1000", ""), true)
+                , new Task(workerService, createSpecification("&stopAt=1000", "?failWithStatusCode=404&failAt=1105"), true)
+                , new Task(workerService, createSpecification("&stopAt=1000", ""), true)
+                , new Task(workerService, createSpecification("&stopAt=1000", ""), true)
+                , new Task(workerService, createSpecification("&stopAt=1000", ""), true)
+                , new Task(workerService, createSpecification("&stopAt=1000", ""), true)
+                , new Task(workerService, createSpecification("&stopAt=1000", "?failWithStatusCode=404&failAt=1105"), true)
+                , new Task(workerService, createSpecification("&stopAt=1000", ""), true)
+                , new Task(workerService, createSpecification("&stopAt=1000", ""), true)
+                , new Task(workerService, createSpecification("&stopAt=1000", ""), true)
+                , new Task(workerService, createSpecification("&stopAt=1000", ""), true)
+                , new Task(workerService, createSpecification("&stopAt=1000", "?failWithStatusCode=404&failAt=1105"), true)
+                , new Task(workerService, createSpecification("&stopAt=1000", ""), true)
+                , new Task(workerService, createSpecification("&stopAt=1000", ""), true)
+                , new Task(workerService, createSpecification("&stopAt=1000", ""), true)
+                , new Task(workerService, createSpecification("&stopAt=1000", ""), true)
         );
     }
 
@@ -134,6 +139,7 @@ class WorkerServiceLifecycleTest {
             }
             assertEquals(lastCounter.getValue().get(), counter.getValue().get(), counter.getKey().name());
         }
+        FEED.close();
     }
 
     @ParameterizedTest

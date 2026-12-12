@@ -473,6 +473,11 @@ A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2
   embedding example is `examples/embedding` (module `io.descoped.dc.examples.embedding`), built as an application
   outside the repository is, as the plug-in template is: a POM with no parent, the BOM and `dc.version`, which
   `SdkBoundaryTest` holds to the reactor's, and a CI job of its own, `Embedding`.
+- The test server no longer serves 2.x's mock data (`/api/events`, `/api/large-array`, rendered with Freemarker, which
+  is gone). Core's and the server's tests read the same bytes from `EventFeed` of testutils, a source of the kit's kind
+  on a host of its own; its pages, their links and the event documents are as they were, so `page-test`'s golden run
+  keeps its lengths and hashes and lost only the `Connection: keep-alive` the test server's Undertow sent. What no test
+  read is gone: the Atom feed, the authorization page, `retries`, `404withResponseError` and the random ids.
 
 **Operating**
 

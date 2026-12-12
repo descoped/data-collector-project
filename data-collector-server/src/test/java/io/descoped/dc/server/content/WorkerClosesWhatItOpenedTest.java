@@ -3,12 +3,11 @@ package io.descoped.dc.server.content;
 import io.descoped.dc.api.content.ContentStore;
 import io.descoped.dc.api.content.ContentStoreInitializer;
 import io.descoped.dc.core.executor.Worker;
-import io.descoped.dc.test.server.TestServer;
-import io.descoped.dc.test.server.TestServerExtension;
+import io.descoped.dc.test.source.EventFeed;
+import io.descoped.dc.testkit.simulator.SourceHost;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.extension.ExtendWith;
 
-import javax.inject.Inject;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Map;
@@ -24,11 +23,14 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
  * first closed the store it made and the producers of its topic and page topic (C1, C2). The filesystem provider is
  * used because memory and discarding detect no second writer.
  */
-@ExtendWith(TestServerExtension.class)
 class WorkerClosesWhatItOpenedTest {
 
-    @Inject
-    TestServer testServer;
+    final SourceHost feed = EventFeed.serve();
+
+    @AfterEach
+    void stopTheFeed() {
+        feed.close();
+    }
 
     @Test
     void thatASecondWorkerWithoutAStoreWritesTheSameTopic() throws Exception {
@@ -38,8 +40,8 @@ class WorkerClosesWhatItOpenedTest {
         Map<String, String> configuration = CrashResumeTest.configuration(store, temp);
 
         // no contentStore(...) and no keepContentStoreOpenOnWorkerCompletion: each worker makes its store and owns it
-        Worker.newBuilder().specification(CrashResumeTest.specification(testServer, 30)).configuration(configuration).readAhead(15).build().run();
-        Worker.newBuilder().specification(CrashResumeTest.specification(testServer, 50)).configuration(configuration).readAhead(15).build().run();
+        Worker.newBuilder().specification(CrashResumeTest.specification(feed, 30)).configuration(configuration).readAhead(15).build().run();
+        Worker.newBuilder().specification(CrashResumeTest.specification(feed, 50)).configuration(configuration).readAhead(15).build().run();
 
         Map<String, String> reading = CrashResumeTest.configuration(store, Files.createDirectories(root.resolve("temp-reader")));
         try (ContentStore reader = ContentStoreInitializer.open("rawdata", reading)) {
@@ -55,10 +57,10 @@ class WorkerClosesWhatItOpenedTest {
         Map<String, String> configuration = CrashResumeTest.configuration(
                 Files.createDirectories(root.resolve("store")), Files.createDirectories(root.resolve("temp")));
         try (ContentStore shared = ContentStoreInitializer.open("rawdata", configuration)) {
-            Worker.newBuilder().specification(CrashResumeTest.specification(testServer, 20)).configuration(configuration)
+            Worker.newBuilder().specification(CrashResumeTest.specification(feed, 20)).configuration(configuration)
                     .contentStore(shared).build().run();
             assertFalse(shared.isClosed(), "the given store is open after the run");
-            Worker.newBuilder().specification(CrashResumeTest.specification(testServer, 30)).configuration(configuration)
+            Worker.newBuilder().specification(CrashResumeTest.specification(feed, 30)).configuration(configuration)
                     .contentStore(shared).build().run();
             assertEquals(LongStream.rangeClosed(1, 30).boxed().toList(), CrashResumeTest.positions(shared, "crash"),
                     "a second worker on the shared store writes the same topic");

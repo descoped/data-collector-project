@@ -144,7 +144,6 @@
              nearest-wins would take xnio-api's older one, which is no named module and leaves jboss-threads
              unresolved on a module path -->
         <wildfly-common.version>2.0.1</wildfly-common.version>
-        <freemarker.version>2.3.35</freemarker.version>
         <tika.version>4.3.0</tika.version>
         <lmdbjava.version>0.9.3</lmdbjava.version>
         <jnr-ffi.version>2.3.7</jnr-ffi.version>

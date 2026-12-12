@@ -4,13 +4,12 @@ import io.descoped.dc.api.content.ContentStore;
 import io.descoped.dc.api.content.ContentStoreInitializer;
 import io.descoped.dc.api.model.Specification;
 import io.descoped.dc.core.executor.Worker;
-import io.descoped.dc.test.server.TestServer;
-import io.descoped.dc.test.server.TestServerExtension;
+import io.descoped.dc.test.source.EventFeed;
+import io.descoped.dc.testkit.simulator.SourceHost;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
-import org.junit.jupiter.api.extension.ExtendWith;
 
-import javax.inject.Inject;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Proxy;
 import java.util.Map;
@@ -40,7 +39,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
  * -Xmx (see its POM). In it, the largest heap after a collection is what the run held on to, and the largest before one is
  * the peak.
  */
-@ExtendWith(TestServerExtension.class)
 @EnabledIfSystemProperty(named = "baseline", matches = "true")
 class BaselineTest {
 
@@ -49,8 +47,12 @@ class BaselineTest {
     static final int PAYLOAD_BYTES = 4096;
     static final long PUBLISH_NAP_MICROS = 500;
 
-    @Inject
-    TestServer testServer;
+    final SourceHost feed = EventFeed.serve();
+
+    @AfterEach
+    void stopTheFeed() {
+        feed.close();
+    }
 
     // a feed of 3000 entries read from the start: pages of 10 entries, each entry's content added and published, to
     // rawdata's memory store
@@ -75,7 +77,7 @@ class BaselineTest {
                     next fromPosition = xpath '/feed/link[@rel="next"]/@href' | regex '(?<=[?&]position=)[^&]*'
                   }
                 }
-                """.formatted(testServer.testURL("/api/events?position=${fromPosition}&pageSize=10&stopAt=" + ENTRIES)));
+                """.formatted(EventFeed.url(feed, "/api/events?position=${fromPosition}&pageSize=10&stopAt=" + ENTRIES)));
 
         try (ContentStore contentStore = ContentStoreInitializer.open("rawdata", configuration)) {
             long millis = run(specification, configuration, contentStore);
@@ -103,7 +105,7 @@ class BaselineTest {
                     }
                   }
                 }
-                """.formatted(testServer.testURL("/api/large-array?items=" + ITEMS + "&payloadBytes=" + PAYLOAD_BYTES)));
+                """.formatted(EventFeed.url(feed, "/api/large-array?items=" + ITEMS + "&payloadBytes=" + PAYLOAD_BYTES)));
 
         AtomicLong publishes = new AtomicLong();
         try (ContentStore discarding = ContentStoreInitializer.open("discarding", configuration);

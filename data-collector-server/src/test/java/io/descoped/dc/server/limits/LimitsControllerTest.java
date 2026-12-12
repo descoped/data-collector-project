@@ -6,6 +6,9 @@ import io.descoped.dc.test.client.ResponseHelper;
 import io.descoped.dc.test.client.TestClient;
 import io.descoped.dc.test.server.TestServer;
 import io.descoped.dc.test.server.TestServerExtension;
+import io.descoped.dc.test.source.EventFeed;
+import io.descoped.dc.testkit.simulator.SourceHost;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -28,9 +31,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * {@code GET /limits}, {@code GET /limits/<host>} and {@code DELETE /limits/<host>}: the host limiter the server's tasks
- * share. A task whose text says that an answer under 100 KB is a block page meets one on the test server's event feed
- * (as {@code localhost}, a host no other test of the server sends to), so the limiter holds a block for the host;
- * the operator sees it, and clears it once.
+ * share. A task whose text says that an answer under 100 KB is a block page meets one on the event feed of dc's tests
+ * ({@code EventFeed}, as {@code localhost}, a host no other test of the server sends to), so the limiter holds a block
+ * for the host; the operator sees it, and clears it once.
  */
 @ExtendWith(TestServerExtension.class)
 class LimitsControllerTest {
@@ -42,6 +45,13 @@ class LimitsControllerTest {
 
     @Inject
     TestClient client;
+
+    final SourceHost feed = EventFeed.serve();
+
+    @AfterEach
+    void stopTheFeed() {
+        feed.close();
+    }
 
     private static JsonNode json(String text) {
         try {
@@ -61,9 +71,9 @@ class LimitsControllerTest {
             "pauseMillis", "block", "tasks", "tasksEnded", "ceiling", "stored", "share", "instances", "fallback",
             "shared", "egress", "storeRead", "budgets");
 
-    // the test server's URL as localhost
+    // the feed's URL as localhost
     private String localhost(String path) {
-        return server.testURL(path).replace(server.getTestServerHost(), "localhost");
+        return EventFeed.url(feed, path).replace("://127.0.0.1:", "://localhost:");
     }
 
     private JsonNode awaitBlock() {
