@@ -140,7 +140,7 @@ final class Tree {
                         + " more than one " + format + " document; an OpenAPI document is one");
             }
             return new Parse(root, true, null);
-        } catch (StreamConstraintsException e) {
+        } catch (StreamConstraintsException _) {
             // a bound of the parser's, such as the digits of a number, which names no place: the parser's place
             throw Refusals.refused(Refusals.MALFORMED, place(parser.currentLocation()), "the document, or a number"
                     + " or a text in it, is longer than the reader reads");

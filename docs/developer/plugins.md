@@ -267,7 +267,7 @@ before it fails. A feature with no reference yet gets one with its front matter
 text around; a reference without front matter fails the test. The feature must also stand beside dc's features
 as one language: a name or a word of the built-in features fails the test, and so does the name of a feature every
 server of dc has besides them (`FeatureDocuments.dcFeatures()`: core's query languages `jq`, `xpath` and `regex`, and
-the plug-ins the image ships, `css` and `browser`), which a server would refuse to load beside it. dc's own documents link to a plug-in's reference
+the plug-ins the image ships with a feature, `css`, `browser` and `sharepoint`), which a server would refuse to load beside it. dc's own documents link to a plug-in's reference
 and hold none of it.
 
 The documentation site shows the reference of every plug-in of `plugins/` under
@@ -1623,9 +1623,9 @@ service. The reader `openapi` (data-collector-draft-openapi) passes it too, keep
 in the shape of Confluence's REST API v2 and of a made-up help desk (one resource for each way of paging, one login of
 each kind), holds its refusals of hostile documents (`OpenApiHardeningTest`), and runs the help desk's draft, paged by
 a cursor with an OpenID Connect login, on dc's engine; the Confluence collector runs the first draft against its
-simulator (`ConfluenceDraftTest`). Its YAML library, Jackson's YAML module with SnakeYAML, is its own: dc does not have
-it, so the plug-in's folder holds it beside the plug-in's jar, as [a plug-in's libraries](../user/operations.md#adding-plug-ins)
-go.
+simulator (`ConfluenceDraftTest`). Its YAML library, Jackson's YAML module with SnakeYAML, is its own: the rest of dc does
+not have it, so the server brings it with the plug-in as a runtime dependency, and a plug-in of yours that needs a
+library dc does not have holds it in its folder beside its jar ([adding plug-ins](../user/operations.md#adding-plug-ins)).
 
 A reader has no feature of the language, so it has none of the documents of
 [a plug-in's feature](#the-documents-of-a-plug-ins-feature) and no `docs` folder: the documentation site lists every

@@ -14,7 +14,7 @@ versions, each site's lists with their items, its pages with their layout and te
 library and to each file and folder in it (through Graph), and to each site, list and list item (through SharePoint's
 own REST API, with a second login). It walks each drive and each
 list by its delta link, so the first run reads everything and each later run reads what changed since. The connector
-is a plug-in (`data-collector-connector-sharepoint`), which the image does not ship.
+is a plug-in (`data-collector-connector-sharepoint`), which the image ships.
 
 This document is the connector's guide and its reference: what it reads and stores, the specification, Graph's
 limits, how to set it up, and, at the end, its words and codes as its tables give them.

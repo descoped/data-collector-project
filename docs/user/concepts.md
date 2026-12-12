@@ -37,7 +37,7 @@ a specification as a [task](../glossary.md#task), and writes what it collects to
   how many requests a host gets at once and how fast. It learns what the host can take, slows down when the host
   says it is busy, and stops when the host blocks dc.
 - **Plug-ins.** Query languages, functions, signers, fetchers, content stores and more are
-  [plug-ins](../glossary.md#plug-in), found by name. The server ships with some of them, and an operator adds others.
+  [plug-ins](../glossary.md#plug-in), found by name. The server ships with those of this repository, and an operator adds others.
 
 dc stores what a source gives, raw. It converts nothing, and it never poses as a browser to a site it crawls.
 
@@ -117,10 +117,12 @@ and the [`uses` line](../glossary.md#uses-line) names every feature the text use
 | [`xpath 1`](../language/xpath.md) | query language | Queries of XML. |
 | [`regex 1`](../language/regex.md) | query language | Regular expressions on a text. |
 | [`css 1`](../../plugins/data-collector-query-css/docs/css.md) | query language | CSS selectors on HTML. |
+| [`browser 1`](../../plugins/data-collector-fetcher-browser/docs/browser.md) | fetcher | Pages rendered in a browser. |
+| [`sharepoint 1`](../../plugins/data-collector-connector-sharepoint/docs/sharepoint.md) | connector | SharePoint Online through Microsoft Graph. |
 
-A plug-in a deployment installs is a feature too: a query language, a provider of functions, a provider of signers or
-a fetcher. The server's image has the fetcher `browser`. The server lists the features it has, and gives a document of
-each for tools:
+A plug-in a deployment installs is a feature too: a query language, a provider of functions, a provider of signers, a
+fetcher or a connector. The server's image has the fetcher `browser` and the connector `sharepoint`. The server lists
+the features it has, and gives a document of each for tools:
 
 ```console
 $ curl -s -H "Authorization: Bearer $DC_TOKEN" "$DC/language"
@@ -148,17 +150,17 @@ Content-Type: application/json
     },
     ...
     {
-      "feature": "browser",
+      "feature": "sharepoint",
       "version": "1",
-      "kind": "fetcher",
-      "title": "The fetcher browser",
-      "document": "/language/browser/1"
+      "kind": "connector",
+      "title": "SharePoint",
+      "document": "/language/sharepoint/1"
     }
   ]
 }
 ```
 
-The list in between holds `crawl`, `journey`, `auth`, `css`, `jq`, `regex` and `xpath`, in that order.
+The list in between holds `crawl`, `journey`, `auth`, `css`, `jq`, `regex`, `xpath` and `browser`, in that order.
 
 A feature may build on another and let its blocks take that one's words. The word stays its owner's, and a text that
 writes it names the owner too: a login by requests uses `api`'s `get` and `header`, so a text with such a login says
@@ -742,10 +744,11 @@ names:
 | Store of host state | Where the host limiter keeps what it learned. | `data.collector.limits.store` |
 | Engine observer | What a run tells as it goes, such as metrics. | Found when the server starts. |
 
-The image ships the content store `rawdata`, the query language `css` and the fetcher `browser`, besides `jq`, `xpath`
-and `regex`, which are part of dc. An operator installs another plug-in as a folder in the plug-ins' folder
-(`data.collector.plugins.dir`, `/opt/dc/plugins` in the image), and the server starts with all of its plug-ins or not at
-all. Every plug-in of a kind passes the same tests, so a run sees no difference between two of them.
+The image ships every plug-in of this repository: the content stores `rawdata` and `discarding`, the query language
+`css`, the fetcher `browser`, the connector `sharepoint`, the store of host state `postgres` and the readers of API
+documents `odata` and `openapi`, besides `jq`, `xpath` and `regex`, which are part of dc. An operator installs a plug-in
+of another as a folder in the plug-ins' folder (`data.collector.plugins.dir`, `/opt/dc/plugins` in the image), and the
+server starts with all of its plug-ins or not at all. Every plug-in of a kind passes the same tests, so a run sees no difference between two of them.
 [Operations](operations.md) tells how to add one, and [the plug-ins](../developer/plugins.md) how to write one.
 
 ## From a specification to a topic

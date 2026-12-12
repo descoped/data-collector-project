@@ -15,7 +15,7 @@ Releases are made only by the owner, or on the owner's explicit word. A release 
 2. **The GitHub release** of the tag `v<version>`, for example `v4.0.0`, with the version's section of `CHANGELOG.md`
    as its notes.
 
-No jar is released. The server and the plug-ins it ships (`css` and `browser`) reach users inside the image. The
+No jar is released. The server and the plug-ins it ships (every plug-in of `plugins/`) reach users inside the image. The
 libraries (the SDK's modules, the other plug-ins, the test harness) are published only as SNAPSHOTs, below; how
 released versions of them will be distributed is not decided yet.
 

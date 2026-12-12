@@ -36,18 +36,10 @@ and runs nothing.
 | OData CSDL XML 4.0 and 4.01 (`$metadata`) | `odata` | Entity sets, singletons, their keys and navigation properties; a bound function `delta` that returns a collection of its type; the annotations of the Core, Capabilities and Authorization vocabularies (`ChangeTracking`, `OptimisticConcurrency`, `ExpandRestrictions`, `SecuritySchemes`, `Authorizations`) |
 | OpenAPI 3.0 and 3.1, JSON or YAML | `openapi` | The paths whose `get` answers a list (an array, or an object that holds one); their query parameters; the paging a vendor extension declares (`x-ms-pageable`, `x-speakeasy-pagination`) or the names suggest; the `securitySchemes` each requires; the first server and its variables. Swagger 2.0 is not read. |
 
-A reader is a [plug-in](../glossary.md#plug-in), and the image ships none: add a reader to the plug-ins' folder as
-[Running dc](operations.md#adding-plug-ins) says, built from this repository. The reader `odata` is its jar alone; the
-reader `openapi` brings Jackson's YAML module and SnakeYAML, which dc does not have, beside its jar (its build copies
-them to `target/plugin-libraries`):
-
-```sh
-./mvnw package -pl plugins/data-collector-draft-odata,plugins/data-collector-draft-openapi -am -DskipTests
-mkdir -p dc-plugins/draft-odata dc-plugins/draft-openapi
-cp plugins/data-collector-draft-odata/target/data-collector-draft-odata-*.jar dc-plugins/draft-odata/
-cp plugins/data-collector-draft-openapi/target/data-collector-draft-openapi-*.jar \
-   plugins/data-collector-draft-openapi/target/plugin-libraries/*.jar dc-plugins/draft-openapi/
-```
+A reader is a [plug-in](../glossary.md#plug-in), and the image ships both: `odata` and `openapi` (with Jackson's YAML
+module and SnakeYAML, which it needs for a YAML document). Nothing is mounted or added. A reader of another format is
+a plug-in of its own, added to the plug-ins' folder as [Running dc](operations.md#adding-plug-ins) says; the command
+finds it beside these two.
 
 ## The command
 
@@ -71,7 +63,7 @@ works in the distroless image too. It starts no server and opens no port.
 First list what the document has:
 
 ```console
-$ docker run --rm -v "$PWD/graph.xml:/document:ro" -v "$PWD/dc-plugins:/opt/dc/plugins:ro" \
+$ docker run --rm -v "$PWD/graph.xml:/document:ro" \
     --entrypoint java data-collector:dev @/opt/dc/draft.args /document
 /users
 /users/delta
@@ -85,7 +77,7 @@ it otherwise and warns. A collection of a type that has a bound
 function `delta` is listed with it, as `/users/delta`. Then draft one:
 
 ```console
-$ docker run --rm -v "$PWD/graph.xml:/document:ro" -v "$PWD/dc-plugins:/opt/dc/plugins:ro" \
+$ docker run --rm -v "$PWD/graph.xml:/document:ro" \
     --entrypoint java data-collector:dev @/opt/dc/draft.args /document \
     --service https://graph.microsoft.com/v1.0 --resource /users/delta --id GRAPH-USERS > graph-users.dc
 /document: WARNING draft.no-login (specification) (logins): the document declares no login
@@ -95,7 +87,7 @@ $ docker run --rm -v "$PWD/graph.xml:/document:ro" -v "$PWD/dc-plugins:/opt/dc/p
 The text alone goes to standard output, so it can go straight to a file. The warnings of the draft and the
 [diagnostics](../glossary.md#diagnostic) of its check go to standard error, one a line, the document first. From a
 checkout, `just draft graph.xml --service https://graph.microsoft.com/v1.0 --resource /users/delta --id GRAPH-USERS`
-builds the image and the reader and does the same.
+builds the image and does the same.
 
 | Exit status | When |
 |---|---|

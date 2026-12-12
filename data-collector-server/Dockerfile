@@ -33,17 +33,20 @@
 # configuration JAVA_TOOL_OPTIONS names.
 #
 # The image has a third command, which drafts a specification from an API document (an OData $metadata, an OpenAPI
-# document) for a person to review, and runs nothing either. Its arguments are in /opt/dc/draft.args. It reads the
-# document with a reader of its format, a plug-in, which the image does not ship: mount one on /opt/dc/plugins
-# (docs/user/drafts.md):
+# document, JSON or YAML) for a person to review, and runs nothing either. Its arguments are in /opt/dc/draft.args. It
+# reads the document with a reader of its format, which the image ships (odata, openapi; docs/user/drafts.md):
 #
-#   docker run --rm --volume "$PWD/metadata.xml:/document:ro" --volume "$PWD/dc-plugins:/opt/dc/plugins:ro" \
+#   docker run --rm --volume "$PWD/metadata.xml:/document:ro" \
 #     --entrypoint java data-collector @/opt/dc/draft.args /document --resource /users --id USERS
 #
-# Plug-ins are added without building an image: each folder of /opt/dc/plugins is one, its jar and its libraries, and
-# the server, the check and the draft load them at start (docs/user/operations.md). The folder is there, empty; mount plug-ins on it, or COPY
-# them in an image of your own. A plug-in is code with the server's rights. The image's own configuration
-# (/opt/dc/application-defaults.properties) names the folder.
+# The image ships every plug-in of the repository: the content stores rawdata and discarding, the query language css, the
+# fetcher browser, the connector sharepoint, the store of host state postgres and the readers odata and openapi, each a
+# runtime dependency of the server on its module path. discarding, postgres and sharepoint do nothing until an operator
+# or a specification names them. Plug-ins of others are added without building an image: each folder of /opt/dc/plugins
+# is one, its jar and its libraries, and the server, the check and the draft load them at start
+# (docs/user/operations.md). The folder is there, empty; mount plug-ins on it, or COPY them in an image of your own.
+# A plug-in is code with the server's rights. The image's own configuration (/opt/dc/application-defaults.properties)
+# names the folder.
 #
 # The JDK is 27, the baseline of dc (see .claude/CLAUDE.md), and is raised by hand. java runs with JDK 27's preview
 # features on (--enable-preview, first in java.args and check.args): dc uses structured concurrency. java gives the

@@ -64,10 +64,8 @@ decided yet. The SDK is the BOM and the dc artifacts it manages (it also pins sa
 `data-collector-dsl-model`, `data-collector-core`, `data-collector-testkit`, `data-collector-testkit-base`, and what
 their POMs need: the parent POM `data-collector-project` and `data-collector-content-store-rawdata` (the test kit's
 content store). The server and the plug-ins it
-ships (`data-collector-query-css`, `data-collector-fetcher-browser`) are in the image,
-`descoped/data-collector` on Docker Hub ([Running dc](../user/operations.md#the-image)). The content store
-`discarding` and the store of host state `postgres` are built from the tag of the version, for example
-`./mvnw package -pl plugins/data-collector-limits-postgres -am`. How a release is made is in [Releasing](../releasing.md).
+ships (every plug-in of `plugins/`) are in the image, `descoped/data-collector` on Docker Hub
+([Running dc](../user/operations.md#the-image)). How a release is made is in [Releasing](../releasing.md).
 
 | Artifact | For | What is stable in it |
 |---|---|---|
@@ -80,7 +78,7 @@ ships (`data-collector-query-css`, `data-collector-fetcher-browser`) are in the 
 | `data-collector-testkit-base` | the tests of a plug-in: the simulated sources and their host, the contracts, the documents of its feature, golden files, the captured log and the heap canary | the packages `io.descoped.dc.testkit.simulator`, `io.descoped.dc.testkit.contract`, `io.descoped.dc.testkit.language`, `io.descoped.dc.testkit.golden`, `io.descoped.dc.testkit.stream`, `io.descoped.dc.testkit.content`, `io.descoped.dc.testkit.log` and `io.descoped.dc.testkit.heap` |
 | `data-collector-content-store-rawdata` | the content store `rawdata`, which the test kit runs a case with and an application may write with | it exports nothing and is found as a provider; its provider name and configuration keys ([Configuration](../user/configuration.md)) |
 | `data-collector-content-store-discarding` | the content store `discarding`, the default of a `Worker` built without a content store setting; a SNAPSHOT, which the BOM does not manage | it exports nothing; it is found as a provider |
-| `data-collector-query-css`, `data-collector-fetcher-browser`, `data-collector-limits-postgres` | the query language `css`, the fetcher `browser` and the store of host state `postgres`; SNAPSHOTs, which the BOM does not manage (the first two are in the image) | they export nothing; they are found as providers |
+| `data-collector-query-css`, `data-collector-fetcher-browser`, `data-collector-limits-postgres`, `data-collector-connector-sharepoint`, `data-collector-draft-odata`, `data-collector-draft-openapi` | the query language `css`, the fetcher `browser`, the store of host state `postgres`, the connector `sharepoint` and the readers of API documents `odata` and `openapi`; SNAPSHOTs, which the BOM does not manage (all are in the image) | they export nothing; they are found as providers |
 | `data-collector-server` | the server; in the image only | no part of the SDK |
 
 The text a reader of `data-collector-dsl-model` or the parser of `data-collector-dsl` accepts follows the features of

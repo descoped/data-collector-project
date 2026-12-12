@@ -533,7 +533,8 @@ host state ([plug-ins](plugins.md)). How an operator deploys a shared store is i
 
 ### The plug-ins
 
-`Plugins` loads the plug-ins of the folder `data.collector.plugins.dir` names (`/opt/dc/plugins` in the image). None
+`Plugins` loads the plug-ins of the folder `data.collector.plugins.dir` names (`/opt/dc/plugins` in the image, which
+holds only the plug-ins of others: the plug-ins of this repository are on the server's module path). None
 are loaded when the key is not set, blank, or names a folder that is not there. Each folder in it is one plug-in, its
 jar and the libraries it brings, directly in the folder. Hidden entries are skipped and the folders are taken in the
 order of their names.
@@ -601,8 +602,9 @@ checks the text with `SpecificationBody.check`, as the check of a file does. The
 the draft's warnings and the check's diagnostics to standard error. Its exit status is the check's: 0, 1 when the check
 finds an error or the reader refuses the document (`ApiDocumentException`, whose message it prints), 2 for a wrong
 call, 3 when the draft failed, with the class of the failure alone, since a message may hold text of the document.
-`DraftSpecificationTest` holds it with a reader of its own; the readers `odata` and `openapi` are held by their
-plug-ins' tests, and CI drafts with each in each image (`--reader openapi` for the OpenAPI document).
+`DraftSpecificationTest` holds it with a reader of its own and with the readers `odata` and `openapi`, which the image
+ships as runtime dependencies of the server; the readers are held by their plug-ins' tests, and CI drafts with each in
+each image, nothing mounted (`--reader openapi` for the OpenAPI document, and a YAML document).
 
 ## Extending the server
 

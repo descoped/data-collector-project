@@ -43,7 +43,8 @@ plug-ins of this repository, among them `css`, `browser` and `sharepoint`, are t
 [Extension languages](../extensions/README.md).
 
 `core`, `api`, `crawl`, `journey`, `auth`, `jq`, `xpath` and `regex` are built into dc. `css` is a
-[plug-in](../glossary.md#plug-in) that the server image ships, and so is the fetcher `browser 1`. A deployment adds
+[plug-in](../glossary.md#plug-in) that the server image ships, and so are the fetcher `browser 1` and the
+connector `sharepoint 1`. A deployment adds
 more features as plug-ins ([Plug-ins](../developer/plugins.md)). `GET /language` on a server lists every feature it
 has ([The language](../user/rest-api.md#the-language)).
 

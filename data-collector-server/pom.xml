@@ -68,6 +68,48 @@
             <version>${project.version}</version>
             <scope>runtime</scope>
         </dependency>
+        <!-- the content store provider discarding: the API declares `uses`, so the provider resolves on the module path
+             without being required. It is used only when the operator names it (content.store=discarding); the default
+             stays rawdata -->
+        <dependency>
+            <groupId>io.descoped.dc</groupId>
+            <artifactId>data-collector-content-store-discarding</artifactId>
+            <version>${project.version}</version>
+            <scope>runtime</scope>
+        </dependency>
+        <!-- the store of host state postgres: the API declares `uses`, so the provider resolves on the module path without
+             being required. It does nothing unless the operator names it (data.collector.limits.store=postgres) -->
+        <dependency>
+            <groupId>io.descoped.dc</groupId>
+            <artifactId>data-collector-limits-postgres</artifactId>
+            <version>${project.version}</version>
+            <scope>runtime</scope>
+        </dependency>
+        <!-- the connector sharepoint 1: the API declares `uses`, so the provider resolves on the module path without being
+             required. It does nothing unless a specification says `uses sharepoint 1` -->
+        <dependency>
+            <groupId>io.descoped.dc</groupId>
+            <artifactId>data-collector-connector-sharepoint</artifactId>
+            <version>${project.version}</version>
+            <scope>runtime</scope>
+        </dependency>
+        <!-- the reader of API documents odata, which the draft command of the image uses: the API declares `uses`, so the
+             provider resolves on the module path without being required -->
+        <dependency>
+            <groupId>io.descoped.dc</groupId>
+            <artifactId>data-collector-draft-odata</artifactId>
+            <version>${project.version}</version>
+            <scope>runtime</scope>
+        </dependency>
+        <!-- the reader of API documents openapi, which the draft command of the image uses, with Jackson's YAML module and
+             SnakeYAML that it brings: the API declares `uses`, so the provider resolves on the module path without being
+             required -->
+        <dependency>
+            <groupId>io.descoped.dc</groupId>
+            <artifactId>data-collector-draft-openapi</artifactId>
+            <version>${project.version}</version>
+            <scope>runtime</scope>
+        </dependency>
         <dependency>
             <groupId>io.descoped.rawdata</groupId>
             <artifactId>rawdata-client-api</artifactId>

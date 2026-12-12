@@ -57,7 +57,7 @@ class LanguageControllerTest {
     }
 
     // the features of the server: the core, its domains (api, auth), its query languages, its providers of functions
-    // and its fetchers, in that order
+    // its fetchers and its connectors, in that order
     private static final List<String> FEATURES = List.of(
             "core 1 core /language/core/1",
             "api 1 domain /language/api/1",
@@ -68,7 +68,8 @@ class LanguageControllerTest {
             "jq 1 query-language /language/jq/1",
             "regex 1 query-language /language/regex/1",
             "xpath 1 query-language /language/xpath/1",
-            "browser 1 fetcher /language/browser/1");
+            "browser 1 fetcher /language/browser/1",
+            "sharepoint 1 connector /language/sharepoint/1");
 
     @Test
     void thatTheFeaturesOfTheServerAreListed() {

@@ -15,8 +15,8 @@
 
     <name>Data Collector Draft OData</name>
     <description>Reader of API documents `odata`: an OData $metadata document (CSDL XML 4.0 and 4.01), read with the
-        JDK's StAX parser into the outline dc drafts a specification from. A plug-in on the plug-in API alone, not in
-        the image.</description>
+        JDK's StAX parser into the outline dc drafts a specification from. A plug-in on the plug-in API alone, which
+        the image ships.</description>
 
     <properties>
         <!-- the dependency tree and the effective POM, which PluginBoundary reads in the tests -->

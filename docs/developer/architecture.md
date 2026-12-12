@@ -71,8 +71,10 @@ on the class path. The samples other than `embedding` have tests only.
 | `data-collector-content-store-discarding` | `io.descoped.dc.content.discarding` | Content store `discarding`: behaves as `rawdata` does and drops the content. The default of a `Worker` built without `content.store`. |
 | `data-collector-query-css` | `io.descoped.dc.query.css` | Query language `css`: CSS selectors for HTML, with jsoup. Exports nothing. |
 | `data-collector-fetcher-browser` | `io.descoped.dc.fetcher.browser` | Fetcher `browser`: a page rendered by Lightpanda over the Chrome DevTools Protocol, and a journey's session in Chromium. Exports nothing. |
-| `data-collector-connector-sharepoint` | `io.descoped.dc.connector.sharepoint` | Connector `sharepoint`: the sites, drives and files of SharePoint Online through Microsoft Graph, by their delta links. Exports nothing, and is not in the image. Its tests run on the class path with the test kit, against a tenant they simulate. |
-| `data-collector-limits-postgres` | `io.descoped.dc.limits.postgres` | Store of host state `postgres`: the budgets and leases of several instances of dc in PostgreSQL 18. Exports nothing, and is not in the image. |
+| `data-collector-connector-sharepoint` | `io.descoped.dc.connector.sharepoint` | Connector `sharepoint`: the sites, drives and files of SharePoint Online through Microsoft Graph, by their delta links. Exports nothing, and is in the image. Its tests run on the class path with the test kit, against a tenant they simulate. |
+| `data-collector-limits-postgres` | `io.descoped.dc.limits.postgres` | Store of host state `postgres`: the budgets and leases of several instances of dc in PostgreSQL 18. Exports nothing, and is in the image. |
+| `data-collector-draft-odata` | `io.descoped.dc.draft.odata` | Reader of API documents `odata`: an OData CSDL XML `$metadata` read into the outline a draft is made from. Exports nothing, and is in the image. |
+| `data-collector-draft-openapi` | `io.descoped.dc.draft.openapi` | Reader of API documents `openapi`: an OpenAPI 3.0 or 3.1 document, JSON or YAML, read into the same outline. Exports nothing, and is in the image, with Jackson's YAML module and SnakeYAML. |
 | `data-collector-server-base` | `io.descoped.dc.application` | The Undertow application: discovery of components, services and controllers, authentication, routing, CORS, health and Prometheus metrics. |
 | `data-collector-server` | `io.descoped.dc.server` | The server: plug-in layers, tasks, the check and the dry run of specifications, the language's features, the host limiter's endpoints, the store of host state, integrity check and recovery. The main class is `io.descoped.dc.server.Server`. |
 | `data-collector-testutils` | none (class path) | The test harness of dc's own tests: the embedded test server, which serves the kit's scripted source too, and the recorded and simulated sources. No plug-in's tests use it. |
@@ -517,8 +519,9 @@ table or it is a defect; a provider gets no limit or feature of its own.
 | Reading a topic back (`read`) | Gives each message's contents, decrypted: from the first message to a position, or, with each message's id, between two message ids. | Fails: no message comes, so a crawl resumes and recrawls only from a store that keeps content. |
 | The last message (`last`) | Gives the topic's last message, decrypted, as soon as the publish returns. | None: every topic is empty, so a run on it starts from nothing. |
 
-The server's image ships `rawdata` only. `discarding` is the default of a `Worker` built without
-`content.store`, which the tests and the samples use. A record dc writes itself, such as a crawl's commit
+The server's image ships `rawdata`, its default (`content.store=rawdata`), and `discarding`, which does nothing
+unless an operator names it. `discarding` is the default of a `Worker` built without `content.store`, which the tests
+and the samples use. A record dc writes itself, such as a crawl's commit
 record, has no request: its manifest entry has the resource type `record` and no URL, kind or HTTP info.
 [Plug-ins](plugins.md) tells how to write a content store; [Security](../user/security.md) has the encryption of
 content.

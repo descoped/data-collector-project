@@ -909,18 +909,18 @@ Content-Type: application/json
     },
     ...
     {
-      "feature": "browser",
+      "feature": "sharepoint",
       "version": "1",
-      "kind": "fetcher",
-      "title": "The fetcher browser",
-      "document": "/language/browser/1"
+      "kind": "connector",
+      "title": "SharePoint",
+      "document": "/language/sharepoint/1"
     }
   ]
 }
 ```
 
-The image lists `core`, `api`, `crawl`, `journey`, `auth`, `css`, `jq`, `regex`, `xpath` and `browser`, each in
-version 1.
+The image lists `core`, `api`, `crawl`, `journey`, `auth`, `css`, `jq`, `regex`, `xpath`, `browser` and `sharepoint`,
+each in version 1.
 
 `GET /language/{feature}/{version}` gives the document of a feature: its words, blocks and slots, and the codes of
 the diagnostics each word can give, in the form that `docs/language/feature.schema.json` describes. These are the

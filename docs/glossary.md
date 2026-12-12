@@ -295,8 +295,8 @@ the resource type `record` and no URL. Code: `MetadataContent`, `FetchInfo`.
 
 Where dc buffers the documents of each position until it publishes them to the content stream, and from which it reads
 a topic back. A content store is a plug-in, chosen with `content.store`: `rawdata`, which writes to
-rawdata-client topics (the server image ships it alone), or `discarding`, which behaves as `rawdata` does and keeps
-nothing (the default of a worker built without the setting). See [Operations](user/operations.md). Code:
+rawdata-client topics (the default of the server), or `discarding`, which behaves as `rawdata` does and keeps
+nothing (the default of a worker built without the setting). The server image ships both. See [Operations](user/operations.md). Code:
 `ContentStore`, `ContentStoreInitializer`, `BufferingContentStore`.
 
 ### Encryption keys

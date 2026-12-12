@@ -394,8 +394,8 @@ server starts. [Operations](operations.md) tells how to run several servers on o
 
 Servers that share a store need clocks in step.
 
-The store `postgres` is a plug-in and is not in the image ([Operations](operations.md) tells how to add it). It keeps
-its tables in PostgreSQL 18 and reads these keys, with `data.collector.limits.hosts-kept` and
+The store `postgres` is a plug-in that the image ships, and it is used only when `data.collector.limits.store` names it
+([Operations](operations.md)). It keeps its tables in PostgreSQL 18 and reads these keys, with `data.collector.limits.hosts-kept` and
 `data.collector.limits.lease` above. A key it requires that is missing, or a value it refuses, stops the start:
 
 | Key | Default | Meaning | Example |
@@ -531,14 +531,14 @@ Caused by: java.lang.IllegalArgumentException: data.collector.http.contact is no
   a mailto: address, without spaces, parentheses or a backslash
 ```
 
-A store of host state the server does not have stops the start too. The image has `local` only:
+A store of host state the server does not have stops the start too. The image has `local` and `postgres`:
 
 ```console
 $ docker run --rm --name dc-config-doc -v "$PWD/secrets:/dc-secrets:ro" --env-file token.env \
-    -e DC_data.collector.limits.store=postgres data-collector:dev
+    -e DC_data.collector.limits.store=redis data-collector:dev
 ...
 Exception in thread "main" java.lang.IllegalArgumentException: data.collector.limits.store names no store of
-  host state this server has; it has local
+  host state this server has; it has local and postgres
 ```
 
 ### When a task is made
