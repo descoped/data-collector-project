@@ -1,13 +1,12 @@
-package io.descoped.dc.collectors.freg;
+package io.descoped.dc.collectors.freg.simulator;
 
-import io.descoped.dc.test.server.TestServer;
-import io.descoped.dc.test.server.TestServerExtension;
-import org.junit.jupiter.api.BeforeEach;
+import io.descoped.dc.simulator.maskinporten.MaskinportenIssuer;
+import io.descoped.dc.testkit.simulator.SourceHost;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.extension.ExtendWith;
 
-import javax.inject.Inject;
 import java.io.IOException;
+import java.util.List;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -19,25 +18,24 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /*
  * The answers of the simulated Folkeregisteret that the golden runs do not reach: JSON by default, the parts, the
- * extract's ends, and the refusals. A plain client, because TestClient adds the test server's own Authorization header.
+ * extract's ends, and the refusals. The register is served on the kit's host, and asked with a plain client.
  */
-@ExtendWith(TestServerExtension.class)
-class FregSimulatorTest {
+class FolkeregisteretTest {
 
-    static final String OMH = "/simulated/freg" + FregSimulator.OMH;
-    static final String BRSV = "/simulated/freg" + FregSimulator.BRSV;
+    static final String OMH = Folkeregisteret.OMH;
+    static final String BRSV = Folkeregisteret.BRSV;
     static final String XML = "application/xml";
 
-    @Inject
-    TestServer testServer;
+    final Folkeregisteret register = new Folkeregisteret(List.of("https://freg.example.com"), new MaskinportenIssuer());
+    final SourceHost host = SourceHost.start().serve("freg", register);
 
-    @BeforeEach
-    void reset() {
-        FregSources.freg().reset();
+    @AfterEach
+    void close() {
+        host.close();
     }
 
     HttpResponse<String> get(String uri, String... headers) throws IOException, InterruptedException {
-        HttpRequest.Builder request = HttpRequest.newBuilder(URI.create(testServer.testURL(uri))).GET();
+        HttpRequest.Builder request = HttpRequest.newBuilder(URI.create(host.url("freg") + uri)).GET();
         if (headers.length > 0) {
             request.headers(headers);
         }
@@ -61,9 +59,9 @@ class FregSimulatorTest {
 
     @Test
     void thatPartsChooseTheInformation() throws Exception {
-        String person = OMH + "/personer/" + FregSimulator.personId(0);
+        String person = OMH + "/personer/" + Folkeregisteret.personId(0);
         String basis = get(person, "Accept", XML).body();
-        assertTrue(basis.startsWith("<?xml version=\"1.0\" encoding=\"UTF-8\"?><folkeregisterperson xmlns=\"" + FregSimulator.PERSON_NAMESPACE + "\">"));
+        assertTrue(basis.startsWith("<?xml version=\"1.0\" encoding=\"UTF-8\"?><folkeregisterperson xmlns=\"" + Folkeregisteret.PERSON_NAMESPACE + "\">"));
         assertFalse(basis.contains("<erGjeldende>false</erGjeldende>"), "no history without the part");
         assertTrue(get(person + "?part=historikk", "Accept", XML).body().contains("<erGjeldende>false</erGjeldende>"));
         String one = get(person + "?part=kjoenn").body();
@@ -101,6 +99,6 @@ class FregSimulatorTest {
         assertEquals(406, get(OMH + "/hendelser/feed?seq=1", "Accept", "text/html").statusCode());
         assertEquals(406, get(OMH + "/hendelser/feed?seq=1", "Accept", "*/*").statusCode(), "only the three documented types");
         assertTrue(get(OMH + "/personer/00000000000").body().startsWith("{\"kode\":\"FREG-404\",\"melding\":"));
-        assertEquals(404, get("/simulated/freg/folkeregisteret/other").statusCode());
+        assertEquals(404, get("/folkeregisteret/other").statusCode());
     }
 }

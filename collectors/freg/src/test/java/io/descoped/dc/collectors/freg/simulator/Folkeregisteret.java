@@ -1,11 +1,14 @@
-package io.descoped.dc.collectors.freg;
+package io.descoped.dc.collectors.freg.simulator;
 
-import io.descoped.dc.test.closed.MaskinportenSimulator;
-import io.descoped.dc.test.simulator.Documents;
-import io.descoped.dc.test.simulator.SimulatedSource;
-import io.undertow.server.HttpServerExchange;
-import io.undertow.util.Headers;
+import io.descoped.dc.simulator.maskinporten.MaskinportenIssuer;
+import io.descoped.dc.testkit.simulator.Documents;
+import io.descoped.dc.testkit.simulator.ScriptedSource;
+import io.descoped.dc.testkit.simulator.ScriptedSource.Answer;
+import io.descoped.dc.testkit.simulator.ScriptedSource.Received;
+import io.descoped.dc.testkit.simulator.SimulatedSource;
+import io.descoped.dc.testkit.simulator.SourceExchange;
 
+import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -22,11 +25,10 @@ import java.util.function.IntPredicate;
 import java.util.function.Supplier;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.CopyOnWriteArrayList;
 
-import static io.descoped.dc.test.simulator.Documents.JSON;
-import static io.descoped.dc.test.simulator.Documents.XML;
-import static io.descoped.dc.test.simulator.Documents.send;
+import static io.descoped.dc.testkit.simulator.Documents.JSON;
+import static io.descoped.dc.testkit.simulator.Documents.XML;
+import static io.descoped.dc.testkit.simulator.Documents.answer;
 
 /**
  * Skatteetaten's Folkeregisteret (FREG), built from its public documentation: the OpenAPI of "Folkeregisteret
@@ -67,18 +69,21 @@ import static io.descoped.dc.test.simulator.Documents.send;
  * none of {@code application/atom+xml}, {@code application/xml} and {@code application/json} gets 406. Errors are
  * {@code {"kode", "melding"}} as the event list page documents; its only code is {@code FREG-001} (a failure of the
  * service), so the others are made up as {@code FREG-<status>}.
- * Links name {@value #HOST}, whatever host the request reached, so the answers do not depend on the test server.
- * The state (requests, jobs) is shared by every test in the JVM, which is safe while test classes run one at a time.
+ * Links name {@value #HOST}, whatever origin the request was for, so the answers do not depend on the port of the
+ * kit's host. It is a simulated source of the origins it is made for ({@link #origins()}), the register's and those of
+ * its test environments, which a case serves ({@code SpecificationCase.serve}); each test makes its own, and what it
+ * saw (requests, jobs) is its own.
  */
-public final class FregSimulator implements SimulatedSource {
+public final class Folkeregisteret implements SimulatedSource {
 
     /**
-     * The source's name, its path under {@code /simulated}.
+     * The path of the rights package offentlig med hjemmel.
      */
-    public static final String NAME = "freg";
-
-    static final String OMH = "/folkeregisteret/offentlig-med-hjemmel/api/v1";
-    static final String BRSV = "/folkeregisteret/api/brsv/v1";
+    public static final String OMH = "/folkeregisteret/offentlig-med-hjemmel/api/v1";
+    /**
+     * The path of the Svalbard register.
+     */
+    public static final String BRSV = "/folkeregisteret/api/brsv/v1";
     static final String HOST = "https://folkeregisteret.api.skatteetaten.no";
     static final String SCOPE_OMH = "folkeregister:deling/offentligmedhjemmel";
     static final String SCOPE_BRSV = "folkeregister:deling/svalbardregister";
@@ -131,29 +136,45 @@ public final class FregSimulator implements SimulatedSource {
             "rettsligHandleevne", MARITAL_STATUS, "statsborgerskap", STATUS, "utenlandskPersonidentifikasjon", "utflytting",
             "utlendingsmyndighetenesIdentifikasjonsnummer", "vergemaalEllerFremtidsfullmakt");
 
-    private final MaskinportenSimulator maskinporten;
-    private final List<String> requests = new CopyOnWriteArrayList<>();
+    private final List<String> origins;
+    private final MaskinportenIssuer maskinporten;
+    private final ScriptedSource source = new ScriptedSource();
     private final Map<String, Integer> jobs = new ConcurrentHashMap<>();
 
-    FregSimulator(MaskinportenSimulator maskinporten) {
+    /**
+     * The register at its origins, which takes the tokens Maskinporten issues.
+     *
+     * @param origins      the origins it answers for, such as {@code https://folkeregisteret.api.skatteetaten.no}
+     * @param maskinporten the issuer of the tokens it takes
+     */
+    public Folkeregisteret(List<String> origins, MaskinportenIssuer maskinporten) {
+        this.origins = List.copyOf(origins);
         this.maskinporten = maskinporten;
+        source.script(this::respond);
     }
 
     /**
-     * The requests since the last {@link #reset}, each as its method and target, in order.
+     * The requests the register got, each as its method and target, in order.
      *
      * @return the requests
      */
     public List<String> requests() {
-        return List.copyOf(requests);
+        return source.lines();
     }
 
     /**
-     * Forgets the requests and the extract jobs.
+     * The origins the register answers for.
+     *
+     * @return the origins
      */
-    public void reset() {
-        requests.clear();
-        jobs.clear();
+    @Override
+    public List<String> origins() {
+        return origins;
+    }
+
+    @Override
+    public void serve(SourceExchange exchange) throws IOException {
+        source.serve(exchange);
     }
 
     // the made-up register
@@ -334,7 +355,7 @@ public final class FregSimulator implements SimulatedSource {
                 "foedselsEllerDNummer", personId(person), "identifikatortype", "foedselsnummer", STATUS, "iBruk"))));
         values.put(IDENTITY, () -> List.of(property(created, true, ordered("identitetsgrunnlagstatus", "ikkeKontrollert"))));
         values.put(STATUS, () -> List.of(property(created, true, ordered(STATUS, "bosatt"))));
-        values.put(MARITAL_STATUS, () -> versions(person, MARITAL_STATUS_CHANGED, asOf, history, FregSimulator::maritalStatusOf));
+        values.put(MARITAL_STATUS, () -> versions(person, MARITAL_STATUS_CHANGED, asOf, history, Folkeregisteret::maritalStatusOf));
         values.put(BIRTH, () -> List.of(property(created, true, ordered(
                 "foedselsdato", String.format("1990-01-%02d", person + 1), "foedselsaar", "1990"))));
         values.put(GENDER, () -> List.of(property(created, true, ordered(GENDER, person % 2 == 0 ? "kvinne" : "mann"))));
@@ -403,88 +424,74 @@ public final class FregSimulator implements SimulatedSource {
         return path.startsWith(BRSV + "/") ? BRSV : null;
     }
 
-    @Override
-    public void handle(HttpServerExchange exchange, String path) {
-        String query = exchange.getQueryString();
-        requests.add(exchange.getRequestMethod() + " " + path + (query.isEmpty() ? "" : "?" + query));
+    Answer respond(Received request) {
+        String path = request.path();
         String base = base(path);
-        if (base == null || !"GET".equals(exchange.getRequestMethod().toString())) {
-            error(exchange, 404, UNKNOWN_URI);
-            return;
+        if (base == null || !"GET".equals(request.method())) {
+            return error(404, UNKNOWN_URI);
         }
-        if (!authorized(exchange, base)) {
-            return;
+        Answer refused = refusal(request.header("Authorization"), base);
+        if (refused != null) {
+            return refused;
         }
-        if (!Documents.acceptable(exchange)) {
-            error(exchange, 406, "Ugyldig Accept");
-            return;
+        if (!Documents.acceptable(request)) {
+            return error(406, "Ugyldig Accept");
         }
         String resource = path.substring(base.length());
         if (resource.endsWith("/")) {
             resource = resource.substring(0, resource.length() - 1);
         }
-        Map<String, List<String>> parameters = Documents.query(query);
+        Map<String, List<String>> parameters = Documents.query(request);
+        boolean xml = Documents.wantsXml(request);
         String[] segments = resource.substring(1).split("/");
-        switch (segments[0]) {
-            case "hendelser" -> eventResource(exchange, base, segments, parameters);
-            case "personer" -> personResource(exchange, segments, parameters);
-            case "uttrekk" -> extractResource(exchange, base, segments, parameters);
-            default -> error(exchange, 404, UNKNOWN_URI);
-        }
+        return switch (segments[0]) {
+            case "hendelser" -> eventResource(base, segments, parameters, xml);
+            case "personer" -> personResource(segments, parameters, xml);
+            case "uttrekk" -> extractResource(base, segments, parameters);
+            default -> error(404, UNKNOWN_URI);
+        };
     }
 
-    boolean authorized(HttpServerExchange exchange, String base) {
-        String authorization = exchange.getRequestHeaders().getFirst(Headers.AUTHORIZATION);
+    // the refusal of a request's credential for a rights package, or null when it is taken
+    Answer refusal(String authorization, String base) {
         if (authorization == null) {
-            if (BRSV.equals(base)) {
-                error(exchange, 401, AUTHENTICATION_FAILED);
-                return false;
-            }
-            return true;
+            return BRSV.equals(base) ? error(401, AUTHENTICATION_FAILED) : null;
         }
         Optional<String> scope = maskinporten.scopeOf(authorization);
         if (scope.isEmpty()) {
-            error(exchange, 401, AUTHENTICATION_FAILED);
-            return false;
+            return error(401, AUTHENTICATION_FAILED);
         }
         if (!List.of(scope.get().split(" ")).contains(BRSV.equals(base) ? SCOPE_BRSV : SCOPE_OMH)) {
-            error(exchange, 403, "Ugyldig tilgang");
-            return false;
+            return error(403, "Ugyldig tilgang");
         }
-        return true;
+        return null;
     }
 
-    void eventResource(HttpServerExchange exchange, String base, String[] segments, Map<String, List<String>> parameters) {
+    static Answer eventResource(String base, String[] segments, Map<String, List<String>> parameters, boolean xml) {
         if (segments.length != 2) {
-            error(exchange, 404, UNKNOWN_URI);
+            return error(404, UNKNOWN_URI);
         } else if ("feed".equals(segments[1])) {
-            feed(exchange, base, parameters);
-        } else {
-            Optional<Integer> sequence = find(EVENTS, s -> eventDocument(s).equals(segments[1]));
-            if (sequence.isPresent()) {
-                answer(exchange, "dokumentForHendelse", EVENT_NAMESPACE, eventDocumentOf(sequence.get()));
-            } else {
-                error(exchange, 404, "Ukjent dokumentid");
-            }
+            return feed(base, parameters, xml);
         }
+        Optional<Integer> sequence = find(EVENTS, s -> eventDocument(s).equals(segments[1]));
+        return sequence.map(s -> document("dokumentForHendelse", EVENT_NAMESPACE, eventDocumentOf(s), xml))
+                .orElseGet(() -> error(404, "Ukjent dokumentid"));
     }
 
-    static void feed(HttpServerExchange exchange, String base, Map<String, List<String>> parameters) {
+    static Answer feed(String base, Map<String, List<String>> parameters, boolean xml) {
         Long seq = Documents.number(Documents.first(parameters, "seq"));
         if (seq == null) {
-            error(exchange, 400, BAD_PARAMETER);
-            return;
+            return error(400, BAD_PARAMETER);
         }
         int from = (int) Math.clamp(seq, 1, EVENTS + 1L);
         List<Integer> page = new ArrayList<>();
         for (int sequence = from; sequence <= EVENTS && page.size() < PAGE_SIZE; sequence++) {
             page.add(sequence);
         }
-        if (Documents.wantsXml(exchange)) {
-            send(exchange, 200, XML, feed(base, seq, page));
-        } else {
-            send(exchange, 200, JSON, Documents.toJson(page.stream().map(s -> ordered("sekvensnummer", s, EVENT, eventOf(s))).toList()));
+        if (xml) {
+            return answer(200, XML, feed(base, seq, page));
         }
+        return answer(200, JSON, Documents.toJson(page.stream().map(s -> ordered("sekvensnummer", s, EVENT, eventOf(s))).toList()));
     }
 
     // the first number from 1 to the last for which the test holds
@@ -497,75 +504,66 @@ public final class FregSimulator implements SimulatedSource {
         return Optional.empty();
     }
 
-    void personResource(HttpServerExchange exchange, String[] segments, Map<String, List<String>> parameters) {
+    static Answer personResource(String[] segments, Map<String, List<String>> parameters, boolean xml) {
         List<String> parts = parameters.getOrDefault("part", List.of(PERSON_BASIS));
         if (parts.stream().anyMatch(part -> !GROUPS.contains(part) && !PROPERTIES.contains(part))) {
-            error(exchange, 406, "Ugyldig part");
+            return error(406, "Ugyldig part");
         } else if (segments.length == 3 && "arkiv".equals(segments[1])) {
             Optional<Integer> sequence = find(EVENTS, s -> personDocument(s).equals(segments[2]));
-            sequence.ifPresentOrElse(
-                    s -> answer(exchange, "folkeregisterperson", PERSON_NAMESPACE, personDocument(person(s), s, parts)),
-                    () -> error(exchange, 404, "Ukjent dokumentid"));
+            return sequence.map(s -> document("folkeregisterperson", PERSON_NAMESPACE, personDocument(person(s), s, parts), xml))
+                    .orElseGet(() -> error(404, "Ukjent dokumentid"));
         } else if (segments.length == 2) {
             Optional<Integer> person = find(PERSONS, p -> personId(p - 1).equals(segments[1]));
-            person.ifPresentOrElse(
-                    p -> answer(exchange, "folkeregisterperson", PERSON_NAMESPACE, personDocument(p - 1, EVENTS, parts)),
-                    () -> error(exchange, 404, "Ukjent person"));
-        } else {
-            error(exchange, 404, UNKNOWN_URI);
+            return person.map(p -> document("folkeregisterperson", PERSON_NAMESPACE, personDocument(p - 1, EVENTS, parts), xml))
+                    .orElseGet(() -> error(404, "Ukjent person"));
         }
+        return error(404, UNKNOWN_URI);
     }
 
-    void extractResource(HttpServerExchange exchange, String base, String[] segments, Map<String, List<String>> parameters) {
+    Answer extractResource(String base, String[] segments, Map<String, List<String>> parameters) {
         if (segments.length == 2 && "komplett".equals(segments[1])) {
-            createJob(exchange, base, parameters);
+            return createJob(base, parameters);
         } else if (segments.length == 4 && "batch".equals(segments[2])) {
-            batch(exchange, segments[1], segments[3]);
-        } else {
-            error(exchange, 404, UNKNOWN_URI);
+            return batch(segments[1], segments[3]);
         }
+        return error(404, UNKNOWN_URI);
     }
 
-    void createJob(HttpServerExchange exchange, String base, Map<String, List<String>> parameters) {
+    Answer createJob(String base, Map<String, List<String>> parameters) {
         Long from = Documents.number(Documents.first(parameters, "feedsekvensnr"));
         if (from == null) {
-            error(exchange, 400, BAD_PARAMETER);
-            return;
+            return error(400, BAD_PARAMETER);
         }
         int capped = Math.clamp(from, 0, EVENTS);
         String job = UUID.nameUUIDFromBytes(("freg-job-" + base + "-" + capped).getBytes(StandardCharsets.UTF_8)).toString();
         jobs.put(job, capped);
-        send(exchange, 200, JSON, Documents.toJson(ordered("jobbId", job, "feilmelding", null)));
+        return answer(200, JSON, Documents.toJson(ordered("jobbId", job, "feilmelding", null)));
     }
 
-    void batch(HttpServerExchange exchange, String job, String number) {
+    Answer batch(String job, String number) {
         Integer from = jobs.get(job);
         Long batch = Documents.number(number);
         if (from == null) {
-            error(exchange, 410, "Jobb med jobbid eller batch med batch id eksisterer ikke");
-            return;
+            return error(410, "Jobb med jobbid eller batch med batch id eksisterer ikke");
         }
         if (batch == null || batch < 0) {
-            error(exchange, 400, BAD_PARAMETER);
-            return;
+            return error(400, BAD_PARAMETER);
         }
         List<String> documents = extract(from);
         long first = batch * BATCH_SIZE;
         if (first >= documents.size()) {
-            send(exchange, 200, JSON, "{}");
-            return;
+            return answer(200, JSON, "{}");
         }
         int start = (int) first;
         List<String> slice = documents.subList(start, Math.min(documents.size(), start + BATCH_SIZE));
-        send(exchange, 200, JSON, Documents.toJson(ordered("dokumentidentifikator", slice)));
+        return answer(200, JSON, Documents.toJson(ordered("dokumentidentifikator", slice)));
     }
 
-    static void answer(HttpServerExchange exchange, String root, String namespace, Map<String, Object> document) {
-        if (Documents.wantsXml(exchange)) {
-            send(exchange, 200, XML, Documents.toXml(root, namespace, null, document));
-        } else {
-            send(exchange, 200, JSON, Documents.toJson(document));
+    static Answer document(String root, String namespace, Map<String, Object> document, boolean xml) {
+        if (xml) {
+            return answer(200, XML, Documents.toXml(root, namespace, null, document));
         }
+        return answer(200, JSON, Documents.toJson(document));
     }
 
     static String feed(String base, long seq, List<Integer> page) {
@@ -598,7 +596,7 @@ public final class FregSimulator implements SimulatedSource {
         return "    <link rel='" + rel + "' type='application/atom+xml' href='" + href + "'/>\n";
     }
 
-    static void error(HttpServerExchange exchange, int status, String message) {
-        send(exchange, status, JSON, Documents.toJson(ordered("kode", status == 500 ? "FREG-001" : "FREG-" + status, MESSAGE, message)));
+    static Answer error(int status, String message) {
+        return answer(status, JSON, Documents.toJson(ordered("kode", status == 500 ? "FREG-001" : "FREG-" + status, MESSAGE, message)));
     }
 }

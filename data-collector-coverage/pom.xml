@@ -188,7 +188,7 @@
         </dependency>
         <dependency>
             <groupId>io.descoped.dc.collectors</groupId>
-            <artifactId>data-collector-collector-freg</artifactId>
+            <artifactId>data-collector-collectors-freg</artifactId>
             <version>${project.version}</version>
             <scope>test</scope>
         </dependency>
