@@ -5,14 +5,13 @@ import io.descoped.dc.api.content.ContentStore;
 import io.descoped.dc.api.content.ContentStoreProvider;
 import io.descoped.dc.server.base.spi.Component;
 
-import java.util.LinkedHashMap;
-import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
- * The content store a recovery writes to, with the primary store's encryption keys: an encrypted message is decrypted
- * where it was stored and encrypted again for the topic it is copied to.
+ * The content store a recovery writes to, beside the primary store on the same configuration
+ * ({@link ContentStoreProvider#openBeside}, for the purpose {@code recovery}), with its encryption keys: an encrypted
+ * message is decrypted where it was stored and encrypted again for the topic it is copied to.
  */
 @SuppressWarnings("try") // Component.close() is declared to throw Exception
 public class RecoveryContentStoreComponent implements Component {
@@ -47,17 +46,11 @@ public class RecoveryContentStoreComponent implements Component {
         if (isOpen()) {
             return;
         }
-        Map<String, String> configMap = new LinkedHashMap<>(this.configuration.asMap());
-
         // the recovery store has the primary store's keys: a copy is decrypted where it was stored and encrypted again
-        // for the topic it is copied to, with the newest key, since each content is bound to its topic
-
-        // custom rule to ensure that producer writes that to recovery folder
-        String gscRecoveryFolder = configuration.find("local-temp-folder").orElse(null);
-        if (gscRecoveryFolder != null) {
-            configMap.put("local-temp-folder", gscRecoveryFolder + "-recovery");
-        }
-        contentStore = ContentStoreProvider.open(this.configuration.find("data.collector.content.store").orElse(null), configMap);
+        // for the topic it is copied to, with the newest key, since each content is bound to its topic; what the two
+        // stores may not share, the provider keeps apart
+        contentStore = ContentStoreProvider.openBeside(configuration.find("data.collector.content.store").orElse(null),
+                "recovery", configuration.asMap());
         closed.set(false);
     }
 

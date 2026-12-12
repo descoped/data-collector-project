@@ -673,6 +673,10 @@ A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2
   name and never its value. `data.collector.lmdb.max-bytes` is a 64-bit number, so a database may be 2 GiB or more,
   and `data.collector.integrity-check.timeout` is checked when the server starts. `ConfigurationKeysTest` fails on a
   key of dc with an upper case letter or a unit of time in its name.
+- The recovery's content store is opened beside the first with `ContentStoreProvider.openBeside(name, "recovery",
+  configuration)`, and a provider gives such a store apart what two of its stores may not share
+  (`initializeBeside`, by default `initialize`): `rawdata` buffers its writes in `local-temp-folder` with `-recovery`
+  after it, as before, and the server no longer knows that key.
 - The BOM manages the SDK's modules only: it no longer manages `data-collector-server-base`, which is the server's,
   nor `data-collector-testutils`, the harness of dc's own tests.
 

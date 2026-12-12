@@ -404,7 +404,7 @@ once in the JVM, so a second application in a JVM (tests) adds none.
 |---|---|---|
 | `BusinessSSLResourceComponent` | component | When `data.collector.ssl-bundle.secrets.provider` is set, a supplier of the certificate bundle of that secrets provider, which `WorkerService` gives each worker. Else nothing. |
 | `ContentStoreComponent` | component | The content store the tasks write to, opened with `ContentStoreProvider.open(data.collector.content.store, configuration)`. Also holds the `TopicClaims` of the integrity check and recovery. |
-| `RecoveryContentStoreComponent` | component | A second content store with the same keys, which a recovery writes to. A `local-temp-folder` gets `-recovery` after it. |
+| `RecoveryContentStoreComponent` | component | A second content store with the same keys, which a recovery writes to, opened with `ContentStoreProvider.openBeside(name, "recovery", configuration)`: the provider keeps apart what two of its stores may not share (`rawdata` buffers in `local-temp-folder` with `-recovery` after it). |
 | `HostStateComponent` | component | The store of host state, given to the host limiter the tasks share. |
 | `WorkerService` | service | Runs tasks. |
 | `TopicDumpService` | service | When `data.collector.dump.enabled` is `true`, writes the messages of the topic `data.collector.dump.topic` to files under `data.collector.dump.directory`. |

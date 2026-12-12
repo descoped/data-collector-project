@@ -1223,7 +1223,9 @@ provider `data.collector.content.store` names, for all its tasks.
 | `name()` | The name dc chooses the provider by, unique among content stores. |
 | `configurationKeys()` | The keys it requires. `open` checks each is there before it calls `initialize`. By default none. |
 | `initialize(configuration)` | Makes the store from an unmodifiable map of the configuration. |
+| `initializeBeside(configuration, purpose)` | Makes a store that works beside another made from the same configuration, in the same process, such as the recovery's (`purpose` `recovery`): on the same storage, with what two stores may not share given apart. By default `initialize(configuration)`. `rawdata` buffers its writes in `local-temp-folder` with `-` and the purpose after it. |
 | `open(name, configuration)` | A static method: the store of the provider of a name. |
+| `openBeside(name, purpose, configuration)` | A static method: the store beside, of the provider of a name. The purpose is lower case words joined by `-`. |
 
 A store extends `BufferingContentStore`, which does what every store does the same way: it buffers the documents of a
 position until it is published, checks what it is given (topic names with `ContentTopics`, the limits of a publish with

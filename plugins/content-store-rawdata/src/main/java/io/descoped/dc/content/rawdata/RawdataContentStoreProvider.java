@@ -43,6 +43,8 @@ public class RawdataContentStoreProvider implements ContentStoreProvider {
     private static final String MEMORY = ENCRYPTION + "safe.";
     private static final String ENCRYPTION_PROVIDER = SECRETS + "provider";
     private static final String ENCRYPTION_KEYS = ENCRYPTION + "keys";
+    // rawdata-client's folder of the writes it buffers before they are stored
+    private static final String TEMP_FOLDER = "local-temp-folder";
 
     @Override
     public Set<String> configurationKeys() {
@@ -101,6 +103,26 @@ public class RawdataContentStoreProvider implements ContentStoreProvider {
             keys.close();
             throw e;
         }
+    }
+
+    /**
+     * A store beside another on the same storage: the rawdata client buffers its writes in {@code local-temp-folder},
+     * which two clients of one process must not share, so this one buffers in the folder with {@code -} and the
+     * purpose after its name ({@code /rawdata/temp-recovery}).
+     */
+    @Override
+    public ContentStore initializeBeside(Map<String, String> configuration, String purpose) {
+        return initialize(beside(configuration, purpose));
+    }
+
+    // the configuration of a store beside another: its own folder of buffered writes, when the provider has one
+    static Map<String, String> beside(Map<String, String> configuration, String purpose) {
+        Map<String, String> beside = new LinkedHashMap<>(configuration);
+        String folder = configuration.get(TEMP_FOLDER);
+        if (folder != null && !folder.isBlank()) {
+            beside.put(TEMP_FOLDER, folder + "-" + purpose);
+        }
+        return beside;
     }
 
     // the names of data.collector.content.rawdata.encryption.keys, in their order; none, an empty one or one given twice stops the store

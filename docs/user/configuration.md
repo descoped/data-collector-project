@@ -312,7 +312,7 @@ use these:
 | `s3` | `s3.bucket-name`, `s3.region`, `s3.prefix`, `s3.listing.min-interval-seconds`, `local-temp-folder`, the `avro-file.*` keys |
 
 `local-temp-folder` must outlive the process, so it is a folder of a volume. The recovery of a topic writes through a
-second store with the same keys and `-recovery` after `local-temp-folder`.
+second store with the same keys, which the rawdata store gives `local-temp-folder` with `-recovery` after it.
 
 ### Encryption of content
 
