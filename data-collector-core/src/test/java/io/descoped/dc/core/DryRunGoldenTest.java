@@ -87,7 +87,8 @@ class DryRunGoldenTest {
     @Test
     @Timeout(60)
     void thatThePageOfEnhetsregisteretIsWhatItsGoldenRunPublished() throws IOException {
-        DryRun.Result result = DryRun.run(SpecificationSource.example("enhetsregisteret-test"), "enheter",
+        DryRun.Result result = DryRun.run(SpecificationSource.model(
+                SpecificationSource.REPOSITORY.resolve("examples/specs/enhetsregisteret-test-spec.dc")), "enheter",
                 recorded("brreg-enheter", "/enhetsregisteret/api/enheter/?page=0&size=20"), Map.of(), Map.of(), Map.of());
 
         assertNull(result.failure(), result.failure());
@@ -118,7 +119,8 @@ class DryRunGoldenTest {
     @Test
     @Timeout(60)
     void thatTheDownloadOfEnhetsregisteretIsWhatItsGoldenRunPublished() throws IOException {
-        DryRun.Result result = DryRun.run(SpecificationSource.example("enhetsregisteret-download"), "enheter-download",
+        DryRun.Result result = DryRun.run(SpecificationSource.model(
+                SpecificationSource.REPOSITORY.resolve("examples/specs/enhetsregisteret-download-spec.dc")), "enheter-download",
                 recorded("brreg-download", "/enhetsregisteret/api/enheter/lastned"), Map.of(), Map.of(), Map.of());
 
         assertNull(result.failure(), result.failure());

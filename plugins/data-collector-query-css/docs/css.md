@@ -131,7 +131,7 @@ next page is `/books?page=2`:
 <a rel="next" href="/books?page=2">Next</a>
 ```
 
-The specification is [`html-list-spec.dc`](../../../examples/specs/html-list-spec.dc) of the examples.
+The specification is [`html-list-spec.dc`](../../../data-collector-core/src/test/specs/html-list-spec.dc) of the examples.
 
 ## Words
 

@@ -463,9 +463,10 @@ class SpecificationAnswerTest {
 
     @Test
     void thatEveryExampleSpecificationIsValid() throws IOException {
-        try (Stream<Path> files = Files.list(SpecificationTexts.EXAMPLES)) {
-            List<Path> examples = files.filter(path -> path.toString().endsWith(".dc")).sorted().toList();
-            assertEquals(8, examples.size());
+        try (Stream<Path> files = Files.list(SpecificationTexts.SPECS)) {
+            List<Path> examples = Stream.concat(files.filter(path -> path.toString().endsWith(".dc")),
+                    Stream.of(SpecificationTexts.PAGE_TEST)).sorted().toList();
+            assertEquals(5, examples.size());
             for (Path file : examples) {
                 JsonNode answer = validated(Files.readString(file));
                 assertEquals("{\"valid\":true,\"diagnostics\":[]}", answer.toString(), file::toString);

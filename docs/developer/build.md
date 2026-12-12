@@ -276,7 +276,7 @@ not see. Anything else a module still breaks is listed until its revision emptie
 |---|---|---|
 | `data-collector-core` | `,-requires-automatic` | jackson-jq and the Prometheus client are automatic modules. |
 | `data-collector-server-base` | `,-requires-automatic,-requires-transitive-automatic` | Undertow and the Prometheus client are automatic modules. |
-| `data-collector-server` | `,-opens,-requires-automatic,-requires-transitive-automatic` | Tika, Undertow and lmdbjava are automatic modules; `worker.config` is a package of resources only. |
+| `data-collector-server` | `,-requires-automatic,-requires-transitive-automatic` | Tika, Undertow and lmdbjava are automatic modules. |
 | every other module | empty | The rule of the root POM holds. |
 
 The tests are compiled into their module (patch mode), so the module's lint of exports would reach the test classes.
@@ -437,8 +437,8 @@ a host. A test of an odd behaviour the engine keeps on purpose carries `@Tag("od
 
 ### The golden runs
 
-The golden runs hold the feature set: what every example specification in `examples/specs` and the server's
-`worker.config/page-test.dc` collects, dc still collects. Each `*GoldenRunTest` class of data-collector-core starts from
+The golden runs hold the feature set: what every example specification in core's `src/test/specs` and the server's
+`src/test/resources/page-test.dc` collects, dc still collects. Each `*GoldenRunTest` class of data-collector-core starts from
 the example's text, read into the model, runs it with the task settings the example has (`ExampleSettings`: its
 read-ahead and its limit) against recorded or simulated answers, and compares what it published with the files in
 `src/test/resources/golden/<example>/`. Most runs are also made as a stop and a continue on one store, which must

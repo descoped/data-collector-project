@@ -26,7 +26,6 @@ module io.descoped.dc.server {
     requires transitive lmdbjava;
 
     opens io.descoped.dc.server;
-    opens worker.config;
 
     opens io.descoped.dc.server.content to com.fasterxml.jackson.databind, org.apache.tika.core;
     opens io.descoped.dc.server.task to com.fasterxml.jackson.databind;

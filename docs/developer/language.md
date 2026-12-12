@@ -722,8 +722,8 @@ of the productions, 49. A new production needs its test and the new count.
 | `RobustnessTest` | dsl-model | each example damaged 200 times reads to a model or to diagnostics, never both and never neither |
 | `LanguageDocumentsTest` | core | the documents of `docs/language` against the tables |
 
-The examples are the 15 specifications of `examples/specs` and the server's
-`data-collector-server/src/main/resources/worker.config/page-test.dc`: the tests call them the 16 documents of the
+The examples are the 4 specifications of core's `data-collector-core/src/test/specs`, which core's golden runs run,
+and the server's `data-collector-server/src/test/resources/page-test.dc`: the tests call them the 5 documents of the
 language's design. Each module's tests find the repository root by the Maven wrapper's
 `.mvn/wrapper/maven-wrapper.properties`, which only the root has, and read the examples there, so a change that breaks
 an example fails the build in each of the three modules. How to run one test class is in [the build](build.md).

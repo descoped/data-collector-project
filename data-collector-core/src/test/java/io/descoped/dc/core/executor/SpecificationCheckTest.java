@@ -194,7 +194,7 @@ class SpecificationCheckTest {
     @Test
     void theBuilderBuildsAWorkerOfAModel() {
         Worker.WorkerBuilder builder = Worker.newBuilder()
-                .specification(SpecificationSource.model(SpecificationSource.PAGE_TEST));
+                .specification(model(ModelWorkerBuildTest.PAGES));
         Worker worker = builder.build();
 
         assertEquals("TEST", worker.getSpecificationId());

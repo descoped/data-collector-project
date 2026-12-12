@@ -424,6 +424,10 @@ A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2
   from the plug-in's module at `/docs/extensions/<feature>/`, so a new plug-in's reference joins it with no change to
   dc's documents. A plug-in's reference starts with front matter (`title`, `description`): `FeatureTables.skeleton`
   writes it, and `FeatureDocuments` fails a reference without it.
+- The examples that show what dc can do against made-up sources (`changed-records`, `extract-job`, `html-list`,
+  `site-crawl`) are in `data-collector-core/src/test/specs`, which core's golden runs run and the language's tests
+  read. `page-test.dc`, the text the server's tests run against the test server, is in the server's test resources:
+  the server's jar no longer carries it, and its module opens no package of resources.
 - The examples in `examples/specs` collect from public or made-up sources only. The specifications of particular
   sources (MOVEit, Confluence Cloud, and FREG, Sirius, Toll TVINN and Altinn 3, kept as deprecated prior art) are in `collectors/`, each
   with a simulator of its source and its golden runs ([collectors]). Confluence collects a site into one topic, in

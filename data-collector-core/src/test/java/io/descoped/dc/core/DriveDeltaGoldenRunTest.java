@@ -67,7 +67,8 @@ class DriveDeltaGoldenRunTest {
 
     void run(ContentStore contentStore, Integer limit, String recording) {
         Worker.WorkerBuilder builder = Worker.newBuilder()
-                .specification(SpecificationSource.example(EXAMPLE))
+                .specification(SpecificationSource.model(
+                        SpecificationSource.REPOSITORY.resolve("examples/specs/" + EXAMPLE + "-spec.dc")))
                 .configuration(configuration(recording))
                 .contentStore(contentStore)
                 .keepContentStoreOpenOnWorkerCompletion(true);

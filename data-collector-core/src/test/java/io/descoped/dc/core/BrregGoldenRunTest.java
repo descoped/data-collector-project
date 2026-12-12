@@ -11,7 +11,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 
 import javax.inject.Inject;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
@@ -38,7 +37,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 @ExtendWith(TestServerExtension.class)
 class BrregGoldenRunTest {
 
-    static final Path REPOSITORY = repository();
     static final Path GOLDEN = Path.of("src/test/resources/golden");
 
     // the iteration limit that publishes k whole pages of 20 entries and stops at the first entry of the next page
@@ -48,16 +46,6 @@ class BrregGoldenRunTest {
 
     @Inject
     TestServer testServer;
-
-    static Path repository() {
-        for (Path dir = Path.of("").toAbsolutePath(); dir != null; dir = dir.getParent()) {
-            if (Files.isRegularFile(dir.resolve(".mvn/wrapper/maven-wrapper.properties"))) {
-                return dir;
-            }
-        }
-        throw new IllegalStateException(".mvn/wrapper/maven-wrapper.properties not found above "
-                + Path.of("").toAbsolutePath());
-    }
 
     Map<String, String> configuration(String recording) {
         return Map.of(
@@ -70,7 +58,8 @@ class BrregGoldenRunTest {
     void run(String specification, String recording, ContentStore contentStore,
              Integer stopAtNumberOfIterations) {
         Worker.WorkerBuilder builder = Worker.newBuilder()
-                .specification(SpecificationSource.example(specification))
+                .specification(SpecificationSource.model(
+                        SpecificationSource.REPOSITORY.resolve("examples/specs/" + specification + "-spec.dc")))
                 .configuration(configuration(recording))
                 .contentStore(contentStore)
                 .keepContentStoreOpenOnWorkerCompletion(true);

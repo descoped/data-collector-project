@@ -11,8 +11,8 @@ import java.util.List;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 /**
- * What the server's tests share of the text of specifications: the repository's examples, a text read into its model,
- * and the specification of the test server's event feed.
+ * What the server's tests share of the text of specifications: the examples core's golden runs run, a text read into
+ * its model, and the specifications of the test server's event feed.
  */
 public final class SpecificationTexts {
 
@@ -23,9 +23,15 @@ public final class SpecificationTexts {
     public static final Path REPOSITORY = repository();
 
     /**
-     * The example specifications.
+     * The example specifications, which core's golden runs run.
      */
-    public static final Path EXAMPLES = REPOSITORY.resolve("examples").resolve("specs");
+    public static final Path SPECS = REPOSITORY.resolve("data-collector-core/src/test/specs");
+
+    /**
+     * The specification of the test server's event feed, its source's URL a placeholder ({@code PORT}) a test fills
+     * in.
+     */
+    public static final Path PAGE_TEST = Path.of("src/test/resources/page-test.dc");
 
     private SpecificationTexts() {
     }

@@ -32,9 +32,10 @@ final class Texts {
      * {@code .mvn/wrapper/maven-wrapper.properties}, which only the root has.
      */
     static final Path REPOSITORY = repository();
-    /** The specification the server ships as its example task. */
-    static final Path PAGE_TEST =
-            REPOSITORY.resolve("data-collector-server/src/main/resources/worker.config/page-test.dc");
+    /** The specifications core's golden runs run, which show what dc can do. */
+    static final Path SPECS = REPOSITORY.resolve("data-collector-core/src/test/specs");
+    /** The specification the server's tests run against the test server's event feed. */
+    static final Path PAGE_TEST = REPOSITORY.resolve("data-collector-server/src/test/resources/page-test.dc");
     private static final String UPDATE_PROPERTY = "golden.update";
     private static final String DC = ".dc";
 
@@ -52,11 +53,11 @@ final class Texts {
     }
 
     /**
-     * The example specifications: every {@code examples/specs/*.dc} and the server's {@code page-test.dc}, sorted
-     * by file name.
+     * The example specifications: every {@code *.dc} of core's {@code src/test/specs} and the server's
+     * {@code page-test.dc}, sorted by file name.
      */
     static List<Path> documents() {
-        List<Path> documents = new ArrayList<>(files(REPOSITORY.resolve("examples").resolve("specs"), DC));
+        List<Path> documents = new ArrayList<>(files(SPECS, DC));
         documents.add(PAGE_TEST);
         documents.sort(Comparator.comparing(path -> path.getFileName().toString()));
         return List.copyOf(documents);

@@ -1630,9 +1630,9 @@ Real specifications are in [`examples/specs`](../../examples/specs). The tests o
 | [`enhetsregisteret-test-spec.dc`](../../examples/specs/enhetsregisteret-test-spec.dc) | a feed of a JSON API paged with jq, the next page one more than the page (`+ 1`) |
 | [`enhetsregisteret-updates-spec.dc`](../../examples/specs/enhetsregisteret-updates-spec.dc) | a feed whose start is a request: the first update of a page of one |
 | [`enhetsregisteret-download-spec.dc`](../../examples/specs/enhetsregisteret-download-spec.dc) | one large JSON array streamed with `json-items` |
-| [`extract-job-spec.dc`](../../examples/specs/extract-job-spec.dc) | an extract job: a [journey by requests](journey.md#a-journey-by-requests) starts it, reads its id (`next jobId`) and hands it over to a feed (`call batches(jobId)`), the feed counts its batches itself (`next batch = batch + 1`) and asks again while a batch is not ready (`retry while 404`), each item's key is given to a call (`call customer(id = key)`), and the empty batch ends it |
-| [`html-list-spec.dc`](../../examples/specs/html-list-spec.dc) | an HTML list read with CSS selectors: each element an item, its text and an attribute, the next page from a link; the limits of a source (`at most 2 at once`, `at most 10 per second`) |
-| [`changed-records-spec.dc`](../../examples/specs/changed-records-spec.dc) | the records changed since the pass before started, with an overlap of ten minutes (`carry since = started minus 10m ...`), whose positions the next pass skips |
+| [`extract-job-spec.dc`](../../data-collector-core/src/test/specs/extract-job-spec.dc) | an extract job: a [journey by requests](journey.md#a-journey-by-requests) starts it, reads its id (`next jobId`) and hands it over to a feed (`call batches(jobId)`), the feed counts its batches itself (`next batch = batch + 1`) and asks again while a batch is not ready (`retry while 404`), each item's key is given to a call (`call customer(id = key)`), and the empty batch ends it |
+| [`html-list-spec.dc`](../../data-collector-core/src/test/specs/html-list-spec.dc) | an HTML list read with CSS selectors: each element an item, its text and an attribute, the next page from a link; the limits of a source (`at most 2 at once`, `at most 10 per second`) |
+| [`changed-records-spec.dc`](../../data-collector-core/src/test/specs/changed-records-spec.dc) | the records changed since the pass before started, with an overlap of ten minutes (`carry since = started minus 10m ...`), whose positions the next pass skips |
 | [`drive-delta-spec.dc`](../../examples/specs/drive-delta-spec.dc) | the changes of a drive by its delta, as Microsoft Graph gives them: pages linked by a full URL, and the delta link the last page gives, which the feed carries (`carry link = ...`), so the next pass asks only what changed; a delta link that expired is answered `410`, and the feed lists the drive again (`restart when status 410`) |
 
 The [collectors](../../collectors/README.md) hold the specifications of one domain each, run by their own golden
@@ -1648,8 +1648,8 @@ runs against a simulator of their source:
 | [`ske-sirius-person-spec.dc`](../../collectors/sirius/specs/ske-sirius-person-spec.dc) | one text for two events: a parameter (`event`, `utkast` by default, `fastsatt` given by the task) in the topic and the source; `accept ... when` |
 | [`toll-tvinn-test-spec.dc`](../../collectors/toll-tvinn/specs/toll-tvinn-test-spec.dc) | an `oauth` login to Maskinporten and an XML feed |
 
-[`page-test.dc`](../../data-collector-server/src/main/resources/worker.config/page-test.dc) is the example task the
-server ships. It pages through an XML feed, stores each entry and the event document it calls under the entry's
+[`page-test.dc`](../../data-collector-server/src/test/resources/page-test.dc) is the specification the server's tests
+run against the test server. It pages through an XML feed, stores each entry and the event document it calls under the entry's
 position, and keeps the pages. The default of its parameter `base`, the source's URL, holds the placeholder `PORT`,
 which a test of the image replaces before it sends the file to `PUT /tasks`. A task gives another URL with
 `PUT /tasks?base=...`.

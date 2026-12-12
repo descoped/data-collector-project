@@ -1,20 +1,18 @@
 Specification
-  id "DRIVE-DELTA"
-  name "Collect the changes of a drive by its delta"
+  id "Companies"
+  name "Collect the companies of a register"
   uses
     "api"
       FeatureVersion 1.0
     "jq"
       FeatureVersion 1.0
   topic
-    Template "drive-changes"
-  parameters
-    "drive"
-      Template "drive-1"
+    Template "companies"
+  parameters {}
   source
     Source
       url
-        Template "https://graph.microsoft.com/v1.0"
+        Template "https://register.example.test/api"
       headers
         "accept"
           Template "application/json"
@@ -25,10 +23,10 @@ Specification
   logins []
   functions
     Feed
-      id "changes"
+      id "companies"
       parameters []
       url
-        Template "${link}"
+        Template "/companies/?page=${page}&size=20"
       login null
       signer null
       fetch null
@@ -37,9 +35,9 @@ Specification
       accept []
       start
         Start
-          name "link"
+          name "page"
           value
-            Template "https://graph.microsoft.com/v1.0/drives/${drive}/root/delta"
+            Literal 0
           url null
           query null
       steps
@@ -47,44 +45,32 @@ Specification
           split
             LanguageQuery
               language "jq"
-              text ".value[]"
+              text "._embedded.companies[]"
               input null
               bindings {}
           key
             LanguageQuery
               language "jq"
-              text ".id + \"@\" + (.eTag // \"deleted\")"
+              text ".number"
               input null
               bindings {}
           variables {}
           steps
             Store
               key
-                Template "item"
+                Template "company"
               state {}
       next
         Next
-          name "link"
+          name "page"
           query
             LanguageQuery
               language "jq"
-              text ".\"@odata.nextLink\""
+              text ".page.number"
               input null
               bindings {}
-          add 0
+          add 1
       stop null
-      carry
-        Carry
-          name "link"
-          value
-            CarryQuery
-              query
-                LanguageQuery
-                  language "jq"
-                  text ".\"@odata.deltaLink\""
-                  input null
-                  bindings {}
-      restart
-        Restart
-          statuses [410]
-  start "changes"
+      carry []
+      restart null
+  start "companies"
