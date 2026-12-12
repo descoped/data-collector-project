@@ -166,14 +166,14 @@ jobs:
             key: services
             services: true
             modules: >-
-              plugins/data-collector-fetcher-browser,plugins/data-collector-limits-postgres,collectors,collectors/freg,collectors/sirius,collectors/toll-tvinn,collectors/altinn3,collectors/moveit,collectors/confluence
+              plugins/data-collector-fetcher-browser,plugins/data-collector-limits-postgres,collectors,collectors/freg,collectors/sirius,collectors/toll-tvinn,collectors/altinn3,collectors/moveit
           - name: samples
             key: samples
             modules: data-collector-samples,data-collector-samples/embedding,data-collector-samples/enhetsregisteret-worker
-          - name: the language, the test kit and the rest
+          - name: the language, the test kit, Confluence and the rest
             key: rest
             modules: >-
-              !data-collector-core,!plugins/data-collector-connector-sharepoint,!data-collector-server,!plugins/data-collector-fetcher-browser,!plugins/data-collector-limits-postgres,!collectors,!collectors/freg,!collectors/sirius,!collectors/toll-tvinn,!collectors/altinn3,!collectors/moveit,!collectors/confluence,!data-collector-samples,!data-collector-samples/embedding,!data-collector-samples/enhetsregisteret-worker,!data-collector-coverage
+              !data-collector-core,!plugins/data-collector-connector-sharepoint,!data-collector-server,!plugins/data-collector-fetcher-browser,!plugins/data-collector-limits-postgres,!collectors,!collectors/freg,!collectors/sirius,!collectors/toll-tvinn,!collectors/altinn3,!collectors/moveit,!data-collector-samples,!data-collector-samples/embedding,!data-collector-samples/enhetsregisteret-worker,!data-collector-coverage
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
