@@ -133,6 +133,11 @@ final class Listings {
             return OpenApiDocument.is(schema, ARRAY) ? Optional.of(item(schema, declared, array.at(), List.of()))
                     : Optional.empty();
         }
+        return firstArray(answer, at);
+    }
+
+    // the first array of an object's properties, with a note when it has more
+    private Optional<Shape> firstArray(Obj answer, String at) throws ApiDocumentException {
         List<String> arrays = new ArrayList<>();
         Obj first = null;
         String firstAt = null;

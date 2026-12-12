@@ -121,22 +121,29 @@ final class Tree {
     private static Parse parse(byte[] bytes, boolean json) throws ApiDocumentException {
         String format = json ? "JSON" : "YAML";
         try (JsonParser parser = (json ? JSON : YAML).createParser(bytes)) {
-            Reading reading = new Reading(parser, !json);
-            Node root = reading.value(parser.nextToken(), 0);
-            if (parser.nextToken() != null) {
-                throw Refusals.refused(Refusals.MORE_DOCUMENTS, place(parser.currentLocation()), "the file holds"
-                        + " more than one " + format + " document; an OpenAPI document is one");
-            }
-            return new Parse(root, true, null);
-        } catch (StreamConstraintsException e) {
-            throw Refusals.refused(Refusals.MALFORMED, place(e.getLocation()), "the document is larger than the"
-                    + " reader reads");
+            return parse(parser, json, format);
         } catch (JsonProcessingException e) {
             return new Parse(null, false, place(e.getLocation()));
         } catch (IOException | RuntimeException e) {
             // the parser's own failures: its class alone, never its message
             throw Refusals.refused(Refusals.MALFORMED, null, "the document cannot be read as " + format + " ("
                     + e.getClass().getName() + ")");
+        }
+    }
+
+    private static Parse parse(JsonParser parser, boolean json, String format)
+            throws IOException, ApiDocumentException {
+        try {
+            Node root = new Reading(parser, !json).value(parser.nextToken(), 0);
+            if (parser.nextToken() != null) {
+                throw Refusals.refused(Refusals.MORE_DOCUMENTS, place(parser.currentLocation()), "the file holds"
+                        + " more than one " + format + " document; an OpenAPI document is one");
+            }
+            return new Parse(root, true, null);
+        } catch (StreamConstraintsException e) {
+            // a bound of the parser's, such as the digits of a number, which names no place: the parser's place
+            throw Refusals.refused(Refusals.MALFORMED, place(parser.currentLocation()), "the document, or a number"
+                    + " or a text in it, is longer than the reader reads");
         }
     }
 

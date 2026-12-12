@@ -237,7 +237,7 @@ shows the document's text.
 
 | Code | What it refuses |
 |---|---|
-| `openapi.malformed` | A document that is not well-formed JSON or YAML (JSON when its first character is `{` or `[`, and YAML in flow style when it begins so and is not JSON). |
+| `openapi.malformed` | A document that is not well-formed JSON or YAML (JSON when its first character is `{` or `[`, and YAML in flow style when it begins so and is not JSON), or that holds a number or a text longer than the reader reads. |
 | `openapi.too-deep` | Objects and arrays nested deeper than 64. |
 | `openapi.duplicate-key` | A key twice in one object, where a parser would choose which value holds. |
 | `openapi.alias` | A YAML anchor or alias: an alias repeats what its anchor holds, so a small document can be read as a very large one (the billion laughs). |

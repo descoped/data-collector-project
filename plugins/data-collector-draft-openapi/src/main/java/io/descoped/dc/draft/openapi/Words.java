@@ -38,11 +38,6 @@ final class Words {
         return text != null && !text.isBlank() && TITLE.matcher(text).matches();
     }
 
-    /** The words of a list, the others left out. */
-    static List<String> words(List<String> texts) {
-        return texts.stream().filter(Words::word).toList();
-    }
-
     /**
      * Names as a list in a sentence: at most {@value #MOST_NAMED} of them and {@value #MOST_LISTED} characters, at
      * least one, then "and n more", so that a sentence stays within the outline's bound.

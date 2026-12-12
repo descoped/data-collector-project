@@ -5,6 +5,7 @@ import io.descoped.dc.api.draft.ApiDocumentException;
 import io.descoped.dc.api.draft.ApiDocumentReader;
 import io.descoped.dc.api.draft.ApiOutline;
 import io.descoped.dc.api.draft.ApiOutline.ServerVariable;
+import io.descoped.dc.api.draft.LoginOption;
 import io.descoped.dc.api.draft.Resource;
 import io.descoped.dc.draft.openapi.Tree.Arr;
 import io.descoped.dc.draft.openapi.Tree.Node;
@@ -14,8 +15,10 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 
 /**
  * The reader {@code openapi}: an OpenAPI 3.0 or 3.1 document, JSON or YAML, read into the outline dc drafts a
@@ -87,15 +90,23 @@ public final class OpenApiReader implements ApiDocumentReader {
                 operations.add(Operation.of(openApi, resource));
             }
             Logins.Outlined logins = Logins.of(openApi, operations);
+            Set<String> outlined = logins.logins().stream().map(LoginOption::name).collect(Collectors.toSet());
             Service service = service(openApi, document.serviceRoot());
             List<String> notes = new ArrayList<>(service.notes());
             notes.addAll(logins.notes());
             return new ApiOutline(title(openApi), "OpenAPI " + openApi.version(), service.root(), service.variables(),
-                    read, logins.logins(), notes);
+                    read.stream().map(resource -> outlined(resource, outlined)).toList(), logins.logins(), notes);
         } catch (IllegalArgumentException e) {
             // a record of the outline refused a name of the document: the message names the field, never the text
             throw new ApiDocumentException("a name of the document cannot be in a draft: " + e.getMessage());
         }
+    }
+
+    // a resource with the logins of the outline only: a scheme the reader cannot write is a note, not a login
+    private static Resource outlined(Resource resource, Set<String> logins) {
+        return new Resource(resource.name(), resource.path(), resource.parameters(), resource.items(),
+                resource.paging(), resource.pageSize(), resource.changes(), resource.unset(), resource.expandable(),
+                resource.logins().stream().filter(logins::contains).toList(), resource.notes());
     }
 
     // the API's title, when it is one a draft may show

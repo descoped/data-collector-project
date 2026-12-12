@@ -48,6 +48,7 @@ final class OpenApiDocument {
     private static final Pattern PLAIN = Pattern.compile("[\\w.$@{}:+/~-]{1,80}");
     private static final String REF = "$ref";
     private static final String ALL_OF = "allOf";
+    private static final String PROPERTIES = "properties";
 
     private final Obj root;
     private final String version;
@@ -58,7 +59,7 @@ final class OpenApiDocument {
     private OpenApiDocument(Obj root, String version) {
         this.root = root;
         this.version = version;
-        this.mostVisits = Math.max(LEAST_VISITS, (long) VISITS_PER_VALUE * values(root));
+        this.mostVisits = Math.max(LEAST_VISITS, VISITS_PER_VALUE * values(root));
     }
 
     /**
@@ -177,8 +178,8 @@ final class OpenApiDocument {
         if (schema == null || depth > MOST_ALL_OF || !gathered.add(schema)) {
             return;
         }
-        if (schema.get("properties") instanceof Obj(Map<String, Node> own)) {
-            String ownAt = child(at, "properties");
+        if (schema.get(PROPERTIES) instanceof Obj(Map<String, Node> own)) {
+            String ownAt = child(at, PROPERTIES);
             own.forEach((name, property) -> properties.putIfAbsent(name, new Property(property, child(ownAt, name))));
         }
         if (schema.get(ALL_OF) instanceof Arr(List<Node> parts)) {
@@ -248,7 +249,7 @@ final class OpenApiDocument {
         }
         return switch (type) {
             case "array" -> schema.get("items") != null;
-            case "object" -> schema.get("properties") != null || schema.get(ALL_OF) != null;
+            case "object" -> schema.get(PROPERTIES) != null || schema.get(ALL_OF) != null;
             default -> false;
         };
     }

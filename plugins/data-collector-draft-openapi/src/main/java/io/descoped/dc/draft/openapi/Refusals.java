@@ -9,7 +9,7 @@ import io.descoped.dc.api.draft.ApiDocumentException;
  */
 final class Refusals {
 
-    /** The document is not well-formed JSON or YAML. */
+    /** The document is not well-formed JSON or YAML, or a number or a text in it is longer than the reader reads. */
     static final String MALFORMED = "openapi.malformed";
     /** Objects and arrays nest deeper than the reader reads. */
     static final String TOO_DEEP = "openapi.too-deep";
