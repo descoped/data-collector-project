@@ -27,9 +27,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * - A failure in the middle of a page: one entry is refused while the entries around it run.
  * - A stop while the engine waits: a stop, as the server stops a task, while the source holds the first page, the
  *   read-ahead page, or the request of an entry. A stop while the engine waits for a read-ahead nobody asks for
- *   (no read-ahead) is pinned in DefectPinsTest (C3, C6).
+ *   (no read-ahead) is pinned in ReadAheadPinsTest (C3, C6).
  * - A shape no example has: the same position twice in one page. A position that has no content is pinned in
- *   DefectPinsTest (C5).
+ *   PositionWithoutContentPinsTest (C5).
  */
 class EngineEdgePinsTest {
 
