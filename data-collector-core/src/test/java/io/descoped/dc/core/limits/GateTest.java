@@ -1,5 +1,6 @@
 package io.descoped.dc.core.limits;
 
+import io.descoped.dc.api.observer.LimitWindow;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 
@@ -316,6 +317,121 @@ class GateTest {
         assertEquals(List.of(), registry.hosts());
     }
 
+    // a request a fetcher makes of its own runs under the place its page holds at the host: with one place, held by the
+    // page, it starts at once, takes no place, and holds nothing once closed; another host's request takes a place
+    // there, and one that would wait past its time is let go holding nothing
+    @Test
+    @Timeout(30)
+    void thatARequestOfAFetchersOwnRunsUnderThePlaceOfItsPage() throws Exception {
+        HostLimiters registry = new HostLimiters();
+        try (RunLimits limits = run(registry, 1)) {
+            RunLimits.Pass page = limits.enter(URL);
+            RunLimits.Pass own = limits.enterOwn("https://host.test/app.js", "GET", URL, Duration.ofSeconds(5));
+            assertTrue(own != null, "it does not wait for the place its page holds");
+            assertEquals(1, state(registry).inFlight(), "it takes no place");
+            own.answered(Answer.of(Outcome.OK, "status 200"));
+            own.close();
+            assertEquals(1, state(registry).inFlight());
+            assertEquals(1, limits.openPasses());
+
+            RunLimits.Pass other = limits.enterOwn(URL, "GET", "https://other.test/page", Duration.ofMillis(200));
+            assertEquals(null, other, "a request for a page of another host waits for a place here, within its time");
+            assertEquals(0, state(registry).waiting(), "and leaves the line holding nothing");
+            page.close();
+            assertEquals(0, limits.openPasses());
+        }
+        assertEquals(0, registry.openPasses());
+    }
+
+    // a request of a fetcher's own counts against the spacing: one whose start would come after its time is let go at
+    // once, and one within it waits for its start
+    @Test
+    @Timeout(30)
+    void thatARequestOfAFetchersOwnIsSpacedWithinItsTime() throws Exception {
+        HostLimiters registry = new HostLimiters();
+        Map<String, HostRules> rules = Map.of(HOST, new HostRules(new Caps(null, Duration.ofMillis(500), null, null),
+                null, Signals.NONE));
+        try (RunLimits limits = RunLimits.of(registry, rules, 4, LimitSettings.STANDARD, new Recorded())) {
+            RunLimits.Pass page = limits.enter(URL);
+            long start = System.nanoTime();
+            assertEquals(null, limits.enterOwn("https://host.test/a.js", "GET", URL, Duration.ofMillis(100)),
+                    "its start would come after its time");
+            assertTrue(System.nanoTime() - start < TimeUnit.MILLISECONDS.toNanos(400), "it does not wait for it");
+            RunLimits.Pass own = limits.enterOwn("https://host.test/a.js", "GET", URL, Duration.ofSeconds(5));
+            assertTrue(System.nanoTime() - start >= TimeUnit.MILLISECONDS.toNanos(450), "it waits for its start");
+            own.close();
+            page.close();
+            assertEquals(0, limits.openPasses());
+        }
+    }
+
+    // a request of a fetcher's own under its page's place tells the host's controller its outcome, not its latency:
+    // its quick answers end no window, while its 429 pauses the host
+    @Test
+    @Timeout(30)
+    void thatARequestOfAFetchersOwnTellsItsOutcomeAndNotItsLatency() throws Exception {
+        HostLimiters registry = new HostLimiters();
+        Recorded events = new Recorded();
+        try (RunLimits limits = run(registry, 2, LimitSettings.STANDARD, events)) {
+            RunLimits.Pass page = limits.enter(URL);
+            for (int i = 0; i < 50; i++) {
+                RunLimits.Pass own = limits.enterOwn("https://host.test/app" + i + ".js", "GET", URL,
+                        Duration.ofSeconds(5));
+                own.answered(Answer.of(Outcome.OK, "status 200"));
+                own.close();
+            }
+            assertEquals(List.of(), events.windows, "fifty answers of scripts end no window of the host");
+            RunLimits.Pass told = limits.enterOwn("https://host.test/late.js", "GET", URL, Duration.ofSeconds(5));
+            told.answered(new Answer(Outcome.BUSY_TOLD, Optional.of(Duration.ofSeconds(2)), "status 429"));
+            told.close();
+            assertEquals(1, events.paused.size(), "a script's 429 pauses the host: " + events.paused);
+            assertTrue(state(registry).pause().compareTo(Duration.ZERO) > 0);
+            page.close();
+            assertEquals(0, limits.openPasses());
+        }
+        assertEquals(0, registry.openPasses());
+    }
+
+    // a request of a fetcher's own that ends after its run left the host (a wait its fetcher stopped and did not wait
+    // for): its gate, which asks nothing of the run gone, is not dropped while it is out, so the pass gives back to
+    // the gate it entered; and a run that left joins no host again, so its caps never hold anywhere for good
+    @Test
+    void thatARequestOfAFetchersOwnThatEndsAfterItsRunLeftGivesBackSafely() throws Exception {
+        AtomicLong clock = new AtomicLong();
+        HostLimiters registry = new HostLimiters(clock::get);
+        LimitSettings settings = LimitSettings.of(Duration.ofMinutes(5), Duration.ofMinutes(15), Duration.ofMinutes(10),
+                false, 2, Duration.ofDays(7));
+        RunLimits run = run(registry, 2, settings, new Recorded());
+        RunLimits.Pass page = run.enter(URL);
+        RunLimits.Pass own = run.enterOwn("https://host.test/app.js", "GET", URL, Duration.ofSeconds(5));
+        RunLimits.Pass other = run.enterOwn("https://other.test/lib.js", "GET", URL, Duration.ofSeconds(5));
+        page.close();
+        run.close();
+        assertThrows(IllegalStateException.class, () -> run.enterOwn("https://third.test/x.js", "GET", URL,
+                Duration.ofSeconds(5)), "a run that left joins no host");
+
+        clock.addAndGet(Duration.ofMinutes(11).toNanos());
+        RunLimits second = RunLimits.of(registry, Map.of(), 4, settings, new Recorded());
+        second.enter("https://new.test/").close();
+        assertEquals(List.of("host.test", "new.test", "other.test"), registry.hosts().stream().map(HostState::host)
+                .toList(), "a host a request is still out at is not dropped, and none was joined for the run gone");
+        assertTrue(registry.hosts().stream().allMatch(host -> host.runs() <= 1));
+        assertEquals(0, state(registry).runs(), "the run gone is not on the host");
+
+        own.answered(Answer.of(Outcome.OK, "status 200"));
+        own.close();
+        other.answered(Answer.of(Outcome.OK, "status 200"));
+        other.close();
+        assertEquals(0, run.openPasses());
+        assertEquals(0, registry.openPasses());
+        clock.addAndGet(Duration.ofMinutes(11).toNanos());
+        second.enter("https://newer.test/").close();
+        assertEquals(List.of("new.test", "newer.test"), registry.hosts().stream().map(HostState::host).toList(),
+                "once given back, the hosts are idle and dropped");
+        second.close();
+        registry.clear();
+    }
+
     // the events a run tells
     static final class Recorded implements HostEvents {
         final List<String> limits = Collections.synchronizedList(new ArrayList<>());
@@ -323,6 +439,12 @@ class GateTest {
         final List<String> blocked = Collections.synchronizedList(new ArrayList<>());
         final List<Boolean> last = Collections.synchronizedList(new ArrayList<>());
         final List<String> refused = Collections.synchronizedList(new ArrayList<>());
+        final List<LimitWindow> windows = Collections.synchronizedList(new ArrayList<>());
+
+        @Override
+        public void limitWindowEnded(String host, LimitWindow window) {
+            windows.add(window);
+        }
 
         @Override
         public void limitChanged(String host, int from, int to, String why) {

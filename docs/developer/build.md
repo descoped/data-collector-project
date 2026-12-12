@@ -46,6 +46,7 @@ service, except the tests tagged `live` (see [Live tests](#live-tests)), which t
 | `<module>/src/main/java/module-info.java` | The module descriptor of every module but testutils, testkit-base, testkit and simulators. |
 | `examples/plugin-template` | A plug-in built as an outsider builds one, on the published plug-in API, test kit and BOM; no module of the reactor ([Plug-in template](#ci)). |
 | `mvnw`, `mvnw.cmd`, `.mvn/wrapper/maven-wrapper.properties` | The Maven wrapper: which Maven is used, and the checksum of its download. |
+| `.mvn/maven.config` | The options of every Maven build: `-T 1C`, the modules in parallel, one thread for each core. |
 | `.github/workflows/ci.yml` | The build in GitHub Actions, the images built and started, and the publication of the SNAPSHOTs. |
 | `.github/workflows/codeql.yml` | Code scanning of the Java, the workflows and the Python. |
 | `.github/workflows/live.yml` | The live tests, weekly. |
@@ -167,6 +168,10 @@ candidates, and a rule of `renovate.json` holds the wrapper at 3.
 
 ## What a build does
 
+A build runs the modules in parallel, one thread for each core: `.mvn/maven.config` gives every `./mvnw` the option
+`-T 1C`, so a module starts as soon as the modules it needs are built. `-T 1` on the command line builds one module at
+a time, when a build's log must be read in order or a fault seems to depend on two modules building at once.
+
 For each module, in reactor order:
 
 1. `enforcer:enforce` checks the JDK (`requireJavaVersion` `${java.version}`, 27 or newer) and Maven. For the root, the
@@ -186,7 +191,8 @@ built from them with `docker build`; the [server](server.md) document says how a
 These are the commands of the build:
 
 ```sh
-./mvnw verify                                  # compile, test
+./mvnw verify                                  # compile, test: the fast tier
+./mvnw verify -P full                          # the full tier: every made-up case, the tests tagged load
 ./mvnw verify javadoc:javadoc                  # also the Javadoc; what CI runs
 ./mvnw verify javadoc:javadoc -P coverage      # also JaCoCo: per module, and the reactor's in data-collector-coverage
 ./mvnw verify -P live                          # only the live tests
@@ -212,7 +218,7 @@ written in these places, and they change together:
 | Where | What |
 |---|---|
 | root `pom.xml`, `java.version` | `maven.compiler.release` and the enforcer rule. |
-| `.github/workflows/*.yml` | `actions/setup-java` with `java-version: '27'`, distribution `temurin`, in `ci.yml` (both jobs), `codeql.yml`, `live.yml`, `claude.yml` (job `respond`) and `release.yml`; the job name `Build (JDK 27)`, which `release.yml` asks for by name. |
+| `.github/workflows/*.yml` | `actions/setup-java` with `java-version: '27'`, distribution `temurin`, in `ci.yml` (the job `Compile`, and `.github/actions/restore-build` for every job after it), `codeql.yml`, `live.yml`, `claude.yml` (job `respond`) and `release.yml`; the job name `Build (JDK 27)`, which `release.yml` asks for by name. |
 | `data-collector-server/Dockerfile` | The stage `runtime`, `FROM eclipse-temurin:27...-jdk-resolute@sha256:...` (a release of 27, such as `27.0.1.1_4`), whose `jlink` makes the runtime of the image. |
 | `.github/renovate.json` | A rule that switches off `java-jdk` in the workflows, and one that allows `eclipse-temurin` versions of 27 only. |
 | `.claude/CLAUDE.md` | The invariant of the baseline. |
@@ -281,7 +287,7 @@ qualified exports name dc's modules that are built after them.
 The Javadoc plugin runs with doclint `all${doclint.exclusions}` and `failOnWarnings` `true`, with
 `--enable-preview` and the release of the compiler. Every public element has Javadoc, and a fault in it fails the
 build. No module sets `doclint.exclusions` now. The Javadoc is not part of the lifecycle: it runs when
-`javadoc:javadoc` is named, as CI does (`verify javadoc:javadoc`), so a plain `./mvnw verify` does not check it.
+`javadoc:javadoc` is named, as CI's job `Javadoc` does, so a plain `./mvnw verify` does not check it.
 testutils and simulators, which run on the class path, set `detectOfflineLinks` to `false`.
 
 ### JPMS
@@ -307,11 +313,52 @@ its class path, so a new module is read too.
 |---|---|
 | `coverage` | JaCoCo 0.8.16: `prepare-agent` puts the agent in `argLine`, and `report` writes the report of each module in the phase `prepare-package`, in `<module>/target/site/jacoco`, except in the test harness (`data-collector-testutils`, `-testkit-base`, `-testkit`, `-simulators`), which SonarCloud analyses as tests. `data-collector-coverage`, the reactor's last module, joins every module's classes and every module's execution data in one report (`report-aggregate`, in `data-collector-coverage/target/site/jacoco-aggregate`), so a class is covered by the tests of any module that runs it. A module added to the reactor is added to its dependencies too: provided when SonarCloud analyses its main code, test when only its tests count. |
 | `sonar` | The address, the organisation (`descoped`), the project key (`descoped_data-collector-project`) of SonarCloud, and the version of the scanner. One SonarCloud project covers the whole reactor. Its coverage is the report of `data-collector-coverage` (`sonar.coverage.jacoco.aggregateXmlReportPaths`), and each module's own report, at the importer's default `target/site/jacoco/jacoco.xml`. The test harness sets `sonar.sources` to its POM and `sonar.tests` to its sources, so its code is analysed as tests. `sonar.issue.ignore.multicriteria` switches rules off for the files they do not fit, each with its reason in a comment above it. The scanner runs only when its goal is named, as CI does. |
+| `full` | The full tier of the tests (see [Test tiers](#test-tiers)): the made-up suites at their full counts, and the tests tagged `load`. |
 | `live` | Runs the tests tagged `live` and only those, with a test timeout of 45 minutes and a fork timeout of an hour (see [Live tests](#live-tests)). |
 
 No profile is active by default, and nothing in the POM uploads anywhere: there is no `<distributionManagement>`.
 
 ## How the tests run
+
+### Test tiers
+
+The tests run in one of three tiers, so a round trip while a change is made is short, and the long runs still run
+often enough to find what they find.
+
+| Tier | Where | What |
+|---|---|---|
+| fast | `./mvnw verify`, and CI on a pull request | Every test but those tagged `load` or `live`: every quick test, every engine test and golden run, and the made-up suites with the same seed and about a tenth of their cases. The tests that need a service run where the service is. |
+| full | `./mvnw verify -P full`, and CI on a push to `master`, every night on `master`, and on a pull request with the label `full-tests` | Every test but those tagged `live`: the made-up suites at their full counts, the tests tagged `load`, and in CI the made-up cases of the engine again on one processor. |
+| live | `./mvnw verify -P live`, and `live.yml` every week | Only the tests tagged `live` (see [Live tests](#live-tests)). |
+
+The made-up suites and their counts, fast and full; each property is a system property of every test JVM, set from
+the root POM's property of the same name, which `-P full` changes and `-D` on the command line overrides:
+
+| Suite | Module | Property | Fast | Full |
+|---|---|---|---|---|
+| `GeneratedCasesTest`, made-up specifications | data-collector-core | `comparison.cases` | 40 | 400 |
+| `GeneratedCasesTest`, made-up crawls | data-collector-core | `comparison.crawls` | 20 | 200 |
+| `GeneratedCasesTest`, made-up listings | data-collector-core | `comparison.listings` | 20 | 200 |
+| `SpendingCasesTest`, made-up budgets | data-collector-core | `comparison.spendings` | 30 | 300 |
+| `GeneratedWalksTest`, made-up walks of `catalog 1` | data-collector-samples/enhetsregisteret-worker | `comparison.walks` | 20 | 200 |
+| `GeneratedGrammarTest`, made-up connectors | data-collector-dsl-model | `grammar.cases` | 20 | 200 |
+| `GeneratedDraftsTest`, made-up outlines | data-collector-dsl-model | `draft.cases` | 20 | 200 |
+| `SharePointWalksTest`, made-up walks of a tenant | plugins/data-collector-connector-sharepoint | `sharepoint.walks` | 10 | 100 |
+
+The full counts are the tests' own defaults, so a test run from an IDE is full. Case n is made from the seed and n
+alone, so it is the same case in either tier: a case that fails in a full run runs again alone with its `-D...case=n`
+(`comparison.case`, `.crawl`, `.listing`, `.spending`, `.walk`, `grammar.case`, `draft.case`, `sharepoint.walk`).
+What a suite checks of the whole set, that its cases cover every shape and every kind of fault, holds only at the
+full count, so the fast tier leaves it out.
+
+A test tagged `@Tag("load")` repeats or stresses what other tests already prove; the fast tier leaves it out, and
+the full tier runs it. A test that alone proves a rule is not tagged. No test has the tag yet: measured on 2026-12-12,
+the slow tests outside the made-up suites each prove one rule of their own and are slow because they wait (a time-out,
+a forget time, a budget's window), not because they repeat; the made-up suites are made shorter by their counts
+instead. `HeapCanaryTest` and `SecretsWipedTest`, which each search a heap dump, take about a second.
+
+The tag filter is Surefire's `excludedGroups`, from the property `surefire.excludedGroups`: `live,load` by default,
+`live` in `-P full`, and empty in `-P live`, which sets `surefire.groups` to `live`.
 
 ### JUnit 6, in patch mode
 
@@ -436,7 +483,8 @@ recrawled on its unchanged site, and the recrawl is held to the crawl. And it ru
 one listing (`ListingGenerator`, from a random of its own, so the 400 cases stay as they are): a list then a feed, two
 lists, two feeds, a job created again with a new id. Each runs three times on one topic, with a fault, resumed, and
 after its source grew, held message for message to `ListingOracle`; `-Dcomparison.listing=…` runs one,
-`-Dcomparison.listings=…` more. The same seed and number give the same case on every machine.
+`-Dcomparison.listings=…` more. The same seed and number give the same case on every machine. These are the counts
+of the full tier; the fast tier runs 40 cases, 20 crawls and 20 listings (see [Test tiers](#test-tiers)).
 
 A case that breaks a guarantee is made smaller (`CaseShrinker`) and printed with its seed and number, its text, the
 script of its source and its outcome. These system properties run other cases:
@@ -453,7 +501,7 @@ script of its source and its outcome. These system properties run other cases:
     -Dcomparison.seed=7 -Dcomparison.cases=2000 -Dcomparison.crawls=1000
 ```
 
-The test is never weakened to hide a broken case. Only a run of the whole default set also checks that the cases
+The test is never weakened to hide a broken case. Only a run of at least the full set also checks that the cases
 cover every shape and every kind of fault.
 
 ### Few processors
@@ -468,8 +516,8 @@ JDK_JAVA_OPTIONS="-XX:ActiveProcessorCount=1" ./mvnw test -pl data-collector-cor
     -Dtest=MyNewTest -Dsurefire.failIfNoSpecifiedTests=false
 ```
 
-`JDK_JAVA_OPTIONS` reaches every JVM the `java` launcher starts, the test JVMs among them. CI runs `GeneratedCasesTest`
-a second time this way, on one processor.
+`JDK_JAVA_OPTIONS` reaches every JVM the `java` launcher starts, the test JVMs among them. CI's full tier runs
+`GeneratedCasesTest` a second time this way, on one processor, at its full counts.
 
 Long work and work that waits never runs on the JVM's common pool, which has one thread on a machine with one or two
 processors: a `CompletableFuture.supplyAsync` or `runAsync` in main code names its executor (`OwnThread`).
@@ -477,7 +525,7 @@ processors: a `CompletableFuture.supplyAsync` or `runAsync` in main code names i
 ### Tests that need a service
 
 Three groups of tests need a service that the build does not start. Each skips (JUnit's `assumeTrue`) when its
-environment variable is not set, so a build without them passes. CI starts all three in the job `build`.
+environment variable is not set, so a build without them passes. CI starts all three in the test job `browser, PostgreSQL and the collectors`.
 
 | Test | Service | Environment |
 |---|---|---|
@@ -503,9 +551,9 @@ The plug-ins' tests extend the contracts of their kinds (`FetcherContract`, `Hos
 
 A test tagged `@Tag("live")` calls a real public API, Enhetsregisteret at `data.brreg.no`. The default build leaves
 them out, so an outage at the source never fails a pull request, and `-P live` runs only them. The tag filter is set
-through the properties `surefire.groups` and `surefire.excludedGroups` (`live` by default), which the root POM gives to
-Surefire's `groups` and `excludedGroups`; the profile `live` sets the first to `live` and empties the second.
-`-Dsurefire.excludedGroups=` runs every test, the live ones too.
+through the properties `surefire.groups` and `surefire.excludedGroups` (`live,load` by default), which the root POM
+gives to Surefire's `groups` and `excludedGroups`; the profile `live` sets the first to `live` and empties the second.
+`-Dsurefire.excludedGroups=` runs every test, the live and load ones too.
 
 | Test | Module |
 |---|---|
@@ -552,60 +600,84 @@ How the limiter decides is in [the engine](engine.md).
 
 ### ci.yml
 
-`.github/workflows/ci.yml` has two jobs: `Build (JDK 27)` (`build`), on `ubuntu-latest` with a limit of 30 minutes,
-and `Publish SNAPSHOTs` (`snapshot`), which runs after it. It runs on:
+`.github/workflows/ci.yml` splits the build into jobs that run at once, all on `ubuntu-latest`, so a round trip
+takes about as long as the longest of them. It runs on:
 
 - a push to `master`;
-- a pull request to `master`;
-- a start by hand (`workflow_dispatch`), on any branch.
+- a pull request to `master`: when it is opened, reopened or pushed to, and when a label is put on it;
+- every night at 02:17 UTC, on `master` (`schedule`);
+- a start by hand (`workflow_dispatch`), on any branch, with the input `tier` (`fast` by default).
+
+The tests run in the full tier (see [Test tiers](#test-tiers)) on a push to `master`, the nightly run, a pull request
+that has the label `full-tests`, and a start by hand with `tier` `full`; in the fast tier otherwise. The env `TIER` of
+the workflow says which, and the job `Compile` gives it on as its output `tier`. To run the full tier on a pull
+request, put the label on it (`gh pr edit <number> --add-label full-tests`): that starts a full run, and every push
+after it runs full while the label is there. Any other label starts a run too, since GitHub has no filter on a
+label's name, but that run runs no job: `Compile` is skipped (`if:` on the label's name), and with it every job that
+needs it. It has a concurrency group of its own (its run id), so it never ends the run in progress: the group is
+evaluated when the run is queued, before any job's condition. Its last job is skipped and named `Build (JDK 27), not
+run for a label`, because a skipped check passes, and one named `Build (JDK 27)` would stand on the commit beside,
+and after, the check of the run that tested it, which may have failed. The nightly run queues apart from the pushes
+to `master`, publishes no SNAPSHOTs and has no SonarCloud analysis.
 
 It does not run on a tag: `release:prepare` built and tested the release, and its two commits carry `[skip ci]` (see
 [Releasing](../releasing.md)). A push or a pull request that changes only Markdown files, `LICENSE`, `.claude/`,
 `claude.yml`, `pages.yml`, `renovate.json`, `.gitignore` or `site/` does not start it. A newer push to the same pull
-request ends the run in progress. Runs on a branch queue instead, so a publication of SNAPSHOTs is never stopped
+request ends the run in progress, as the label `full-tests` does (another label's run ends nothing). Runs on a branch queue instead, so a publication of SNAPSHOTs is never stopped
 halfway. The workflow has the permission `contents: read`.
 
-The job `build` has a PostgreSQL 18 service (`postgres:18`, by digest) with a password made for each run, and sets the
-`DC_*` variables of [Tests that need a service](#tests-that-need-a-service). Its steps:
+The jobs, in the order they start:
 
-| Step | What it does |
+| Job | What it does |
 |---|---|
-| checkout, `setup-java` | JDK 27 (Temurin) with the Maven cache. The whole history only when the analysis runs. |
-| `Lightpanda` | Starts Lightpanda from its official image by digest: telemetry off, `--block-private-networks` with the one exception of the address of Docker's bridge, where the test's site listens, and its DevTools port on 127.0.0.1:9222 only. Waits until `/json/version` answers. |
-| `Chromium` | Starts Squid (`ubuntu/squid`, by digest) with the test's `squid.conf`, which lets through the test's site alone, and Chromium (`chromedp/headless-shell`, by digest) behind it on a network of their own, its DevTools port on 127.0.0.1:9223 only, restarted by Docker each time a session ends it. |
-| `Build, test and Javadoc` | `./mvnw --batch-mode --no-transfer-progress --update-snapshots verify javadoc:javadoc`, on a start by hand. `--update-snapshots` tests a SNAPSHOT dependency at its newest build. |
-| `Build, test, Javadoc and coverage` | The same with `-P coverage`, on a pull request and a push to `master`. |
-| `Made-up cases on one processor` | `GeneratedCasesTest` again, with `JDK_JAVA_OPTIONS=-XX:ActiveProcessorCount=1` and `-Djacoco.skip=true`. |
-| `Plug-in template` | installs the BOM and the test kit with what they need into a local repository of the step's own (`-Dmaven.repo.local`, `install -pl data-collector-bom,data-collector-testkit -am -DskipTests`), then builds `examples/plugin-template` with `-f` from the same repository and `--no-snapshot-updates`, as an outsider builds a plug-in, so it builds on the branch's artifacts and never on a newer SNAPSHOT of maven.descoped.io. The only install of the build; nothing is deployed. On a machine of your own, do the same with a folder you throw away: `-Dmaven.repo.local=<folder> --no-snapshot-updates` on both commands. |
-| `Keep the test reports of a failed build` | On a failure or a cancel, uploads every `target/surefire-reports/` for 7 days. |
-| `Images` | Builds the three images (`regular`, `distroless`, `debug`) for the runner's platform, pushes none, and checks each (below). |
-| `SonarCloud` | On a pull request and a push to `master`, `package -DskipTests` and the scanner with `-P sonar` and the secret `SONARCLOUD_TOKEN`: the jars of the modules are there, so the scanner gets every module's class path. On a pull request it waits for the quality gate (`sonar.qualitygate.wait`) and fails the build when the gate fails. On `master` it has `continue-on-error`, so an outage or a fault of the token does not fail master's build. A pull request from a fork gets no secrets, so it is built and tested but not analysed. |
+| `Compile` (`compile`) | Builds the reactor once: `./mvnw --update-snapshots install -DskipTests -P coverage -Dmaven.install.skip=false`, into the runner's own local repository, which is thrown away with it. `--update-snapshots` takes a SNAPSHOT dependency at its newest build. It hands on the artifact `build`: every module's `target` folder and `io/descoped` of the local repository (dc's modules as installed, the Descoped libraries as resolved), each a `tar.zst`. It then takes dc's modules out of the repository and saves the Maven cache (`~/.m2/repository` and `~/.m2/wrapper`, keyed on every `pom.xml` and the wrapper's properties), once for each set of POMs; a pull request reads master's when its POMs are master's. |
+| `Test (...)` (`test`) | Seven jobs at once, each about as long as the others: core twice, its tests split by name with Surefire's `-Dtest` (its golden runs, made-up cases and limits; the rest); `SharePoint`; `server`; `browser, PostgreSQL and the collectors` (but Confluence); `samples`; and `the language, the test kit, Confluence and the rest`, which takes every module the others do not name, so a new module is tested without a change to the workflow. Each restores the build, runs `./mvnw --no-snapshot-updates verify -pl <its modules>` (with `-P coverage` when the analysis runs, its JaCoCo data kept for SonarCloud, and `-P full` in the full tier), and starts only the services its tests need: the third starts PostgreSQL, Lightpanda and Chromium and sets the `DC_*` variables of [Tests that need a service](#tests-that-need-a-service). |
+| `Made-up cases on one processor` | In the full tier only: `GeneratedCasesTest` of core again, at its full counts (`-P full`), with `JDK_JAVA_OPTIONS=-XX:ActiveProcessorCount=1` and `-Djacoco.skip=true`. |
+| `Javadoc` | `./mvnw javadoc:javadoc` of every module, doclint's warnings failing it. |
+| `Plug-in template` | Builds `examples/plugin-template` with `-f` and `--no-snapshot-updates`, as an outsider builds a plug-in, on the plug-in API, the test kit and the BOM that `Compile` installed: on the branch's artifacts, never on a newer SNAPSHOT of maven.descoped.io. On a machine of your own, install them into a folder you throw away: `-Dmaven.repo.local=<folder> --no-snapshot-updates install -pl data-collector-bom,data-collector-testkit -am -DskipTests`, then the template's build with the same two options. |
+| `Images` | Builds the three images (`regular`, `distroless`, `debug`) from the build's jars for the runner's platform, pushes none, checks each (below), and starts the stack. |
+| `SonarCloud` (`sonar`) | After the test jobs, on a pull request and a push to `master`: their JaCoCo data put back at each module (core's two jobs' joined), then `verify -DskipTests` with `-P sonar,coverage`, which writes each module's report and the reactor's (`data-collector-coverage`) without compiling again, and the scanner with the secret `SONARCLOUD_TOKEN`. On a pull request it waits for the quality gate (`sonar.qualitygate.wait`) and fails the build when the gate fails. On `master` it has `continue-on-error`, so an outage or a fault of the token does not fail master's build. A pull request from a fork gets no secrets, so it is built and tested but not analysed. |
+| `Build (JDK 27)` (`build`) | Passes when every job above passed or was left out on purpose (`SonarCloud`; `Made-up cases on one processor` in the fast tier, which in the full tier must pass); the check `release.yml` asks for by name. |
+| `Publish SNAPSHOTs` (`snapshot`) | After `Build (JDK 27)`; see [SNAPSHOTs](#snapshots). |
+
+Each job after `Compile` restores the build with the local action `.github/actions/restore-build`: JDK 27, the Maven
+cache, and the artifact, its `target` folders unpacked with the time of the unpacking, so they are newer than the
+sources of the checkout and the compiler finds them up to date. No job after `Compile` compiles a module of dc
+again. Every job that runs tests uploads every `target/surefire-reports/` for 7 days on a failure or a cancel.
 
 A pull request gets coverage and the analysis, so SonarCloud's findings are fixed before the merge, in the same pull
 request, rather than in another one after it. The analysis of `master` keeps the base that a pull request's new code is
 compared with.
 
-The step `Images` checks, for each of the three images, that:
+Lightpanda runs from its official image by digest: telemetry off, `--block-private-networks` with the one exception
+of the address of Docker's bridge, where the test's site listens, and its DevTools port on 127.0.0.1:9222 only.
+Chromium (`chromedp/headless-shell`, by digest) runs behind Squid (`ubuntu/squid`, by digest) with the test's
+`squid.conf`, which lets through the test's site alone, on a network of their own, its DevTools port on
+127.0.0.1:9223 only. Each session ends its browser; the image's start script runs in a loop, so the next browser
+starts at once, where Docker's `restart: always` would wait a delay that doubles with each restart.
+
+The job `Images` checks, for each of the three images, that:
 
 - it has OpenSSL 3 (`libssl.so.3`), which the Google and AWS secret stores need;
 - nothing under `/opt/dc` belongs to another user than root or can be written by group or others;
-- its check command (`java @/opt/dc/check.args`) finds `examples/specs/enhetsregisteret-test-spec.dc` and
-  `data-collector-server/src/test/resources/check/browser.dc` valid and ends with 0, and prints the diagnostic
-  `spec.unknown-feature` for `check/unknown-feature.dc` and ends with 1, each on one line;
+- its check command (`java @/opt/dc/check.args`) finds `examples/specs/enhetsregisteret-test-spec.dc`,
+  `data-collector-server/src/test/resources/check/browser.dc` and the example of the connector sharepoint valid and
+  ends with 0, and prints the diagnostic `spec.unknown-feature` for `check/unknown-feature.dc` and ends with 1, each
+  on one line;
+- its draft command (`java @/opt/dc/draft.args`) drafts with the readers the image ships, `odata` from a cut of
+  Graph's `$metadata` and `openapi` from a JSON and a YAML document;
 - it starts with the topics on the filesystem provider and the content encrypted (the content key and the bearer token
-  as files in `/secrets`, read with the secrets client, and `--ulimit memlock=8388608`), set by `DC_` variables, and
-  answers `/health/ready` within 60 seconds.
+  as files in `/secrets`, read with the secrets client, and `--ulimit memlock=8388608`), set by `DC_` variables,
+  answers `/health/ready` within 60 seconds, and lists the connector sharepoint in `GET /language`.
 
 For the regular image it also compiles a test plug-in, a function provider in
 `data-collector-server/src/test/resources/image-plugin`, against the jars of the build, and mounts it on
 `/opt/dc/plugins`: the check must find its feature, and the started server must list it in `GET /language`. What the
 image holds is in [operations](../user/operations.md) and [the server](server.md).
 
-The step `Stack` starts the stack of `data-collector-server/compose.yaml` with the setups `postgres` and `encrypted`,
+Then it starts the stack of `data-collector-server/compose.yaml` with the setups `postgres` and `encrypted`,
 as `just up postgres encrypted` does, waits until every service is healthy, asks the server's `/health/ready` with the
 token, and removes the stack with its volumes.
-
-The job `snapshot` is described in [SNAPSHOTs](#snapshots).
 
 The actions of every workflow are pinned by commit, with the version in a comment. Renovate moves them.
 

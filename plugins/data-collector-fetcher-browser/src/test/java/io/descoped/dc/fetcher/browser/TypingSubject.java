@@ -14,6 +14,8 @@ import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 
+import static io.descoped.dc.api.fetch.RequestAdmission.UNLIMITED;
+
 /**
  * The subject of {@link ChromiumTest}'s heap canary ({@link HeapCanary}), in a JVM of its own: a login in the real
  * Chromium that types the canary, read from its file into native memory, into a page that copies it everywhere it can,
@@ -38,7 +40,7 @@ public final class TypingSubject {
         String host = args[5];
         URI overview = URI.create(args[6]);
         FetcherContext context = new FetcherContext(Duration.ofSeconds(120), "data-collector/chromium-test", 1L << 20,
-                url -> host.equals(url.getHost()), Map.of(BrowserSettings.CHROMIUM_ENDPOINTS, args[2],
+                url -> host.equals(url.getHost()), UNLIMITED, Map.of(BrowserSettings.CHROMIUM_ENDPOINTS, args[2],
                 BrowserSettings.CHROMIUM_EGRESS, args[3]));
         Fetcher fetcher = new BrowserFetcherProvider().open(context);
         try (NativeSecret secret = NativeSecret.read(canary, origin -> host.equals(origin.getHost()));

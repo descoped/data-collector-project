@@ -109,6 +109,15 @@ class ErrorPinsTest {
         return engineCase;
     }
 
+    // waits until the held request has arrived, at most 20 s; an interrupt is kept for the caller
+    static void awaitQuietly(ScriptedSource.Hold hold) {
+        try {
+            hold.awaitArrived(20, TimeUnit.SECONDS);
+        } catch (InterruptedException _) {
+            Thread.currentThread().interrupt();
+        }
+    }
+
     static long count(EngineCase engineCase, String target) {
         return engineCase.source().lines().stream().filter((GET + " " + target)::equals).count();
     }
@@ -201,6 +210,14 @@ class ErrorPinsTest {
         try (EngineCase engineCase = feedCase(PAGES, 2)) {
             ScriptedSource.Hold first = engineCase.source().hold(GET, DOC_1001);
             ScriptedSource.Hold readAhead = engineCase.source().hold(GET, DOC_2001);
+            // 1002 is refused only once 1001 is held: with two places, the read-ahead page may take the other one
+            // first, and 1002 could then fail the run before 1001 ever asked
+            engineCase.source().script(request -> {
+                if (DOC_1002.equals(request.path())) {
+                    awaitQuietly(first);
+                }
+                return feed(request, PAGES);
+            });
             Run run = engineCase.start(FEED.formatted(10));
             assertNothingIsSentAfterAFailure(engineCase, run, first, readAhead);
         }

@@ -110,13 +110,19 @@ class OpenApiResourcesTest {
         assertTrue(undeclared.notes().contains("A variable of the document's first server cannot be in a draft:"
                 + " give the service's root when you draft (--service)."), undeclared.notes()::toString);
 
-        ApiOutline twice = outline("servers:\n  - url: 'https://{region}.example.test/{region}'\n"
-                + "    variables: {region: {default: eu, enum: [eu, us]}}\n");
+        ApiOutline twice = outline("""
+                servers:
+                  - url: 'https://{region}.example.test/{region}'
+                    variables: {region: {default: eu, enum: [eu, us]}}
+                """);
         assertEquals("https://{region}.example.test/{region}", twice.serviceRoot());
         assertEquals(List.of(new ServerVariable("region", "eu", List.of("eu", "us"))), twice.variables());
 
-        ApiOutline unset = outline("servers:\n  - url: 'https://{region}.example.test'\n"
-                + "    variables: {region: {default: ''}}\n");
+        ApiOutline unset = outline("""
+                servers:
+                  - url: 'https://{region}.example.test'
+                    variables: {region: {default: ''}}
+                """);
         assertNull(unset.serviceRoot());
         assertTrue(unset.notes().contains("A variable of the document's first server cannot be in a draft:"
                 + " give the service's root when you draft (--service)."), unset.notes()::toString);
@@ -190,7 +196,7 @@ class OpenApiResourcesTest {
     }
 
     @Test
-    void jsonAfterAByteOrderMarkAndWhiteSpaceIsReadAsJson() throws ApiDocumentException {
+    void jsonAfterAByteOrderMarkAndWhiteSpaceIsReadAsJson() {
         byte[] json = ("\uFEFF \n{\"openapi\":\"3.0.3\",\"info\":{\"title\":\"t\",\"version\":\"1\"},\"paths\":"
                 + "{\"/things\":{\"get\":{\"responses\":{\"200\":{\"description\":\"d\",\"content\":"
                 + "{\"application/json\":{\"schema\":{\"type\":\"array\",\"items\":{\"type\":\"object\"}}}}}}}}},"

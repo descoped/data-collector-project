@@ -3,6 +3,8 @@ package io.descoped.dc.fetcher.browser;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import io.descoped.dc.api.fetch.AdmissionRefusedException;
+import io.descoped.dc.api.fetch.AdmittedRequest;
 import io.descoped.dc.api.fetch.BodyTooLargeException;
 import io.descoped.dc.api.fetch.FetchFailedException;
 import io.descoped.dc.api.fetch.FetchRequest;
@@ -13,8 +15,10 @@ import java.io.IOException;
 import java.net.URI;
 import java.net.URISyntaxException;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Base64;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -27,7 +31,7 @@ import java.util.concurrent.TimeUnit;
 /**
  * The rendering of one page in a browser of its own, over one connection: a target and its session, the lifecycle
  * events of its frames, and every request the page makes paused before it is sent ({@code Fetch.enable}, the request
- * stage), the document's answer paused too (the response stage). What holds:
+ * stage), and every answer paused too (the response stage). What holds:
  * <ul>
  *     <li><b>The document.</b> The first request of the main frame is the page's: it is sent with the request's headers
  *     (and the browser's own where the request sets none), and no other request gets them. Its answer decides: a
@@ -44,6 +48,16 @@ import java.util.concurrent.TimeUnit;
  *     guard lets it ({@link FetcherContext#mayReach}), or to the page's own origin, which dc reached already; it has
  *     dc's {@code User-Agent} and none of the request's headers; past {@code data.collector.browser.page-requests} of
  *     them, the rest are refused. Each is counted ({@code requests}, {@code requests-refused}).</li>
+ *     <li><b>The host limiter.</b> A request of the page that may go is sent only once dc's limiter of its host
+ *     admits it ({@link FetcherContext#admit}), as dc's own requests are: under the place the page holds at its own
+ *     host, or with a place of the other host, never past the deadline. Each waits on a virtual thread of its own, so
+ *     the page's events go on meanwhile; the thread puts its end among them ({@link Cdp#wake}), and the request is
+ *     let through, or failed when the limiter refused it (a block, a budget spent, a start past the deadline), which
+ *     counts it refused; the page renders without it. Its answer, paused, is told to the limiter (its status and
+ *     headers, its body when a cost line reads it) before the page reads it; one the limiter takes for a block is
+ *     failed instead, and a failed connection is told as one. When the page is taken, every wait still on its way is
+ *     stopped and every request let through whose answer was not seen gives its place back, before the fetch
+ *     returns.</li>
  *     <li><b>Size and time.</b> The rendered page, or the body given unrendered, is at most the most of a body, or the
  *     fetch fails with a {@link BodyTooLargeException}; everything happens before the deadline, or the fetch fails,
  *     and the caller closes the connection, so the browser drops the page and the slot is free.</li>
@@ -70,6 +84,13 @@ final class PageFetch {
     private static final long POLL = TimeUnit.MILLISECONDS.toNanos(100);
     // what is left out of an error the browser names: all but letters, digits, '_', ':', '.' and '-'
     private static final String NOT_A_NAME = "[^A-Za-z0-9_:.-]";
+    // the event a thread that waited for the limiter puts among the browser's
+    private static final String ADMITTED = "dc.admitted";
+    // the errors of an answer that say its connection failed or timed out, which the limiter reads as a busy host
+    private static final Set<String> CONNECTION_FAILED = Set.of("TimedOut", "ConnectionClosed", "ConnectionReset",
+            "ConnectionRefused", "ConnectionAborted", "ConnectionFailed");
+    // the most a fetch waits, when it returns, for the waits it stopped to end
+    private static final long STOPPING = TimeUnit.MILLISECONDS.toNanos(500);
 
     private final Cdp cdp;
     private final FetchRequest request;
@@ -92,6 +113,10 @@ final class PageFetch {
     private Map<String, List<String>> headers = Map.of();
     private int requests;
     private int refused;
+    // the requests of the page waiting for the limiter, by the id of their pause, and those it let through whose
+    // answers are not seen, by their id in the network; both on the thread of the page alone
+    private final Map<String, Waiting> waiting = new HashMap<>();
+    private final Map<String, AdmittedRequest> sent = new HashMap<>();
     private boolean navigationBlocked;
     private String browser;
     private Fetched result;
@@ -126,27 +151,56 @@ final class PageFetch {
         ObjectNode interception = Cdp.params();
         ArrayNode patterns = interception.putArray("patterns");
         patterns.addObject().put("urlPattern", "*").put("requestStage", "Request");
-        patterns.addObject().put("urlPattern", "*").put("resourceType", "Document").put("requestStage", "Response");
+        patterns.addObject().put("urlPattern", "*").put("requestStage", "Response");
         cdp.call("Fetch.enable", interception, session, deadline);
         CompletableFuture<JsonNode> navigated = cdp.send("Page.navigate", Cdp.params().put("url",
                 request.url().toString()), session);
-        while (result == null) {
-            long now = System.nanoTime();
-            if (now - deadline >= 0) {
-                throw new FetchFailedException(late());
+        try {
+            while (result == null) {
+                long now = System.nanoTime();
+                if (now - deadline >= 0) {
+                    throw new FetchFailedException(late());
+                }
+                JsonNode event = cdp.event(loaded && selector != null ? Math.min(deadline, nextLook) : deadline);
+                if (event != null) {
+                    handle(event);
+                }
+                if (result == null && !asked && navigated.isDone()) {
+                    notLoaded(navigated);
+                }
+                if (result == null && loaded && selector != null && System.nanoTime() - nextLook >= 0) {
+                    lookForTheSelector();
+                }
             }
-            JsonNode event = cdp.event(loaded && selector != null ? Math.min(deadline, nextLook) : deadline);
-            if (event != null) {
-                handle(event);
-            }
-            if (result == null && !asked && navigated.isDone()) {
-                notLoaded(navigated);
-            }
-            if (result == null && loaded && selector != null && System.nanoTime() - nextLook >= 0) {
-                lookForTheSelector();
+            return result;
+        } finally {
+            giveBack();
+        }
+    }
+
+    // every wait for the limiter still on its way stopped, and every place a request of the page holds given back,
+    // however the fetch ends: a wait that ends after it gives back what it took itself. The waits are joined for a
+    // while only, so one that ends later may give back after the fetch returned, even after the run left its hosts:
+    // dc's limiter takes that (RunLimits: the gate it entered asks nothing of a run gone and is not dropped while the
+    // request is out, and a run that left joins no host again, so a late wait is refused there), as GateTest's
+    // thatARequestOfAFetchersOwnThatEndsAfterItsRunLeftGivesBackSafely holds
+    private void giveBack() {
+        long until = System.nanoTime() + STOPPING;
+        waiting.values().forEach(Waiting::stop);
+        sent.values().forEach(AdmittedRequest::close);
+        sent.clear();
+        for (Waiting stopped : waiting.values()) {
+            try {
+                long left = until - System.nanoTime();
+                if (left <= 0 || !stopped.thread.join(Duration.ofNanos(left))) {
+                    break;
+                }
+            } catch (InterruptedException _) {
+                Thread.currentThread().interrupt();
+                break;
             }
         }
-        return result;
+        waiting.clear();
     }
 
     // the browser and its version, as it tells them; nothing when it does not
@@ -189,6 +243,7 @@ final class PageFetch {
                 }
             }
             case "Page.lifecycleEvent" -> lifecycle(params);
+            case ADMITTED -> admitted(params.path(REQUEST_ID).asText());
             default -> {
                 // the other events say nothing the fetch needs
             }
@@ -216,6 +271,11 @@ final class PageFetch {
     private void asked(JsonNode params) throws IOException, InterruptedException {
         String id = params.path(REQUEST_ID).asText();
         JsonNode requested = params.path("request");
+        AdmittedRequest unseen = sent.remove(network(params, id));
+        if (unseen != null) {
+            // a browser that follows a redirect without pausing its answer: the hop before it ended unseen
+            unseen.close();
+        }
         boolean document = "Document".equals(params.path("resourceType").asText());
         boolean mainFrame = frame.equals(params.path(FRAME_ID).asText());
         if (document && mainFrame && !this.asked) {
@@ -235,14 +295,75 @@ final class PageFetch {
             }
             return;
         }
-        if (document || requests >= pageRequests || !reachable(requested.path("url").asText(""))) {
+        String url = requested.path("url").asText("");
+        if (document || requests + waiting.size() >= pageRequests || !reachable(url)) {
             // a frame's or a window's document, one too many, or where dc does not go
             refused++;
             refuse(id);
             return;
         }
+        Waiting admitting = new Waiting(id, network(params, id), headers(requested.path(HEADERS), Map.of(USER_AGENT,
+                List.of(context.userAgent()))));
+        waiting.put(id, admitting);
+        admitting.start(URI.create(url), requested.path("method").asText("GET"),
+                Duration.ofNanos(Math.max(0, deadline - System.nanoTime())));
+    }
+
+    // the end of a request's wait for the limiter: let through, or failed when it was refused
+    private void admitted(String id) throws IOException, InterruptedException {
+        Waiting ended = waiting.remove(id);
+        if (ended == null) {
+            return;
+        }
+        AdmittedRequest admitted = ended.admitted();
+        if (admitted == null) {
+            refused++;
+            refuse(id);
+            return;
+        }
         requests++;
-        proceed(id, headers(requested.path(HEADERS), Map.of(USER_AGENT, List.of(context.userAgent()))));
+        sent.put(ended.network, admitted);
+        try {
+            proceed(id, ended.headers);
+        } catch (Cdp.Refused _) {
+            // the browser no longer holds it: it was not sent
+            sent.remove(ended.network);
+            admitted.close();
+        }
+    }
+
+    // the answer to a request of the page, paused before the page reads it: told to the limiter of its host, then let
+    // through, or failed when the limiter takes it for a block
+    private void ownAnswered(String id, AdmittedRequest admitted, JsonNode params)
+            throws IOException, InterruptedException {
+        if (params.has(RESPONSE_ERROR_REASON)) {
+            if (CONNECTION_FAILED.contains(params.path(RESPONSE_ERROR_REASON).asText())) {
+                admitted.failed();
+            } else {
+                admitted.close();
+            }
+            refuse(id);
+            return;
+        }
+        int answered = params.path("responseStatusCode").asInt();
+        Map<String, List<String>> given = answerHeaders(params.path("responseHeaders"));
+        byte[] read = null;
+        if (admitted.readsBody()) {
+            try {
+                read = body(id);
+            } catch (FetchFailedException _) {
+                // a body the browser does not give, or one over the most, is not read: its cost adds nothing
+            }
+        }
+        if (!admitted.answered(answered, given, read)) {
+            refuse(id);
+            return;
+        }
+        try {
+            cdp.call("Fetch.continueResponse", Cdp.params().put(REQUEST_ID, id), session, deadline);
+        } catch (Cdp.Refused _) {
+            // the page went on without it
+        }
     }
 
     // a URL of the page's own origin, which dc reached for its document, or one dc's guard lets through
@@ -256,9 +377,14 @@ final class PageFetch {
         return origin.equals(origin(uri)) || context.mayReach(uri);
     }
 
-    // the document's answer, paused before the browser reads it
+    // an answer, paused before the browser reads it: the document's, or one to a request of the page
     private void answered(JsonNode params) throws IOException, InterruptedException {
         String id = params.path(REQUEST_ID).asText();
+        AdmittedRequest own = sent.remove(network(params, id));
+        if (own != null) {
+            ownAnswered(id, own, params);
+            return;
+        }
         if (!asked || committed || !frame.equals(params.path(FRAME_ID).asText())) {
             refuse(id);
             return;
@@ -397,6 +523,77 @@ final class PageFetch {
         } catch (Cdp.Refused _) {
             // the request is gone: it was not sent
         }
+    }
+
+    // a request of the page waiting for the limiter of its host on a virtual thread of its own, which puts its end
+    // among the page's events; what it was admitted is taken once, by the page's thread, or given back by the waiting
+    // thread itself when the fetch stopped it first
+    private final class Waiting {
+
+        private final String id;
+        private final String network;
+        private final ArrayNode headers;
+        private Thread thread;
+        // under the lock of this object
+        private AdmittedRequest admitted;
+        private boolean stopped;
+
+        Waiting(String id, String network, ArrayNode headers) {
+            this.id = id;
+            this.network = network;
+            this.headers = headers;
+        }
+
+        void start(URI url, String method, Duration within) {
+            thread = Thread.ofVirtual().name("dc-browser-admission").start(() -> {
+                AdmittedRequest given = null;
+                try {
+                    given = context.admit(request, url, method, within);
+                } catch (AdmissionRefusedException _) {
+                    // refused: the request fails in the browser
+                } catch (InterruptedException _) {
+                    // stopped: it took nothing, and nothing waits for it; the thread ends interrupted
+                    Thread.currentThread().interrupt();
+                    return;
+                } catch (RuntimeException _) {
+                    // a limiter that failed lets nothing through
+                }
+                synchronized (this) {
+                    if (stopped) {
+                        if (given != null) {
+                            given.close();
+                        }
+                        return;
+                    }
+                    admitted = given;
+                }
+                cdp.wake(ADMITTED, Cdp.params().put(REQUEST_ID, id));
+            });
+        }
+
+        synchronized AdmittedRequest admitted() {
+            AdmittedRequest taken = admitted;
+            admitted = null;
+            return taken;
+        }
+
+        void stop() {
+            synchronized (this) {
+                stopped = true;
+                if (admitted != null) {
+                    admitted.close();
+                    admitted = null;
+                }
+            }
+            thread.interrupt();
+        }
+    }
+
+    // what ties a request's answer to it: its id in the network, which a browser keeps from the request's pause to its
+    // answer's (Lightpanda pauses the answer under an id of its own), or else the id of its pause (Chromium keeps it)
+    private static String network(JsonNode params, String id) {
+        String network = params.path("networkId").asText("");
+        return network.isEmpty() ? id : network;
     }
 
     // the browser's headers of a request, each one the given set replaced, whatever the case of its name, and the

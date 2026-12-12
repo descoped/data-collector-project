@@ -115,8 +115,9 @@ class LmdbHostStateStoreTest extends HostStateStoreContract {
         assertTrue(unknown.getMessage().startsWith("data.collector.limits.store names no store of host state"),
                 unknown.getMessage());
         assertFalse(unknown.getMessage().contains("nowhere"), "a configuration value is not repeated");
-        assertEquals("data.collector.limits.store names no store of host state this server has; it has local",
-                unknown.getMessage(), "the server's module path has no provider of one: the stores it has are named");
+        assertEquals("data.collector.limits.store names no store of host state this server has; it has local and"
+                + " postgres", unknown.getMessage(),
+                "the server's module path has the provider postgres: the stores it has are named");
     }
 
     // two providers give the name: the start fails and says so, without repeating the configured value

@@ -678,6 +678,34 @@ class ControllerTest {
         assertTrue(most > 50 * MS && most <= 55 * MS, "10 % over at most: " + most);
     }
 
+    // a request that runs under another attempt's place (a page's script) is told by its outcome alone: its quick
+    // answers enter no window and no baseline, so the pages after them, as slow as before, are not cut; its 429 still
+    // pauses the host and cuts
+    @Test
+    void thatAnAnswerNotTimedCountsItsOutcomeButNotItsLatency() {
+        declared(4);
+        window(400, 4);
+        window(400, 4);
+        long baseline = c.baselineNanos();
+        assertEquals(400 * MS, baseline);
+        for (int i = 0; i < 200; i++) {
+            now += MS;
+            c.onSample(now, new Sample(now - 2 * MS, now, Outcome.OK, Optional.empty(), 4, c.generation(), false));
+        }
+        assertEquals(baseline, c.baselineNanos(), "a script's latency is no measure of the host");
+        assertEquals(List.of(400 * MS, 400 * MS), c.windowsEnded().stream().map(Controller.WindowEnded::p50Nanos)
+                .toList(), "and its answers end no window");
+        window(400, 4);
+        window(400, 4);
+        assertEquals(4, c.limit(), "the pages, as slow as before, are not cut");
+
+        now += MS;
+        Decision told = c.onSample(now, new Sample(now - MS, now, Outcome.BUSY_TOLD,
+                Optional.of(Duration.ofSeconds(5)), 4, c.generation(), false));
+        assertTrue(told.pauseUntilNanos() - now >= 4 * S, "its Retry-After pauses the host");
+        assertTrue(c.limit() < 4, "and it cuts");
+    }
+
     @Test
     void thatASampleOfAGenerationNotGivenIsRefused() {
         startingAt(4);

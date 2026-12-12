@@ -79,7 +79,7 @@ A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2
   (`logins()`) and holds that no token is stored or logged, `ConnectorGrammarContract` that a slot of the kind `login`
   names a login the specification has, and the kit serves a second issuer on another host (`OAuthIssuer.tokenPrefix`,
   `.tokens()`, `.origin()`) and an origin under a path of its own (`SpecificationCase.scripted(origin, under)`).
-- The connector `sharepoint 1` (`data-collector-connector-sharepoint`, a plug-in the image does not ship) reads
+- The connector `sharepoint 1` (`data-collector-connector-sharepoint`, a plug-in the image ships) reads
   SharePoint Online through Microsoft Graph: every site the app can read (`sites all`, `except personal`) or the sites
   a text lists, with their subsites; each site's document libraries (`drives`); and each file with its content
   (`files up to n MB`, or every file, one larger than a message stored in parts), by each drive's delta link, so a
@@ -163,13 +163,13 @@ A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2
   needs (the order, the version of an entry, what to select, the page size, the limits, a login it cannot write) and
   a warning with a `draft.*` code for each; it is checked as `PUT /tasks` checks a text, and the exit status is the
   check's. Nothing the document names is fetched.
-- The reader `odata` (`data-collector-draft-odata`, a plug-in the image does not ship) reads OData CSDL XML 4.0 and
+- The reader `odata` (`data-collector-draft-odata`, a plug-in the image ships) reads OData CSDL XML 4.0 and
   4.01 (`$metadata`): entity sets, singletons and their navigation, keys, the next link, change tracking by a delta
   link (an annotation, or a bound function `delta`), with `restart when status 410` for a delta link the service has
   forgotten, a version from `Core.OptimisticConcurrency` or an `eTag`, and the logins of the Authorization
   vocabulary. No DOCTYPE or external entity is read.
-- The reader `openapi` (`data-collector-draft-openapi`, a plug-in the image does not ship; its folder holds Jackson's
-  YAML module and SnakeYAML beside its jar) reads OpenAPI 3.0 and 3.1, JSON or YAML: the paths whose `get` answers a
+- The reader `openapi` (`data-collector-draft-openapi`, a plug-in the image ships, with Jackson's YAML module and
+  SnakeYAML) reads OpenAPI 3.0 and 3.1, JSON or YAML: the paths whose `get` answers a
   list, paged by a next link, a cursor sent back as a parameter, an offset and a limit, or a page and a size, as
   `x-ms-pageable` or `x-speakeasy-pagination` declares or the names suggest (each comment says which); a key and a
   version chosen by their names; the logins of the `securitySchemes` an operation requires (`oauth2` client
@@ -228,7 +228,7 @@ A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2
   `DELETE /limits/<host>` ends a hold as it ends a block. What was spent outlives a restart; `GET /limits` and the dry
   run show the budgets and a request's cost, and the metrics `dc_host_budget_*` and `dc_host_units_spent_total` count them.
 - What the limiter learned, and a block, outlive a restart. Several instances of dc can share a host's budget through
-  PostgreSQL, with the plug-in `data-collector-limits-postgres`, which is not in the image ([instances]).
+  PostgreSQL, with the plug-in `data-collector-limits-postgres`, which the image ships ([instances]).
 - Instances of dc that share a store share the units of a host's budgets too, one count for each host whatever their
   address: each spends from an allotment renewed with its lease, the allotments and what was spent never pass the
   budget, the allotment of an instance that crashes counts as spent, one that cannot reach the store spends only
@@ -256,6 +256,12 @@ A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2
   unless the operator allows more.
 - The fetcher `browser` renders HTML pages in Lightpanda, a headless browser in containers of its own
   (`fetch with browser(...)`).
+- The requests a rendered page makes of its own (its scripts, styles, images and data) wait for the host limiter of
+  their host, as dc's own requests do: the spacing, the budgets, a pause and a block hold for them, and their answers
+  count. One to the page's own host runs under the place the page holds there, so `at most 1 at once` still renders
+  a page; it is not counted against `at most n at once`, and its time is not taken as the host's latency (a script
+  answers faster than a page renders). One the limiter refuses is failed in the browser, and the page renders without
+  it. A fetcher of a plug-in asks for this through `FetcherContext.admit`.
 
 **Logins** ([auth])
 
@@ -403,6 +409,13 @@ A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2
 
 **Platform and image** ([administration])
 
+- The image ships every plug-in of `plugins/`, as runtime dependencies of the server on its module path: the content
+  store `discarding`, the store of host state `postgres`, the connector `sharepoint 1` and the readers `odata` and
+  `openapi` (with Jackson's YAML module and SnakeYAML) join `rawdata`, `css` and `browser`. Nothing is mounted to draft
+  from an API document, and `GET /language` lists `sharepoint 1`. `rawdata` is still the content store and `local` the
+  store of host state until an operator names another (`content.store`, `data.collector.limits.store`).
+  `/opt/dc/plugins` stays, empty, for the plug-ins of others, and a plug-in there cannot take the name of one the image
+  ships.
 - safe-buffers, the guarded memory and OpenSSL of secrets-client and encryption-util, is 0.3.0, and the BOM manages
   it, so an application and a plug-in's tests get the version dc runs with (the released secrets-client and
   encryption-util name 0.1.0). dc uses none of what 0.2.0 and 0.3.0 changed; a TLS connection of the Google and AWS

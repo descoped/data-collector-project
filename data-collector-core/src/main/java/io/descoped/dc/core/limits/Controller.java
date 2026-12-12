@@ -52,6 +52,11 @@ import java.util.random.RandomGenerator;
  * window that ends while it is measured, and the first window after (the climb back to L), do not grow L: their
  * answers were sent with fewer than L in flight, and show nothing of the load at L.
  * <p>
+ * <b>Answers not timed.</b> A request that runs under the place of another attempt (a script of a page a browser
+ * renders, {@link Sample#timed()} {@code false}) is told by its outcome alone: a pause, a cut, a refusal and a block
+ * count as any answer's do, but an OK answer enters no window and no measure of the baseline, since its latency is
+ * that of a page's small resources, which would make the attempts that hold places look slow and cut L.
+ * <p>
  * <b>The retry budget</b>: in the last {@link Defaults.Retries#span()}, at most {@link Defaults.Retries#ratio()} of
  * the host's answers plus the larger of {@link Defaults.Retries#extra()} and the places of the runs on the host
  * ({@link #onRetryAllowance}) retries (Google SRE).
@@ -444,6 +449,12 @@ public final class Controller {
 
     private void ok(long now, Sample sample, boolean fresh) {
         answered = true;
+        if (!sample.timed()) {
+            // a request under another attempt's place (a page's script): its latency is the page's small resources,
+            // not the host's answer to an attempt, so it would pull the median and the baseline down and make the
+            // attempts that hold places look slow; it is no answer of a window either
+            return;
+        }
         if (fresh) {
             window.ok(sample.latencyNanos(), sample.inFlightWhenSent());
         }

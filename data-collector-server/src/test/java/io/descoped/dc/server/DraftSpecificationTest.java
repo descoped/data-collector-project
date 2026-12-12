@@ -9,6 +9,7 @@ import io.descoped.dc.api.draft.Found;
 import io.descoped.dc.api.draft.ItemShape;
 import io.descoped.dc.api.draft.Paging;
 import io.descoped.dc.api.draft.Resource;
+import io.descoped.dc.api.internal.Providers;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -28,7 +29,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /**
  * The image's command that drafts a specification from an API document: what it prints on each stream, and its exit
  * status, with a reader of the test's own, which knows a document by its first word, and with the readers dc has,
- * which in the server's tests are none.
+ * the plug-ins the image ships.
  */
 class DraftSpecificationTest {
 
@@ -129,12 +130,73 @@ class DraftSpecificationTest {
         assertTrue(run.err().contains("no reader knows the document"), run::err);
     }
 
+    // the readers dc has are the plug-ins the image ships, which are runtime dependencies of this module
     @Test
-    void theReadersDcHasAreThePlugInsOfItsFolderWhichHereAreNone() throws IOException {
-        Run run = draftWith(null, document("things-api 1"), "--resource", "/things");
+    void theReadersDcHasAreOdataAndOpenapi() {
+        assertEquals(List.of("odata", "openapi"), Providers.of(ApiDocumentReader.class).stream()
+                .map(provider -> provider.get().name()).sorted().toList());
+    }
 
-        assertEquals(CheckSpecifications.WRONG_CALL, run.status(), run::toString);
-        assertTrue(run.err().contains("a reader is a plug-in"), run::err);
+    @Test
+    void anODataDocumentIsReadByTheReaderTheImageShips() throws IOException {
+        Run run = draftWith(null, document("""
+                <?xml version="1.0" encoding="utf-8"?>
+                <edmx:Edmx Version="4.0" xmlns:edmx="http://docs.oasis-open.org/odata/ns/edmx">
+                  <edmx:DataServices>
+                    <Schema Namespace="Shop" xmlns="http://docs.oasis-open.org/odata/ns/edm">
+                      <EntityType Name="Item">
+                        <Key><PropertyRef Name="id"/></Key>
+                        <Property Name="id" Type="Edm.String" Nullable="false"/>
+                      </EntityType>
+                      <EntityContainer Name="Container">
+                        <EntitySet Name="Items" EntityType="Shop.Item"/>
+                      </EntityContainer>
+                    </Schema>
+                  </edmx:DataServices>
+                </edmx:Edmx>
+                """));
+
+        assertEquals(CheckSpecifications.VALID, run.status(), run::toString);
+        assertEquals("/Items\n", run.out());
+    }
+
+    @Test
+    void anOpenApiDocumentOfJsonOrYamlIsReadByTheReaderTheImageShips() throws IOException {
+        Run json = draftWith(null, document("""
+                {"openapi": "3.0.3", "info": {"title": "Things", "version": "1"},
+                 "servers": [{"url": "https://things.example.test/api"}],
+                 "paths": {"/things": {"get": {"responses": {"200": {"description": "Things",
+                   "content": {"application/json": {"schema": {"type": "array",
+                     "items": {"type": "object", "properties": {"id": {"type": "string"}}}}}}}}}}}}
+                """));
+        Run yaml = draftWith(null, document("""
+                openapi: 3.0.3
+                info:
+                  title: Things
+                  version: "1"
+                servers:
+                  - url: https://things.example.test/api
+                paths:
+                  /things:
+                    get:
+                      responses:
+                        "200":
+                          description: Things
+                          content:
+                            application/json:
+                              schema:
+                                type: array
+                                items:
+                                  type: object
+                                  properties:
+                                    id:
+                                      type: string
+                """));
+
+        assertEquals(CheckSpecifications.VALID, json.status(), json::toString);
+        assertEquals("/things\n", json.out());
+        assertEquals(CheckSpecifications.VALID, yaml.status(), yaml::toString);
+        assertEquals("/things\n", yaml.out());
     }
 
     @Test

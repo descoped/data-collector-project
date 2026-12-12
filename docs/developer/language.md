@@ -599,8 +599,8 @@ link carried with `restart when status 410`; a cursor, an offset or a page numbe
 the key is the item's key, with its version when the outline has one; a client credentials login is an `oauth` login
 with a setting for its client id and a secret's name for its secret. It takes only from the root and the API's model,
 and no package takes from it (`DslModelBoundTest`). `SpecificationDraftsTest` keeps golden drafts, and
-`GeneratedDraftsTest` drafts 200 made-up outlines (seed 1; `-Ddraft.seed=… -Ddraft.case=…` runs one again,
-`-Ddraft.cases=…` more), each of which must print, read back to its model, pass `ModelChecks` without an error, and
+`GeneratedDraftsTest` drafts 200 made-up outlines (20 in the fast tier of the build; seed 1;
+`-Ddraft.seed=… -Ddraft.case=…` runs one again, `-Ddraft.cases=…` more), each of which must print, read back to its model, pass `ModelChecks` without an error, and
 give the warnings its outline implies.
 
 What the model holds that the text cannot say is a diagnostic with a code of `PrintCodes`, and there is no text:

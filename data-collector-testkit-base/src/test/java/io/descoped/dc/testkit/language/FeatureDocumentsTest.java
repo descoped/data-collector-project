@@ -86,7 +86,7 @@ class FeatureDocumentsTest {
 
     @Test
     void dcsFeaturesAreNamedOnce() {
-        assertEquals(List.of("jq", "xpath", "regex", "css", "browser"),
+        assertEquals(List.of("jq", "xpath", "regex", "css", "browser", "sharepoint"),
                 List.copyOf(FeatureDocuments.dcFeatures().keySet()));
     }
 

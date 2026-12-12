@@ -54,6 +54,12 @@ class HttpFetcherContractTest extends FetcherContract {
         return true;
     }
 
+    @Override
+    protected boolean makesRequestsOfItsOwn() {
+        // http sends the one request dc gives it
+        return false;
+    }
+
     // the client (core.http), its body handlers (core.document), and the JDK's client, as far as it logs
     @Override
     protected List<String> loggers() {

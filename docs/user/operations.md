@@ -32,12 +32,12 @@ the parts the configuration chooses:
 
 | Part | What it is | Where it is |
 |---|---|---|
-| The [content store](../glossary.md#content-store) | Where the topics are written. | In the image: `rawdata`, which writes through a provider of its own to memory, files, PostgreSQL, Google Cloud Storage or Amazon S3. |
-| The [store of host state](../glossary.md#store-of-host-state) | What the [host limiter](../glossary.md#host-limiter) learned of each host, a [block](../glossary.md#block) in force, and what was spent of each budget of a host. | `local`, a database in the server's data directory, by default; `postgres`, a plug-in, for several instances. |
+| The [content store](../glossary.md#content-store) | Where the topics are written. | In the image: `rawdata`, the default, which writes through a provider of its own to memory, files, PostgreSQL, Google Cloud Storage or Amazon S3; and `discarding`, which drops the content. |
+| The [store of host state](../glossary.md#store-of-host-state) | What the [host limiter](../glossary.md#host-limiter) learned of each host, a [block](../glossary.md#block) in force, and what was spent of each budget of a host. | `local`, a database in the server's data directory, by default; `postgres`, for several instances. |
 | The integrity check indexes | One index of each topic that was checked. | The server's data directory. |
 | A secret store | Where the server's bearer token, the content encryption keys, certificate bundles and the secrets of specifications are read. | Mounted files, Google Secret Manager or AWS Secrets Manager. |
 | The browsers | Lightpanda, which renders pages for the fetcher `browser`; Chromium behind an egress proxy, for [journeys](../glossary.md#journey). | Containers of their own, never in dc's image. |
-| [Plug-ins](../glossary.md#plug-in) | Query languages, functions, signers, fetchers, connectors, content stores, stores of host state and readers of API documents that the image does not ship. | A folder of the image, `/opt/dc/plugins`. |
+| [Plug-ins](../glossary.md#plug-in) | Query languages, functions, signers, fetchers, connectors, content stores, stores of host state and readers of API documents of your own or of others; the image ships those of this repository. | A folder of the image, `/opt/dc/plugins`. |
 
 ```mermaid
 flowchart LR
@@ -106,9 +106,12 @@ What is in each image:
 - The C library glibc, OpenSSL 3, CA certificates and time zones, from Google's distroless images of Debian 13, and
   in the regular and the debug image busybox in `/busybox`. No package manager. Every image the build starts from is
   named by its digest.
-- dc in `/opt/dc`, the content store `rawdata` with its providers `memory`, `filesystem`, `postgres`, `gcs`
-  and `s3`, the query language `css`, the fetcher `browser`, and the secret store providers `mounted`,
-  `safe-configuration`, `google-secret-manager` and `aws-secrets-manager`.
+- dc in `/opt/dc` with every plug-in of the repository: the content store `rawdata` with its providers `memory`,
+  `filesystem`, `postgres`, `gcs` and `s3`, and the content store `discarding`; the query language `css`; the fetcher
+  `browser`; the connector `sharepoint`; the store of host state `postgres`; the readers of API documents `odata` and
+  `openapi`; and the secret store providers `mounted`, `safe-configuration`, `google-secret-manager` and
+  `aws-secrets-manager`. `rawdata` is the content store unless `content.store` names another, and the store of host
+  state is `local` unless `data.collector.limits.store` names another: the plug-ins that are not named do nothing.
 - No script. `java` is the process of the container, so the signal that stops the container reaches it.
 
 ### What is where
@@ -116,7 +119,7 @@ What is in each image:
 | Path | What it holds | Who can write it |
 |---|---|---|
 | `/opt/dc` | The working directory: the jars (`lib`, `classpath`), the arguments of `java` for the server (`java.args`), for the check of specification files (`check.args`) and for the draft from an API document (`draft.args`), the image's defaults (`application-defaults.properties`) and a log configuration that writes JSON (`log4j2-logstash.xml`). | root only |
-| `/opt/dc/plugins` | The folder of the plug-ins, empty. See [Adding plug-ins](#adding-plug-ins). | root only |
+| `/opt/dc/plugins` | The folder of the plug-ins of others, empty. See [Adding plug-ins](#adding-plug-ins). | root only |
 | `/conf` | The configuration files, a declared volume. | the user `dc` |
 | `/certs` | Certificate bundles, a declared volume. | the user `dc` |
 | `/var/lib/dc` | The server's data directory and home: the log file `application.log`, the integrity check indexes and the local store of host state in `lmdb`, and the files of the rawdata dump in `storage`. | the user `dc` and the group root |
@@ -281,7 +284,7 @@ A store of host state that the server does not have:
 
 ```
 Exception in thread "main" java.lang.IllegalArgumentException: data.collector.limits.store names no store of host
-  state this server has; it has local
+  state this server has; it has local and postgres
 ```
 
 A message of a start that fails names the key, never its value.
@@ -400,28 +403,27 @@ dc and the proxy are on it besides the browser. [Logins](logins.md) tells how a 
 
 ## Adding plug-ins
 
-A plug-in adds a query language, a provider of functions or signers, a fetcher, a connector, a content store, a store
-of host state, a processor, an engine observer or a reader of API documents. The server loads the plug-ins of the folder `data.collector.plugins.dir`, in the
-image `/opt/dc/plugins`, when it starts. [Configuration](configuration.md) has the key.
+The image ships the plug-ins of this repository (`rawdata`, `discarding`, `css`, `browser`, `sharepoint`, `postgres`,
+`odata` and `openapi`), so they need nothing added. A plug-in of your own, or of another, adds a query language, a
+provider of functions or signers, a fetcher, a connector, a content store, a store of host state, a processor, an
+engine observer or a reader of API documents. The server loads the plug-ins of the folder `data.collector.plugins.dir`,
+in the image `/opt/dc/plugins`, when it starts. [Configuration](configuration.md) has the key.
 
 - Each plug-in is a folder of its own in that folder, with its jar and the libraries it brings. The name of the folder
   is the plug-in's name in the log.
 - A jar directly in the folder of the plug-ins, a folder with no jar, or a plug-in that cannot be loaded stops the
   start, naming the plug-in. dc starts with all its plug-ins or not at all.
-- Two plug-ins cannot give the same name, and no plug-in can take a name dc has.
+- Two plug-ins cannot give the same name, and no plug-in can take a name dc has, one the image ships included.
 - The check of specification files loads the plug-ins the same way, so a specification that uses a plug-in's feature
   is checked as the server checks it.
 
 A plug-in is code that runs with the server's rights. Install only plug-ins you trust.
 
-Mount the plug-ins on the folder. The store of host state `postgres` is the example: its folder holds its jar alone,
-since the PostgreSQL driver it needs is in the image (rawdata's provider `postgres` brings it). A plug-in whose
-libraries dc does not have gets them in its folder beside its jar, and so would `postgres` on a server without the
-driver (`org.postgresql:postgresql`, the version of the root POM's `postgresql.version`):
+Mount the plug-ins on the folder. A plug-in whose libraries dc does not have gets them in its folder beside its jar:
 
 ```sh
-mkdir -p dc-plugins/limits-postgres
-cp data-collector-limits-postgres-*.jar dc-plugins/limits-postgres/
+mkdir -p dc-plugins/lines
+cp lines-plugin-*.jar dc-plugins/lines/
 docker run -d --name dc -p 127.0.0.1:9990:9990 -v "$PWD/dc-plugins:/opt/dc/plugins:ro" ... data-collector:dev
 ```
 
@@ -429,13 +431,13 @@ or build an image of your own that holds them:
 
 ```dockerfile
 FROM descoped/data-collector
-COPY data-collector-limits-postgres-*.jar /opt/dc/plugins/limits-postgres/
+COPY lines-plugin-*.jar /opt/dc/plugins/lines/
 ```
 
-A plug-in that is loaded is one line of the log, with what it gives:
+A plug-in that is loaded from the folder is one line of the log, with what it gives:
 
 ```
-22:48:59.854 [main] INFO  Plugins - Plug-in limits-postgres: store of host state postgres
+22:48:59.854 [main] INFO  Plugins - Plug-in lines: query language lines
 ```
 
 A jar directly in the folder:
@@ -444,19 +446,6 @@ A jar directly in the folder:
 Exception in thread "main" io.descoped.dc.api.internal.PluginException: data.collector.plugins.dir holds the jar
   thing.jar outside a plug-in's folder: each plug-in is a folder of its own, with its jar and its libraries
 ```
-
-The connector `sharepoint` ([`sharepoint 1`](../../plugins/data-collector-connector-sharepoint/docs/sharepoint.md)) is a plug-in of this repository that the image does
-not ship. Build its jar and add it as above, in a folder `connector-sharepoint`; it needs no library beside it:
-
-```sh
-./mvnw package -pl plugins/data-collector-connector-sharepoint -am -DskipTests
-mkdir -p dc-plugins/connector-sharepoint
-cp plugins/data-collector-connector-sharepoint/target/data-collector-connector-sharepoint-*.jar dc-plugins/connector-sharepoint/
-```
-
-The readers `odata` and `openapi`, with which the image's command `draft.args` drafts a specification from an OData
-`$metadata` or an OpenAPI document, are plug-ins too; `openapi`'s folder holds Jackson's YAML module and SnakeYAML
-beside its jar. [Drafting from an API document](drafts.md) has their folders and the command.
 
 What a plug-in author must know is in [The SDK](../developer/sdk.md).
 
@@ -566,16 +555,8 @@ than one instance would. They do when they share one store, `postgres`, in Postg
 budget, and each instance holds a lease on a share of it, renewed every `data.collector.limits.lease` (10 seconds by
 default).
 
-The store `postgres` is a plug-in, which the image does not ship, and no released jar of it is published. Build its
-jar from the tag of the image's version (`v<version>`), and add it as a [plug-in](#adding-plug-ins):
-
-```sh
-./mvnw package -pl plugins/data-collector-limits-postgres -am -DskipTests
-mkdir -p dc-plugins/limits-postgres
-cp plugins/data-collector-limits-postgres/target/data-collector-limits-postgres-*.jar dc-plugins/limits-postgres/
-```
-
-The PostgreSQL driver and the secrets client are in the image. Then give each instance the same store:
+The store `postgres` is a plug-in that the image ships, and it does nothing until `data.collector.limits.store` names
+it. The PostgreSQL driver and the secrets client are in the image too. Give each instance the same store:
 
 ```properties
 data.collector.limits.store=postgres
@@ -604,7 +585,6 @@ Exception in thread "main" java.lang.IllegalArgumentException: Provider 'postgre
 A start with the store opened:
 
 ```
-22:49:25.727 [main] INFO  Plugins - Plug-in limits-postgres: store of host state postgres
 22:49:27.353 [main] INFO  PostgresHostStateStore - The store of host state postgres is open, its tables of version 2
 ```
 
@@ -959,7 +939,7 @@ $ docker run --rm --entrypoint java data-collector:dev @/opt/dc/check.args /noth
 exit 2
 ```
 
-The check loads the plug-ins of `/opt/dc/plugins`, so mount them there as for the server. It reads the configuration
+The check loads the plug-ins the image ships and those of `/opt/dc/plugins`, so mount the others there as for the server. It reads the configuration
 for the folder of the plug-ins alone. Its log has warnings and errors only, on standard error, whatever log
 configuration `JAVA_TOOL_OPTIONS` names. `POST /specifications/validate` checks a specification the same way on a
 running server ([REST API](rest-api.md)).

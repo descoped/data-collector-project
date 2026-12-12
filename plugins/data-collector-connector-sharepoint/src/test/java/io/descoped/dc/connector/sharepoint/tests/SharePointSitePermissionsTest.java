@@ -75,10 +75,14 @@ class SharePointSitePermissionsTest {
 
     // the example with what it keeps commented out for site-permissions (the login and the host's limits) written, the
     // key of a test where it names a certificate bundle (the test kit makes keys, not certificates), and what the walk
-    // reads of the tenant cut to its sites and lists
+    // reads of the tenant cut to its sites and lists. The tenant's host keeps its limits with a budget of a minute a
+    // hundred times the example's: dc spends a budget evenly, and 250 units a minute at 2 a request is two requests a
+    // second, which made each run of the scan wait seconds for its units, and this test makes some forty runs. What
+    // a budget does is the limiter's tests' (data-collector-core), not this one's.
     private static String text(String level, String login) {
         try {
             String text = Files.readString(Path.of("specs/sharepoint.dc")).replace("//~ ", "")
+                    .replace("budget 250 per 1m", "budget 25000 per 1m")
                     .replace("client certificate \"sharepoint-certificate\"", "client key \"sharepoint-key\"")
                     .replace("drives all", "drives none").replace("site-pages all", "site-pages none")
                     .replace("files up to 2048 MB", "files none");

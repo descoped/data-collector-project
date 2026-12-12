@@ -9,11 +9,9 @@ import io.descoped.dc.api.fetch.Fetcher;
 import io.descoped.dc.api.model.Value;
 import io.descoped.dc.api.model.api.Cost;
 import io.descoped.dc.api.model.api.Fetch;
-import io.descoped.dc.api.model.api.HeaderRead;
 import io.descoped.dc.api.model.api.Method;
 import io.descoped.dc.api.model.api.Retry;
 import io.descoped.dc.api.model.api.Signer;
-import io.descoped.dc.api.model.api.UnitBudget;
 import io.descoped.dc.api.signing.SignedRequest;
 import io.descoped.dc.core.crawl.CanonicalUrl;
 import io.descoped.dc.core.credential.CredentialStore;
@@ -30,7 +28,6 @@ import io.descoped.dc.core.http.Headers;
 import io.descoped.dc.core.http.Request;
 import io.descoped.dc.core.http.Response;
 import io.descoped.dc.core.limits.Answer;
-import io.descoped.dc.core.limits.BudgetHeaders;
 import io.descoped.dc.core.limits.HostBlockedException;
 import io.descoped.dc.core.limits.Outcome;
 import io.descoped.dc.core.limits.Outcomes;
@@ -1900,50 +1897,13 @@ public final class RequestSender {
             int status = response.statusCode();
             if (reads && status >= 200 && status < 300) {
                 try {
-                    added = added(line, response, headers);
+                    added = BudgetReading.added(line, headers, () -> document(response), queries);
                 } catch (RuntimeException e) {
                     LOG.debug("The cost of an answer could not be read ({}): it adds nothing",
                             e.getClass().getSimpleName());
                 }
             }
-            pass.read(added, budgetWords(pass, headers));
-        }
-
-        // what the headers of an answer say of each budget: the units it has left, and when it renews
-        private static List<RunLimits.BudgetWord> budgetWords(RunLimits.Pass pass, Map<String, List<String>> headers) {
-            Instant now = pass.now();
-            List<RunLimits.BudgetWord> words = new ArrayList<>();
-            for (UnitBudget budget : pass.budgets()) {
-                Long left = budget.left() == null ? null : BudgetHeaders.number(headers, budget.left());
-                Instant renews = budget.renews() == null ? null : BudgetHeaders.renews(headers, budget.renews(), now);
-                if (left != null || renews != null) {
-                    words.add(new RunLimits.BudgetWord(budget, left, renews));
-                }
-            }
-            return words;
-        }
-
-        // the units an answer adds to the cost of its attempt: so many for each item, or the whole number it gives,
-        // less the cost spent before it was sent
-        private long added(Cost line, Response response, Map<String, List<String>> headers) {
-            return switch (line.reading()) {
-                case Cost.PerItem(var units, var split) -> (long) units * queries.items(split, document(response),
-                        Map.of()).size();
-                case Cost.Told(Cost.HeaderNumber(var header)) -> {
-                    Long told = BudgetHeaders.number(headers, HeaderRead.of(header));
-                    yield told == null ? 0 : told - line.units();
-                }
-                case Cost.Told(Cost.BodyNumber(var query)) -> {
-                    Doc document = document(response);
-                    Object told = queries.value(query, document, document, Map.of());
-                    long units = switch (told) {
-                        case Number number -> number.longValue();
-                        case String text -> Long.parseLong(text.strip());
-                        case null, default -> line.units();
-                    };
-                    yield units < 0 ? 0 : units - line.units();
-                }
-            };
+            pass.read(added, BudgetReading.words(pass, headers));
         }
 
         // the document of the request's answer for its steps: the one a cost line read of it, when one did and it is of

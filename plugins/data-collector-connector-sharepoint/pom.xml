@@ -15,7 +15,7 @@
 
     <name>Data Collector Connector SharePoint</name>
     <description>Connector `sharepoint`: the sites, drives and files of SharePoint Online through Microsoft Graph,
-        walked by their delta links. A plug-in on the plug-in API alone, not in the image.</description>
+        walked by their delta links. A plug-in on the plug-in API alone, which the image ships.</description>
 
     <properties>
         <!-- the dependency tree and the effective POM, which PluginBoundary reads in the tests -->

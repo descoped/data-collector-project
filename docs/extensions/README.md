@@ -16,6 +16,6 @@ name and a version, and a text that uses it names it on its [`uses` line](../glo
 tables as dc's documents are, beside its JSON document for tools and its grammar for editors
 ([The documents of a plug-in's feature](../developer/plugins.md#the-documents-of-a-plug-ins-feature)). The references
 of this section are those of the plug-ins this repository ships, each a module of [`plugins`](../../plugins), and a
-plug-in added there with its reference joins the section; each says whether the server image has it. A deployment
+plug-in added there with its reference joins the section; the server image has them all. A deployment
 may load other plug-ins, whose languages are in their own references, and a server gives the JSON document of every
 feature it has ([The language](../user/rest-api.md#the-language)).

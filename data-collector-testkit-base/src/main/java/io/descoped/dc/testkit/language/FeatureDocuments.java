@@ -91,14 +91,15 @@ public final class FeatureDocuments {
         features.put("regex", "io.descoped.dc.core.query.RegexLanguage");
         features.put("css", "io.descoped.dc.query.css.CssLanguage");
         features.put("browser", "io.descoped.dc.fetcher.browser.BrowserFetcherProvider");
+        features.put("sharepoint", "io.descoped.dc.connector.sharepoint.SharePointConnector");
         return Collections.unmodifiableMap(features);
     }
 
     /**
      * The features every server of dc has besides the built-in ones of the language: the query languages of dc's core
-     * ({@code jq}, {@code xpath}, {@code regex}) and the plug-ins the server image ships ({@code css},
-     * {@code browser}), by name, each with the class name of its provider. A plug-in's feature takes none of these
-     * names: a server would refuse to load it beside them.
+     * ({@code jq}, {@code xpath}, {@code regex}) and the plug-ins the server image ships with a feature
+     * ({@code css}, {@code browser}, {@code sharepoint}), by name, each with the class name of its provider. A
+     * plug-in's feature takes none of these names: a server would refuse to load it beside them.
      *
      * @return the names, each with the class name of the provider that gives it, in a fixed order
      */

@@ -248,6 +248,19 @@ final class Cdp implements AutoCloseable {
         return event;
     }
 
+    /**
+     * Puts an event of the fetcher's own among the browser's, so the thread that reads them wakes for it, in the order
+     * it came: what another thread has done for the page (a request admitted) is handled where the page's events are.
+     *
+     * @param method the method of the event, which names no method of the protocol
+     * @param params its parameters
+     */
+    void wake(String method, ObjectNode params) {
+        ObjectNode event = JSON.createObjectNode().put(METHOD, method);
+        event.set("params", params);
+        events.add(event);
+    }
+
     // the connection fails: every command waiting fails with the same failure, and the thread wakes
     private void fail(IOException failed) {
         synchronized (waiting) {

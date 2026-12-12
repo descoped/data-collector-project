@@ -53,9 +53,13 @@ class SharePointRunTest {
     private GraphTenant tenant;
     private EntraIssuer entra;
 
+    // the example as written, with Graph's budget of a minute a hundred times its own: dc spends a budget evenly, and
+    // 1250 units a minute at 2 a request held each run here to ten requests a second. What a budget does is the
+    // limiter's tests' (data-collector-core), not these.
     static String example() {
         try {
-            return Files.readString(Path.of("specs/sharepoint.dc"));
+            return Files.readString(Path.of("specs/sharepoint.dc"))
+                    .replace("budget 1250 per 1m", "budget 125000 per 1m");
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }

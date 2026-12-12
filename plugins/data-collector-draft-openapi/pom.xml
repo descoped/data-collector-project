@@ -16,7 +16,7 @@
     <name>Data Collector Draft OpenAPI</name>
     <description>Reader of API documents `openapi`: an OpenAPI 3.0 or 3.1 document, JSON or YAML, read with Jackson's
         streaming parser and its YAML module into the outline dc drafts a specification from. A plug-in on the
-        plug-in API alone, not in the image; its folder holds its jar, Jackson's YAML module and SnakeYAML.</description>
+        plug-in API alone, which the image ships with Jackson's YAML module and SnakeYAML.</description>
 
     <properties>
         <!-- the dependency tree and the effective POM, which PluginBoundary reads in the tests -->
@@ -35,7 +35,8 @@
             <artifactId>jackson-core</artifactId>
             <version>${jackson.version}</version>
         </dependency>
-        <!-- YAML, which dc does not have: these two go in the plug-in's folder beside its jar -->
+        <!-- YAML, which the rest of dc does not have: the server brings these two with the plug-in (a runtime dependency
+             of it) onto the image's module path -->
         <dependency>
             <groupId>com.fasterxml.jackson.dataformat</groupId>
             <artifactId>jackson-dataformat-yaml</artifactId>
@@ -67,30 +68,5 @@
             <scope>test</scope>
         </dependency>
     </dependencies>
-
-    <build>
-        <plugins>
-            <!-- the libraries the plug-in's folder holds beside its jar, which dc does not have: Jackson's YAML module
-                 and SnakeYAML, in target/plugin-libraries (docs/user/drafts.md) -->
-            <plugin>
-                <groupId>org.apache.maven.plugins</groupId>
-                <artifactId>maven-dependency-plugin</artifactId>
-                <executions>
-                    <execution>
-                        <id>plugin-libraries</id>
-                        <phase>package</phase>
-                        <goals>
-                            <goal>copy-dependencies</goal>
-                        </goals>
-                        <configuration>
-                            <includeScope>runtime</includeScope>
-                            <includeArtifactIds>jackson-dataformat-yaml,snakeyaml</includeArtifactIds>
-                            <outputDirectory>${project.build.directory}/plugin-libraries</outputDirectory>
-                        </configuration>
-                    </execution>
-                </executions>
-            </plugin>
-        </plugins>
-    </build>
 
 </project>
