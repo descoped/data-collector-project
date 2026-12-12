@@ -91,6 +91,37 @@ class WriterFailureTest {
         }
     }
 
+    // a store closed while its producer's writer fails throws that failure, and is closed all the same: its client and
+    // the topic's folder lock are let go, so a store opened on the same folders once the disk works takes the topic.
+    // What the failed close could not write (here no window could be made) is not in the topic, and the run that
+    // follows publishes it again from the topic's last position
+    @Test
+    void thatAStoreClosedOnAFailedWriterLetsTheTopicGo() throws Exception {
+        Path temp = Files.createDirectories(folder.resolve("temp"));
+        Path topicFolder = temp.resolve(FAILING);
+        ContentStore store = store(temp);
+        publish(store, FAILING, "a", large(1));
+        awaitUploaded(store, temp, "a");
+        ContentStreamProducer producer = store.contentStream().producer(FAILING);
+        producer.produce(producer.builder().position("b").put("entry", large(2))); // buffered, not yet published
+        assertTrue(topicFolder.toFile().setWritable(false));
+        try {
+            assumeFalse(Files.isWritable(topicFolder), "this user writes to read-only folders");
+            // closing publishes what is buffered: b fills the window, which cannot be sealed
+            assertThrows(RuntimeException.class, store::close);
+            assertTrue(store.isClosed(), "the store is closed although its writer failed");
+        } finally {
+            assertTrue(topicFolder.toFile().setWritable(true));
+        }
+
+        try (ContentStore again = store(temp)) {
+            again.contentStream().producer(FAILING);
+            assertEquals("a", again.lastPosition(FAILING), "b was never written");
+            publish(again, FAILING, "b", large(2));
+            assertEquals(List.of("a", "b"), positions(again, FAILING, "b"));
+        }
+    }
+
     static ContentStore store(Path temp) throws IOException {
         Map<String, String> configuration = new LinkedHashMap<>();
         configuration.put("rawdata.client.provider", "filesystem");
