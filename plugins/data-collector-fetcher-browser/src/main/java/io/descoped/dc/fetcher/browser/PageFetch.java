@@ -548,7 +548,8 @@ final class PageFetch {
                 } catch (AdmissionRefusedException _) {
                     // refused: the request fails in the browser
                 } catch (InterruptedException _) {
-                    // stopped: it took nothing, and nothing waits for it
+                    // stopped: it took nothing, and nothing waits for it; the thread ends interrupted
+                    Thread.currentThread().interrupt();
                     return;
                 } catch (RuntimeException _) {
                     // a limiter that failed lets nothing through

@@ -14,6 +14,7 @@ import java.net.URI;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Objects;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Predicate;
 
 /**
@@ -36,7 +37,7 @@ public final class RunFetchers implements AutoCloseable {
     private final QueryRunner queries;
     // the limits of the run, given once they are made: after what can refuse the run, so a run that never starts never
     // joins a host; no fetcher is opened before
-    private volatile RunLimits limits = RunLimits.NONE;
+    private final AtomicReference<RunLimits> limits = new AtomicReference<>(RunLimits.NONE);
     private final Map<String, Fetcher> open = new LinkedHashMap<>();
     // the fetchers whose provider failed to open them in this run, with what the failure says
     private final Map<String, String> failed = new LinkedHashMap<>();
@@ -68,7 +69,7 @@ public final class RunFetchers implements AutoCloseable {
      * @param limits the limits of the run
      */
     void limitedBy(RunLimits limits) {
-        this.limits = limits;
+        this.limits.set(limits);
     }
 
     /**
@@ -115,7 +116,7 @@ public final class RunFetchers implements AutoCloseable {
             }
         });
         return new FetcherContext(settings.requestTimeout(), settings.headers().userAgent(), settings.maxBodyBytes(),
-                reachable, new FetcherAdmission(() -> limits, queries), values);
+                reachable, new FetcherAdmission(limits::get, queries), values);
     }
 
     /**

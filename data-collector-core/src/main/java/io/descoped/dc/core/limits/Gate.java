@@ -426,7 +426,8 @@ final class Gate {
         }
     }
 
-    // waits for a signal and, within a time, at most until it; false when the time is up
+    // waits for a signal and, within a time, at most until it; false when the time is up: the wait ran out, and the
+    // gate's clock (a test's own, which a wait does not move) says so too
     private boolean await(Waiter me, Duration within, long until) throws InterruptedException {
         if (within == null) {
             me.condition.await();
@@ -436,8 +437,7 @@ final class Gate {
         if (left <= 0) {
             return false;
         }
-        me.condition.awaitNanos(left);
-        return true;
+        return me.condition.awaitNanos(left) > 0 || until - clocks.now() > 0;
     }
 
     // an attempt that would not start within its time leaves its line holding nothing; the next in line looks again

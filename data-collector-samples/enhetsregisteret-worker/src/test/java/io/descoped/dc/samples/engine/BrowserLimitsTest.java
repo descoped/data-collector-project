@@ -19,6 +19,7 @@ import java.io.IOException;
 import java.io.OutputStream;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
+import java.net.ServerSocket;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.LinkedHashMap;
@@ -278,6 +279,65 @@ class BrowserLimitsTest {
         assertEquals(List.of("/pages.json", "/one"), paths().subList(0, 2));
         assertEquals(1, paths().stream().filter(path -> path.endsWith(".js")).count(),
                 "the script after the block is never sent: " + paths());
+    }
+
+    // a budget of one unit a second, and scripts whose cost their answers tell: one by the items it lists (1 plus 1
+    // for each of its four), one by a number (4). Each costs what its answer told, so the page after it waits for
+    // those units, not for the one each was charged before it started
+    @Test
+    void thatAScriptsCostIsReadFromItsAnswer() throws Exception {
+        pages("/one", "/two", "/three");
+        page("/one", "/listed.js");
+        page("/two", "/told.js");
+        page("/three");
+        answers.put("/listed.js", Answer.of("application/json", "{\"items\": [1, 2, 3, 4]}"));
+        answers.put("/told.js", Answer.of("application/json", "{\"cost\": 4}"));
+
+        assertNull(run(text("""
+                budget 60 per 1m
+                cost 1 plus 1 per item jq '.items[]' for "/listed.js"
+                cost 1 or jq '.cost' for "/told.js\""""), Map.of("data.collector.limits.budget-wait", "PT10S")));
+        assertEquals(3, stored.size());
+        assertEquals(List.of("/pages.json", "/one", "/listed.js", "/two", "/told.js", "/three"), paths());
+        long listed = first("/two").atNanos() - first("/listed.js").atNanos();
+        assertTrue(listed >= Duration.ofMillis(3500).toNanos(), "the next page waits for the units the items cost: "
+                + Duration.ofNanos(listed).toMillis() + " ms");
+        long told = first("/three").atNanos() - first("/told.js").atNanos();
+        assertTrue(told >= Duration.ofMillis(2500).toNanos(), "the next page waits for the units the answer told: "
+                + Duration.ofNanos(told).toMillis() + " ms");
+    }
+
+    // twelve a minute, one every five seconds, and two seconds for a page: the page's script would start after the
+    // page's time is up, so it is never sent, and the page renders without it
+    @Test
+    void thatAScriptThatWouldStartAfterThePagesTimeIsNotSent() throws Exception {
+        pages("/one");
+        page("/one", "/late.js");
+        script("/late.js");
+
+        assertNull(run(text("at most 12 per minute"), Map.of("data.collector.http.request.timeout.seconds", "2")));
+        assertEquals(1, stored.size(), "the page renders without its script");
+        assertEquals(List.of("/pages.json", "/one"), paths());
+    }
+
+    // a script of another host the text writes, where nothing listens: its failed connection is told to that host's
+    // limiter and its place given back (run asserts it), and the page renders without it
+    @Test
+    void thatAScriptWhoseConnectionFailsGivesItsPlaceBack() throws Exception {
+        int closed;
+        try (ServerSocket socket = new ServerSocket(0, 1, InetAddress.getLoopbackAddress())) {
+            closed = socket.getLocalPort();
+        }
+        String nowhere = "http://localhost:" + closed;
+        pages("/one");
+        page("/one", nowhere + "/a.js");
+
+        String text = text("at most 1 at once").replace("\n  }\n\n  get pages", "\n    limits for \"" + nowhere
+                + "\" {\n      at most 1 at once\n    }\n  }\n\n  get pages");
+        assertTrue(text.contains("limits for"), text);
+        assertNull(run(text, Map.of()));
+        assertEquals(1, stored.size(), "the page renders without its script");
+        assertEquals(List.of("/pages.json", "/one"), paths());
     }
 
     // a script that names the other host the text writes takes a place there, and gives it back
