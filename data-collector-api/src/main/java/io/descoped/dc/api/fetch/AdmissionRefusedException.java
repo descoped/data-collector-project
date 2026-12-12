@@ -31,6 +31,9 @@ public class AdmissionRefusedException extends Exception {
         LATE
     }
 
+    /**
+     * Why the request was refused.
+     */
     private final Reason reason;
 
     /**
