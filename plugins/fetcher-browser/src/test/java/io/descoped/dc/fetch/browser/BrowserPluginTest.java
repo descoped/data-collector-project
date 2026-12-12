@@ -1,4 +1,4 @@
-package io.descoped.dc.fetcher.browser;
+package io.descoped.dc.fetch.browser;
 
 import io.descoped.dc.testkit.plugin.PluginBoundary;
 import io.descoped.dc.testkit.plugin.PluginCheck;
@@ -16,11 +16,11 @@ class BrowserPluginTest {
 
     @Test
     void itLoadsAsTheServerLoadsIt() {
-        assertEquals(List.of("fetcher browser"), PluginCheck.assertLoads("io.descoped.dc.fetcher.browser"));
+        assertEquals(List.of("fetcher browser"), PluginCheck.assertLoads("io.descoped.dc.fetch.browser"));
     }
 
     @Test
     void itTakesOfDcThePlugInApiAndTheTestKitAlone() {
-        PluginBoundary.assertHeld("io.descoped.dc.fetcher.browser");
+        PluginBoundary.assertHeld("io.descoped.dc.fetch.browser");
     }
 }

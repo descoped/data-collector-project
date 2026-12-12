@@ -70,7 +70,7 @@ path. The integration tests and the collectors have tests only.
 | `data-collector-content-store-rawdata` | `io.descoped.dc.content.rawdata` | Content store `rawdata`: content to rawdata-client topics, optionally encrypted. |
 | `data-collector-content-store-discarding` | `io.descoped.dc.content.discarding` | Content store `discarding`: behaves as `rawdata` does and drops the content. The default of a `Worker` built without `content.store`. |
 | `data-collector-query-css` | `io.descoped.dc.query.css` | Query language `css`: CSS selectors for HTML, with jsoup. Exports nothing. |
-| `data-collector-fetcher-browser` | `io.descoped.dc.fetcher.browser` | Fetcher `browser`: a page rendered by Lightpanda over the Chrome DevTools Protocol, and a journey's session in Chromium. Exports nothing. |
+| `data-collector-fetcher-browser` | `io.descoped.dc.fetch.browser` | Fetcher `browser`: a page rendered by Lightpanda over the Chrome DevTools Protocol, and a journey's session in Chromium. Exports nothing. |
 | `data-collector-connector-sharepoint` | `io.descoped.dc.connector.sharepoint` | Connector `sharepoint`: the sites, drives and files of SharePoint Online through Microsoft Graph, by their delta links. Exports nothing, and is in the image. Its tests run on the class path with the test kit, against a tenant they simulate. |
 | `data-collector-limits-postgres` | `io.descoped.dc.limits.postgres` | Store of host state `postgres`: the budgets and leases of several instances of dc in PostgreSQL 18. Exports nothing, and is in the image. |
 | `data-collector-draft-odata` | `io.descoped.dc.draft.odata` | Reader of API documents `odata`: an OData CSDL XML `$metadata` read into the outline a draft is made from. Exports nothing, and is in the image. |
@@ -101,7 +101,7 @@ flowchart BT
     rawdata["rawdata<br/>io.descoped.dc.content.rawdata"]
     discarding["discarding<br/>io.descoped.dc.content.discarding"]
     css["query-css<br/>io.descoped.dc.query.css"]
-    browser["fetcher-browser<br/>io.descoped.dc.fetcher.browser"]
+    browser["fetcher-browser<br/>io.descoped.dc.fetch.browser"]
     sharepoint["connector-sharepoint<br/>io.descoped.dc.connector.sharepoint"]
     postgres["limits-postgres<br/>io.descoped.dc.limits.postgres"]
     base["server-base<br/>io.descoped.dc.application"]

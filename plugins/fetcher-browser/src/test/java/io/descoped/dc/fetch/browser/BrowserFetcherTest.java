@@ -1,4 +1,4 @@
-package io.descoped.dc.fetcher.browser;
+package io.descoped.dc.fetch.browser;
 
 import io.descoped.dc.api.fetch.BodyTooLargeException;
 import io.descoped.dc.api.fetch.FetchFailedException;
@@ -7,8 +7,8 @@ import io.descoped.dc.api.fetch.Fetched;
 import io.descoped.dc.api.fetch.Fetcher;
 import io.descoped.dc.api.fetch.FetcherContext;
 import io.descoped.dc.api.fetch.SessionRequest;
-import io.descoped.dc.fetcher.browser.simulator.ScriptedBrowser;
-import io.descoped.dc.fetcher.browser.simulator.ScriptedBrowser.Decision;
+import io.descoped.dc.fetch.browser.simulator.ScriptedBrowser;
+import io.descoped.dc.fetch.browser.simulator.ScriptedBrowser.Decision;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;

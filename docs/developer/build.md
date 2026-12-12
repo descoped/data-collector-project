@@ -79,7 +79,7 @@ The root POM is the parent of every module and lists them in `<modules>` in the 
 | `data-collector-content-store-rawdata` | `io.descoped.dc.content.rawdata` | yes | yes |
 | `data-collector-query-css` | `io.descoped.dc.query.css` | no | yes |
 | `data-collector-limits-postgres` | `io.descoped.dc.limits.postgres` | no | yes |
-| `data-collector-fetcher-browser` | `io.descoped.dc.fetcher.browser` | no | yes |
+| `data-collector-fetcher-browser` | `io.descoped.dc.fetch.browser` | no | yes |
 | `data-collector-core` | `io.descoped.dc.core` | yes | yes |
 | `data-collector-testkit` | `io.descoped.dc.testkit` | yes | yes |
 | `data-collector-connector-sharepoint` | `io.descoped.dc.connector.sharepoint` | no | yes |

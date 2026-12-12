@@ -1,4 +1,4 @@
-package io.descoped.dc.fetcher.browser;
+package io.descoped.dc.fetch.browser;
 
 import io.undertow.Undertow;
 import io.undertow.server.handlers.BlockingHandler;

@@ -1,4 +1,4 @@
-package io.descoped.dc.fetcher.browser.simulator;
+package io.descoped.dc.fetch.browser.simulator;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;

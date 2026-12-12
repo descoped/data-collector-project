@@ -7,7 +7,7 @@ import io.descoped.dc.api.plan.Diagnostic;
 import io.descoped.dc.core.executor.SpecificationCheck;
 import io.descoped.dc.core.executor.Worker;
 import io.descoped.dc.core.executor.WorkerSeams;
-import io.descoped.dc.fetcher.browser.simulator.ScriptedBrowser;
+import io.descoped.dc.fetch.browser.simulator.ScriptedBrowser;
 import io.descoped.dc.testkit.SpecificationCase;
 import io.descoped.dc.testkit.stream.StreamSnapshot;
 import org.junit.jupiter.api.AfterEach;

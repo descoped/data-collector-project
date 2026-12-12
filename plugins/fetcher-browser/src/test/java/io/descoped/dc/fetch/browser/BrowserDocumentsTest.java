@@ -1,4 +1,4 @@
-package io.descoped.dc.fetcher.browser;
+package io.descoped.dc.fetch.browser;
 
 import io.descoped.dc.testkit.language.FeatureDocuments;
 import org.junit.jupiter.api.Test;

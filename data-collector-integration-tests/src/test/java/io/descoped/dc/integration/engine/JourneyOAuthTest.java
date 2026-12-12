@@ -5,7 +5,7 @@ import com.nimbusds.jose.jwk.ECKey;
 import io.descoped.dc.core.executor.WorkerSeams;
 import io.descoped.dc.core.executor.WorkerSeams.Exchange;
 import io.descoped.dc.core.http.Request;
-import io.descoped.dc.fetcher.browser.simulator.ScriptedChromium;
+import io.descoped.dc.fetch.browser.simulator.ScriptedChromium;
 import io.descoped.dc.test.fetch.ScriptedFetcher;
 import io.descoped.dc.testkit.simulator.SimulatedSite;
 import io.descoped.dc.testkit.simulator.SimulatedSite.Page;

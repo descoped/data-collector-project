@@ -78,7 +78,7 @@
                         </goals>
                         <configuration>
                             <includes>
-                                <include>io/descoped/dc/fetcher/browser/simulator/**</include>
+                                <include>io/descoped/dc/fetch/browser/simulator/**</include>
                             </includes>
                         </configuration>
                     </execution>

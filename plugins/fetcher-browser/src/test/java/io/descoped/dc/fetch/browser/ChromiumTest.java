@@ -1,4 +1,4 @@
-package io.descoped.dc.fetcher.browser;
+package io.descoped.dc.fetch.browser;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.descoped.dc.api.fetch.FetchFailedException;

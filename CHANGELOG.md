@@ -624,6 +624,9 @@ A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2
   registers them in `META-INF/services/io.descoped.dc.api.content.ContentStoreProvider` and
   `io.descoped.dc.api.limits.HostStateStoreProvider`. dc's own are `RawdataContentStoreProvider`,
   `DiscardingContentStoreProvider` and `PostgresHostStateStoreProvider`.
+- The `browser` fetcher's module and package are `io.descoped.dc.fetch.browser` (were `io.descoped.dc.fetcher.browser`),
+  under the API package of its kind as every other plug-in's are; its logger names follow. Its folder and artifact,
+  `data-collector-fetcher-browser`, are unchanged.
 
 ### Removed
 
