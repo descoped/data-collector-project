@@ -120,7 +120,7 @@ io.descoped.dc.query.css.CssLanguage
 The POM of a plug-in depends on `data-collector-api`, on its own libraries, and, in test scope, on the test kit for
 the contract of its kind. A plug-in whose tests run no specification takes the kit's base, `data-collector-testkit-base`;
 one that runs texts with dc (a connector) takes `data-collector-testkit`, which brings the base. A plug-in's tests use
-nothing else of dc: no class of core, of `data-collector-testutils` or of `data-collector-simulators`
+nothing else of dc: no class of core or of `data-collector-testutils`
 (`PluginBoundary`, [below](#loaded-as-the-server-loads-it)):
 
 ```xml

@@ -381,8 +381,9 @@ A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2
   (`-entra`, SharePoint's Entra issuer and the Entra shape of the tests made one, as strict as Microsoft documents
   it), `HelseIdIssuer` (`-helseid`) and `GraphTenant` (`-graph`, out of the SharePoint connector's tests, which no
   longer make a jar of their simulator). Core's tests, SharePoint's and the samples' use them, and core's tests make
-  their certificates with `TestKey`; `data-collector-simulators` keeps Maskinporten on the test server and
-  `TestCertificates`, which no collector uses any more.
+  their certificates with `TestKey`. `data-collector-simulators`, Maskinporten on the test server and
+  `TestCertificates`, is gone with its last user, and so are testutils' `SimulatedSources`, the registry through which
+  a module of tests gave the test server its sources, and its copy of the kit's `Documents`.
 - `PluginBoundary` knows dc's artifacts by their group, in a repository of Maven and in dc's reactor (the group of the
   POM beside what a module built, or its parent's), not by the name of a module's folder. A plug-in's tests may use dc's simulators of closed sources
   (`io.descoped.dc.simulator.*`, `data-collector-simulator-*`), and a collector's tests, of the group
@@ -461,6 +462,8 @@ A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2
   tests are split by feature (`harvest`, `changes`, `download`, `limits`, `draft`), run on the simulator's clock through
   the case, and its draft test finds the reader `openapi` as dc does (`PluginCheck.provider`) and reads a copy of
   `confluence-shaped.json` kept in the collector. `SdkBoundaryTest` requires every collector to be a named module.
+  The collectors' POM is the parent of all eight again, and gives them their group and that none is published,
+  nothing else: no dependency, plug-in or argument of the tests.
 - A case lifts its entry limit for the runs built after it (`SpecificationCase.noLimit()`), and a tried page gives the
   mark of the page it would keep (`TriedPage.keptPage()`).
 

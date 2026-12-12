@@ -3,14 +3,12 @@
 
     <modelVersion>4.0.0</modelVersion>
 
-    <!-- the root POM, as the collectors' POM still hands out the dependencies of the collectors on the class path -->
+    <!-- the collectors' POM: their group, and never published; it hands out nothing else -->
     <parent>
-        <groupId>io.descoped.dc</groupId>
-        <artifactId>data-collector-project</artifactId>
+        <groupId>io.descoped.dc.collectors</groupId>
+        <artifactId>data-collector-collectors</artifactId>
         <version>4.0.0-SNAPSHOT</version>
-        <relativePath>../../pom.xml</relativePath>
     </parent>
-    <groupId>io.descoped.dc.collectors</groupId>
 
     <artifactId>data-collector-collectors-graph</artifactId>
     <packaging>jar</packaging>
@@ -21,10 +19,6 @@
         module of tests alone, on the test kit. Not published, and no part of dc.</description>
 
     <properties>
-        <!-- never published, not even as a SNAPSHOT (docs/releasing.md) -->
-        <maven.deploy.skip>true</maven.deploy.skip>
-        <maven.install.skip>true</maven.install.skip>
-        <maven.javadoc.skip>true</maven.javadoc.skip>
         <!-- the dependency tree and the effective POM, which PluginBoundary reads in the tests -->
         <plugin-boundary.phase>generate-test-resources</plugin-boundary.phase>
     </properties>

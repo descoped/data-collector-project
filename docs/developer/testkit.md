@@ -571,7 +571,7 @@ try (SpecificationCase lines = SpecificationCase.open().scripted(ORIGIN)) {
 A plug-in's tests do two things. They extend the contract of the plug-in's kind, which holds what every plug-in of
 that kind does ([writing plug-ins](plugins.md) lists the contracts and their hooks). A case of the kit holds what a
 specification does with the plug-in. They use only the plug-in API, the kit and their own code: never
-`data-collector-testutils`, `data-collector-simulators` or a class of core (`PluginBoundary`); they may use dc's
+`data-collector-testutils` or a class of core (`PluginBoundary`); they may use dc's
 simulators of closed sources (below). What a test needs of a
 run is reached through the kit, whose signatures name no type of core (`TestKitApiTest`): `RunStatus` in place of the
 worker's status, `parameter(name, value)` and the other methods of a case in place of the worker's builder.

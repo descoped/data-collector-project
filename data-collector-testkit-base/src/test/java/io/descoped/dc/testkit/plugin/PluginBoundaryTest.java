@@ -68,7 +68,7 @@ class PluginBoundaryTest {
                     <artifactId>data-collector-testutils</artifactId></dependency></dependencies>
                   <configuration>
                     <additionalClasspathDependencies><additionalClasspathDependency>
-                      <groupId>io.descoped.dc</groupId><artifactId>data-collector-simulators</artifactId>
+                      <groupId>io.descoped.dc</groupId><artifactId>data-collector-server</artifactId>
                     </additionalClasspathDependency></additionalClasspathDependencies>
                     <additionalClasspathElements><additionalClasspathElement>../../data-collector-core/target/classes
                     </additionalClasspathElement></additionalClasspathElements>
@@ -109,7 +109,7 @@ class PluginBoundaryTest {
                 "the build depends on data-collector-core in scope test",
                 "the build has data-collector-dsl through library",
                 "project/build/plugins/plugin/dependencies/dependency is data-collector-testutils",
-                "additionalClasspathDependency is data-collector-simulators",
+                "additionalClasspathDependency is data-collector-server",
                 "additionalClasspathElement is ../../data-collector-core/target/classes",
                 "project/profiles/profile/dependencies/dependency is data-collector-core in scope test")) {
             assertTrue(message.contains(expected), () -> expected + " in " + message);
