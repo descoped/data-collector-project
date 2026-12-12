@@ -21,6 +21,7 @@ import java.util.List;
 import java.util.Random;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.stream.IntStream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
@@ -47,10 +48,8 @@ class GeneratedDraftsTest {
         int cases = Integer.getInteger("draft.cases", CASES);
         List<String> failures = new ArrayList<>();
         int drafted = 0;
-        for (int number = 0; number < cases; number++) {
-            if (only != null && only != number) {
-                continue;
-            }
+        // case n is the same case whatever the count: one alone runs whatever -Ddraft.cases says
+        for (int number : only != null ? List.of(only) : IntStream.range(0, cases).boxed().toList()) {
             Random random = new Random(seed * 1_000_003L + number);
             ApiOutline outline = outline(random);
             String context = "-Ddraft.seed=" + seed + " -Ddraft.case=" + number;

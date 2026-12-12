@@ -18,6 +18,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Random;
 import java.util.Set;
+import java.util.stream.IntStream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -49,10 +50,8 @@ class GeneratedGrammarTest {
         Integer only = Integer.getInteger("grammar.case");
         int cases = Integer.getInteger("grammar.cases", CASES);
         List<String> failures = new ArrayList<>();
-        for (int number = 0; number < cases; number++) {
-            if (only != null && only != number) {
-                continue;
-            }
+        // case n is the same case whatever the count: one alone runs whatever -Dgrammar.cases says
+        for (int number : only != null ? List.of(only) : IntStream.range(0, cases).boxed().toList()) {
             Random random = new Random(seed * 1_000_003L + number);
             Generated generated = new Generated(random, "gen" + number);
             Feature feature = generated.feature();

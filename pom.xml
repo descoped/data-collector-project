@@ -75,12 +75,25 @@
              io.descoped.safe, or the client refuses to start. Every test JVM gets it, after the preview flag, as the server's java does,
              except in the modules whose tests create no secrets client (they set it empty). -->
         <native-access.argLine>--enable-native-access=io.descoped.safe</native-access.argLine>
-        <!-- Tests tagged "live" call real public APIs (brreg). The default build leaves them out; -P live runs only
-             them. -->
+        <!-- The test tiers (docs/developer/build.md, Test tiers). Tests tagged "live" call real public APIs (brreg): no
+             build runs them but -P live, which runs only them. Tests tagged "load" repeat or stress what other tests
+             already prove: the default build, the fast tier, leaves them out, and -P full runs them. -->
         <test.timeout>5 m</test.timeout>
         <test.fork.timeout>900</test.fork.timeout>
         <surefire.groups/>
-        <surefire.excludedGroups>live</surefire.excludedGroups>
+        <surefire.excludedGroups>live,load</surefire.excludedGroups>
+        <!-- The made-up suites of the fast tier: the same seed, about a tenth of their cases; -P full sets the counts
+             of a full run, which are the tests' own defaults (a run in an IDE is full). Case n is the same case
+             whatever the count, so a case that fails in full runs again alone with its -D...case=n. Each is a system
+             property of every test JVM; -D on the command line wins, as before. -->
+        <comparison.cases>40</comparison.cases>
+        <comparison.crawls>20</comparison.crawls>
+        <comparison.listings>20</comparison.listings>
+        <comparison.spendings>30</comparison.spendings>
+        <comparison.walks>20</comparison.walks>
+        <grammar.cases>20</grammar.cases>
+        <draft.cases>20</draft.cases>
+        <sharepoint.walks>10</sharepoint.walks>
         <!-- java.io.tmpdir of every module's tests (made by the antrun execution below). It is an option of the JVM, not a
              system property Surefire sets: the JDK reads java.io.tmpdir once, when it starts. A module that gives
              Surefire an argLine of its own replaces the root's, so it starts it with @{argLine} ${preview.argLine}
@@ -193,6 +206,23 @@
                 <test.timeout>45 m</test.timeout>
                 <test.fork.timeout>3600</test.fork.timeout>
                 <surefire.excludedGroups/>
+            </properties>
+        </profile>
+        <!-- The full tier: every test but the live ones, the tests tagged "load" among them, and the made-up suites at
+             their full counts (the tests' own defaults). CI runs it on a push to master, nightly, and on a pull request
+             labelled full-tests: ./mvnw verify -P full. -->
+        <profile>
+            <id>full</id>
+            <properties>
+                <surefire.excludedGroups>live</surefire.excludedGroups>
+                <comparison.cases>400</comparison.cases>
+                <comparison.crawls>200</comparison.crawls>
+                <comparison.listings>200</comparison.listings>
+                <comparison.spendings>300</comparison.spendings>
+                <comparison.walks>200</comparison.walks>
+                <grammar.cases>200</grammar.cases>
+                <draft.cases>200</draft.cases>
+                <sharepoint.walks>100</sharepoint.walks>
             </properties>
         </profile>
         <profile>
@@ -738,6 +768,16 @@
                         <argLine>@{argLine} ${preview.argLine} ${native-access.argLine} ${tmpdir.argLine}</argLine>
                         <groups>${surefire.groups}</groups>
                         <excludedGroups>${surefire.excludedGroups}</excludedGroups>
+                        <systemPropertyVariables>
+                            <comparison.cases>${comparison.cases}</comparison.cases>
+                            <comparison.crawls>${comparison.crawls}</comparison.crawls>
+                            <comparison.listings>${comparison.listings}</comparison.listings>
+                            <comparison.spendings>${comparison.spendings}</comparison.spendings>
+                            <comparison.walks>${comparison.walks}</comparison.walks>
+                            <grammar.cases>${grammar.cases}</grammar.cases>
+                            <draft.cases>${draft.cases}</draft.cases>
+                            <sharepoint.walks>${sharepoint.walks}</sharepoint.walks>
+                        </systemPropertyVariables>
                         <!-- a hung test fails with its name and a thread dump instead of running until CI cancels the
                              job without a log; the fork's limit catches a JVM that hangs outside a test -->
                         <forkedProcessTimeoutInSeconds>${test.fork.timeout}</forkedProcessTimeoutInSeconds>

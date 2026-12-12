@@ -128,11 +128,14 @@ class SpendingCasesTest {
     record Renewed(int instance, long at, long holdUntil) implements Event {
     }
 
+    // the cases of a full run; the fast tier runs fewer (the root POM's comparison.spendings)
+    private static final int SPENDINGS = 300;
+
     @Test
     void thatEveryCaseKeepsItsBudgets() {
         long seed = Long.getLong("comparison.seed", 1);
         Integer only = Integer.getInteger("comparison.spending");
-        int count = Integer.getInteger("comparison.spendings", 300);
+        int count = Integer.getInteger("comparison.spendings", SPENDINGS);
         List<Integer> numbers = only != null ? List.of(only) : IntStream.range(0, count).boxed().toList();
         List<Integer> broken = new ArrayList<>();
         Case first = null;
@@ -154,7 +157,7 @@ class SpendingCasesTest {
             fail(broken.size() + " cases break their budgets: " + broken + "\nthe first, made smaller:\n" + smallest
                     + String.join("\n", broken(smallest)));
         }
-        if (only == null) {
+        if (only == null && count >= SPENDINGS) {
             assertEquals(Set.of("budget", "answers", "hold", "renewal"), waits.keySet(),
                     "the cases wait for every reason: " + waits);
             for (int n = 1; n <= 4; n++) {

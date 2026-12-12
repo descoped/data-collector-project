@@ -320,8 +320,8 @@ committed, a cut page resumes where it was cut), `ResumePageOrderTest`, `PageMar
 a paging value longer than a position), `CommittedPositionsPinsTest`, `ListingResumeTest` (every hand-over between
 listings), `engine/TopicStateTest`, `PaginationPinsTest`,
 `ConcurrencyPinsTest.thatTheReadAheadAsksForPagesUntilItsCountOfUnpublishedPositions`, and `GeneratedCasesTest`, the
-400 made-up specifications held to the stream's guarantees and 200 made-up listings held to `ListingOracle`
-([build](build.md)).
+400 made-up specifications held to the stream's guarantees and 200 made-up listings held to `ListingOracle`, a tenth of
+them in the fast tier ([build](build.md#test-tiers)).
 
 ## The one writer of the stream
 
@@ -886,7 +886,7 @@ with what only dc's tests ask of the engine) and the scripted source of the test
 |---|---|
 | `executor/SpecificationCheckTest`, `compile/*Test` | The steps of the compile, their order and their codes. |
 | `*GoldenRunTest` (`BrregGoldenRunTest`, `FregGoldenRunTest`, `SiteCrawlGoldenRunTest` and others) | What every example specification collects, against the golden files in `src/test/resources/golden`. |
-| `GeneratedCasesTest` | 400 made-up specifications, 200 made-up crawls and 200 made-up listings, each kept to the stream's guarantees, resumed after its fault. |
+| `GeneratedCasesTest` | 400 made-up specifications, 200 made-up crawls and 200 made-up listings (a tenth of them in the fast tier), each kept to the stream's guarantees, resumed after its fault. |
 | `DurableStreamTest`, `ResumePageOrderTest`, `PageMarkPinsTest`, `CommittedPositionsPinsTest`, `ListingResumeTest` | Page marks, listings, resume and the committed positions. |
 | `StopPinsTest`, `engine/TaskGroupTest`, `ConcurrencyPinsTest` | The stop, the groups, the places and the read-ahead. |
 | `RedirectsTest`, `AddressGuardRunTest`, `http/AddressGuardTest` | Redirects and the address guard. |

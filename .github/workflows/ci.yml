@@ -1,10 +1,15 @@
 name: CI
 
 # Every build compiles with `release 27` and is built and tested on JDK 27, the baseline (see .claude/CLAUDE.md). Every
-# run: build, tests and Javadoc of every module, the made-up cases of the engine again on one processor, and the three
-# server images, each built and started without being pushed. A pull request and a push to master add coverage and the
-# SonarCloud analysis: a pull request fails when its quality gate fails, so the findings are fixed before the merge and
-# not in another round after it; master's analysis records only.
+# run: build, tests and Javadoc of every module, and the three server images, each built and started without being
+# pushed. The tests run in one of two tiers (docs/developer/build.md, Test tiers): fast, on a pull request, the made-up
+# suites at about a tenth of their cases and no test tagged load; full (-P full), on a push to master, every night on
+# master, and on a pull request labelled full-tests, every made-up case, the tests tagged load, and the made-up cases of
+# the engine again on one processor. A run by hand is fast unless its input tier says full. A label put on a pull
+# request starts a run too, whatever the label: a run for another label is a fast run like the one it replaces, and
+# skipping it would leave a skipped Build (JDK 27) as the commit's last word. A pull request and a push to master add
+# coverage and the SonarCloud analysis: a pull request fails when its quality gate fails, so the findings are fixed
+# before the merge and not in another round after it; master's analysis records only.
 # The work is split into jobs that run at once, so a round trip takes about as long as the longest of them: the job
 # Compile builds the reactor once and hands it on (the artifact build), and the test jobs, the made-up cases, the
 # Javadoc, the plug-in template and the images each start from it, without compiling a module of dc again; SonarCloud
@@ -31,6 +36,8 @@ on:
       - 'site/**'
   pull_request:
     branches: [master]
+    # labeled: the label full-tests runs the full tier on the pull request
+    types: [opened, synchronize, reopened, labeled]
     paths-ignore:
       - '**/*.md'
       - 'LICENSE'
@@ -43,22 +50,39 @@ on:
       - '.github/renovate.json'
       - '.gitignore'
       - 'site/**'
+  # The full tier on master every night, at 02:17 UTC; no SNAPSHOTs and no SonarCloud
+  schedule:
+    - cron: '17 2 * * *'
   # To run it on any branch by hand.
   workflow_dispatch:
+    inputs:
+      tier:
+        description: The tier of the tests
+        type: choice
+        options: [fast, full]
+        default: fast
 
 permissions:
   contents: read
 
 # A newer push to the same pull request ends the run it replaces. On a branch, runs queue instead: a cancelled
-# snapshot job could leave the modules' SNAPSHOTs at different builds.
+# snapshot job could leave the modules' SNAPSHOTs at different builds. The nightly run queues apart from master's
+# pushes, so neither replaces the other while it waits.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  group: >-
+    ${{ github.workflow }}-${{ github.event_name == 'schedule' && 'nightly'
+    || github.event.pull_request.number || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
   # Coverage and SonarCloud: for a pull request, so its findings are seen before it is merged, and for pushes to
   # master, which keep master's analysis the base a pull request is compared with; not for a run by hand.
   ANALYSE: ${{ github.event_name == 'push' || github.event_name == 'pull_request' }}
+  # The tier of the tests: full on a push to master, the nightly run, a pull request labelled full-tests and a run by
+  # hand that asks for it; fast otherwise. A job's own condition reads it as the job Compile's output tier.
+  TIER: >-
+    ${{ (github.event_name == 'push' || github.event_name == 'schedule' || inputs.tier == 'full'
+    || contains(github.event.pull_request.labels.*.name, 'full-tests')) && 'full' || 'fast' }}
 
 jobs:
   # The reactor built once: compiled, its tests compiled, packaged and installed in this runner's local repository,
@@ -75,7 +99,15 @@ jobs:
     name: Compile
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    outputs:
+      tier: ${{ steps.tier.outputs.tier }}
     steps:
+      - name: Tier
+        id: tier
+        run: |
+          echo "The tests run in the $TIER tier"
+          echo "tier=$TIER" >> "$GITHUB_OUTPUT"
+
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           persist-credentials: false
@@ -283,8 +315,15 @@ jobs:
           TESTS: ${{ matrix.tests }}
         run: |
           options=()
+          profiles=()
           if [ "$ANALYSE" = true ]; then
-            options+=(-P coverage)
+            profiles+=(coverage)
+          fi
+          if [ "$TIER" = full ]; then
+            profiles+=(full)
+          fi
+          if [ "${#profiles[@]}" -gt 0 ]; then
+            options+=(-P "$(IFS=,; echo "${profiles[*]}")")
           fi
           if [ -n "$TESTS" ]; then
             options+=("-Dtest=$TESTS")
@@ -315,10 +354,12 @@ jobs:
           retention-days: 7
           if-no-files-found: ignore
 
-  # An engine test holds on one processor as on many: the made-up cases and crawls of core again, with one processor.
+  # An engine test holds on one processor as on many: the made-up cases and crawls of core again, with one processor,
+  # at their full counts. In the full tier only.
   made-up-cases:
     name: Made-up cases on one processor
     needs: compile
+    if: needs.compile.outputs.tier == 'full'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -332,7 +373,7 @@ jobs:
         env:
           JDK_JAVA_OPTIONS: -XX:ActiveProcessorCount=1
         run: >-
-          ./mvnw --batch-mode --no-transfer-progress --no-snapshot-updates test -pl data-collector-core
+          ./mvnw --batch-mode --no-transfer-progress --no-snapshot-updates test -pl data-collector-core -P full
           -Djacoco.skip=true -Dtest=GeneratedCasesTest -Dsurefire.failIfNoSpecifiedTests=false
 
       - name: Keep the test reports of a failed build
@@ -572,7 +613,7 @@ jobs:
   # module's class path (sonar.java.libraries) from the jars there. A pull request waits for SonarCloud's quality
   # gate and fails when the gate fails, so nothing reaches master that the analysis refuses. On master the analysis
   # only records: a SonarCloud outage must not fail master's build. A pull request from a fork gets no secrets, so it
-  # has no token: it is built and tested, and not analysed; nor is a run by hand.
+  # has no token: it is built and tested, and not analysed; nor is the nightly run or a run by hand.
   sonar:
     name: SonarCloud
     needs: test
@@ -618,8 +659,9 @@ jobs:
           org.sonarsource.scanner.maven:sonar-maven-plugin:sonar -Dsonar.qualitygate.wait="$QUALITY_GATE"
 
   # The one check of a build, by the name release.yml asks GitHub for (Build (JDK 27)): it passes when every job above
-  # passed, or was left out on purpose (SonarCloud on a fork's pull request and on a run by hand). It runs whatever
-  # the others ended with, so a failure anywhere fails it, and the job snapshot waits for it.
+  # passed, or was left out on purpose (SonarCloud on a fork's pull request, the nightly run and a run by hand; the
+  # made-up cases on one processor in the fast tier). It runs whatever the others ended with, so a failure anywhere
+  # fails it, and the job snapshot waits for it.
   build:
     name: Build (JDK 27)
     needs: [compile, test, made-up-cases, javadoc, plugin-template, images, sonar]
@@ -636,6 +678,10 @@ jobs:
           [ -z "$failed" ] || { echo "$failed"; echo "::error::Not every job of the build passed"; exit 1; }
           [ "$(jq -r '.compile.result' <<< "$RESULTS")" = success ] \
             || { echo "::error::The job Compile did not pass"; exit 1; }
+          if [ "$(jq -r '.compile.outputs.tier' <<< "$RESULTS")" = full ]; then
+            [ "$(jq -r '."made-up-cases".result' <<< "$RESULTS")" = success ] \
+              || { echo "::error::The full tier ran without the made-up cases on one processor"; exit 1; }
+          fi
           echo "Every job of the build passed"
 
   # SNAPSHOTs to Descoped's AWS CodeArtifact repository, read publicly at https://maven.descoped.io/, for development

@@ -294,12 +294,23 @@ dc writes of its own has no request and the resource type `record`. The
   limiters (cleared before each case); every case and every made-up case asserts that each run gave back every place
   it took and left its hosts. The test servers of testutils keep their LMDB under `target/test-server`; the first of them in a JVM removes
   `_host-limits` there, so a build starts from nothing.
+- Test tiers (owner's decision, 2026-12-12; `docs/developer/build.md`, *Test tiers*): **fast** is `./mvnw verify` and
+  CI on a pull request: every test but those tagged `load` or `live`, the made-up suites with seed 1 and about a tenth
+  of their cases (the root POM's properties `comparison.cases` 40, `.crawls` 20, `.listings` 20, `.spendings` 30,
+  `.walks` 20, `grammar.cases` 20, `draft.cases` 20, `sharepoint.walks` 10, each given to every test JVM by Surefire;
+  `-D` wins). **full** is `./mvnw verify -P full` and CI on a push to master, nightly on master and on a pull request
+  labelled `full-tests`: the full counts (the tests' own defaults, the counts named below), the tests tagged `load`,
+  and the made-up cases of core on one processor. **live** is `-P live` and `live.yml`. Case n is made from the seed
+  and n alone, the same in either tier, so a failure in full runs again with its `-D...case=n`; what a suite checks
+  of its whole set (its coverage) holds at the full count only. `@Tag("load")` marks a test that repeats or stresses
+  what others prove, never the one proof of a rule; the fast tier leaves it out, the full tier runs it (no test has
+  it yet: the slow tests each prove one rule and wait rather than repeat).
 - The made-up cases: `GeneratedCasesTest` (data-collector-core) runs 400 made-up specifications (`CaseGenerator`, each a
   list or a feed paged by position or by page, ending at a null next or a `stop when`, read ahead 0 to 5; seed 1, about
   half with a fault, each resumed after its fault) and requires each to keep the guarantees of the stream
   (`CaseGuarantees`, with the kit's `StreamGuarantees`). A case that breaks one is made smaller and printed with its seed and number:
   `-Dcomparison.seed=… -Dcomparison.case=…` runs it again, `-Dcomparison.cases=…` runs more. The test is never weakened
-  to hide a broken case. CI runs it a second time on one processor, in a job of its own. It also runs 200 made-up crawls
+  to hide a broken case. CI's full tier runs it a second time on one processor, in a job of its own. It also runs 200 made-up crawls
   (`CrawlGenerator`, held message for message to `CrawlOracle`, which works the crawl out on one thread from the site and
   the text alone, each also resumed after its fault, and each that ends recrawled on its unchanged site): `-Dcomparison.crawl=…` runs one, `-Dcomparison.crawls=…` more. And 200 made-up cases of more than one listing (`ListingGenerator`, a random of its own: a list then a feed, two lists, two feeds, a new job id each run), each run with a fault, resumed and run again after its source grew, held to `ListingOracle`: `-Dcomparison.listing=…` runs one, `-Dcomparison.listings=…` more.
   `GeneratedWalksTest` (data-collector-samples, where the test connectors are installed) runs 200 made-up walks of the
@@ -342,8 +353,12 @@ dc writes of its own has no request and the resource type `record`. The
 ## Commands
 
 ```sh
-./mvnw verify                    # compile with -Xlint:all -Werror, tests
+./mvnw verify                    # compile with -Xlint:all -Werror, tests: the fast tier
+./mvnw verify -P full            # the full tier: every made-up case, the tests tagged load
 ./mvnw verify javadoc:javadoc    # plus Javadoc with doclint, warnings fail the build
 ./mvnw verify -P coverage        # JaCoCo report per module, and the reactor's in data-collector-coverage
 ./mvnw verify -P live            # only the live tests, against real public APIs
 ```
+
+Every build runs the modules in parallel, one thread per core (`.mvn/maven.config`: `-T 1C`); `-T 1` builds one
+module at a time when needed.
