@@ -320,7 +320,7 @@ content store it opened and an observer of the run's end:
 
 ```java
 AtomicReference<WorkerStatus> status = new AtomicReference<>();
-try (ContentStore store = ContentStoreInitializer.open("rawdata", configuration)) {
+try (ContentStore store = ContentStoreProvider.open("rawdata", configuration)) {
     Worker worker = Worker.newBuilder()
             .specification(specification)
             .configuration(configuration)

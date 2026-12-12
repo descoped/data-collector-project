@@ -22,7 +22,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
  * pins the order for a store given to the worker, and where the pool and the HTTP client stop in it.
  *
  * The specification is text, read into its model as the server reads it (SpecificationCase.read). The store is the
- * provider "recording" (RecordingContentStoreInitializer), registered in this module's test resources: a worker makes
+ * provider "recording" (RecordingContentStoreProvider), registered in this module's test resources: a worker makes
  * its store through the service loader, which in core's tests (patched into its named module) does not read
  * META-INF/services. So these pins stay here, and do not move to core's EngineCase.
  */
@@ -55,7 +55,7 @@ class RunEndMadeStorePinsTest {
 
     @BeforeEach
     void reset() {
-        RecordingContentStoreInitializer.CALLS.clear();
+        RecordingContentStoreProvider.CALLS.clear();
     }
 
     // the source's origin sent to the source on localhost; one worker thread; no wait between attempts
@@ -75,7 +75,7 @@ class RunEndMadeStorePinsTest {
                 .readAhead(1)
                 .keepContentStoreOpenOnWorkerCompletion(keepContentStoreOpen)
                 .workerObserver(new WorkerObserver(observable -> {
-                }, (observable, status) -> RecordingContentStoreInitializer.CALLS.add("finish " + status)))
+                }, (observable, status) -> RecordingContentStoreProvider.CALLS.add("finish " + status)))
                 .build();
     }
 
@@ -86,7 +86,7 @@ class RunEndMadeStorePinsTest {
             worker(source, "/items", false).run();
         }
         assertEquals(List.of(MADE, PRODUCER + TOPIC, PRODUCER + PAGES_TOPIC, DISCARD + TOPIC,
-                CLOSE_TOPIC + TOPIC, CLOSE_TOPIC + PAGES_TOPIC, "close", "finish COMPLETED"), RecordingContentStoreInitializer.calls());
+                CLOSE_TOPIC + TOPIC, CLOSE_TOPIC + PAGES_TOPIC, "close", "finish COMPLETED"), RecordingContentStoreProvider.calls());
     }
 
     @Test
@@ -97,7 +97,7 @@ class RunEndMadeStorePinsTest {
             assertThrows(RuntimeException.class, worker::run);
         }
         assertEquals(List.of(MADE, PRODUCER + TOPIC, PRODUCER + PAGES_TOPIC, DISCARD + TOPIC,
-                CLOSE_TOPIC + TOPIC, CLOSE_TOPIC + PAGES_TOPIC, "close", "finish FAILED"), RecordingContentStoreInitializer.calls());
+                CLOSE_TOPIC + TOPIC, CLOSE_TOPIC + PAGES_TOPIC, "close", "finish FAILED"), RecordingContentStoreProvider.calls());
     }
 
     @Test
@@ -107,6 +107,6 @@ class RunEndMadeStorePinsTest {
             worker(source, "/items", true).run();
         }
         assertEquals(List.of(MADE, PRODUCER + TOPIC, PRODUCER + PAGES_TOPIC, DISCARD + TOPIC, "finish COMPLETED"),
-                RecordingContentStoreInitializer.calls());
+                RecordingContentStoreProvider.calls());
     }
 }

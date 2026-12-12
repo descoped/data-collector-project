@@ -73,15 +73,15 @@ class EncryptionFailsClosedTest {
     }
 
     static void assertRefused(String message, Map<String, String> configuration) {
-        RawdataClientContentStoreInitializer initializer = new RawdataClientContentStoreInitializer();
-        IllegalStateException e = assertThrows(IllegalStateException.class, () -> initializer.initialize(configuration));
+        RawdataContentStoreProvider storeProvider = new RawdataContentStoreProvider();
+        IllegalStateException e = assertThrows(IllegalStateException.class, () -> storeProvider.initialize(configuration));
         assertEquals(message, e.getMessage());
         assertNull(e.getCause(), "the cause would name the secret");
     }
 
     @Test
     void thatNoEncryptionSettingMeansNoEncryption() {
-        try (ContentStore store = new RawdataClientContentStoreInitializer().initialize(configuration(Map.of()))) {
+        try (ContentStore store = new RawdataContentStoreProvider().initialize(configuration(Map.of()))) {
             assertNotNull(store.contentStream());
         }
     }
@@ -111,7 +111,7 @@ class EncryptionFailsClosedTest {
 
     static void assertEncrypts(Map<String, String> configuration, String keyId) {
         byte[] content = "PAYLOAD".getBytes(StandardCharsets.UTF_8);
-        try (ContentStore store = new RawdataClientContentStoreInitializer().initialize(configuration)) {
+        try (ContentStore store = new RawdataContentStoreProvider().initialize(configuration)) {
             FetchInfo fetchInfo = FetchInfo.http(List.of(), null, -1, Map.of(), Map.of(), -1);
             store.bufferDocument("topic", "1", "entry", content, fetchInfo);
             store.publish("topic", "1");
@@ -185,8 +185,8 @@ class EncryptionFailsClosedTest {
     void thatAProviderThatCannotStartIsRefused() {
         Map<String, String> configuration = configuration(mounted(secrets, KEY),
                 "rawdata.encryption.secrets.mounted.directory", secrets.resolve("no-such-directory").toString());
-        RawdataClientContentStoreInitializer initializer = new RawdataClientContentStoreInitializer();
-        assertThrows(RuntimeException.class, () -> initializer.initialize(configuration));
+        RawdataContentStoreProvider storeProvider = new RawdataContentStoreProvider();
+        assertThrows(RuntimeException.class, () -> storeProvider.initialize(configuration));
     }
 
     // without keys the store writes the content as given

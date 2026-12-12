@@ -16,6 +16,6 @@ module io.descoped.dc.limits.postgres {
 
     uses java.sql.Driver;
 
-    provides io.descoped.dc.api.limits.HostStateStoreInitializer
-            with io.descoped.dc.limits.postgres.PostgresHostStateStoreInitializer;
+    provides io.descoped.dc.api.limits.HostStateStoreProvider
+            with io.descoped.dc.limits.postgres.PostgresHostStateStoreProvider;
 }

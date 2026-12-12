@@ -2,7 +2,7 @@ package io.descoped.dc.server.limits;
 
 import io.descoped.config.DynamicConfiguration;
 import io.descoped.dc.api.limits.HostStateStore;
-import io.descoped.dc.api.limits.HostStateStoreInitializer;
+import io.descoped.dc.api.limits.HostStateStoreProvider;
 import io.descoped.dc.api.limits.StoredHost;
 import io.descoped.dc.core.health.HostLimits;
 import io.descoped.dc.server.db.LmdbEnvironment;
@@ -128,7 +128,7 @@ class LmdbHostStateStoreContractTest extends HostStateStoreContract {
                 () -> HostStateComponent.open(shared,
                         () -> Set.of("shared-store"), (name, _) -> {
                             throw new ServiceConfigurationError("More than one provider of "
-                                    + HostStateStoreInitializer.class.getName() + " is named '" + name + "': [a, b]");
+                                    + HostStateStoreProvider.class.getName() + " is named '" + name + "': [a, b]");
                         }));
         assertEquals("data.collector.limits.store names a store of host state that more than one provider on the"
                 + " module path has", twice.getMessage());
@@ -137,7 +137,7 @@ class LmdbHostStateStoreContractTest extends HostStateStoreContract {
     // fail closed: an installed provider that cannot be made stops the choice of any store, named by its class
     @Test
     void thatAProviderThatCannotBeLoadedFailsTheStartNamingItsClass() {
-        String loading = "The provider com.example.BrokenStoreInitializer of " + HostStateStoreInitializer.class.getName()
+        String loading = "The provider com.example.BrokenStoreProvider of " + HostStateStoreProvider.class.getName()
                 + " cannot be loaded: it failed with java.lang.IllegalStateException";
         DynamicConfiguration shared = configuration(Map.of(HostStateComponent.STORE, "shared-store"));
         IllegalStateException broken = assertThrows(IllegalStateException.class,

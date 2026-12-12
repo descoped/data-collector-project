@@ -263,9 +263,9 @@ The server has started when the log says `Server started`. These are lines of a 
 
 ```
 22:47:36.011 [main] INFO  UndertowApplication - Initializing Data Collector server ...
-22:47:36.886 [main] INFO  RawdataClientContentStoreInitializer - Content store: rawdata
-22:47:36.886 [main] INFO  RawdataClientContentStoreInitializer - Rawdata client provider: memory
-22:47:36.887 [main] INFO  RawdataClientContentStoreInitializer - Rawdata encryption enabled: false
+22:47:36.886 [main] INFO  RawdataContentStoreProvider - Content store: rawdata
+22:47:36.886 [main] INFO  RawdataContentStoreProvider - Rawdata client provider: memory
+22:47:36.887 [main] INFO  RawdataContentStoreProvider - Rawdata encryption enabled: false
 22:47:36.896 [dc-host-limits-store] INFO  LmdbEnvironment - Create Lmdb database with numberOfDbs: 3, size: 52428800
 22:47:37.069 [main] INFO  UndertowApplication - Authentication provider: bearer
 22:47:37.098 [main] INFO  UndertowApplication - Started Data Collector. PID 1

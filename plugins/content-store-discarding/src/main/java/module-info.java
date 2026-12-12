@@ -1,11 +1,11 @@
 /**
  * The content store provider {@code discarding}, the engine's default: it keeps the last published position in
  * memory and drops the content. The module exports nothing: dc finds the store by its name among the providers of
- * {@link io.descoped.dc.api.content.ContentStoreInitializer}.
+ * {@link io.descoped.dc.api.content.ContentStoreProvider}.
  */
 module io.descoped.dc.content.discarding {
 
     requires io.descoped.dc.api;
 
-    provides io.descoped.dc.api.content.ContentStoreInitializer with io.descoped.dc.content.discarding.DiscardingContentStoreInitializer;
+    provides io.descoped.dc.api.content.ContentStoreProvider with io.descoped.dc.content.discarding.DiscardingContentStoreProvider;
 }

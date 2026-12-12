@@ -1,7 +1,7 @@
 package io.descoped.dc.integration.engine;
 
 import io.descoped.dc.api.content.ContentStore;
-import io.descoped.dc.api.content.ContentStoreInitializer;
+import io.descoped.dc.api.content.ContentStoreProvider;
 import io.descoped.dc.api.content.ContentStream;
 
 import java.lang.reflect.InvocationHandler;
@@ -19,7 +19,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
  * so a test can see what a worker does with a store it makes itself. Registered in this module's test resources, on
  * the class path, as a deployment registers its own provider.
  */
-public class RecordingContentStoreInitializer implements ContentStoreInitializer {
+public class RecordingContentStoreProvider implements ContentStoreProvider {
 
     static final List<String> CALLS = new CopyOnWriteArrayList<>();
 
@@ -29,9 +29,9 @@ public class RecordingContentStoreInitializer implements ContentStoreInitializer
     }
 
     /**
-     * Creates the initializer; the service loader calls it.
+     * Creates the provider; the service loader calls it.
      */
-    public RecordingContentStoreInitializer() {
+    public RecordingContentStoreProvider() {
         // the calls are static: a worker makes its store through the service loader
     }
 
@@ -47,7 +47,7 @@ public class RecordingContentStoreInitializer implements ContentStoreInitializer
 
     @Override
     public ContentStore initialize(Map<String, String> configuration) {
-        ContentStore store = ContentStoreInitializer.open("discarding", configuration);
+        ContentStore store = ContentStoreProvider.open("discarding", configuration);
         CALLS.add("made");
         ContentStream stream = store.contentStream();
         ContentStream recordingStream = proxy(ContentStream.class, (proxy, method, args) -> {

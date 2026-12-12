@@ -2,7 +2,7 @@ package io.descoped.dc.integration.engine;
 
 import com.sun.net.httpserver.HttpServer;
 import io.descoped.dc.api.content.ContentStore;
-import io.descoped.dc.api.content.ContentStoreInitializer;
+import io.descoped.dc.api.content.ContentStoreProvider;
 import io.descoped.dc.api.plan.Diagnostic;
 import io.descoped.dc.core.executor.SpecificationCheck;
 import io.descoped.dc.core.executor.Worker;
@@ -158,7 +158,7 @@ class BrowserLimitsTest {
         configuration.put("data.collector.http.request.timeout.seconds", "20");
         configuration.putAll(settings);
         Throwable failure = null;
-        try (ContentStore store = ContentStoreInitializer.open("rawdata", configuration)) {
+        try (ContentStore store = ContentStoreProvider.open("rawdata", configuration)) {
             try {
                 Worker.newBuilder()
                         .specification(SpecificationCase.read(text))

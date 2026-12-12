@@ -1,7 +1,7 @@
 package io.descoped.dc.limits.postgres;
 
 import io.descoped.dc.api.limits.HostStateStore;
-import io.descoped.dc.api.limits.HostStateStoreInitializer;
+import io.descoped.dc.api.limits.HostStateStoreProvider;
 import io.descoped.safe.Secret;
 import io.descoped.secrets.api.SecretManagerClient;
 import io.descoped.service.provider.api.ProviderException;
@@ -15,12 +15,12 @@ import java.util.Set;
  * never in dc's configuration. A store that cannot be opened (a setting missing, a secret not found, the database not
  * reached, tables of another version) throws, and the server does not start.
  */
-public class PostgresHostStateStoreInitializer implements HostStateStoreInitializer {
+public class PostgresHostStateStoreProvider implements HostStateStoreProvider {
 
     /**
-     * Creates the initializer; the service loader calls it.
+     * Creates the provider; the service loader calls it.
      */
-    public PostgresHostStateStoreInitializer() {
+    public PostgresHostStateStoreProvider() {
         // no state
     }
 

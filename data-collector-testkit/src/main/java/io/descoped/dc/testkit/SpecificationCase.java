@@ -5,7 +5,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.descoped.dc.api.content.ContentStore;
 import io.descoped.dc.api.Processor;
-import io.descoped.dc.api.content.ContentStoreInitializer;
+import io.descoped.dc.api.content.ContentStoreProvider;
 import io.descoped.dc.api.model.Specification;
 import io.descoped.dc.core.executor.DryRun;
 import io.descoped.dc.core.executor.SpecificationCheck;
@@ -156,7 +156,7 @@ public class SpecificationCase implements AutoCloseable {
         configuration.put("rawdata.client.provider", "memory");
         configuration.put("data.collector.http.request.napOnRetryInMillis", "0");
         configuration.put(HOST_MAPPING, ORIGIN + "=" + sourceUrl);
-        store = ContentStoreInitializer.open("rawdata", configuration);
+        store = ContentStoreProvider.open("rawdata", configuration);
     }
 
     /**
@@ -773,7 +773,7 @@ public class SpecificationCase implements AutoCloseable {
     public void assertResumes(String text, String topic, String position) throws InterruptedException {
         assertEquals(List.of(), positions(topic), "the topic " + topic + " is empty before the first run");
         List<Message> reference;
-        try (ContentStore own = ContentStoreInitializer.open("rawdata", configuration())) {
+        try (ContentStore own = ContentStoreProvider.open("rawdata", configuration())) {
             run(text, own).assertCompleted();
             reference = Message.read(own, topic, Duration.ZERO);
         }

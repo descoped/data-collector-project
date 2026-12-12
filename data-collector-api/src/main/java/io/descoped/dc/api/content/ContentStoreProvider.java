@@ -17,7 +17,7 @@ import java.util.Set;
  * {@link #name()} are cheap and do no I/O: the work belongs in {@link #initialize(Map)}. A provider whose constructor or
  * {@code name()} fails stops the choice of any provider, with a {@link ServiceConfigurationError} that names its class.
  */
-public interface ContentStoreInitializer {
+public interface ContentStoreProvider {
 
     /**
      * The name dc chooses the provider by; unique among the content store providers.
@@ -56,7 +56,7 @@ public interface ContentStoreInitializer {
      * @throws ServiceConfigurationError if more than one provider has the name, or a provider cannot be loaded
      */
     static ContentStore open(String name, Map<String, String> configuration) {
-        return NamedProviders.open(ContentStoreInitializer.class, ContentStoreInitializer::name,
-                ContentStoreInitializer::configurationKeys, ContentStoreInitializer::initialize, name, configuration);
+        return NamedProviders.open(ContentStoreProvider.class, ContentStoreProvider::name,
+                ContentStoreProvider::configurationKeys, ContentStoreProvider::initialize, name, configuration);
     }
 }

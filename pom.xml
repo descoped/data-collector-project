@@ -287,7 +287,7 @@
                 <sonar.issue.ignore.multicriteria.e5.resourceKey>**/io/descoped/dc/core/executor/ModelEngineRun.java</sonar.issue.ignore.multicriteria.e5.resourceKey>
                 <!-- The rawdata client is closed on every failure path (the catch closes it and rethrows), and on success the store it is given to owns it and closes it -->
                 <sonar.issue.ignore.multicriteria.e6.ruleKey>java:S2095</sonar.issue.ignore.multicriteria.e6.ruleKey>
-                <sonar.issue.ignore.multicriteria.e6.resourceKey>**/io/descoped/dc/content/rawdata/RawdataClientContentStoreInitializer.java</sonar.issue.ignore.multicriteria.e6.resourceKey>
+                <sonar.issue.ignore.multicriteria.e6.resourceKey>**/io/descoped/dc/content/rawdata/RawdataContentStoreProvider.java</sonar.issue.ignore.multicriteria.e6.resourceKey>
                 <!-- A literal here is a word of the language, the name of a field of the model, a key of a JSON document or a part of a message, and is read where it stands; a constant for each would hide the text it is -->
                 <sonar.issue.ignore.multicriteria.e7.ruleKey>java:S1192</sonar.issue.ignore.multicriteria.e7.ruleKey>
                 <sonar.issue.ignore.multicriteria.e7.resourceKey>**/io/descoped/dc/dsl/**/*.java</sonar.issue.ignore.multicriteria.e7.resourceKey>
@@ -317,7 +317,7 @@
                 <sonar.issue.ignore.multicriteria.e17.ruleKey>java:S1181</sonar.issue.ignore.multicriteria.e17.ruleKey>
                 <sonar.issue.ignore.multicriteria.e17.resourceKey>**/io/descoped/dc/core/executor/Worker.java</sonar.issue.ignore.multicriteria.e17.resourceKey>
                 <sonar.issue.ignore.multicriteria.e18.ruleKey>java:S1181</sonar.issue.ignore.multicriteria.e18.ruleKey>
-                <sonar.issue.ignore.multicriteria.e18.resourceKey>**/io/descoped/dc/content/rawdata/RawdataClientContentStoreInitializer.java</sonar.issue.ignore.multicriteria.e18.resourceKey>
+                <sonar.issue.ignore.multicriteria.e18.resourceKey>**/io/descoped/dc/content/rawdata/RawdataContentStoreProvider.java</sonar.issue.ignore.multicriteria.e18.resourceKey>
                 <!-- The compare idiom, difference != 0 ? difference : next, reads in the order the keys are compared -->
                 <sonar.issue.ignore.multicriteria.e19.ruleKey>java:S9435</sonar.issue.ignore.multicriteria.e19.ruleKey>
                 <sonar.issue.ignore.multicriteria.e19.resourceKey>**/*.java</sonar.issue.ignore.multicriteria.e19.resourceKey>

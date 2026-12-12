@@ -116,13 +116,13 @@ another thread keeps its name. `io.descoped.dc.` is left out of the class names:
 ```
 UndertowApplication - Initializing Data Collector server ...
 UndertowApplication - Registered component: server.ssl.BusinessSSLResourceComponent
-RawdataClientContentStoreInitializer - Content store: rawdata
-RawdataClientContentStoreInitializer - Rawdata client provider: memory
-RawdataClientContentStoreInitializer - Rawdata encryption enabled: false
+RawdataContentStoreProvider - Content store: rawdata
+RawdataContentStoreProvider - Rawdata client provider: memory
+RawdataContentStoreProvider - Rawdata encryption enabled: false
 UndertowApplication - Registered component: server.content.ContentStoreComponent
-RawdataClientContentStoreInitializer - Content store: rawdata
-RawdataClientContentStoreInitializer - Rawdata client provider: memory
-RawdataClientContentStoreInitializer - Rawdata encryption enabled: false
+RawdataContentStoreProvider - Content store: rawdata
+RawdataContentStoreProvider - Rawdata client provider: memory
+RawdataContentStoreProvider - Rawdata encryption enabled: false
 UndertowApplication - Registered component: server.recovery.RecoveryContentStoreComponent
 [dc-host-limits-store] LmdbEnvironment - Create Lmdb database with numberOfDbs: 3, size: 52428800
 UndertowApplication - Registered component: server.limits.HostStateComponent
@@ -403,7 +403,7 @@ once in the JVM, so a second application in a JVM (tests) adds none.
 | Part | Kind | What it does |
 |---|---|---|
 | `BusinessSSLResourceComponent` | component | When `data.collector.sslBundle.secrets.provider` is set, a supplier of the certificate bundle of that secrets provider, which `WorkerService` gives each worker. Else nothing. |
-| `ContentStoreComponent` | component | The content store the tasks write to, opened with `ContentStoreInitializer.open(content.store, configuration)`. Also holds the `TopicClaims` of the integrity check and recovery. |
+| `ContentStoreComponent` | component | The content store the tasks write to, opened with `ContentStoreProvider.open(content.store, configuration)`. Also holds the `TopicClaims` of the integrity check and recovery. |
 | `RecoveryContentStoreComponent` | component | A second content store with the same keys, which a recovery writes to. A `local-temp-folder` gets `-recovery` after it. |
 | `HostStateComponent` | component | The store of host state, given to the host limiter the tasks share. |
 | `WorkerService` | service | Runs tasks. |
@@ -508,7 +508,7 @@ restart. `HostStateComponent` opens it when the application is made, before any 
 limiter with `HostLimits.useStore(store, forget, egress, lease)`:
 
 - `data.collector.limits.store` empty or `local` opens `LmdbHostStateStore`, the server's LMDB;
-- any other value names a provider of `HostStateStoreInitializer`, such as `postgres` of
+- any other value names a provider of `HostStateStoreProvider`, such as `postgres` of
   `data-collector-limits-postgres`, which several instances of dc can share;
 - `data.collector.limits.egress` names the egress this instance sends from, and `data.collector.limits.lease` how
   often a lease is renewed (an ISO-8601 duration, `PT10S` when it is not set);

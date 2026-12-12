@@ -63,7 +63,7 @@ public abstract class ContentStoreContract {
     }
 
     /**
-     * Makes a store, through the provider's initializer.
+     * Makes a store, through its provider.
      *
      * @param limits the limits to configure, by {@link ContentStoreLimits#MAX_POSITION_BYTES} and
      *               {@link ContentStoreLimits#MAX_PUBLISH_BYTES}; empty for the defaults

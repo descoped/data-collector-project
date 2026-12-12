@@ -2,7 +2,7 @@ package io.descoped.dc.server.content;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.descoped.dc.api.content.ContentStore;
-import io.descoped.dc.api.content.ContentStoreInitializer;
+import io.descoped.dc.api.content.ContentStoreProvider;
 import io.descoped.dc.api.content.ContentStreamBuffer;
 import io.descoped.dc.api.content.ContentStreamConsumer;
 import io.descoped.dc.api.model.Specification;
@@ -102,19 +102,19 @@ class CrashResumeTest {
         // the first process: its publishes return, then it crashes before anything is uploaded. The store is left open
         // on purpose: closing it would upload its windows, which a crash does not. Its folders stay under target/
         Map<String, String> before = configuration(store, temp);
-        ContentStore crashed = ContentStoreInitializer.open("rawdata", before);
+        ContentStore crashed = ContentStoreProvider.open("rawdata", before);
         run(crashed, before, specification(30));
         copy(temp, tempAfterCrash);
 
         // the next process, on what the crash left; the feed has grown meanwhile. Its worker opens the topics' producers
         // before it reads what is committed (Worker.openTopics): without that, the crashed run's entries are written twice
         Map<String, String> after = configuration(store, tempAfterCrash);
-        try (ContentStore resumed = ContentStoreInitializer.open("rawdata", after)) {
+        try (ContentStore resumed = ContentStoreProvider.open("rawdata", after)) {
             run(resumed, after, specification(50));
         }
 
         Map<String, String> reading = configuration(store, Files.createDirectories(root.resolve("temp-reader")));
-        try (ContentStore reader = ContentStoreInitializer.open("rawdata", reading)) {
+        try (ContentStore reader = ContentStoreProvider.open("rawdata", reading)) {
             assertEquals(LongStream.rangeClosed(1, 50).boxed().toList(), positions(reader, "crash"), "every entry once, in order");
             assertEquals(PAGES, pages(reader, "crash"), "every page once, in order");
         }

@@ -1,7 +1,7 @@
 package io.descoped.dc.examples.embedding;
 
 import io.descoped.dc.api.content.ContentStore;
-import io.descoped.dc.api.content.ContentStoreInitializer;
+import io.descoped.dc.api.content.ContentStoreProvider;
 import io.descoped.dc.api.content.ContentStreamBuffer;
 import io.descoped.dc.api.content.ContentStreamConsumer;
 import io.descoped.dc.api.model.Specification;
@@ -93,7 +93,7 @@ public final class Collect {
     static Collected collect(Specification specification, Map<String, String> configuration)
             throws InterruptedException {
         AtomicReference<WorkerStatus> status = new AtomicReference<>();
-        try (ContentStore store = ContentStoreInitializer.open("rawdata", configuration)) {
+        try (ContentStore store = ContentStoreProvider.open("rawdata", configuration)) {
             Worker worker = Worker.newBuilder()
                     .specification(specification)
                     .configuration(configuration)

@@ -5,8 +5,8 @@ import org.junit.jupiter.api.Test;
 import java.util.List;
 import java.util.Map;
 
-import static io.descoped.dc.content.rawdata.RawdataClientContentStoreInitializer.keyNames;
-import static io.descoped.dc.content.rawdata.RawdataClientContentStoreInitializer.secretsConfiguration;
+import static io.descoped.dc.content.rawdata.RawdataContentStoreProvider.keyNames;
+import static io.descoped.dc.content.rawdata.RawdataContentStoreProvider.secretsConfiguration;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 

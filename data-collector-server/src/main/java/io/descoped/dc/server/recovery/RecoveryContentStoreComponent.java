@@ -2,7 +2,7 @@ package io.descoped.dc.server.recovery;
 
 import io.descoped.config.DynamicConfiguration;
 import io.descoped.dc.api.content.ContentStore;
-import io.descoped.dc.api.content.ContentStoreInitializer;
+import io.descoped.dc.api.content.ContentStoreProvider;
 import io.descoped.dc.application.spi.Component;
 
 import java.util.LinkedHashMap;
@@ -57,7 +57,7 @@ public class RecoveryContentStoreComponent implements Component {
         if (gscRecoveryFolder != null) {
             configMap.put("local-temp-folder", gscRecoveryFolder + "-recovery");
         }
-        contentStore = ContentStoreInitializer.open(this.configuration.find("content.store").orElse(null), configMap);
+        contentStore = ContentStoreProvider.open(this.configuration.find("content.store").orElse(null), configMap);
         closed.set(false);
     }
 

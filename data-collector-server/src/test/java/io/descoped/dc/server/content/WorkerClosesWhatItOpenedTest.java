@@ -1,7 +1,7 @@
 package io.descoped.dc.server.content;
 
 import io.descoped.dc.api.content.ContentStore;
-import io.descoped.dc.api.content.ContentStoreInitializer;
+import io.descoped.dc.api.content.ContentStoreProvider;
 import io.descoped.dc.core.executor.Worker;
 import io.descoped.dc.test.source.EventFeed;
 import io.descoped.dc.testkit.simulator.SourceHost;
@@ -44,7 +44,7 @@ class WorkerClosesWhatItOpenedTest {
         Worker.newBuilder().specification(CrashResumeTest.specification(feed, 50)).configuration(configuration).readAhead(15).build().run();
 
         Map<String, String> reading = CrashResumeTest.configuration(store, Files.createDirectories(root.resolve("temp-reader")));
-        try (ContentStore reader = ContentStoreInitializer.open("rawdata", reading)) {
+        try (ContentStore reader = ContentStoreProvider.open("rawdata", reading)) {
             assertEquals(LongStream.rangeClosed(1, 50).boxed().toList(), CrashResumeTest.positions(reader, "crash"), "every entry once, in order");
             assertEquals(CrashResumeTest.PAGES, CrashResumeTest.pages(reader, "crash"), "every page once, in order");
         }
@@ -56,7 +56,7 @@ class WorkerClosesWhatItOpenedTest {
         Path root = Path.of("target", "worker-closes-test", UUID.randomUUID().toString()).toAbsolutePath();
         Map<String, String> configuration = CrashResumeTest.configuration(
                 Files.createDirectories(root.resolve("store")), Files.createDirectories(root.resolve("temp")));
-        try (ContentStore shared = ContentStoreInitializer.open("rawdata", configuration)) {
+        try (ContentStore shared = ContentStoreProvider.open("rawdata", configuration)) {
             Worker.newBuilder().specification(CrashResumeTest.specification(feed, 20)).configuration(configuration)
                     .contentStore(shared).build().run();
             assertFalse(shared.isClosed(), "the given store is open after the run");

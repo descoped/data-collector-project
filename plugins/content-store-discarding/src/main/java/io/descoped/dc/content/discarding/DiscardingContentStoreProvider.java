@@ -1,7 +1,7 @@
 package io.descoped.dc.content.discarding;
 
 import io.descoped.dc.api.content.ContentStore;
-import io.descoped.dc.api.content.ContentStoreInitializer;
+import io.descoped.dc.api.content.ContentStoreProvider;
 import io.descoped.dc.api.content.ContentStoreLimits;
 
 import java.util.HashSet;
@@ -12,12 +12,12 @@ import java.util.Set;
  * Creates the {@code discarding} content store. It requires no configuration; it reads the limits of a publish
  * ({@link ContentStoreLimits#MAX_POSITION_BYTES}, {@link ContentStoreLimits#MAX_PUBLISH_BYTES}) when they are set.
  */
-public class DiscardingContentStoreInitializer implements ContentStoreInitializer {
+public class DiscardingContentStoreProvider implements ContentStoreProvider {
 
     /**
-     * Creates the initializer; the service loader calls it.
+     * Creates the provider; the service loader calls it.
      */
-    public DiscardingContentStoreInitializer() {
+    public DiscardingContentStoreProvider() {
         // no state
     }
 

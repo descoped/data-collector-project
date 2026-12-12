@@ -1,7 +1,7 @@
 package io.descoped.dc.content.rawdata;
 
 import io.descoped.dc.api.content.ContentStore;
-import io.descoped.dc.api.content.ContentStoreInitializer;
+import io.descoped.dc.api.content.ContentStoreProvider;
 import io.descoped.rawdata.api.RawdataClient;
 import io.descoped.rawdata.api.spi.RawdataLimits;
 import io.descoped.safe.Secret;
@@ -21,12 +21,12 @@ import java.util.Set;
  * Creates the {@code rawdata} content store from the configuration: the rawdata client provider and, optionally, the
  * secrets provider that holds the keys the content is encrypted with.
  */
-public class RawdataClientContentStoreInitializer implements ContentStoreInitializer {
+public class RawdataContentStoreProvider implements ContentStoreProvider {
 
     /**
-     * Creates the initializer; the service loader calls it.
+     * Creates the provider; the service loader calls it.
      */
-    public RawdataClientContentStoreInitializer() {
+    public RawdataContentStoreProvider() {
         // no state
     }
 
@@ -35,7 +35,7 @@ public class RawdataClientContentStoreInitializer implements ContentStoreInitial
         return "rawdata";
     }
 
-    private static final Logger LOG = LoggerFactory.getLogger(RawdataClientContentStoreInitializer.class);
+    private static final Logger LOG = LoggerFactory.getLogger(RawdataContentStoreProvider.class);
 
     private static final String ENCRYPTION = "rawdata.encryption.";
     private static final String SECRETS = ENCRYPTION + "secrets.";

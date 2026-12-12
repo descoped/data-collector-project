@@ -1,7 +1,7 @@
 package io.descoped.dc.content.rawdata;
 
 import io.descoped.dc.api.content.ContentStore;
-import io.descoped.dc.api.content.ContentStoreInitializer;
+import io.descoped.dc.api.content.ContentStoreProvider;
 import io.descoped.dc.testkit.contract.ContentStoreContract;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -21,7 +21,7 @@ class RawdataEncryptedContentStoreContractTest extends ContentStoreContract {
         Map<String, String> configuration = new LinkedHashMap<>(limits);
         configuration.put("rawdata.client.provider", "memory");
         configuration.putAll(EncryptionFailsClosedTest.mounted(secrets, EncryptionFailsClosedTest.KEY));
-        return ContentStoreInitializer.open("rawdata", configuration);
+        return ContentStoreProvider.open("rawdata", configuration);
     }
 
     @Override

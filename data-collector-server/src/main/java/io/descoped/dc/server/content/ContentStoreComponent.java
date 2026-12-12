@@ -2,7 +2,7 @@ package io.descoped.dc.server.content;
 
 import io.descoped.config.DynamicConfiguration;
 import io.descoped.dc.api.content.ContentStore;
-import io.descoped.dc.api.content.ContentStoreInitializer;
+import io.descoped.dc.api.content.ContentStoreProvider;
 import io.descoped.dc.application.spi.Component;
 
 import java.util.Objects;
@@ -45,7 +45,7 @@ public class ContentStoreComponent implements Component {
         if (isOpen()) {
             return;
         }
-        contentStore = ContentStoreInitializer.open(configuration.find("content.store").orElse(null), configuration.asMap());
+        contentStore = ContentStoreProvider.open(configuration.find("content.store").orElse(null), configuration.asMap());
         closed.set(false);
     }
 

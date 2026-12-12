@@ -1,7 +1,7 @@
 package io.descoped.dc.server.content;
 
 import io.descoped.dc.api.content.ContentStore;
-import io.descoped.dc.api.content.ContentStoreInitializer;
+import io.descoped.dc.api.content.ContentStoreProvider;
 import io.descoped.dc.api.model.Specification;
 import io.descoped.dc.core.executor.Worker;
 import io.descoped.dc.core.executor.WorkerObserver;
@@ -128,7 +128,7 @@ class StopDuringPublishTest {
         Random random = new Random(seed);
         List<WorkerStatus> statuses = new ArrayList<>();
 
-        try (ContentStore contentStore = ContentStoreInitializer.open("rawdata", configuration)) {
+        try (ContentStore contentStore = ContentStoreProvider.open("rawdata", configuration)) {
             AtomicInteger countdown = new AtomicInteger();
             AtomicReference<Worker> worker = new AtomicReference<>();
             ContentStore stopping = stopping(contentStore, countdown, worker);
@@ -144,7 +144,7 @@ class StopDuringPublishTest {
         statuses.forEach(status -> assertNotEquals(WorkerStatus.FAILED, status, () -> "seed " + seed + ": " + statuses));
         Map<String, String> reading = CrashResumeTest.configuration(store, Files.createDirectories(root.resolve("temp-reader")));
         List<Long> positions;
-        try (ContentStore reader = ContentStoreInitializer.open("rawdata", reading)) {
+        try (ContentStore reader = ContentStoreProvider.open("rawdata", reading)) {
             positions = CrashResumeTest.positions(reader, TOPIC);
         }
         // the feed gives a whole page from any position below its end, and a resumed run's pages start wherever it

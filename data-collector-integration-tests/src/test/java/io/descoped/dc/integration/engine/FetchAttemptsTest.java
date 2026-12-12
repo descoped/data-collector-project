@@ -1,7 +1,7 @@
 package io.descoped.dc.integration.engine;
 
 import io.descoped.dc.api.content.ContentStore;
-import io.descoped.dc.api.content.ContentStoreInitializer;
+import io.descoped.dc.api.content.ContentStoreProvider;
 import io.descoped.dc.api.plan.Diagnostic;
 import io.descoped.dc.core.executor.SpecificationCheck;
 import io.descoped.dc.core.executor.Worker;
@@ -85,7 +85,7 @@ class FetchAttemptsTest {
         configuration.put("rawdata.client.provider", "memory");
         configuration.put(ScriptedFetcher.JOURNAL_KEY, journal);
         configuration.putAll(settings);
-        try (ContentStore store = ContentStoreInitializer.open("rawdata",
+        try (ContentStore store = ContentStoreProvider.open("rawdata",
                 configuration)) {
             Throwable failure = null;
             try {

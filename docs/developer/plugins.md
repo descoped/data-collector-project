@@ -64,8 +64,8 @@ by a name a specification gives.
 | Request signers | `signing.SignerProvider` | by its name, on the `uses` line and in `signed by` | `SignerProviderContract` | `hmac`, `jws` (the integration tests) |
 | Fetcher | `fetch.FetcherProvider` | by its name, on the `uses` line and in `fetch with` | `FetcherContract` | `browser` (data-collector-fetcher-browser) |
 | Connector | `connector.ConnectorProvider` | by its name, on the `uses` line and as its function's word | `ConnectorGrammarContract`, `ConnectorContract` (data-collector-testkit) | `sharepoint` (data-collector-connector-sharepoint) |
-| Content store | `content.ContentStoreInitializer` | by its name, `content.store` | `ContentStoreContract` | `rawdata`, `discarding` (the content stores) |
-| Store of host state | `limits.HostStateStoreInitializer` | by its name, `data.collector.limits.store` | `HostStateStoreContract` | `postgres` (data-collector-limits-postgres) |
+| Content store | `content.ContentStoreProvider` | by its name, `content.store` | `ContentStoreContract` | `rawdata`, `discarding` (the content stores) |
+| Store of host state | `limits.HostStateStoreProvider` | by its name, `data.collector.limits.store` | `HostStateStoreContract` | `postgres` (data-collector-limits-postgres) |
 | Engine observer | `observer.EngineObserver` | every one found is called | `EngineObserverContract` | `PrometheusEngineObserver` (data-collector-core) |
 | Processor | `ProcessorProvider` and `Processor` | by its name, in a `process` step | `ProcessorContract` | the pair [below](#a-processor) |
 | Reader of API documents | `draft.ApiDocumentReader` | by the first bytes of a document, or its name, when a person drafts | `ApiDocumentReaderContract` (data-collector-testkit) | `odata` (data-collector-draft-odata), `openapi` (data-collector-draft-openapi) |
@@ -1216,7 +1216,7 @@ provider `content.store` names, for all its tasks.
 
 ### The interfaces
 
-`ContentStoreInitializer` makes the store:
+`ContentStoreProvider` makes the store:
 
 | Method | What it does |
 |---|---|
@@ -1250,7 +1250,7 @@ public class DiscardingContentStore extends BufferingContentStore {
 }
 ```
 
-and its initializer reads the limits from the configuration and requires nothing:
+and its provider reads the limits from the configuration and requires nothing:
 
 ```java
 @Override
@@ -1309,7 +1309,7 @@ class RawdataMemoryContentStoreContractTest extends ContentStoreContract {
     protected ContentStore store(Map<String, String> limits) {
         Map<String, String> configuration = new LinkedHashMap<>(limits);
         configuration.put("rawdata.client.provider", "memory");
-        return ContentStoreInitializer.open("rawdata", configuration);
+        return ContentStoreProvider.open("rawdata", configuration);
     }
 
     @Override
@@ -1335,8 +1335,8 @@ for every store. dc has `memory` (core's default), `local` (the server's LMDB, i
 
 ### The interfaces
 
-`HostStateStoreInitializer` has `name()`, `configurationKeys()` and `initialize(configuration)`, as a content store's
-initializer has, and the static `names()` and `open(name, configuration)`. `postgres` requires its host, database and
+`HostStateStoreProvider` has `name()`, `configurationKeys()` and `initialize(configuration)`, as a content store's
+provider has, and the static `names()` and `open(name, configuration)`. `postgres` requires its host, database and
 user, and reads its password with the secrets client, never from dc's configuration:
 
 ```java

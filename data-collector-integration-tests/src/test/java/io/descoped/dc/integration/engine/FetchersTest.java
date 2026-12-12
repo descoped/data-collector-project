@@ -3,7 +3,7 @@ package io.descoped.dc.integration.engine;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.descoped.dc.api.content.ContentStore;
-import io.descoped.dc.api.content.ContentStoreInitializer;
+import io.descoped.dc.api.content.ContentStoreProvider;
 import io.descoped.dc.api.plan.Diagnostic;
 import io.descoped.dc.core.executor.DryRun;
 import io.descoped.dc.core.executor.SpecificationCheck;
@@ -90,7 +90,7 @@ class FetchersTest {
         Map<String, String> configuration = Map.of(
                 "content.store", "rawdata",
                 "rawdata.client.provider", "memory");
-        try (ContentStore store = ContentStoreInitializer.open("rawdata",
+        try (ContentStore store = ContentStoreProvider.open("rawdata",
                 configuration)) {
             Worker.newBuilder()
                     .specification(SpecificationCase.read(text(SPECIFICATION, root)))

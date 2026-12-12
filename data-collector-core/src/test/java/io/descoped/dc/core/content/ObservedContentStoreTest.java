@@ -1,7 +1,7 @@
 package io.descoped.dc.core.content;
 
 import io.descoped.dc.api.content.ContentStore;
-import io.descoped.dc.api.content.ContentStoreInitializer;
+import io.descoped.dc.api.content.ContentStoreProvider;
 import io.descoped.dc.api.fetch.FetchInfo;
 import io.descoped.dc.core.metrics.MetricSamples;
 import org.junit.jupiter.api.AfterAll;
@@ -29,7 +29,7 @@ class ObservedContentStoreTest {
     }
 
     static ContentStore rawdataStore() {
-        return ContentStoreInitializer.open("rawdata", Map.of("rawdata.client.provider", "memory"));
+        return ContentStoreProvider.open("rawdata", Map.of("rawdata.client.provider", "memory"));
     }
 
     @Test

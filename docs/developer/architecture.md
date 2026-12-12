@@ -376,7 +376,7 @@ credentials bound to the hop's origin. [The engine](engine.md) has the gates, co
 dc finds every provider of its plug-in API through `io.descoped.dc.api.internal.Providers`: its own, in the boot
 layer and on the class path, and those of the plug-ins the server loads from `data.collector.plugins.dir`, each folder
 in a module layer of its own. The API module declares `uses` for the eight services (`ProcessorProvider`,
-`ContentStoreInitializer`, `FetcherProvider`, `FunctionProvider`, `HostStateStoreInitializer`, `EngineObserver`,
+`ContentStoreProvider`, `FetcherProvider`, `FunctionProvider`, `HostStateStoreProvider`, `EngineObserver`,
 `QueryLanguage`, `SignerProvider`). The server makes and checks every provider of every plug-in before it installs
 any, so it starts with all of them or none. A provider found by its name (a content store, a store of host state) has
 a cheap constructor and `name()`, and one that fails to load stops the choice. [The SDK](sdk.md) and
@@ -502,8 +502,8 @@ where it is one test. One that is removed goes from this list and gets an entry 
 
 ## Content stores
 
-A content store is a provider of `ContentStoreInitializer`. Its `name()` is the name `content.store` chooses
-it by, and `ContentStoreInitializer.open(name, configuration)` finds the one provider with that name, checks the keys
+A content store is a provider of `ContentStoreProvider`. Its `name()` is the name `content.store` chooses
+it by, and `ContentStoreProvider.open(name, configuration)` finds the one provider with that name, checks the keys
 it requires and initializes it. Both content stores extend `BufferingContentStore` (data-collector-api), which holds what
 stores do the same way: the buffers, the manifest (`manifest.json`, one entry per content), the page topic
 (`<topic>-pages`), the limits (`ContentStoreLimits`: a position of at most `rawdata.limits.max-position-bytes`, 2000

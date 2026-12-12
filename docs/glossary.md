@@ -297,7 +297,7 @@ Where dc buffers the documents of each position until it publishes them to the c
 a topic back. A content store is a plug-in, chosen with `content.store`: `rawdata`, which writes to
 rawdata-client topics (the default of the server), or `discarding`, which behaves as `rawdata` does and keeps
 nothing (the default of a worker built without the setting). The server image ships both. See [Operations](user/operations.md). Code:
-`ContentStore`, `ContentStoreInitializer`, `BufferingContentStore`.
+`ContentStore`, `ContentStoreProvider`, `BufferingContentStore`.
 
 ### Encryption keys
 
@@ -490,7 +490,7 @@ Where dc keeps what the host limiter learned of each host, a block in force, and
 between runs and restarts. It is `memory` in a worker built alone, `local` in the server (LMDB, in
 `_host-limits` under the directory of the integrity check's indexes), or a provider that `data.collector.limits.store`
 names, such as `postgres`, which several instances of dc share. A store that fails never fails a run: the limiter
-goes on in memory. See [Operations](user/operations.md). Code: `HostStateStore`, `HostStateStoreInitializer`.
+goes on in memory. See [Operations](user/operations.md). Code: `HostStateStore`, `HostStateStoreProvider`.
 
 ### Lease
 

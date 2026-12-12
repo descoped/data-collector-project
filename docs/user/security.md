@@ -437,8 +437,8 @@ The server logs at start whether content is encrypted, how many keys there are a
 one key:
 
 ```text
-INFO  RawdataClientContentStoreInitializer - Rawdata encryption enabled: true
-INFO  RawdataClientContentStoreInitializer - Rawdata encryption: 1 key(s) from the secrets provider mounted,
+INFO  RawdataContentStoreProvider - Rawdata encryption enabled: true
+INFO  RawdataContentStoreProvider - Rawdata encryption: 1 key(s) from the secrets provider mounted,
   writing with content-key
 ```
 

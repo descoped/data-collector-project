@@ -1,7 +1,7 @@
 package io.descoped.dc.core;
 
 import io.descoped.dc.api.content.ContentStore;
-import io.descoped.dc.api.content.ContentStoreInitializer;
+import io.descoped.dc.api.content.ContentStoreProvider;
 import io.descoped.dc.core.executor.Worker;
 import io.descoped.dc.testkit.stream.StreamSnapshot;
 import org.junit.jupiter.api.AutoClose;
@@ -68,7 +68,7 @@ class HtmlListGoldenRunTest {
     }
 
     ContentStore store() {
-        return ContentStoreInitializer.open("rawdata", configuration());
+        return ContentStoreProvider.open("rawdata", configuration());
     }
 
     void assertNoMiss() {

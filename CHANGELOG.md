@@ -618,6 +618,12 @@ A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2
   given by `ReadResult.places()` (was `sourceMap()`): the source is the API dc collects from. A diagnostic's place in
   a file is `Diagnostic.Place`, its component `place` (was `Diagnostic.Origin` and `origin`, whose name hid
   `io.descoped.dc.api.plan.Origin`, the origin of a URL, in the same package); `TextPlace.place()` gives it.
+- The services that make a content store and a store of host state are `ContentStoreProvider` and
+  `HostStateStoreProvider` (were `ContentStoreInitializer` and `HostStateStoreInitializer`, the word of
+  rawdata-client), as every other service of the plug-in API is a provider; their methods are unchanged. A plug-in
+  registers them in `META-INF/services/io.descoped.dc.api.content.ContentStoreProvider` and
+  `io.descoped.dc.api.limits.HostStateStoreProvider`. dc's own are `RawdataContentStoreProvider`,
+  `DiscardingContentStoreProvider` and `PostgresHostStateStoreProvider`.
 
 ### Removed
 

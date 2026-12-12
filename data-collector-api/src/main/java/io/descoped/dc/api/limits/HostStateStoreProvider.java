@@ -23,7 +23,7 @@ import java.util.Set;
  * store needs (a password) is read with the secrets client, never from dc's configuration, and never reaches a log
  * or a message.
  */
-public interface HostStateStoreInitializer {
+public interface HostStateStoreProvider {
 
     /**
      * The name dc chooses the provider by; unique among the providers of a store of host state.
@@ -57,7 +57,7 @@ public interface HostStateStoreInitializer {
      * @throws ServiceConfigurationError if a provider cannot be loaded
      */
     static Set<String> names() {
-        return NamedProviders.names(HostStateStoreInitializer.class, HostStateStoreInitializer::name);
+        return NamedProviders.names(HostStateStoreProvider.class, HostStateStoreProvider::name);
     }
 
     /**
@@ -72,8 +72,8 @@ public interface HostStateStoreInitializer {
      * @throws ServiceConfigurationError if more than one provider has the name, or a provider cannot be loaded
      */
     static HostStateStore open(String name, Map<String, String> configuration) {
-        return NamedProviders.open(HostStateStoreInitializer.class, HostStateStoreInitializer::name,
-                HostStateStoreInitializer::configurationKeys, HostStateStoreInitializer::initialize, name,
+        return NamedProviders.open(HostStateStoreProvider.class, HostStateStoreProvider::name,
+                HostStateStoreProvider::configurationKeys, HostStateStoreProvider::initialize, name,
                 configuration);
     }
 }

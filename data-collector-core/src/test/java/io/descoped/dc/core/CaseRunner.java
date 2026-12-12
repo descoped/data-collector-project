@@ -5,7 +5,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.SerializationFeature;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.descoped.dc.api.content.ContentStore;
-import io.descoped.dc.api.content.ContentStoreInitializer;
+import io.descoped.dc.api.content.ContentStoreProvider;
 import io.descoped.dc.core.CaseRun.StreamMessage;
 import io.descoped.dc.core.CaseShape.Split;
 import io.descoped.dc.core.executor.Worker;
@@ -135,7 +135,7 @@ final class CaseRunner implements AutoCloseable {
     }
 
     private ContentStore open() {
-        return ContentStoreInitializer.open("rawdata", configuration);
+        return ContentStoreProvider.open("rawdata", configuration);
     }
 
     // one run of a text on a store, with the fault given

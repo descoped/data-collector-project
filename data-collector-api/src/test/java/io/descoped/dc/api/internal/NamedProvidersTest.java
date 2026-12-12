@@ -15,7 +15,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 
 class NamedProvidersTest {
 
-    // a service, as a content store initializer is: a name, the keys it requires, what it makes
+    // a service, as a content store provider is: a name, the keys it requires, what it makes
     interface Store {
         String name();
 

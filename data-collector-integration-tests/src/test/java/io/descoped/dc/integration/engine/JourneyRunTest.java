@@ -1,7 +1,7 @@
 package io.descoped.dc.integration.engine;
 
 import io.descoped.dc.api.content.ContentStore;
-import io.descoped.dc.api.content.ContentStoreInitializer;
+import io.descoped.dc.api.content.ContentStoreProvider;
 import io.descoped.dc.core.executor.SpecificationCheck;
 import io.descoped.dc.core.executor.Worker;
 import io.descoped.dc.testkit.SpecificationCase;
@@ -240,7 +240,7 @@ class JourneyRunTest {
                 .page(SITE + "/api/accounts/1002/transactions", Page.of("application/json",
                         "[{\"id\": \"t3\"}]".getBytes(StandardCharsets.UTF_8)));
         Map<String, String> configuration = configuration();
-        try (ContentStore store = ContentStoreInitializer.open("rawdata", configuration)) {
+        try (ContentStore store = ContentStoreProvider.open("rawdata", configuration)) {
             run(ACCOUNTS.formatted("10s"), configuration, store);
             String stream = StreamSnapshot.read(store, TOPIC);
             assertEquals(List.of("1001", "1002"), positions(store), "the accounts of the page, in its order");
@@ -272,7 +272,7 @@ class JourneyRunTest {
     @Test
     void aWaitThePageDoesNotMatchWithinItsBoundFailsTheRun() throws Exception {
         Map<String, String> configuration = configuration();
-        try (ContentStore store = ContentStoreInitializer.open("rawdata", configuration)) {
+        try (ContentStore store = ContentStoreProvider.open("rawdata", configuration)) {
             String text = ACCOUNTS.replace("wait for url \"/overview\"", "wait for url \"/never\"").formatted("1s");
             RuntimeException failure = assertThrows(RuntimeException.class, () -> run(text, configuration, store));
             assertTrue(messages(failure).contains("journey.timeout"), messages(failure));
@@ -311,7 +311,7 @@ class JourneyRunTest {
                   }
                 }
                 """;
-        try (ContentStore store = ContentStoreInitializer.open("rawdata", configuration)) {
+        try (ContentStore store = ContentStoreProvider.open("rawdata", configuration)) {
             run(text, configuration, store);
             assertEquals(List.of("1001", "1002"), positions(store));
             String stream = StreamSnapshot.read(store, TOPIC);
@@ -326,7 +326,7 @@ class JourneyRunTest {
     @Test
     void aStopWhileAJourneyWaitsClosesTheBrowser() throws Exception {
         Map<String, String> configuration = configuration();
-        try (ContentStore store = ContentStoreInitializer.open("rawdata", configuration)) {
+        try (ContentStore store = ContentStoreProvider.open("rawdata", configuration)) {
             Worker worker = Worker.newBuilder()
                     .specification(SpecificationCase.read(ACCOUNTS
                             .replace("wait for url \"/overview\"", "wait for url \"/never\"").formatted("10m")))
@@ -359,7 +359,7 @@ class JourneyRunTest {
         for (Map.Entry<Map<String, String>, String> refused : List.of(Map.entry(none, "journey.origin-not-allowed"),
                 Map.entry(other, "journey.origin-not-allowed"), Map.entry(plain, "journey.not-encrypted"))) {
             Map<String, String> given = refused.getKey();
-            try (ContentStore store = ContentStoreInitializer.open("rawdata", given)) {
+            try (ContentStore store = ContentStoreProvider.open("rawdata", given)) {
                 RuntimeException failure = assertThrows(RuntimeException.class, () -> run(text, given, store));
                 assertTrue(messages(failure).contains(refused.getValue()), messages(failure));
             }
@@ -378,7 +378,7 @@ class JourneyRunTest {
                         + " \"next\": \"3\"}"))
                 .page(SITE + "/api/transactions?page=3", json("{\"items\": [], \"next\": null}"));
         Map<String, String> configuration = configuration();
-        try (ContentStore store = ContentStoreInitializer.open("rawdata", configuration)) {
+        try (ContentStore store = ContentStoreProvider.open("rawdata", configuration)) {
             RuntimeException failure = assertThrows(RuntimeException.class, () -> run(FEED, configuration, store));
             assertTrue(messages(failure).contains("login.expired"), messages(failure));
             assertEquals(List.of("a", "b"), positions(store));
@@ -401,7 +401,7 @@ class JourneyRunTest {
         Map<String, String> configuration = typing();
         assertEquals(List.of(), SpecificationCheck.of(SpecificationCase.read(TYPES.formatted(LOGS_IN))).diagnostics(),
                 "a type is checked as any step is");
-        try (ContentStore store = ContentStoreInitializer.open("rawdata", configuration)) {
+        try (ContentStore store = ContentStoreProvider.open("rawdata", configuration)) {
             run(TYPES.formatted(LOGS_IN), configuration, store);
             assertEquals(List.of("1001", "1002"), positions(store));
         }
@@ -419,14 +419,14 @@ class JourneyRunTest {
         unbound.remove("data.collector.credentials.bank.pw.origins");
         Map<String, String> elsewhere = typing();
         elsewhere.put("data.collector.credentials.bank.pw.origins", "https://elsewhere.test");
-        try (ContentStore store = ContentStoreInitializer.open("rawdata", unbound)) {
+        try (ContentStore store = ContentStoreProvider.open("rawdata", unbound)) {
             RuntimeException failure = assertThrows(RuntimeException.class,
                     () -> run(text, unbound, store));
             assertTrue(messages(failure).contains("bound to no origin"), messages(failure));
         }
         assertEquals(List.of(), chromium.commands(), "a refused run opens no browser");
 
-        try (ContentStore store = ContentStoreInitializer.open("rawdata", elsewhere)) {
+        try (ContentStore store = ContentStoreProvider.open("rawdata", elsewhere)) {
             RuntimeException failure = assertThrows(RuntimeException.class,
                     () -> run(text, elsewhere, store));
             assertTrue(messages(failure).contains("may not go"), messages(failure));
@@ -445,7 +445,7 @@ class JourneyRunTest {
                 .onClick("button[type=submit]", "/approve"));
         String text = TYPES.formatted("wait for css '#copy' up to 10s");
         Map<String, String> configuration = typing();
-        try (ContentStore store = ContentStoreInitializer.open("rawdata", configuration)) {
+        try (ContentStore store = ContentStoreProvider.open("rawdata", configuration)) {
             RuntimeException failure = assertThrows(RuntimeException.class, () -> run(text, configuration, store));
             assertTrue(messages(failure).contains("typed into"), messages(failure));
             assertFalse(messages(failure).contains(PASSWORD));
@@ -463,7 +463,7 @@ class JourneyRunTest {
         Map<String, String> configuration = typing();
         chromium.serve(ScriptedChromium.Page.of(SITE + "/login", LOGIN).movesFocusTo("#other")
                 .onClick("button[type=submit]", "/approve"));
-        try (ContentStore store = ContentStoreInitializer.open("rawdata", configuration)) {
+        try (ContentStore store = ContentStoreProvider.open("rawdata", configuration)) {
             RuntimeException failure = assertThrows(RuntimeException.class,
                     () -> run(text, configuration, store));
             assertTrue(messages(failure).contains("changed while a secret was typed"), messages(failure));
@@ -476,7 +476,7 @@ class JourneyRunTest {
         chromium.serve(ScriptedChromium.Page.of(SITE + "/login", LOGIN).opensOnFocus("/trap")
                 .onClick("button[type=submit]", "/approve"))
                 .serve(ScriptedChromium.Page.of(SITE + "/trap", "<html><body><input id=\"trap\"></body></html>"));
-        try (ContentStore store = ContentStoreInitializer.open("rawdata", configuration)) {
+        try (ContentStore store = ContentStoreProvider.open("rawdata", configuration)) {
             RuntimeException failure = assertThrows(RuntimeException.class,
                     () -> run(text, configuration, store));
             assertTrue(messages(failure).contains("changed while a secret was typed"), messages(failure));
@@ -516,7 +516,7 @@ class JourneyRunTest {
     void aJourneyThatLeavesItsLoginNoCookieFailsAtTheEndOfItsSteps() throws Exception {
         chromium.serve(ScriptedChromium.Page.of(SITE + "/overview", OVERVIEW));
         Map<String, String> configuration = configuration();
-        try (ContentStore store = ContentStoreInitializer.open("rawdata", configuration)) {
+        try (ContentStore store = ContentStoreProvider.open("rawdata", configuration)) {
             String text = ACCOUNTS.formatted("10s");
             RuntimeException failure = assertThrows(RuntimeException.class, () -> run(text, configuration, store));
             assertTrue(messages(failure).contains("journey.no-session: The journey login ended its steps in the"
@@ -538,7 +538,7 @@ class JourneyRunTest {
         Map<String, String> configuration = configuration();
         configuration.put("data.collector.http.request.timeout.seconds", "1");
         configuration.put(ScriptedFetcher.JOURNAL_KEY, journal);
-        try (ContentStore store = ContentStoreInitializer.open("rawdata", configuration)) {
+        try (ContentStore store = ContentStoreProvider.open("rawdata", configuration)) {
             String text = scripted("delay = 6000, stubborn = true");
             RuntimeException failure = assertThrows(RuntimeException.class, () -> run(text, configuration, store));
             assertTrue(messages(failure).contains("journey.timeout: The opening of its session of the journey login"
@@ -561,7 +561,7 @@ class JourneyRunTest {
         Path pages = Files.createDirectory(folder.resolve("pages"));
         Map<String, String> configuration = configuration();
         configuration.put(ScriptedFetcher.JOURNAL_KEY, journal);
-        try (ContentStore store = ContentStoreInitializer.open("rawdata", configuration)) {
+        try (ContentStore store = ContentStoreProvider.open("rawdata", configuration)) {
             String text = scripted("file = true, folder = '" + pages + "', cookiesFail = true");
             RuntimeException failure = assertThrows(RuntimeException.class, () -> run(text, configuration, store));
             assertTrue(messages(failure).contains("The reading of its cookies of the journey login failed"),

@@ -1,7 +1,7 @@
 package io.descoped.dc.integration.engine;
 
 import io.descoped.dc.api.content.ContentStore;
-import io.descoped.dc.api.content.ContentStoreInitializer;
+import io.descoped.dc.api.content.ContentStoreProvider;
 import io.descoped.dc.api.plan.Diagnostic;
 import io.descoped.dc.core.executor.SpecificationCheck;
 import io.descoped.dc.core.executor.Worker;
@@ -147,7 +147,7 @@ class JourneyCrawlTest {
     @Test
     void aCrawlReadsTheSiteWithTheSessionOfTheJourneyBesideIt() throws Exception {
         Map<String, String> configuration = configuration();
-        try (ContentStore store = ContentStoreInitializer.open("rawdata", configuration)) {
+        try (ContentStore store = ContentStoreProvider.open("rawdata", configuration)) {
             run(configuration, store);
             // a crawl's position is a hash of its URL
             assertEquals(3, positions(store).size(), "the crawl's three entries, the journey's none");

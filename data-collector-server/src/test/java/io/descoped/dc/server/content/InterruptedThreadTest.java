@@ -1,7 +1,7 @@
 package io.descoped.dc.server.content;
 
 import io.descoped.dc.api.content.ContentStore;
-import io.descoped.dc.api.content.ContentStoreInitializer;
+import io.descoped.dc.api.content.ContentStoreProvider;
 import io.descoped.dc.api.fetch.FetchInfo;
 import org.junit.jupiter.api.Test;
 
@@ -29,7 +29,7 @@ class InterruptedThreadTest {
         Map<String, String> configuration = CrashResumeTest.configuration(store, Files.createDirectories(root.resolve("temp")));
         FetchInfo fetchInfo = FetchInfo.http(List.of(), null, -1, Map.of(), Map.of(), -1);
 
-        try (ContentStore contentStore = ContentStoreInitializer.open("rawdata", configuration)) {
+        try (ContentStore contentStore = ContentStoreProvider.open("rawdata", configuration)) {
             for (String position : List.of("1", "2", "3")) {
                 contentStore.bufferDocument("interrupted", position, "entry", position.getBytes(StandardCharsets.UTF_8), fetchInfo);
                 contentStore.publish("interrupted", position);
@@ -46,7 +46,7 @@ class InterruptedThreadTest {
 
         // a reader with a buffer folder of its own sees only what the closed topic uploaded
         Map<String, String> reading = CrashResumeTest.configuration(store, Files.createDirectories(root.resolve("temp-reader")));
-        try (ContentStore reader = ContentStoreInitializer.open("rawdata", reading)) {
+        try (ContentStore reader = ContentStoreProvider.open("rawdata", reading)) {
             assertEquals(List.of(1L, 2L, 3L), CrashResumeTest.positions(reader, "interrupted"));
         }
     }

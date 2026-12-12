@@ -3,7 +3,7 @@ package io.descoped.dc.core;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.descoped.dc.api.content.ContentStore;
-import io.descoped.dc.api.content.ContentStoreInitializer;
+import io.descoped.dc.api.content.ContentStoreProvider;
 import io.descoped.dc.api.content.ContentStreamBuffer;
 import io.descoped.dc.api.content.ContentStreamConsumer;
 import io.descoped.dc.core.crawl.CrawlEntry;
@@ -184,7 +184,7 @@ class SiteCrawlGoldenRunTest {
     }
 
     private ContentStore store() {
-        return ContentStoreInitializer.open("rawdata", configuration(1));
+        return ContentStoreProvider.open("rawdata", configuration(1));
     }
 
     // one run on a store, which stays open; null for no limit of entries

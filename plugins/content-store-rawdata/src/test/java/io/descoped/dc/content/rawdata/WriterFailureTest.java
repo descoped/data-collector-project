@@ -1,7 +1,7 @@
 package io.descoped.dc.content.rawdata;
 
 import io.descoped.dc.api.content.ContentStore;
-import io.descoped.dc.api.content.ContentStoreInitializer;
+import io.descoped.dc.api.content.ContentStoreProvider;
 import io.descoped.dc.api.content.ContentStreamProducer;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -131,7 +131,7 @@ class WriterFailureTest {
         configuration.put("avro-file.max.bytes", String.valueOf(WINDOW_BYTES));
         configuration.put("avro-file.sync.interval", "200");
         configuration.put("listing.min-interval-seconds", "0");
-        return ContentStoreInitializer.open("rawdata", configuration);
+        return ContentStoreProvider.open("rawdata", configuration);
     }
 
     static void publish(ContentStore store, String topic, String position, byte[] content) {

@@ -2,7 +2,7 @@ package io.descoped.dc.core.executor;
 
 import io.descoped.dc.api.Processor;
 import io.descoped.dc.api.content.ContentStore;
-import io.descoped.dc.api.content.ContentStoreInitializer;
+import io.descoped.dc.api.content.ContentStoreProvider;
 import io.descoped.dc.api.content.ContentTopics;
 import io.descoped.dc.api.ids.TimeOrderedIds;
 import io.descoped.dc.api.model.Specification;
@@ -977,7 +977,7 @@ public class Worker {
             boolean madeContentStore = workerContentStore == null;
             if (madeContentStore) {
                 LOG.warn("ContentStore should be provided to WorkerBuilder! Creating a new instance.");
-                workerContentStore = ContentStoreInitializer.open(configurationMap.get(CONTENT_STORE), configurationMap.asMap());
+                workerContentStore = ContentStoreProvider.open(configurationMap.get(CONTENT_STORE), configurationMap.asMap());
             }
             services.register(ContentStore.class, ObservedContentStore.of(workerContentStore));
             return madeContentStore;
