@@ -376,6 +376,16 @@ A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2
   certificate bundle (`bundle`). A case gives its workers a folder of certificate bundles (`certificates`), a clock
   (`clock`) and keys of configuration in bulk (`configure(map)`), and `SpecificationTexts` holds the texts a module
   keeps as dc's own are: in the formatter's layout, printed back to the same model, and passing dc's check.
+- The kit's `OAuthIssuer` is the one OAuth issuer of every test, dc's own too: one instance for each test, served by
+  the case. Beside the client credentials grant it has, each on a test's word, the JWT bearer grant, refresh tokens
+  (rotated, a family revoked when a used token comes again), the authorization code grant with pushed requests, PKCE
+  and an ID token, DPoP with the issuer's nonce, `tls_client_auth` and certificate-bound tokens on a TLS endpoint of
+  its own (the kit's loopback server speaks HTTPS with a client certificate), its keys at its `jwks_uri`, an issuer
+  with a path, the audience, `typ`, `x5t#S256`, `client_id` and the algorithms it takes. A client secret goes by HTTP
+  Basic, in the form only when the issuer says so (`secretInForm`); `audience(Audience)` replaces
+  `tokenEndpointAudience()`; `refusals()` gives the descriptions of the refusals. The scripted issuer of testutils
+  (`Simulator.oauth()`) is gone, and so is the dispatch of an issuer's requests from a scripted source (`serves`,
+  `answer`, `headers`): a case serves the issuer for its own origin.
 - `TestKitApiTest` and `TestKitBaseApiTest` hold every class of the kit's exported packages, with its supertypes,
   fields and nested types, to the types of the JDK, the plug-in API, core's embedding API, JUnit and the kit.
   `CapturedLog` holds a Log4j appender instead of being one, so no logging library's type is in the kit's API.

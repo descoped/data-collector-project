@@ -517,7 +517,7 @@
                 <sonar.issue.ignore.multicriteria.e109.ruleKey>java:S5961</sonar.issue.ignore.multicriteria.e109.ruleKey>
                 <sonar.issue.ignore.multicriteria.e109.resourceKey>**/io/descoped/dc/server/limits/HostStateRestartTest.java</sonar.issue.ignore.multicriteria.e109.resourceKey>
                 <sonar.issue.ignore.multicriteria.e110.ruleKey>java:S5961</sonar.issue.ignore.multicriteria.e110.ruleKey>
-                <sonar.issue.ignore.multicriteria.e110.resourceKey>**/io/descoped/dc/test/simulator/OAuthProviderTest.java</sonar.issue.ignore.multicriteria.e110.resourceKey>
+                <sonar.issue.ignore.multicriteria.e110.resourceKey>**/io/descoped/dc/testkit/simulator/OAuthIssuerGrantsTest.java</sonar.issue.ignore.multicriteria.e110.resourceKey>
                 <!-- The comment shows the syntax a method reads, the JSON a command is, or the answer a source gives, not code -->
                 <sonar.issue.ignore.multicriteria.e111.ruleKey>java:S125</sonar.issue.ignore.multicriteria.e111.ruleKey>
                 <sonar.issue.ignore.multicriteria.e111.resourceKey>**/io/descoped/dc/dsl/**/*Grammar.java</sonar.issue.ignore.multicriteria.e111.resourceKey>

@@ -92,18 +92,6 @@
             <artifactId>jansi</artifactId>
             <version>${jansi.version}</version>
         </dependency>
-        <!-- the scripted OAuth provider: JOSE to read and check what a client signs, and BouncyCastle to make the
-             certificate of its TLS endpoint -->
-        <dependency>
-            <groupId>com.nimbusds</groupId>
-            <artifactId>nimbus-jose-jwt</artifactId>
-            <version>${nimbus-jose-jwt.version}</version>
-        </dependency>
-        <dependency>
-            <groupId>org.bouncycastle</groupId>
-            <artifactId>bcpkix-jdk18on</artifactId>
-            <version>${bouncycastle.version}</version>
-        </dependency>
         <dependency>
             <groupId>javax.inject</groupId>
             <artifactId>javax.inject</artifactId>

@@ -9,9 +9,9 @@ import java.util.ServiceLoader;
 
 /**
  * The simulated sources of the test server, served under {@code /simulated/<source>/}: {@link ScriptedSource}, a
- * source a test scripts for one case; {@link SimulatedSite}, a web site a test lays out for a crawl; and
- * {@link OAuthProvider}, an authorization server a test scripts. Another module of tests adds sources of its own with
- * {@link SimulatedSources}. A specification runs against a source unedited, with
+ * source a test scripts for one case, and {@link SimulatedSite}, a web site a test lays out for a crawl. An OAuth
+ * issuer is the test kit's {@code OAuthIssuer}, which a case serves. Another module of tests adds sources of its own
+ * with {@link SimulatedSources}. A specification runs against a source unedited, with
  * {@code data.collector.http.hostMapping} from {@link #hostMapping}.
  */
 public final class Simulator {
@@ -22,7 +22,6 @@ public final class Simulator {
     public static final String CONTEXT_PATH = "/simulated";
 
     private static final ScriptedSource SCRIPTED = new ScriptedSource();
-    private static final OAuthProvider OAUTH = new OAuthProvider();
     private static final SimulatedSite SITE = new SimulatedSite();
 
     private Simulator() {
@@ -46,15 +45,6 @@ public final class Simulator {
         return SITE;
     }
 
-    /**
-     * The OAuth 2.0 authorization server a test scripts, for the logins of {@code auth 1}.
-     *
-     * @return the provider
-     */
-    public static OAuthProvider oauth() {
-        return OAUTH;
-    }
-
     // the source of a name, those of other modules of tests among them, which are read at the first request
     static SimulatedSource source(String name) {
         return Sources.BY_NAME.get(name);
@@ -67,7 +57,6 @@ public final class Simulator {
         private static Map<String, SimulatedSource> load() {
             Map<String, SimulatedSource> sources = new HashMap<>(Map.of(
                     ScriptedSource.NAME, new HostedSource(SCRIPTED),
-                    OAuthProvider.NAME, OAUTH,
                     SimulatedSite.NAME, SITE));
             for (SimulatedSources more : ServiceLoader.load(SimulatedSources.class, Simulator.class.getClassLoader())) {
                 more.sources().forEach((name, source) -> {

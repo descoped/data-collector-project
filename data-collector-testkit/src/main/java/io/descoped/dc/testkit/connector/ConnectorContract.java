@@ -126,7 +126,7 @@ public abstract class ConnectorContract {
     /**
      * A login the text declares, as the contract serves it: an {@code oauth} login by the client credentials grant,
      * whose client secret the worker's secrets provider holds by its name, bound to the login's issuer, which the
-     * case's source serves on the issuer's origin.
+     * case serves on the issuer's origin ({@code SpecificationCase.serve}).
      *
      * @param secret the name of the client secret, which the text's {@code client secret "..."} names
      * @param value  the client secret
@@ -151,8 +151,8 @@ public abstract class ConnectorContract {
 
     /**
      * The logins the text declares, which the case serves: the login of the connector's block, and each one a slot of
-     * the kind {@code login} names. Each issuer is served on its own origin, before {@link #answer}; two issuers have
-     * different paths ({@link OAuthIssuer}). It gives the same issuers until {@link #layOut()} makes them anew.
+     * the kind {@code login} names. Each issuer is served on its own origin, which no other issuer and not the source
+     * has ({@link OAuthIssuer}). It gives the same issuers until {@link #layOut()} makes them anew.
      *
      * @return the logins; none by default
      */
@@ -205,32 +205,13 @@ public abstract class ConnectorContract {
             logins.forEach(login -> values.put(login.secret(), login.value()));
             specificationCase.secrets(secrets, values);
             for (Login login : logins) {
-                specificationCase.scripted(login.issuer().origin());
+                specificationCase.serve(login.issuer());
                 specificationCase.bindIssuers(login.secret(), login.issuer().issuer());
             }
         }
-        specificationCase.source().script(this::served);
-        specificationCase.source().answerHeaders(this::servedHeaders);
+        specificationCase.source().script(this::answer);
+        specificationCase.source().answerHeaders(this::answerHeaders);
         return specificationCase;
-    }
-
-    // the answer of a login's issuer, or of the source
-    private ScriptedSource.Answer served(ScriptedSource.Received request) {
-        for (Login login : logins()) {
-            if (login.issuer().serves(request)) {
-                return login.issuer().answer(request);
-            }
-        }
-        return answer(request);
-    }
-
-    private Map<String, String> servedHeaders(ScriptedSource.Received request) {
-        for (Login login : logins()) {
-            if (login.issuer().serves(request)) {
-                return login.issuer().headers(request);
-            }
-        }
-        return answerHeaders(request);
     }
 
     private String topic() {
@@ -345,10 +326,10 @@ public abstract class ConnectorContract {
                         && busy.compareAndSet(null, request)) {
                     return ScriptedSource.Answer.json(503, "{\"error\": \"busy\"}");
                 }
-                return served(request);
+                return answer(request);
             });
             specificationCase.source().answerHeaders(request -> request == busy.get()
-                    ? Map.of("Retry-After", "0") : servedHeaders(request));
+                    ? Map.of("Retry-After", "0") : answerHeaders(request));
             specificationCase.run(text()).assertCompleted();
             change();
             specificationCase.run(text()).assertCompleted();

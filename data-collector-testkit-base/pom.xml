@@ -53,7 +53,13 @@
             <artifactId>jackson-databind</artifactId>
             <version>${jackson.version}</version>
         </dependency>
-        <!-- the certificates of a test's keys (TestKey) -->
+        <!-- the JOSE of the OAuth issuer (OAuthIssuer): assertions, DPoP proofs, ID tokens and its JWKS -->
+        <dependency>
+            <groupId>com.nimbusds</groupId>
+            <artifactId>nimbus-jose-jwt</artifactId>
+            <version>${nimbus-jose-jwt.version}</version>
+        </dependency>
+        <!-- the certificates of a test's keys (TestKey) and of the OAuth issuer's TLS endpoint -->
         <dependency>
             <groupId>org.bouncycastle</groupId>
             <artifactId>bcpkix-jdk18on</artifactId>

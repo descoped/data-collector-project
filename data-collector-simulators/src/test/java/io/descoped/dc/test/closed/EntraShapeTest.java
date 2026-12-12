@@ -9,18 +9,13 @@ import com.nimbusds.jose.util.Base64;
 import com.nimbusds.jose.util.Base64URL;
 import com.nimbusds.jwt.JWTClaimsSet;
 import com.nimbusds.jwt.SignedJWT;
-import io.descoped.dc.test.server.TestServer;
-import io.descoped.dc.test.server.TestServerExtension;
-import io.descoped.dc.test.simulator.OAuthProvider;
-import io.descoped.dc.test.simulator.OAuthProvider.Client;
-import io.descoped.dc.test.simulator.Simulator;
+import io.descoped.dc.testkit.simulator.OAuthIssuer;
+import io.descoped.dc.testkit.simulator.OAuthIssuer.Client;
+import io.descoped.dc.testkit.simulator.SourceHost;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.extension.ExtendWith;
 
-import javax.inject.Inject;
 import java.net.URI;
 import java.net.URLEncoder;
 import java.net.http.HttpClient;
@@ -46,7 +41,6 @@ import static org.junit.jupiter.api.Assertions.assertNull;
  * and a client assertion taken only as Microsoft documents it: the certificate's x5t#S256, typ JWT, aud the token
  * endpoint, the client_id beside it. dc's logins against it are in data-collector-core's OAuthClientTest.
  */
-@ExtendWith(TestServerExtension.class)
 class EntraShapeTest {
 
     static final String CLIENT_ID = "00001111-aaaa-2222-bbbb-3333cccc4444";
@@ -54,24 +48,21 @@ class EntraShapeTest {
 
     static TestCertificates.Material material;
 
-    @Inject
-    TestServer testServer;
+    final OAuthIssuer issuer = EntraShape.oauth();
+    final SourceHost host = SourceHost.start().serve("entra", issuer);
 
     @BeforeAll
     static void generate() throws Exception {
         material = TestCertificates.generate("dc-entra-shape");
     }
 
-    @BeforeEach
-    void shape() {
-        Simulator.oauth().reset();
-        EntraShape.apply(Simulator.oauth());
-        Simulator.oauth().client(Client.withCertificate(CLIENT_ID, material.certificate()));
+    @AfterEach
+    void close() {
+        host.close();
     }
 
-    @AfterEach
-    void forget() {
-        Simulator.oauth().reset();
+    EntraShapeTest() {
+        issuer.client(Client.withCertificate(CLIENT_ID, material.certificate()));
     }
 
     HttpResponse<String> send(HttpRequest.Builder request) throws Exception {
@@ -81,7 +72,7 @@ class EntraShapeTest {
     }
 
     HttpRequest.Builder request(String path) {
-        return HttpRequest.newBuilder(URI.create(testServer.testURL("/simulated/oauth" + path)));
+        return HttpRequest.newBuilder(URI.create(host.url("entra") + path));
     }
 
     @Test
@@ -108,7 +99,7 @@ class EntraShapeTest {
                 EntraShape.tokenEndpoint(EntraShape.TENANT)), true));
 
         assertEquals(200, answer.statusCode(), answer::body);
-        assertEquals(List.of(), Simulator.oauth().refusals());
+        assertEquals(List.of(), issuer.refusals());
         assertEquals(200, token(form(assertion(JWSAlgorithm.RS256, UnaryOperator.identity(),
                 EntraShape.tokenEndpoint(EntraShape.TENANT)), true)).statusCode());
     }
@@ -120,7 +111,7 @@ class EntraShapeTest {
                 EntraShape.tokenEndpoint(EntraShape.TENANT)), true));
 
         assertEquals(401, answer.statusCode(), answer::body);
-        assertEquals(List.of("x5t#S256 is missing"), Simulator.oauth().refusals());
+        assertEquals(List.of("x5t#S256 is missing"), issuer.refusals());
     }
 
     @Test
@@ -130,7 +121,7 @@ class EntraShapeTest {
 
         assertEquals(401, answer.statusCode(), answer::body);
         assertEquals(List.of("aud must be " + EntraShape.tokenEndpoint(EntraShape.TENANT)),
-                Simulator.oauth().refusals());
+                issuer.refusals());
     }
 
     @Test
@@ -140,7 +131,7 @@ class EntraShapeTest {
         assertEquals(401, token(form(assertion(JWSAlgorithm.PS256,
                 header -> header.type(new JOSEObjectType("client-authentication+jwt")),
                 EntraShape.tokenEndpoint(EntraShape.TENANT)), true)).statusCode());
-        assertEquals(List.of("client_id is missing", "typ must be JWT"), Simulator.oauth().refusals());
+        assertEquals(List.of("client_id is missing", "typ must be JWT"), issuer.refusals());
     }
 
     HttpResponse<String> token(Map<String, String> form) throws Exception {
@@ -157,9 +148,9 @@ class EntraShapeTest {
         if (clientId) {
             form.put("client_id", CLIENT_ID);
         }
-        form.put("client_assertion_type", OAuthProvider.ASSERTION_TYPE);
+        form.put("client_assertion_type", OAuthIssuer.ASSERTION_TYPE);
         form.put("client_assertion", assertion);
-        form.put("grant_type", OAuthProvider.CLIENT_CREDENTIALS);
+        form.put("grant_type", OAuthIssuer.CLIENT_CREDENTIALS);
         return form;
     }
 

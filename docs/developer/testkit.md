@@ -334,17 +334,26 @@ Two tools of the base serve a run with a login or a signer:
   certified key signs. `certificate()` and `certificatePem()` give it, and `bundle(folder, name)` writes the bundle
   folder dc's certificate scanner reads (a `secret.properties` that names the passphrase, `key.pem` and `cert.pem`),
   which `certificates(folder)` gives the workers.
-- `OAuthIssuer` (`io.descoped.dc.testkit.simulator`) is an OAuth 2.0 issuer, a simulated source of its origin: its
-  metadata by RFC 8414 or by OpenID Connect discovery, and the client credentials grant at its token endpoint, for a
-  client proven by a client secret (`client(id, secret)`) or by a key (`clientKey(id, publicKey)`,
-  `private_key_jwt`: the signature, `iss`, `sub`, the audience, the issuer or with `tokenEndpointAudience()` the
-  token endpoint, the time and a `jti` used once are checked). It counts the tokens it gave (`issued()`, and
-  `tokens()` lists them), the refusals by their error codes (`refusals()`) and the assertions it took
-  (`assertions()`). A case serves it for its origin (`serve(issuer)`); a test may also answer its requests from the
-  scripted source beside another source's (`issuer.serves(request) ? issuer.answer(request) : ...`), where a second
-  issuer is told apart by its paths. `tokenPrefix(prefix)` tells the tokens of two issuers apart where they are sent. A
-  simulator of a particular issuer extends it and gives its own paths, metadata, errors, checks and answer:
-  SharePoint's `EntraIssuer` does.
+- `OAuthIssuer` (`io.descoped.dc.testkit.simulator`) is an OAuth 2.0 issuer, a simulated source of its origin, one
+  instance for each test: its metadata by RFC 8414, by OpenID Connect discovery or both (`Discovery`), its keys at
+  its `jwks_uri`, and the client credentials grant at its token endpoint, for a client proven by a client secret
+  (`client(id, secret)`, HTTP Basic; in the form only with `secretInForm(true)`) or by a key (`clientKey(id,
+  publicKey)`, `private_key_jwt`: the signature with an algorithm of `algorithms(...)`, never `none` or an HMAC, `iss`,
+  `sub`, the audience (`audience(Audience.ISSUER)` or `TOKEN_ENDPOINT`), the time and a `jti` used once are checked,
+  and on a test's word the `typ` (`requireType`), the certificate's `x5t#S256` (`requireThumbprint`) and the
+  `client_id` beside the assertion (`requireClientId`)). What else a test turns on: the JWT bearer grant, refresh
+  tokens (`refreshToken`, rotated with `rotate`, a family revoked when a used token comes again), the authorization
+  code grant with pushed requests, PKCE and an ID token (`authorize(url)` approves as the person, `redirect`,
+  `idToken` and `idTokenAlgorithm` spoil what it gives), DPoP with the issuer's nonce (`requireDpop`,
+  `requireNonce`), and `tls_client_auth` with certificate-bound tokens on a TLS endpoint of its own (`startTls()`,
+  which gives the host mapping of its mTLS alias and its resource origin; `issuerOverTls()` puts the whole issuer
+  there; the endpoint trusts only the certificates of the clients registered before it starts). It keeps every request
+  it got (`requests()`), counts the tokens it gave (`issued()`, and `tokens()` lists them), the refusals by their
+  descriptions (`refusals()`) and the assertions it took (`assertions()`). `metadata(...)`, `jwks(...)` and
+  `script(...)` change what it answers, and `tokenPrefix(prefix)` tells the tokens of two issuers apart where they are
+  sent. A case serves it for its origin (`serve(issuer)`); two issuers have two origins. A simulator of a particular
+  issuer extends it or shapes it and gives its own paths, metadata, errors, checks and answer: SharePoint's
+  `EntraIssuer` does.
 
 ```java
 TestKey key = TestKey.ec();
@@ -358,8 +367,8 @@ try (SpecificationCase login = SpecificationCase.open().serve(issuer).scripted(A
 }
 ```
 
-The kit's `OAuthIssuerTest` runs both proofs from the scripted source, and `ServedSourcesTest` serves an issuer and a
-recording for their origins.
+The kit's `OAuthIssuerTest` runs both proofs in a case, `OAuthIssuerGrantsTest` (the base's) holds each grant and
+check of the issuer, and `ServedSourcesTest` serves an issuer and a recording for their origins.
 
 ## Running a case
 

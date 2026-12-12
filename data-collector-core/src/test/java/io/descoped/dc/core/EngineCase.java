@@ -12,7 +12,6 @@ import io.descoped.dc.core.limits.HostLimiters;
 import io.descoped.dc.core.observer.EngineObservers;
 import io.descoped.dc.test.closed.MaskinportenSimulator;
 import io.descoped.dc.test.server.TestUriResolver;
-import io.descoped.dc.test.simulator.OAuthProvider;
 import io.descoped.dc.test.simulator.Simulator;
 import io.descoped.dc.testkit.BuiltWorker;
 import io.descoped.dc.testkit.Run;
@@ -296,18 +295,8 @@ final class EngineCase extends SpecificationCase {
         }
 
         /**
-         * Sends the requests for the scripted OAuth provider's issuer, and its mTLS alias while it runs TLS, to it.
-         *
-         * @param testServer the test server
-         * @return these settings
-         */
-        Settings oauth(TestUriResolver testServer) {
-            return mapping(OAuthProvider.hostMapping(testServer));
-        }
-
-        /**
-         * Adds pairs of the host mapping as they are given, such as the scripted OAuth provider's issuer over TLS
-         * ({@code OAuthProvider.issuerOverTls()}).
+         * Adds pairs of the host mapping as they are given, such as an OAuth issuer's TLS endpoint
+         * ({@code OAuthIssuer.startTls()}).
          *
          * @param pairs the pairs, joined with {@code ;}
          * @return these settings

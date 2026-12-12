@@ -66,6 +66,7 @@ public final class EntraIssuer extends OAuthIssuer {
         super(HOST, "/" + Objects.requireNonNull(tenant, "tenant") + "/v2.0", "/" + tenant + "/oauth2/v2.0/token",
                 Discovery.OPENID);
         this.tenant = tenant;
+        secretInForm(true);
     }
 
     /**
@@ -95,14 +96,15 @@ public final class EntraIssuer extends OAuthIssuer {
     }
 
     /**
-     * Takes the token endpoint as the audience of an assertion, which Microsoft's documentation of certificate
-     * credentials gives.
+     * The audience of an assertion: the token endpoint is what Microsoft's documentation of certificate credentials
+     * gives.
      *
+     * @param taken the audience
      * @return this issuer
      */
     @Override
-    public EntraIssuer tokenEndpointAudience() {
-        super.tokenEndpointAudience();
+    public EntraIssuer audience(Audience taken) {
+        super.audience(taken);
         return this;
     }
 

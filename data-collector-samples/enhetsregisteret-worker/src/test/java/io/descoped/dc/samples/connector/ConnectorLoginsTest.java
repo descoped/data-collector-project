@@ -97,23 +97,15 @@ class ConnectorLoginsTest {
     private final OAuthIssuer rest = new OAuthIssuer("https://login-rest.test", "/tenant-r")
             .client("dc-rest", REST_SECRET).tokenPrefix("rest-token");
 
-    // a case whose source serves both issuers, the source's origin, and each login's origin under a path of its own
+    // a case that serves both issuers, and whose source serves the source's origin and each login's origin under a
+    // path of its own
     private ConnectorCase loginCase(Function<ScriptedSource.Received, ScriptedSource.Answer> resources) {
         ConnectorCase engineCase = ConnectorCase.of(testServer);
-        engineCase.scripted(graph.origin()).scripted(rest.origin())
+        engineCase.serve(graph, rest)
                 .scripted("https://graph.test", "graph").scripted("https://rest.test", "rest")
                 .secrets(secrets, Map.of("graph-secret", GRAPH_SECRET, "rest-secret", REST_SECRET))
                 .bindIssuers("graph-secret", graph.issuer()).bindIssuers("rest-secret", rest.issuer());
-        engineCase.source().script(request -> {
-            for (OAuthIssuer issuer : List.of(graph, rest)) {
-                if (issuer.serves(request)) {
-                    return issuer.answer(request);
-                }
-            }
-            return resources.apply(request);
-        });
-        engineCase.source().answerHeaders(request -> graph.serves(request) ? graph.headers(request)
-                : rest.serves(request) ? rest.headers(request) : Map.of());
+        engineCase.source().script(resources::apply);
         return engineCase;
     }
 
@@ -282,7 +274,9 @@ class ConnectorLoginsTest {
                 assertEquals(RunStatus.FAILED, ending.status());
                 assertTrue(ending.causes().stream().anyMatch(cause -> cause.contains("connector.login")),
                         ending.causes().toString());
-                assertEquals(List.of(), engineCase.source().requests(), "nothing is sent, no login is run");
+                assertEquals(List.of(), engineCase.source().requests(), "nothing is sent");
+                assertEquals(List.of(), graph.requests(), "no login is run");
+                assertEquals(List.of(), rest.requests(), "no login is run");
             }
         }
     }
@@ -296,7 +290,8 @@ class ConnectorLoginsTest {
             assertTrue(!refused.getMessage().contains(GRAPH_SECRET) && !refused.getMessage().contains(REST_SECRET),
                     refused.getMessage());
             assertEquals(List.of(), engineCase.source().requests());
-            assertEquals(0, graph.issued() + rest.issued());
+            assertEquals(List.of(), graph.requests());
+            assertEquals(List.of(), rest.requests());
         }
     }
 }

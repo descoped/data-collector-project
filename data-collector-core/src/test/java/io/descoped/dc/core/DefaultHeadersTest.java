@@ -4,7 +4,7 @@ import io.descoped.dc.core.executor.DryRun;
 import io.descoped.dc.testkit.RunStatus;
 import io.descoped.dc.test.server.TestServer;
 import io.descoped.dc.test.server.TestServerExtension;
-import io.descoped.dc.test.simulator.OAuthProvider;
+import io.descoped.dc.testkit.simulator.OAuthIssuer;
 import io.descoped.dc.testkit.simulator.ScriptedSource;
 import io.descoped.dc.testkit.simulator.ScriptedSource.Answer;
 import io.descoped.dc.testkit.simulator.ScriptedSource.Received;
@@ -436,11 +436,11 @@ class DefaultHeadersTest {
     @Test
     @Timeout(120)
     void thatTheRequestsOfAnOauthLoginAskForJson() throws Exception {
-        Simulator.oauth().reset();
-        Simulator.oauth().client(OAuthProvider.Client.withSecret("client-1", "a-client-secret"));
+        OAuthIssuer oauth = new OAuthIssuer().client(OAuthIssuer.Client.withSecret("client-1", "a-client-secret"));
         try (EngineCase engineCase = EngineCase.of(testServer)) {
             engineCase.configure(CONTACT, "https://example.org/bot").configure(LANGUAGE, "nb");
-            engineCase.settings().oauth(testServer).bind("client-pw", OAuthProvider.ISSUER)
+            engineCase.serve(oauth);
+            engineCase.settings().bind("client-pw", oauth.issuer())
                     .secrets(directory, Map.of("client-pw", "a-client-secret"));
             engineCase.source().script(DefaultHeadersTest::byPath);
 
@@ -464,8 +464,8 @@ class DefaultHeadersTest {
                     """);
 
             assertEquals(RunStatus.COMPLETED, ending.status(), ending.causes()::toString);
-            assertEquals(2, Simulator.oauth().requests().size(), "the metadata and the token");
-            for (OAuthProvider.Received request : Simulator.oauth().requests()) {
+            assertEquals(2, oauth.requests().size(), "the metadata and the token");
+            for (OAuthIssuer.Received request : oauth.requests()) {
                 assertEquals(JSON, values(request.headers(), "Accept"), request::line);
                 assertEquals(version() + " (+https://example.org/bot)", values(request.headers(), "User-Agent"),
                         request::line);

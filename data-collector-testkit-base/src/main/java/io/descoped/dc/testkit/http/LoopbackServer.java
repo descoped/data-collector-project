@@ -12,6 +12,8 @@ import java.net.ServerSocket;
 import java.net.Socket;
 import java.net.SocketTimeoutException;
 import java.nio.charset.StandardCharsets;
+import java.security.cert.Certificate;
+import java.security.cert.X509Certificate;
 import java.time.ZoneOffset;
 import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
@@ -26,12 +28,19 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
+import javax.net.ssl.SSLContext;
+import javax.net.ssl.SSLPeerUnverifiedException;
+import javax.net.ssl.SSLServerSocket;
+import javax.net.ssl.SSLSocket;
+
 /**
  * The kit's own HTTP/1.1 server on the loopback address, so that a plug-in's tests need no HTTP server of a library: a
  * {@link ServerSocket}, and a virtual thread for each connection, which reads its requests one after the other (the
  * request line, the headers, a body by {@code Content-Length} or chunked) and keeps the connection for the next one
- * unless either side says {@code Connection: close}. An upgrade a client asks for ({@code Upgrade: h2c}, as the JDK's
- * client asks on {@code http}) is ignored: the answer is HTTP/1.1. A request is handled on its connection's thread, so a
+ * unless either side says {@code Connection: close}. It speaks plain HTTP, or HTTPS with a client certificate required
+ * in the handshake ({@link #startTls}), whose certificate a handler reads ({@link Exchange#peerCertificate()}). An
+ * upgrade a client asks for ({@code Upgrade: h2c}, as the JDK's client asks on {@code http}) is ignored: the answer is
+ * HTTP/1.1. A request is handled on its connection's thread, so a
  * handler may hold it as long as it likes; closing the server cuts off every connection and interrupts its thread.
  * <p>
  * Not exported: the host of simulated sources and the site of the fetchers' contract are built on it.
@@ -63,14 +72,23 @@ public final class LoopbackServer implements AutoCloseable {
     private static final int BUFFER_BYTES = 64 * 1024;
 
     private final ServerSocket socket;
+    private final String scheme;
     private final Handler handler;
     private final ExecutorService threads = Executors.newVirtualThreadPerTaskExecutor();
     private final Set<Socket> connections = ConcurrentHashMap.newKeySet();
     private volatile boolean closed;
 
-    private LoopbackServer(Handler handler) throws IOException {
+    private LoopbackServer(Handler handler, SSLContext tls) throws IOException {
         this.handler = Objects.requireNonNull(handler, "handler");
-        socket = new ServerSocket();
+        if (tls == null) {
+            socket = new ServerSocket();
+            scheme = "http";
+        } else {
+            SSLServerSocket secure = (SSLServerSocket) tls.getServerSocketFactory().createServerSocket();
+            secure.setNeedClientAuth(true);
+            socket = secure;
+            scheme = "https";
+        }
         socket.bind(new InetSocketAddress(InetAddress.ofLiteral("127.0.0.1"), 0), 64);
         threads.execute(this::accept);
     }
@@ -83,19 +101,36 @@ public final class LoopbackServer implements AutoCloseable {
      */
     public static LoopbackServer start(Handler handler) {
         try {
-            return new LoopbackServer(handler);
+            return new LoopbackServer(handler, null);
         } catch (IOException e) {
             throw new UncheckedIOException("A server on the loopback address does not start", e);
         }
     }
 
     /**
-     * The server's base URL, {@code http://127.0.0.1:<port>}.
+     * Starts a server of HTTPS on a free port of the loopback address, which requires a client certificate in the
+     * handshake: the context's trust managers decide which, and a client without one the context trusts fails the
+     * handshake before any request is read.
+     *
+     * @param context its key, the certificate it gives, and the certificates it trusts
+     * @param handler what it does with each request
+     * @return the server
+     */
+    public static LoopbackServer startTls(SSLContext context, Handler handler) {
+        try {
+            return new LoopbackServer(handler, Objects.requireNonNull(context, "context"));
+        } catch (IOException e) {
+            throw new UncheckedIOException("A server of HTTPS on the loopback address does not start", e);
+        }
+    }
+
+    /**
+     * The server's base URL, {@code http://127.0.0.1:<port>}, or {@code https://} for a server of HTTPS.
      *
      * @return the URL, without a slash at its end
      */
     public String url() {
-        return "http://" + socket.getInetAddress().getHostAddress() + ":" + socket.getLocalPort();
+        return scheme + "://" + socket.getInetAddress().getHostAddress() + ":" + socket.getLocalPort();
     }
 
     /**
@@ -401,6 +436,23 @@ public final class LoopbackServer implements AutoCloseable {
         }
 
         /**
+         * The certificate the client gave in the handshake of HTTPS, the first of its chain.
+         *
+         * @return the certificate, or {@code null} on plain HTTP or when the client gave none
+         */
+        public X509Certificate peerCertificate() {
+            if (!(in.connection instanceof SSLSocket secure)) {
+                return null;
+            }
+            try {
+                Certificate[] chain = secure.getSession().getPeerCertificates();
+                return chain.length > 0 && chain[0] instanceof X509Certificate first ? first : null;
+            } catch (SSLPeerUnverifiedException _) {
+                return null;
+            }
+        }
+
+        /**
          * Writes the answer, once: the status, the headers (a name with more values is written once for each), a
          * {@code Date} unless they give one, a {@code Content-Length}, and the body. A {@code HEAD} request and a status
          * without content are given no body; a {@code HEAD} keeps the {@code Content-Length} the headers give. A
@@ -684,6 +736,10 @@ public final class LoopbackServer implements AutoCloseable {
             }
             if (end) {
                 return true;
+            }
+            if (connection instanceof SSLSocket) {
+                // a read that times out in the middle of a record of TLS is not one to try: the look is not made
+                return false;
             }
             try {
                 int timeout = connection.getSoTimeout();

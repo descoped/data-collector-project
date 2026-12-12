@@ -1,8 +1,6 @@
 package io.descoped.dc.test.closed;
 
-import io.descoped.dc.test.server.TestUriResolver;
-import io.descoped.dc.test.simulator.OAuthProvider;
-import io.descoped.dc.test.simulator.Simulator;
+import io.descoped.dc.testkit.simulator.OAuthIssuer;
 
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -10,8 +8,8 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * The shape of Microsoft Entra ID's v2.0 endpoint for one tenant, given to the scripted issuer of
- * data-collector-testutils, as Microsoft's public documentation has it (the client credentials flow and certificate
+ * The shape of Microsoft Entra ID's v2.0 endpoint for one tenant, an issuer of the test kit ({@link OAuthIssuer}), as
+ * Microsoft's public documentation has it (the client credentials flow and certificate
  * credentials of the Microsoft identity platform, and the v2.0 metadata it publishes):
  * <ul>
  *     <li>the issuer {@code https://login.microsoftonline.com/{tenant}/v2.0}, the tenant a GUID, whose metadata is
@@ -26,12 +24,12 @@ import java.util.Set;
  *     {@code x5t#S256}, of {@code typ} {@code JWT}, signed with {@code PS256} or {@code RS256}, whose {@code aud} is
  *     the token endpoint, with the {@code client_id} beside it in the form; a client secret by HTTP Basic.</li>
  * </ul>
- * A specification reaches it with the host mapping of {@link #hostMapping}.
+ * A case serves it for {@link #HOST} ({@code SpecificationCase.serve}).
  */
 public final class EntraShape {
 
     /**
-     * The host of the issuer, which {@link #hostMapping} sends to the scripted issuer.
+     * The origin of the issuer.
      */
     public static final String HOST = "https://login.microsoftonline.com";
 
@@ -64,41 +62,31 @@ public final class EntraShape {
     }
 
     /**
-     * The pairs of the host mapping setting that send the issuer's host to the scripted issuer.
+     * An issuer of Entra's shape for the tenant {@link #TENANT}.
      *
-     * @param testServer the test server
-     * @return the pairs
+     * @return the issuer
      */
-    public static String hostMapping(TestUriResolver testServer) {
-        return Simulator.hostMapping(testServer, HOST, OAuthProvider.NAME);
+    public static OAuthIssuer oauth() {
+        return oauth(TENANT);
     }
 
     /**
-     * Makes an issuer of Entra's shape for the tenant {@link #TENANT}, until it is reset.
+     * An issuer of Entra's shape for a tenant. A change a test makes to the metadata afterwards is made to the
+     * metadata of this shape.
      *
-     * @param provider the issuer, such as {@code Simulator.oauth()}
+     * @param tenant the tenant id
+     * @return the issuer
      */
-    public static void apply(OAuthProvider provider) {
-        apply(provider, TENANT);
-    }
-
-    /**
-     * Makes an issuer of Entra's shape for a tenant, until it is reset. A change a test makes to the metadata
-     * afterwards is made to the metadata of this shape.
-     *
-     * @param provider the issuer, such as {@code Simulator.oauth()}
-     * @param tenant   the tenant id
-     */
-    public static void apply(OAuthProvider provider, String tenant) {
-        String tenantPath = HOST + "/" + tenant;
-        provider.layout(new OAuthProvider.Layout(issuer(tenant), tokenEndpoint(tenant),
-                tenantPath + "/discovery/v2.0/keys", false));
-        provider.audience(OAuthProvider.Audience.TOKEN_ENDPOINT);
-        provider.requireThumbprint(true);
-        provider.requireClientId(true);
-        provider.requireType("JWT");
-        provider.algorithms(Set.of("PS256", "RS256"));
-        provider.metadata(_ -> metadata(tenant));
+    public static OAuthIssuer oauth(String tenant) {
+        OAuthIssuer issuer = new OAuthIssuer(HOST, "/" + tenant + "/v2.0", "/" + tenant + "/oauth2/v2.0/token",
+                OAuthIssuer.Discovery.OPENID)
+                .jwksPath("/" + tenant + "/discovery/v2.0/keys")
+                .audience(OAuthIssuer.Audience.TOKEN_ENDPOINT)
+                .requireThumbprint(true)
+                .requireClientId(true)
+                .requireType("JWT")
+                .algorithms(Set.of("PS256", "RS256"));
+        return issuer.metadata(_ -> metadata(tenant));
     }
 
     // the tenant's v2.0 metadata, its fields in the order Microsoft serves them

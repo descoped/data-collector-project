@@ -1,15 +1,11 @@
 package io.descoped.dc.test.closed;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import io.descoped.dc.test.server.TestServer;
-import io.descoped.dc.test.server.TestServerExtension;
-import io.descoped.dc.test.simulator.Simulator;
+import io.descoped.dc.testkit.simulator.OAuthIssuer;
+import io.descoped.dc.testkit.simulator.SourceHost;
 import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.extension.ExtendWith;
 
-import javax.inject.Inject;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -25,21 +21,14 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * without a DPoP proof. dc's logins against it are in data-collector-core's OAuthBoundTest and the samples'
  * JourneyOAuthTest.
  */
-@ExtendWith(TestServerExtension.class)
 class HelseIdShapeTest {
 
-    @Inject
-    TestServer testServer;
-
-    @BeforeEach
-    void shape() {
-        Simulator.oauth().reset();
-        HelseIdShape.apply(Simulator.oauth());
-    }
+    final OAuthIssuer issuer = HelseIdShape.apply(new OAuthIssuer());
+    final SourceHost host = SourceHost.start().serve("helseid", issuer);
 
     @AfterEach
-    void forget() {
-        Simulator.oauth().reset();
+    void close() {
+        host.close();
     }
 
     HttpResponse<String> send(HttpRequest.Builder request) throws Exception {
@@ -49,7 +38,7 @@ class HelseIdShapeTest {
     }
 
     HttpRequest.Builder request(String path) {
-        return HttpRequest.newBuilder(URI.create(testServer.testURL("/simulated/oauth" + path)));
+        return HttpRequest.newBuilder(URI.create(host.url("helseid") + path));
     }
 
     Map<?, ?> metadata() throws Exception {
@@ -59,7 +48,7 @@ class HelseIdShapeTest {
 
     @Test
     void thatTheMetadataIsOfTheShapeAlsoAfterAChange() throws Exception {
-        Simulator.oauth().metadata(served -> {
+        issuer.metadata(served -> {
             served.put("dpop_signing_alg_values_supported", List.of("ES256"));
             return served;
         });

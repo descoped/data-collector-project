@@ -14,7 +14,9 @@ module io.descoped.dc.testkit.base {
     requires org.slf4j;
     requires org.apache.logging.log4j;
     requires org.apache.logging.log4j.core;
-    // the certificates of a test's keys (TestKey), which the JDK cannot make; no type of it is in the kit's signatures
+    // the certificates of a test's keys (TestKey) and of the OAuth issuer's TLS endpoint, which the JDK cannot make,
+    // and the JOSE of the OAuth issuer (OAuthIssuer); no type of either is in the kit's signatures
+    requires com.nimbusds.jose.jwt;
     requires org.bouncycastle.pkix;
     requires org.bouncycastle.provider;
     requires java.logging;

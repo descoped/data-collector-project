@@ -50,15 +50,14 @@ class ODataRunTest {
     void theDraftRunsAsDrafted() throws ApiDocumentException, InterruptedException {
         String text = Drafts.draft(OData.reader(), OData.document(OData.ANNOTATED, SERVICE + "/odata"),
                 List.of("/Orders"), "SHOP-ORDERS", null).text();
-        try (SpecificationCase shopCase = SpecificationCase.open().scripted(SERVICE).scripted(ISSUER_ORIGIN)
+        try (SpecificationCase shopCase = SpecificationCase.open().scripted(SERVICE).serve(issuer)
                 .configure("spec.ShopLogin.clientId", "dc-drafts")
                 .configure("spec.Machine.clientId", "dc-machine")
                 .bindIssuers("ShopLogin-client-secret", issuer.issuer())
                 .bindIssuers("Machine-client-secret", "https://issuer.invalid/")
                 .secrets(secrets, Map.of("ShopLogin-client-secret", "the secret",
                         "Machine-client-secret", "never used"))) {
-            shopCase.source().script(request -> issuer.serves(request) ? issuer.answer(request)
-                    : shop.answer(request));
+            shopCase.source().script(shop::answer);
 
             shopCase.run(text).assertCompleted();
             assertEquals(List.of("1@1", "2@1", "3@1", "4@1", "5@1"), shopCase.positions(TOPIC));

@@ -3,6 +3,7 @@ package io.descoped.dc.connector.sharepoint.tests;
 import io.descoped.dc.connector.sharepoint.simulator.EntraIssuer;
 import io.descoped.dc.connector.sharepoint.simulator.GraphTenant;
 import io.descoped.dc.connector.sharepoint.simulator.GraphTenant.Grant;
+import io.descoped.dc.testkit.simulator.OAuthIssuer;
 import io.descoped.dc.testkit.key.TestKey;
 import io.descoped.dc.testkit.content.RefusingContentStore;
 import io.descoped.dc.testkit.Ending;
@@ -540,7 +541,8 @@ class SharePointWalksTest {
     }
 
     private static EntraIssuer issuer() {
-        return new EntraIssuer(TENANT).clientKey(CLIENT_ID, KEY.publicKey()).tokenEndpointAudience().sharePoint(FILES);
+        return new EntraIssuer(TENANT).clientKey(CLIENT_ID, KEY.publicKey())
+                .audience(OAuthIssuer.Audience.TOKEN_ENDPOINT).sharePoint(FILES);
     }
 
     private static GraphTenant tenant(WalkCase walkCase, EntraIssuer entra) {

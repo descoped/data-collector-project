@@ -4,6 +4,7 @@ import io.descoped.dc.api.connector.ConnectorProvider;
 import io.descoped.dc.connector.sharepoint.simulator.EntraIssuer;
 import io.descoped.dc.connector.sharepoint.simulator.GraphTenant;
 import io.descoped.dc.connector.sharepoint.simulator.GraphTenant.Grant;
+import io.descoped.dc.testkit.simulator.OAuthIssuer;
 import io.descoped.dc.testkit.key.TestKey;
 import io.descoped.dc.testkit.simulator.ScriptedSource;
 import io.descoped.dc.testkit.SpecificationCase;
@@ -62,7 +63,8 @@ class SharePointConnectorContractTest extends ConnectorContract {
     @Override
     protected void layOut() {
         entra = new EntraIssuer("aaaabbbb-0000-cccc-1111-dddd2222eeee")
-                .clientKey("11112222-bbbb-3333-cccc-4444dddd5555", key.publicKey()).tokenEndpointAudience()
+                .clientKey("11112222-bbbb-3333-cccc-4444dddd5555", key.publicKey())
+                .audience(OAuthIssuer.Audience.TOKEN_ENDPOINT)
                 .sharePoint(FILES);
         tenant = new GraphTenant(SpecificationCase.ORIGIN + "/v1.0", FILES).pageSize(2).restPageSize(2)
                 .restTokens(entra::sharePointToken);

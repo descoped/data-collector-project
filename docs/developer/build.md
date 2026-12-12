@@ -405,8 +405,7 @@ services and components the test class path lists in `META-INF/services`. A test
 `@ExtendWith(TestServerExtension.class)` and gets the server and its client injected. Each server listens on a port
 the system chooses. Tests without a configuration profile or override share one server, and a test method with one
 gets a server of its own. The servers also serve the sources a test runs against: the scripted source
-(`Simulator.scripted()`), the site a crawl test lays out (`Simulator.site()`), the scripted OAuth issuer
-(`Simulator.oauth()`), the recorded sources (`RecordedSource`), the simulated Maskinporten of the simulators module, and
+(`Simulator.scripted()`), the site a crawl test lays out (`Simulator.site()`), the recorded sources (`RecordedSource`), the simulated Maskinporten of the simulators module, and
 each collector's simulator, which its own tests register. What
 each of them does is in [the test kit](testkit.md).
 
