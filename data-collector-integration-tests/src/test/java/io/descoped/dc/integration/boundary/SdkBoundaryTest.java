@@ -256,18 +256,22 @@ class SdkBoundaryTest {
         return found;
     }
 
-    // the template is built against the version of dc this repository builds, which CI's step gives it too
-    // (-Ddc.version), so a copy of it never names an older dc
+    // the plug-in template and the embedding example, built as outside builds, are built against the version of dc
+    // this repository builds, which CI's steps give them too (-Ddc.version), so a copy of either never names an
+    // older dc
     @Test
-    void thatThePlugInTemplateIsBuiltAgainstThisVersionOfDc() throws IOException {
+    void thatTheOutsideBuildsAreBuiltAgainstThisVersionOfDc() throws IOException {
         Path root = repository();
         Matcher version = Pattern.compile(
                 "<artifactId>data-collector-project</artifactId>\\s*<version>([^<]+)</version>")
                 .matcher(Files.readString(root.resolve("pom.xml")));
-        Matcher template = Pattern.compile("<dc.version>([^<]+)</dc.version>")
-                .matcher(Files.readString(root.resolve("examples/plugin-template/pom.xml")));
-        assertTrue(version.find() && template.find(), "the versions are found");
-        assertEquals(version.group(1), template.group(1), "the template's dc.version is this build's version");
+        assertTrue(version.find(), "the version is found");
+        for (String build : List.of("examples/plugin-template/pom.xml", "examples/embedding/pom.xml")) {
+            Matcher named = Pattern.compile("<dc.version>([^<]+)</dc.version>")
+                    .matcher(Files.readString(root.resolve(build)));
+            assertTrue(named.find(), () -> "the dc.version of " + build + " is found");
+            assertEquals(version.group(1), named.group(1), build + "'s dc.version is this build's version");
+        }
     }
 
     // a test source whose class is missing or older than it: the tests were not built since it changed

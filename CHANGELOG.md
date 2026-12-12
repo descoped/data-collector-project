@@ -466,6 +466,13 @@ A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2
   nothing else: no dependency, plug-in or argument of the tests.
 - A case lifts its entry limit for the runs built after it (`SpecificationCase.noLimit()`), and a tried page gives the
   mark of the page it would keep (`TriedPage.keptPage()`).
+- `data-collector-samples` is gone. Its tests are `data-collector-integration-tests`, at the root (packages
+  `io.descoped.dc.integration.<feature>`; not published): dc run on the class path with its plug-ins and the test
+  providers installed from `META-INF/services`, and `SdkBoundaryTest`. Their query language is `rows 1.2`, so it no
+  longer has the name of the template's `lines 1`, and they read a text with the kit's `SpecificationCase.read`. The
+  embedding example is `examples/embedding` (module `io.descoped.dc.examples.embedding`), built as an application
+  outside the repository is, as the plug-in template is: a POM with no parent, the BOM and `dc.version`, which
+  `SdkBoundaryTest` holds to the reactor's, and a CI job of its own, `Embedding`.
 
 **Operating**
 

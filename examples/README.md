@@ -1,11 +1,12 @@
 # Examples
 
-Two setups that show what runs beside dc, a crawl through a browser and a journey through a browser, and where the
-specifications are. The server itself, with its setups for PostgreSQL, encryption, metrics and buckets, is started from
+Two setups that show what runs beside dc, a crawl through a browser and a journey through a browser, two builds that
+use dc as someone outside this repository does, and where the specifications are. The server itself, with its setups for PostgreSQL, encryption, metrics and buckets, is started from
 the root of the repository with [`just up`](../docs/user/operations.md#the-stack).
 
 - [A crawl through a browser](#a-crawl-through-a-browser)
 - [A journey through a browser](#a-journey-through-a-browser)
+- [Builds outside the repository](#builds-outside-the-repository)
 - [Specifications](#specifications)
 
 For how the server is configured, see [Configuration](../docs/user/configuration.md). For the text of a specification, see
@@ -111,6 +112,16 @@ with its identity provider's, its origin to the journey's text, and both origins
 `data.collector.journey.allowed-origins`; for sites on the internet alone, take the
 `acl site_address` line and `!site_address` out of [`egress/squid.conf`](compose/journey/egress/squid.conf), so no
 private address is let through. `docker compose down -v` stops it and deletes what was collected.
+
+## Builds outside the repository
+
+Two folders are built against dc's published coordinates, with a POM of their own that has no parent, and are no
+modules of the reactor; CI builds each against the branch's build. Copy one to start your own.
+
+- [`plugin-template`](plugin-template): a plug-in, the query language `lines`, on the plug-in API and the test kit
+  ([Plug-ins](../docs/developer/plugins.md)).
+- [`embedding`](embedding): an application that embeds dc on the module path: it reads, checks, dry-runs and runs a
+  specification, and its test runs it against a scripted source ([Embedding dc](../docs/developer/embedding.md)).
 
 ## Specifications
 

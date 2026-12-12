@@ -278,7 +278,7 @@ answers with its own version of the feature when that version reads the one aske
 With these documents, `POST /specifications/validate`, which gives each diagnostic with its place in the text, and
 the dry run of one page (`POST /specifications/dry-run`), a tool has what it needs without reading dc's code. A
 provider of functions has a document of the same form. The sample provider of dc's tests gives
-[`sign-1.json`](../../data-collector-samples/enhetsregisteret-worker/src/test/resources/language/sign-1.json).
+[`sign-1.json`](../../data-collector-integration-tests/src/test/resources/language/sign-1.json).
 
 ## The grammar of the colours
 

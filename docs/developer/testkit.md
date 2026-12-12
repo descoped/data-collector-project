@@ -112,7 +112,7 @@ dc's own tests reach of it is not in the jars ([below](#testing-a-plug-in)). `Te
 jars to that.
 
 On the class path alone, where the kit and the secrets client are in the unnamed module, the native access is
-`--enable-native-access=ALL-UNNAMED` instead. This repository's samples run so (`data-collector-samples/pom.xml`).
+`--enable-native-access=ALL-UNNAMED` instead. This repository's integration tests run so (`data-collector-integration-tests/pom.xml`).
 
 ## A first case
 
@@ -500,7 +500,7 @@ what they mean to a user).
 
 It then asserts that the topic was empty before the first run, that the text writes the position, that the refused
 run failed and wrote nothing at or after the position, that `StreamGuarantees.broken` finds nothing, and that no page
-is kept twice in `<topic>-pages`. The source answers each run as it answered the first. The sample `embedding` tests
+is kept twice in `<topic>-pages`. The source answers each run as it answered the first. The embedding example tests
 its specification so, in `CollectTest`:
 
 ```java
@@ -537,18 +537,18 @@ what differs between two runs of its source. dc's made-up cases (`GeneratedCases
 
 A plug-in under test is a module of the test, found through its `provides` as the server finds it
 (`PluginCheck.provider` gives it to a test), and a text names it on its `uses` line. The template's tests are a whole
-example ([Write a plug-in](plugins.md#write-a-plug-in)). A sample of this repository shows the same on the class
-path, where the provider is registered in `META-INF/services`. The sample query language `lines` of `enhetsregisteret-worker` is one class,
-`LinesLanguage`, and one line in `src/test/resources/META-INF/services/io.descoped.dc.api.query.QueryLanguage`. Its
+example ([Write a plug-in](plugins.md#write-a-plug-in)). The integration tests of this repository show the same on
+the class path, where the provider is registered in `META-INF/services`. Their query language `rows` is one class,
+`RowsLanguage`, and one line in `src/test/resources/META-INF/services/io.descoped.dc.api.query.QueryLanguage`. Its
 test, `QueryLanguageProviderTest`, runs a text that uses it:
 
 ```dc
-specification LINES "lines" {
-  uses api 1, regex 1, lines 1
-  topic "lines"
+specification ROWS "rows" {
+  uses api 1, regex 1, rows 1
+  topic "rows"
 
   get list "https://api.example.test/list" {
-    items lines 'book ' key lines 'book ' | regex '^[0-9]+' {
+    items rows 'book ' key rows 'book ' | regex '^[0-9]+' {
       store item
     }
   }
@@ -556,15 +556,15 @@ specification LINES "lines" {
 ```
 
 ```java
-try (SpecificationCase lines = SpecificationCase.open().scripted(ORIGIN)) {
-    lines.source().script(request -> Answer.text(200, BODY));
+try (SpecificationCase rows = SpecificationCase.open().scripted(ORIGIN)) {
+    rows.source().script(request -> Answer.text(200, BODY));
 
-    lines.run(SPECIFICATION).assertCompleted();
+    rows.run(SPECIFICATION).assertCompleted();
 
-    assertEquals(List.of("1", "2"), lines.positions("lines"));
+    assertEquals(List.of("1", "2"), rows.positions("rows"));
     assertEquals(List.of("book 1 Dune", "book 2 Emma"),
-            lines.messages("lines").stream().map(message -> message.text("item")).toList());
-    assertEquals(List.of("GET /list"), lines.source().lines());
+            rows.messages("rows").stream().map(message -> message.text("item")).toList());
+    assertEquals(List.of("GET /list"), rows.source().lines());
 }
 ```
 
@@ -590,8 +590,8 @@ dc's own engine tests use the kit too. Core's `EngineCase` extends `Specificatio
 constructor and `runs()`, and reaches the worker's builder and the worker through `CaseEngine`, which is not in the
 kit's jars: it is in `data-collector-testkit/src/engine/java`, with a variant of the kit's package-private
 `CaseWorkers`, the class that builds a case's worker, which also gives the builder what a test gives it and keeps the
-worker. Core compiles the kit's sources without the kit's `CaseWorkers` and with that folder; the samples, on the class
-path, compile the folder into their tests, whose classes come before the kit's jar. A plug-in's tests have nothing of it
+worker. Core compiles the kit's sources without the kit's `CaseWorkers` and with that folder; the integration tests, on the
+class path, compile the folder into their tests, whose classes come before the kit's jar. A plug-in's tests have nothing of it
 to reach, on the module path or the class path. It adds what only dc's tests ask of the engine, such as shared host
 limiters and a resolver of its own. [The build](build.md)
 describes those tests.

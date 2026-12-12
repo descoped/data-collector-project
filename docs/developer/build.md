@@ -46,6 +46,7 @@ service, except the tests tagged `live` (see [Live tests](#live-tests)), which t
 | `<module>/pom.xml` | The dependencies of the module, its `lint.exclusions`, and the `argLine` of its tests where it needs one. |
 | `<module>/src/main/java/module-info.java` | The module descriptor of every module but testutils, testkit-base and testkit. |
 | `examples/plugin-template` | A plug-in built as an outsider builds one, on the published plug-in API, test kit and BOM; no module of the reactor ([Plug-in template](#ci)). |
+| `examples/embedding` | An application that embeds dc, built as an outsider builds one, on the published core, dsl-model, content store `rawdata`, test kit and BOM; no module of the reactor ([Embedding](#ci)). |
 | `mvnw`, `mvnw.cmd`, `.mvn/wrapper/maven-wrapper.properties` | The Maven wrapper: which Maven is used, and the checksum of its download. |
 | `.mvn/maven.config` | The options of every Maven build: `-T 1C`, the modules in parallel, one thread for each core. |
 | `.github/workflows/ci.yml` | The build in GitHub Actions, the images built and started, and the publication of the SNAPSHOTs. |
@@ -81,19 +82,21 @@ The root POM is the parent of every module and lists them in `<modules>` in the 
 | `data-collector-core` | `io.descoped.dc.core` | yes | yes |
 | `data-collector-testkit` | `io.descoped.dc.testkit` | yes | yes |
 | `data-collector-server` | `io.descoped.dc.server` | no | yes |
-| `data-collector-samples` | its submodule `embedding` is `io.descoped.dc.samples.embedding`; the rest are on the class path | no | no |
+| `data-collector-integration-tests` | none (class path) | no | no |
 | `collectors` | each collector's tests a module of their own, `io.descoped.dc.collectors.<name>.tests` | no | no |
 | `data-collector-coverage` | none (packaging `pom`) | no | no |
 
 What each module holds and how they depend on each other is in [the architecture](architecture.md).
 
-`data-collector-samples` is an aggregator of two submodules (group `io.descoped.dc.samples`): `embedding` and
-`enhetsregisteret-worker`.
-The parent of `embedding` is the root POM, so that it depends on what an application that embeds dc depends on and
-nothing more. The samples and both kinds of simulators are neither installed nor deployed (`maven.install.skip`,
-`maven.deploy.skip`), and the samples have no Javadoc (`maven.javadoc.skip`).
-`enhetsregisteret-worker` is built after every module of dc and has each on its class path, which is why
-`SdkBoundaryTest` runs there.
+`data-collector-integration-tests` runs dc on the class path with its plug-ins and the test providers installed from
+`META-INF/services` (packages `io.descoped.dc.integration.<feature>`). It and the simulators are neither installed nor
+deployed (`maven.install.skip`, `maven.deploy.skip`), and it has no Javadoc (`maven.javadoc.skip`). It is built after
+every module of dc and has each on its class path, which is why `SdkBoundaryTest` runs there.
+
+Two folders of `examples` are built as someone outside this repository builds against dc, and are no modules of the
+reactor: the plug-in template (`examples/plugin-template`, [Plug-ins](plugins.md)) and the embedding example
+(`examples/embedding`, [Embedding dc](embedding.md)). Each has a POM of its own with no parent, the BOM and
+`dc.version`, and a CI job of its own builds it against the reactor's build.
 
 `collectors` is the parent and aggregator of the collectors, one submodule each: `brreg`, `graph`, `moveit`, `sirius`,
 `toll-tvinn`, `altinn3`, `freg` and `confluence`. A collector is the specifications of one domain, in its `specs`
@@ -102,7 +105,7 @@ folder, with their tests, the simulator of the source and its golden runs
 `data-collector-collectors-<name>`. The collectors' POM gives them their group, `io.descoped.dc.collectors`, and that
 none is published, and nothing else: no dependency, plug-in or argument of the tests, which each collector declares
 for itself.
-The collectors are tests only and no part of dc: they are neither installed, deployed nor published, as the samples.
+The collectors are tests only and no part of dc: they are neither installed, deployed nor published, as the integration tests.
 
 ### One reactor, one version
 
@@ -179,7 +182,7 @@ a time, when a build's log must be read in order or a fault seems to depend on t
 For each module, in reactor order:
 
 1. `enforcer:enforce` checks the JDK (`requireJavaVersion` `${java.version}`, 27 or newer) and Maven. For the root, the
-   BOM and the samples' aggregator, which have packaging `pom`, this is all.
+   BOM, the collectors' aggregator and the coverage, which have packaging `pom`, this is all.
 2. The resources are copied and the main code is compiled, as a named module where there is a `module-info.java`,
    with the rules of [Compiling](#compiling).
 3. The test code is compiled into the module (patch mode), with the same rules and two lint categories fewer.
@@ -244,8 +247,8 @@ the Foreign Function and Memory API, and the client refuses to start without nat
 `native-access.argLine` is `--enable-native-access=io.descoped.safe` in the root POM and comes after
 `${preview.argLine}` in every Surefire `argLine`. A module whose tests make no secrets client sets it empty: the
 API, the DSL, the DSL model, the discarding content store, the CSS query language, the browser fetcher, testutils, testkit-base,
-testkit, simulators and the sample `embedding`. The samples on the class path, where the secrets client is in the unnamed module,
-set it to `--enable-native-access=ALL-UNNAMED`. The tests of the connector `sharepoint` and of the template run on the
+testkit and simulators. The integration tests, on the class path, where the secrets client is in the unnamed
+module, set it to `--enable-native-access=ALL-UNNAMED`. The tests of the connector `sharepoint` and of the template run on the
 module path and keep `io.descoped.safe`.
 
 The root POM's Surefire `argLine` is `@{argLine} ${preview.argLine} ${native-access.argLine} ${tmpdir.argLine}`, where
@@ -255,7 +258,7 @@ of the JVM, because the JDK reads the property once, when it starts; a test that
 Surefire an `argLine` of its own starts it the same way. `@{argLine}` is where the profile `coverage` puts the JaCoCo
 agent, late, when the tests start; the root POM defines `argLine` empty for a build without it. A module that leaves
 out `@{argLine}` reports no coverage. The `argLine`s of the modules add what their tests need: `-Xmx1500m` in core,
-testutils, the server and the samples, `--add-modules` and `--add-reads` for `java.net.http` in the server base and
+testutils, the server and the integration tests, `--add-modules` and `--add-reads` for `java.net.http` in the server base and
 the server, and in the server the opens and exports that lmdbjava and the plug-in tests need.
 
 ### Compiling
@@ -296,14 +299,14 @@ testutils, which runs on the class path, sets `detectOfflineLinks` to `false`.
 
 ### JPMS
 
-Every module but testutils is a named module, the sample `embedding` too, and the test kit's two:
+Every module with main code but testutils is a named module, and the test kit's two:
 `io.descoped.dc.testkit.base` and `io.descoped.dc.testkit`, whose `module-info.java` is in `src/main/module`: core
 compiles the kit's `src/main/java` into its own tests, where javac would read a descriptor it found there. Which module
 requires which, and the rules of `requires transitive`, `provides`, `uses` and `META-INF/services`, are in [the
 architecture](architecture.md). The build checks them in four places: the compiler, which reads each descriptor;
 `PluginApiTest` (data-collector-api), which holds what the plug-in API may expose; `EmbeddingApiTest`
 (data-collector-core), `TestKitApiTest` (data-collector-testkit) and `TestKitBaseApiTest` (data-collector-testkit-base),
-which hold the embedding API and the test kit; and `SdkBoundaryTest` (enhetsregisteret-worker), which reads the
+which hold the embedding API and the test kit; and `SdkBoundaryTest` (data-collector-integration-tests), which reads the
 descriptor, classes and resources of every module from the built reactor and holds the boundary between the SDK and the
 plug-ins, with each plug-in's own `PluginBoundary` test, which reads the plug-in's classes, resolved dependencies and
 effective POM; a plug-in's POM sets `plugin-boundary.phase` to `generate-test-resources`, so the root POM's executions
@@ -344,7 +347,7 @@ the root POM's property of the same name, which `-P full` changes and `-D` on th
 | `GeneratedCasesTest`, made-up crawls | data-collector-core | `comparison.crawls` | 20 | 200 |
 | `GeneratedCasesTest`, made-up listings | data-collector-core | `comparison.listings` | 20 | 200 |
 | `SpendingCasesTest`, made-up budgets | data-collector-core | `comparison.spendings` | 30 | 300 |
-| `GeneratedWalksTest`, made-up walks of `catalog 1` | data-collector-samples/enhetsregisteret-worker | `comparison.walks` | 20 | 200 |
+| `GeneratedWalksTest`, made-up walks of `catalog 1` | data-collector-integration-tests | `comparison.walks` | 20 | 200 |
 | `GeneratedGrammarTest`, made-up connectors | data-collector-dsl-model | `grammar.cases` | 20 | 200 |
 | `GeneratedDraftsTest`, made-up outlines | data-collector-dsl-model | `draft.cases` | 20 | 200 |
 | `SharePointWalksTest`, made-up walks of a tenant | plugins/data-collector-connector-sharepoint | `sharepoint.walks` | 10 | 100 |
@@ -367,7 +370,7 @@ The tag filter is Surefire's `excludedGroups`, from the property `surefire.exclu
 ### JUnit 6, in patch mode
 
 The tests are JUnit 6 (`junit.version`), run by Surefire 3.6.1. In a named module the tests are compiled into the
-module and run on the module path, patched into it. testutils and the samples other than `embedding` are
+module and run on the module path, patched into it. testutils and the integration tests are
 not modules, and their tests run on the class path.
 
 The tests of a plug-in that need nothing but what the plug-in gives dc (the query language `css`, the content store
@@ -383,7 +386,7 @@ the file of arguments it writes, exports to the class path every package a modul
 the API's loader among them, so the kit's `PluginCheck` reaches it with no flag of the POM's. There reflection reaches
 every member of the kit, so the kit's jars hold no class that gives out a type of core, whatever its visibility
 (`TestKitApiTest`): what dc's own tests reach of a case's worker (`CaseEngine`) is in
-`data-collector-testkit/src/engine/java`, which core and the samples compile into their tests. `PluginBoundary` refuses an
+`data-collector-testkit/src/engine/java`, which core and the integration tests compile into their tests. `PluginBoundary` refuses an
 `argLine` or a compiler's argument that changes a module of dc. Core opens four packages to every module, for its
 tests; `OpenPackagesTest` holds them to the tests' anchor class alone. Every plug-in has a test that loads it as the server loads it
 (`PluginCheck.assertLoads`).
@@ -638,10 +641,11 @@ The jobs, in the order they start:
 | Job | What it does |
 |---|---|
 | `Compile` (`compile`) | Builds the reactor once: `./mvnw --update-snapshots install -DskipTests -P coverage -Dmaven.install.skip=false`, into the runner's own local repository, which is thrown away with it. `--update-snapshots` takes a SNAPSHOT dependency at its newest build. It hands on the artifact `build`: every module's `target` folder and `io/descoped` of the local repository (dc's modules as installed, the Descoped libraries as resolved), each a `tar.zst`. It then takes dc's modules out of the repository and saves the Maven cache (`~/.m2/repository` and `~/.m2/wrapper`, keyed on every `pom.xml` and the wrapper's properties), once for each set of POMs; a pull request reads master's when its POMs are master's. |
-| `Test (...)` (`test`) | Seven jobs at once, each about as long as the others: core twice, its tests split by name with Surefire's `-Dtest` (its golden runs, made-up cases and limits; the rest); `SharePoint`; `server`; `browser, PostgreSQL and the collectors` (those still on the class path, but Confluence); `samples`; and `the language, the test kit, the collectors on the kit, Confluence and the rest`, which takes every module the others do not name, so a new module is tested without a change to the workflow. Each restores the build, runs `./mvnw --no-snapshot-updates verify -pl <its modules>` (with `-P coverage` when the analysis runs, its JaCoCo data kept for SonarCloud, and `-P full` in the full tier), and starts only the services its tests need: the third starts PostgreSQL, Lightpanda and Chromium and sets the `DC_*` variables of [Tests that need a service](#tests-that-need-a-service). |
+| `Test (...)` (`test`) | Seven jobs at once, each about as long as the others: core twice, its tests split by name with Surefire's `-Dtest` (its golden runs, made-up cases and limits; the rest); `SharePoint`; `server`; `browser and PostgreSQL`; `integration tests`; and `the language, the test kit, the collectors and the rest`, which takes every module the others do not name, so a new module is tested without a change to the workflow. Each restores the build, runs `./mvnw --no-snapshot-updates verify -pl <its modules>` (with `-P coverage` when the analysis runs, its JaCoCo data kept for SonarCloud, and `-P full` in the full tier), and starts only the services its tests need: the third starts PostgreSQL, Lightpanda and Chromium and sets the `DC_*` variables of [Tests that need a service](#tests-that-need-a-service). |
 | `Made-up cases on one processor` | In the full tier only: `GeneratedCasesTest` of core again, at its full counts (`-P full`), with `JDK_JAVA_OPTIONS=-XX:ActiveProcessorCount=1` and `-Djacoco.skip=true`. |
 | `Javadoc` | `./mvnw javadoc:javadoc` of every module, doclint's warnings failing it. |
 | `Plug-in template` | Builds `examples/plugin-template` with `-f` and `--no-snapshot-updates`, as an outsider builds a plug-in, on the plug-in API, the test kit and the BOM that `Compile` installed: on the branch's artifacts, never on a newer SNAPSHOT of maven.descoped.io. On a machine of your own, install them into a folder you throw away: `-Dmaven.repo.local=<folder> --no-snapshot-updates install -pl data-collector-bom,data-collector-testkit -am -DskipTests`, then the template's build with the same two options. |
+| `Embedding` | Builds `examples/embedding` in the same way, on core, dsl-model, the content store `rawdata`, the test kit and the BOM that `Compile` installed; on a machine of your own, as the template, with `data-collector-core,data-collector-dsl-model,plugins/data-collector-content-store-rawdata` beside the BOM and the kit in `-pl`. |
 | `Images` | Builds the three images (`regular`, `distroless`, `debug`) from the build's jars for the runner's platform, pushes none, checks each (below), and starts the stack. |
 | `SonarCloud` (`sonar`) | After the test jobs, on a pull request and a push to `master`: their JaCoCo data put back at each module (core's two jobs' joined), then `verify -DskipTests` with `-P sonar,coverage`, which writes each module's report and the reactor's (`data-collector-coverage`) without compiling again, and the scanner with the secret `SONARCLOUD_TOKEN`. On a pull request it waits for the quality gate (`sonar.qualitygate.wait`) and fails the build when the gate fails. On `master` it has `continue-on-error`, so an outage or a fault of the token does not fail master's build. A pull request from a fork gets no secrets, so it is built and tested but not analysed. |
 | `Build (JDK 27)` (`build`) | Passes when every job above passed or was left out on purpose (`SonarCloud`; `Made-up cases on one processor` in the fast tier, which in the full tier must pass); the check `release.yml` asks for by name. |
@@ -776,7 +780,7 @@ offers a later major when there is one.
 The job `snapshot` of `ci.yml` publishes the SNAPSHOTs of the modules, each jar with its sources jar, to Descoped's
 repository of SNAPSHOTs in AWS CodeArtifact, which is read publicly at <https://maven.descoped.io/>. They are for
 development across repositories: a plug-in or an application built against the SDK (see
-[the SDK](sdk.md#depending-on-the-sdk)). Every module is published but the samples, the collectors and the
+[the SDK](sdk.md#depending-on-the-sdk)). Every module is published but the integration tests, the collectors and the
 simulators. Only CI publishes; no developer deploys by hand.
 
 It runs when `build` has passed, and only:

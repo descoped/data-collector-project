@@ -60,8 +60,8 @@ by a name a specification gives.
 | Kind | Interface (`io.descoped.dc.api...`) | How dc chooses it | Contract (`io.descoped.dc.testkit.contract`; a connector's `io.descoped.dc.testkit.connector`, a reader's `io.descoped.dc.testkit.draft`) | Example in this repository |
 |---|---|---|---|---|
 | Query language | `query.QueryLanguage` | by its name, on the `uses` line and in each query | `QueryLanguageContract` | `css` (data-collector-query-css), `lines` ([the template](#write-a-plug-in)) |
-| Functions | `function.FunctionProvider` | by its name, on the `uses` line and in each call | `FunctionProviderContract` | `sign` (the samples) |
-| Request signers | `signing.SignerProvider` | by its name, on the `uses` line and in `signed by` | `SignerProviderContract` | `hmac`, `jws` (the samples) |
+| Functions | `function.FunctionProvider` | by its name, on the `uses` line and in each call | `FunctionProviderContract` | `sign` (the integration tests) |
+| Request signers | `signing.SignerProvider` | by its name, on the `uses` line and in `signed by` | `SignerProviderContract` | `hmac`, `jws` (the integration tests) |
 | Fetcher | `fetch.FetcherProvider` | by its name, on the `uses` line and in `fetch with` | `FetcherContract` | `browser` (data-collector-fetcher-browser) |
 | Connector | `connector.ConnectorProvider` | by its name, on the `uses` line and as its function's word | `ConnectorGrammarContract`, `ConnectorContract` (data-collector-testkit) | `sharepoint` (data-collector-connector-sharepoint) |
 | Content store | `content.ContentStoreInitializer` | by its name, `content.store` | `ContentStoreContract` | `rawdata`, `discarding` (the content stores) |
@@ -525,7 +525,7 @@ The `ArgumentType` of an argument is `TEXT` (the function gets a `String`), `WHO
 (a `Boolean`) or `ANY`. `KEY` is for a signer only; a function never takes one. A name passes the value it holds, as a
 query gave it, and a setting that is not set is `null`.
 
-The samples' provider `sign` (`io.descoped.dc.samples.functions.TestFunctions`) gives `sign.hmac`:
+The integration tests' provider `sign` (`io.descoped.dc.integration.functions.TestFunctions`) gives `sign.hmac`:
 
 ```java
 @Override
@@ -634,7 +634,7 @@ which signs bytes and never gives the private key:
 | `publicKey()`, `certificates()`, `certificate()` | The public key and its certificate chain, own certificate first. |
 | `sign(algorithm, content)` | The signature as JOSE writes it (for ECDSA the two numbers, not DER). |
 
-The key is read into guarded memory for each signature and closed when it is made. The samples' signer `jws.sign`
+The key is read into guarded memory for each signature and closed when it is made. The integration tests' signer `jws.sign`
 uses one:
 
 ```java
@@ -654,7 +654,7 @@ signers.put("sign", new ProvidedSigner("Signs the method, the path with its quer
         }));
 ```
 
-A text that signs every request to its source with the samples' `hmac.sha256` (shortened from `SignersTest`):
+A text that signs every request to its source with the integration tests' `hmac.sha256` (shortened from `SignersTest`):
 
 ```dc
 specification SIGNED "signed requests" {
@@ -979,7 +979,7 @@ URL's origin (a fetcher of a folder of files does not). `configuration()` gives 
 endpoint. `sessionOptions(site)` gives the options of a session at the site's session pages, and
 `sessionsTypeNothing()` says why a provider's sessions type nothing (a test's double that runs no browser). The
 `browser` fetcher runs its contract against scripted browsers of its own tests (`ScriptedBrowser`, `ScriptedChromium`,
-in its tests' package `simulator`, which the journeys of the samples take from its test jar):
+in its tests' package `simulator`, which the journeys of the integration tests take from its test jar):
 
 ```java
 @Override
@@ -1164,11 +1164,10 @@ codes its walk gives and its check never does; `documents()`, the documents of i
 by default ([The documents of a plug-in's feature](#the-documents-of-a-plug-ins-feature)); `earlierDocuments()`, the
 JSON documents of the earlier minors of its major; `loggers()`.
 
-The test connector `catalog 1` has its golden document in two places, each the copy its own test holds:
-`data-collector-testkit/src/test/resources/language/catalog-1.json` (the contract's test, beside its reference and
-grammar, which `documents()` puts there) and
-`data-collector-samples/enhetsregisteret-worker/src/test/resources/language/catalog-1.json` (`ConnectorsDocumentTest`,
-the document a deployment's server gives). A change to its words changes both, and `-Dgolden.update=true` writes both.
+The test connector `catalog 1` has its golden document in
+`data-collector-testkit/src/test/resources/language/catalog-1.json`, which the contract's test writes beside its
+reference and grammar (`documents()`, `-Dgolden.update=true`). `ConnectorsDocumentTest` of the integration tests holds
+the document a deployment's server gives, from the connector dc installs, to that one file.
 
 | Test | Holds |
 |---|---|

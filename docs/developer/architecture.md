@@ -57,7 +57,7 @@ The code has some words of its own:
 
 dc is one Maven reactor with the group `io.descoped.dc` and one version, which every module has. Every module with
 main code is a named JPMS module, except the test harness of dc's own tests (testutils), which runs on the class
-path. The samples other than `embedding` have tests only.
+path. The integration tests and the collectors have tests only.
 
 | Maven module | JPMS module | What it is for |
 |---|---|---|
@@ -81,7 +81,7 @@ path. The samples other than `embedding` have tests only.
 | `data-collector-testkit-base` | `io.descoped.dc.testkit.base` | The part of the test kit that runs no specification: the scripted source, the host of simulated sources, an OAuth issuer, recorded answers, a simulated web site and a host with a capacity (`io.descoped.dc.testkit.simulator`), keys and their certificates (`TestKey`), the contracts of the plug-ins (`io.descoped.dc.testkit.contract`), the documents of a plug-in's feature (`FeatureDocuments`), golden files and the golden file of a stream, a content store that refuses a publish, the captured log and the heap canary. It depends on the plug-in API and the language, not on core, and serves its sources with an HTTP/1.1 server of its own (`io.descoped.dc.testkit.http`, not exported), so no HTTP server of a library is on a plug-in's test path. |
 | `data-collector-testkit` | `io.descoped.dc.testkit` | The test kit for authors of specifications and plug-ins ([The test kit](testkit.md)): it runs texts with dc against a scripted source on a host of its own, and holds the contracts of a connector. It builds on the base, and needs nothing of testutils. |
 | `simulators/<provider>` (`data-collector-simulator-<provider>`) | `io.descoped.dc.simulator.<provider>` | The simulators of closed sources, framework of the tests on the kit's base alone: Maskinporten in its two environments (`maskinporten`), the login of a tenant of Microsoft Entra ID (`entra`), an issuer of HelseID's shape (`helseid`) and a tenant of SharePoint Online as Microsoft Graph shows it (`graph`), each from the provider's public documentation and served by a case for its origins. A plug-in's or a collector's tests may use them. Not published. |
-| `data-collector-samples` | `io.descoped.dc.samples.embedding` for `embedding`; the others none | Example specifications run as tests, the sample `embedding`, and `SdkBoundaryTest`. Not published. |
+| `data-collector-integration-tests` | none (class path) | dc run as tests on the class path, with its plug-ins and the test providers installed from `META-INF/services` (`io.descoped.dc.integration.<feature>`), and `SdkBoundaryTest`. Not published. |
 | `collectors` | each collector's tests a module of their own, `io.descoped.dc.collectors.<name>.tests` | The collectors: the specifications of one domain each, with their tests and the simulator of their source ([the collectors](../../collectors/README.md)). No part of dc, not published. |
 | `data-collector-coverage` | none | Build only: the reactor's coverage report, every module's classes from every module's tests, which SonarCloud imports. Not published. |
 
@@ -89,7 +89,7 @@ path. The samples other than `embedding` have tests only.
 
 Solid arrows are `requires` in `module-info.java`, the label `transitive` where it is `requires transitive`. Dashed
 arrows are the server's and the test kit's `runtime` dependencies in the POM, which no module requires: dc finds those
-providers through the `uses` of the API module. The test libraries and the samples are drawn by their POM
+providers through the `uses` of the API module. The test libraries and the integration tests are drawn by their POM
 dependencies.
 
 ```mermaid
@@ -111,7 +111,7 @@ flowchart BT
     testkitbase["testkit-base"]
     simulator["simulator-*<br/>io.descoped.dc.simulator.*"]
     testkit["testkit"]
-    samples["samples"]
+    integration["integration-tests"]
     dslmodel -->|transitive| api
     dslmodel --> dsl
     core -->|transitive| api
@@ -138,8 +138,8 @@ flowchart BT
     testkit --> dslmodel
     testkit --> testkitbase
     testkit -.->|runtime| rawdata
-    samples --> server
-    samples --> testkit
+    integration --> server
+    integration --> testkit
     style core fill:#dbeafe,stroke:#2563eb,color:#0f172a
     style api fill:#dcfce7,stroke:#16a34a,color:#0f172a
     linkStyle default stroke:#64748b,stroke-width:2px
@@ -172,8 +172,10 @@ flowchart BT
   kit's sources into its own test classes, so the kit can only use what core's tests have. That is why the kit has a
   base that depends on no engine: the plug-ins core's tests use (`css`, `rawdata`, `discarding`) test with the base,
   and a test dependency of theirs on the kit, which depends on core, would be a cycle of the reactor.
-- `data-collector-samples` is built last. Its module `enhetsregisteret-worker` has every module of the reactor on its
-  test path, for `SdkBoundaryTest`.
+- `data-collector-integration-tests` is built last but the coverage. It has every module of the reactor on its test
+  path, for `SdkBoundaryTest`.
+- The embedding example (`examples/embedding`) is no module of the reactor: it is built as an application outside
+  this repository builds, against the published coordinates ([Embedding dc](embedding.md)).
 
 The Descoped libraries the modules require are service-provider-api (`io.descoped.service.provider.api`: core,
 `rawdata`, the application), secrets-client (`io.descoped.secrets.api`: core, `rawdata`, `postgres`, the
@@ -528,8 +530,7 @@ table or it is a defect; a provider gets no limit or feature of its own.
 | The last message (`last`) | Gives the topic's last message, decrypted, as soon as the publish returns. | None: every topic is empty, so a run on it starts from nothing. |
 
 The server's image ships `rawdata`, its default (`content.store=rawdata`), and `discarding`, which does nothing
-unless an operator names it. `discarding` is the default of a `Worker` built without `content.store`, which the tests
-and the samples use. A record dc writes itself, such as a crawl's commit
+unless an operator names it. `discarding` is the default of a `Worker` built without `content.store`, which tests use. A record dc writes itself, such as a crawl's commit
 record, has no request: its manifest entry has the resource type `record` and no URL, kind or HTTP info.
 [Plug-ins](plugins.md) tells how to write a content store; [Security](../user/security.md) has the encryption of
 content.
@@ -541,7 +542,7 @@ inside a callback. Java's HTTP client and TLS take a header and a URL as a `Stri
 that goes into a request is on the heap for a while. dc copies it as late as it can and wipes the arrays that are its
 own once they are used. It cannot wipe the rest. `SecretsWipedTest` (data-collector-core) holds what dc wipes, with a
 heap canary that the refresh token a secrets provider holds is on no part of the heap of the JVM whose login sends it,
-and `JourneyOAuthTest` (data-collector-samples, where a journey runs) what a login of the authorization code grant
+and `JourneyOAuthTest` (data-collector-integration-tests, where a journey runs) what a login of the authorization code grant
 wipes.
 
 A `String` cannot be overwritten. It is garbage once nothing refers to it, and its characters stay in memory until

@@ -1,4 +1,4 @@
-package io.descoped.dc.samples.embedding;
+package io.descoped.dc.examples.embedding;
 
 import io.descoped.dc.api.content.ContentStore;
 import io.descoped.dc.api.content.ContentStoreInitializer;

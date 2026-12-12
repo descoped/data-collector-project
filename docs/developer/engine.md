@@ -755,7 +755,7 @@ hand-over.
 Tests: `compile/JourneyChecksTest`; `ApiJourneyTest` (a journey by requests against the scripted source);
 `ApiJourneyResumeTest` (a stop at each request and after the hand-over, a new pass, other values, a restart, a job
 that expired after the hand-over, the kept answer's manifest, no secret or URL at another origin kept whole);
-`JourneyRunTest` in data-collector-samples (`engine`), against the scripted Chromium of the test harness;
+`JourneyRunTest` in data-collector-integration-tests (`engine`), against the scripted Chromium of the test harness;
 `ChromiumTest` in data-collector-fetcher-browser, behind Squid.
 
 ## A connector's walk
@@ -821,7 +821,7 @@ call after it throws it again, and when the walk returns, also after it caught i
 The walk's settings are `data.collector.walk.checkpoint-records` and `data.collector.walk.checkpoint-bytes`
 (`WalkSettings`), and the connector reads its own keys under `data.collector.connector.<name>.`.
 
-Tests: `connector/ConnectorChecksTest`; and in data-collector-samples (`connector`), where the test connectors are
+Tests: `connector/ConnectorChecksTest`; and in data-collector-integration-tests (`connector`), where the test connectors are
 registered as a deployment registers its own, `ConnectorRunTest` (the stream and its records, a run stopped at every
 position on one place and four, a shelf started over, checkpoints of every size, a setting in a URL and a header
 masked, the rules, a stop the walk catches, a group left open, with `catalog 1` and the probe of `ProbeConnector`), and the 200 made-up walks of `GeneratedWalksTest`, each held pass by pass to

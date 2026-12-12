@@ -1,4 +1,4 @@
-package io.descoped.dc.samples.embedding;
+package io.descoped.dc.examples.embedding;
 
 import io.descoped.dc.api.model.Specification;
 import io.descoped.dc.core.executor.DryRun;
@@ -32,7 +32,7 @@ class CollectTest {
 
     @Test
     void thatTheApplicationAndCoreAreNamedModules() {
-        assertEquals("io.descoped.dc.samples.embedding", Collect.class.getModule().getName());
+        assertEquals("io.descoped.dc.examples.embedding", Collect.class.getModule().getName());
         assertEquals("io.descoped.dc.core", Worker.class.getModule().getName());
     }
 

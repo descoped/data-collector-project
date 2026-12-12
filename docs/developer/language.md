@@ -522,7 +522,7 @@ puts them together.
 `BuiltIn.LANGUAGE.taken(name)` is true for every word of the built-in features, every reserved word and the name of
 every built-in feature. `QueryLanguages`, `FunctionProviders`, `SignerProviders` and `FetcherProviders` refuse a
 provider whose name is taken, and `FetcherProviders` also refuses `http`, dc's own fetcher. `language()` is the one
-`Language` of every feature, which refuses a name or a word another feature has; the server, the embedding sample
+`Language` of every feature, which refuses a name or a word another feature has; the server, the embedding example
 and the test kit read a text in it (`SpecificationCheck.language()`), so a text reads as dc reads it.
 
 `ModelFeatures.check(model, features)` is the first check of the compile, so it also covers a model built in code.

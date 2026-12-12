@@ -13,8 +13,8 @@ name: CI
 # before the merge and not in another round after it; master's analysis records only.
 # The work is split into jobs that run at once, so a round trip takes about as long as the longest of them: the job
 # Compile builds the reactor once and hands it on (the artifact build), and the test jobs, the made-up cases, the
-# Javadoc, the plug-in template and the images each start from it, without compiling a module of dc again; SonarCloud
-# comes after the tests, with their coverage. Every job restores one Maven cache, which Compile saves. The job
+# Javadoc, the plug-in template, the embedding example and the images each start from it, without compiling a module
+# of dc again; SonarCloud comes after the tests, with their coverage. Every job restores one Maven cache, which Compile saves. The job
 # Build (JDK 27) passes when every other job passed: it is the check release.yml asks for.
 # After the build is green, a push to master, or a run by hand on a branch, publishes SNAPSHOTs to maven.descoped.io
 # (job snapshot), never a release. Releases, the images on Docker Hub, are made only by release.yml
@@ -207,11 +207,11 @@ jobs:
             modules: plugins/data-collector-fetcher-browser,plugins/data-collector-limits-postgres
           - name: integration tests
             key: integration-tests
-            modules: data-collector-integration-tests,data-collector-samples,data-collector-samples/embedding
+            modules: data-collector-integration-tests
           - name: the language, the test kit, the collectors and the rest
             key: rest
             modules: >-
-              !data-collector-core,!plugins/data-collector-connector-sharepoint,!data-collector-server,!plugins/data-collector-fetcher-browser,!plugins/data-collector-limits-postgres,!data-collector-integration-tests,!data-collector-samples,!data-collector-samples/embedding,!data-collector-coverage
+              !data-collector-core,!plugins/data-collector-connector-sharepoint,!data-collector-server,!plugins/data-collector-fetcher-browser,!plugins/data-collector-limits-postgres,!data-collector-integration-tests,!data-collector-coverage
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
@@ -437,6 +437,38 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: test-reports-plugin-template-${{ github.run_attempt }}
+          path: '**/target/surefire-reports/'
+          retention-days: 7
+          if-no-files-found: ignore
+
+  # The embedding example (examples/embedding), an application that embeds dc, built as someone outside this repository
+  # builds one, as the plug-in template is: against the coordinates of core, the language's reader, the content store
+  # rawdata and the test kit, which the job Compile installed in the local repository of its runner, of the reactor's
+  # version (-Ddc.version; SdkBoundaryTest holds the example's own dc.version to it). It is no module of the reactor
+  # and is published nowhere. Its application runs on the module path, and its test runs it against a scripted source.
+  embedding:
+    name: Embedding
+    needs: compile
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/restore-build
+
+      - name: Embedding
+        run: |
+          version="$(./mvnw --batch-mode --quiet help:evaluate -Dexpression=project.version -DforceStdout)"
+          ./mvnw --batch-mode --no-transfer-progress --no-snapshot-updates \
+            -f examples/embedding/pom.xml "-Ddc.version=$version" verify
+
+      - name: Keep the test reports of a failed build
+        if: failure() || cancelled()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: test-reports-embedding-${{ github.run_attempt }}
           path: '**/target/surefire-reports/'
           retention-days: 7
           if-no-files-found: ignore
@@ -675,7 +707,7 @@ jobs:
     name: >-
       ${{ (github.event.action == 'labeled' && github.event.label.name != 'full-tests')
       && 'Build (JDK 27), not run for a label' || 'Build (JDK 27)' }}
-    needs: [compile, test, made-up-cases, javadoc, plugin-template, images, sonar]
+    needs: [compile, test, made-up-cases, javadoc, plugin-template, embedding, images, sonar]
     if: always() && (github.event.action != 'labeled' || github.event.label.name == 'full-tests')
     runs-on: ubuntu-latest
     timeout-minutes: 5

@@ -55,18 +55,20 @@ matches none of them with a record pattern.
 
 ## The worked example
 
-`data-collector-samples/embedding` is an application that embeds dc. It is a named module, and its test runs it in
-the build of the repository. Its root POM is the root of the reactor, so its POM has what an application needs and no
-more.
+`examples/embedding` is an application that embeds dc, built as an application outside this repository is: its POM
+has no parent and takes dc at its published coordinates, with the BOM and the version of dc it is built against
+(`dc.version`), so it has what an application needs and no more. It is a named module, and CI's job `Embedding`
+builds it and runs its test against the reactor's build ([Building dc](build.md#ci)). Copy the folder to start an
+application of your own.
 
 | File | What it is |
 |---|---|
-| `pom.xml` | the dependencies: core, dsl-model, the `rawdata` content store at scope `runtime`, and the test kit for the test |
-| `src/main/java/module-info.java` | the module `io.descoped.dc.samples.embedding`, which requires core and dsl-model |
-| `src/main/java/io/descoped/dc/samples/embedding/Collect.java` | reads, checks, dry-runs and runs the specification, and reads the stream back |
+| `pom.xml` | the repository of dc's SNAPSHOTs, the BOM, `dc.version`, release 27, the dependencies (core, dsl-model, the `rawdata` content store at scope `runtime`, and the test kit for the test) and Surefire's flags of the JVM |
+| `src/main/java/module-info.java` | the module `io.descoped.dc.examples.embedding`, which requires core and dsl-model |
+| `src/main/java/io/descoped/dc/examples/embedding/Collect.java` | reads, checks, dry-runs and runs the specification, and reads the stream back |
 | `src/main/resources/events.dc` | the specification: a feed of JSON pages |
 | `src/main/resources/page.json` | a saved page, for the dry run |
-| `src/test/java/io/descoped/dc/samples/embedding/CollectTest.java` | runs `Collect` against a scripted source, and tests the specification with the test kit |
+| `src/test/java/io/descoped/dc/examples/embedding/CollectTest.java` | runs `Collect` against a scripted source, and tests the specification with the test kit |
 
 The specification pages through `/events?page=1`, `/events?page=2` and on, stores each entry under its `id`, and ends
 when `next` is `null`:
@@ -139,7 +141,7 @@ and of safe-buffers, the guarded memory they keep secrets in, and depends on the
 
 A worker built without a content store makes one from the configuration key `content.store`, which is
 `discarding` when the configuration does not set it. Core does not bring that content store, so such a worker fails to
-build unless `data-collector-content-store-discarding` is on the path. The sample gives its worker a store
+build unless `data-collector-content-store-discarding` is on the path. The example gives its worker a store
 it opened itself, as the section [Building a worker](#building-a-worker) shows.
 
 ## The module and the flags of the JVM
@@ -148,7 +150,7 @@ On the module path, an application requires core and dsl-model. Core requires th
 application reads `io.descoped.dc.api` too:
 
 ```java
-module io.descoped.dc.samples.embedding {
+module io.descoped.dc.examples.embedding {
     requires io.descoped.dc.core; // gives the plug-in API, io.descoped.dc.api, too
     requires io.descoped.dc.dsl.model;
 }
@@ -165,12 +167,15 @@ The JVM that runs dc takes two flags.
 | `--enable-preview` | always | dc is built for JDK 27 with its preview features on. The engine runs a run with `StructuredTaskScope`, a preview API, and the JVM loads a class that uses one only with this flag. |
 | `--enable-native-access=io.descoped.safe` | when a run reads a secret: a `secret '...'`, a login's client key or client secret, a refresh token, a content store that encrypts, a client certificate bundle | the secrets client keeps secrets in guarded native memory (module `io.descoped.safe`). Without the flag, guarded memory refuses to start, with a message that names the flag. On the class path the module is unnamed: `--enable-native-access=ALL-UNNAMED`. |
 
-The sample reads no secret, so its test runs without native access. Its main class runs as any module does:
+The example reads no secret, so its test would run without native access; its POM gives the flag all the same, as
+an application that reads one needs it. javac needs no `--enable-preview` for an application that only calls dc: a
+class file of dc that uses a preview API is loaded at run time, never compiled against. Its main class runs as any
+module does:
 
 ```sh
 java --enable-preview --enable-native-access=io.descoped.safe \
   --module-path mods \
-  --module io.descoped.dc.samples.embedding/io.descoped.dc.samples.embedding.Collect https://events.example.org
+  --module io.descoped.dc.examples.embedding/io.descoped.dc.examples.embedding.Collect https://events.example.org
 ```
 
 The argument is the base URL that stands in for the origin the text names (see
@@ -212,7 +217,7 @@ A `ReadResult` has a model and its `SourceMap`, or [diagnostics](../glossary.md#
 - It never throws for anything in the text. A message never shows the text of a string or a raw literal, which may
   hold a secret. It names such a part by its kind, and shows a name, a word or a number, at most 40 characters of it.
 
-A diagnostic of the reader has its place in the file. With a second `start` line in the feed of the sample, it prints:
+A diagnostic of the reader has its place in the file. With a second `start` line in the feed of the example, it prints:
 
 ```
 ERROR syntax.repeated (specification) [220-225] at bad.dc:11:5: a second 'start' in the feed 'events', which has one at most; the first is at 10:5
@@ -236,7 +241,7 @@ column (from 1, the column counted in UTF-16 units), and the offsets of the part
   of a function or a step is `.part(field)`, by the name of its record component, and a login is
   `StepAddress.login(id)`.
 
-A part the model has and the text left out, such as a request without a body, has no place. For the sample,
+A part the model has and the text left out, such as a request without a body, has no place. For the example,
 `read.sourceMap().function("events")` is `events.dc:9:3`.
 
 ## Checking the model
@@ -262,7 +267,7 @@ diagnostic.
 
 `SpecificationCheck.of(model, parameters)` checks the model with values given for its parameters, as text, as a
 [task](../glossary.md#task) gives them. A name the specification has no parameter of, and a value that does not read
-as the type of its parameter's default, is an error. Given `size=10` for the sample, which has no parameters, it
+as the type of its parameter's default, is an error. Given `size=10` for the example, which has no parameters, it
 prints:
 
 ```
@@ -310,7 +315,7 @@ is not part of the embedding API.
 
 ## Building a worker
 
-`Worker.newBuilder()` gives a `WorkerBuilder`. The sample builds its worker with the model, the configuration, a
+`Worker.newBuilder()` gives a `WorkerBuilder`. The example builds its worker with the model, the configuration, a
 content store it opened and an observer of the run's end:
 
 ```java
@@ -372,7 +377,7 @@ guard.
 The configuration is a map of text keys to text values, read as they are. The worker, the engine, the content store
 provider and the secrets provider read their keys from it. A specification reads a `setting 'name'` from the key
 `spec.name`, and no other key. Every key and its default is in [the configuration reference](../user/configuration.md).
-The sample sets three:
+The example sets three:
 
 ```java
 static Map<String, String> configuration(String hostMapping) {
@@ -386,7 +391,7 @@ static Map<String, String> configuration(String hostMapping) {
 
 `data.collector.http.hostMapping` sends the requests for an origin to another base URL, as
 `https://api.example.com=http://localhost:9999` pairs separated by `;`. The manifest keeps the URL the specification
-asked for. It is meant for tests against recorded and scripted sources, and the sample's test uses it to send
+asked for. It is meant for tests against recorded and scripted sources, and the example's test uses it to send
 `https://api.example.com` to the scripted source of the test server.
 
 When the configuration does not set them, `build()` sets the connect timeout
@@ -445,7 +450,7 @@ and never shows a secret, and does not catch it by its class.
 
 ### What a run did
 
-What a run collected is in the content store. The sample reads its topic back with a consumer of the store's content
+What a run collected is in the content store. The example reads its topic back with a consumer of the store's content
 stream:
 
 ```java
@@ -517,9 +522,9 @@ function with a `process` step, and a saved response whose status `retry while` 
 | `redirect` | the origin a saved redirect leads to |
 | `crawl` | what a crawl would do with its entry (`CrawledEntry`: its outcome, kind, directives and links with their fates) |
 
-For the sample's saved page, the items are `a` and `b`, each storing its entry (`{"id":"a","title":"first"}`), `next`
+For the example's saved page, the items are `a` and `b`, each storing its entry (`{"id":"a","title":"first"}`), `next`
 is `2`, `ends` is `false`, and `keptPage` is
-`{"kind":"page","key":"e73b76a4b6540642","function":"events","values":"e3b0c44298fc1c14","page":1,"next":2}`. The sample's test asserts the items, the URL
+`{"kind":"page","key":"e73b76a4b6540642","function":"events","values":"e3b0c44298fc1c14","page":1,"next":2}`. The example's test asserts the items, the URL
 `https://api.example.com/events?page=1` and `next`, and that the scripted source got no request.
 
 ## Refusing destinations
@@ -548,7 +553,7 @@ private, link-local, shared and metadata addresses for a host the text does not 
 any host. It does not see an origin that `data.collector.http.hostMapping` sends elsewhere, where a plug-in fetcher
 connects by its own means, where a journey's browser goes by itself, or what a function, a signer, a processor, a
 content store or a secrets provider connects to. `DestinationCheckTest`, in the tests of core, holds the ways dc
-reaches an origin and the mapped origin; `DestinationCheckFetcherTest`, in the samples, holds a plug-in fetcher's.
+reaches an origin and the mapped origin; `DestinationCheckFetcherTest`, in the integration tests, holds a plug-in fetcher's.
 
 ## Printing and formatting
 
@@ -561,7 +566,7 @@ duration no unit gives exactly, a model the reader would refuse, or blocks neste
 
 For every model that prints, reading the text back gives a model equal to it, also in the order of every list and
 map. The one exception is the order of the functions: the start function is printed first. An application that builds
-or changes a model in code can print it to store it, show it or send it to a server. The sample's model prints as:
+or changes a model in code can print it to store it, show it or send it to a server. The example's model prints as:
 
 ```text
 specification events "Collect events" {
@@ -587,7 +592,7 @@ The printer puts only the blank lines of the layout, so the blank line the autho
 
 `SpecificationFormatter.format(file, text)` (module `io.descoped.dc.dsl`) prints a text in the same layout and keeps
 its comments and a blank line where the author wrote one or more. It has no options. A text with a mistake is not
-formatted: the `FormatResult` has its mistakes as `SyntaxDiagnostic`s and no text. Formatting the sample's text gives
+formatted: the `FormatResult` has its mistakes as `SyntaxDiagnostic`s and no text. Formatting the example's text gives
 it back unchanged. A text with no function gives no text and this mistake:
 
 ```
@@ -677,7 +682,7 @@ How the server is put together is in [the server](server.md).
 
 ## Testing an embedding application
 
-The sample's test runs `Collect` against the scripted source of the test server, with `data.collector.http.hostMapping`
+The example's test runs `Collect` against a scripted source on a host of its own, with `data.collector.http.hostMapping`
 sending the text's origin there, and asserts the status, the positions, the contents and the requests the source got.
 It tests the specification with the test kit's `SpecificationCase`: what it stores, and that a run interrupted at an
 entry of the second page resumes to the same stream. [The test kit](testkit.md) tells how.

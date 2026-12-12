@@ -92,7 +92,7 @@ stable, as the table says, and `TestKitApiTest` holds what they give.
 ## Depending on the SDK
 
 A project that builds on dc imports the BOM and then names each artifact without a version. No jar of dc is
-released: CI publishes SNAPSHOTs of every module but the samples, the collectors and the simulators to Descoped's
+released: CI publishes SNAPSHOTs of every module but the integration tests, the collectors and the simulators to Descoped's
 Maven repository, which anyone can read without credentials at <https://maven.descoped.io/>. It publishes
 `X.Y.Z-SNAPSHOT` on every push to `master`, and `X.Y.Z-<branch>-SNAPSHOT` on a run started by hand on another branch
 ([The build](build.md#snapshots)). How released versions will be distributed is not decided yet. A project adds the
@@ -267,7 +267,7 @@ Two tests hold the boundary, and a build that breaks it fails.
 
 So a plug-in takes and gives JDK types and dc's own records and interfaces, and brings the libraries it uses itself.
 
-`SdkBoundaryTest` runs in `data-collector-samples/enhetsregisteret-worker`, which is built last and has every module
+`SdkBoundaryTest` runs in `data-collector-integration-tests`, which is built last and has every module
 of the reactor on its class path. It reads the module descriptor, the classes and the resources of each built module.
 The SDK's modules are `io.descoped.dc.api`, `.dsl`, `.dsl.model`, `.core`, `.application`, `.server` and the test
 kit's two, `.testkit.base` and `.testkit`. The simulators of closed sources (`simulators/<provider>`, the modules
@@ -279,7 +279,7 @@ fails when
 - the plug-in API, the language (`io.descoped.dc.dsl`, `io.descoped.dc.dsl.model`) or core requires a plug-in, or a
   class or resource of theirs holds the name of a plug-in's module or package;
 - a class or resource of the plug-in API, the language or core holds the name of an agency or vendor of the closed
-  sources the samples simulate (a short list in the test); their tests may;
+  sources the collectors simulate (a short list in the test); their tests may;
 - a module at the top of the repository or under `plugins/` or `simulators/` with a `module-info.java` is not on the
   test's class path, so no module is left unread;
 - a plug-in has no test that calls the kit's `PluginBoundary` and `PluginCheck`, or its built tests are missing or
@@ -287,8 +287,9 @@ fails when
 - a simulator requires a module of dc other than `io.descoped.dc.testkit.base` and `io.descoped.dc.api` (it may name
   its domain), or a folder under `simulators/` has no `module-info.java`;
 - a collector whose tests are a named module (`src/test/java/module-info.java`) has no test that calls
-  `PluginBoundary`, or its built tests are missing or older than their sources; the collectors still on the class
-  path are listed in the test, which fails when the list is not exactly them, so it only shrinks.
+  `PluginBoundary`, or its built tests are missing or older than their sources, or a collector has no such
+  module;
+- the plug-in template or the embedding example names another `dc.version` than the reactor's version.
 
 What a plug-in takes of dc is held in the plug-in's own build, by `PluginBoundary.assertHeld(module)`
 (`io.descoped.dc.testkit.plugin`), the same assertion a plug-in written outside this repository calls
@@ -307,7 +308,7 @@ the server, testutils or the language. An artifact of dc is known by its group i
 (`io.descoped.dc` and the groups under it) and, in dc's reactor, by what a module built beside a POM of those groups
 (its own group or its parent's), whatever its folder is called.
 
-The embedding sample, `data-collector-samples/embedding`, is an application and lies below the top of the repository,
+The embedding example, `examples/embedding`, is an application built outside the reactor, as the plug-in template is,
 so the test does not read it.
 
 ## Stability and versions

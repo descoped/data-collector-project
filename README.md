@@ -106,7 +106,7 @@ decided yet. Releases of the image are made as [Releasing](docs/releasing.md) sa
 | [data-collector-testkit-base](data-collector-testkit-base) | (class path) | The part of the test kit that runs no specification: the contracts of the plug-ins, the documents of a plug-in's feature, the captured log |
 | [data-collector-testkit](data-collector-testkit) | (class path) | The test kit: run a specification against a scripted or recorded source and assert on what it did ([The test kit](docs/developer/testkit.md)) |
 | [simulators](simulators) | `io.descoped.dc.simulator.*` | The simulators of closed sources on the test kit's base: Maskinporten, Microsoft Entra ID, HelseID and Microsoft Graph's tenant, for dc's tests and the collectors'; not published |
-| [data-collector-samples](data-collector-samples) | (class path) | Example specifications run as tests; not published |
+| [data-collector-integration-tests](data-collector-integration-tests) | (class path) | dc run as tests with its plug-ins and the test providers installed, and the test of the boundary between the SDK and the plug-ins; not published |
 | [collectors](collectors) | `io.descoped.dc.collectors.<name>.tests` | The specifications of one domain each, with a simulator of the source, each a module of tests alone on the test kit; no part of dc, not published |
 | [data-collector-bom](data-collector-bom) | | Bill of materials for the published modules |
 
