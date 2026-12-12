@@ -56,15 +56,19 @@ class WriterFailureTest {
             Path topicFolder = temp.resolve(FAILING);
             assertTrue(topicFolder.toFile().setWritable(false));
             try {
+                // skipped only where the user writes to read-only folders (root, as in some containers): GitHub's
+                // runners and a developer's machine run it
                 assumeFalse(Files.isWritable(topicFolder), "this user writes to read-only folders");
                 // c fills the window, which cannot be sealed: the writer fails, with c's block on disk
+                byte[] c = large(2);
                 RuntimeException failed = assertThrows(RuntimeException.class,
-                        () -> publish(store, FAILING, "c", large(2)));
+                        () -> publish(store, FAILING, "c", c));
                 assertTrue(String.valueOf(failed.getMessage()).contains(FAILING), failed.getMessage());
                 assertTrue(((RawdataClientContentStreamProducer) failing).isClosed(), "the failed producer is closed");
 
                 // while the folder is read-only, a new producer's writer cannot recover the window: it fails too
-                assertThrows(RuntimeException.class, () -> publish(store, FAILING, "d", small("d")));
+                byte[] d = small("d");
+                assertThrows(RuntimeException.class, () -> publish(store, FAILING, "d", d));
                 publish(store, OTHER, "x2", small("x2"));
             } finally {
                 assertTrue(topicFolder.toFile().setWritable(true));

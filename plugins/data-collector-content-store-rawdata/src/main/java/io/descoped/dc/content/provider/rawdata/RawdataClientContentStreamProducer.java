@@ -150,7 +150,7 @@ public class RawdataClientContentStreamProducer implements ContentStreamProducer
             }
             try {
                 producer.publish(call.toArray(new RawdataMessage[0]));
-            } catch (RuntimeException | Error e) {
+            } catch (RuntimeException e) {
                 failed(e);
                 throw e;
             }
@@ -235,21 +235,23 @@ public class RawdataClientContentStreamProducer implements ContentStreamProducer
     @Override
     public void close() {
         if (closed.compareAndSet(false, true)) {
+            RuntimeException failure = null;
             try {
                 // Publish all remaining buffered messages
                 publishAllBufferedMessages();
-            } catch (RuntimeException | Error e) {
-                end(e);
+            } catch (RuntimeException e) {
+                failure = e;
                 throw e;
+            } finally {
+                end(failure);
             }
-            end(null);
         }
     }
 
-    // leaves the stream, then closes the client's producer; a failure of that close is thrown when nothing failed
-    // before, and suppressed in the failure before otherwise, which a failed writer's close repeats
+    // closes the client's producer, then leaves the stream, so no new producer of the topic is made while this one is
+    // still open; a failure of that close is thrown when nothing failed before, and suppressed in the failure before
+    // otherwise, which a failed writer's close repeats
     private void end(Throwable failure) {
-        left.left(this, failed.get());
         try {
             producer.close();
         } catch (RuntimeException e) {
@@ -257,6 +259,8 @@ public class RawdataClientContentStreamProducer implements ContentStreamProducer
                 throw e;
             }
             failure.addSuppressed(e);
+        } finally {
+            left.left(this, failed.get());
         }
     }
 
@@ -278,7 +282,7 @@ public class RawdataClientContentStreamProducer implements ContentStreamProducer
     public interface Left {
 
         /**
-         * Called once, when the producer closes or the client fails one of its writes, before the client's producer
+         * Called once, when the producer closes or the client fails one of its writes, after the client's producer
          * is closed.
          *
          * @param producer the producer
