@@ -216,9 +216,11 @@ final class ModelEngineRun {
                 new FunctionEvent(worker.workerId(), startKind, startId), setup.topic(), settings));
     }
 
-    // a timeout as the event of the run's start tells it, in whole seconds
-    private static int seconds(Duration timeout) {
-        return (int) Math.min(Integer.MAX_VALUE, timeout.toSeconds());
+    // a timeout as the event of the run's start tells it, in whole seconds rounded up, so a part of a second is not
+    // told as no timeout (0)
+    static int seconds(Duration timeout) {
+        long seconds = timeout.toSeconds() + (timeout.toNanosPart() == 0 ? 0 : 1);
+        return (int) Math.min(Integer.MAX_VALUE, seconds);
     }
 
     /**

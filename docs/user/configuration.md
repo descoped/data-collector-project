@@ -519,7 +519,7 @@ A specification that names a bundle when neither `data.collector.certs.directory
 | Key | Default | Meaning | Example |
 |---|---|---|---|
 | `data.collector.lmdb.directory` | `/var/lib/dc/lmdb` in the image; `lmdb` in the working directory outside it | The folder of the server's LMDB databases: the topics' indexes and the local store of host state. A path that starts with `.` is under the working directory, with `lmdb` added. | `/data/lmdb` |
-| `data.collector.lmdb.max-bytes` | `52428800` (50 MiB) | The most bytes each of those databases may grow to, 1 or more. | `209715200` |
+| `data.collector.lmdb.max-bytes` | `52428800` (50 MiB) | The most bytes each of those databases may grow to, at least `1048576` (1 MiB). | `209715200` |
 | `data.collector.integrity-check.timeout` | `PT15S` | How long the check waits for the next message of a topic before it ends. | `PT1M` |
 | `data.collector.dump.enabled` | `false` | `true` writes the messages of one topic to files as they are stored. Any value but `true`, in any case, is `false`. | `true` |
 | `data.collector.dump.topic` | none | The topic to write to files. Without a valid topic name nothing is written, and a warning is logged. | `demo-site` |

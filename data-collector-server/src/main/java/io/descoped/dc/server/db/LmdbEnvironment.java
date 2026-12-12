@@ -33,6 +33,8 @@ public class LmdbEnvironment implements AutoCloseable {
     public static final String MAX_BYTES_KEY = "data.collector.lmdb.max-bytes";
 
     private static final long MAX_BYTES = 50L << 20;
+    // the least a database may grow to: LMDB's own failure at a smaller one would not name the key
+    private static final long LEAST_BYTES = 1L << 20;
     private static final Logger LOG = LoggerFactory.getLogger(LmdbEnvironment.class);
 
     private final Path databaseDir;
@@ -136,7 +138,7 @@ public class LmdbEnvironment implements AutoCloseable {
         }
     }
 
-    // the most bytes of a database: a whole number of 1 or more, 50 MiB when it is not set
+    // the most bytes of a database: a whole number of 1 MiB or more, 50 MiB when it is not set
     static long maxBytes(String value) {
         if (value == null || value.isBlank()) {
             return MAX_BYTES;
@@ -147,8 +149,8 @@ public class LmdbEnvironment implements AutoCloseable {
         } catch (NumberFormatException _) {
             throw new IllegalArgumentException(MAX_BYTES_KEY + " is not a number of bytes");
         }
-        if (bytes < 1) {
-            throw new IllegalArgumentException(MAX_BYTES_KEY + " is under 1");
+        if (bytes < LEAST_BYTES) {
+            throw new IllegalArgumentException(MAX_BYTES_KEY + " is under " + LEAST_BYTES);
         }
         return bytes;
     }

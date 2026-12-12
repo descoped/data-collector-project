@@ -18,6 +18,7 @@ import java.util.stream.Collectors;
 
 import static io.descoped.dc.server.db.LmdbEnvironment.removePath;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 /**
  * Test requires vm arg: --add-opens java.base/java.nio=lmdbjava --add-exports=java.base/sun.nio.ch=lmdbjava
@@ -25,6 +26,18 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 class LmdbEnvironmentTest {
 
     private static final Logger LOG = LoggerFactory.getLogger(LmdbEnvironmentTest.class);
+
+    // data.collector.lmdb.max-bytes: a number of bytes from 1 MiB, 50 MiB when it is not set; a refusal names the key
+    @Test
+    void theMostBytesOfADatabaseIsANumberOfBytesFromOneMebibyte() {
+        assertEquals(50L << 20, LmdbEnvironment.maxBytes(null));
+        assertEquals(50L << 20, LmdbEnvironment.maxBytes(" "));
+        assertEquals(4L << 30, LmdbEnvironment.maxBytes(String.valueOf(4L << 30)), "2 GiB or more does not overflow");
+        assertEquals("data.collector.lmdb.max-bytes is under 1048576",
+                assertThrows(IllegalArgumentException.class, () -> LmdbEnvironment.maxBytes("4096")).getMessage());
+        assertEquals("data.collector.lmdb.max-bytes is not a number of bytes",
+                assertThrows(IllegalArgumentException.class, () -> LmdbEnvironment.maxBytes("50MB")).getMessage());
+    }
 
     @Test
     void testSequence() {
