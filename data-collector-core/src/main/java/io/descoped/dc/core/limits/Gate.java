@@ -623,8 +623,8 @@ final class Gate {
             } else {
                 shared = share.hold() ? Integer.valueOf(0) : share.atOnce();
             }
-            return new HostState(host, decision.limit(), inFlight, waiting.size(), decision.spacing(), pause,
-                    blocked, runs.size(), ended, ceiling == Integer.MAX_VALUE ? null : ceiling, false,
+            return new HostState(host, decision.limit(), inFlight, waiting.size() + inside.size(), decision.spacing(),
+                    pause, blocked, runs.size(), ended, ceiling == Integer.MAX_VALUE ? null : ceiling, false,
                     shared,
                     share.instances(), share.fallback(), budgetStates(now), null);
         } finally {
@@ -955,7 +955,9 @@ final class Gate {
         lock.lock();
         try {
             long since = clocks.now() - renewedNanos;
-            boolean held = (share.hold() || spending.unitsWanted()) && !waiting.isEmpty();
+            // a request of a fetcher's own, which runs under a place, waits for units, never for the share
+            boolean held = share.hold() && !waiting.isEmpty()
+                    || spending.unitsWanted() && !(waiting.isEmpty() && inside.isEmpty());
             return since >= lease || (held && since >= Math.min(lease, SECOND));
         } finally {
             lock.unlock();

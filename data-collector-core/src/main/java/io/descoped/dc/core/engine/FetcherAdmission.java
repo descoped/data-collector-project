@@ -58,12 +58,12 @@ final class FetcherAdmission implements RequestAdmission {
         RunLimits.Pass pass;
         try {
             pass = limits.get().enterOwn(url.toString(), method, page.url().toString(), within);
-        } catch (HostBlockedException _) {
-            throw new AdmissionRefusedException(AdmissionRefusedException.Reason.BLOCKED, "The host " + host
-                    + " blocked dc");
         } catch (HostBudgetSpentException _) {
             throw new AdmissionRefusedException(AdmissionRefusedException.Reason.BUDGET_SPENT, "A budget of the host "
                     + host + " is spent");
+        } catch (HostBlockedException _) {
+            throw new AdmissionRefusedException(AdmissionRefusedException.Reason.BLOCKED, "The host " + host
+                    + " blocked dc");
         }
         if (pass == null) {
             throw new AdmissionRefusedException(AdmissionRefusedException.Reason.LATE, "A request to the host " + host
