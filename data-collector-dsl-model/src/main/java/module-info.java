@@ -6,7 +6,9 @@
  * and fields to the text. {@link io.descoped.dc.dsl.model.SpecificationPrinter} builds the syntax tree of a model and
  * formats it, and reports what the text cannot say as diagnostics. The readers and writers of each feature are in a
  * package of the feature ({@code api}, {@code crawl}, {@code journey}, {@code auth}, and {@code connector} for every
- * connector, by its tables); they and {@code core}, which they share, are not exported.
+ * connector, by its tables); they and {@code core}, which they share, are not exported. The package {@code draft}
+ * drafts a model from the outline of an API document ({@code io.descoped.dc.api.draft}), with notes the printer prints
+ * as comments.
  */
 module io.descoped.dc.dsl.model {
     // The model, the diagnostics and the step addresses of this module's API are types of data-collector-api.
@@ -16,4 +18,6 @@ module io.descoped.dc.dsl.model {
 
     // the readers and writers of the features, and what they share, are in packages that are not exported
     exports io.descoped.dc.dsl.model;
+    // the drafts of specifications from the outlines of API documents
+    exports io.descoped.dc.dsl.model.draft;
 }

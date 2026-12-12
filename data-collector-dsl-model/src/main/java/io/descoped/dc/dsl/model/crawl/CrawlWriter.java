@@ -80,7 +80,7 @@ public final class CrawlWriter {
                     crawl.robotsAllow().get(i), at.part("robotsAllow").index(i), null, "a robots allow of "
                             + named)));
         }
-        return new io.descoped.dc.dsl.crawl.Crawl(Printing.NO_SPAN, Printing.NO_TRIVIA, name, url, lines,
+        return new io.descoped.dc.dsl.crawl.Crawl(Printing.NO_SPAN, printing.trivia(at), name, url, lines,
                 Leading.NONE);
     }
 

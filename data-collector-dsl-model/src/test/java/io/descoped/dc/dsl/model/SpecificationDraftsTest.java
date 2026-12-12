@@ -1,0 +1,94 @@
+package io.descoped.dc.dsl.model;
+
+import io.descoped.dc.api.draft.ApiOutline;
+import io.descoped.dc.api.draft.Changes;
+import io.descoped.dc.api.draft.Found;
+import io.descoped.dc.api.draft.ItemShape;
+import io.descoped.dc.api.draft.LoginOption;
+import io.descoped.dc.api.draft.Paging;
+import io.descoped.dc.api.draft.Resource;
+import io.descoped.dc.dsl.BuiltIn;
+import io.descoped.dc.dsl.model.draft.Draft;
+import io.descoped.dc.dsl.model.draft.DraftChoices;
+import io.descoped.dc.dsl.model.draft.DraftCodes;
+import io.descoped.dc.dsl.model.draft.SpecificationDrafts;
+import org.junit.jupiter.api.Test;
+
+import java.util.List;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+
+/**
+ * Drafts of outlines written for the test, held as golden files in {@code src/test/resources/drafts}: a resource
+ * tracked by a delta link with a version, and every login and paging the generator writes.
+ */
+class SpecificationDraftsTest {
+
+    @Test
+    void aTrackedResourceWithAVersionAndALogin() {
+        Resource orders = new Resource("orders", "/orders", List.of(),
+                new ItemShape("order", List.of("value"), List.of(List.of("id")), Found.DECLARED, List.of("eTag"),
+                        Found.DECLARED, List.of("@removed")),
+                new Paging.NextLink(List.of("@nextLink"), Found.DECLARED), null,
+                new Changes.DeltaLink(List.of("@deltaLink"), "odata.track-changes", "/orders", Found.DECLARED),
+                List.of(new ApiOutline.QueryOption("$select", false, List.of(), null)), List.of("lines", "customer"),
+                List.of("shop"), List.of("A sentence of the reader's own."));
+        ApiOutline outline = new ApiOutline("example.shop", "OData 4.01", "https://shop.example.test/odata/",
+                List.of(), List.of(orders), List.of(new LoginOption.ClientCredentials("shop",
+                "https://login.example.test", null, List.of("orders.read"))), List.of());
+        Draft draft = SpecificationDrafts.draft(outline, new DraftChoices("SHOP-ORDERS", null));
+        assertEquals(List.of(), draft.codes());
+        assertGolden(draft, "tracked-orders");
+    }
+
+    @Test
+    void everyPagingAndLogin() {
+        ItemShape item = new ItemShape("entry", List.of("data"), List.of(List.of("a"), List.of("b", "c")),
+                Found.BY_NAME, null, null, null);
+        List<Resource> resources = List.of(
+                resource("cursored", "/cursored", item, new Paging.Cursor("after", List.of("next"), Found.BY_NAME)),
+                resource("offset", "/offset", item, new Paging.Offset("skip", Found.BY_NAME)),
+                resource("numbered", "/numbered", item, new Paging.PageNumber("page", 1, Found.BY_NAME)),
+                resource("linked", "/linked", item, new Paging.LinkHeader()),
+                resource("once", "/once/{id}", item, new Paging.NoPaging()));
+        ApiOutline outline = new ApiOutline("example.api", "OpenAPI 3.1.0", null,
+                List.of(new ApiOutline.ServerVariable("region", "eu", List.of("eu", "us"))), resources, List.of(
+                new LoginOption.ClientCredentials("machine", null, "https://login.example.test/token", List.of()),
+                new LoginOption.PersonLogin("person", "authorization code"),
+                new LoginOption.ApiKey("key", "header", "X-Key"),
+                new LoginOption.HttpAuth("basic", "basic"),
+                new LoginOption.MutualTls("tls")), List.of());
+        Draft draft = SpecificationDrafts.draft(outline, new DraftChoices("EVERY-PAGING", "every-paging"));
+        assertEquals(List.of(DraftCodes.NO_SERVICE, DraftCodes.NO_ISSUER, DraftCodes.LOGIN_NOT_WRITTEN,
+                DraftCodes.NO_VERSION, DraftCodes.NO_VERSION, DraftCodes.NO_PAGE_SIZE, DraftCodes.NO_VERSION,
+                DraftCodes.NO_VERSION, DraftCodes.LINK_HEADER, DraftCodes.NO_VERSION, DraftCodes.NO_PAGING),
+                draft.codes());
+        assertGolden(draft, "every-paging");
+    }
+
+    @Test
+    void anOutlineWithoutAResourceOrAnIdThatIsNoNameIsRefused() {
+        ApiOutline empty = new ApiOutline("t", "OData 4.0", null, List.of(), List.of(), List.of(), List.of());
+        assertThrows(IllegalArgumentException.class, () -> SpecificationDrafts.draft(empty, new DraftChoices("A",
+                null)));
+        ApiOutline one = new ApiOutline("t", "OData 4.0", null, List.of(), List.of(resource("r", "/r",
+                new ItemShape("r", List.of(), List.of(), Found.BY_NAME, null, null, null), new Paging.NoPaging())),
+                List.of(), List.of());
+        assertThrows(IllegalArgumentException.class, () -> SpecificationDrafts.draft(one, new DraftChoices("a b",
+                null)));
+    }
+
+    private static Resource resource(String name, String path, ItemShape items, Paging paging) {
+        List<String> parameters = path.contains("{id}") ? List.of("id") : List.of();
+        return new Resource(name, path, parameters, items, paging, null, new Changes.NoChanges(), List.of(),
+                List.of(), List.of("machine", "key", "basic", "tls"), List.of());
+    }
+
+    private static void assertGolden(Draft draft, String name) {
+        PrintResult printed = SpecificationPrinter.print(draft.specification(), BuiltIn.LANGUAGE, draft.notes());
+        assertEquals(List.of(), printed.diagnostics());
+        Printed.assertReadsBack(draft.specification(), printed.text(), name);
+        Texts.assertGolden(printed.text(), Texts.RESOURCES.resolve("drafts").resolve(name + ".dc"));
+    }
+}

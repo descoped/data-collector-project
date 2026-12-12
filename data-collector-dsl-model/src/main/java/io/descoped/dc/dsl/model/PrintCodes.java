@@ -95,11 +95,22 @@ public final class PrintCodes {
     public static final String NOT_IN_GRAMMAR = "print.not-in-grammar";
 
     /**
+     * A note ({@link PrintNotes}) with a line end (CR, LF, U+2028, U+2029) or another character that does not show: a
+     * note is lines of a comment, and can never add a statement.
+     */
+    public static final String NOTE_LINE = "print.note-line";
+
+    /**
+     * A note at a place the model does not have: a parameter, a login, a function, a step or a line it lacks.
+     */
+    public static final String NOTE_PLACE = "print.note-place";
+
+    /**
      * Every code, in the order above.
      */
     public static final List<String> ALL = List.of(NOT_A_NAME, LINE_BREAK, NOT_WRITABLE, INEXACT_DURATION,
             OUT_OF_RANGE, EMPTY_MULTIPART, NO_FUNCTION, UNKNOWN_START, DUPLICATE_NEXT,
-            DUPLICATE_AUTH, TOO_DEEP, NOT_IN_USES, DUPLICATE_LIMIT, NOT_IN_GRAMMAR);
+            DUPLICATE_AUTH, TOO_DEEP, NOT_IN_USES, DUPLICATE_LIMIT, NOT_IN_GRAMMAR, NOTE_LINE, NOTE_PLACE);
 
     private PrintCodes() {
     }

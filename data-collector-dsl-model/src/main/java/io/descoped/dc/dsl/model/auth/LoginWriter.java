@@ -1,5 +1,6 @@
 package io.descoped.dc.dsl.model.auth;
 
+import io.descoped.dc.dsl.model.PrintNotes;
 import io.descoped.dc.api.model.FunctionCall;
 import io.descoped.dc.api.model.Login;
 import io.descoped.dc.api.model.Value;
@@ -81,7 +82,8 @@ public final class LoginWriter {
     private AuthFrom fromJourney(JourneyLogin login) {
         StepAddress at = StepAddress.login(login.id());
         List<LoginOrigin> origins = origins(login.origins(), at, Printing.named("login", login.id()));
-        return new AuthFrom(Printing.NO_SPAN, Printing.NO_TRIVIA, printing.name(login.id(), at, "id", "the login"),
+        return new AuthFrom(Printing.NO_SPAN, printing.trivia(PrintNotes.Place.login(login.id()), true),
+                printing.name(login.id(), at, "id", "the login"),
                 printing.name(login.journey(), at, "journey", "the journey"), origins,
                 origins.isEmpty() ? null : Leading.NONE);
     }
@@ -144,8 +146,8 @@ public final class LoginWriter {
             lines.add(new Profile(Printing.NO_SPAN, Printing.NO_TRIVIA, AuthFeature.FAPI, AuthFeature.FAPI_VERSION));
         }
         origins(login.origins(), at, block).forEach(lines::add);
-        return new OAuth(Printing.NO_SPAN, Printing.NO_TRIVIA, printing.name(login.id(), at, "id", "the login"), lines,
-                Leading.NONE);
+        return new OAuth(Printing.NO_SPAN, printing.trivia(PrintNotes.Place.login(login.id()), true),
+                printing.name(login.id(), at, "id", "the login"), lines, Leading.NONE);
     }
 
     private List<LoginOrigin> origins(List<Value> origins, StepAddress at, String block) {
@@ -167,7 +169,8 @@ public final class LoginWriter {
         }
         List<HeaderLine> headers = new ArrayList<>();
         RequestLineWriter.headers(printing, login.headers(), at, "headers", headers);
-        return new Auth(Printing.NO_SPAN, Printing.NO_TRIVIA, printing.name(login.id(), at, "id", "the login"),
+        return new Auth(Printing.NO_SPAN, printing.trivia(PrintNotes.Place.login(login.id()), true),
+                printing.name(login.id(), at, "id", "the login"),
                 requests, headers, origins(login.origins(), at, block), Leading.NONE);
     }
 

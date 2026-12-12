@@ -62,11 +62,11 @@ final class HeaderWriter {
 
     List<Header> headers(Specification specification) {
         List<Header> lines = new ArrayList<>();
-        lines.add(new Topic(Printing.NO_SPAN, Printing.NO_TRIVIA,
+        lines.add(new Topic(Printing.NO_SPAN, printing.trivia(PrintNotes.Place.topic(), false),
                 ValueWriter.template(printing, specification.topic(), null, "topic", "the topic")));
         for (Map.Entry<String, Value> parameter : specification.parameters().entrySet()) {
             String name = parameter.getKey();
-            lines.add(new Parameter(Printing.NO_SPAN, Printing.NO_TRIVIA,
+            lines.add(new Parameter(Printing.NO_SPAN, printing.trivia(PrintNotes.Place.parameter(name), false),
                     printing.name(name, null, PARAMETERS, "the parameter"), ValueWriter.value(printing,
                     parameter.getValue(), null, PARAMETERS, "the default of " + Printing.named("parameter", name))));
         }
@@ -110,7 +110,8 @@ final class HeaderWriter {
                     ValueWriter.value(printing, limits.origin(), null, field + ".origin", "the origin of " + what),
                     limitLines(limits.limits(), field, what), Leading.NONE));
         }
-        return new io.descoped.dc.dsl.api.Source(Printing.NO_SPAN, Printing.NO_TRIVIA, url, lines,
+        return new io.descoped.dc.dsl.api.Source(Printing.NO_SPAN, printing.trivia(PrintNotes.Place.source(), true),
+                url, lines,
                 lines.isEmpty() ? null : Leading.NONE);
     }
 

@@ -1,0 +1,46 @@
+// A draft by dc from OData 4.01 document (example.shop), for /orders. It is for a person to review before it runs.
+// Each comment says what the document does not: act on it, then delete it.
+specification SHOP-ORDERS "Draft: orders of example.shop" {
+  uses api 1, auth 1, jq 1
+  // The topic is the id in lower case; name another when you draft (--topic).
+  topic "shop-orders"
+
+  // The document says nothing of limits or costs: write the source's (api.md, Limits).
+  source "https://shop.example.test"
+
+  // Security scheme shop: OAuth 2.0's client credentials. Its client id is the setting shop.clientId and its secret
+  // the secret shop-client-secret: names, never values. Bind the secret to the issuer
+  // (data.collector.credentials.shop-client-secret.issuers) before a run.
+  auth shop oauth {
+    issuer "https://login.example.test"
+    client id setting 'shop.clientId'
+    client secret "shop-client-secret"
+    grant client credentials
+    scope "orders.read"
+  }
+
+  // orders: /orders.
+  // Paged by @nextLink, as the document declares: each page gives the next page's URL, and the last none.
+  // Changes: the last page gives @deltaLink, as the document declares, which the pass carries; the next pass asks it
+  // for what changed since.
+  // A sentence of the reader's own.
+  // Not set: $select.
+  // Not expanded: lines, customer.
+  feed orders "${link}" {
+    auth shop
+    // Asks the service to track the changes: its last page then gives a delta link.
+    header Prefer = "odata.track-changes"
+    start link = "/odata/orders"
+    // The key is id, as the document declares.
+    // eTag, as the document declares, makes each version a position of its own; a removed order, which has none, is
+    // written once.
+    // Deletions: a removed order comes with @removed.
+    items jq '.value[]' key jq '(.id | tostring) + "@" + (.eTag // "deleted" | tostring)' {
+      store order
+    }
+    next link = jq '."@nextLink"'
+    carry link = jq '."@deltaLink"'
+    // A delta link the service no longer has is answered 410 Gone: the feed then lists from its start.
+    restart when status 410
+  }
+}

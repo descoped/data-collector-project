@@ -159,6 +159,10 @@ class PrintDiagnosticsTest {
         codes.add(PrintCodes.DUPLICATE_NEXT);
         // a connector's words are its tables': ConnectorTextTest.whatTheTablesCannotWriteIsReported
         codes.add(PrintCodes.NOT_IN_GRAMMAR);
+        // the notes a draft prints are PrintNotesTest's: aLineEndOrACharacterThatDoesNotShowIsNoNote and
+        // aPlaceTheModelDoesNotHaveIsNoNote
+        codes.add(PrintCodes.NOTE_LINE);
+        codes.add(PrintCodes.NOTE_PLACE);
         assertEquals(new TreeSet<>(PrintCodes.ALL), codes);
         assertEquals(PrintCodes.ALL.size(), Set.copyOf(PrintCodes.ALL).size());
     }
