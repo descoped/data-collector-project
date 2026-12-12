@@ -79,6 +79,8 @@ public final class SpecificationDrafts {
     private static final Pattern JQ_NAME = Pattern.compile("[A-Za-z_]\\w*");
     // a parameter of a path: its name in braces
     private static final Pattern PATH_PARAMETER = Pattern.compile("\\{([^{}]+)}");
+    // a placeholder of a template: a dollar sign, then a name in braces
+    private static final Pattern PLACEHOLDER = Pattern.compile("\\$\\{([^{}]+)}");
     // an absolute URL: its origin, and its path
     private static final Pattern URL = Pattern.compile("(https?://[^/?#\\s]+)(/[^?#\\s]*)?");
 
@@ -349,8 +351,8 @@ public final class SpecificationDrafts {
             Changes changes = resource.changes();
             Paging paging = resource.paging();
             if (changes instanceof Changes.DeltaLink && !(paging instanceof Paging.NextLink)) {
-                lines.add("Changes: the last page gives a delta link, but the pages do not follow by a link it"
-                        + " could replace, so each pass lists every " + item + ".");
+                lines.add("The last page gives a delta link, but the pages do not follow by a link it could"
+                        + " replace, so this draft does not use it.");
                 warn(DraftCodes.NO_DELTA, at, null, "the delta link of " + id + " is not used");
                 changes = new Changes.NoChanges();
             }
@@ -364,22 +366,18 @@ public final class SpecificationDrafts {
                 case Paging.NextLink(List<String> field, Found how) -> {
                     lines.add("Paged by " + field(field) + ", " + found(how) + ": each page gives the next page's"
                             + " URL, and the last none.");
-                    yield linked(listing, sized(start, resource), jq(field), changes);
+                    yield linked(listing, sized(start, resource), jqQuery(jq(field)), changes);
                 }
                 case Paging.Cursor(String parameter, List<String> field, Found how) -> {
                     lines.add("Paged by the cursor " + field(field) + ", " + found(how) + ", which the parameter "
                             + parameter + " asks the next page with.");
                     String base = sized(start, resource);
                     String f = jq(field);
-                    String next = "if " + f + " then " + jqString(base + (base.contains("?") ? "&" : "?")
-                            + parameter + "=") + " + (" + f + " | @uri) else null end";
-                    if (base.contains("${")) {
-                        lines.add("The next page's link is the path with the cursor: write the path's parameters"
-                                + " into it.");
-                        warn(DraftCodes.NEXT_DROPS_PATH, at, "next", "the next link of " + id + " holds no"
-                                + " parameter of its path");
-                    }
-                    yield linked(listing, base, next, changes);
+                    // the path's parameters reach the query as bindings, since a query's text is no template
+                    Map<String, String> bindings = new LinkedHashMap<>();
+                    String link = jqText(base + (base.contains("?") ? "&" : "?") + parameter + "=", bindings);
+                    yield linked(listing, base, new LanguageQuery(JQ, "if " + f + " then " + link + " + (" + f
+                            + " | @uri) else null end", null, bindings), changes);
                 }
                 case Paging.Offset(String parameter, Found how) -> counted(listing, start, parameter, "offset", 0,
                         step(resource, at), "Paged by the offset " + parameter + ", " + found(how) + "; the feed"
@@ -388,8 +386,8 @@ public final class SpecificationDrafts {
                         parameter, "page", first, 1, "Paged by the page number " + parameter + ", " + found(how)
                                 + ", from " + first + "; the feed ends at a page with no " + item + ".");
                 case Paging.LinkHeader _ -> {
-                    lines.add("The service pages by its Link header (RFC 8288), which dc does not read: this draft"
-                            + " asks the first page alone.");
+                    lines.add("The service pages by its Link header (RFC 8288), which is not in api's language yet:"
+                            + " this draft asks the first page alone.");
                     warn(DraftCodes.LINK_HEADER, at, null, id + " pages by its Link header");
                     yield get(listing, sized(start, resource));
                 }
@@ -399,6 +397,13 @@ public final class SpecificationDrafts {
                     yield get(listing, sized(start, resource));
                 }
             };
+            if (changes instanceof Changes.NoChanges) {
+                lines.add(function instanceof Feed ? "Changes: the document declares no way to ask what changed. A"
+                        + " later run asks the feed's last page again and writes what it gained: a change on an"
+                        + " earlier page is not seen. Carry a value to list every " + item + " in each pass (api.md,"
+                        + " carry)." : "Changes: the document declares no way to ask what changed. A later run lists"
+                        + " it again and writes what it has not written.");
+            }
             lines.addAll(resource.notes());
             if (!resource.unset().isEmpty()) {
                 lines.add("Not set: " + options(resource.unset()) + ".");
@@ -483,7 +488,7 @@ public final class SpecificationDrafts {
         }
 
         // a feed paged by a link: the start is the first page's URL, the next the link a page gives
-        private Feed linked(Listing listing, String start, String next, Changes changes) {
+        private Feed linked(Listing listing, String start, LanguageQuery next, Changes changes) {
             StepAddress at = listing.at();
             List<String> lines = listing.lines();
             String link = unique("link", parameters.keySet());
@@ -506,13 +511,10 @@ public final class SpecificationDrafts {
                         + ", which the pass carries; the next pass asks it for what changed since.");
                 note(Place.at(at.part("restart")), 4, "A delta link the service no longer has is answered 410 Gone:"
                         + " the feed then lists from its start.");
-            } else {
-                lines.add("Changes: the document declares no way to ask what changed, so each pass lists every "
-                        + listing.item() + ".");
             }
             return new Feed(listing.id(), List.of(), new Template("${" + link + "}"), listing.login(), null, null,
                     headers, null, List.of(), Start.of(link, new Template(start)), listing.steps(),
-                    new Next(link, jqQuery(next)), null, carry, restart);
+                    new Next(link, next), null, carry, restart);
         }
 
         // a feed paged by a number in its URL, from a first value by a step
@@ -623,6 +625,38 @@ public final class SpecificationDrafts {
         }
 
         // ---- the queries and the texts
+
+        // a text with placeholders as a jq expression of strings: each ${name} is $name, bound to the name, which a
+        // jq variable may hold only as letters, digits and _
+        private static String jqText(String text, Map<String, String> bindings) {
+            Matcher placeholder = PLACEHOLDER.matcher(text);
+            List<String> parts = new ArrayList<>();
+            int from = 0;
+            while (placeholder.find()) {
+                if (placeholder.start() > from) {
+                    parts.add(jqString(text.substring(from, placeholder.start())));
+                }
+                String variable = jqVariable(placeholder.group(1), bindings);
+                bindings.put(variable, placeholder.group(1));
+                parts.add("($" + variable + " | tostring)");
+                from = placeholder.end();
+            }
+            if (from < text.length() || parts.isEmpty()) {
+                parts.add(jqString(text.substring(from)));
+            }
+            return String.join(" + ", parts);
+        }
+
+        // the jq variable of a name: the name bound already, or the name with _ for what jq cannot read, made unique
+        private static String jqVariable(String name, Map<String, String> bindings) {
+            for (Map.Entry<String, String> binding : bindings.entrySet()) {
+                if (binding.getValue().equals(name)) {
+                    return binding.getKey();
+                }
+            }
+            String variable = name.replaceAll("\\W", "_");
+            return unique(Character.isDigit(variable.charAt(0)) ? "_" + variable : variable, bindings.keySet());
+        }
 
         private static LanguageQuery jqQuery(String text) {
             return new LanguageQuery(JQ, text, null, Map.of());

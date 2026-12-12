@@ -1,0 +1,256 @@
+# A made-up help desk, written for dc's tests: one resource for each way of paging the reader knows, and one security
+# scheme of each kind, each resource requiring its own.
+openapi: 3.1.0
+info:
+  title: Example Help Desk
+  version: "1.4"
+  description: A description no draft quotes.
+servers:
+  - url: https://{tenant}.helpdesk.example.test/api/v1
+    variables:
+      tenant:
+        default: demo
+        enum: [demo, eu, us]
+        description: The tenant, which no draft quotes.
+security:
+  - oidc: [tickets.read]
+paths:
+  /tickets:
+    get:
+      summary: The tickets, a cursor in the body sent back as a parameter.
+      parameters:
+        - $ref: "#/components/parameters/cursor"
+        - name: limit
+          in: query
+          schema: {type: integer, minimum: 1, maximum: 100, default: 20}
+        - name: state
+          in: query
+          schema: {type: string, enum: [open, pending, solved, closed], default: open}
+        - name: sort
+          in: query
+          schema: {type: string, enum: [created, -created, updated, -updated]}
+      responses:
+        "200":
+          description: A page of tickets.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/TicketPage"}
+        "429":
+          description: Too many requests.
+  /tickets/{ticket}/comments:
+    get:
+      parameters:
+        - {name: ticket, in: path, required: true, schema: {type: string}}
+        - $ref: "#/components/parameters/cursor"
+      responses:
+        "200":
+          description: A page of comments.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: {type: array, items: {$ref: "#/components/schemas/Comment"}}
+                  meta:
+                    type: object
+                    properties:
+                      next_cursor: {type: [string, "null"]}
+  /tickets/{ticket}:
+    get:
+      parameters:
+        - {name: ticket, in: path, required: true, schema: {type: string}}
+      responses:
+        "200":
+          description: One ticket.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Ticket"}
+  /agents:
+    get:
+      summary: The agents, by an offset and a limit.
+      security:
+        - apiKey: []
+      parameters:
+        - {name: offset, in: query, schema: {type: integer, minimum: 0, default: 0}}
+        - {name: limit, in: query, schema: {type: integer, maximum: 50}}
+        - {name: role, in: query, required: true, schema: {type: string, enum: [agent, admin]}}
+      responses:
+        "200":
+          description: A page of agents.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  agents: {type: array, items: {$ref: "#/components/schemas/Agent"}}
+                  total: {type: integer}
+  /groups:
+    get:
+      summary: The groups, by a page number and a size.
+      security:
+        - machine: [groups.read]
+        - bearer: []
+      parameters:
+        - {name: page, in: query, schema: {type: integer, minimum: 1}}
+        - {name: per_page, in: query, schema: {type: integer, maximum: 100, default: 30}}
+      responses:
+        "200":
+          description: A page of groups.
+          content:
+            application/json:
+              schema: {type: array, items: {$ref: "#/components/schemas/Group"}}
+  /events:
+    get:
+      summary: The events, paged by the Link header alone.
+      security:
+        - queryKey: []
+      parameters:
+        - {name: per_page, in: query, schema: {type: integer, maximum: 200}}
+      responses:
+        "200":
+          description: A page of events.
+          headers:
+            Link: {schema: {type: string}}
+          content:
+            application/json:
+              schema: {type: array, items: {$ref: "#/components/schemas/Event"}}
+  /macros:
+    get:
+      summary: The macros, by a next URL a vendor extension declares.
+      security:
+        - mtls: []
+      x-speakeasy-pagination:
+        type: url
+        outputs:
+          nextUrl: $.paging.following
+          results: $.macros
+      parameters:
+        - {name: size, in: query, schema: {type: integer, maximum: 25}}
+      responses:
+        "200":
+          description: A page of macros.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  macros: {type: array, items: {$ref: "#/components/schemas/Macro"}}
+                  paging:
+                    type: object
+                    properties:
+                      following: {type: string}
+  /views:
+    get:
+      summary: The views, as Microsoft's AutoRest declares a pageable list.
+      security:
+        - basic: []
+      x-ms-pageable:
+        nextLinkName: nextLink
+        itemName: value
+      responses:
+        "200":
+          description: A page of views.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  value: {type: array, items: {$ref: "#/components/schemas/View"}}
+                  nextLink: {type: string}
+  /ticket-fields:
+    get:
+      summary: Every ticket field in one answer.
+      responses:
+        "200":
+          description: The fields.
+          content:
+            application/json:
+              schema: {type: array, items: {type: object, properties: {key: {type: string}, title: {type: string}}}}
+components:
+  parameters:
+    cursor:
+      name: cursor
+      in: query
+      schema: {type: string}
+  schemas:
+    TicketPage:
+      type: object
+      properties:
+        data: {type: array, items: {$ref: "#/components/schemas/Ticket"}}
+        meta:
+          type: object
+          properties:
+            next_cursor: {type: [string, "null"]}
+    Ticket:
+      type: object
+      properties:
+        id: {type: string}
+        version: {type: integer}
+        subject: {type: string}
+        state: {type: string, enum: [open, pending, solved, closed]}
+    Comment:
+      type: object
+      properties:
+        id: {type: string}
+        body: {type: string}
+    Agent:
+      allOf:
+        - $ref: "#/components/schemas/Person"
+        - type: object
+          properties:
+            etag: {type: string}
+    Person:
+      type: object
+      properties:
+        id: {type: integer}
+        name: {type: string}
+    Group:
+      type: object
+      properties:
+        id: {type: integer}
+        name: {type: string}
+    Event:
+      type: object
+      properties:
+        uuid: {type: string}
+        kind: {type: string}
+    Macro:
+      type: object
+      properties:
+        id: {type: string}
+        title: {type: string}
+    View:
+      type: object
+      properties:
+        id: {type: string}
+        version:
+          type: object
+          properties:
+            number: {type: integer}
+  securitySchemes:
+    oidc:
+      type: openIdConnect
+      openIdConnectUrl: https://login.helpdesk.example.test/tenant/.well-known/openid-configuration
+    machine:
+      type: oauth2
+      flows:
+        clientCredentials:
+          tokenUrl: https://login.helpdesk.example.test/oauth/token
+          scopes:
+            groups.read: Read groups.
+    apiKey:
+      type: apiKey
+      in: header
+      name: X-Api-Key
+    queryKey:
+      type: apiKey
+      in: query
+      name: api_key
+    bearer:
+      type: http
+      scheme: bearer
+    basic:
+      type: http
+      scheme: basic
+    mtls:
+      type: mutualTLS

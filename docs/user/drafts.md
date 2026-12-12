@@ -1,18 +1,18 @@
 ---
 title: "Drafting from an API document"
 description: >-
-  Make a first specification from an API's own document (an OData $metadata): what a draft is and is not, the
-  command, and how to read its comments before it runs.
+  Make a first specification from an API's own document (an OData $metadata or an OpenAPI document): what a draft
+  is and is not, the command, and how to read its comments before it runs.
 order: 4
 section: Write
 ---
 
 # Drafting from an API document
 
-An API that publishes a document of itself, such as an OData service's `$metadata`, says a good deal of what a
-[specification](../glossary.md#specification) needs: the paths of its collections, the key of each entry, how its
-pages follow each other, how to ask what changed, and which logins it takes. Data Collector (dc) can read such a
-document and write a first specification from it: a draft, for a person to read, change and run.
+An API that publishes a document of itself, such as an OData service's `$metadata` or an OpenAPI document, says a
+good deal of what a [specification](../glossary.md#specification) needs: the paths of its collections, the key of
+each entry, how its pages follow each other, how to ask what changed, and which logins it takes. Data Collector (dc)
+can read such a document and write a first specification from it: a draft, for a person to read, change and run.
 
 ## What a draft is, and what it is not
 
@@ -34,14 +34,19 @@ and runs nothing.
 | Format | Reader | What it reads |
 |---|---|---|
 | OData CSDL XML 4.0 and 4.01 (`$metadata`) | `odata` | Entity sets, singletons, their keys and navigation properties; a bound function `delta` that returns a collection of its type; the annotations of the Core, Capabilities and Authorization vocabularies (`ChangeTracking`, `OptimisticConcurrency`, `ExpandRestrictions`, `SecuritySchemes`, `Authorizations`) |
+| OpenAPI 3.0 and 3.1, JSON or YAML | `openapi` | The paths whose `get` answers a list (an array, or an object that holds one); their query parameters; the paging a vendor extension declares (`x-ms-pageable`, `x-speakeasy-pagination`) or the names suggest; the `securitySchemes` each requires; the first server and its variables. Swagger 2.0 is not read. |
 
-A reader is a [plug-in](../glossary.md#plug-in), and the image ships none: add the reader `odata` to the plug-ins'
-folder as [Running dc](operations.md#adding-plug-ins) says, built from this repository:
+A reader is a [plug-in](../glossary.md#plug-in), and the image ships none: add a reader to the plug-ins' folder as
+[Running dc](operations.md#adding-plug-ins) says, built from this repository. The reader `odata` is its jar alone; the
+reader `openapi` brings Jackson's YAML module and SnakeYAML, which dc does not have, beside its jar (its build copies
+them to `target/plugin-libraries`):
 
 ```sh
-./mvnw package -pl plugins/data-collector-draft-odata -am -DskipTests
-mkdir -p dc-plugins/draft-odata
+./mvnw package -pl plugins/data-collector-draft-odata,plugins/data-collector-draft-openapi -am -DskipTests
+mkdir -p dc-plugins/draft-odata dc-plugins/draft-openapi
 cp plugins/data-collector-draft-odata/target/data-collector-draft-odata-*.jar dc-plugins/draft-odata/
+cp plugins/data-collector-draft-openapi/target/data-collector-draft-openapi-*.jar \
+   plugins/data-collector-draft-openapi/target/plugin-libraries/*.jar dc-plugins/draft-openapi/
 ```
 
 ## The command
@@ -58,10 +63,10 @@ works in the distroless image too. It starts no server and opens no port.
 |---|---|
 | `<document>` | The document, a file of at most 64 MiB. |
 | `--resource` | A path of the document to draft, as the document's resources are listed (see below); given more than once, the draft has a function for each. Without it, the command lists the resources and drafts nothing. |
-| `--service` | Where the service is, such as `https://graph.microsoft.com/v1.0`. A `$metadata` does not say. Without it, the draft has a parameter `service` with a name that never resolves, and a comment. |
+| `--service` | Where the service is, such as `https://graph.microsoft.com/v1.0`. A `$metadata` does not say; an OpenAPI document's first server does, and `--service` takes its place. Without either, the draft has a parameter `service` with a name that never resolves, and a comment. |
 | `--id` | The specification's id, `DRAFT` when not given. |
 | `--topic` | The topic; the id in lower case when not given. |
-| `--reader` | The reader by its name, when the document's first bytes do not tell which reader knows it. |
+| `--reader` | The reader by its name (`odata`, `openapi`), when the document's first bytes do not tell which reader knows it: an OpenAPI document whose `openapi` field is not in its first 4,096 bytes, for one. |
 
 First list what the document has:
 
@@ -153,6 +158,10 @@ What the draft holds, and why:
 - **The source is the service's origin, and each path is written whole** (`/v1.0/users/delta`). The links a service
   gives may be whole URLs or paths from its origin; either way they then go to the right place.
 - **A feed by its next link.** Each page's link is the next request, and the feed ends at a page without one.
+- **Without a delta link, a later run asks the feed's last page again** and writes what that page gained, as
+  dc resumes every feed that ended ([api.md, Resuming](../language/api.md#resuming)): a change on an earlier page
+  is not seen. The comment says so, and that a `carry` makes each run a new pass that lists everything again. A
+  `get`, a list of one answer, is listed again in full and writes what it has not written.
 - **Changes by a delta link**, when the document declares change tracking (OData's `Capabilities.ChangeTracking` on
   the entity set) or the collection has a `delta` function. The pass carries the last page's delta link, and the next
   pass starts from it, so it lists only what changed. `Prefer: odata.track-changes` is sent when the document's
@@ -183,15 +192,84 @@ Each warning has a code and the place in the draft, as a diagnostic of the check
 | `draft.no-key` | The document gives no key of an entry; the draft keys it by `id`, a guess. | Write the key. |
 | `draft.no-version` | An entry has no version: a change a later pass lists is never written. | Add a value that changes with each change to the key, or accept that a pass writes only new entries. |
 | `draft.no-paging` | The document gives no paging of a resource; the draft asks it once. | Write its paging. |
-| `draft.link-header` | The resource pages by its `Link` header, which dc does not read; the draft asks the first page alone. | See the comment. |
+| `draft.link-header` | The resource pages by its `Link` header (RFC 8288), which is not in api's language yet; the draft asks the first page alone. | See the comment. |
 | `draft.no-page-size` | Paged by an offset, with no page size; the draft's step is 100, a guess. | Write the service's page size. |
-| `draft.no-delta` | Changes come by a delta link, but the pages do not follow by a link; each pass lists everything. | See the comment. |
-| `draft.next-drops-path` | Paged by a cursor, with parameters in the path: the next page's link is the path with the cursor, without the parameters' values. | Write the path's parameters into the next link. |
+| `draft.no-delta` | Changes come by a delta link, but the pages do not follow by a link it could replace; the draft does not use it, and reads no changes. | See the comment. |
 | `draft.renamed` | A name of the document is not a name of the language, or a parameter of a path has the name of one the draft has already, so the draft names it otherwise; or a path it cannot write, which it leaves out. | Check the comment at the place. |
 
 The draft is then checked as `PUT /tasks` would check it ([Checking a specification
-file](operations.md#checking-a-specification-file)), and the check's own warnings follow the draft's. A draft that
+file](operations.md#checking-a-specification-file)), and the check's own warnings follow the draft's. A draft of more
+than one resource starts with its first function, so the check warns that the others are not reached
+(`check.unreachable-function`): call them from the first, or draft each alone. A draft that
 needs a value only you know, such as a client id, is valid with its warnings: it will not run until you give it.
+
+## Drafting from an OpenAPI document
+
+OpenAPI describes each operation, and says nothing of paging, identity or change: no word of it says that a field is
+the next page's link or an entry's key. So the reader `openapi` takes what a vendor extension declares, as the
+document declaring it, and otherwise what names suggest, and the draft says which in each comment ("chosen by its
+name"). It reads the bytes it is given and nothing else.
+
+| What | How the reader knows it |
+|---|---|
+| A resource | A path whose `get` answers, with `200` (or `2XX`) and JSON, an array, or an object that holds one: the items are that array, or the object's first array, and a comment names the others. |
+| A next link | A field of text of the answer named `next`, `nextLink`, `next_url` or alike, at its top or in an object such as `_links` or `links` (HAL's `next.href` too), chosen by its name. The page size is the size parameter's `maximum`, as the document declares it. |
+| A cursor | A query parameter named `cursor`, `after`, `page_token` or alike, and a field of text of the answer named `next_cursor`, `nextPageToken` or alike: the next page is the path with the cursor sent back. The path's parameters reach the query as bindings (`with { name }`). |
+| An offset and a limit | A query parameter of a number named `offset`, `skip` or `start`, and a size parameter (`limit`, `size`, `per_page`, ...): `next offset = offset + <size>`; the feed ends at a page with no items. A comment says that a service that gives fewer than asked makes the offset skip some. |
+| A page and a size | A query parameter of a number named `page` or `page_number`, from its `minimum` or its `default`, else 1 with a comment. |
+| What an extension declares | Microsoft's `x-ms-pageable` (`nextLinkName`, `itemName`) and Speakeasy's `x-speakeasy-pagination` (`url`, `cursor`, `offsetLimit`, its outputs as JSONPaths of names), as the document declares. |
+| A `Link` header | A response that declares a `Link` header: api's language does not read one yet, so a resource that pages by it alone is asked once (`draft.link-header`), and one with a body to page by notes the header. |
+| The key | A field named `id`, `uuid`, `_id` or `key`, chosen by its name; none gives `draft.no-key`. |
+| The version | A field `version` of a number or text, or an object `version` with a number `number`, else a field `etag`, chosen by its name. |
+| The logins | The `securitySchemes` the operation requires (its `security`, else the document's; a document that requires none takes every scheme it defines): `oauth2` with `clientCredentials` (its token URL in a comment, since dc reads an issuer's metadata), `openIdConnect` (its issuer from the discovery URL; the document does not say which grant a machine may use, and the draft writes client credentials), `apiKey` in a header (one in the query or a cookie is not written), `http` bearer and basic, and 3.1's `mutualTLS`. A person's grant is a comment. |
+| The service | `--service`, else the first server, its variables parameters of the draft with their defaults. A server that is a path from where the document is served needs `--service`. |
+
+What OpenAPI cannot say is a comment of each resource: the order of a listing without a sort, and whether its paging
+holds while items change; which items a listing gives without its filters (the parameters with an enum); how a deleted
+item shows; and the limits, also when the operation declares a `429`. Every query parameter the draft does not set is
+listed with its values.
+
+### The reader's refusals
+
+The reader refuses a document that is not safe to read, or that it cannot draft from, with a code, the place (a line
+and a column, or a JSON pointer of the document's names, `*` for a name that is not a plain one) and why. It never
+shows the document's text.
+
+| Code | What it refuses |
+|---|---|
+| `openapi.malformed` | A document that is not well-formed JSON or YAML (JSON when its first character is `{` or `[`, and YAML in flow style when it begins so and is not JSON), or that holds a number or a text longer than the reader reads. |
+| `openapi.too-deep` | Objects and arrays nested deeper than 64. |
+| `openapi.duplicate-key` | A key twice in one object, where a parser would choose which value holds. |
+| `openapi.alias` | A YAML anchor or alias: an alias repeats what its anchor holds, so a small document can be read as a very large one (the billion laughs). |
+| `openapi.more-documents` | A YAML stream of more than one document, or text after the JSON document. |
+| `openapi.version` | A document that is not OpenAPI 3.0 or 3.1: Swagger 2.0, another version, or no object. |
+| `openapi.remote-reference` | A `$ref` to another document or a URL, when the draft needs what it names. It is never fetched; a path whose answer needs one is not among the resources. |
+| `openapi.reference` | A `$ref` within the document that is no JSON pointer, points at nothing, or goes round. |
+| `openapi.too-complex` | References that make the reader look at more schemas than ten times the values of the document, and at least 100,000: schemas whose `allOf` or properties refer to one another over and over make a small document a very large one, as YAML's aliases can. A listing of the resources is refused too, never given in part. |
+| `openapi.resource` | A resource the document does not have, or whose answer holds no list. |
+
+The document is at most 64 MiB, which SnakeYAML is told too (its own bound is 3 MB). A name with a character that does
+not show (a control character, a direction mark) is left out of a draft and of the list of resources.
+
+### A draft against what dc already knows
+
+The Confluence collector (`collectors/confluence`) was written by hand from Atlassian's OpenAPI document of the REST API
+v2. Atlassian's terms grant no licence to keep a cut of that document, so the reader's tests keep a document made up in
+its shape, `confluence-shaped.json`, with a notice beside it. `ConfluenceDraftTest` runs its draft of `GET /pages`
+against the collector's simulator beside the collector's text. The draft gets the feed's shape right: the source and
+the whole paths, the start with `limit=250`, the items in `results`, the paging by `_links.next` to the last page, and a
+key of the id and the version. Given the status, the sort and the body the collector asks for, and a key with the
+status, it gives the collector's positions of pages, the same in the same order. What it cannot know, its comments name:
+
+- the login: the document declares HTTP Basic and OAuth 2.0 by authorization code, and the collector's client
+  credentials login comes from Atlassian's issuer metadata, which the document does not name;
+- the source: the document names the site; the collector reads Atlassian's gateway;
+- the statuses: without `status` the listing gives the default ones, current and archived;
+- the order: without `sort` it is the service's; the collector sorts by `-modified-date`;
+- the key: a change of status alone is a position of the collector's own;
+- the body and the detail of each page, which the collector asks for;
+- later runs: the collector carries the time each run started (`carry since`) and reads what changed since; the draft
+  asks its last page again.
 
 ## Running it
 

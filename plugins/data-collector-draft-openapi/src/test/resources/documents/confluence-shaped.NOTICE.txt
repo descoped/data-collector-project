@@ -1,0 +1,16 @@
+confluence-shaped.json is made up for dc's tests. It is not a cut of Atlassian's OpenAPI document of the
+Confluence Cloud REST API v2 (openapi-v2.v3.json, published at developer.atlassian.com), and holds none of its text.
+
+Atlassian publishes that document under the Atlassian Developer Terms, which grant no licence to copy or distribute
+it, nor to make derivative works of Atlassian's APIs and documentation. So this repository keeps no cut of it. Instead,
+this document was written anew in the shape the published one gives the endpoints the Confluence collector reads
+(collectors/confluence): the paths /pages, /pages/{id}, /spaces and /spaces/{id}/pages; the query parameters of a
+listing (the filters, the sort and its values, the statuses, the body format, the cursor and the limit of at most
+250); an answer of results and _links.next, with a Link header beside it; a page's id, status and version.number; the
+server https://{your-domain}/wiki/api/v2; and the security schemes HTTP Basic and OAuth 2.0 by authorization code.
+The names of parameters, fields, enum values and scopes are the interface a client must use, which the collector and
+its simulator use too. Every description and summary is the test's own; none is Atlassian's.
+
+The shape was read on 2026-12-12. The Confluence collector's simulator (collectors/confluence, ConfluenceSimulator)
+is built from the same published document, and the test that runs a draft of this document against it is
+collectors/confluence ConfluenceDraftTest.

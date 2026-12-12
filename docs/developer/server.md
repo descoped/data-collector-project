@@ -601,7 +601,8 @@ checks the text with `SpecificationBody.check`, as the check of a file does. The
 the draft's warnings and the check's diagnostics to standard error. Its exit status is the check's: 0, 1 when the check
 finds an error or the reader refuses the document (`ApiDocumentException`, whose message it prints), 2 for a wrong
 call, 3 when the draft failed, with the class of the failure alone, since a message may hold text of the document.
-`DraftSpecificationTest` holds it with a reader of its own; the reader `odata` is held by its plug-in's tests.
+`DraftSpecificationTest` holds it with a reader of its own; the readers `odata` and `openapi` are held by their
+plug-ins' tests, and CI drafts with each in each image (`--reader openapi` for the OpenAPI document).
 
 ## Extending the server
 

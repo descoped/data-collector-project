@@ -39,7 +39,9 @@ specification SHOP-LINES "Draft: Lines of example.shop" {
   // Lines: /Lines.
   // The document lets it use more logins: Machine. This draft uses the first.
   // Paged by @nextLink, as the document declares: each page gives the next page's URL, and the last none.
-  // Changes: the document declares no way to ask what changed, so each pass lists every OrderLine.
+  // Changes: the document declares no way to ask what changed. A later run asks the feed's last page again and writes
+  // what it gained: a change on an earlier page is not seen. Carry a value to list every OrderLine in each pass
+  // (api.md, carry).
   // Its items are of the type example.shop.OrderLine, of the entity set Lines.
   // Order: OData orders no page set without $orderby, which this draft does not set.
   // $select is not set: without it a service gives all of OrderLine's structural properties or a default set of them,

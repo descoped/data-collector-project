@@ -32,9 +32,10 @@
 # It prints its result on standard output and logs warnings and errors only, on standard error, whatever log4j2
 # configuration JAVA_TOOL_OPTIONS names.
 #
-# The image has a third command, which drafts a specification from an API document (an OData $metadata) for a person
-# to review, and runs nothing either. Its arguments are in /opt/dc/draft.args. It reads the document with a reader of
-# its format, a plug-in, which the image does not ship: mount one on /opt/dc/plugins (docs/user/drafts.md):
+# The image has a third command, which drafts a specification from an API document (an OData $metadata, an OpenAPI
+# document) for a person to review, and runs nothing either. Its arguments are in /opt/dc/draft.args. It reads the
+# document with a reader of its format, a plug-in, which the image does not ship: mount one on /opt/dc/plugins
+# (docs/user/drafts.md):
 #
 #   docker run --rm --volume "$PWD/metadata.xml:/document:ro" --volume "$PWD/dc-plugins:/opt/dc/plugins:ro" \
 #     --entrypoint java data-collector @/opt/dc/draft.args /document --resource /users --id USERS

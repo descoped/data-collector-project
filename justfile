@@ -98,17 +98,20 @@ check +files: build
     done
     exit $status
 
-# Draft a specification from an API document, in the stack's image, with this checkout's reader odata as a plug-in:
-# just draft graph.xml --service https://graph.microsoft.com/v1.0 --resource /users/delta --id GRAPH-USERS
+# Draft a specification from an API document, in the stack's image, with this checkout's readers odata and openapi as
+# plug-ins: just draft graph.xml --service https://graph.microsoft.com/v1.0 --resource /users/delta --id GRAPH-USERS
 draft file *args: build
     #!/usr/bin/env bash
     set -euo pipefail
     {{ compose }} build dc
-    ./mvnw -q -pl plugins/data-collector-draft-odata -am package -DskipTests
+    ./mvnw -q -pl plugins/data-collector-draft-odata,plugins/data-collector-draft-openapi -am package -DskipTests
     plugins="$(mktemp -d)"
     trap 'rm -rf "$plugins"' EXIT
     mkdir "$plugins/draft-odata"
     cp plugins/data-collector-draft-odata/target/data-collector-draft-odata-*.jar "$plugins/draft-odata/"
+    mkdir "$plugins/draft-openapi"
+    cp plugins/data-collector-draft-openapi/target/data-collector-draft-openapi-*.jar \
+      plugins/data-collector-draft-openapi/target/plugin-libraries/*.jar "$plugins/draft-openapi/"
     chmod -R a+rX "$plugins"
     docker run --rm --volume "$PWD/{{ file }}:/document:ro" --volume "$plugins:/opt/dc/plugins:ro" \
       --entrypoint java "${DC_IMAGE:-data-collector:dev}" @/opt/dc/draft.args /document {{ args }}

@@ -1,0 +1,50 @@
+// A draft by dc from OpenAPI 3.1.0 document (Example Help Desk), for /tickets. It is for a person to review before it
+// runs. Each comment says what the document does not: act on it, then delete it.
+// Security scheme oidc is OpenID Connect: the document does not say which grant a machine may use. The draft writes
+// client credentials, which the issuer must allow its client.
+// The document does not say how long a token lives, nor whether a redirect leads to a host that wants the credential.
+specification HELPDESK-TICKETS "Draft: tickets of Example Help Desk" {
+  uses api 1, auth 1, jq 1
+  // The topic is the id in lower case; name another when you draft (--topic).
+  topic "helpdesk-tickets"
+  // A variable of the service's URL, one of demo, eu, us.
+  parameter tenant = "demo"
+
+  // The document says nothing of limits or costs: write the source's (api.md, Limits).
+  source "https://${tenant}.helpdesk.example.test"
+
+  // Security scheme oidc: OAuth 2.0's client credentials. Its client id is the setting oidc.clientId and its secret
+  // the secret oidc-client-secret: names, never values. Bind the secret to the issuer
+  // (data.collector.credentials.oidc-client-secret.issuers) before a run.
+  auth oidc oauth {
+    issuer "https://login.helpdesk.example.test/tenant"
+    client id setting 'oidc.clientId'
+    client secret "oidc-client-secret"
+    grant client credentials
+    scope "tickets.read"
+  }
+
+  // tickets: /tickets.
+  // Paged by the cursor meta.next_cursor, chosen by its name, which the parameter cursor asks the next page with.
+  // Changes: the document declares no way to ask what changed. A later run asks the feed's last page again and writes
+  // what it gained: a change on an earlier page is not seen. Carry a value to list every ticket in each pass (api.md,
+  // carry).
+  // Its items are of the schema Ticket.
+  // Order: the document does not say the order of the listing without sort, nor whether its paging holds while tickets
+  // change.
+  // Completeness: the document does not say which tickets a listing gives without state.
+  // Deletions: the document does not say how a deleted ticket shows, if at all.
+  // Limits: the document declares a 429 answer, and no limit or cost: write the source's.
+  // Not set: state (open, pending, solved, closed), sort (created, -created, updated, -updated).
+  feed tickets "${link}" {
+    auth oidc
+    start link = "/api/v1/tickets?limit=100"
+    // The key is id, chosen by its name.
+    // version, chosen by its name, makes each version a position of its own; a removed ticket, which has none, is
+    // written once.
+    items jq '.data[]' key jq '(.id | tostring) + "@" + (.version // "deleted" | tostring)' {
+      store ticket
+    }
+    next link = jq 'if .meta.next_cursor then "/api/v1/tickets?limit=100&cursor=" + (.meta.next_cursor | @uri) else null end'
+  }
+}
