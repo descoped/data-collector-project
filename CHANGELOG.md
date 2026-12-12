@@ -155,6 +155,24 @@ A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2
 - The image checks specification files without a server ([check]):
   `docker run --rm --volume "$PWD/spec.dc:/spec.dc:ro" --entrypoint java <image> @/opt/dc/check.args /spec.dc`.
 
+**Drafting from an API document** ([drafts])
+
+- The image drafts a specification from an API's own document, for a person to review, with
+  `java @/opt/dc/draft.args <document> --resource <path>` (`just draft`): without `--resource` it lists the
+  document's resources. The draft is dc's text, with a comment wherever the document is silent on what a collection
+  needs (the order, the version of an entry, what to select, the page size, the limits, a login it cannot write) and
+  a warning with a `draft.*` code for each; it is checked as `PUT /tasks` checks a text, and the exit status is the
+  check's. Nothing the document names is fetched.
+- The reader `odata` (`data-collector-draft-odata`, a plug-in the image does not ship) reads OData CSDL XML 4.0 and
+  4.01 (`$metadata`): entity sets, singletons and their navigation, keys, the next link, change tracking by a delta
+  link (an annotation, or a bound function `delta`), with `restart when status 410` for a delta link the service has
+  forgotten, a version from `Core.OptimisticConcurrency` or an `eTag`, and the logins of the Authorization
+  vocabulary. No DOCTYPE or external entity is read.
+- A reader of another format is a plug-in of a new kind, `io.descoped.dc.api.draft.ApiDocumentReader`, with its
+  contract `ApiDocumentReaderContract` and `Drafts` in the test kit ([writing a plug-in]).
+- `SpecificationPrinter.print(model, language, notes)` prints comments at the places `PrintNotes` names, and the text
+  still reads back to the same model.
+
 **Running**
 
 - A task has settings: `limit` (end early), `read-ahead` (how far a feed asks ahead), `debug` (log each response) and
@@ -574,6 +592,7 @@ A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2
 [auth]: https://github.com/descoped/data-collector-project/blob/v4.0.0/docs/language/auth.md
 [crawl]: https://github.com/descoped/data-collector-project/blob/v4.0.0/docs/language/crawl.md
 [crawl guide]: https://github.com/descoped/data-collector-project/blob/v4.0.0/docs/user/crawling.md
+[drafts]: https://github.com/descoped/data-collector-project/blob/v4.0.0/docs/user/drafts.md
 [journey]: https://github.com/descoped/data-collector-project/blob/v4.0.0/docs/language/journey.md
 [collectors]: https://github.com/descoped/data-collector-project/blob/v4.0.0/collectors/README.md
 [SDK]: https://github.com/descoped/data-collector-project/blob/v4.0.0/docs/developer/sdk.md

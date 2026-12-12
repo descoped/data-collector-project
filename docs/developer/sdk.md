@@ -24,8 +24,8 @@ that is meant to be built on, and it has four parts.
 - **The test kit**, the modules `data-collector-testkit` and `data-collector-testkit-base`. A test runs the text of a
   specification against a source the test answers for, and asserts on what a caller of dc can see. The kit holds the
   contracts, abstract JUnit classes (`io.descoped.dc.testkit.contract` in the base, `io.descoped.dc.testkit.connector`
-  for a connector), one for each kind of plug-in: the tests of a
-  plug-in extend the contract of its kind and pass. It also writes and checks the documents of a plug-in's feature
+  for a connector, `io.descoped.dc.testkit.draft` for a reader of API documents), one for each kind of plug-in: the
+  tests of a plug-in extend the contract of its kind and pass. It also writes and checks the documents of a plug-in's feature
   (`FeatureDocuments`). The base is the part that runs no specification, so it does not depend on dc's engine: the
   plug-ins that dc's own engine tests use (`css`, `rawdata`, `discarding`) test with it alone, and the rest of the kit
   builds on it. A plug-in's tests need the plug-in API, the test kit and their own code, nothing else of dc.
@@ -157,8 +157,8 @@ a test's JVM among them, starts with `--enable-preview` ([Embedding dc](embeddin
 
 ## The plug-in API
 
-The plug-in API is the module `io.descoped.dc.api`. Its `module-info.java` exports twenty packages to every module,
-and the `package-info.java` of each says that it is stable. `PluginApiTest` holds that these twenty are the only
+The plug-in API is the module `io.descoped.dc.api`. Its `module-info.java` exports twenty-one packages to every module,
+and the `package-info.java` of each says that it is stable. `PluginApiTest` holds that these twenty-one are the only
 packages the module exports to all.
 
 | Package | What it holds |
@@ -179,6 +179,7 @@ packages the module exports to all.
 | `io.descoped.dc.api.fetch` | The [fetchers](../glossary.md#fetcher): `FetcherProvider`, `Fetcher`, `FetchRequest`, `Fetched`, `FetcherOption`, `FetcherContext` (with `maxBodyBytes()`, and `mayReach(url)`, dc's address guard for the requests a fetcher makes of its own), `FetchFailedException` and `BodyTooLargeException`, and `FetchInfo`, what a fetch gave. Also the browser session of a [journey](../glossary.md#journey): `Session`, `SessionRequest`, `SessionRedirect`, `SessionWait`, and `SecretInput`, a secret a session types, read as a `MemorySegment` off the Java heap. |
 | `io.descoped.dc.api.content` | The [content stores](../glossary.md#content-store): `ContentStoreInitializer`, which opens a store by its name, `ContentStore`, `ContentStream` with its producers, consumers and buffers, `BufferingContentStore`, what every store does the same way, `MetadataContent`, and dc's limits and topic names (`ContentStoreLimits`, `ContentTopics`). |
 | `io.descoped.dc.api.limits` | The [stores of host state](../glossary.md#store-of-host-state): `HostStateStoreInitializer`, which opens a store by its name, `HostStateStore`, `StoredHost`, `HostStateForm`, the versioned form a store keeps a host in, and the shared budget of a host (`Budget`, with its `Lease`s, each with its `Allotment`s of the host's units), which `update` changes in one atomic step and `read` reads without changing anything. |
+| `io.descoped.dc.api.draft` | The readers of API documents, with which a person drafts a specification from an API's own document ([Drafting from an API document](../user/drafts.md)): `ApiDocumentReader`, found by the first bytes of a document or by its name, `ApiDocument`, the bytes it is given (at most 64 MiB), `ApiDocumentException`, its refusal, and the outline it gives, plain records of names and short sentences: `ApiOutline`, `Resource`, `ItemShape`, the sealed `Paging`, `Changes` and `LoginOption`, and `Found`, whether the document declares a thing or a name suggests it. A reader takes no part in a run. |
 | `io.descoped.dc.api.observer` | The engine observers: `EngineObserver`, whose methods all have a default, and the events it is told (`WorkerEvent`, `RunEvent`, `RequestEvent`, `NodeEvent`, `ContentEvent`, `PositionEvent`, `HostEvent`, `LimitWindow`) and gives back (`Observation`, `RequestObservation`). |
 | `io.descoped.dc.api.health` | The health resources the server's health endpoint renders, and their annotations (`HealthResource`, `HealthResourceExclude`, `HealthRenderPriority`). |
 | `io.descoped.dc.api.ids` | `TimeOrderedIds`: UUIDv7 ids, as rawdata-client gives messages, and their order, `TimeOrderedIds.ORDER`. |

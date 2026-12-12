@@ -57,7 +57,7 @@ finds every provider of a service in one place, `io.descoped.dc.api.internal.Pro
 the module layer of each plug-in the server loaded. Nothing in a specification names a class, and dc loads no class
 by a name a specification gives.
 
-| Kind | Interface (`io.descoped.dc.api...`) | How dc chooses it | Contract (`io.descoped.dc.testkit.contract`; a connector's `io.descoped.dc.testkit.connector`) | Example in this repository |
+| Kind | Interface (`io.descoped.dc.api...`) | How dc chooses it | Contract (`io.descoped.dc.testkit.contract`; a connector's `io.descoped.dc.testkit.connector`, a reader's `io.descoped.dc.testkit.draft`) | Example in this repository |
 |---|---|---|---|---|
 | Query language | `query.QueryLanguage` | by its name, on the `uses` line and in each query | `QueryLanguageContract` | `css` (data-collector-query-css), `lines` ([the template](#write-a-plug-in)) |
 | Functions | `function.FunctionProvider` | by its name, on the `uses` line and in each call | `FunctionProviderContract` | `sign` (the samples) |
@@ -68,11 +68,13 @@ by a name a specification gives.
 | Store of host state | `limits.HostStateStoreInitializer` | by its name, `data.collector.limits.store` | `HostStateStoreContract` | `postgres` (data-collector-limits-postgres) |
 | Engine observer | `observer.EngineObserver` | every one found is called | `EngineObserverContract` | `PrometheusEngineObserver` (data-collector-core) |
 | Processor | `ProcessorProvider` and `Processor` | by its name, in a `process` step | `ProcessorContract` | the pair [below](#a-processor) |
+| Reader of API documents | `draft.ApiDocumentReader` | by the first bytes of a document, or its name, when a person drafts | `ApiDocumentReaderContract` (data-collector-testkit) | `odata` (data-collector-draft-odata) |
 
 The first five are [features](../glossary.md#feature) of the specification language: a
 [specification](../glossary.md#specification) names each one it uses, with its version, on its
 [`uses` line](../glossary.md#uses-line). The next two are chosen by the operator's configuration. Engine observers have
-no name. A processor has a name that only a `process` step reads.
+no name. A processor has a name that only a `process` step reads. A reader of API documents takes no part in a run: the
+image's command that drafts a specification uses it ([below](#a-reader-of-api-documents)).
 
 The figure shows where each kind takes part in a run.
 
@@ -295,8 +297,9 @@ by default. A plug-in that logs through a library adds that library's loggers.
 ## The contracts
 
 Each kind has a contract in the test kit: in `data-collector-testkit-base`, package `io.descoped.dc.testkit.contract`,
-for the kinds whose contract runs no specification, and in `data-collector-testkit`, package
-`io.descoped.dc.testkit.connector`, for a connector, whose contracts read, print, check and run texts with dc (the base cannot depend on dc's engine, since core's tests use plug-ins that
+for the kinds whose contract runs no specification, and in `data-collector-testkit`, packages
+`io.descoped.dc.testkit.connector`, for a connector, and `io.descoped.dc.testkit.draft`, for a reader of API
+documents, whose contracts read, print, check and run texts with dc (the base cannot depend on dc's engine, since core's tests use plug-ins that
 test with it). Each is an abstract JUnit 6 class whose
 tests hold what dc relies on of every plug-in of that kind, from the caller's side. The plug-in's test
 class extends it, gives the plug-in and the few samples the contract asks for, and passes. A plug-in that cannot do
@@ -316,6 +319,7 @@ weakens one.
 | `HostStateStoreContract` | `store(hostsKept)`, `writeForm(store, host, form)`, `keepsAfterClose()` | `sameStorage(store)` |
 | `EngineObserverContract` | `observer(workerId)` | none |
 | `ProcessorContract` | `provider()`, `input(secret)` | `loggers()` |
+| `ApiDocumentReaderContract` | `reader()`, `document()`, `refused(marker)`, `referencing(url)` | none |
 
 Each section below says what its contract holds. The contracts call a plug-in as dc does; they are not a test of dc.
 What dc does around a plug-in (an observer that throws changes nothing of a run, a fetcher's redirect is followed) is
@@ -1559,3 +1563,58 @@ given. Processors run at once on many threads, each its own, give what each give
 headers, body and variables hold a secret (`input(secret)`) is processed with no line of the log, at any level,
 holding it. That the processor's package is exported or open to dc is held where the plug-in loads
 (`PluginCheck.assertLoads`).
+
+## A reader of API documents
+
+A reader of API documents reads an API's own document, such as an OData service's `$metadata`, into an outline of
+the resources a person names. dc drafts a specification from the outline, for that person to review: the image's
+command `draft.args` ([Drafting from an API document](../user/drafts.md)). A reader takes no part in a run, and the
+draft is dc's text, never the document: the reader says what the document declares, and dc writes the text and the
+comments where the document is silent.
+
+### The interface
+
+`io.descoped.dc.api.draft.ApiDocumentReader`:
+
+| Method | What it gives |
+|---|---|
+| `name()` | The reader's name, lower-case letters, digits and `-`, which `--reader` gives. |
+| `title()` | A line that says which format and versions it reads. |
+| `reads(head)` | Whether the first bytes of a document (at most 4,096) are of its format. dc asks every reader, and uses the one that says yes. |
+| `resources(document)` | The paths of the document's resources, in its own order, as a person names them to draft. |
+| `read(document, resources)` | The outline of those resources: an `ApiOutline`. |
+
+The outline is plain records on the JDK alone: `ApiOutline` (the title, the format, the service's root, its
+variables, the resources, the logins and notes), each `Resource` (its name, path and the parameters of its path, the
+shape of its items, its `Paging`, its page size, its `Changes`, the query options it leaves unset, what it can expand,
+the logins it takes and its notes), `ItemShape` (where the items are, their key and version, the field a removed one
+carries), the sealed `Paging` (`NextLink`, `Cursor`, `Offset`, `PageNumber`, `LinkHeader`, `NoPaging`), `Changes`
+(`DeltaLink`, `NoChanges`) and `LoginOption` (`ClientCredentials`, `PersonLogin`, `ApiKey`, `HttpAuth`, `MutualTls`).
+What the reader found says how: `Found.DECLARED` when the document declares it, `Found.BY_NAME` when it is chosen by a
+name, a convention the document does not declare, which the draft says in a comment. The records hold names and short
+sentences, never a text of the document as a whole: a word is at most 80 characters, a sentence 300, and none holds a
+line break or a character that does not show.
+
+### How dc calls it
+
+dc reads the file (`ApiDocument`, at most 64 MiB, with the service's root when the person gives it) and calls the
+reader on the command's thread, once for the resources or once for the outline. The reader reads the bytes it is
+given and nothing else: it fetches no URL the document names (another document, a schema, a vocabulary) and reads no
+file. A document it cannot read is refused with an `ApiDocumentException`, whose message says why in the reader's
+words and never quotes the document or a parser's message, and which has no cause. A reader of XML refuses a DOCTYPE
+and an external entity, since the JDK's parser would otherwise read them. A failure of any other kind is reported by
+its class alone.
+
+### The contract
+
+`ApiDocumentReaderContract` (data-collector-testkit, package `io.descoped.dc.testkit.draft`) holds that the reader has
+a name and a title and knows its own document by its first bytes and not a plain text; that the same bytes give the
+same resources and outline; that an outline holds names, not text (the bounds above, walked through every record);
+that what it must refuse (`refused(marker)`: a DOCTYPE, an external entity, a document that is not well-formed, one of
+another version) is refused with no cause and without the marker in the message; that a resource the document does
+not have is refused; and that a document that names a URL (`referencing(url)`) is read or refused with no request to
+it. `Drafts.draft` in the same package drafts, prints, reads back and checks a resource as the command does, and
+`Drafts.assertGolden` keeps the text and its codes as golden files, so a reader's tests hold the drafts of its
+documents. The reader `odata` (data-collector-draft-odata) passes the contract, keeps golden drafts of a cut of
+Microsoft Graph's `$metadata` and of a made-up shop, and runs the shop's draft on dc's engine against a scripted
+service.

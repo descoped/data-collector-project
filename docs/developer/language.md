@@ -43,7 +43,8 @@ nodes of the core and the sealed kinds that span features; `core` (not exported)
 printer that every feature shares; and the root the entry points and `BuiltIn`, the one place that names every
 feature. It exports every package but `core`. `data-collector-dsl-model` (JPMS `io.descoped.dc.dsl.model`) requires
 `io.descoped.dc.dsl` and `requires transitive io.descoped.dc.api`, since its API gives out the model, the
-`Diagnostic` and the `StepAddress` of data-collector-api. It exports `io.descoped.dc.dsl.model`.
+`Diagnostic` and the `StepAddress` of data-collector-api. It exports `io.descoped.dc.dsl.model` and
+`io.descoped.dc.dsl.model.draft`.
 
 | Class | Responsibility |
 |---|---|
@@ -70,7 +71,8 @@ feature. It exports every package but `core`. `data-collector-dsl-model` (JPMS `
 | `CrawlReader` (`model.crawl`), `JourneyReader` (`model.journey`), `LoginReader` and `OAuthReader` (`model.auth`) | The readings of the other features. A feature package takes from `core`, the root's value types and the features it builds on (`DslModelBoundTest`). |
 | `ModelCodes` | The `model.*` codes: what the syntax allows and the model cannot hold. |
 | `SourceMap`, `SourcePlace` | The place in the text of each part of the model. |
-| `SpecificationPrinter`, `PrintResult` | Model to text: `print(model, language)`, or `print(model)` in the built-in language. |
+| `SpecificationPrinter`, `PrintResult`, `PrintNotes` | Model to text: `print(model, language)`, or `print(model)` in the built-in language; `print(model, language, notes)` with comments at the places `PrintNotes` names. |
+| `SpecificationDrafts`, `Draft`, `DraftChoices`, `DraftCodes` (`model.draft`) | A model, its notes and its warnings from the outline of an API document ([Drafts](#drafts)). |
 | `HeaderWriter`, `FunctionWriter` (root), `Printing` and `ValueWriter` (`model.core`), `RequestWriter`, `StepWriter`, `RequestLineWriter`, `QueryWriter`, `ApiWriter` (`model.api`), `CrawlWriter`, `JourneyWriter`, `LoginWriter` (each in the package of its feature) | One writing for each reading of the reader. |
 | `PrintCodes` | The `print.*` codes: what the model holds that the text cannot say. |
 | `LanguageFeatures` (`io.descoped.dc.core.language`, data-collector-core) | The features a server has: the built-in ones and one for each installed provider, and `language()`, the one `Language` of them all that dc reads a text in (`SpecificationCheck.language()` for an application). |
@@ -578,6 +580,28 @@ writing for each reading, with `Printing.NO_SPAN` and `Printing.NO_TRIVIA`, and 
 writer tells `Printing.uses(feature, ...)` which features it writes, and the `uses` line is built last
 (`Printing.usesLine`). The tree goes to `SpecificationFormatter.format(tree)`, so a printed text is in the one layout,
 without comments and with only the blank lines the layout puts.
+
+`print(model, language, notes)` prints comments too: `PrintNotes` holds lines of comment by their place (the
+specification, the topic, a parameter, the source, a login, or a `StepAddress`: a function, a step, a feed's `start`,
+`next`, `stop`, `carry` or `restart`, a request's `auth` line or header), and each writer asks `Printing.trivia(place)`
+for the leading comments of the statement it builds, with a blank line before them where the layout has one. A line
+with a line break or a character that does not show is `print.note-line`, and a place the model does not have is
+`print.note-place`. The reader reads no comment, so the law holds with notes: the text reads back to the same model
+(`PrintNotesTest`, at every place of every example). The drafts from API documents print their comments this way.
+
+### Drafts
+
+`io.descoped.dc.dsl.model.draft` makes a model from the outline a reader of API documents gives
+(`io.descoped.dc.api.draft`): `SpecificationDrafts.draft(outline, choices)` gives a `Draft`, the model, its notes and
+its warnings, with `draft.*` codes in `DraftCodes`. It is a pure function, with no engine and no I/O: the source is
+the service's origin and each path is written whole; a resource paged by a next link is a feed by that link, its delta
+link carried with `restart when status 410`; a cursor, an offset or a page number is a feed with a `next` of its own;
+the key is the item's key, with its version when the outline has one; a client credentials login is an `oauth` login
+with a setting for its client id and a secret's name for its secret. It takes only from the root and the API's model,
+and no package takes from it (`DslModelBoundTest`). `SpecificationDraftsTest` keeps golden drafts, and
+`GeneratedDraftsTest` drafts 200 made-up outlines (seed 1; `-Ddraft.seed=… -Ddraft.case=…` runs one again,
+`-Ddraft.cases=…` more), each of which must print, read back to its model, pass `ModelChecks` without an error, and
+give the warnings its outline implies.
 
 What the model holds that the text cannot say is a diagnostic with a code of `PrintCodes`, and there is no text:
 `print.not-a-name`, `print.line-break`, `print.not-writable`, `print.inexact-duration`, `print.out-of-range`,

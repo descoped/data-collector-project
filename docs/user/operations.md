@@ -37,7 +37,7 @@ the parts the configuration chooses:
 | The integrity check indexes | One index of each topic that was checked. | The server's data directory. |
 | A secret store | Where the server's bearer token, the content encryption keys, certificate bundles and the secrets of specifications are read. | Mounted files, Google Secret Manager or AWS Secrets Manager. |
 | The browsers | Lightpanda, which renders pages for the fetcher `browser`; Chromium behind an egress proxy, for [journeys](../glossary.md#journey). | Containers of their own, never in dc's image. |
-| [Plug-ins](../glossary.md#plug-in) | Query languages, functions, signers, fetchers, content stores and stores of host state that the image does not ship. | A folder of the image, `/opt/dc/plugins`. |
+| [Plug-ins](../glossary.md#plug-in) | Query languages, functions, signers, fetchers, connectors, content stores, stores of host state and readers of API documents that the image does not ship. | A folder of the image, `/opt/dc/plugins`. |
 
 ```mermaid
 flowchart LR
@@ -115,7 +115,7 @@ What is in each image:
 
 | Path | What it holds | Who can write it |
 |---|---|---|
-| `/opt/dc` | The working directory: the jars (`lib`, `classpath`), the arguments of `java` for the server (`java.args`) and for the check of specification files (`check.args`), the image's defaults (`application-defaults.properties`) and a log configuration that writes JSON (`log4j2-logstash.xml`). | root only |
+| `/opt/dc` | The working directory: the jars (`lib`, `classpath`), the arguments of `java` for the server (`java.args`), for the check of specification files (`check.args`) and for the draft from an API document (`draft.args`), the image's defaults (`application-defaults.properties`) and a log configuration that writes JSON (`log4j2-logstash.xml`). | root only |
 | `/opt/dc/plugins` | The folder of the plug-ins, empty. See [Adding plug-ins](#adding-plug-ins). | root only |
 | `/conf` | The configuration files, a declared volume. | the user `dc` |
 | `/certs` | Certificate bundles, a declared volume. | the user `dc` |
@@ -135,6 +135,7 @@ uid=10001(dc) gid=10001(dc) groups=10001(dc)
 application-defaults.properties
 check.args
 classpath
+draft.args
 java.args
 lib
 log4j2-logstash.xml
@@ -400,7 +401,7 @@ dc and the proxy are on it besides the browser. [Logins](logins.md) tells how a 
 ## Adding plug-ins
 
 A plug-in adds a query language, a provider of functions or signers, a fetcher, a connector, a content store, a store
-of host state, a processor or an engine observer. The server loads the plug-ins of the folder `data.collector.plugins.dir`, in the
+of host state, a processor, an engine observer or a reader of API documents. The server loads the plug-ins of the folder `data.collector.plugins.dir`, in the
 image `/opt/dc/plugins`, when it starts. [Configuration](configuration.md) has the key.
 
 - Each plug-in is a folder of its own in that folder, with its jar and the libraries it brings. The name of the folder
@@ -452,6 +453,9 @@ not ship. Build its jar and add it as above, in a folder `connector-sharepoint`;
 mkdir -p dc-plugins/connector-sharepoint
 cp plugins/data-collector-connector-sharepoint/target/data-collector-connector-sharepoint-*.jar dc-plugins/connector-sharepoint/
 ```
+
+The reader `odata`, with which the image's command `draft.args` drafts a specification from an OData `$metadata`, is
+one too; [Drafting from an API document](drafts.md) has its folder and the command.
 
 What a plug-in author must know is in [The SDK](../developer/sdk.md).
 
