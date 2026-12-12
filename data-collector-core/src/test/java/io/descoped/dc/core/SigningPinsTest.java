@@ -3,9 +3,9 @@ package io.descoped.dc.core;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.descoped.dc.testkit.RunStatus;
-import io.descoped.dc.test.closed.TestCertificates;
 import io.descoped.dc.test.server.TestServer;
 import io.descoped.dc.test.server.TestServerExtension;
+import io.descoped.dc.testkit.key.TestKey;
 import io.descoped.dc.testkit.simulator.ScriptedSource.Answer;
 import io.descoped.dc.testkit.simulator.ScriptedSource.Received;
 import io.descoped.dc.testkit.Ending;
@@ -37,7 +37,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * specification. JwtGrantPinTest pins the grant against the simulated Maskinporten; these runs are from text,
  * against the scripted source, which serves the issuer's metadata and keeps the bytes.
  *
- * The bundle is made by TestCertificates in a directory the case gives the worker, as the server gives its
+ * The bundle is made by the kit's TestKey in a directory the case gives the worker, as the server gives its
  * certificate directory.
  */
 @ExtendWith(TestServerExtension.class)
@@ -77,7 +77,7 @@ class SigningPinsTest {
             }
             """;
 
-    static TestCertificates.Material material;
+    static TestKey material;
 
     @Inject
     TestServer testServer;
@@ -87,12 +87,12 @@ class SigningPinsTest {
 
     @BeforeAll
     static void generate() throws Exception {
-        material = TestCertificates.generate("dc-signing-pins");
+        material = TestKey.certified("dc-signing-pins");
     }
 
     // the token request of a run of the specification
     Received grant() throws Exception {
-        TestCertificates.pemBundle(scanDir, BUNDLE, material);
+        material.bundle(scanDir, BUNDLE);
         try (EngineCase engineCase = EngineCase.of(testServer)) {
             engineCase.settings().certificates(scanDir).bind(BUNDLE, "https://source.test/");
             engineCase.source().script(request -> switch (request.path()) {

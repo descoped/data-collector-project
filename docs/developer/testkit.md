@@ -217,8 +217,8 @@ case's own on the loopback address, which gives each request to its source and t
 (`SourceExchange.origin()`). Each case serves the instances it is given, so tests that run at once share nothing; an
 origin is served once, and `SpecificationCase.ORIGIN` is the scripted source's. A source that answers for more origins
 once the test has laid it out, such as a site, is asked again each time the case builds a worker. SharePoint's tests
-serve the tenant's Graph and files (`GraphTenant`, whose `source()` keeps the requests it got and takes a test's own
-script over its answers) and Entra ID's login (`EntraIssuer`) so:
+serve the tenant's Graph and files (dc's simulator `GraphTenant`, whose `source()` keeps the requests it got and
+takes a test's own script over its answers) and Entra ID's login (`EntraIssuer`) so:
 
 ```java
 try (SpecificationCase engineCase = SpecificationCase.open().serve(entra, tenant)
@@ -352,8 +352,8 @@ Two tools of the base serve a run with a login or a signer:
   descriptions (`refusals()`) and the assertions it took (`assertions()`). `metadata(...)`, `jwks(...)` and
   `script(...)` change what it answers, and `tokenPrefix(prefix)` tells the tokens of two issuers apart where they are
   sent. A case serves it for its origin (`serve(issuer)`); two issuers have two origins. A simulator of a particular
-  issuer extends it or shapes it and gives its own paths, metadata, errors, checks and answer: SharePoint's
-  `EntraIssuer` does.
+  issuer extends it and gives its own paths, metadata, errors, checks and answer, as dc's simulators of closed
+  sources do.
 
 ```java
 TestKey key = TestKey.ec();
@@ -369,6 +369,15 @@ try (SpecificationCase login = SpecificationCase.open().serve(issuer).scripted(A
 
 The kit's `OAuthIssuerTest` runs both proofs in a case, `OAuthIssuerGrantsTest` (the base's) holds each grant and
 check of the issuer, and `ServedSourcesTest` serves an issuer and a recording for their origins.
+
+dc's simulators of closed sources build on the base alone, each a module of its own under `simulators/` (artifact
+`data-collector-simulator-<provider>`, module `io.descoped.dc.simulator.<provider>`), written from the provider's
+public documentation and served by a case for its origins: `MaskinportenIssuer`, Maskinporten in its two
+environments, which checks a JWT grant as Digdir documents it; `EntraIssuer`, the login of a tenant of Microsoft
+Entra ID, which takes an assertion only as Microsoft documents it and gives tokens for Graph or a SharePoint host;
+`HelseIdIssuer`, an issuer of HelseID's shape (`private_key_jwt` of its type, DPoP with its nonce); and
+`GraphTenant`, a tenant of SharePoint Online as Microsoft Graph and SharePoint's REST API show it. A plug-in's or a
+collector's tests depend on the one they need in test scope and require its module; they are not published.
 
 ## Running a case
 
@@ -561,7 +570,8 @@ try (SpecificationCase lines = SpecificationCase.open().scripted(ORIGIN)) {
 A plug-in's tests do two things. They extend the contract of the plug-in's kind, which holds what every plug-in of
 that kind does ([writing plug-ins](plugins.md) lists the contracts and their hooks). A case of the kit holds what a
 specification does with the plug-in. They use only the plug-in API, the kit and their own code: never
-`data-collector-testutils`, `data-collector-simulators` or a class of core (`PluginBoundary`). What a test needs of a
+`data-collector-testutils`, `data-collector-simulators` or a class of core (`PluginBoundary`); they may use dc's
+simulators of closed sources (below). What a test needs of a
 run is reached through the kit, whose signatures name no type of core (`TestKitApiTest`): `RunStatus` in place of the
 worker's status, `parameter(name, value)` and the other methods of a case in place of the worker's builder.
 `DestinationCheckFetcherTest` of the same sample is a case for a fetcher: it runs

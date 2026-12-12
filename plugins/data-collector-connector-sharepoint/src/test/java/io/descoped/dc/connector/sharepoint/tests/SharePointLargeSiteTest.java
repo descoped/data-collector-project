@@ -1,6 +1,6 @@
 package io.descoped.dc.connector.sharepoint.tests;
 
-import io.descoped.dc.connector.sharepoint.simulator.GraphTenant;
+import io.descoped.dc.simulator.graph.GraphTenant;
 import io.descoped.dc.testkit.Ending;
 import io.descoped.dc.testkit.Message;
 import io.descoped.dc.testkit.SpecificationCase;

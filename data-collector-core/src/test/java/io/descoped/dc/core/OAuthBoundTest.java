@@ -11,9 +11,9 @@ import io.descoped.dc.core.executor.SpecificationCheck;
 import io.descoped.dc.testkit.RunStatus;
 import io.descoped.dc.core.util.CommonUtils;
 import io.descoped.dc.testkit.log.CapturedLog;
-import io.descoped.dc.test.closed.HelseIdShape;
 import io.descoped.dc.test.server.TestServer;
 import io.descoped.dc.test.server.TestServerExtension;
+import io.descoped.dc.simulator.helseid.HelseIdIssuer;
 import io.descoped.dc.testkit.key.TestKey;
 import io.descoped.dc.testkit.simulator.OAuthIssuer;
 import io.descoped.dc.testkit.simulator.OAuthIssuer.Client;
@@ -679,7 +679,7 @@ class OAuthBoundTest {
     @Test
     @Timeout(120)
     void thatHelseIdsShapePassesFapi2() throws Exception {
-        HelseIdShape.apply(oauth).client(new Client(CLIENT_ID, null, Map.of(KID, ec.getPublic()),
+        oauth = new HelseIdIssuer().client(new Client(CLIENT_ID, null, Map.of(KID, ec.getPublic()),
                 material.certificate()));
         oauth.startTls();
         try {
@@ -726,7 +726,7 @@ class OAuthBoundTest {
         for (Map.Entry<String, List<String>> metadata : List.of(
                 Map.entry("token_endpoint_auth_signing_alg_values_supported", List.of("RS256")),
                 Map.entry("dpop_signing_alg_values_supported", List.of("PS256")))) {
-            oauth = HelseIdShape.apply(new OAuthIssuer()).client(new Client(CLIENT_ID, null,
+            oauth = new HelseIdIssuer().client(new Client(CLIENT_ID, null,
                     Map.of(KID, ec.getPublic()), material.certificate()));
             oauth.metadata(served -> {
                 served.put(metadata.getKey(), metadata.getValue());

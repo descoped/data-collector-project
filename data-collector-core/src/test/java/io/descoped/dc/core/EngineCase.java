@@ -10,7 +10,6 @@ import io.descoped.dc.testkit.RunStatus;
 import io.descoped.dc.core.health.HealthWorkerResource;
 import io.descoped.dc.core.limits.HostLimiters;
 import io.descoped.dc.core.observer.EngineObservers;
-import io.descoped.dc.test.closed.MaskinportenSimulator;
 import io.descoped.dc.test.server.TestUriResolver;
 import io.descoped.dc.test.simulator.Simulator;
 import io.descoped.dc.testkit.BuiltWorker;
@@ -282,16 +281,6 @@ final class EngineCase extends SpecificationCase {
          */
         Settings route(TestUriResolver testServer, String origin, String source) {
             return mapping(Simulator.hostMapping(testServer, origin, source));
-        }
-
-        /**
-         * Sends the requests for both environments of Maskinporten to its simulator.
-         *
-         * @param testServer the test server
-         * @return these settings
-         */
-        Settings maskinporten(TestUriResolver testServer) {
-            return mapping(MaskinportenSimulator.hostMapping(testServer));
         }
 
         /**

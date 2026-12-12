@@ -43,7 +43,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * - The plug-in API, the language and core require no plug-in, and no class or resource of theirs names a plug-in's
  *   module or package.
  * - The plug-in API, the language and core name no domain: no class or resource of theirs holds the name of a closed
- *   source of the collectors or the samples (DOMAINS). Their tests and test resources may.
+ *   source of the collectors or the samples (DOMAINS). Their tests and test resources may, and so may the POM a jar
+ *   carries (META-INF/maven), whose test dependencies are the simulators of those sources.
  * - A plug-in holds, in its own tests, what it takes of dc and that it loads as the server loads it, as a plug-in
  *   written outside this repository does: its tests call the test kit's PluginBoundary (its classes and resources,
  *   resolved dependencies and effective POM take of dc the plug-in API, and in its tests the kit and the simulators,
@@ -325,6 +326,10 @@ class SdkBoundaryTest {
         List<String> found = new ArrayList<>();
         for (String generic : GENERIC) {
             entries(modules.get(generic), (entry, text) -> {
+                // the POM a jar carries lists the module's test dependencies, which may be simulators of a domain
+                if (entry.startsWith("META-INF/maven/")) {
+                    return;
+                }
                 String lower = text.toLowerCase(Locale.ROOT);
                 DOMAINS.stream().filter(lower::contains)
                         .forEach(domain -> found.add(generic + " " + entry + " names " + domain));

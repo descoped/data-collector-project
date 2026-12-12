@@ -56,8 +56,8 @@ The code has some words of its own:
 ## The modules
 
 dc is one Maven reactor with the group `io.descoped.dc` and one version, which every module has. Every module with
-main code is a named JPMS module, except the test harnesses of dc's own tests (testutils and simulators), which run
-on the class path. The samples other than `embedding` have tests only.
+main code is a named JPMS module, except the test harnesses of dc's own tests (testutils and
+data-collector-simulators), which run on the class path. The samples other than `embedding` have tests only.
 
 | Maven module | JPMS module | What it is for |
 |---|---|---|
@@ -80,7 +80,8 @@ on the class path. The samples other than `embedding` have tests only.
 | `data-collector-testutils` | none (class path) | The test harness of dc's own tests: the embedded test server, which serves the kit's scripted source too, and the recorded and simulated sources. No plug-in's tests use it. |
 | `data-collector-testkit-base` | `io.descoped.dc.testkit.base` | The part of the test kit that runs no specification: the scripted source, the host of simulated sources, an OAuth issuer, recorded answers, a simulated web site and a host with a capacity (`io.descoped.dc.testkit.simulator`), keys and their certificates (`TestKey`), the contracts of the plug-ins (`io.descoped.dc.testkit.contract`), the documents of a plug-in's feature (`FeatureDocuments`), golden files and the golden file of a stream, a content store that refuses a publish, the captured log and the heap canary. It depends on the plug-in API and the language, not on core, and serves its sources with an HTTP/1.1 server of its own (`io.descoped.dc.testkit.http`, not exported), so no HTTP server of a library is on a plug-in's test path. |
 | `data-collector-testkit` | `io.descoped.dc.testkit` | The test kit for authors of specifications and plug-ins ([The test kit](testkit.md)): it runs texts with dc against a scripted source on a host of its own, and holds the contracts of a connector. It builds on the base, and needs nothing of testutils. |
-| `data-collector-simulators` | none (class path) | Maskinporten and the shapes of HelseID and of Microsoft Entra ID's v2.0 endpoint, simulated for dc's own tests and the collectors', and `TestCertificates`, which makes the certificate bundles of tests with the kit's `TestKey`. Not published. |
+| `simulators/<provider>` (`data-collector-simulator-<provider>`) | `io.descoped.dc.simulator.<provider>` | The simulators of closed sources, framework of the tests on the kit's base alone: Maskinporten in its two environments (`maskinporten`), the login of a tenant of Microsoft Entra ID (`entra`), an issuer of HelseID's shape (`helseid`) and a tenant of SharePoint Online as Microsoft Graph shows it (`graph`), each from the provider's public documentation and served by a case for its origins. A plug-in's or a collector's tests may use them. Not published. |
+| `data-collector-simulators` | none (class path) | Maskinporten on the test server and `TestCertificates`, for the collectors altinn3, freg and toll-tvinn alone until they move onto the test kit. Not published. |
 | `data-collector-samples` | `io.descoped.dc.samples.embedding` for `embedding`; the others none | Example specifications run as tests, the sample `embedding`, and `SdkBoundaryTest`. Not published. |
 | `collectors` | none (class path) | The collectors: the specifications of one domain each, with their tests and the simulator of their source ([the collectors](../../collectors/README.md)). No part of dc, not published. |
 | `data-collector-coverage` | none | Build only: the reactor's coverage report, every module's classes from every module's tests, which SonarCloud imports. Not published. |
@@ -109,6 +110,7 @@ flowchart BT
     testutils["testutils (class path)"]
     simulators["simulators (class path)"]
     testkitbase["testkit-base"]
+    simulator["simulator-*<br/>io.descoped.dc.simulator.*"]
     testkit["testkit"]
     samples["samples"]
     dslmodel -->|transitive| api
@@ -132,6 +134,7 @@ flowchart BT
     testutils --> base
     testutils --> testkitbase
     simulators --> testutils
+    simulator -->|transitive| testkitbase
     testkit --> core
     testkit --> dslmodel
     testkit --> testkitbase
@@ -155,7 +158,7 @@ flowchart BT
   module, and exports nothing: dc finds it as a provider. Each one's tests
   depend on the test kit alone: `data-collector-testkit-base`, for the contract of its kind, and for `browser` its
   feature's documents; a connector's on `data-collector-testkit`, whose case runs a scripted source and the
-  connector's own simulator (SharePoint's tenant and its Entra ID login) on a host of its own. No plug-in's tests name a
+  simulators of Microsoft Graph's tenant and its Entra ID login on a host of its own. No plug-in's tests name a
   class of core, testutils or data-collector-simulators: each plug-in's own test holds it (`PluginBoundary`), and
   `SdkBoundaryTest` that every plug-in has that test. A plug-in's tests may use the simulators of closed sources
   (`simulators/<provider>`, framework that requires of dc the kit's base and the API alone), and a collector's tests
@@ -165,7 +168,8 @@ flowchart BT
   (`filesystem`, `gcs`, `s3`, `postgres`) and the secrets providers (`safe-configuration`, `mounted`,
   `google-secret-manager`, `aws-secrets-manager`). The store of host state `postgres` is not; an operator adds it as
   a plug-in.
-- Core's tests use `testutils`, `testkit-base`, `simulators`, both content stores and `css`. Core compiles the test
+- Core's tests use `testutils`, `testkit-base`, the simulators of Maskinporten, Entra ID and HelseID, both content
+  stores and `css`. Core compiles the test
   kit's sources into its own test classes, so the kit can only use what core's tests have. That is why the kit has a
   base that depends on no engine: the plug-ins core's tests use (`css`, `rawdata`, `discarding`) test with the base,
   and a test dependency of theirs on the kit, which depends on core, would be a cycle of the reactor.

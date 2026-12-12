@@ -1,9 +1,8 @@
 package io.descoped.dc.connector.sharepoint.tests;
 
-import io.descoped.dc.connector.sharepoint.simulator.EntraIssuer;
-import io.descoped.dc.connector.sharepoint.simulator.GraphTenant;
-import io.descoped.dc.connector.sharepoint.simulator.GraphTenant.Grant;
-import io.descoped.dc.testkit.simulator.OAuthIssuer;
+import io.descoped.dc.simulator.entra.EntraIssuer;
+import io.descoped.dc.simulator.graph.GraphTenant;
+import io.descoped.dc.simulator.graph.GraphTenant.Grant;
 import io.descoped.dc.testkit.key.TestKey;
 import io.descoped.dc.testkit.content.RefusingContentStore;
 import io.descoped.dc.testkit.Ending;
@@ -59,7 +58,7 @@ class SharePointWalksTest {
     static final String TOPIC = "sharepoint-walks";
     static final String TENANT = "aaaabbbb-0000-cccc-1111-dddd2222eeee";
     static final String CLIENT_ID = "11112222-bbbb-3333-cccc-4444dddd5555";
-    static final TestKey KEY = TestKey.ec();
+    static final TestKey KEY = TestKey.rsa();
     // the login of SharePoint's REST API, which the walks that read role assignments declare
     static final String REST_LOGIN = """
               auth rest oauth {
@@ -541,8 +540,7 @@ class SharePointWalksTest {
     }
 
     private static EntraIssuer issuer() {
-        return new EntraIssuer(TENANT).clientKey(CLIENT_ID, KEY.publicKey())
-                .audience(OAuthIssuer.Audience.TOKEN_ENDPOINT).sharePoint(FILES);
+        return new EntraIssuer(TENANT).clientKey(CLIENT_ID, KEY.publicKey()).sharePoint(FILES);
     }
 
     private static GraphTenant tenant(WalkCase walkCase, EntraIssuer entra) {

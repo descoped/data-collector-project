@@ -1,7 +1,6 @@
-package io.descoped.dc.test.closed;
+package io.descoped.dc.simulator.helseid;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import io.descoped.dc.testkit.simulator.OAuthIssuer;
 import io.descoped.dc.testkit.simulator.SourceHost;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -17,13 +16,13 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /*
- * The scripted issuer given HelseID's shape: its metadata, a change of the metadata after it, and a token request
+ * The issuer of HelseID's shape: its metadata, a change of the metadata after it, and a token request
  * without a DPoP proof. dc's logins against it are in data-collector-core's OAuthBoundTest and the samples'
  * JourneyOAuthTest.
  */
-class HelseIdShapeTest {
+class HelseIdIssuerTest {
 
-    final OAuthIssuer issuer = HelseIdShape.apply(new OAuthIssuer());
+    final HelseIdIssuer issuer = new HelseIdIssuer();
     final SourceHost host = SourceHost.start().serve("helseid", issuer);
 
     @AfterEach

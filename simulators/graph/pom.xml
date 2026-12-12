@@ -1,0 +1,69 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+
+    <modelVersion>4.0.0</modelVersion>
+
+    <parent>
+        <groupId>io.descoped.dc</groupId>
+        <artifactId>data-collector-project</artifactId>
+        <version>4.0.0-SNAPSHOT</version>
+        <relativePath>../../pom.xml</relativePath>
+    </parent>
+
+    <artifactId>data-collector-simulator-graph</artifactId>
+    <packaging>jar</packaging>
+
+    <name>Data Collector Simulator Graph</name>
+    <description>A tenant of SharePoint Online as Microsoft Graph and SharePoint's REST API show it, simulated from
+        Microsoft's public documentation for the tests of the SharePoint connector and of the collectors. It builds on
+        the test kit's base alone. Not published: it is no part of the SDK.
+    </description>
+
+    <properties>
+        <!-- never published, not even as a SNAPSHOT (docs/releasing.md) -->
+        <maven.deploy.skip>true</maven.deploy.skip>
+        <maven.install.skip>true</maven.install.skip>
+        <!-- no test of this module creates a secrets client, and io.descoped.safe is not a named module
+             of its test JVM -->
+        <native-access.argLine/>
+        <!-- what this module gives is test code, so SonarCloud analyses its main code as tests -->
+        <sonar.sources>pom.xml</sonar.sources>
+        <sonar.tests>src/main/java,src/test/java</sonar.tests>
+    </properties>
+
+    <dependencies>
+        <dependency>
+            <groupId>io.descoped.dc</groupId>
+            <artifactId>data-collector-testkit-base</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>com.fasterxml.jackson.core</groupId>
+            <artifactId>jackson-databind</artifactId>
+            <version>${jackson.version}</version>
+        </dependency>
+    </dependencies>
+
+    <profiles>
+        <!-- The coverage of this module's code goes to the reactor's report (data-collector-coverage); no report of
+             its own, whose classes SonarCloud analyses as tests (as in data-collector-testkit-base). -->
+        <profile>
+            <id>coverage</id>
+            <build>
+                <plugins>
+                    <plugin>
+                        <groupId>org.jacoco</groupId>
+                        <artifactId>jacoco-maven-plugin</artifactId>
+                        <executions>
+                            <execution>
+                                <id>report</id>
+                                <phase>none</phase>
+                            </execution>
+                        </executions>
+                    </plugin>
+                </plugins>
+            </build>
+        </profile>
+    </profiles>
+
+</project>

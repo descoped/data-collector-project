@@ -5,8 +5,8 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.nimbusds.jose.jwk.RSAKey;
 import io.descoped.dc.core.executor.DryRun;
 import io.descoped.dc.testkit.RunStatus;
-import io.descoped.dc.test.closed.EntraShape;
 import io.descoped.dc.core.util.CommonUtils;
+import io.descoped.dc.simulator.entra.EntraIssuer;
 import io.descoped.dc.testkit.key.TestKey;
 import io.descoped.dc.testkit.log.CapturedLog;
 import io.descoped.dc.test.server.TestServer;
@@ -280,10 +280,10 @@ class OAuthClientTest {
     @Timeout(120)
     void thatACertificateLoginOfEntrasShapeSaysItsAudience() throws Exception {
         material.bundle(directory, "client-certs");
-        String issuer = EntraShape.issuer(EntraShape.TENANT);
+        String issuer = EntraIssuer.issuer(EntraIssuer.TENANT);
         String text = ENTRA.formatted("client certificate \"client-certs\"\n    audience token endpoint");
         for (boolean audience : List.of(true, false)) {
-            oauth = EntraShape.oauth().client(Client.withCertificate(CLIENT_ID, material.certificate()));
+            oauth = new EntraIssuer().client(Client.withCertificate(CLIENT_ID, material.certificate()));
             try (EngineCase engineCase = EngineCase.of(testServer)) {
                 engineCase.source().script(_ -> Answer.json("{}"));
                 engineCase.serve(oauth);
@@ -292,7 +292,7 @@ class OAuthClientTest {
                 Ending ending = engineCase.run(audience ? text : text.replace("\n    audience token endpoint", ""));
 
                 List<Received> tokens = oauth.requests().stream().filter(request -> request.line()
-                        .equals("POST /" + EntraShape.TENANT + "/oauth2/v2.0/token")).toList();
+                        .equals("POST /" + EntraIssuer.TENANT + "/oauth2/v2.0/token")).toList();
                 assertEquals(1, tokens.size(), ending.causes()::toString);
                 Map<String, Object> claims = decoded(tokens.getFirst().form("client_assertion"), 1);
                 if (!audience) {
@@ -309,14 +309,14 @@ class OAuthClientTest {
                 Map<String, Object> header = decoded(tokens.getFirst().form("client_assertion"), 0);
                 assertEquals("JWT", header.get("typ"));
                 assertEquals(thumbprint(), header.get("x5t#S256"));
-                assertEquals(EntraShape.tokenEndpoint(EntraShape.TENANT), claims.get("aud"));
+                assertEquals(EntraIssuer.tokenEndpoint(EntraIssuer.TENANT), claims.get("aud"));
                 assertEquals(CLIENT_ID, claims.get("iss"));
                 assertEquals(CLIENT_ID, claims.get("sub"));
                 assertEquals(Map.of("grant_type", "client_credentials", "scope",
                         "https://graph.microsoft.com/.default", "client_id", CLIENT_ID, "client_assertion_type",
                         OAuthIssuer.ASSERTION_TYPE), without(tokens.getFirst().form(), "client_assertion"));
-                assertEquals(List.of("GET /.well-known/oauth-authorization-server/" + EntraShape.TENANT + "/v2.0",
-                        "GET /" + EntraShape.TENANT + "/v2.0/.well-known/openid-configuration"),
+                assertEquals(List.of("GET /.well-known/oauth-authorization-server/" + EntraIssuer.TENANT + "/v2.0",
+                        "GET /" + EntraIssuer.TENANT + "/v2.0/.well-known/openid-configuration"),
                         oauth.requests().stream().map(Received::line).filter(line -> line.startsWith(
                                 "GET")).toList(), "RFC 8414's path answers 404: dc asks OpenID Connect's next");
             }
@@ -327,11 +327,11 @@ class OAuthClientTest {
     @Test
     @Timeout(120)
     void thatAClientSecretLoginOfEntrasShapeIsIssued() throws Exception {
-        oauth = EntraShape.oauth().client(Client.withSecret(CLIENT_ID, CLIENT_SECRET));
+        oauth = new EntraIssuer().client(Client.withSecret(CLIENT_ID, CLIENT_SECRET));
         try (EngineCase engineCase = EngineCase.of(testServer)) {
             engineCase.source().script(_ -> Answer.json("{}"));
             engineCase.serve(oauth);
-            engineCase.settings().bind("client-pw", EntraShape.issuer(EntraShape.TENANT))
+            engineCase.settings().bind("client-pw", EntraIssuer.issuer(EntraIssuer.TENANT))
                     .secrets(directory, Map.of("client-pw", CLIENT_SECRET));
 
             assertIssued(engineCase, engineCase.run(ENTRA.formatted("client secret \"client-pw\"")));

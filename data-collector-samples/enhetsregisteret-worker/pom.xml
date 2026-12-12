@@ -50,14 +50,6 @@
             <version>${project.version}</version>
             <scope>test</scope>
         </dependency>
-        <!-- the simulated SharePoint tenant, which a draft of a drive's delta runs against beside the example -->
-        <dependency>
-            <groupId>io.descoped.dc</groupId>
-            <artifactId>data-collector-connector-sharepoint</artifactId>
-            <version>${project.version}</version>
-            <type>test-jar</type>
-            <scope>test</scope>
-        </dependency>
         <!-- the reader of OData documents, which the drafts of the samples are made with -->
         <dependency>
             <groupId>io.descoped.dc</groupId>
@@ -79,10 +71,29 @@
             <version>${project.version}</version>
             <scope>test</scope>
         </dependency>
-        <!-- the simulated closed sources and HelseID's shape of the scripted issuer -->
+        <!-- the simulators of closed sources: HelseID's issuer for the journeys, Graph's tenant and Entra's login for
+             the draft of a drive's delta, and every one on the path so that SdkBoundaryTest reads it -->
         <dependency>
             <groupId>io.descoped.dc</groupId>
-            <artifactId>data-collector-simulators</artifactId>
+            <artifactId>data-collector-simulator-maskinporten</artifactId>
+            <version>${project.version}</version>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>io.descoped.dc</groupId>
+            <artifactId>data-collector-simulator-entra</artifactId>
+            <version>${project.version}</version>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>io.descoped.dc</groupId>
+            <artifactId>data-collector-simulator-helseid</artifactId>
+            <version>${project.version}</version>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>io.descoped.dc</groupId>
+            <artifactId>data-collector-simulator-graph</artifactId>
             <version>${project.version}</version>
             <scope>test</scope>
         </dependency>

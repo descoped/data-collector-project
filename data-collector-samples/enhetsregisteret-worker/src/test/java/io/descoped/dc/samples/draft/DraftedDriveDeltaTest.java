@@ -4,7 +4,7 @@ import io.descoped.dc.api.draft.ApiDocument;
 import io.descoped.dc.api.draft.ApiDocumentException;
 import io.descoped.dc.api.draft.ApiDocumentReader;
 import io.descoped.dc.api.internal.Providers;
-import io.descoped.dc.connector.sharepoint.simulator.GraphTenant;
+import io.descoped.dc.simulator.graph.GraphTenant;
 import io.descoped.dc.samples.ExampleSpecifications;
 import io.descoped.dc.testkit.SpecificationCase;
 import io.descoped.dc.testkit.draft.Drafts;
@@ -23,8 +23,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /**
  * A draft against what dc already knows: the draft of a drive's delta from Microsoft Graph's metadata
  * ({@code graph-v1.0-cut.xml} of the reader {@code odata}) and the example {@code drive-delta-spec.dc}, which a person
- * wrote, run against one simulated tenant ({@link GraphTenant}, the SharePoint plug-in's simulator of Graph from
- * Microsoft's public documentation), give the same positions in the same order: on the first pass, on a pass after
+ * wrote, run against one simulated tenant ({@link GraphTenant}, dc's simulator of Graph from Microsoft's public
+ * documentation), give the same positions in the same order: on the first pass, on a pass after
  * changes, and after the tenant forgets its delta links, which it answers 410, and the feed lists the drive again.
  */
 class DraftedDriveDeltaTest {

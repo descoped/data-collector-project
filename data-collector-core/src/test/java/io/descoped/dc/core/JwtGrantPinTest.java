@@ -1,9 +1,8 @@
 package io.descoped.dc.core;
 
 import io.descoped.dc.testkit.RunStatus;
-import io.descoped.dc.test.closed.TestCertificates;
-import io.descoped.dc.test.closed.ClosedSources;
-import io.descoped.dc.test.closed.MaskinportenSimulator;
+import io.descoped.dc.simulator.maskinporten.MaskinportenIssuer;
+import io.descoped.dc.testkit.key.TestKey;
 import io.descoped.dc.test.server.TestServer;
 import io.descoped.dc.test.server.TestServerExtension;
 import io.descoped.dc.testkit.simulator.ScriptedSource.Answer;
@@ -38,7 +37,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * key of a certificate bundle and holding the claims Digdir lists and no other. What a closed source receives is on the wire, so this pin keeps every assertion about it.
  * Each test is the text of a specification (EngineCase); the issuer is the simulated Maskinporten, which serves its
  * metadata, decodes the assertion, verifies its signature with the x5c certificate and refuses what Digdir documents
- * it refuses; or the scripted source, which serves metadata of its own. The bundle is made by TestCertificates and
+ * it refuses; or the scripted source, which serves metadata of its own. The bundle is made by the kit's TestKey and
  * given to the worker as the server gives it, a directory to scan.
  */
 @ExtendWith(TestServerExtension.class)
@@ -62,7 +61,10 @@ class JwtGrantPinTest {
     static final Pattern GRANT_BODY = Pattern.compile("grant_type=urn%3Aietf%3Aparams%3Aoauth%3Agrant-type%3Ajwt-bearer"
             + "&assertion=[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+");
 
-    static TestCertificates.Material material;
+    static TestKey material;
+
+    // the simulated Maskinporten of a test
+    final MaskinportenIssuer maskinporten = new MaskinportenIssuer();
 
     @Inject
     TestServer testServer;
@@ -72,13 +74,12 @@ class JwtGrantPinTest {
 
     @BeforeAll
     static void generate() throws Exception {
-        material = TestCertificates.generate("dc-jwt-test");
+        material = TestKey.certified("dc-jwt-test");
     }
 
     @BeforeEach
     void bundle() throws Exception {
-        TestCertificates.pemBundle(scanDir, BUNDLE, material);
-        ClosedSources.maskinporten().reset();
+        material.bundle(scanDir, BUNDLE);
     }
 
     // a specification of one oauth login, which the page uses: its parameters, its issuer, its client id and lines
@@ -115,7 +116,8 @@ class JwtGrantPinTest {
     // to the scripted source, which answers every request
     EngineCase grantCase() {
         EngineCase engineCase = EngineCase.of(testServer);
-        engineCase.settings().certificates(scanDir).maskinporten(testServer).bind(BUNDLE, ISSUERS);
+        engineCase.serve(maskinporten);
+        engineCase.settings().certificates(scanDir).bind(BUNDLE, ISSUERS);
         engineCase.source().script(_ -> Answer.json("{}"));
         return engineCase;
     }
@@ -127,10 +129,10 @@ class JwtGrantPinTest {
     }
 
     // the claims of each grant the simulator accepted; none was refused
-    static List<Map<String, Object>> grantedClaims(int grants) {
-        assertEquals(List.of(), ClosedSources.maskinporten().refusals());
-        List<Map<String, Object>> claims = ClosedSources.maskinporten().grants().stream()
-                .map(MaskinportenSimulator.Grant::claims)
+    List<Map<String, Object>> grantedClaims(int grants) {
+        assertEquals(List.of(), maskinporten.refusals());
+        List<Map<String, Object>> claims = maskinporten.grants().stream()
+                .map(MaskinportenIssuer.Grant::claims)
                 .toList();
         assertEquals(grants, claims.size());
         return claims;
@@ -149,12 +151,12 @@ class JwtGrantPinTest {
                     resource "https://resource.example/"
                         claim consumer_org = "999999999\""""));
             assertEquals(RunStatus.COMPLETED, ending.status(), ending.causes()::toString);
-            assertEquals(java.util.Optional.of(SCOPE), ClosedSources.maskinporten().scopeOf(engineCase.source().requests()
+            assertEquals(java.util.Optional.of(SCOPE), maskinporten.scopeOf(engineCase.source().requests()
                     .getFirst().header("Authorization")), "the kind sets the header, Bearer and the token");
         }
 
-        List<MaskinportenSimulator.Grant> grants = ClosedSources.maskinporten().grants();
-        assertEquals(List.of(), ClosedSources.maskinporten().refusals());
+        List<MaskinportenIssuer.Grant> grants = maskinporten.grants();
+        assertEquals(List.of(), maskinporten.refusals());
         assertEquals(1, grants.size());
         Map<String, Object> header = grants.getFirst().header();
         Map<String, Object> claims = grants.getFirst().claims();
@@ -224,7 +226,7 @@ class JwtGrantPinTest {
     @Test
     @Timeout(120)
     void thatATokenEndpointThatIsDownForAWhileIsTriedAgainWithANewGrant() throws Exception {
-        ClosedSources.maskinporten().answerNext(503, 1);
+        maskinporten.answerNext(503, 1);
         try (EngineCase engineCase = grantCase()) {
             engineCase.settings().configure(BACKOFF, "PT0.01S");
             Ending ending = engineCase.run(specification(CLIENT_ID_LINE, CLIENT, ""));
@@ -232,7 +234,7 @@ class JwtGrantPinTest {
         }
 
         grantedClaims(1);
-        List<String> ids = ClosedSources.maskinporten().assertionIds();
+        List<String> ids = maskinporten.assertionIds();
         assertEquals(2, ids.size(), ids::toString);
         assertEquals(2, Set.copyOf(ids).size(), "a new jti for each attempt: " + ids);
     }
@@ -241,7 +243,7 @@ class JwtGrantPinTest {
     @Test
     @Timeout(120)
     void thatATokenEndpointDownForEveryAttemptFailsTheLogin() throws Exception {
-        ClosedSources.maskinporten().answerNext(503, 3);
+        maskinporten.answerNext(503, 3);
         try (EngineCase engineCase = grantCase()) {
             engineCase.settings().configure(BACKOFF, "PT0.01S");
             Ending ending = engineCase.run(specification(CLIENT_ID_LINE, CLIENT, ""));
@@ -251,8 +253,8 @@ class JwtGrantPinTest {
             assertEquals(List.of(), engineCase.source().lines(), "the page is not sent");
         }
 
-        assertEquals(List.of(), ClosedSources.maskinporten().grants());
-        List<String> ids = ClosedSources.maskinporten().assertionIds();
+        assertEquals(List.of(), maskinporten.grants());
+        List<String> ids = maskinporten.assertionIds();
         assertEquals(3, ids.size(), ids::toString);
         assertEquals(3, Set.copyOf(ids).size(), "a new jti for each attempt: " + ids);
     }
@@ -333,8 +335,8 @@ class JwtGrantPinTest {
     void thatAClaimMaskinportenDoesNotTakeIsRefused() throws Exception {
         assertEquals(RunStatus.FAILED, run(specification(CLIENT_ID_LINE, CLIENT, "claim tenant = \"t\"")).status());
 
-        assertEquals(List.of(), ClosedSources.maskinporten().grants());
-        List<String> refusals = ClosedSources.maskinporten().refusals();
+        assertEquals(List.of(), maskinporten.grants());
+        List<String> refusals = maskinporten.refusals();
         assertEquals(1, refusals.size(), "a refused grant is final: " + refusals);
         assertTrue(refusals.stream().allMatch(reason -> reason.contains("the claim tenant is not one Maskinporten"
                 + " takes")), refusals::toString);
@@ -357,8 +359,8 @@ class JwtGrantPinTest {
         assertEquals("EvaluationException: " + what + " in " + field + (what.startsWith("The setting")
                         ? " is not set" : " is null") + ": a null cannot be written into a text",
                 ending.causes().getLast(), ending.causes()::toString);
-        assertEquals(List.of(), ClosedSources.maskinporten().grants());
-        assertEquals(List.of(), ClosedSources.maskinporten().refusals());
+        assertEquals(List.of(), maskinporten.grants());
+        assertEquals(List.of(), maskinporten.refusals());
     }
 
     // as the examples have it: the client id is a setting

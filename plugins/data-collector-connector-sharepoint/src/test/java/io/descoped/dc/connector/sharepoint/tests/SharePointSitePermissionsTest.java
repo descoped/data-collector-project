@@ -2,10 +2,9 @@ package io.descoped.dc.connector.sharepoint.tests;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import io.descoped.dc.connector.sharepoint.simulator.EntraIssuer;
-import io.descoped.dc.connector.sharepoint.simulator.GraphTenant;
-import io.descoped.dc.connector.sharepoint.simulator.GraphTenant.Grant;
-import io.descoped.dc.testkit.simulator.OAuthIssuer;
+import io.descoped.dc.simulator.entra.EntraIssuer;
+import io.descoped.dc.simulator.graph.GraphTenant;
+import io.descoped.dc.simulator.graph.GraphTenant.Grant;
 import io.descoped.dc.testkit.Ending;
 import io.descoped.dc.testkit.Message;
 import io.descoped.dc.testkit.SpecificationCase;
@@ -52,13 +51,13 @@ class SharePointSitePermissionsTest {
 
     private GraphTenant tenant;
     private EntraIssuer entra;
-    private final TestKey key = TestKey.ec();
+    private final TestKey key = TestKey.rsa();
 
     @BeforeEach
     void layOut() {
         // the app has a secret, for Graph, and a key for SharePoint's REST API, which takes nothing else
         entra = new EntraIssuer(TENANT).client(CLIENT_ID, CLIENT_SECRET).clientKey(CLIENT_ID, key.publicKey())
-                .audience(OAuthIssuer.Audience.TOKEN_ENDPOINT).sharePoint(FILES);
+                .sharePoint(FILES);
         tenant = new GraphTenant(GRAPH + "/v1.0", FILES).pageSize(5).restPageSize(2).graphTokens(entra::graphToken)
                 .restTokens(entra::sharePointToken);
         tenant.site("hr", "/sites/hr").subsite("hr", "hr-archive", "/sites/hr/archive")

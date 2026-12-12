@@ -6,13 +6,13 @@ import io.descoped.dc.core.executor.WorkerSeams;
 import io.descoped.dc.core.executor.WorkerSeams.Exchange;
 import io.descoped.dc.core.http.Request;
 import io.descoped.dc.fetcher.browser.simulator.ScriptedChromium;
-import io.descoped.dc.test.closed.HelseIdShape;
 import io.descoped.dc.test.server.TestServer;
 import io.descoped.dc.test.server.TestServerExtension;
 import io.descoped.dc.test.fetch.ScriptedFetcher;
 import io.descoped.dc.test.simulator.SimulatedSite;
 import io.descoped.dc.test.simulator.SimulatedSite.Page;
 import io.descoped.dc.test.simulator.Simulator;
+import io.descoped.dc.simulator.helseid.HelseIdIssuer;
 import io.descoped.dc.testkit.SpecificationCase;
 import io.descoped.dc.testkit.engine.CaseEngine;
 import io.descoped.dc.testkit.simulator.OAuthIssuer;
@@ -63,9 +63,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * A login of the authorization code grant: a person logs in at the issuer in the browser of a journey, dc pushes its
  * request (PAR), catches the issuer's redirect there, checks it and exchanges the code with the PKCE verifier, checks
  * the ID token, and reads the source with the token, renewing it with the refresh token it holds in memory. The issuer
- * is the test kit's ({@link OAuthIssuer}, given {@link HelseIdShape}: a client key, DPoP with its nonce); the browser
- * is the scripted fetcher's, whose person approves at once ({@code scripted 1}), or the scripted
- * Chromium, which catches the redirect with the one pattern of {@code Fetch.enable}. What a caller sees: the stream,
+ * is one of HelseID's shape ({@link HelseIdIssuer}, on the test kit's {@link OAuthIssuer}: a client key, DPoP with
+ * its nonce); the browser is the scripted fetcher's, whose person approves at once ({@code scripted 1}), or the
+ * scripted Chromium, which catches the redirect with the one pattern of {@code Fetch.enable}. What a caller sees: the stream,
  * the requests the issuer and the source got, what the browser was asked, and how the run ended.
  */
 @ExtendWith(TestServerExtension.class)
@@ -134,7 +134,7 @@ class JourneyOAuthTest {
     @BeforeEach
     void reset() {
         Simulator.site().reset();
-        oauth = HelseIdShape.apply(new OAuthIssuer()).client(Client.withKey(CLIENT_ID, KID, ec.getPublic()));
+        oauth = new HelseIdIssuer().client(Client.withKey(CLIENT_ID, KID, ec.getPublic()));
         Simulator.site().serve(SITE + "/api/records", Page.of("application/json", ITEMS));
     }
 

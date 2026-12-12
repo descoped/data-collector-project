@@ -1149,7 +1149,8 @@ state the walk left. The records are in [the engine](engine.md#a-connectors-walk
 The connector `sharepoint 1` (data-collector-connector-sharepoint) is a whole connector on the plug-in API alone:
 each drive and each list a part, walked by its delta link page by page, each page a batch, the delta link the state a
 later pass goes on from, and a delta Graph answers `410` read again from its start. Its tests run it on the test kit
-alone, against its own simulator of a tenant and its Entra ID login.
+alone, against dc's simulators of a tenant of Microsoft Graph and its Entra ID login (`simulators/graph`,
+`simulators/entra`).
 
 ### The contracts
 

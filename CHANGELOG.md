@@ -376,6 +376,13 @@ A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2
   certificate bundle (`bundle`). A case gives its workers a folder of certificate bundles (`certificates`), a clock
   (`clock`) and keys of configuration in bulk (`configure(map)`), and `SpecificationTexts` holds the texts a module
   keeps as dc's own are: in the formatter's layout, printed back to the same model, and passing dc's check.
+- The simulators of closed sources are modules of their own under `simulators/`, on the test kit's base alone and
+  served by a case for their origins: `MaskinportenIssuer` (`data-collector-simulator-maskinporten`), `EntraIssuer`
+  (`-entra`, SharePoint's Entra issuer and the Entra shape of the tests made one, as strict as Microsoft documents
+  it), `HelseIdIssuer` (`-helseid`) and `GraphTenant` (`-graph`, out of the SharePoint connector's tests, which no
+  longer make a jar of their simulator). Core's tests, SharePoint's and the samples' use them, and core's tests make
+  their certificates with `TestKey`; `data-collector-simulators` keeps Maskinporten on the test server and
+  `TestCertificates` for the collectors altinn3, freg and toll-tvinn alone.
 - `PluginBoundary` knows dc's artifacts by their group, in a repository of Maven and in dc's reactor (the group of the
   POM beside what a module built, or its parent's), not by the name of a module's folder. A plug-in's tests may use dc's simulators of closed sources
   (`io.descoped.dc.simulator.*`, `data-collector-simulator-*`), and a collector's tests, of the group

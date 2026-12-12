@@ -1,4 +1,4 @@
-package io.descoped.dc.connector.sharepoint.simulator;
+package io.descoped.dc.simulator.graph;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;

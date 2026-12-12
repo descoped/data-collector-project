@@ -42,8 +42,9 @@ service, except the tests tagged `live` (see [Live tests](#live-tests)), which t
 | `pom.xml` (root) | Parent and aggregator, `io.descoped.dc:data-collector-project`. The list of modules, the JDK, the version of every dependency (properties), the versions and settings of the plugins (`pluginManagement`), the profiles, the repository of SNAPSHOTs it reads, and the enforcer plugin. |
 | `data-collector-bom/pom.xml` | The BOM. It manages the versions of the SDK's modules and of safe-buffers, and nothing else. |
 | `plugins/<module>` | The plug-ins of this repository (`discarding`, `rawdata`, `css`, `postgres`, `browser`, `sharepoint`), modules of the reactor like the others, each with its documents in its `docs`. Their parent is the root POM, two folders up (`relativePath`). |
+| `simulators/<provider>` | The simulators of closed sources (`maskinporten`, `entra`, `helseid`, `graph`), framework of the tests on the kit's base alone, artifacts `data-collector-simulator-<provider>`. Their parent is the root POM, two folders up. |
 | `<module>/pom.xml` | The dependencies of the module, its `lint.exclusions`, and the `argLine` of its tests where it needs one. |
-| `<module>/src/main/java/module-info.java` | The module descriptor of every module but testutils, testkit-base, testkit and simulators. |
+| `<module>/src/main/java/module-info.java` | The module descriptor of every module but testutils, testkit-base, testkit and data-collector-simulators. |
 | `examples/plugin-template` | A plug-in built as an outsider builds one, on the published plug-in API, test kit and BOM; no module of the reactor ([Plug-in template](#ci)). |
 | `mvnw`, `mvnw.cmd`, `.mvn/wrapper/maven-wrapper.properties` | The Maven wrapper: which Maven is used, and the checksum of its download. |
 | `.mvn/maven.config` | The options of every Maven build: `-T 1C`, the modules in parallel, one thread for each core. |
@@ -71,6 +72,7 @@ The root POM is the parent of every module and lists them in `<modules>` in the 
 | `data-collector-testkit-base` | `io.descoped.dc.testkit.base` | yes | yes |
 | `data-collector-server-base` | `io.descoped.dc.application` | yes | yes |
 | `data-collector-testutils` | none (class path) | yes | yes |
+| `simulators/<provider>` (`data-collector-simulator-<provider>`) | `io.descoped.dc.simulator.<provider>` | no | no |
 | `data-collector-simulators` | none (class path) | no | no |
 | `data-collector-content-store-discarding` | `io.descoped.dc.content.discarding` | no | yes |
 | `data-collector-content-store-rawdata` | `io.descoped.dc.content.rawdata` | yes | yes |
@@ -89,7 +91,7 @@ What each module holds and how they depend on each other is in [the architecture
 `data-collector-samples` is an aggregator of two submodules (group `io.descoped.dc.samples`): `embedding` and
 `enhetsregisteret-worker`.
 The parent of `embedding` is the root POM, so that it depends on what an application that embeds dc depends on and
-nothing more. The samples and the simulators are neither installed nor deployed (`maven.install.skip`,
+nothing more. The samples and both kinds of simulators are neither installed nor deployed (`maven.install.skip`,
 `maven.deploy.skip`), and the samples have no Javadoc (`maven.javadoc.skip`).
 `enhetsregisteret-worker` is built after every module of dc and has each on its class path, which is why
 `SdkBoundaryTest` runs there.
@@ -288,11 +290,11 @@ The Javadoc plugin runs with doclint `all${doclint.exclusions}` and `failOnWarni
 `--enable-preview` and the release of the compiler. Every public element has Javadoc, and a fault in it fails the
 build. No module sets `doclint.exclusions` now. The Javadoc is not part of the lifecycle: it runs when
 `javadoc:javadoc` is named, as CI's job `Javadoc` does, so a plain `./mvnw verify` does not check it.
-testutils and simulators, which run on the class path, set `detectOfflineLinks` to `false`.
+testutils and data-collector-simulators, which run on the class path, set `detectOfflineLinks` to `false`.
 
 ### JPMS
 
-Every module but testutils and simulators is a named module, the sample `embedding` too, and the test kit's two:
+Every module but testutils and data-collector-simulators is a named module, the sample `embedding` too, and the test kit's two:
 `io.descoped.dc.testkit.base` and `io.descoped.dc.testkit`, whose `module-info.java` is in `src/main/module`: core
 compiles the kit's `src/main/java` into its own tests, where javac would read a descriptor it found there. Which module
 requires which, and the rules of `requires transitive`, `provides`, `uses` and `META-INF/services`, are in [the
@@ -363,7 +365,7 @@ The tag filter is Surefire's `excludedGroups`, from the property `surefire.exclu
 ### JUnit 6, in patch mode
 
 The tests are JUnit 6 (`junit.version`), run by Surefire 3.6.1. In a named module the tests are compiled into the
-module and run on the module path, patched into it. testutils, simulators and the samples other than `embedding` are
+module and run on the module path, patched into it. testutils, data-collector-simulators and the samples other than `embedding` are
 not modules, and their tests run on the class path.
 
 The tests of a plug-in that need nothing but what the plug-in gives dc (the query language `css`, the content store
@@ -405,8 +407,8 @@ services and components the test class path lists in `META-INF/services`. A test
 `@ExtendWith(TestServerExtension.class)` and gets the server and its client injected. Each server listens on a port
 the system chooses. Tests without a configuration profile or override share one server, and a test method with one
 gets a server of its own. The servers also serve the sources a test runs against: the scripted source
-(`Simulator.scripted()`), the site a crawl test lays out (`Simulator.site()`), the recorded sources (`RecordedSource`), the simulated Maskinporten of the simulators module, and
-each collector's simulator, which its own tests register. What
+(`Simulator.scripted()`), the site a crawl test lays out (`Simulator.site()`), the recorded sources (`RecordedSource`), the simulated Maskinporten of data-collector-simulators
+(for the collectors not yet on the test kit), and each collector's simulator, which its own tests register. What
 each of them does is in [the test kit](testkit.md).
 
 The test servers keep their LMDB under the module's `target/test-server`, the store of host state

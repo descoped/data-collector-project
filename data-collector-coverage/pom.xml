@@ -145,6 +145,30 @@
             <scope>test</scope>
         </dependency>
         <dependency>
+            <groupId>io.descoped.dc</groupId>
+            <artifactId>data-collector-simulator-maskinporten</artifactId>
+            <version>${project.version}</version>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>io.descoped.dc</groupId>
+            <artifactId>data-collector-simulator-entra</artifactId>
+            <version>${project.version}</version>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>io.descoped.dc</groupId>
+            <artifactId>data-collector-simulator-helseid</artifactId>
+            <version>${project.version}</version>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>io.descoped.dc</groupId>
+            <artifactId>data-collector-simulator-graph</artifactId>
+            <version>${project.version}</version>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
             <groupId>io.descoped.dc.samples</groupId>
             <artifactId>enhetsregisteret-worker</artifactId>
             <version>${project.version}</version>
