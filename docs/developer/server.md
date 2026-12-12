@@ -94,8 +94,8 @@ interrupt is kept and set again after the stop.
 found, closes each component in the order it was made, sets the status `SHUTDOWN` and logs `Leaving.. Bye!`. The
 services wait for their work. `WorkerService.stop()` asks every running task to end and waits for all of them, and
 `IntegrityCheckService` and `RecoveryService` do the same with their jobs. Each waits at most
-`data.collector.worker.stop.timeoutInSeconds` (30 when it is not set), which `ServerStop.timeout` reads when the
-service is made, so a value that is not a whole number of seconds fails the start. The content stores and the store of
+`data.collector.worker.stop-timeout` (`PT30S` when it is not set), which `ServerStop.timeout` reads when the
+service is made, so a value that is not an ISO-8601 duration fails the start. The content stores and the store of
 host state are components, so they are closed after the work that writes to them has ended.
 
 When the container is stopped, the signal reaches `java`, the process of the container, and the hook runs. Seen with
@@ -351,7 +351,7 @@ is answered before authentication. It follows the resource processing model of t
 - An `OPTIONS` request is a preflight. When its origin matches, its `Access-Control-Request-Method` is in
   `data.collector.server.cors.allow.methods` (default `POST,GET,PUT,DELETE,HEAD`) and each of its `Access-Control-Request-Headers` is
   in `data.collector.server.cors.allow.headers` (default `Content-Type,Authorization`), it is answered 204 with the allowed origin,
-  methods and headers and `Access-Control-Max-Age` from `data.collector.server.cors.allow.max-age` (default 900 seconds).
+  methods and headers and `Access-Control-Max-Age` from `data.collector.server.cors.allow.max-age` (default `PT15M`, sent in whole seconds).
 - Any other request with a matching origin gets `Access-Control-Allow-Origin` with its origin, `Vary: Origin` and
   `Access-Control-Expose-Headers`, and goes on to authentication.
 - `data.collector.server.cors.allow.credentials` set to `true` adds `Access-Control-Allow-Credentials: true`.
@@ -402,12 +402,12 @@ once in the JVM, so a second application in a JVM (tests) adds none.
 
 | Part | Kind | What it does |
 |---|---|---|
-| `BusinessSSLResourceComponent` | component | When `data.collector.sslBundle.secrets.provider` is set, a supplier of the certificate bundle of that secrets provider, which `WorkerService` gives each worker. Else nothing. |
+| `BusinessSSLResourceComponent` | component | When `data.collector.ssl-bundle.secrets.provider` is set, a supplier of the certificate bundle of that secrets provider, which `WorkerService` gives each worker. Else nothing. |
 | `ContentStoreComponent` | component | The content store the tasks write to, opened with `ContentStoreProvider.open(data.collector.content.store, configuration)`. Also holds the `TopicClaims` of the integrity check and recovery. |
-| `RecoveryContentStoreComponent` | component | A second content store with the same keys, which a recovery writes to. A `local-temp-folder` gets `-recovery` after it. |
+| `RecoveryContentStoreComponent` | component | A second content store with the same keys, which a recovery writes to, opened with `ContentStoreProvider.openBeside(name, "recovery", configuration)`: the provider keeps apart what two of its stores may not share (`rawdata` buffers in `local-temp-folder` with `-recovery` after it). |
 | `HostStateComponent` | component | The store of host state, given to the host limiter the tasks share. |
 | `WorkerService` | service | Runs tasks. |
-| `TopicDumpService` | service | When `data.collector.dump.enabled` is `true`, writes the messages of the topic `data.collector.dump.topic` to files under `data.collector.dump.location`. |
+| `TopicDumpService` | service | When `data.collector.dump.enabled` is `true`, writes the messages of the topic `data.collector.dump.topic` to files under `data.collector.dump.directory`. |
 | `IntegrityCheckService` | service | Runs integrity checks of topics, one job per topic. |
 | `RecoveryService` | service | Copies a checked topic to another, one message per position. |
 | `TaskController` | controller | `/tasks` |
@@ -520,7 +520,7 @@ the limiter, which writes what it learned since it last wrote, and closes it. It
 happens after the tasks have ended.
 
 `LmdbHostStateStore` is one LMDB environment in the directory `_host-limits` under the directory of the integrity
-check's indexes (`data.collector.integrityCheck.database.location`, `/var/lib/dc/lmdb` in the image). No topic can
+check's indexes (`data.collector.lmdb.directory`, `/var/lib/dc/lmdb` in the image). No topic can
 be named `_host-limits`, so no integrity check removes it. It has two databases: `host-limits`, keyed by the host
 name, each value in the versioned form `HostStateForm`, and `host-leases`. Every write is one write transaction,
 committed before it returns. It keeps at most `data.collector.limits.hosts-kept` hosts (10 000), and drops the one
@@ -532,7 +532,7 @@ host state ([plug-ins](plugins.md)). How an operator deploys a shared store is i
 
 ### The plug-ins
 
-`Plugins` loads the plug-ins of the folder `data.collector.plugins.dir` names (`/opt/dc/plugins` in the image, which
+`Plugins` loads the plug-ins of the folder `data.collector.plugins.directory` names (`/opt/dc/plugins` in the image, which
 holds only the plug-ins of others: the plug-ins of this repository are on the server's module path). None
 are loaded when the key is not set, blank, or names a folder that is not there. Each folder in it is one plug-in, its
 jar and the libraries it brings, directly in the folder. Hidden entries are skipped and the folders are taken in the
@@ -572,8 +572,8 @@ in [the SDK](sdk.md), and installing one in [operations](../user/operations.md).
 ### Integrity check and recovery
 
 An integrity check reads every message of a topic and indexes its positions in an LMDB environment of the topic's own
-under `data.collector.integrityCheck.database.location` (`LmdbEnvironment`, map size
-`data.collector.integrityCheck.dbSizeInMb`, 50 MB when it is not set), then writes a summary of the duplicate
+under `data.collector.lmdb.directory` (`LmdbEnvironment`, map size
+`data.collector.lmdb.max-bytes`, in bytes, 50 MiB when it is not set), then writes a summary of the duplicate
 positions. A recovery reads that index and copies the topic to another, one message per position, through
 `RecoveryContentStoreComponent`. Both are services with one job per topic, and the controllers start, list, show and
 cancel them. A job claims its topics in `TopicClaims` before it starts, and a job whose topic is claimed is refused,
@@ -791,9 +791,9 @@ The `app` stage puts in `/opt/dc` the jars (`lib`, `classpath`), `java.args`, `c
 `log4j2-logstash.xml` and `docker/application-defaults.properties`, the image's defaults:
 
 ```properties
-data.collector.plugins.dir=/opt/dc/plugins
-data.collector.integrityCheck.database.location=/var/lib/dc/lmdb
-data.collector.dump.location=/var/lib/dc/storage
+data.collector.plugins.directory=/opt/dc/plugins
+data.collector.lmdb.directory=/var/lib/dc/lmdb
+data.collector.dump.directory=/var/lib/dc/storage
 ```
 
 Each image sets `JAVA_HOME=/opt/java`, `DC_HOME=/opt/dc`, `HOME=/var/lib/dc` and

@@ -482,7 +482,7 @@ class ErrorPinsTest {
     @Timeout(120)
     void thatItemsThatFailAtOnceFailTheRunWithAnItemsFailure() throws Exception {
         try (EngineCase engineCase = EngineCase.of()) {
-            engineCase.settings().configure(THREADS, "6").configure("data.collector.http.request.retryCount", "1");
+            engineCase.settings().configure(THREADS, "6").configure("data.collector.http.attempts", "1");
             CountDownLatch arrived = new CountDownLatch(6);
             engineCase.source().script(request -> {
                 if (!request.path().startsWith("/doc/")) {

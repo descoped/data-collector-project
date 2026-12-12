@@ -114,7 +114,7 @@ Tests: `executor/SpecificationCheckTest` (the order of the steps, an error that 
    `ProcessorProvider`s and the classes given to `processor(Class)` (`ProcessorRegistry`). A name that is neither
    fails with `UnresolvedNameException`.
 4. Sets the timeouts the configuration lacks, makes the client (`configureClient`: the HTTP version, the connect
-   timeout, the certificate bundle's `SSLContext`, `HostMappingClient` when `data.collector.http.hostMapping` is set,
+   timeout, the certificate bundle's `SSLContext`, `HostMappingClient` when `data.collector.http.host-mapping` is set,
    wrapped in `ObservedClient`), and the `AddressGuard`, limited by the builder's `DestinationCheck` when it has one.
 5. Makes the `CredentialStore`, the run's `Values`, reads the parameters' values (a value given wins, read as the type
    of the default) and the topic (the builder's, or the specification's filled in). A `previous` topic is checked to be
@@ -186,7 +186,7 @@ specification's parameters and its arguments, nothing else of its caller, and gi
   the stream first, in the page's order. Once an item fails, or the entry limit ends the stream, no item starts.
 - **An item stream** (`json-items`, `xml-items`) is read from a temporary file (`TempFileBodyHandler`) by the token
   parsers, twice: once to count and once to start, so its items are never all in memory. The items it started are
-  waited for at each thousand, and those of a split by a query at each `data.collector.parallel.queueBuffer.threshold`
+  waited for at each thousand, and those of a split by a query at each `data.collector.worker.item-batch`
   when it is set. The file is deleted when the function's steps end, however they end.
 - **`each`** runs on the thread of its frame: its steps run on each element of its split, in order, each element in a
   frame of its own.
@@ -419,7 +419,7 @@ Tests: `LoginTest`, `OAuthClientTest`, `OAuthBoundTest` (refresh tokens, DPoP, c
 - **Where credentials go** is `Origins`: the source's headers and signer to the origin of the source's URL; a login's
   headers to that origin and those it lists with `for`. A request with a login to any other origin fails before it is
   sent. `Origins.written` and `named` are the hosts the text writes, which the address guard treats as the author's.
-- **Attempts.** A failed attempt is tried again after a nap, up to `data.collector.http.request.retryCount`; `retry
+- **Attempts.** A failed attempt is tried again after a nap, up to `data.collector.http.attempts`; `retry
   while` sends again while the status lasts. A `429`, `503` or a status the text says is busy waits for the host's
   pause (its `Retry-After`) or backs off with full jitter (`data.collector.http.backoff.first` to `.max`). A
   `Retry-After` past `data.collector.http.retry-after.max` fails the request at once. Every retry needs the host's
@@ -454,7 +454,7 @@ The client is `http`, dc's own fetcher, core's own and not part of the plug-in A
 | `Client`, `Client.Builder` | `send`, `sendAsync`, each with an optional `BodyHandler`; `version()`; `close()`, which aborts what is in flight. `HttpClientDelegate` wraps `java.net.http.HttpClient`, HTTP/2 by default, with `followRedirects(NEVER)`. A worker makes its own client and closes it when the run ends. |
 | `Request`, `Request.Builder` | URL, method (`GET`, `HEAD`, `PUT`, `POST`, `DELETE`), headers, body as bytes or a publisher, `expectContinue`, `timeout`. |
 | `Response` | URL, headers, status, body, the `BodyHandler` that took it, and `tlsProtocol()`. |
-| `HostMappingClient` | Sends a request for one origin to another base URL (`data.collector.http.hostMapping`), just before it is sent; the manifest keeps the URL asked for. The recorded sources of the tests use it. |
+| `HostMappingClient` | Sends a request for one origin to another base URL (`data.collector.http.host-mapping`), just before it is sent; the manifest keeps the URL asked for. The recorded sources of the tests use it. |
 | `ObservedClient` | Tells the engine observers of each request. |
 
 **The address guard.** `AddressGuard` refuses, after name resolution, a loopback, link-local, private, shared,
@@ -707,7 +707,7 @@ refuses the run before anything is sent: each URL the browser opens or waits for
 or types a secret needs `data.collector.content.rawdata.encryption.keys` (`journey.not-encrypted`).
 
 The fetcher opens a `Session`. Every step runs on one thread of the journey's own under dc's deadline: the opening
-under twice the attempt time (`data.collector.http.request.timeout.seconds`), a `wait for` under its bound and the
+under twice the attempt time (`data.collector.http.request-timeout`), a `wait for` under its bound and the
 attempt time, the others under the attempt time. A step past its deadline is interrupted and fails the run
 (`journey.timeout`). A `type` reads its secret into guarded memory on that thread (`CredentialStore.typing`, a
 `TypedSecret`), and it is wiped when the step ends. The page the browser ends on is the journey's response; the steps

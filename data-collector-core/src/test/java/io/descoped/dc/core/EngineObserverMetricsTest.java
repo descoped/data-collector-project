@@ -176,7 +176,7 @@ class EngineObserverMetricsTest {
         List<String> lines;
         Map<String, Double> rise;
         try (EngineCase engineCase = EngineCase.of()) {
-            engineCase.settings().configure("data.collector.http.request.retryCount", "3");
+            engineCase.settings().configure("data.collector.http.attempts", "3");
             engineCase.listen(failed);
             engineCase.source().script(request -> Answer.json(404, EngineEdgePinsTest.NOT_FOUND));
             rise = rise(samples, () -> {

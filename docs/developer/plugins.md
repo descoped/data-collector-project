@@ -48,7 +48,7 @@ mvn verify -Dgolden.update=true     # writes the documents again from the tables
 ```
 
 The jar `mvn package` makes is the plug-in: an operator puts it, with any library it needs that dc does not have, in a
-folder of its own under `data.collector.plugins.dir` ([Adding plug-ins](../user/operations.md#adding-plug-ins)).
+folder of its own under `data.collector.plugins.directory` ([Adding plug-ins](../user/operations.md#adding-plug-ins)).
 
 ## The kinds of plug-in
 
@@ -780,7 +780,7 @@ public List<String> check(Map<String, Object> options) {
 - **Each attempt** is a `FetchRequest`: `method()`, `url()`, `headers()`, `body()`, `options()` (the values of the
   options by their names) and `attempt()` (from 1). dc calls `fetch` on a virtual thread of its own, named
   `dc-fetch-<name>`, and the items of a run fetch at once, so `fetch` runs on several threads at the same time.
-- **A timeout.** An attempt that takes longer than `context.timeout()` (`data.collector.http.request.timeout.seconds`)
+- **A timeout.** An attempt that takes longer than `context.timeout()` (`data.collector.http.request-timeout`)
   is cancelled by interrupting its thread. The fetcher stops and throws. The attempt counts as failed, and the file of
   an answer that comes after is deleted.
 - **The headers** of a request are its own `header` lines, its body's `Content-Type` and the headers dc adds where the
@@ -1223,7 +1223,9 @@ provider `data.collector.content.store` names, for all its tasks.
 | `name()` | The name dc chooses the provider by, unique among content stores. |
 | `configurationKeys()` | The keys it requires. `open` checks each is there before it calls `initialize`. By default none. |
 | `initialize(configuration)` | Makes the store from an unmodifiable map of the configuration. |
+| `initializeBeside(configuration, purpose)` | Makes a store that works beside another made from the same configuration, in the same process, such as the recovery's (`purpose` `recovery`): on the same storage, with what two stores may not share given apart. By default `initialize(configuration)`. `rawdata` buffers its writes in `local-temp-folder` with `-` and the purpose after it. |
 | `open(name, configuration)` | A static method: the store of the provider of a name. |
+| `openBeside(name, purpose, configuration)` | A static method: the store beside, of the provider of a name. The purpose is lower case words joined by `-`. |
 
 A store extends `BufferingContentStore`, which does what every store does the same way: it buffers the documents of a
 position until it is published, checks what it is given (topic names with `ContentTopics`, the limits of a publish with

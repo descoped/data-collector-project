@@ -39,7 +39,7 @@ public final class Sites {
      *
      * @param host    the host
      * @param origins the origins, such as {@code https://www.site.test}; each {@code https}
-     * @return the pairs of {@code data.collector.http.hostMapping}, joined with {@code ;}
+     * @return the pairs of {@code data.collector.http.host-mapping}, joined with {@code ;}
      * @throws IllegalArgumentException when an origin is not {@code https}
      */
     public static String mapping(SourceHost host, String... origins) {

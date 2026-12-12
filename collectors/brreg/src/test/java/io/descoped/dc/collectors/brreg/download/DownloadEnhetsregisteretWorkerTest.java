@@ -31,8 +31,8 @@ class DownloadEnhetsregisteretWorkerTest {
         // the store first, so it is closed last: the case stops a run that still writes before its store closes
         try (ContentStore dropping = ContentStoreProvider.open("discarding", Map.of());
              SpecificationCase engineCase = SpecificationCase.open().allowRealRequests()
-                     .configure("data.collector.http.client.timeout.seconds", "3600")
-                     .configure("data.collector.http.request.timeout.seconds", "3600")) {
+                     .configure("data.collector.http.connect-timeout", "PT3600S")
+                     .configure("data.collector.http.request-timeout", "PT3600S")) {
             Run run = engineCase.start(Brreg.spec(DownloadGoldenRunTest.SPEC), dropping);
             run.thread().join(Duration.ofSeconds(3500).toMillis());
             Ending ending = run.awaitEnd();

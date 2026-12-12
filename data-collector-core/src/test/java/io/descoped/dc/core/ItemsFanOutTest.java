@@ -24,7 +24,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /*
  * How the entries of a page fan out, on the engine as it is (once ParallelHandlerTest): a page waits at each
- * threshold of data.collector.parallel.queueBuffer.threshold (J2), an entry that fails fails the run in a feed
+ * threshold of data.collector.worker.item-batch (J2), an entry that fails fails the run in a feed
  * and outside one (D6), and the entry limit is counted by each run on its own (E14). Each test is the text of a
  * specification (EngineCase) against a source it scripts: a feed of entries 1 to 100 in pages of five, in XML.
  */
@@ -79,7 +79,7 @@ class ItemsFanOutTest {
     @Timeout(120)
     void thatBufferedFanOutWaitsAtEachThreshold() throws Exception {
         try (EngineCase engineCase = feedCase()) {
-            engineCase.settings().configure("data.collector.parallel.queueBuffer.threshold", "2");
+            engineCase.settings().configure("data.collector.worker.item-batch", "2");
             ScriptedSource.Hold hold = engineCase.source().hold(GET, "/doc/1");
             Run run = engineCase.start("""
                     specification FAN-OUT "a page" {

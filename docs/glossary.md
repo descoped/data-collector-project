@@ -530,7 +530,7 @@ address, and a host that is a number not in canonical IPv4 form is refused every
 
 Code that a deployment adds to dc through the plug-in API: a query language, a provider of functions, a provider of
 signers, a fetcher, a processor, a content store, a store of host state or an engine observer. The server loads each
-folder of `data.collector.plugins.dir` as one plug-in, in a module layer of its own, and starts with all of them or
+folder of `data.collector.plugins.directory` as one plug-in, in a module layer of its own, and starts with all of them or
 none. A plug-in that gives words to the language is a feature that a text names on its uses line. See
 [Operations](user/operations.md) for installing one and [Writing plug-ins](developer/plugins.md) for writing one.
 Code: the providers of `io.descoped.dc.api`.

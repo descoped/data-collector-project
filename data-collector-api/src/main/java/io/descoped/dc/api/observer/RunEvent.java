@@ -20,8 +20,10 @@ public record RunEvent(WorkerEvent worker, Instant started, FunctionEvent start,
     /**
      * What a run is set up with.
      *
-     * @param clientTimeoutSeconds  the HTTP client's timeout in seconds, or 0 when the run has no configuration
-     * @param requestTimeoutSeconds the HTTP request's timeout in seconds, or 0 when the run has no configuration
+     * @param clientTimeoutSeconds  the HTTP client's timeout in whole seconds, a part of a second rounded up, or 0
+     *                              when the run has no configuration
+     * @param requestTimeoutSeconds the HTTP request's timeout in whole seconds, a part of a second rounded up, or 0
+     *                              when the run has no configuration
      * @param headers               the specification's request headers, values by name, the values of a secret
      *                              header masked as the health output shows them
      * @param sslBundleName         the name of the certificate bundle the specification names, or {@code null}

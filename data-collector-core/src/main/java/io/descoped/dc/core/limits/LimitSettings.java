@@ -1,7 +1,8 @@
 package io.descoped.dc.core.limits;
 
+import io.descoped.dc.api.internal.ConfigurationDuration;
+
 import java.time.Duration;
-import java.time.format.DateTimeParseException;
 import java.util.Objects;
 
 /**
@@ -111,18 +112,7 @@ public record LimitSettings(Defaults defaults, Duration idle, boolean waitForBlo
      *                                  key, never the value
      */
     public static Duration forget(String value) {
-        if (value == null || value.isBlank()) {
-            return Defaults.STANDARD.blocks().forget();
-        }
-        try {
-            Duration forget = Duration.parse(value.strip());
-            if (!forget.isNegative() && !forget.isZero()) {
-                return forget;
-            }
-        } catch (DateTimeParseException _) {
-            // said below
-        }
-        throw new IllegalArgumentException(FORGET + " is not an ISO-8601 duration above zero, such as P7D");
+        return ConfigurationDuration.positive(FORGET, value, Defaults.STANDARD.blocks().forget());
     }
 
     /**

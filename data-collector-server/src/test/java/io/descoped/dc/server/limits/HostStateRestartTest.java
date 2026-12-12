@@ -81,8 +81,8 @@ class HostStateRestartTest {
                 .value("data.collector.server.host", "127.0.0.1")
                 // four places on any machine, so the host starts at the 4 at once the text declares
                 .value("data.collector.worker.threads", "4")
-                .value("data.collector.integrityCheck.database.location", location.toString())
-                .value("data.collector.http.hostMapping", "https://" + HOST + "=" + host.url(ScriptedSource.NAME))
+                .value("data.collector.lmdb.directory", location.toString())
+                .value("data.collector.http.host-mapping", "https://" + HOST + "=" + host.url(ScriptedSource.NAME))
                 .values(more)
                 .build();
         server = new TestServer(configuration, port);

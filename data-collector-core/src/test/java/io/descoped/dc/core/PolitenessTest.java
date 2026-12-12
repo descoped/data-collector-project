@@ -155,7 +155,7 @@ class PolitenessTest {
     @Timeout(60)
     void thatA429WithoutRetryAfterBacksOffWithinTheAttempts() throws Exception {
         try (EngineCase engineCase = EngineCase.of()) {
-            engineCase.configure("data.collector.http.request.retryCount", "3")
+            engineCase.configure("data.collector.http.attempts", "3")
                     .configure("data.collector.http.backoff.first", "PT0.2S")
                     .configure("data.collector.http.backoff.max", "PT1S");
             engineCase.source().script(request -> Answer.text(429, "busy"));

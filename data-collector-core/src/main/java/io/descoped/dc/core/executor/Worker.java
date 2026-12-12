@@ -16,6 +16,7 @@ import io.descoped.dc.core.content.ObservedContentStore;
 import io.descoped.dc.core.credential.CredentialStore;
 import io.descoped.dc.core.engine.EngineEvents;
 import io.descoped.dc.core.engine.ModelEngine;
+import io.descoped.dc.core.engine.Settings;
 import io.descoped.dc.core.engine.TopicState;
 import io.descoped.dc.core.http.AddressGuard;
 import io.descoped.dc.core.http.Client;
@@ -66,10 +67,8 @@ import java.util.function.UnaryOperator;
 public class Worker {
 
     private static final Logger LOG = LoggerFactory.getLogger(Worker.class);
-    private static final String HTTP_CLIENT_TIMEOUT_SECONDS = "data.collector.http.client.timeout.seconds";
-    private static final String HTTP_REQUEST_TIMEOUT_SECONDS = "data.collector.http.request.timeout.seconds";
     private static final String CONTENT_STORE = "data.collector.content.store";
-    private static final String HTTP_HOST_MAPPING = "data.collector.http.hostMapping";
+    private static final String HTTP_HOST_MAPPING = "data.collector.http.host-mapping";
     private final UUID workerId;
     private final String specificationId;
     private final String name;
@@ -827,8 +826,6 @@ public class Worker {
                 sslFactoryBundleName = model.certificate();
             }
 
-            timeouts();
-
             configureClient();
             // the guard against addresses dc must not reach: a configuration it cannot read fails the build
             AddressGuard guard = AddressGuard.of(configurationMap.asMap(), addressResolver);
@@ -956,16 +953,6 @@ public class Worker {
             return name -> ObjectCreator.newInstance(registry.processorClass(name), services);
         }
 
-        private void timeouts() {
-            if (!configurationMap.contains(HTTP_CLIENT_TIMEOUT_SECONDS)) {
-                configurationMap.put(HTTP_CLIENT_TIMEOUT_SECONDS, "20");
-            }
-
-            if (!configurationMap.contains(HTTP_REQUEST_TIMEOUT_SECONDS)) {
-                configurationMap.put(HTTP_REQUEST_TIMEOUT_SECONDS, "15");
-            }
-        }
-
         // the content store set, or one made from the configured content store; true when it was made here
         private boolean contentStore() {
             if (!configurationMap.contains(CONTENT_STORE)) {
@@ -1004,7 +991,7 @@ public class Worker {
                 clientBuilder.x509TrustManager(certificateContext.trustManager());
             }
 
-            clientBuilder.connectTimeout(Duration.ofSeconds(Long.parseLong(configurationMap.get(HTTP_CLIENT_TIMEOUT_SECONDS))));
+            clientBuilder.connectTimeout(Settings.connectTimeout(configurationMap));
             Client client = clientBuilder.build();
             if (configurationMap.contains(HTTP_HOST_MAPPING)) {
                 client = HostMappingClient.of(client, configurationMap.get(HTTP_HOST_MAPPING));

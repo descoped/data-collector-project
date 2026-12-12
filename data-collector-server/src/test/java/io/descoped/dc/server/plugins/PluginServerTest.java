@@ -113,7 +113,7 @@ class PluginServerTest {
                 "data.collector.server.authentication.secrets.provider", "mounted",
                 "data.collector.server.authentication.secrets.mounted.directory", secrets.toString(),
                 "data.collector.server.authentication.bearer.secret", "bearer-token",
-                "data.collector.integrityCheck.database.location", work.resolve("lmdb").toString(),
+                "data.collector.lmdb.directory", work.resolve("lmdb").toString(),
                 "probe.dir", work.toString()));
         properties.putAll(more);
         return properties;

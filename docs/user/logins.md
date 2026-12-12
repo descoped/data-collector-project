@@ -861,7 +861,7 @@ login.
 | `data.collector.credentials.<name>.issuers` | The issuers a client's certificate bundle, key, client secret or refresh token may go to. | [Security](security.md) |
 | `data.collector.credentials.<name>.origins` | The origins a `secret '...'` may be sent to or typed into. | [Security](security.md) |
 | `data.collector.secrets.*` | The secrets provider of keys, client secrets, refresh tokens and typed secrets. | [Security](security.md) |
-| `data.collector.sslBundle.*` | The certificate bundles of `client certificate`, `client tls` and a source's `certificate`. | [Security](security.md) |
+| `data.collector.ssl-bundle.*` | The certificate bundles of `client certificate`, `client tls` and a source's `certificate`. | [Security](security.md) |
 | `data.collector.settings.<name>` | A `setting '<name>'` of a specification, such as a client id. | [Configuration](configuration.md) |
 | `data.collector.http.allowed-addresses` | Private addresses dc may reach, such as an issuer inside the deployment's network. | [Security](security.md) |
 | `data.collector.journey.allowed-origins` | The origins a journey's browser may open. | [Configuration](configuration.md) |

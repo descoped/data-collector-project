@@ -155,7 +155,7 @@ class BrowserLimitsTest {
         configuration.put("rawdata.client.provider", "memory");
         configuration.put("data.collector.browser.endpoints", browser.endpoint().toString());
         configuration.put("data.collector.worker.threads", "1");
-        configuration.put("data.collector.http.request.timeout.seconds", "20");
+        configuration.put("data.collector.http.request-timeout", "PT20S");
         configuration.putAll(settings);
         Throwable failure = null;
         try (ContentStore store = ContentStoreProvider.open("rawdata", configuration)) {
@@ -315,7 +315,7 @@ class BrowserLimitsTest {
         page("/one", "/late.js");
         script("/late.js");
 
-        assertNull(run(text("at most 12 per minute"), Map.of("data.collector.http.request.timeout.seconds", "2")));
+        assertNull(run(text("at most 12 per minute"), Map.of("data.collector.http.request-timeout", "PT2S")));
         assertEquals(1, stored.size(), "the page renders without its script");
         assertEquals(List.of("/pages.json", "/one"), paths());
     }

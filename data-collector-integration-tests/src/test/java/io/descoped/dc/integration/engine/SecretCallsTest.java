@@ -62,7 +62,7 @@ class SecretCallsTest {
         configuration.put("data.collector.secrets.provider", "safe-configuration");
         configuration.put("data.collector.secrets.property-resource-path", file.toString());
         configuration.put("data.collector.credentials.k.origins", boundTo);
-        configuration.put("data.collector.http.hostMapping", ORIGIN + "=" + source.url());
+        configuration.put("data.collector.http.host-mapping", ORIGIN + "=" + source.url());
         return Worker.newBuilder()
                 .specification(SpecificationCase.read(text))
                 .configuration(configuration)

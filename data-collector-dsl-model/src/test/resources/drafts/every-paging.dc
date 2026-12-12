@@ -21,7 +21,7 @@ specification EVERY-PAGING "Draft: cursored, offset, numbered, linked, once of e
   // (data.collector.credentials.key.origins).
   // Security scheme basic: HTTP basic, from the secret basic, which holds the user and password as Basic encodes them.
   // Bind it to the source's origin (data.collector.credentials.basic.origins).
-  // Security scheme tls: a client certificate. Name the certificate bundle (data.collector.sslBundle.*) on the
+  // Security scheme tls: a client certificate. Name the certificate bundle (data.collector.ssl-bundle.*) on the
   // source's certificate line.
   // The document says nothing of limits or costs: write the source's (api.md, Limits).
   source "${service}" {

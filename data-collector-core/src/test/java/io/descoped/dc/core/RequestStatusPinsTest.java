@@ -40,7 +40,7 @@ class RequestStatusPinsTest {
     static final String ACCEPT_200_AND_404_WHEN_A = "accept 200, 404 when jq '.code' is \"A\"";
     static final String ITEMS_PATH = "/items";
     static final String PAGE_REQUEST = "GET " + ITEMS_PATH;
-    static final String NAP = "data.collector.http.request.napOnRetryInMillis";
+    static final String NAP = "data.collector.http.retry-wait";
     // the refusal writes a no-break space between the status and its reason
     static final String NO_BREAK_SPACE = String.valueOf((char) 0xA0);
     static final String NO_RESPONSE = "IllegalStateException: No response received. An unhandled error occurred: https://source.test/items";
@@ -149,14 +149,14 @@ class RequestStatusPinsTest {
         }
     }
 
-    // D1: data.collector.http.request.retryCount is the number of attempts in all, within the retry budget of the
+    // D1: data.collector.http.attempts is the number of attempts in all, within the retry budget of the
     // host, which allows three retries to a host that has not answered yet
     @ParameterizedTest
     @CsvSource({"1", "4"})
     @Timeout(60)
     void thatTheNumberOfAttemptsIsTheRetryCount(int retryCount) throws Exception {
         try (EngineCase engineCase = EngineCase.of()) {
-            engineCase.settings().configure("data.collector.http.request.retryCount", String.valueOf(retryCount));
+            engineCase.settings().configure("data.collector.http.attempts", String.valueOf(retryCount));
             engineCase.source().script(request -> page(500, "A"));
             Ending ending = engineCase.run(SPECIFICATION.formatted(""));
 
@@ -173,7 +173,7 @@ class RequestStatusPinsTest {
     @Timeout(60)
     void thatTheEngineWaits150MillisecondsAfterEachFailedAttemptTheLastToo() throws Exception {
         try (EngineCase engineCase = EngineCase.of()) {
-            engineCase.settings().configure(NAP, "150");
+            engineCase.settings().configure(NAP, "PT0.15S");
             engineCase.source().script(request -> page(500, "A"));
             Run run = engineCase.start(SPECIFICATION.formatted(""));
             long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(20);
@@ -256,7 +256,7 @@ class RequestStatusPinsTest {
         }
     }
 
-    // F17, X15, F16, W5: a request that times out (data.collector.http.request.timeout.seconds) is aborted, and the
+    // F17, X15, F16, W5: a request that times out (data.collector.http.request-timeout) is aborted, and the
     // next attempt is sent; the source still works on the first when the second comes, so it has two at once. After
     // three attempts the run fails with the timeout as the cause. The source answers each attempt after 2 s: the first
     // while the run still waits for the third, and it sees that the client gave the first up. The test waits for the
@@ -266,7 +266,7 @@ class RequestStatusPinsTest {
     void thatARequestThatTimesOutIsAbortedAndTheNextAttemptIsSent() throws Exception {
         try (EngineCase engineCase = EngineCase.of()) {
             EngineCase.await(() -> engineCase.source().inFlight() == 0, "no request of an earlier test is in flight");
-            engineCase.settings().configure("data.collector.http.request.timeout.seconds", "1");
+            engineCase.settings().configure("data.collector.http.request-timeout", "PT1S");
             engineCase.source().script(request -> page(200, "A").after(Duration.ofSeconds(2)));
             Ending ending;
             try {

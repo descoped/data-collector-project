@@ -49,7 +49,7 @@ class HtmlListGoldenRunTest {
         return Map.of(
                 "data.collector.content.store", "rawdata",
                 "rawdata.client.provider", "memory",
-                "data.collector.http.hostMapping", recordings.mapping("https://books.example.test", recording));
+                "data.collector.http.host-mapping", recordings.mapping("https://books.example.test", recording));
     }
 
     // one run on a given store, which stays open; null for no iteration limit

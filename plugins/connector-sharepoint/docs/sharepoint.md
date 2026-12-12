@@ -459,10 +459,10 @@ grants, `Sites.FullControl.All` (open question P9), with admin consent.
 
 | Setting | Value |
 |---|---|
-| The plug-in | the jar of `data-collector-connector-sharepoint` in a folder of its own under `data.collector.plugins.dir` ([Running dc](../../../docs/user/operations.md#adding-plug-ins)) |
+| The plug-in | the jar of `data-collector-connector-sharepoint` in a folder of its own under `data.collector.plugins.directory` ([Running dc](../../../docs/user/operations.md#adding-plug-ins)) |
 | `data.collector.credentials.sharepoint-client-secret.issuers` | `https://login.microsoftonline.com/<tenant GUID>/v2.0` |
 | `data.collector.secrets.*` | the provider that holds the secret `sharepoint-client-secret` |
-| `data.collector.sslBundle.*` | with `site-permissions`: the certificate bundle `sharepoint-certificate`, which the REST login signs its assertion with |
+| `data.collector.ssl-bundle.*` | with `site-permissions`: the certificate bundle `sharepoint-certificate`, which the REST login signs its assertion with |
 | `data.collector.credentials.sharepoint-certificate.issuers` | with `site-permissions`: `https://login.microsoftonline.com/<tenant GUID>/v2.0` |
 | `data.collector.settings.entra.clientId` | the app's client id |
 | `data.collector.content.rawdata.encryption.*` | a key and salt: a tenant's documents belong in an encrypted topic |

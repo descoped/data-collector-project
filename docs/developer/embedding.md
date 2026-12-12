@@ -353,7 +353,7 @@ A model cannot be changed, so one model can be given to any number of workers, a
 | `destinationCheck(DestinationCheck)` | Refuses origins of the application's choosing. See [Refusing destinations](#refusing-destinations). |
 | `shareHostLimits()` | Shares the limiters of the hosts with every other worker of the JVM that shares them, as the server's tasks do: the hosts are pressed by all of them as by one, and a block one meets holds for all. Without it, a worker has limiters of its own. |
 | `buildCertificateFactory(Path)`, `buildCertificateFactory(Path, String)` | Loads client certificate bundles from a directory, and picks the one the specification's `certificate` line names, or the one given. |
-| `useBusinessSSLResourceSupplier(Supplier<? extends BusinessSSLResource>)` | Takes the certificate bundle from the supplier when no directory is set. `SecretManagerSSLResource` reads one from the secrets provider `data.collector.sslBundle.secrets.provider` names. |
+| `useBusinessSSLResourceSupplier(Supplier<? extends BusinessSSLResource>)` | Takes the certificate bundle from the supplier when no directory is set. `SecretManagerSSLResource` reads one from the secrets provider `data.collector.ssl-bundle.secrets.provider` names. |
 | `workerObserver(WorkerObserver)` | Adds callbacks for the start and the end of the run. See [Observers and metrics](#observers-and-metrics). |
 | `printConfiguration()` | Logs the specification at `INFO`, as the text of its model with secret values masked, when the check finds no error. |
 | `build()` | Checks and compiles the model, evaluates the defaults of the parameters once, fills in the topic, resolves the processors, makes the HTTP client and the [address guard](../glossary.md#address-guard), and gives the worker. |
@@ -384,19 +384,18 @@ static Map<String, String> configuration(String hostMapping) {
     Map<String, String> configuration = new LinkedHashMap<>();
     configuration.put("data.collector.content.store", "rawdata");
     configuration.put("rawdata.client.provider", "memory");
-    configuration.put("data.collector.http.hostMapping", hostMapping);
+    configuration.put("data.collector.http.host-mapping", hostMapping);
     return configuration;
 }
 ```
 
-`data.collector.http.hostMapping` sends the requests for an origin to another base URL, as
+`data.collector.http.host-mapping` sends the requests for an origin to another base URL, as
 `https://api.example.com=http://localhost:9999` pairs separated by `;`. The manifest keeps the URL the specification
 asked for. It is meant for tests against recorded and scripted sources, and the example's test uses it to send
 `https://api.example.com` to a scripted source of the test kit on a host of its own.
 
-When the configuration does not set them, `build()` sets the connect timeout
-(`data.collector.http.client.timeout.seconds`) to 20 seconds and the request timeout
-(`data.collector.http.request.timeout.seconds`) to 15 seconds. `WorkerBuilder.requireTaskDefaults(configuration)`
+When the configuration does not set them, the connect timeout (`data.collector.http.connect-timeout`) is `PT20S`
+and the request timeout (`data.collector.http.request-timeout`) `PT15S`. `WorkerBuilder.requireTaskDefaults(configuration)`
 checks the three task defaults (`data.collector.task.limit`, `.read-ahead` and `.debug`) without building a worker, so
 an application can fail at its start on a wrong default, as the server does.
 
@@ -550,7 +549,7 @@ A check that throws refuses. It is called from the threads of the run, several a
 
 It can only refuse. An origin it lets through is held to dc's address guard as without it, which refuses loopback,
 private, link-local, shared and metadata addresses for a host the text does not write, and a metadata address for
-any host. It does not see an origin that `data.collector.http.hostMapping` sends elsewhere, where a plug-in fetcher
+any host. It does not see an origin that `data.collector.http.host-mapping` sends elsewhere, where a plug-in fetcher
 connects by its own means, where a journey's browser goes by itself, or what a function, a signer, a processor, a
 content store or a secrets provider connects to. `DestinationCheckTest`, in the tests of core, holds the ways dc
 reaches an origin and the mapped origin; `DestinationCheckFetcherTest`, in the integration tests, holds a plug-in fetcher's.
@@ -638,7 +637,7 @@ package exported or open to dc, and calls it through its one method, `process(Pr
 A source that asks for a client certificate gets the bundle the worker loaded. `buildCertificateFactory(directory)`
 scans a directory for bundles, and `useBusinessSSLResourceSupplier(supplier)` takes one `BusinessSSLResource`, such as
 a `SecretManagerSSLResource` made with the configuration, which reads the bundle from the secrets provider
-`data.collector.sslBundle.secrets.provider` names, configured with its `data.collector.sslBundle.secrets.*` keys. The
+`data.collector.ssl-bundle.secrets.provider` names, configured with its `data.collector.ssl-bundle.secrets.*` keys. The
 bundle used is the one the specification's `certificate` line names, unless the builder names one. The worker reads
 it with the secrets client, so the JVM needs native access.
 
@@ -682,7 +681,7 @@ How the server is put together is in [the server](server.md).
 
 ## Testing an embedding application
 
-The example's test runs `Collect` against a scripted source on a host of its own, with `data.collector.http.hostMapping`
+The example's test runs `Collect` against a scripted source on a host of its own, with `data.collector.http.host-mapping`
 sending the text's origin there, and asserts the status, the positions, the contents and the requests the source got.
 It tests the specification with the test kit's `SpecificationCase`: what it stores, and that a run interrupted at an
 entry of the second page resumes to the same stream. [The test kit](testkit.md) tells how.

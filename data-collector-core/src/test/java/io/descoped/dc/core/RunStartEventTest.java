@@ -64,7 +64,7 @@ class RunStartEventTest {
             List<RunEvent> started = listen(engineCase);
             engineCase.source().script(_ -> Answer.json("{\"items\":[{\"id\":\"1\"}]}"));
             engineCase.configure("data.collector.worker.threads", "3")
-                    .configure("data.collector.http.client.timeout.seconds", "7");
+                    .configure("data.collector.http.connect-timeout", "PT7S");
 
             assertEquals(RunStatus.COMPLETED, engineCase.run(TEXT).status());
 

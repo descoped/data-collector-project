@@ -47,7 +47,7 @@ class PageTestGoldenRunTest {
         return Map.of(
                 "data.collector.content.store", "rawdata",
                 "rawdata.client.provider", "memory",
-                "data.collector.http.hostMapping", ORIGIN + "=" + EventFeed.root(feed));
+                "data.collector.http.host-mapping", ORIGIN + "=" + EventFeed.root(feed));
     }
 
     // one run on a given store, which stays open

@@ -365,8 +365,8 @@ class FetchAttemptsTest {
     void thatAnAttemptThatTakesTooLongIsCancelled() throws Exception {
         String journal = journalName();
         Outcome outcome = run(page("delay = 30000, " + ITEMS, "", ""), journal, Map.of(
-                "data.collector.http.request.timeout.seconds", "1",
-                "data.collector.http.request.retryCount", "1"));
+                "data.collector.http.request-timeout", "PT1S",
+                "data.collector.http.attempts", "1"));
 
         assertTrue(outcome.causedBy(TimeoutException.class), outcome::causes);
         assertEquals(1, ScriptedFetcher.journal(journal).calls().size());
@@ -379,8 +379,8 @@ class FetchAttemptsTest {
         String journal = journalName();
         Outcome outcome = run(page("delay = 2500, stubborn = true, file = true, folder = '"
                 + folder.toAbsolutePath() + "', " + ITEMS, "", ""), journal, Map.of(
-                "data.collector.http.request.timeout.seconds", "1",
-                "data.collector.http.request.retryCount", "1"));
+                "data.collector.http.request-timeout", "PT1S",
+                "data.collector.http.attempts", "1"));
 
         assertTrue(outcome.causedBy(TimeoutException.class), outcome::causes);
         List<Path> files = ScriptedFetcher.journal(journal).files();

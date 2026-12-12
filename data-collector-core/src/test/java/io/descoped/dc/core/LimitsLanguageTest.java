@@ -76,7 +76,7 @@ class LimitsLanguageTest {
     void thatTheStatusWithoutTheLineIsNoBusySource() throws Exception {
         try (EngineCase engineCase = EngineCase.of()) {
             engineCase.configure("data.collector.worker.threads", "2")
-                    .configure("data.collector.http.request.retryCount", "1");
+                    .configure("data.collector.http.attempts", "1");
             HostLimiterTest.Limits limits = new HostLimiterTest.Limits();
             engineCase.listen(limits);
             engineCase.source().script(request -> "/docs/5".equals(request.path())
@@ -313,8 +313,8 @@ class LimitsLanguageTest {
     void thatTheRetryAllowanceIsThePlacesOfEveryRunOnTheHost() throws Exception {
         try (EngineCase engineCase = EngineCase.of()) {
             engineCase.configure("data.collector.worker.threads", "3")
-                    .configure("data.collector.http.request.retryCount", "12")
-                    .configure("data.collector.http.request.napOnRetryInMillis", "10");
+                    .configure("data.collector.http.attempts", "12")
+                    .configure("data.collector.http.retry-wait", "PT0.01S");
             HostLimiterTest.Limits limits = new HostLimiterTest.Limits();
             engineCase.listen(limits);
             engineCase.source().script(request -> switch (request.path()) {

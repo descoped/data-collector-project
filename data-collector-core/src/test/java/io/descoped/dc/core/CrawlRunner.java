@@ -59,9 +59,9 @@ final class CrawlRunner implements AutoCloseable {
     CrawlRunner() {
         configuration.put("data.collector.content.store", "rawdata");
         configuration.put("rawdata.client.provider", "memory");
-        configuration.put("data.collector.http.hostMapping",
+        configuration.put("data.collector.http.host-mapping",
                 Sites.mapping(host, CrawlShape.WWW, CrawlShape.FILES));
-        configuration.put("data.collector.http.request.napOnRetryInMillis", "0");
+        configuration.put("data.collector.http.retry-wait", "PT0S");
         configuration.put("data.collector.http.backoff.first", "PT0.01S");
         configuration.put("data.collector.http.backoff.max", "PT0.02S");
         configuration.put("data.collector.http.max-body-bytes", String.valueOf(CrawlShape.MOST_BODY));

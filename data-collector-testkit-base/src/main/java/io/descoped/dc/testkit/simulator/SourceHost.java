@@ -16,7 +16,7 @@ import java.util.regex.Pattern;
  * {@code http://127.0.0.1:<port>/<name>/...}, each connection on a virtual thread of its own, so a source may hold a
  * request as long as it likes. It speaks HTTP/1.1 with the kit's own server, which needs no library: a plug-in's tests
  * get no HTTP server on their path. A text's origin is sent to a source by the setting
- * {@code data.collector.http.hostMapping}, whose pairs {@link #mapping(String, String)} gives. The host writes a
+ * {@code data.collector.http.host-mapping}, whose pairs {@link #mapping(String, String)} gives. The host writes a
  * {@code Date} of the time it answers, which a source may replace with its own clock's, and tells a source when the
  * client gave up on a request ({@link SourceExchange#closedByTheClient()}).
  * <p>
@@ -69,7 +69,7 @@ public final class SourceHost implements AutoCloseable {
     }
 
     /**
-     * One pair of the setting {@code data.collector.http.hostMapping}, which sends an origin's requests to a source.
+     * One pair of the setting {@code data.collector.http.host-mapping}, which sends an origin's requests to a source.
      *
      * @param origin the origin a text names, such as {@code https://api.example.com}
      * @param name   the source's name

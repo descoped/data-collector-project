@@ -208,7 +208,7 @@ class KeySignersTest {
                 Map<String, String> configuration = secretsProvider();
                 configuration.remove("data.collector.credentials." + KEY_NAME + ".origins");
                 configuration.putAll(binding);
-                configuration.put("data.collector.http.hostMapping", ORIGIN + "=" + source.url());
+                configuration.put("data.collector.http.host-mapping", ORIGIN + "=" + source.url());
                 Worker worker = Worker.newBuilder()
                         .specification(SpecificationCase.read(SPECIFICATION))
                         .configuration(configuration)
@@ -239,7 +239,7 @@ class KeySignersTest {
     void thatTheSourceGetsASignatureItsPublicKeyVerifies() {
         try (KeySignedSource source = new KeySignedSource()) {
             Map<String, String> configuration = secretsProvider();
-            configuration.put("data.collector.http.hostMapping", ORIGIN + "=" + source.url());
+            configuration.put("data.collector.http.host-mapping", ORIGIN + "=" + source.url());
             Worker.newBuilder()
                     .specification(SpecificationCase.read(SPECIFICATION))
                     .configuration(configuration)
@@ -265,7 +265,7 @@ class KeySignersTest {
     void thatTheProviderNeverGetsThePrivateKey() {
         try (KeySignedSource source = new KeySignedSource()) {
             Map<String, String> configuration = secretsProvider();
-            configuration.put("data.collector.http.hostMapping", ORIGIN + "=" + source.url());
+            configuration.put("data.collector.http.host-mapping", ORIGIN + "=" + source.url());
             Worker.newBuilder()
                     .specification(SpecificationCase.read(SPECIFICATION))
                     .configuration(configuration)

@@ -60,7 +60,7 @@ final class Recordings implements AutoCloseable {
     }
 
     /**
-     * One pair of the setting {@code data.collector.http.hostMapping}: an origin, sent to a recording.
+     * One pair of the setting {@code data.collector.http.host-mapping}: an origin, sent to a recording.
      *
      * @param origin the origin, such as {@code https://api.example.test}
      * @param name   the recording's name

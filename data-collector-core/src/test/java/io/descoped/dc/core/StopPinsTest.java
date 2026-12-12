@@ -183,7 +183,7 @@ class StopPinsTest {
     @Test
     @Timeout(120)
     void thatAStopAbortsTheRequestInFlightAndItsRetries() throws Exception {
-        try (EngineCase engineCase = EngineCase.of().configure("data.collector.http.request.timeout.seconds", "1")) {
+        try (EngineCase engineCase = EngineCase.of().configure("data.collector.http.request-timeout", "PT1S")) {
             engineCase.source().script(request -> Answer.json(DOC));
             ScriptedSource.Hold slow = engineCase.source().hold(GET, SLOW);
             Run run = engineCase.start("""

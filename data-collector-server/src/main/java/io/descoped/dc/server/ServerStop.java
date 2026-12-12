@@ -1,6 +1,7 @@
 package io.descoped.dc.server;
 
 import io.descoped.config.DynamicConfiguration;
+import io.descoped.dc.api.internal.ConfigurationDuration;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -19,9 +20,9 @@ import java.util.concurrent.TimeoutException;
 public final class ServerStop {
 
     /**
-     * The setting of how long a service waits, in seconds.
+     * The setting of how long a service waits, an ISO-8601 duration.
      */
-    public static final String TIMEOUT_SETTING = "data.collector.worker.stop.timeoutInSeconds";
+    public static final String TIMEOUT_SETTING = "data.collector.worker.stop-timeout";
 
     private static final Logger LOG = LoggerFactory.getLogger(ServerStop.class);
 
@@ -29,25 +30,16 @@ public final class ServerStop {
     }
 
     /**
-     * How long a service waits for the work it stops. Read at start-up, so a value that is not a number of seconds
-     * fails then, not when the server stops (#45).
+     * How long a service waits for the work it stops. Read at start-up, so a value that is not a duration fails then,
+     * not when the server stops (#45).
      *
      * @param configuration the configuration
      * @return the time, 30 seconds unless it is set
-     * @throws IllegalArgumentException when the setting is not a whole number of seconds, or is negative
+     * @throws IllegalArgumentException when the setting is not an ISO-8601 duration, or is below zero
      */
     public static Duration timeout(DynamicConfiguration configuration) {
-        String value = configuration.find(TIMEOUT_SETTING).orElse("30");
-        long seconds;
-        try {
-            seconds = Long.parseLong(value.trim());
-        } catch (NumberFormatException _) {
-            throw new IllegalArgumentException(TIMEOUT_SETTING + " is not a whole number of seconds");
-        }
-        if (seconds < 0) {
-            throw new IllegalArgumentException(TIMEOUT_SETTING + " is negative");
-        }
-        return Duration.ofSeconds(seconds);
+        return ConfigurationDuration.read(TIMEOUT_SETTING, configuration.find(TIMEOUT_SETTING).orElse(null),
+                Duration.ofSeconds(30));
     }
 
     /**

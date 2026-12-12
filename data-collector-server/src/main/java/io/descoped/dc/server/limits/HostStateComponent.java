@@ -1,13 +1,13 @@
 package io.descoped.dc.server.limits;
 
 import io.descoped.config.DynamicConfiguration;
+import io.descoped.dc.api.internal.ConfigurationDuration;
 import io.descoped.dc.api.limits.HostStateStore;
 import io.descoped.dc.api.limits.HostStateStoreProvider;
 import io.descoped.dc.core.health.HostLimits;
 import io.descoped.dc.server.base.spi.Component;
 
 import java.time.Duration;
-import java.time.format.DateTimeParseException;
 import java.util.Map;
 import java.util.Objects;
 import java.util.ServiceConfigurationError;
@@ -109,15 +109,7 @@ public class HostStateComponent implements Component {
 
     // data.collector.limits.lease: an ISO-8601 duration from a millisecond to an hour, 10 seconds when it is not set
     static Duration lease(DynamicConfiguration configuration) {
-        String value = configuration.find(LEASE).map(String::strip).orElse("");
-        if (value.isEmpty()) {
-            return Duration.ofSeconds(10);
-        }
-        try {
-            return Duration.parse(value);
-        } catch (DateTimeParseException _) {
-            throw new IllegalArgumentException(LEASE + " is not an ISO-8601 duration, such as PT10S");
-        }
+        return ConfigurationDuration.read(LEASE, configuration.find(LEASE).orElse(null), Duration.ofSeconds(10));
     }
 
     @Override

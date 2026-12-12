@@ -144,7 +144,7 @@
             <version>${secrets-client-api.version}</version>
         </dependency>
         <!-- The secret stores an operator can pick for the encryption keys and for a certificate bundle, by
-             provider name (data.collector.content.rawdata.encryption.secrets.provider, data.collector.sslBundle.secrets.provider). The API
+             provider name (data.collector.content.rawdata.encryption.secrets.provider, data.collector.ssl-bundle.secrets.provider). The API
              module declares uses; dc requires none of them. -->
         <dependency>
             <groupId>io.descoped.secrets</groupId>

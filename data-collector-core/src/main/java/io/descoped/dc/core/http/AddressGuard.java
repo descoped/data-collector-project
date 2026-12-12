@@ -39,7 +39,7 @@ import java.util.function.Function;
  * names, separated by commas or spaces, empty by default) passes: so a deployment reaches its own private services
  * through a link or a redirect.
  * <p>
- * An origin the host mapping ({@code data.collector.http.hostMapping}) sends elsewhere passes: dc never connects to
+ * An origin the host mapping ({@code data.collector.http.host-mapping}) sends elsewhere passes: dc never connects to
  * the addresses of its name, and where it goes is the operator's choice.
  * <p>
  * A host the text names that a fetcher of a plug-in fetches, which dc does not connect to, is checked by its name and

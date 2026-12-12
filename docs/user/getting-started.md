@@ -385,7 +385,7 @@ The server reads keys of your own from `/conf/application.properties`, which is 
 ```properties
 data.collector.dump.enabled=true
 data.collector.dump.topic=enhetsregister
-data.collector.dump.location=/rawdata/dump
+data.collector.dump.directory=/rawdata/dump
 ```
 
 The server reads the keys when it starts, so restart it:
@@ -526,7 +526,7 @@ just down
 
 This runs `docker compose -f data-collector-server/compose.yaml down`, which stops the server and the browser and
 removes their containers. The server asks its running tasks to stop, and waits for them at most 30 seconds
-(`data.collector.worker.stop.timeoutInSeconds`) before it closes its topics.
+(`data.collector.worker.stop-timeout`, `PT30S`) before it closes its topics.
 
 The topics stay in `data-collector-server/local/rawdata`, and the token in `data-collector-server/local/secrets`.
 `just clean` stops the server too and removes `local/rawdata`, to start again from nothing. What the server keeps in

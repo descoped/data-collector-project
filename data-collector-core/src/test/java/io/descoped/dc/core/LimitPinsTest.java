@@ -20,7 +20,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /*
  * Pins of the limits a run holds and what crossing one gives (inventory group J): the longest position the store
  * takes and the content a run holds while an earlier position is not done (J4). The wait of
- * data.collector.parallel.queueBuffer.threshold (J2) is pinned in ItemsFanOutTest, the entry limit (`limit n
+ * data.collector.worker.item-batch (J2) is pinned in ItemsFanOutTest, the entry limit (`limit n
  * entries`, E14) with the stream's tests.
  */
 class LimitPinsTest {

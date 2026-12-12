@@ -428,10 +428,10 @@ fails ends the function there, and the steps after it do not run.
   failure's message masks the query of the URL and the secret headers, and gives the body by its size and type only.
   `accept` acts only on an answer with a status. A fetch without one, which a fetcher of a provider may give
   ([Fetchers](#fetchers)), passes.
-- **Attempts.** An attempt fails when no answer comes within `data.collector.http.request.timeout.seconds` (15), when
+- **Attempts.** An attempt fails when no answer comes within `data.collector.http.request-timeout` (`PT15S`), when
   the connection is refused, or when `accept` does not take the answer. A failed attempt is tried again after
-  `data.collector.http.request.napOnRetryInMillis` (150 milliseconds), up to
-  `data.collector.http.request.retryCount` attempts (3). Then the request fails with `No response received`, and the
+  `data.collector.http.retry-wait` (`PT0.15S`), up to
+  `data.collector.http.attempts` attempts (3). Then the request fails with `No response received`, and the
   last failure as its cause. An attempt that is no longer waited for, after a timeout, a stop or a failure of the run,
   is aborted and its connection closed. Every attempt passes the limiter of its host
   ([Limits](#limits)).
@@ -697,7 +697,7 @@ caller's document, and they are the same on every page. A feed that is the start
   item and seen as the name `key`, and its own `var` lines, read from the item, each seeing those before it. The items
   are counted first. Then the steps of each item run on a thread of their own, at most
   `data.collector.worker.threads` items at once (the number of processors plus two by default). The items of an
-  answer split by a query are waited for after every `data.collector.parallel.queueBuffer.threshold` items when that
+  answer split by a query are waited for after every `data.collector.worker.item-batch` items when that
   key is set, and those of `json-items` or `xml-items` after every thousand. An answer without items runs no item: the
   function's later steps do not run, and in a feed the feed ends. Once an item has failed, or the task's entry limit
   has ended the stream, no more items start, and the rest of the answer is not read. A request has at most one
@@ -1168,7 +1168,7 @@ specification RENDERED "Pages a browser renders" {
 - **Around the fetch nothing changes.** The headers and where they go, the limits of the host, the attempts and their
   waits, a busy source, `accept` and `retry while` are dc's, and act on what any fetcher gives. A fetcher is given
   each attempt with the request's method, URL, own headers and body, and the values of its options. An attempt that
-  takes longer than `data.collector.http.request.timeout.seconds` is cancelled and counts as failed, as one that
+  takes longer than `data.collector.http.request-timeout` is cancelled and counts as failed, as one that
   throws does. A file of an answer that still comes after is deleted. A fetcher that its provider cannot open fails
   the request at once, without more attempts, and so does every later request of the run through it. A fetch without
   a status is a success: `accept`, `retry while`, a busy source's wait and a login's `401` act only on a fetch with
@@ -1596,10 +1596,10 @@ These keys of the server's configuration change how a specification runs. A text
 
 | Key | What it changes |
 |---|---|
-| `data.collector.http.request.timeout.seconds` | how long an attempt waits for its answer |
-| `data.collector.http.client.timeout.seconds` | how long the HTTP client waits for a connection |
-| `data.collector.http.request.retryCount` | the attempts of a request |
-| `data.collector.http.request.napOnRetryInMillis` | the pause after a failed attempt |
+| `data.collector.http.request-timeout` | how long an attempt waits for its answer |
+| `data.collector.http.connect-timeout` | how long the HTTP client waits for a connection |
+| `data.collector.http.attempts` | the attempts of a request |
+| `data.collector.http.retry-wait` | the pause after a failed attempt |
 | `data.collector.http.retry-after.max` | the longest wait a `Retry-After` may ask for |
 | `data.collector.http.backoff.first`, `data.collector.http.backoff.max` | the back-off of a busy source without `Retry-After` |
 | `data.collector.limits.block-cool-down` | how long a block of a host lasts |
@@ -1615,7 +1615,7 @@ These keys of the server's configuration change how a specification runs. A text
 | `data.collector.http.redirects.max` | the most redirects a request follows ([Redirects](#redirects)) |
 | `data.collector.http.allowed-addresses` | the addresses the address guard lets a request reach for a host the text does not write |
 | `data.collector.secret-headers` | the headers that are secret by their name, besides dc's own |
-| `data.collector.parallel.queueBuffer.threshold` | how many items of an answer split by a query start before they are waited for |
+| `data.collector.worker.item-batch` | how many items of an answer split by a query start before they are waited for |
 | `data.collector.worker.threads` | the most items a run works on at once |
 | `data.collector.task.limit`, `data.collector.task.read-ahead`, `data.collector.task.debug` | the task settings of a task that gives none ([Task settings](#task-settings)) |
 | `data.collector.credentials.<name>.origins` | the origins a secret may go to and a key may sign for ([Security](../user/security.md)) |

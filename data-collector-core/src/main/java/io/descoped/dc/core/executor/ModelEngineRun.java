@@ -18,11 +18,13 @@ import io.descoped.dc.api.observer.FunctionEvent;
 import io.descoped.dc.api.observer.RunEvent;
 import io.descoped.dc.api.observer.WorkerEvent;
 import io.descoped.dc.core.engine.ModelEngine;
+import io.descoped.dc.core.engine.Settings;
 import io.descoped.dc.core.engine.TopicState;
 import io.descoped.dc.core.http.Client;
 import io.descoped.dc.core.observer.EngineObservers;
 import io.descoped.dc.core.util.ConfigurationMap;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -42,8 +44,6 @@ import java.util.function.Consumer;
  */
 final class ModelEngineRun {
 
-    private static final String HTTP_CLIENT_TIMEOUT_SECONDS = "data.collector.http.client.timeout.seconds";
-    private static final String HTTP_REQUEST_TIMEOUT_SECONDS = "data.collector.http.request.timeout.seconds";
     private static final String WORKER_THREADS = "data.collector.worker.threads";
 
     private final ConfigurationMap configuration;
@@ -206,14 +206,21 @@ final class ModelEngineRun {
                 ? specificationHeaders
                 : setup.workerHeaders();
         RunEvent.Settings settings = new RunEvent.Settings(
-                Integer.parseInt(configuration.get(HTTP_CLIENT_TIMEOUT_SECONDS)),
-                Integer.parseInt(configuration.get(HTTP_REQUEST_TIMEOUT_SECONDS)),
+                seconds(Settings.connectTimeout(configuration)),
+                seconds(Settings.requestTimeout(configuration)),
                 ModelEngine.masking(configuration, setup.model()).headers(headers),
                 setup.model().certificate(),
                 threads,
                 threads);
         EngineObservers.instance().runStarted(new RunEvent(worker, Instant.now(),
                 new FunctionEvent(worker.workerId(), startKind, startId), setup.topic(), settings));
+    }
+
+    // a timeout as the event of the run's start tells it, in whole seconds rounded up, so a part of a second is not
+    // told as no timeout (0)
+    static int seconds(Duration timeout) {
+        long seconds = timeout.toSeconds() + (timeout.toNanosPart() == 0 ? 0 : 1);
+        return (int) Math.min(Integer.MAX_VALUE, seconds);
     }
 
     /**

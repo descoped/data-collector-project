@@ -742,7 +742,7 @@ itself, and Lightpanda gives a Chrome version:
 The topic `<topic>-pages` holds the crawl's commit records, which a later run reads. Read the topics with
 [rawdata-client](https://github.com/descoped/rawdata-client-project) and the provider settings of the server. For a
 look without it, the server can also write one topic as files, `/<location>/<topic>/<position>/<content key>`, as the
-compose example does with `data.collector.dump.enabled`, `.topic` and `.location`
+compose example does with `data.collector.dump.enabled`, `.topic` and `.directory`
 ([Configuration](configuration.md)). The demo site's front page was there as `crawl.json`, `document.html` and
 `manifest.json`.
 

@@ -172,8 +172,8 @@ Without an `accept` line a request accepts a `200` only. Any other answer fails 
   with `retry while 404 every 1s`, for a batch to be made.
 
 A request that fails is tried again by dc. An attempt fails when no answer comes within
-`data.collector.http.request.timeout.seconds`, when the connection is refused, or when `accept` does not take the
-answer. dc makes at most `data.collector.http.request.retryCount` attempts in all, then the request fails and the run
+`data.collector.http.request-timeout`, when the connection is refused, or when `accept` does not take the
+answer. dc makes at most `data.collector.http.attempts` attempts in all, then the request fails and the run
 with it. A `429` or a `503` makes dc wait before the next attempt, for as long as `Retry-After` says or with a
 back-off. [Configuration](configuration.md) tells the keys. [Requests](../language/api.md#requests) and
 [Limits](../language/api.md#limits) have the rules.

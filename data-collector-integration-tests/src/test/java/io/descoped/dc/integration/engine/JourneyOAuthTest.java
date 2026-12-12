@@ -160,7 +160,7 @@ class JourneyOAuthTest {
                 .configure("data.collector.secrets.provider", "mounted")
                 .configure("data.collector.secrets.mounted.directory", mounted.toString())
                 .bindIssuers(KEY, oauth.issuer())
-                .configure("data.collector.http.request.timeout.seconds", "5")
+                .configure("data.collector.http.request-timeout", "PT5S")
                 .configure("data.collector.journey.allowed-origins", oauth.origin())
                 .readAhead(0);
     }

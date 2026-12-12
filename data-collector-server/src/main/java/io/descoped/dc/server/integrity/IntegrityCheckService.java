@@ -76,6 +76,8 @@ public class IntegrityCheckService implements Service {
         this.contentStoreComponent = contentStoreComponent;
         this.topicClaims = contentStoreComponent.topicClaims();
         this.stopTimeout = ServerStop.timeout(configuration);
+        // read at the start, so a value that is not a duration stops it
+        IntegrityCheckJob.timeout(configuration);
     }
 
     @Override

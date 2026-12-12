@@ -248,7 +248,7 @@ public final class SpecificationDrafts {
                 case LoginOption.MutualTls(String name) -> {
                     certificate = name;
                     note(Place.source(), 2, "Security scheme " + name + ": a client certificate. Name the"
-                            + " certificate bundle (data.collector.sslBundle.*) on the source's certificate line.");
+                            + " certificate bundle (data.collector.ssl-bundle.*) on the source's certificate line.");
                     writtenLogins.put(name, "");
                     yield true;
                 }

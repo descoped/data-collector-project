@@ -433,7 +433,7 @@ by requests sends its requests and hands over, as [A journey by requests](#a-jou
    an encrypted topic (`journey.not-encrypted`), and the secret of each `type` must be bound to origins.
 2. **The session opens** at the journey's URL, and the steps in the browser run one at a time on a thread of the
    journey's own. Each runs under a deadline. The opening of the session has twice the time of an attempt
-   (`data.collector.http.request.timeout.seconds`), a `wait for` its bound and the time of an attempt, and every other
+   (`data.collector.http.request-timeout`), a `wait for` its bound and the time of an attempt, and every other
    step the time of an attempt. A step past its deadline, or a `wait for` the page did not match within its bound,
    fails the run with `journey.timeout`. Any other failure of a step fails the run too. A failure names the step by its
    number and kind, never a URL, a selector or a value.

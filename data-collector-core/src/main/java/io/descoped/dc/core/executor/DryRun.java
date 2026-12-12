@@ -105,8 +105,8 @@ public final class DryRun {
     public static final int TEXT_LIMIT = 4096;
 
     private static final ObjectMapper KEPT = new ObjectMapper();
-    private static final String RETRY_COUNT = "data.collector.http.request.retryCount";
-    private static final String NAP = "data.collector.http.request.napOnRetryInMillis";
+    private static final String ATTEMPTS = "data.collector.http.attempts";
+    private static final String RETRY_WAIT = "data.collector.http.retry-wait";
 
     private DryRun() {
     }
@@ -368,8 +368,8 @@ public final class DryRun {
         refuse(model, function, response, arguments);
 
         Map<String, String> settings = new LinkedHashMap<>(configuration);
-        settings.put(RETRY_COUNT, "1");
-        settings.put(NAP, "0");
+        settings.put(ATTEMPTS, "1");
+        settings.put(RETRY_WAIT, "PT0S");
         ConfigurationMap configurationMap = new ConfigurationMap(settings);
         Secrets secrets = Secrets.of(configurationMap, model);
         CompiledModel compiled = check.compiledModel();

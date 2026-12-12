@@ -186,8 +186,8 @@ class LimitsSharesTest {
                 .value("data.collector.server.host", "127.0.0.1")
                 // a spent budget of an hour is waited for, not a reason to end the run
                 .value("data.collector.limits.budget-wait", "PT3H")
-                .value("data.collector.integrityCheck.database.location", location.toString())
-                .value("data.collector.http.hostMapping", "https://" + HOST + "=" + host.url(ScriptedSource.NAME))
+                .value("data.collector.lmdb.directory", location.toString())
+                .value("data.collector.http.host-mapping", "https://" + HOST + "=" + host.url(ScriptedSource.NAME))
                 .build();
         server = new TestServer(configuration, port);
         server.start();

@@ -27,12 +27,12 @@ names them. The specifications here name these bundles; with Google Secret Manag
 (production):
 
 ```properties
-data.collector.sslBundle.secrets.provider=google-secret-manager
-data.collector.sslBundle.secrets.project-id=
-data.collector.sslBundle.secrets.credentials-path=/certs/application_default_credentials.json
-data.collector.sslBundle.name=ssb-test-certs
-data.collector.sslBundle.publicCertificate=ssb-test-certificate
-data.collector.sslBundle.privateCertificate=ssb-test-private-key
+data.collector.ssl-bundle.secrets.provider=google-secret-manager
+data.collector.ssl-bundle.secrets.project-id=
+data.collector.ssl-bundle.secrets.credentials-path=/certs/application_default_credentials.json
+data.collector.ssl-bundle.name=ssb-test-certs
+data.collector.ssl-bundle.public-certificate=ssb-test-certificate
+data.collector.ssl-bundle.private-certificate=ssb-test-private-key
 ```
 
 A bundle can also be a folder of `secret.properties` and PEM files under the server's certificate folder

@@ -329,7 +329,7 @@ names it with that version on its `uses` line, and the server serves its JSON do
 
 ## What a plug-in must know when the server loads it
 
-The server loads plug-ins from the folder the key `data.collector.plugins.dir` names; the image sets it to
+The server loads plug-ins from the folder the key `data.collector.plugins.directory` names; the image sets it to
 `/opt/dc/plugins`, which is there and empty. The image's check of specification files loads them the same way. The
 operator's steps of adding a plug-in are in [Operations](../user/operations.md), and the key in
 [Configuration](../user/configuration.md). What a plug-in's author must know is below; the code is

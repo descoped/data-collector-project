@@ -28,8 +28,8 @@ class TopicValidationTest {
         DynamicConfiguration configuration = DynamicConfiguration.builder()
                 .value("data.collector.content.store", "rawdata")
                 .value("rawdata.client.provider", "memory")
-                .value("data.collector.integrityCheck.consumer.timeoutInSeconds", "1")
-                .value("data.collector.integrityCheck.database.location", "./target/topic-validation")
+                .value("data.collector.integrity-check.timeout", "PT1S")
+                .value("data.collector.lmdb.directory", "./target/topic-validation")
                 .build();
         server = TestServer.create(configuration);
         client = TestClient.create(server);

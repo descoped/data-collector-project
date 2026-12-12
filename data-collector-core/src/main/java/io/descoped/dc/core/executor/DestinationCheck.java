@@ -18,7 +18,7 @@ import java.util.Optional;
  * It can only refuse. An origin it lets through is held to dc's guard against loopback, private, link-local and
  * metadata addresses as without it, so it is no way around that guard.
  * <p>
- * What it does not see: an origin the setting {@code data.collector.http.hostMapping} sends elsewhere is not asked
+ * What it does not see: an origin the setting {@code data.collector.http.host-mapping} sends elsewhere is not asked
  * about, as dc never connects to it; a fetcher of a plug-in, to which that setting does not apply, connects by its
  * own means; in a journey, the browser follows its own redirects and loads what its pages ask for, behind the
  * operator's egress filter; and what a function, a signer, a processor, a content store or a secrets provider connects

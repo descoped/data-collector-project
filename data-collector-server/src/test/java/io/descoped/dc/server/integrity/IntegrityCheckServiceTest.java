@@ -33,9 +33,9 @@ class IntegrityCheckServiceTest {
                 .value("data.collector.content.store", "rawdata")
                 .value("rawdata.client.provider", "memory")
                 // an empty topic: the job waits this long for a first message, then ends
-                .value("data.collector.integrityCheck.consumer.timeoutInSeconds", "3")
-                .value("data.collector.integrityCheck.dbSizeInMb", "10")
-                .value("data.collector.integrityCheck.database.location", "./target/integrity-check-service-test")
+                .value("data.collector.integrity-check.timeout", "PT3S")
+                .value("data.collector.lmdb.max-bytes", "10485760")
+                .value("data.collector.lmdb.directory", "./target/integrity-check-service-test")
                 .build();
         ContentStoreComponent contentStoreComponent = ContentStoreComponent.create(configuration);
         try {
@@ -81,7 +81,7 @@ class IntegrityCheckServiceTest {
         DynamicConfiguration configuration = DynamicConfiguration.builder()
                 .value("data.collector.content.store", "rawdata")
                 .value("rawdata.client.provider", "memory")
-                .value("data.collector.integrityCheck.database.location", directory.resolve("none").toString())
+                .value("data.collector.lmdb.directory", directory.resolve("none").toString())
                 .build();
         ContentStoreComponent contentStoreComponent = ContentStoreComponent.create(configuration);
         try {
@@ -101,9 +101,9 @@ class IntegrityCheckServiceTest {
         DynamicConfiguration configuration = DynamicConfiguration.builder()
                 .value("data.collector.content.store", "rawdata")
                 .value("rawdata.client.provider", "memory")
-                .value("data.collector.integrityCheck.consumer.timeoutInSeconds", "1")
-                .value("data.collector.integrityCheck.dbSizeInMb", "10")
-                .value("data.collector.integrityCheck.database.location", "./target/integrity-check-restart-test")
+                .value("data.collector.integrity-check.timeout", "PT1S")
+                .value("data.collector.lmdb.max-bytes", "10485760")
+                .value("data.collector.lmdb.directory", "./target/integrity-check-restart-test")
                 .build();
         ContentStoreComponent contentStoreComponent = ContentStoreComponent.create(configuration);
         try {

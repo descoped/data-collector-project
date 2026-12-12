@@ -75,7 +75,7 @@ class CrawlFetcherTest {
         Map<String, String> configuration = new LinkedHashMap<>();
         configuration.put("data.collector.content.store", "rawdata");
         configuration.put("rawdata.client.provider", "memory");
-        configuration.put("data.collector.http.hostMapping", Sites.mapping(siteHost, SITE));
+        configuration.put("data.collector.http.host-mapping", Sites.mapping(siteHost, SITE));
         configuration.put("data.collector.limits.crawl-default.spacing", "PT0S");
         configuration.put(ScriptedFetcher.JOURNAL_KEY, journal);
         try (ContentStore store = ContentStoreProvider.open("rawdata", configuration)) {
@@ -121,7 +121,7 @@ class CrawlFetcherTest {
         Map<String, String> configuration = new LinkedHashMap<>();
         configuration.put("data.collector.content.store", "rawdata");
         configuration.put("rawdata.client.provider", "memory");
-        configuration.put("data.collector.http.hostMapping", Sites.mapping(siteHost, SITE));
+        configuration.put("data.collector.http.host-mapping", Sites.mapping(siteHost, SITE));
         configuration.put("data.collector.limits.crawl-default.spacing", "PT0S");
         configuration.put(ScriptedFetcher.JOURNAL_KEY, journal);
         String text = """
@@ -209,7 +209,7 @@ class CrawlFetcherTest {
         Map<String, String> configuration = new LinkedHashMap<>();
         configuration.put("data.collector.content.store", "rawdata");
         configuration.put("rawdata.client.provider", "memory");
-        configuration.put("data.collector.http.hostMapping", Sites.mapping(siteHost, SITE));
+        configuration.put("data.collector.http.host-mapping", Sites.mapping(siteHost, SITE));
         configuration.put("data.collector.limits.crawl-default.spacing", "PT0S");
         configuration.put(ScriptedFetcher.JOURNAL_KEY, journal);
         List<String> entries = new ArrayList<>();
