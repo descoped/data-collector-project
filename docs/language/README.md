@@ -289,3 +289,11 @@ the same tables as the documents, so a word a feature adds is coloured as the ot
 line by patterns, not by the grammar of the language, so it colours a word by where it stands. A word that starts a
 statement is coloured at the start of a line. The name of a query language is coloured before its query. A name that
 is also a word may now and then be coloured as the word.
+
+An extension of VS Code colours a specification with this grammar and the grammars of the plug-ins this repository
+ships: [`editors/vscode`](../../editors/vscode/README.md). It colours files that end in `.dc` and Markdown code blocks
+named `dc` or `dcl`, and checks nothing; `POST /specifications/validate` checks a text. It is built, not published,
+until dc 4.0.0 is released: every run of CI keeps it as the artifact `dc-language-0.0.0.vsix`, a file to install with
+`code --install-extension dc-language-0.0.0.vsix --force`, or in VS Code with *Install from VSIX...* of the
+*Extensions* view. A plug-in of another author colours its words with an extension of its own that injects its
+grammar into `source.dc`.

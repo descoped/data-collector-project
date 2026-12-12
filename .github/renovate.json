@@ -140,7 +140,7 @@
       "allowedVersions": "/^3\\./"
     },
     {
-      "description": "The documentation site's packages wait a day after their release, as pnpm does (minimumReleaseAge in site/pnpm-workspace.yaml), or the Pages build's frozen install refuses the lockfile; krantho, Descoped's own, is used the day it comes out",
+      "description": "The npm packages of the documentation site and of the VS Code extension wait a day after their release, as pnpm does (minimumReleaseAge in site/pnpm-workspace.yaml and editors/vscode/pnpm-workspace.yaml), or a build's frozen install refuses the lockfile; krantho, Descoped's own, is used the day it comes out",
       "matchManagers": [
         "npm"
       ],

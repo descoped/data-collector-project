@@ -1,0 +1,34 @@
+{
+  "$schema": "https://raw.githubusercontent.com/martinring/tmlanguage/master/tmlanguage.json",
+  "name": "dc in Markdown",
+  "scopeName": "markdown.dc.codeblock",
+  "injectionSelector": "L:text.html.markdown",
+  "patterns": [
+    {"include": "#fenced-dc"}
+  ],
+  "repository": {
+    "fenced-dc": {
+      "begin": "(^|\\G)(\\s*)(`{3,}|~{3,})\\s*(?i:(dc|dcl)((\\s+|:|,|\\{|\\?)[^`]*)?$)",
+      "beginCaptures": {
+        "3": {"name": "punctuation.definition.markdown"},
+        "4": {"name": "fenced_code.block.language.markdown"},
+        "5": {"name": "fenced_code.block.language.attributes.markdown"}
+      },
+      "end": "(^|\\G)(\\2|\\s{0,3})(\\3)\\s*$",
+      "endCaptures": {
+        "3": {"name": "punctuation.definition.markdown"}
+      },
+      "name": "markup.fenced_code.block.markdown",
+      "patterns": [
+        {
+          "begin": "(^|\\G)(\\s*)(.*)",
+          "while": "(^|\\G)(?!\\s*([`~]{3,})\\s*$)",
+          "contentName": "meta.embedded.block.dc source.dc",
+          "patterns": [
+            {"include": "source.dc"}
+          ]
+        }
+      ]
+    }
+  }
+}
