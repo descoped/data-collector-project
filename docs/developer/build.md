@@ -100,7 +100,7 @@ nothing more. The samples and both kinds of simulators are neither installed nor
 `sirius`, `toll-tvinn`, `altinn3`, `moveit` and `confluence`. A collector is the specifications of one domain, in its `specs`
 folder, with their tests, the simulator of the source and its golden runs
 ([the collectors](../../collectors/README.md)). A collector whose tests are a named module on the test kit
-(`moveit`, `sirius`; `brreg` and `graph`, which the root POM lists) takes the root POM as its parent, and its artifact is
+(`moveit`, `sirius`, `toll-tvinn`; `brreg` and `graph`, which the root POM lists) takes the root POM as its parent, and its artifact is
 `data-collector-collectors-<name>`.
 The collectors are tests only and no part of dc: they are neither installed, deployed nor published, as the samples.
 
@@ -463,8 +463,9 @@ answers recorded from the public API, `graph` the delta of a drive simulated fro
 documentation (a run, the drive changes, a run from the carried delta link; and a third run whose delta link has
 expired, `410`, so the drive is listed again), `moveit` the files of a folder against a MOVEit Transfer server
 simulated from its public REST API reference, `sirius` the events and tax returns of both stages against a source
-simulated from the event lists' OpenAPI. A collector whose tests are a named module (`brreg`, `graph`, `moveit`,
-`sirius`) runs on the module path through the test kit, and its files have `data-collector/*` as core's do; the others still
+simulated from the event lists' OpenAPI, `toll-tvinn` the clearance feed through Maskinporten and with a business
+certificate against a feed simulated in the shape its specifications expect. A collector whose tests are a named
+module (`brreg`, `graph`, `moveit`, `sirius`, `toll-tvinn`) runs on the module path through the test kit, and its files have `data-collector/*` as core's do; the others still
 run on the class path, where dc's `User-Agent` names no version, so their files have `data-collector`. The golden runs of a
 collector do not see core's compile of the queries (`CompiledRun`), which core's own golden runs assert.
 
@@ -639,7 +640,7 @@ The jobs, in the order they start:
 | Job | What it does |
 |---|---|
 | `Compile` (`compile`) | Builds the reactor once: `./mvnw --update-snapshots install -DskipTests -P coverage -Dmaven.install.skip=false`, into the runner's own local repository, which is thrown away with it. `--update-snapshots` takes a SNAPSHOT dependency at its newest build. It hands on the artifact `build`: every module's `target` folder and `io/descoped` of the local repository (dc's modules as installed, the Descoped libraries as resolved), each a `tar.zst`. It then takes dc's modules out of the repository and saves the Maven cache (`~/.m2/repository` and `~/.m2/wrapper`, keyed on every `pom.xml` and the wrapper's properties), once for each set of POMs; a pull request reads master's when its POMs are master's. |
-| `Test (...)` (`test`) | Seven jobs at once, each about as long as the others: core twice, its tests split by name with Surefire's `-Dtest` (its golden runs, made-up cases and limits; the rest); `SharePoint`; `server`; `browser, PostgreSQL and the collectors` (but Confluence); `samples`; and `the language, the test kit, Confluence and the rest`, which takes every module the others do not name, so a new module is tested without a change to the workflow. Each restores the build, runs `./mvnw --no-snapshot-updates verify -pl <its modules>` (with `-P coverage` when the analysis runs, its JaCoCo data kept for SonarCloud, and `-P full` in the full tier), and starts only the services its tests need: the third starts PostgreSQL, Lightpanda and Chromium and sets the `DC_*` variables of [Tests that need a service](#tests-that-need-a-service). |
+| `Test (...)` (`test`) | Seven jobs at once, each about as long as the others: core twice, its tests split by name with Surefire's `-Dtest` (its golden runs, made-up cases and limits; the rest); `SharePoint`; `server`; `browser, PostgreSQL and the collectors` (those still on the class path, but Confluence); `samples`; and `the language, the test kit, the collectors on the kit, Confluence and the rest`, which takes every module the others do not name, so a new module is tested without a change to the workflow. Each restores the build, runs `./mvnw --no-snapshot-updates verify -pl <its modules>` (with `-P coverage` when the analysis runs, its JaCoCo data kept for SonarCloud, and `-P full` in the full tier), and starts only the services its tests need: the third starts PostgreSQL, Lightpanda and Chromium and sets the `DC_*` variables of [Tests that need a service](#tests-that-need-a-service). |
 | `Made-up cases on one processor` | In the full tier only: `GeneratedCasesTest` of core again, at its full counts (`-P full`), with `JDK_JAVA_OPTIONS=-XX:ActiveProcessorCount=1` and `-Djacoco.skip=true`. |
 | `Javadoc` | `./mvnw javadoc:javadoc` of every module, doclint's warnings failing it. |
 | `Plug-in template` | Builds `examples/plugin-template` with `-f` and `--no-snapshot-updates`, as an outsider builds a plug-in, on the plug-in API, the test kit and the BOM that `Compile` installed: on the branch's artifacts, never on a newer SNAPSHOT of maven.descoped.io. On a machine of your own, install them into a folder you throw away: `-Dmaven.repo.local=<folder> --no-snapshot-updates install -pl data-collector-bom,data-collector-testkit -am -DskipTests`, then the template's build with the same two options. |

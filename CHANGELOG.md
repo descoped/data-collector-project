@@ -382,7 +382,7 @@ A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2
   it), `HelseIdIssuer` (`-helseid`) and `GraphTenant` (`-graph`, out of the SharePoint connector's tests, which no
   longer make a jar of their simulator). Core's tests, SharePoint's and the samples' use them, and core's tests make
   their certificates with `TestKey`; `data-collector-simulators` keeps Maskinporten on the test server and
-  `TestCertificates` for the collectors altinn3, freg and toll-tvinn alone.
+  `TestCertificates` for the collectors altinn3 and freg alone.
 - `PluginBoundary` knows dc's artifacts by their group, in a repository of Maven and in dc's reactor (the group of the
   POM beside what a module built, or its parent's), not by the name of a module's folder. A plug-in's tests may use dc's simulators of closed sources
   (`io.descoped.dc.simulator.*`, `data-collector-simulator-*`), and a collector's tests, of the group
@@ -440,14 +440,16 @@ A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2
   records the limiter through an engine observer its module provides, as a deployment adds one, and asserts that
   every request the run sent ended in place of reading the JVM's host limiters. Confluence collects a site into one
   topic, in full and then by what changed since each listing's run before.
-- The collectors MOVEit and Sirius are modules of tests alone on the test kit, as `brreg` and `graph` are
-  (`data-collector-collectors-<name>`): each simulator (`MoveItTransfer`, `SiriusSource`) is a simulated source of the
-  kit, served by each case for its origin, and the golden runs run on the module path, whose files now have the
-  `User-Agent` `data-collector/*` and no `Connection: keep-alive`. Sirius's certificate bundle is made by the kit's
-  `TestKey`. Their tests that needed access to the real source and were disabled are gone (`SimpleMoveItTest`,
-  `MoveItDownloadTest`, and `MoveItDeleteTest` with `moveit-purge-spec.dc`, a tool that emptied and filled a test
-  server's folder; `SimpleSiriusFeedTest`, `SiriusWorkerTest`, and `ValidateSiriusDataTest`, a tool that checked an
-  export in a database of H2); the golden runs hold what they collected.
+- The collectors MOVEit, Sirius and Toll TVINN are modules of tests alone on the test kit, as `brreg` and `graph` are
+  (`data-collector-collectors-<name>`; Toll TVINN's Java names are `tolltvinn` and `TollTvinn`, after its folder):
+  each simulator (`MoveItTransfer`, `SiriusSource`, `ClearanceFeed`) is a simulated source of the kit, served by each
+  case for its origin, Toll TVINN's login goes to the simulated Maskinporten of `simulators/maskinporten`, and the
+  golden runs run on the module path, whose files now have the `User-Agent` `data-collector/*` and no
+  `Connection: keep-alive`. Their certificate bundles are made by the kit's `TestKey`. Their tests that needed access
+  to the real source and were disabled are gone (`SimpleMoveItTest`, `MoveItDownloadTest`, and `MoveItDeleteTest`
+  with `moveit-purge-spec.dc`, a tool that emptied and filled a test server's folder; `SimpleSiriusFeedTest`,
+  `SiriusWorkerTest`, and `ValidateSiriusDataTest`, a tool that checked an export in a database of H2;
+  `SimpleTvinnFeedTest` and `TvinnTestWorkerTest`); the golden runs hold what they collected.
 - A case lifts its entry limit for the runs built after it (`SpecificationCase.noLimit()`), and a tried page gives the
   mark of the page it would keep (`TriedPage.keptPage()`).
 

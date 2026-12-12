@@ -3,16 +3,60 @@
 
     <modelVersion>4.0.0</modelVersion>
 
+    <!-- the root POM, as the collectors' POM still hands out the dependencies of the collectors on the class path -->
     <parent>
-        <groupId>io.descoped.dc.collectors</groupId>
-        <artifactId>data-collector-collectors</artifactId>
+        <groupId>io.descoped.dc</groupId>
+        <artifactId>data-collector-project</artifactId>
         <version>4.0.0-SNAPSHOT</version>
+        <relativePath>../../pom.xml</relativePath>
     </parent>
+    <groupId>io.descoped.dc.collectors</groupId>
 
-    <artifactId>data-collector-collector-toll-tvinn</artifactId>
+    <artifactId>data-collector-collectors-toll-tvinn</artifactId>
     <packaging>jar</packaging>
 
-    <name>Data Collector Collector Toll Tvinn</name>
-    <description>Tolletaten's Tvinn clearance feed: its specifications, its simulator and their tests. Deprecated, kept for reference. Not published.</description>
+    <name>Data Collector Collectors Toll Tvinn</name>
+    <description>The collector of Tolletaten's Tvinn clearance feed: its specifications, the simulated feed and
+        Maskinporten they run against and their golden runs. Deprecated, kept for reference. A module of tests alone,
+        on the test kit. Not published, and no part of dc.</description>
+
+    <properties>
+        <!-- never published, not even as a SNAPSHOT (docs/releasing.md) -->
+        <maven.deploy.skip>true</maven.deploy.skip>
+        <maven.install.skip>true</maven.install.skip>
+        <maven.javadoc.skip>true</maven.javadoc.skip>
+        <!-- the dependency tree and the effective POM, which PluginBoundary reads in the tests -->
+        <plugin-boundary.phase>generate-test-resources</plugin-boundary.phase>
+    </properties>
+
+    <dependencies>
+        <!-- the test kit: the case that runs a specification on dc's engine as a deployment does, the host of a
+             simulated source and the boundary -->
+        <dependency>
+            <groupId>io.descoped.dc</groupId>
+            <artifactId>data-collector-testkit-base</artifactId>
+            <version>${project.version}</version>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>io.descoped.dc</groupId>
+            <artifactId>data-collector-testkit</artifactId>
+            <version>${project.version}</version>
+            <scope>test</scope>
+        </dependency>
+        <!-- the simulated Maskinporten, which issues the token of the feed's login -->
+        <dependency>
+            <groupId>io.descoped.dc</groupId>
+            <artifactId>data-collector-simulator-maskinporten</artifactId>
+            <version>${project.version}</version>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.junit.jupiter</groupId>
+            <artifactId>junit-jupiter</artifactId>
+            <version>${junit.version}</version>
+            <scope>test</scope>
+        </dependency>
+    </dependencies>
 
 </project>

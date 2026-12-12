@@ -1,10 +1,12 @@
-package io.descoped.dc.collectors.toll;
+package io.descoped.dc.collectors.tolltvinn.simulator;
 
-import io.descoped.dc.test.closed.MaskinportenSimulator;
-import io.descoped.dc.test.simulator.Documents;
-import io.descoped.dc.test.simulator.SimulatedSource;
-import io.undertow.server.HttpServerExchange;
-import io.undertow.util.Headers;
+import io.descoped.dc.simulator.maskinporten.MaskinportenIssuer;
+import io.descoped.dc.testkit.simulator.Documents;
+import io.descoped.dc.testkit.simulator.ScriptedSource;
+import io.descoped.dc.testkit.simulator.ScriptedSource.Answer;
+import io.descoped.dc.testkit.simulator.ScriptedSource.Received;
+import io.descoped.dc.testkit.simulator.SimulatedSource;
+import io.descoped.dc.testkit.simulator.SourceExchange;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -14,10 +16,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
-import java.util.concurrent.CopyOnWriteArrayList;
 
-import static io.descoped.dc.test.simulator.Documents.TEXT;
-import static io.descoped.dc.test.simulator.Documents.send;
+import static io.descoped.dc.testkit.simulator.Documents.TEXT;
 
 /**
  * Toll's declaration clearance feed (Tvinn), {@code GET .../api/declaration/declaration-clearance-feed/atom?marker=&limit=&direction=forward}.
@@ -28,70 +28,89 @@ import static io.descoped.dc.test.simulator.Documents.send;
  * id on the page as its marker. An empty page has no such link, which ends the feed. An unknown marker gets 404, a
  * {@code limit} that is not a positive number 400.
  * The request must carry no {@code Authorization} header (the client certificate is the credential, which plain
- * HTTP on the test server cannot show) or a Maskinporten token with the scope {@value #SCOPE}; another gets 401.
- * Links name the host {@value #HOST}, whatever host the request reached, so a page's bytes do not depend on the
- * test server's port.
+ * HTTP on the kit's host cannot show) or a Maskinporten token with the scope {@value #SCOPE}; another gets 401.
+ * Links name the feed's origin, whatever host the request reached, so a page's bytes do not depend on the port of the
+ * kit's host. It is a simulated source of that origin ({@link #origins()}), which a case serves
+ * ({@code SpecificationCase.serve}); each test makes its own.
  */
-public final class TollSimulator implements SimulatedSource {
+public final class ClearanceFeed implements SimulatedSource {
 
     /**
-     * The source's name, its path under {@code /simulated}.
+     * How many declarations the feed holds.
      */
-    public static final String NAME = "toll";
-
-    static final int ENTRIES = 45;
+    public static final int ENTRIES = 45;
     static final String SCOPE = "toll:declaration/clearance/feed.read";
-    static final String HOST = "https://api-test.toll.no";
-    static final String FEED_PATH = "/api/declaration/declaration-clearance-feed/atom";
+    /**
+     * The path of the feed.
+     */
+    public static final String FEED_PATH = "/api/declaration/declaration-clearance-feed/atom";
     static final Instant FIRST = Instant.parse("2026-01-05T08:00:00Z");
     static final String LINK = "    <link href=\"";
 
-    private final MaskinportenSimulator maskinporten;
-    private final List<String> requests = new CopyOnWriteArrayList<>();
+    private final String origin;
+    private final MaskinportenIssuer maskinporten;
+    private final ScriptedSource source = new ScriptedSource();
 
-    TollSimulator(MaskinportenSimulator maskinporten) {
+    /**
+     * The feed at an origin, whose tokens Maskinporten issues.
+     *
+     * @param origin       the feed's origin, such as {@code https://api.example.com}
+     * @param maskinporten the issuer of the tokens it takes
+     */
+    public ClearanceFeed(String origin, MaskinportenIssuer maskinporten) {
+        this.origin = origin;
         this.maskinporten = maskinporten;
+        source.script(this::answer);
     }
 
     /**
-     * The requests since the last {@link #reset}, each as its method and target, in order.
+     * The requests the feed got, each as its method and target, in order.
      *
      * @return the requests
      */
     public List<String> requests() {
-        return List.copyOf(requests);
+        return source.lines();
     }
 
     /**
-     * Forgets the requests.
+     * The id of a declaration's entry.
+     *
+     * @param index the declaration, from 0
+     * @return the id, a URN of a UUID
      */
-    public void reset() {
-        requests.clear();
-    }
-
-    static String id(int index) {
+    public static String id(int index) {
         return "urn:uuid:" + UUID.nameUUIDFromBytes(("toll-clearance-" + index).getBytes(StandardCharsets.UTF_8));
     }
 
+    /**
+     * The feed's origin.
+     *
+     * @return the origin
+     */
     @Override
-    public void handle(HttpServerExchange exchange, String path) throws IOException {
-        String query = exchange.getQueryString();
-        requests.add(exchange.getRequestMethod() + " " + path + (query.isEmpty() ? "" : "?" + query));
-        if (!FEED_PATH.equals(path) || !"GET".equals(exchange.getRequestMethod().toString())) {
-            send(exchange, 404, TEXT, "");
-            return;
+    public List<String> origins() {
+        return List.of(origin);
+    }
+
+    @Override
+    public void serve(SourceExchange exchange) throws IOException {
+        source.serve(exchange);
+    }
+
+    Answer answer(Received request) {
+        if (!FEED_PATH.equals(request.path()) || !"GET".equals(request.method())) {
+            return Documents.answer(404, TEXT, "");
         }
-        String authorization = exchange.getRequestHeaders().getFirst(Headers.AUTHORIZATION);
-        if (authorization != null && !maskinporten.scopeOf(authorization).map(scope -> List.of(scope.split(" ")).contains(SCOPE)).orElse(false)) {
-            send(exchange, 401, TEXT, "");
-            return;
+        String authorization = request.header("Authorization");
+        if (authorization != null && !maskinporten.scopeOf(authorization)
+                .map(scope -> List.of(scope.split(" ")).contains(SCOPE)).orElse(false)) {
+            return Documents.answer(401, TEXT, "");
         }
-        Map<String, List<String>> parameters = Documents.query(query);
+        Map<String, List<String>> parameters = Documents.query(request);
         String marker = Objects.requireNonNullElse(Documents.first(parameters, "marker"), "last");
         int limit = limit(Objects.requireNonNullElse(Documents.first(parameters, "limit"), "25"));
         if (limit < 1) {
-            send(exchange, 400, TEXT, "limit must be a positive number");
-            return;
+            return Documents.answer(400, TEXT, "limit must be a positive number");
         }
         int from;
         if ("last".equals(marker)) {
@@ -105,19 +124,18 @@ public final class TollSimulator implements SimulatedSource {
                 }
             }
             if (from < 0) {
-                send(exchange, 404, TEXT, "");
-                return;
+                return Documents.answer(404, TEXT, "");
             }
         }
         List<Integer> page = new ArrayList<>();
         for (int i = from; i < Math.min(ENTRIES, from + limit); i++) {
             page.add(i);
         }
-        send(exchange, 200, "application/atom+xml", feed(marker, limit, page));
+        return Documents.answer(200, "application/atom+xml", feed(marker, limit, page));
     }
 
-    static String feed(String marker, int limit, List<Integer> page) {
-        String feedUrl = HOST + FEED_PATH;
+    String feed(String marker, int limit, List<Integer> page) {
+        String feedUrl = origin + FEED_PATH;
         StringBuilder xml = new StringBuilder();
         xml.append("<feed xmlns=\"http://www.w3.org/2005/Atom\">\n");
         xml.append("    <id>urn:uuid:").append(UUID.nameUUIDFromBytes("toll-clearance-feed".getBytes(StandardCharsets.UTF_8))).append("</id>\n");

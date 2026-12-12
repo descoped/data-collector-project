@@ -8,7 +8,7 @@ import java.util.Map;
 /**
  * Maskinporten, the issuer of Digdir that tests cannot reach, served by the test server under
  * {@code /simulated/maskinporten/} once this module is on the test's class path, for the collectors still on the test
- * server (altinn3, freg and toll-tvinn), each of which takes its tokens from this one. It follows Digdir's public
+ * server (altinn3 and freg), each of which takes its tokens from this one. It follows Digdir's public
  * documentation. dc's own tests use the module {@code io.descoped.dc.simulator.maskinporten}, which a case of the
  * test kit serves. A specification runs against it unedited, with {@code data.collector.http.hostMapping}
  * from {@link MaskinportenSimulator#hostMapping}.

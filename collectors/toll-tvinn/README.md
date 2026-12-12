@@ -5,13 +5,13 @@
 
 Tolletaten's Tvinn: the clearance feed of customs declarations. Access needs an agreement with Tolletaten.
 
-| Specification | Needs |
-|---|---|
-| `toll-tvinn-test-spec.dc` | Maskinporten, a grant a business certificate signs (`ssb-test-certs`) |
-| `toll-tvinn-api-test-spec.dc` | a business certificate (`toll-test-certs`) |
+| Specification | Collects | Needs |
+|---|---|---|
+| [`toll-tvinn-test-spec.dc`](specs/toll-tvinn-test-spec.dc) | the clearance feed, ten entries a page, each page's marker read from its link forward | Maskinporten, a grant a business certificate signs (`ssb-test-certs`) |
+| [`toll-tvinn-api-test-spec.dc`](specs/toll-tvinn-api-test-spec.dc) | the same feed, 25 entries a page | a business certificate (`toll-test-certs`) |
 
-Tolletaten does not document the feed, so `TollSimulator` follows the shape the specifications expect and its runs
-are regression only.
+Tolletaten does not document the feed, so its simulator follows the shape the specifications expect and its runs are
+regression only.
 
 ## The Maskinporten login
 
@@ -22,3 +22,18 @@ issuer; without the binding it goes to none:
 ```properties
 data.collector.credentials.ssb-test-certs.issuers=https://test.maskinporten.no/
 ```
+
+## What its tests hold
+
+The module is a module of tests alone, on dc's test kit (`src/test/java/module-info.java`), and takes nothing else of
+dc but the simulated Maskinporten (`simulators/maskinporten`) (`TollTvinnBoundaryTest`).
+
+- `SpecificationTextsTest`: each text is in the formatter's layout, prints back to its model and passes dc's check.
+- The golden runs, a package for each way the feed is reached: `maskinporten.MaskinportenGoldenRunTest`
+  (`toll-tvinn-test-spec.dc`, a grant to the simulated Maskinporten, once and as a stop and a continue on one store)
+  and `certificate.CertificateGoldenRunTest` (`toll-tvinn-api-test-spec.dc`, no token), each compared with the files
+  in `src/test/resources/golden/<specification>`; `-Dgolden.update=true` writes them again; read their diff. The
+  certificate bundles are made by the kit's `TestKey`; plain HTTP on the kit's host does not use them, so mutual TLS is
+  not covered here.
+- `simulator.ClearanceFeed`: the simulated clearance feed, an Atom feed of 45 made-up declarations whose tokens the
+  simulated Maskinporten issues, and `ClearanceFeedTest`, its answers the golden runs do not reach.
