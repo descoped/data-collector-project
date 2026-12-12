@@ -132,11 +132,13 @@ jobs:
             ~/.m2/wrapper
           key: ${{ steps.maven-cache.outputs.cache-primary-key }}
 
-  # The tests of every module, in four jobs at once, each of about the same length. A job runs ./mvnw verify on its
-  # own modules only, each with the coverage of its tests when the analysis runs, and starts only the services its
-  # tests need: Lightpanda and Chromium for the fetcher browser, PostgreSQL for the store of host state postgres. The
-  # last job takes every module the others do not name (-pl with !), so a module added to the reactor is tested there
-  # without a change here; data-collector-coverage is the job SonarCloud's.
+  # The tests of every module, in seven jobs at once, each of about the same length (two to three minutes). A job runs
+  # ./mvnw verify on its own modules only, each with the coverage of its tests when the analysis runs, and starts only
+  # the services its tests need: Lightpanda and Chromium for the fetcher browser, PostgreSQL for the store of host
+  # state postgres. Core's tests are two jobs, split by name (Surefire's -Dtest): its golden runs, made-up cases and
+  # limits, and the rest; both write core's JaCoCo data, which the job SonarCloud joins. The last job takes every
+  # module the others do not name (-pl with !), so a module added to the reactor is tested there without a change
+  # here; data-collector-coverage is the job SonarCloud's.
   test:
     name: Test (${{ matrix.name }})
     needs: compile
@@ -146,22 +148,32 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - name: core
-            key: core
+          - name: core, its golden runs, made-up cases and limits
+            key: core-runs
             modules: data-collector-core
-          - name: SharePoint and the samples
+            tests: '*GoldenRunTest,Generated*Test,**/core/limits/**'
+          - name: core, the rest
+            key: core-rest
+            modules: data-collector-core
+            tests: '**/Test*,**/*Test,**/*Tests,**/*TestCase,!*GoldenRunTest,!Generated*Test,!**/core/limits/**'
+          - name: SharePoint
             key: sharepoint
-            modules: >-
-              plugins/data-collector-connector-sharepoint,data-collector-samples,data-collector-samples/embedding,data-collector-samples/enhetsregisteret-worker
+            modules: plugins/data-collector-connector-sharepoint
+          - name: server
+            key: server
+            modules: data-collector-server
           - name: browser, PostgreSQL and the collectors
             key: services
             services: true
             modules: >-
               plugins/data-collector-fetcher-browser,plugins/data-collector-limits-postgres,collectors,collectors/freg,collectors/sirius,collectors/toll-tvinn,collectors/altinn3,collectors/moveit,collectors/confluence
-          - name: server, language and the rest
+          - name: samples
+            key: samples
+            modules: data-collector-samples,data-collector-samples/embedding,data-collector-samples/enhetsregisteret-worker
+          - name: the language, the test kit and the rest
             key: rest
             modules: >-
-              !data-collector-core,!plugins/data-collector-connector-sharepoint,!data-collector-samples,!data-collector-samples/embedding,!data-collector-samples/enhetsregisteret-worker,!plugins/data-collector-fetcher-browser,!plugins/data-collector-limits-postgres,!collectors,!collectors/freg,!collectors/sirius,!collectors/toll-tvinn,!collectors/altinn3,!collectors/moveit,!collectors/confluence,!data-collector-coverage
+              !data-collector-core,!plugins/data-collector-connector-sharepoint,!data-collector-server,!plugins/data-collector-fetcher-browser,!plugins/data-collector-limits-postgres,!collectors,!collectors/freg,!collectors/sirius,!collectors/toll-tvinn,!collectors/altinn3,!collectors/moveit,!collectors/confluence,!data-collector-samples,!data-collector-samples/embedding,!data-collector-samples/enhetsregisteret-worker,!data-collector-coverage
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
@@ -268,12 +280,16 @@ jobs:
       - name: Test
         env:
           MODULES: ${{ matrix.modules }}
+          TESTS: ${{ matrix.tests }}
         run: |
-          profile=()
+          options=()
           if [ "$ANALYSE" = true ]; then
-            profile=(-P coverage)
+            options+=(-P coverage)
           fi
-          ./mvnw --batch-mode --no-transfer-progress --no-snapshot-updates verify -pl "$MODULES" "${profile[@]}"
+          if [ -n "$TESTS" ]; then
+            options+=("-Dtest=$TESTS")
+          fi
+          ./mvnw --batch-mode --no-transfer-progress --no-snapshot-updates verify -pl "$MODULES" "${options[@]}"
 
       # the JaCoCo data of each module this job tested, at its place in the reactor, for the job SonarCloud
       - name: Pack the coverage
@@ -579,10 +595,17 @@ jobs:
           pattern: coverage-*
           path: ${{ runner.temp }}/coverage
 
+      # Each job's data at its module; where two jobs tested one module (core), the second's is appended to the
+      # first's, which JaCoCo reads as one (its agent appends the same way)
       - name: Unpack the coverage
         run: |
           for archive in "$RUNNER_TEMP"/coverage/*/coverage.tar; do
-            tar -xf "$archive"
+            unpacked="$(mktemp -d)"
+            tar -xf "$archive" -C "$unpacked"
+            (cd "$unpacked" && find . -name jacoco.exec) | while read -r data; do
+              mkdir -p "$(dirname "$data")"
+              cat "$unpacked/$data" >> "$data"
+            done
           done
 
       - name: SonarCloud
