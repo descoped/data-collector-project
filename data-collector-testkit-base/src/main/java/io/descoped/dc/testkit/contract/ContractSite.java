@@ -25,7 +25,8 @@ import java.util.stream.Stream;
  * as files. Its origin answers {@code /page.json} with {@link #PAGE}, {@code /slow} after a minute,
  * {@code /redirect} with a redirect to the other origin, and {@code /fail} by closing the connection without an
  * answer, and a browser session's pages: {@code /session/login} with {@link #SESSION_LOGIN}, whose script copies what
- * is typed into its field into the page, and {@code /session/next} with {@link #SESSION_NEXT}; the other origin answers
+ * is typed into its field into the page, and {@code /session/next} with {@link #SESSION_NEXT}; and a page that asks for
+ * a script of its own, {@code /own} with {@link #OWN_PAGE}, and its script {@code /own.js}; the other origin answers
  * {@code /landing}. Each origin keeps the requests it got.
  */
 public final class ContractSite implements AutoCloseable {
@@ -78,6 +79,14 @@ public final class ContractSite implements AutoCloseable {
      */
     public static final String SESSION_NEXT = """
             <!DOCTYPE html><html><head><title>next</title></head><body><p id="next">next</p></body></html>""";
+
+    /**
+     * A page that asks for a script of the site's origin, {@code /own.js}, at {@code /own}: a fetcher that renders it
+     * (a browser) makes a request of its own.
+     */
+    public static final String OWN_PAGE = """
+            <!DOCTYPE html><html><head><title>own</title><script src="/own.js"></script></head><body>
+            <p id="own">own</p></body></html>""";
 
     private static final long SLOW_SECONDS = 60;
     private static final String HTML = "text/html; charset=utf-8";
@@ -196,6 +205,9 @@ public final class ContractSite implements AutoCloseable {
             case "origin/session/callback" ->
                     exchange.answer(200, Map.of("Content-Type", List.of("text/plain")), new byte[0]);
             case "origin/session/next" -> html(exchange, SESSION_NEXT);
+            case "origin/own" -> html(exchange, OWN_PAGE);
+            case "origin/own.js" -> exchange.answer(200, Map.of("Content-Type", List.of("text/javascript")),
+                    "document.title = 'own';".getBytes(StandardCharsets.UTF_8));
             case "other/landing" -> exchange.answer(200, Map.of("Content-Type", List.of("text/plain")),
                     "landed".getBytes(StandardCharsets.UTF_8));
             default -> exchange.answer(404, Map.of(), new byte[0]);

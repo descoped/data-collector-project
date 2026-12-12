@@ -36,6 +36,7 @@ import java.util.Map;
 import java.util.OptionalInt;
 import java.util.function.Predicate;
 
+import static io.descoped.dc.api.fetch.RequestAdmission.UNLIMITED;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -199,7 +200,8 @@ class ChromiumTest {
     private static FetcherContext context(Predicate<URI> reachable) {
         // the time of a step, and of the opening, which waits for the fresh browser Docker starts after the one before
         return new FetcherContext(Duration.ofSeconds(120), USER_AGENT, 1L << 20, reachable,
-                Map.of(BrowserSettings.CHROMIUM_ENDPOINTS, ENDPOINT, BrowserSettings.CHROMIUM_EGRESS, EGRESS));
+                UNLIMITED, Map.of(BrowserSettings.CHROMIUM_ENDPOINTS, ENDPOINT, BrowserSettings.CHROMIUM_EGRESS,
+                EGRESS));
     }
 
     private Session open(URI url) throws IOException, InterruptedException {

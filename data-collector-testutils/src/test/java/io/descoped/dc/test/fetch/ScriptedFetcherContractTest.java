@@ -48,6 +48,12 @@ class ScriptedFetcherContractTest extends FetcherContract {
     }
 
     @Override
+    protected boolean makesRequestsOfItsOwn() {
+        // it answers as its options say
+        return false;
+    }
+
+    @Override
     protected Optional<String> sessionsTypeNothing() {
         return Optional.of("its sessions run no browser, for the tests of how a journey's session ends");
     }

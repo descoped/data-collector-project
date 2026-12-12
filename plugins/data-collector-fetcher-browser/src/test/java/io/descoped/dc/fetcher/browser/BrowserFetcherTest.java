@@ -30,6 +30,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.function.Predicate;
 
+import static io.descoped.dc.api.fetch.RequestAdmission.UNLIMITED;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -69,7 +70,7 @@ class BrowserFetcherTest {
         Map<String, String> configuration = new LinkedHashMap<>(more);
         configuration.putIfAbsent(BrowserSettings.ENDPOINTS, browser.endpoint().toString());
         Fetcher fetcher = new BrowserFetcherProvider().open(new FetcherContext(timeout, USER_AGENT, most, reachable,
-                configuration));
+                UNLIMITED, configuration));
         opened.add(fetcher);
         return fetcher;
     }
@@ -298,11 +299,12 @@ class BrowserFetcherTest {
     @Test
     void thatAFetcherIsNotOpenedWithoutAnEndpointAndOptionsAreChecked() {
         BrowserFetcherProvider provider = new BrowserFetcherProvider();
-        FetcherContext none = new FetcherContext(Duration.ofSeconds(1), USER_AGENT, 1024, url -> false, Map.of());
+        FetcherContext none = new FetcherContext(Duration.ofSeconds(1), USER_AGENT, 1024, url -> false, UNLIMITED,
+                Map.of());
         IllegalArgumentException refused = assertThrows(IllegalArgumentException.class, () -> provider.open(none));
         assertTrue(refused.getMessage().contains(BrowserSettings.ENDPOINTS));
         FetcherContext notWebSocket = new FetcherContext(Duration.ofSeconds(1), USER_AGENT, 1024, url -> false,
-                Map.of(BrowserSettings.ENDPOINTS, "http://browser:9222"));
+                UNLIMITED, Map.of(BrowserSettings.ENDPOINTS, "http://browser:9222"));
         assertThrows(IllegalArgumentException.class, () -> provider.open(notWebSocket));
         assertEquals(1, provider.check(Map.of("wait", "never")).size());
         assertEquals(1, provider.check(Map.of("selector", " ")).size());
@@ -346,7 +348,7 @@ class BrowserFetcherTest {
         for (String wrong : List.of("ws://chromium:9222/", "http://chromium", "http://chromium:9222/json",
                 "http://user@chromium:9222")) {
             FetcherContext context = new FetcherContext(Duration.ofSeconds(1), USER_AGENT, 1024, url -> false,
-                    Map.of(BrowserSettings.CHROMIUM_ENDPOINTS, wrong));
+                    UNLIMITED, Map.of(BrowserSettings.CHROMIUM_ENDPOINTS, wrong));
             IllegalArgumentException refused = assertThrows(IllegalArgumentException.class,
                     () -> provider.open(context), wrong);
             assertTrue(refused.getMessage().contains(BrowserSettings.CHROMIUM_ENDPOINTS));
@@ -361,7 +363,7 @@ class BrowserFetcherTest {
     @Test
     void thatEachEngineDoesItsOwnWork() {
         Fetcher chromiumOnly = new BrowserFetcherProvider().open(new FetcherContext(Duration.ofSeconds(2), USER_AGENT,
-                1024, url -> false, Map.of(BrowserSettings.CHROMIUM_ENDPOINTS, "http://127.0.0.1:9")));
+                1024, url -> false, UNLIMITED, Map.of(BrowserSettings.CHROMIUM_ENDPOINTS, "http://127.0.0.1:9")));
         opened.add(chromiumOnly);
         FetchFailedException noLightpanda = assertThrows(FetchFailedException.class,
                 () -> chromiumOnly.fetch(request("/", Map.of())));
@@ -383,14 +385,14 @@ class BrowserFetcherTest {
     @Test
     void thatASessionFailsClosed() {
         Fetcher noProxy = new BrowserFetcherProvider().open(new FetcherContext(Duration.ofSeconds(2), USER_AGENT,
-                1024, url -> true, Map.of(BrowserSettings.CHROMIUM_ENDPOINTS, "http://127.0.0.1:9")));
+                1024, url -> true, UNLIMITED, Map.of(BrowserSettings.CHROMIUM_ENDPOINTS, "http://127.0.0.1:9")));
         opened.add(noProxy);
         FetchFailedException closed = assertThrows(FetchFailedException.class, () -> noProxy.session(
                 new SessionRequest(site.url("/"), Map.of("engine", "chromium"))));
         assertTrue(closed.reason().contains(BrowserSettings.CHROMIUM_EGRESS), closed::reason);
 
         Fetcher guarded = new BrowserFetcherProvider().open(new FetcherContext(Duration.ofSeconds(2), USER_AGENT,
-                1024, url -> false, Map.of(BrowserSettings.CHROMIUM_ENDPOINTS, "http://127.0.0.1:9",
+                1024, url -> false, UNLIMITED, Map.of(BrowserSettings.CHROMIUM_ENDPOINTS, "http://127.0.0.1:9",
                 BrowserSettings.CHROMIUM_EGRESS, "http://egress:3128")));
         opened.add(guarded);
         FetchFailedException refused = assertThrows(FetchFailedException.class, () -> guarded.session(
@@ -398,8 +400,8 @@ class BrowserFetcherTest {
         assertTrue(refused.reason().contains("guard"), refused::reason);
         BrowserFetcherProvider provider = new BrowserFetcherProvider();
         FetcherContext noScheme = new FetcherContext(Duration.ofSeconds(1), USER_AGENT, 1024, url -> false,
-                Map.of(BrowserSettings.CHROMIUM_ENDPOINTS, "http://127.0.0.1:9", BrowserSettings.CHROMIUM_EGRESS,
-                        "egress:3128"));
+                UNLIMITED, Map.of(BrowserSettings.CHROMIUM_ENDPOINTS, "http://127.0.0.1:9",
+                BrowserSettings.CHROMIUM_EGRESS, "egress:3128"));
         assertThrows(IllegalArgumentException.class, () -> provider.open(noScheme));
     }
 
@@ -411,7 +413,8 @@ class BrowserFetcherTest {
             closedPort = gone.url("/").getPort();
         }
         SlotPool pool = new SlotPool(List.of(URI.create("http://127.0.0.1:" + closedPort)), 1);
-        FetcherContext context = new FetcherContext(Duration.ofSeconds(2), USER_AGENT, 1024, url -> true, Map.of());
+        FetcherContext context = new FetcherContext(Duration.ofSeconds(2), USER_AGENT, 1024, url -> true, UNLIMITED,
+                Map.of());
         try (java.net.http.HttpClient client = java.net.http.HttpClient.newHttpClient()) {
             FetchFailedException failed = assertThrows(FetchFailedException.class, () -> ChromiumSession.open(pool,
                     URI.create("http://egress:3128"), client, new SessionRequest(site.url("/"), Map.of()), context,

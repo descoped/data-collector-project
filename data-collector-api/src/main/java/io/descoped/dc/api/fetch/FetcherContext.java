@@ -9,8 +9,8 @@ import java.util.function.Predicate;
 
 /**
  * What a fetcher is opened with, once for a run: how long an attempt may take, the {@code User-Agent} dc sends, the
- * most bytes of a body dc takes, dc's guard against the addresses it must not reach, and the configuration of the
- * worker, from which a fetcher reads keys of its own (such as the addresses of an engine it talks to). A value of the
+ * most bytes of a body dc takes, dc's guard against the addresses it must not reach, dc's host limiter for the requests
+ * a fetcher makes of its own, and the configuration of the worker, from which a fetcher reads keys of its own (such as the addresses of an engine it talks to). A value of the
  * configuration may be a secret: a fetcher never logs one, nor puts it in a message.
  */
 public final class FetcherContext {
@@ -19,6 +19,7 @@ public final class FetcherContext {
     private final String userAgent;
     private final long maxBodyBytes;
     private final Predicate<URI> reachable;
+    private final RequestAdmission admission;
     private final Map<String, String> configuration;
 
     /**
@@ -28,12 +29,14 @@ public final class FetcherContext {
      * @param userAgent     the {@code User-Agent} of dc's requests
      * @param maxBodyBytes  the most bytes of a body dc takes
      * @param reachable     whether a request of the fetcher's own may go to a URL ({@link #mayReach})
+     * @param admission     dc's host limiter for a request of the fetcher's own ({@link #admit}), or
+     *                      {@link RequestAdmission#UNLIMITED} where nothing limits it
      * @param configuration the configuration of the worker, by key
      * @throws NullPointerException     if any of them is {@code null}, or the configuration holds {@code null}
      * @throws IllegalArgumentException if the most bytes of a body is below 1
      */
     public FetcherContext(Duration timeout, String userAgent, long maxBodyBytes, Predicate<URI> reachable,
-                          Map<String, String> configuration) {
+                          RequestAdmission admission, Map<String, String> configuration) {
         this.timeout = Objects.requireNonNull(timeout, "timeout");
         this.userAgent = Objects.requireNonNull(userAgent, "userAgent");
         if (maxBodyBytes < 1) {
@@ -41,6 +44,7 @@ public final class FetcherContext {
         }
         this.maxBodyBytes = maxBodyBytes;
         this.reachable = Objects.requireNonNull(reachable, "reachable");
+        this.admission = Objects.requireNonNull(admission, "admission");
         this.configuration = Map.copyOf(Objects.requireNonNull(configuration, "configuration"));
     }
 
@@ -88,6 +92,35 @@ public final class FetcherContext {
      */
     public boolean mayReach(URI url) {
         return url != null && reachable.test(url);
+    }
+
+    /**
+     * Waits until a request the fetcher makes of its own, while it fetches an attempt dc gave it, may start at the
+     * limiter of its host, as each of dc's own requests waits ({@link RequestAdmission}): a fetcher asks for each such
+     * request, each hop of its redirects too, once it may go there ({@link #mayReach}), and sends it only once it is
+     * admitted. It never waits for a place the attempt holds itself: a request to the attempt's own host runs under
+     * the attempt's place, and one to another host takes a place there. The fetcher tells the answer, or gives the
+     * place back, before its fetch returns ({@link AdmittedRequest}); a refused request is not sent, and the fetch goes
+     * on without it. A wait is not on the thread that must go on handling the fetch's events: a fetcher that waits
+     * for more than one request at once waits for each on a thread of its own.
+     *
+     * @param page   the attempt dc gave the fetcher that the request is made for
+     * @param url    the URL of the request
+     * @param method its method
+     * @param within the longest it waits: what is left of the attempt's time, at most
+     * @return the request admitted
+     * @throws AdmissionRefusedException when the host blocked dc, a budget of the host is spent, or the request would
+     *                                   not start within the time
+     * @throws InterruptedException      when the thread is interrupted while it waits; it took nothing then
+     * @throws NullPointerException      when an argument is {@code null}
+     */
+    public AdmittedRequest admit(FetchRequest page, URI url, String method, Duration within)
+            throws AdmissionRefusedException, InterruptedException {
+        Objects.requireNonNull(page, "page");
+        Objects.requireNonNull(url, "url");
+        Objects.requireNonNull(method, "method");
+        Objects.requireNonNull(within, "within");
+        return Objects.requireNonNull(admission.admit(page, url, method, within), "the request admitted");
     }
 
     /**

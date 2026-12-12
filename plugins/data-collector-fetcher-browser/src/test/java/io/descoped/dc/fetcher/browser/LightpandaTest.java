@@ -16,6 +16,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.OptionalInt;
 
+import static io.descoped.dc.api.fetch.RequestAdmission.UNLIMITED;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -108,7 +109,7 @@ class LightpandaTest {
 
     private static Fetcher fetcher() {
         return new BrowserFetcherProvider().open(new FetcherContext(Duration.ofSeconds(30), USER_AGENT, 1L << 20,
-                url -> SITE_HOST.equals(url.getHost()), Map.of(BrowserSettings.ENDPOINTS, ENDPOINT)));
+                url -> SITE_HOST.equals(url.getHost()), UNLIMITED, Map.of(BrowserSettings.ENDPOINTS, ENDPOINT)));
     }
 
     private static Fetched fetch(String path, Map<String, Object> options) throws Exception {

@@ -24,13 +24,19 @@ class FilesFetcherContractTest extends FetcherContract {
         return switch (ask) {
             // it reads the folder: a path it has no file for fails
             case PAGE, FAIL -> Optional.of(root);
-            // it gives no file, cannot be slow, and follows nothing
-            case FILE, SLOW, REDIRECT -> Optional.empty();
+            // it gives no file, cannot be slow, follows nothing, and makes no request of its own
+            case FILE, SLOW, REDIRECT, OWN -> Optional.empty();
         };
     }
 
     @Override
     protected boolean sendsRequests() {
+        return false;
+    }
+
+    @Override
+    protected boolean makesRequestsOfItsOwn() {
+        // it reads files
         return false;
     }
 }

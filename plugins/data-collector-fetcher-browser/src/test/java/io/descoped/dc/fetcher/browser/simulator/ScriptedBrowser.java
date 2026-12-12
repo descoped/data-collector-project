@@ -48,7 +48,8 @@ import java.util.regex.Pattern;
  * A page's script is written in its HTML, as elements the browser reads (no JavaScript runs):
  * <ul>
  *     <li>{@code <link rel="scripted-request" href="...">}: the page asks for the URL (a script), after
- *     {@code DOMContentLoaded}; the browser follows a redirect of such a request, and pauses each hop;</li>
+ *     {@code DOMContentLoaded}, and so is the {@code src} of a {@code <script src="...">}; the browser follows a
+ *     redirect of such a request, and pauses each hop;</li>
  *     <li>{@code <link rel="scripted-navigate" href="...">}: the page navigates to the URL after {@code load}, before
  *     the network is idle, as a script that sets {@code location} or a {@code meta refresh} does;</li>
  *     <li>{@code <link rel="scripted-window" href="...">}: the page opens a window on the URL after {@code load};</li>
@@ -57,6 +58,11 @@ import java.util.regex.Pattern;
  *     </li>
  *     <li>{@code <meta name="scripted-idle" content="never">}: the network of the page is never idle.</li>
  * </ul>
+ * When the client's {@code Fetch.enable} pauses every answer (a pattern of the response stage with no resource type),
+ * the answer to a request of the page is paused too, under the id of its request, as Chromium pauses it: let through
+ * ({@code Fetch.continueResponse}) the page has it, and a redirect is followed then; failed, the page has nothing. What
+ * the client did with each is kept as a decision of the kind {@code answer}.
+ * <p>
  * The lifecycle events of a document are {@code init}, {@code DOMContentLoaded}, {@code load}, then
  * {@code networkAlmostIdle} and {@code networkIdle} when the page's requests are decided and answered. A navigation
  * the client fails turns the page into a page of the failure, as Lightpanda does. {@code DOM.querySelector} matches a
@@ -79,6 +85,7 @@ public final class ScriptedBrowser implements AutoCloseable {
     private static final String WINDOW = "FID-2";
     private static final Pattern LINK = Pattern.compile("<link rel=\"scripted-(request|navigate|window)\""
             + " href=\"([^\"]*)\">");
+    private static final Pattern SCRIPT = Pattern.compile("<script src=\"([^\"]*)\">");
     private static final Pattern RENDER = Pattern.compile("<template data-scripted-render>(.*?)</template>",
             Pattern.DOTALL);
     private static final Pattern RENDER_AFTER = Pattern.compile("<meta name=\"scripted-render-after\""
@@ -100,7 +107,8 @@ public final class ScriptedBrowser implements AutoCloseable {
      * What a client decided of a request a page made.
      *
      * @param kind      {@code document} (the page's), {@code request} (of the page), {@code navigation} (the page's
-     *                  of its main frame), or {@code window} (another frame's document)
+     *                  of its main frame), {@code window} (another frame's document), or {@code answer} (the answer to
+     *                  a request of the page, when answers are paused)
      * @param url       the URL
      * @param continued whether it was let through, or failed
      * @param headers   the headers it was let through with, by their names in lower case; empty when it failed
@@ -258,6 +266,8 @@ public final class ScriptedBrowser implements AutoCloseable {
         private boolean loaded;
         private boolean navigating;
         private boolean closed;
+        // whether the client pauses the answers to the page's requests too
+        private boolean answersPaused;
 
         Page(WebSocketChannel channel) {
             this.channel = channel;
@@ -304,8 +314,17 @@ public final class ScriptedBrowser implements AutoCloseable {
                 case "Target.createTarget" -> result.put("targetId", FRAME);
                 case "Target.attachToTarget" -> result.put("sessionId", SESSION);
                 case "Target.closeTarget" -> result.put("success", true);
-                case "Page.enable", "Page.setLifecycleEventsEnabled", "Network.enable", "Fetch.enable" -> {
-                    // nothing to do: every request is paused, every lifecycle event told
+                case "Page.enable", "Page.setLifecycleEventsEnabled", "Network.enable" -> {
+                    // nothing to do: every lifecycle event is told
+                }
+                case "Fetch.enable" -> {
+                    // every request is paused; every answer too when a pattern of the response stage names no type
+                    for (JsonNode pattern : params.path("patterns")) {
+                        if ("Response".equals(pattern.path("requestStage").asText())
+                                && !pattern.has("resourceType")) {
+                            answersPaused = true;
+                        }
+                    }
                 }
                 case "Page.navigate" -> {
                     navigateId = id;
@@ -317,8 +336,11 @@ public final class ScriptedBrowser implements AutoCloseable {
                 case "Fetch.continueRequest" -> proceed(params);
                 case "Fetch.continueResponse" -> {
                     Paused answer = paused.remove(params.path("requestId").asText());
-                    if (answer != null) {
+                    if (answer != null && answer.kind().equals("document")) {
                         render(answer);
+                    } else if (answer != null) {
+                        decisions.add(new Decision("answer", answer.url(), true, Map.of()));
+                        follow(answer);
                     }
                 }
                 case "Fetch.failRequest" -> fail(params.path("requestId").asText());
@@ -387,19 +409,28 @@ public final class ScriptedBrowser implements AutoCloseable {
                     });
                     response = client.send(builder.build(), HttpResponse.BodyHandlers.ofByteArray());
                 } catch (IOException | IllegalArgumentException _) {
-                    later(() -> unanswered(request));
+                    later(() -> unanswered(requestId, request));
                     return;
                 } catch (InterruptedException _) {
                     Thread.currentThread().interrupt();
                     return;
                 }
                 HttpResponse<byte[]> answered = response;
-                later(() -> answered(request, answered));
+                later(() -> answered(requestId, request, answered));
             });
         }
 
-        private void unanswered(Paused request) {
+        private void unanswered(String asked, Paused request) {
             if (closed) {
+                return;
+            }
+            if (!request.kind().equals("document") && answersPaused) {
+                paused.put(asked, new Paused(request.kind(), request.url(), request.resourceType(), request.frame(),
+                        true, 0, Map.of(), new byte[0]));
+                event("Fetch.requestPaused", JSON.createObjectNode().put("requestId", asked)
+                        .put("frameId", request.frame()).put("resourceType", request.resourceType())
+                        .put("responseErrorReason", "ConnectionFailed")
+                        .set("request", JSON.createObjectNode().put("url", request.url())));
                 return;
             }
             if (request.kind().equals("document")) {
@@ -415,21 +446,28 @@ public final class ScriptedBrowser implements AutoCloseable {
             }
         }
 
-        private void answered(Paused request, HttpResponse<byte[]> response) {
+        private void answered(String asked, Paused request, HttpResponse<byte[]> response) {
             if (closed) {
                 return;
             }
             Map<String, List<String>> headers = new LinkedHashMap<>(response.headers().map());
             headers.remove(":status");
             if (!request.kind().equals("document")) {
-                String location = response.headers().firstValue("location").orElse(null);
-                if (response.statusCode() / 100 == 3 && location != null) {
-                    // the browser follows a redirect of a request of the page, and pauses its hop
-                    pause("request", URI.create(request.url()).resolve(location).toString(), request.resourceType(),
-                            request.frame(), Map.of("User-Agent", List.of(PRODUCT)));
+                Paused answer = new Paused(request.kind(), request.url(), request.resourceType(), request.frame(),
+                        true, response.statusCode(), headers, response.body());
+                if (!answersPaused) {
+                    follow(answer);
                     return;
                 }
-                done();
+                // the answer paused under the id of its request, as Chromium pauses it
+                paused.put(asked, answer);
+                ObjectNode params = JSON.createObjectNode().put("requestId", asked).put("frameId", request.frame())
+                        .put("resourceType", request.resourceType()).put("responseStatusCode", response.statusCode());
+                params.putObject("request").put("url", request.url());
+                ArrayNode written = params.putArray("responseHeaders");
+                headers.forEach((name, values) -> values.forEach(value -> written.addObject().put("name", name)
+                        .put("value", value)));
+                event("Fetch.requestPaused", params);
                 return;
             }
             String requestId = "INT-" + (++ids);
@@ -444,6 +482,19 @@ public final class ScriptedBrowser implements AutoCloseable {
             event("Fetch.requestPaused", params);
         }
 
+        // the answer to a request of the page, which the page has: a redirect is followed, and its hop paused
+        private void follow(Paused answer) {
+            String location = answer.headers().entrySet().stream()
+                    .filter(header -> header.getKey().equalsIgnoreCase("location"))
+                    .flatMap(header -> header.getValue().stream()).findFirst().orElse(null);
+            if (answer.status() / 100 == 3 && location != null) {
+                pause("request", URI.create(answer.url()).resolve(location).toString(), answer.resourceType(),
+                        answer.frame(), Map.of("User-Agent", List.of(PRODUCT)));
+                return;
+            }
+            done();
+        }
+
         // a request, or an answer, the client failed
         private void fail(String requestId) {
             Paused request = paused.remove(requestId);
@@ -452,6 +503,8 @@ public final class ScriptedBrowser implements AutoCloseable {
             }
             if (!request.response()) {
                 decisions.add(new Decision(request.kind(), request.url(), false, Map.of()));
+            } else if (!request.kind().equals("document")) {
+                decisions.add(new Decision("answer", request.url(), false, Map.of()));
             }
             switch (request.kind()) {
                 case "document" -> answerNavigate(request.response() ? "net::ERR_ABORTED"
@@ -491,6 +544,10 @@ public final class ScriptedBrowser implements AutoCloseable {
                     case "navigate" -> navigation = target;
                     default -> window = target;
                 }
+            }
+            Matcher scripts = SCRIPT.matcher(html);
+            while (scripts.find()) {
+                requests.add(URI.create(url).resolve(scripts.group(1)).toString());
             }
             for (String target : requests) {
                 outstanding++;
