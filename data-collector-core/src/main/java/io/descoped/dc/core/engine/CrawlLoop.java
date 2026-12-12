@@ -3,7 +3,7 @@ package io.descoped.dc.core.engine;
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.descoped.dc.api.content.MetadataContent;
-import io.descoped.dc.api.error.ExecutionException;
+import io.descoped.dc.api.error.RunFailedException;
 import io.descoped.dc.api.fetch.FetchInfo;
 import io.descoped.dc.api.model.Function;
 import io.descoped.dc.api.model.Template;
@@ -331,7 +331,7 @@ final class CrawlLoop implements StartRun {
         String lastEntry = committed.lastEntry();
         if (last == null) {
             if (lastEntry != null) {
-                throw new ExecutionException("The topic holds messages, and its page topic no commit record of the"
+                throw new RunFailedException("The topic holds messages, and its page topic no commit record of the"
                         + " crawl " + id + ": give the run a new topic");
             }
             return null;
@@ -360,7 +360,7 @@ final class CrawlLoop implements StartRun {
             int index = replay.lastEntryIndex();
             int next = Math.min(replay.batchEnd() + Frontier.BATCH, replay.frontier().size());
             if (index < 0 || index >= next || !replay.seeded()) {
-                throw new ExecutionException("The topic's last position is in no batch of the crawl " + id + " that"
+                throw new RunFailedException("The topic's last position is in no batch of the crawl " + id + " that"
                         + " its page topic reaches: the topic and its page topic do not agree");
             }
         }
@@ -392,7 +392,7 @@ final class CrawlLoop implements StartRun {
         });
         CrawlMark mark = latestMark.get();
         if (!latest.get().ended()) {
-            throw new ExecutionException("The crawl in the earlier topic " + previous + " has not ended: a recrawl"
+            throw new RunFailedException("The crawl in the earlier topic " + previous + " has not ended: a recrawl"
                     + " compares with an ended crawl. Run that crawl again until it ends, or name another topic");
         }
         // the first record of a recrawl keeps the fingerprint of its values alone; a crawl's own mark has it else
@@ -416,8 +416,8 @@ final class CrawlLoop implements StartRun {
         return read;
     }
 
-    private ExecutionException noEarlierCrawl() {
-        return new ExecutionException("The earlier topic " + plan.previous() + " holds no crawl " + id + ": a recrawl"
+    private RunFailedException noEarlierCrawl() {
+        return new RunFailedException("The earlier topic " + plan.previous() + " holds no crawl " + id + ": a recrawl"
                 + " compares with the topic of an ended crawl of the same name");
     }
 
@@ -435,8 +435,8 @@ final class CrawlLoop implements StartRun {
         return MarkValues.key(RECORD, id, plan.fingerprint());
     }
 
-    private ExecutionException otherCrawl() {
-        return new ExecutionException("The topic holds another crawl than " + id + ", or this crawl with other"
+    private RunFailedException otherCrawl() {
+        return new RunFailedException("The topic holds another crawl than " + id + ", or this crawl with other"
                 + " values: give the run a new topic");
     }
 
@@ -488,16 +488,16 @@ final class CrawlLoop implements StartRun {
      * @param url       the URL of the entry, or {@code null} for the crawl's URL
      * @param depth     its depth, from 0
      * @param rehearsal what the dry run tells
-     * @throws ExecutionException when the URL is no URL of the scope, or the depth is below 0
+     * @throws RunFailedException when the URL is no URL of the scope, or the depth is below 0
      */
     void rehearse(String url, int depth, Rehearsal rehearsal) {
         String canonical = url == null ? plan.url() : CanonicalUrl.of(url);
         if (canonical == null || !plan.scope().contains(canonical)) {
-            throw new ExecutionException("crawl.out-of-scope: The URL of the dry run of the crawl " + id + " is "
+            throw new RunFailedException("crawl.out-of-scope: The URL of the dry run of the crawl " + id + " is "
                     + (canonical == null ? "no http or https URL a crawl can fetch" : "not in its scope"));
         }
         if (depth < 0) {
-            throw new ExecutionException("The depth of the dry run of the crawl " + id + " is below 0");
+            throw new RunFailedException("The depth of the dry run of the crawl " + id + " is below 0");
         }
         for (String origin : plan.scope().origins()) {
             robots.add(origin, RobotsTxt.allowingAll());
@@ -559,12 +559,12 @@ final class CrawlLoop implements StartRun {
     private void keep(String origin, RobotsTxt file, RuntimeException failure) {
         String host = URI.create(origin).getHost();
         if (file.isUnreachable() && !robots.bypasses(origin)) {
-            throw new ExecutionException("The robots.txt of " + host + " cannot be read, so the crawl " + id
+            throw new RunFailedException("The robots.txt of " + host + " cannot be read, so the crawl " + id
                     + " does not start: it obeys a robots.txt it cannot read as one that allows nothing", failure);
         }
         Duration delay = file.crawlDelay().orElse(null);
         if (delay != null && delay.compareTo(plan.settings().maxCrawlDelay()) > 0) {
-            throw new ExecutionException("The robots.txt of " + host + " asks for a crawl-delay of "
+            throw new RunFailedException("The robots.txt of " + host + " asks for a crawl-delay of "
                     + delay.toSeconds() + " seconds, longer than " + CrawlSettings.MAX_CRAWL_DELAY + " ("
                     + plan.settings().maxCrawlDelay() + ") allows: the crawl " + id + " does not start");
         }
@@ -659,7 +659,7 @@ final class CrawlLoop implements StartRun {
             stillRunning(e);
             String code = refusal(e);
             if (code == null) {
-                throw new ExecutionException("A sitemap of " + URI.create(url).getHost() + " cannot be read, so the"
+                throw new RunFailedException("A sitemap of " + URI.create(url).getHost() + " cannot be read, so the"
                         + " crawl " + id + " cannot know its entries", e);
             }
             return new SitemapSeed.Answer(-1, code, null);
@@ -695,7 +695,7 @@ final class CrawlLoop implements StartRun {
             return refused.refused() ? AddressGuard.REFUSED : null;
         }
         String message = failure.getMessage();
-        if (failure instanceof ExecutionException && message != null
+        if (failure instanceof RunFailedException && message != null
                 && (message.startsWith("redirect.") || message.startsWith(RequestSender.LEFT_SCOPE + ":")
                 || message.startsWith(RequestSender.DISALLOWED + ":"))) {
             return message.substring(0, message.indexOf(':'));
@@ -1243,7 +1243,7 @@ final class CrawlLoop implements StartRun {
                 failedInARow = 0;
             }
             if (failedInARow >= plan.settings().failuresInARow()) {
-                throw new ExecutionException("The crawl " + id + " met " + failedInARow + " entries in a row that"
+                throw new RunFailedException("The crawl " + id + " met " + failedInARow + " entries in a row that"
                         + " failed (" + CrawlSettings.FAILURES_IN_A_ROW + "): the site does not answer, and the run"
                         + " ends at the last of them");
             }

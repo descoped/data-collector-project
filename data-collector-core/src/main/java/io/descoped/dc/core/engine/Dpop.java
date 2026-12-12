@@ -11,7 +11,7 @@ import com.nimbusds.jose.jwk.gen.ECKeyGenerator;
 import com.nimbusds.jose.util.Base64URL;
 import com.nimbusds.jwt.JWTClaimsSet;
 import com.nimbusds.jwt.SignedJWT;
-import io.descoped.dc.api.error.ExecutionException;
+import io.descoped.dc.api.error.RunFailedException;
 import io.descoped.dc.api.plan.Origin;
 
 import java.net.URI;
@@ -77,7 +77,7 @@ final class Dpop {
             ECKey key = new ECKeyGenerator(Curve.P_256).generate();
             return new Dpop(key.toECPrivateKey(), key.toPublicJWK());
         } catch (JOSEException e) {
-            throw new ExecutionException("A DPoP key cannot be made: " + e.getClass().getSimpleName());
+            throw new RunFailedException("A DPoP key cannot be made: " + e.getClass().getSimpleName());
         }
     }
 
@@ -121,7 +121,7 @@ final class Dpop {
         try {
             proof.sign(new ECDSASigner(privateKey));
         } catch (JOSEException e) {
-            throw new ExecutionException("A DPoP proof cannot be signed: " + e.getClass().getSimpleName());
+            throw new RunFailedException("A DPoP proof cannot be signed: " + e.getClass().getSimpleName());
         }
         return proof.serialize();
     }

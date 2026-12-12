@@ -276,7 +276,7 @@ class RequestStatusPinsTest {
             }
 
             assertEquals(RunStatus.FAILED, ending.status());
-            assertEquals(List.of(NO_RESPONSE, "ExecutionException: java.util.concurrent.TimeoutException", "TimeoutException: null"),
+            assertEquals(List.of(NO_RESPONSE, "RunFailedException: java.util.concurrent.TimeoutException", "TimeoutException: null"),
                     ending.causes());
             List<Received> requests = engineCase.source().requests();
             assertEquals(times(PAGE_REQUEST, 3), engineCase.source().lines());

@@ -1,16 +1,16 @@
 package io.descoped.dc.api.error;
 
 /**
- * Thrown when the execution of a specification fails.
+ * Thrown when the run of a specification fails.
  */
-public class ExecutionException extends RuntimeException {
+public class RunFailedException extends RuntimeException {
 
     private static final long serialVersionUID = 1L;
 
     /**
      * Creates the exception.
      */
-    public ExecutionException() {
+    public RunFailedException() {
     }
 
     /**
@@ -18,7 +18,7 @@ public class ExecutionException extends RuntimeException {
      *
      * @param message the message
      */
-    public ExecutionException(String message) {
+    public RunFailedException(String message) {
         super(message);
     }
 
@@ -28,7 +28,7 @@ public class ExecutionException extends RuntimeException {
      * @param message the message
      * @param cause   the cause
      */
-    public ExecutionException(String message, Throwable cause) {
+    public RunFailedException(String message, Throwable cause) {
         super(message, cause);
     }
 
@@ -37,7 +37,7 @@ public class ExecutionException extends RuntimeException {
      *
      * @param cause the cause
      */
-    public ExecutionException(Throwable cause) {
+    public RunFailedException(Throwable cause) {
         super(cause);
     }
 
@@ -49,7 +49,7 @@ public class ExecutionException extends RuntimeException {
      * @param enableSuppression  whether suppression is enabled
      * @param writableStackTrace whether the stack trace is writable
      */
-    public ExecutionException(String message, Throwable cause, boolean enableSuppression, boolean writableStackTrace) {
+    public RunFailedException(String message, Throwable cause, boolean enableSuppression, boolean writableStackTrace) {
         super(message, cause, enableSuppression, writableStackTrace);
     }
 }

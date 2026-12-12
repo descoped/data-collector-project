@@ -8,7 +8,7 @@ import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.descoped.dc.api.content.ContentStore;
 import io.descoped.dc.api.content.MetadataContent;
-import io.descoped.dc.api.error.ExecutionException;
+import io.descoped.dc.api.error.RunFailedException;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -93,7 +93,7 @@ public final class TopicState {
      *
      * @param contentStore the content store
      * @param topic        the topic, or {@code null} if the worker publishes to none
-     * @throws ExecutionException   when the page topic's last record is not of layout {@value RecordPosition#LAYOUT},
+     * @throws RunFailedException   when the page topic's last record is not of layout {@value RecordPosition#LAYOUT},
      *                              or the topic has messages and its page topic has no record
      * @throws InterruptedException when the thread is interrupted while it reads
      */
@@ -158,8 +158,8 @@ public final class TopicState {
      * @param topic the topic
      * @return the failure
      */
-    static ExecutionException otherLayout(String topic) {
-        return new ExecutionException("The page topic of " + topic + " was written by another layout of dc than "
+    static RunFailedException otherLayout(String topic) {
+        return new RunFailedException("The page topic of " + topic + " was written by another layout of dc than "
                 + RecordPosition.LAYOUT + ": give the run a new topic");
     }
 
@@ -170,8 +170,8 @@ public final class TopicState {
      * @param topic the topic
      * @return the failure
      */
-    static ExecutionException unreadable(String topic) {
-        return new ExecutionException("The last record of the page topic of " + topic + " cannot be read as dc wrote"
+    static RunFailedException unreadable(String topic) {
+        return new RunFailedException("The last record of the page topic of " + topic + " cannot be read as dc wrote"
                 + " it: the content store gives it in another form, such as encrypted content read without its key."
                 + " Read the topic with the configuration that wrote it");
     }

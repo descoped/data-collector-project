@@ -605,6 +605,12 @@ A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2
 - The configuration key that chooses the content store is `content.store`; its value is still the name of the provider
   (`rawdata` or `discarding`), and the log line of the rawdata store reads "Content store: rawdata".
 
+**Public names**, fixed before the first release
+
+- The base of dc's failures of a run, `io.descoped.dc.api.error.ExecutionException`, is `RunFailedException`, so it no
+  longer has the name of `java.util.concurrent.ExecutionException` and goes with `FetchFailedException` and
+  `WalkFailedException`. `QueryException` and every failure of the engine extend it.
+
 ### Removed
 
 - Specifications as JSON or YAML, and the Java builders and nodes. A specification is its text.

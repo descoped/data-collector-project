@@ -1,6 +1,6 @@
 package io.descoped.dc.core.engine;
 
-import io.descoped.dc.api.error.ExecutionException;
+import io.descoped.dc.api.error.RunFailedException;
 import io.descoped.dc.api.model.api.Comparison;
 import io.descoped.dc.api.model.api.Feed;
 import io.descoped.dc.core.value.Values;
@@ -36,7 +36,7 @@ final class Stops {
      * @param response  the page's response body
      * @param variables the page's variables
      * @return whether it holds
-     * @throws ExecutionException when the stop orders a value that is not a number
+     * @throws RunFailedException when the stop orders a value that is not a number
      */
     static boolean holds(Feed feed, QueryRunner queries, Doc document, Doc response, Map<String, Object> variables) {
         Object left = queries.value(feed.stop().left(), document, response, variables);
@@ -52,7 +52,7 @@ final class Stops {
      * @param comparison the sign
      * @param right      the right value
      * @return whether the comparison holds
-     * @throws ExecutionException when the sign orders the values and one of them is not a number
+     * @throws RunFailedException when the sign orders the values and one of them is not a number
      */
     static boolean compare(String what, Object left, Comparison comparison, Object right) {
         BigDecimal a = Values.number(left);
@@ -63,7 +63,7 @@ final class Stops {
         return switch (comparison) {
             case EQUAL -> Objects.equals(left, right);
             case NOT_EQUAL -> !Objects.equals(left, right);
-            default -> throw new ExecutionException(what + " orders "
+            default -> throw new RunFailedException(what + " orders "
                     + notNumbers(a, b) + ": " + comparison.sign() + " compares numbers only");
         };
     }

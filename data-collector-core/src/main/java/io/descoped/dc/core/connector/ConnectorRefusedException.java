@@ -1,7 +1,7 @@
 package io.descoped.dc.core.connector;
 
 import io.descoped.dc.api.content.MetadataContent;
-import io.descoped.dc.api.error.ExecutionException;
+import io.descoped.dc.api.error.RunFailedException;
 
 import java.nio.charset.StandardCharsets;
 import java.util.Locale;
@@ -12,7 +12,7 @@ import java.util.Set;
  * names what was refused by its kind, never a value: no URL, no header's value, no state. The rules themselves are
  * here, as plain checks, so the engine that runs a walk and its tests read one set.
  */
-public final class ConnectorRefusedException extends ExecutionException {
+public final class ConnectorRefusedException extends RunFailedException {
 
     /**
      * The most places a batch holds: each walk record keeps a hash of each of its batch's positions.

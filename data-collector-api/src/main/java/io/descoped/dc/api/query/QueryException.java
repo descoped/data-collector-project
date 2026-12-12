@@ -1,11 +1,11 @@
 package io.descoped.dc.api.query;
 
-import io.descoped.dc.api.error.ExecutionException;
+import io.descoped.dc.api.error.RunFailedException;
 
 /**
  * Thrown when a query cannot be evaluated.
  */
-public class QueryException extends ExecutionException {
+public class QueryException extends RunFailedException {
 
     private static final long serialVersionUID = 1L;
     /**

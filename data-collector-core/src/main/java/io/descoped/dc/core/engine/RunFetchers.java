@@ -1,6 +1,6 @@
 package io.descoped.dc.core.engine;
 
-import io.descoped.dc.api.error.ExecutionException;
+import io.descoped.dc.api.error.RunFailedException;
 import io.descoped.dc.api.fetch.Fetcher;
 import io.descoped.dc.api.fetch.FetcherContext;
 import io.descoped.dc.api.fetch.FetcherProvider;
@@ -77,12 +77,12 @@ public final class RunFetchers implements AutoCloseable {
      *
      * @param name the name of the fetcher
      * @return the fetcher
-     * @throws ExecutionException when no provider gives the name, the run has ended, or the provider fails, or failed
+     * @throws RunFailedException when no provider gives the name, the run has ended, or the provider fails, or failed
      *                            earlier in the run, to open it
      */
     public synchronized Fetcher fetcher(String name) {
         if (closed) {
-            throw new ExecutionException("The fetcher " + name + " is not opened: the run has ended");
+            throw new RunFailedException("The fetcher " + name + " is not opened: the run has ended");
         }
         Fetcher fetcher = open.get(name);
         if (fetcher != null) {
@@ -90,17 +90,17 @@ public final class RunFetchers implements AutoCloseable {
         }
         String failure = failed.get(name);
         if (failure != null) {
-            throw new ExecutionException(failure);
+            throw new RunFailedException(failure);
         }
         FetcherProvider provider = providers.find(name)
-                .orElseThrow(() -> new ExecutionException("No provider gives the fetcher " + name));
+                .orElseThrow(() -> new RunFailedException("No provider gives the fetcher " + name));
         try {
             fetcher = Objects.requireNonNull(provider.open(context()), "the fetcher");
         } catch (RuntimeException e) {
             // the provider's message is not shown, nor kept as the cause: it may hold a value of the configuration
             failure = "The fetcher " + name + " could not be opened: it failed with " + e.getClass().getName();
             failed.put(name, failure);
-            throw new ExecutionException(failure);
+            throw new RunFailedException(failure);
         }
         open.put(name, fetcher);
         return fetcher;

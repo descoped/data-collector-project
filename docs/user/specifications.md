@@ -425,7 +425,7 @@ specification WEATHER "Observations of a weather API" {
   origin fails when it starts, before anything is sent. The server's log says why:
 
   ```
-  ... ERROR WorkManager - Worker failed: java.util.concurrent.CompletionException: io.descoped.dc.api.error.ExecutionException: The secret 'weather.api-key' in source.headers[X-Api-Key][0] is bound to no origin: the operator binds a secret to the origins of the requests it may go into with data.collector.credentials.weather.api-key.origins
+  ... ERROR WorkManager - Worker failed: java.util.concurrent.CompletionException: io.descoped.dc.api.error.RunFailedException: The secret 'weather.api-key' in source.headers[X-Api-Key][0] is bound to no origin: the operator binds a secret to the origins of the requests it may go into with data.collector.credentials.weather.api-key.origins
   ```
 
   [Security](security.md) tells how the operator gives the server its secrets and binds them.

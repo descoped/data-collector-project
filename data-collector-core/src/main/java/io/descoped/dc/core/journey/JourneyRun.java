@@ -1,6 +1,6 @@
 package io.descoped.dc.core.journey;
 
-import io.descoped.dc.api.error.ExecutionException;
+import io.descoped.dc.api.error.RunFailedException;
 import io.descoped.dc.api.fetch.BodyTooLargeException;
 import io.descoped.dc.api.fetch.FetchInfo;
 import io.descoped.dc.api.fetch.Fetcher;
@@ -189,7 +189,7 @@ public final class JourneyRun implements StartRun {
      * @param control       the run's control
      * @param reach         refuses a URL the journey may not open, by its name alone
      * @return the run
-     * @throws ExecutionException when a URL cannot be filled in, is not one, or is of an origin the operator does not
+     * @throws RunFailedException when a URL cannot be filled in, is not one, or is of an origin the operator does not
      *                            allow, or the topic is not encrypted and must be
      * @throws io.descoped.dc.core.http.AddressGuard.AddressRefusedException when a URL is one dc does not reach by its
      *                            name or address, or the application's destination check refuses it
@@ -261,7 +261,7 @@ public final class JourneyRun implements StartRun {
      *
      * @param sender what sends the requests of a login through the journey
      * @return the page, as a function's response
-     * @throws ExecutionException   when a step fails, or does not end within its deadline
+     * @throws RunFailedException   when a step fails, or does not end within its deadline
      * @throws TerminationException when the run was stopped
      */
     @Override
@@ -276,7 +276,7 @@ public final class JourneyRun implements StartRun {
             authorization = logins.authorize(through, sender, endpoint -> {
                 Origin origin = Origin.of(endpoint.toString());
                 if (origin == null || !allowed.contains(origin)) {
-                    throw new ExecutionException(ORIGIN_NOT_ALLOWED + ": The journey " + journey.id() + " opens"
+                    throw new RunFailedException(ORIGIN_NOT_ALLOWED + ": The journey " + journey.id() + " opens"
                             + " the authorization endpoint of the issuer of the login '" + through + "', whose"
                             + " origin the operator does not allow: " + ALLOWED_ORIGINS + (allowed.isEmpty()
                             ? " is not set" : " does not list it"));
@@ -295,7 +295,7 @@ public final class JourneyRun implements StartRun {
             Session opened = call(thread, () -> {
                 Session made = fetcher.session(request);
                 if (made == null) {
-                    throw new ExecutionException("The fetcher " + browser.fetch().fetcher() + " gave no session");
+                    throw new RunFailedException("The fetcher " + browser.fetch().fetcher() + " gave no session");
                 }
                 held.session(made);
                 return made;
@@ -320,7 +320,7 @@ public final class JourneyRun implements StartRun {
                 List<HttpCookie> cookies = call(thread, () -> opened.cookies(to), settings.requestTimeout(),
                         "the reading of its cookies");
                 if (!logins.journeyEnded(login, cookies, to)) {
-                    throw new ExecutionException(NO_SESSION + ": The journey " + journey.id() + " ended its steps in"
+                    throw new RunFailedException(NO_SESSION + ": The journey " + journey.id() + " ended its steps in"
                             + " the browser, and left the login '" + login + "' no cookie for its origins: the person"
                             + " may not have logged in, or the steps end before the login does");
                 }
@@ -442,7 +442,7 @@ public final class JourneyRun implements StartRun {
         String what = "the step " + (index + 1) + " (" + step.kind() + ")";
         if (step.step() instanceof WaitFor(WaitFor.Redirect _, var upTo)) {
             return call(thread, () -> session.waitForRedirect(upTo), step.upTo(), what)
-                    .orElseThrow(() -> new ExecutionException(TIMEOUT + ": The browser of the journey " + journey.id()
+                    .orElseThrow(() -> new RunFailedException(TIMEOUT + ": The browser of the journey " + journey.id()
                             + " was not sent to the redirect of its login within the " + upTo + " of " + what
                             + ": the person may not have logged in"));
         }
@@ -470,7 +470,7 @@ public final class JourneyRun implements StartRun {
             case WaitFor(_, var upTo) -> {
                 boolean matched = call(thread, () -> session.waitFor(step.until(), upTo), step.upTo(), what);
                 if (!matched) {
-                    throw new ExecutionException(TIMEOUT + ": The page of the journey " + journey.id() + " did not"
+                    throw new RunFailedException(TIMEOUT + ": The page of the journey " + journey.id() + " did not"
                             + " match " + what + " within its " + upTo);
                 }
             }
@@ -487,10 +487,10 @@ public final class JourneyRun implements StartRun {
         } catch (InterruptedException e) {
             done.cancel(true);
             Thread.currentThread().interrupt();
-            throw new ExecutionException(e);
+            throw new RunFailedException(e);
         } catch (TimeoutException _) {
             done.cancel(true);
-            throw new ExecutionException(TIMEOUT + ": " + capital(what) + " of the journey " + journey.id()
+            throw new RunFailedException(TIMEOUT + ": " + capital(what) + " of the journey " + journey.id()
                     + " did not end within " + deadline);
         } catch (java.util.concurrent.ExecutionException e) {
             Throwable cause = e.getCause();
@@ -503,7 +503,7 @@ public final class JourneyRun implements StartRun {
             if (cause instanceof Error error) {
                 throw error;
             }
-            throw new ExecutionException(capital(what) + " of the journey " + journey.id() + " failed", cause);
+            throw new RunFailedException(capital(what) + " of the journey " + journey.id() + " failed", cause);
         }
     }
 
@@ -570,7 +570,7 @@ public final class JourneyRun implements StartRun {
                 && journey.id().equals(oauth.journey()));
         boolean types = browser.steps().stream().anyMatch(TypeSecret.class::isInstance);
         if ((login || types) && !named(configuration, ENCRYPTION_KEYS)) {
-            throw new ExecutionException(NOT_ENCRYPTED + ": The journey " + journey.id() + (login ? " gives a login"
+            throw new RunFailedException(NOT_ENCRYPTED + ": The journey " + journey.id() + (login ? " gives a login"
                     + " its session" : " types a secret") + ", and its topic is not encrypted: a run of it requires "
                     + ENCRYPTION_KEYS);
         }
@@ -594,7 +594,7 @@ public final class JourneyRun implements StartRun {
                 continue;
             }
             if (!Origin.isOrigin(origin)) {
-                throw new ExecutionException(ALLOWED_ORIGINS + " lists what is not an origin: http:// or https://, a"
+                throw new RunFailedException(ALLOWED_ORIGINS + " lists what is not an origin: http:// or https://, a"
                         + " host and an optional port, with no path, query or fragment");
             }
             allowed.add(Origin.of(origin));
@@ -609,25 +609,25 @@ public final class JourneyRun implements StartRun {
         String filled = values.fillPublic(value, parameters, journey.id() + "." + field);
         if (filled.startsWith("/")) {
             if (source == null) {
-                throw new ExecutionException("The URL of " + what + " of the journey " + journey.id() + " starts with"
+                throw new RunFailedException("The URL of " + what + " of the journey " + journey.id() + " starts with"
                         + " /, which is relative to the source, and the specification has no source");
             }
             filled = source + filled;
         }
         Origin origin = Origin.of(filled);
         if (origin == null) {
-            throw new ExecutionException("The URL of " + what + " of the journey " + journey.id() + " is not an"
+            throw new RunFailedException("The URL of " + what + " of the journey " + journey.id() + " is not an"
                     + " absolute http or https URL");
         }
         if (!allowed.contains(origin)) {
-            throw new ExecutionException(ORIGIN_NOT_ALLOWED + ": The journey " + journey.id() + " opens " + origin
+            throw new RunFailedException(ORIGIN_NOT_ALLOWED + ": The journey " + journey.id() + " opens " + origin
                     + " (" + what + "), which the operator does not allow: " + ALLOWED_ORIGINS
                     + (allowed.isEmpty() ? " is not set" : " does not list it"));
         }
         try {
             return URI.create(filled);
         } catch (IllegalArgumentException _) {
-            throw new ExecutionException("The URL of " + what + " of the journey " + journey.id() + " is not one");
+            throw new RunFailedException("The URL of " + what + " of the journey " + journey.id() + " is not one");
         }
     }
 

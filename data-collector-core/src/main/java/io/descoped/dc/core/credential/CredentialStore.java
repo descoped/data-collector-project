@@ -1,6 +1,6 @@
 package io.descoped.dc.core.credential;
 
-import io.descoped.dc.api.error.ExecutionException;
+import io.descoped.dc.api.error.RunFailedException;
 import io.descoped.dc.api.model.Specification;
 import io.descoped.dc.api.plan.Origin;
 import io.descoped.dc.core.value.EvaluationException;
@@ -179,13 +179,13 @@ public final class CredentialStore implements SecretSource, AutoCloseable {
      * {@code secret} reads.
      *
      * @param model the model of the specification
-     * @throws ExecutionException when a secret is bound to no origin; the message names its place in the
+     * @throws RunFailedException when a secret is bound to no origin; the message names its place in the
      *                            specification and its name, never a value
      */
     public void requireSecretsBound(Specification model) {
         for (SecretPlaces.Place place : SecretPlaces.of(model)) {
             if (!origins.containsKey(place.name())) {
-                throw new ExecutionException("The secret '" + place.name() + "' in " + place.place() + " is bound to"
+                throw new RunFailedException("The secret '" + place.name() + "' in " + place.place() + " is bound to"
                         + " no origin: the operator binds a secret to the origins of the requests it may go into with "
                         + CREDENTIALS_PREFIX + place.name() + ORIGINS_SUFFIX
                         + (bindings.containsKey(place.name()) ? ". It is bound to issuers, as the credential of a"
@@ -200,11 +200,11 @@ public final class CredentialStore implements SecretSource, AutoCloseable {
      *
      * @param place where the argument is: the signer and the argument
      * @param key   the name of the key
-     * @throws ExecutionException when the key is bound to no origin; the message names its place and its name
+     * @throws RunFailedException when the key is bound to no origin; the message names its place and its name
      */
     public void requireKeyBound(String place, String key) {
         if (!origins.containsKey(key)) {
-            throw new ExecutionException("The key '" + key + "' in " + place + " is bound to no origin: the operator"
+            throw new RunFailedException("The key '" + key + "' in " + place + " is bound to no origin: the operator"
                     + " binds a key to the origins of the requests it may sign with " + CREDENTIALS_PREFIX + key
                     + ORIGINS_SUFFIX + (bindings.containsKey(key) ? ". It is bound to issuers, as the key of a"
                     + " login's client, which signs for its login alone" : ""));
@@ -216,12 +216,12 @@ public final class CredentialStore implements SecretSource, AutoCloseable {
      *
      * @param key the name of the key
      * @param url the URL of the request
-     * @throws ExecutionException when it may not; the message names the key and the origin
+     * @throws RunFailedException when it may not; the message names the key and the origin
      */
     public void requireSigns(String key, String url) {
         Origin origin = Origin.of(url);
         if (origin == null || !origins.getOrDefault(key, Set.of()).contains(origin)) {
-            throw new ExecutionException("The key " + key + " may not sign a request to "
+            throw new RunFailedException("The key " + key + " may not sign a request to "
                     + (origin == null ? "a URL that has no origin" : origin.toString()));
         }
     }
@@ -231,7 +231,7 @@ public final class CredentialStore implements SecretSource, AutoCloseable {
      *
      * @param secrets the names of the secrets the request reads: in its URL, its headers and its body
      * @param url     the URL of the request
-     * @throws ExecutionException when one may not; the message names the secret and the origin, never a value
+     * @throws RunFailedException when one may not; the message names the secret and the origin, never a value
      */
     public void requireBound(Collection<String> secrets, String url) {
         if (secrets.isEmpty()) {
@@ -240,7 +240,7 @@ public final class CredentialStore implements SecretSource, AutoCloseable {
         Origin origin = Origin.of(url);
         for (String secret : secrets) {
             if (origin == null || !origins.getOrDefault(secret, Set.of()).contains(origin)) {
-                throw new ExecutionException("The secret " + secret + " may not go to "
+                throw new RunFailedException("The secret " + secret + " may not go to "
                         + (origin == null ? "a URL that has no origin" : origin.toString()));
             }
         }

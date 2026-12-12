@@ -4,7 +4,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.fasterxml.jackson.databind.node.ObjectNode;
-import io.descoped.dc.api.error.ExecutionException;
+import io.descoped.dc.api.error.RunFailedException;
 import io.descoped.dc.api.fetch.FetchInfo;
 import io.descoped.dc.api.model.Function;
 import io.descoped.dc.api.model.Value;
@@ -397,7 +397,7 @@ final class ApiJourneyRun implements StartRun {
             }
             Duration waited = Duration.ofNanos(System.nanoTime() - begun);
             if (waited.plus(until.every()).compareTo(until.upTo()) > 0) {
-                throw new ExecutionException(TIMEOUT + ": The answer to the request " + (index + 1)
+                throw new RunFailedException(TIMEOUT + ": The answer to the request " + (index + 1)
                         + " of the journey " + journey.id() + " did not match its wait within its " + until.upTo());
             }
             Thread.sleep(until.every());
@@ -408,7 +408,7 @@ final class ApiJourneyRun implements StartRun {
     // a value of the journey is stored, so it is never longer than a carried value may be
     private void fits(String name, Object value) {
         if (ValueText.of(value).getBytes(StandardCharsets.UTF_8).length > Functions.MOST_CARRIED) {
-            throw new ExecutionException(Functions.CARRY_TOO_LONG + ": The value " + name + " of the journey '"
+            throw new RunFailedException(Functions.CARRY_TOO_LONG + ": The value " + name + " of the journey '"
                     + journey.id() + "' is longer than " + Functions.MOST_CARRIED + " bytes");
         }
     }
@@ -492,7 +492,7 @@ final class ApiJourneyRun implements StartRun {
         JsonNode answered = summary.get(ANSWERED);
         JsonNode metadata = kept == null ? null : metadata(kept.manifest());
         if (kept == null || kept.content() == null || answered == null || metadata == null) {
-            throw new ExecutionException("The journey " + journey.id() + " handed over, and the answer its hand-over"
+            throw new RunFailedException("The journey " + journey.id() + " handed over, and the answer its hand-over"
                     + " kept cannot be read back from the page topic");
         }
         byte[] body = kept.content();

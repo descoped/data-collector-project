@@ -181,7 +181,7 @@ packages the module exports to all.
 | `io.descoped.dc.api.observer` | The engine observers: `EngineObserver`, whose methods all have a default, and the events it is told (`WorkerEvent`, `RunEvent`, `RequestEvent`, `NodeEvent`, `ContentEvent`, `PositionEvent`, `HostEvent`, `LimitWindow`) and gives back (`Observation`, `RequestObservation`). |
 | `io.descoped.dc.api.health` | The health resources the server's health endpoint renders, and their annotations (`HealthResource`, `HealthResourceExclude`, `HealthRenderPriority`). |
 | `io.descoped.dc.api.ids` | `TimeOrderedIds`: UUIDv7 ids, as rawdata-client gives messages, and their order, `TimeOrderedIds.ORDER`. |
-| `io.descoped.dc.api.error` | `ExecutionException`, the base of dc's failures of a run. |
+| `io.descoped.dc.api.error` | `RunFailedException`, the base of dc's failures of a run. |
 
 The model's packages follow the language's features, and a package takes only from the root, from
 `io.descoped.dc.api.model.core` and from the features its feature builds on (`crawl`, `journey` and `auth` from `api`,

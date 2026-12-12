@@ -1,6 +1,6 @@
 package io.descoped.dc.core.engine;
 
-import io.descoped.dc.api.error.ExecutionException;
+import io.descoped.dc.api.error.RunFailedException;
 import io.descoped.dc.api.model.Value;
 import io.descoped.dc.api.model.api.LanguageQuery;
 import io.descoped.dc.api.model.crawl.Crawl;
@@ -55,7 +55,7 @@ record CrawlPlan(Crawl crawl, String url, Scope scope, List<SitemapSeed.Source> 
      * @param settings   the operator's settings of a crawl
      * @param previous   the topic of the earlier crawl the run compares with, or {@code null}
      * @return the plan
-     * @throws ExecutionException when a value, filled in, is not what the crawl may have, its most entries are above
+     * @throws RunFailedException when a value, filled in, is not what the crawl may have, its most entries are above
      *                            the operator's, or its override is on a host the operator does not list
      */
     static CrawlPlan of(Crawl crawl, String source, Values values, Map<String, Object> parameters,
@@ -71,7 +71,7 @@ record CrawlPlan(Crawl crawl, String url, Scope scope, List<SitemapSeed.Source> 
                 String the = "the except " + (j + 1) + " of the within " + (i + 1) + of;
                 String excepted = fill.prefix(within.except().get(j), "within[" + i + "].except[" + j + "]", the);
                 if (!excepted.startsWith(prefix)) {
-                    throw new ExecutionException("crawl.not-a-prefix: The except " + (j + 1) + " of the within "
+                    throw new RunFailedException("crawl.not-a-prefix: The except " + (j + 1) + " of the within "
                             + (i + 1) + of + " does not start with the within's prefix: an except leaves out a part"
                             + " of its within");
                 }
@@ -82,7 +82,7 @@ record CrawlPlan(Crawl crawl, String url, Scope scope, List<SitemapSeed.Source> 
         Scope scope = new Scope(lines);
         String url = CanonicalUrl.of(fill.url(crawl.url(), "url"));
         if (url == null || !scope.contains(url)) {
-            throw new ExecutionException("crawl.out-of-scope: The URL" + of + " is " + (url == null
+            throw new RunFailedException("crawl.out-of-scope: The URL" + of + " is " + (url == null
                     ? "no http or https URL a crawl can fetch" : "not in its scope"));
         }
         List<SitemapSeed.Source> sitemaps = new ArrayList<>();
@@ -95,16 +95,16 @@ record CrawlPlan(Crawl crawl, String url, Scope scope, List<SitemapSeed.Source> 
             }
             String sitemap = CanonicalUrl.of(fill.url(value, "sitemaps[" + k + "]"));
             if (sitemap == null) {
-                throw new ExecutionException("crawl.out-of-scope: The sitemap " + (k + 1) + of + " is no http or"
+                throw new RunFailedException("crawl.out-of-scope: The sitemap " + (k + 1) + of + " is no http or"
                         + " https URL a crawl can read");
             }
             if (!scope.origins().contains(CanonicalUrl.origin(sitemap))) {
-                throw new ExecutionException("crawl.out-of-scope: The sitemap " + (k + 1) + of + " is of the origin "
+                throw new RunFailedException("crawl.out-of-scope: The sitemap " + (k + 1) + of + " is of the origin "
                         + CanonicalUrl.origin(sitemap) + ", which is none of the scope's: "
                         + String.join(", ", scope.origins()));
             }
             if (!named.add(sitemap)) {
-                throw new ExecutionException("model.duplicate-sitemap: The sitemap " + (k + 1) + of + " is a sitemap"
+                throw new RunFailedException("model.duplicate-sitemap: The sitemap " + (k + 1) + of + " is a sitemap"
                         + " before it written another way: each is read once");
             }
             sitemaps.add(SitemapSeed.Source.of(sitemap));
@@ -114,12 +114,12 @@ record CrawlPlan(Crawl crawl, String url, Scope scope, List<SitemapSeed.Source> 
             String prefix = fill.prefix(crawl.robotsAllow().get(i), "robotsAllow[" + i + "]",
                     "the robots allow " + (i + 1) + of);
             if (!scope.overlaps(prefix)) {
-                throw new ExecutionException("crawl.out-of-scope: The robots allow " + (i + 1) + of + " reaches"
+                throw new RunFailedException("crawl.out-of-scope: The robots allow " + (i + 1) + of + " reaches"
                         + " nothing of the scope: it overrides robots only where the crawl fetches");
             }
             String host = URI.create(prefix).getHost();
             if (!RobotsRules.permitted(host, settings.overrideHosts())) {
-                throw new ExecutionException("The robots allow " + (i + 1) + of + " is for the host " + host
+                throw new RunFailedException("The robots allow " + (i + 1) + of + " is for the host " + host
                         + ", which the operator does not list in " + CrawlSettings.OVERRIDE_HOSTS + ": a text alone"
                         + " never overrides robots.txt");
             }
@@ -127,7 +127,7 @@ record CrawlPlan(Crawl crawl, String url, Scope scope, List<SitemapSeed.Source> 
         }
         long most = crawl.pages() == null ? settings.maxPages() : crawl.pages();
         if (most > settings.maxPages()) {
-            throw new ExecutionException("The pages at most " + most + of + " is above the most the operator sets, "
+            throw new RunFailedException("The pages at most " + most + of + " is above the most the operator sets, "
                     + settings.maxPages() + " (" + CrawlSettings.MAX_PAGES + ")");
         }
         String region = crawl.follow() != null && crawl.follow().region() instanceof LanguageQuery(var language,
@@ -161,7 +161,7 @@ record CrawlPlan(Crawl crawl, String url, Scope scope, List<SitemapSeed.Source> 
                 return filled;
             }
             if (source == null) {
-                throw new ExecutionException("check.no-source: A value of the crawl " + crawl + " starts with /, which"
+                throw new RunFailedException("check.no-source: A value of the crawl " + crawl + " starts with /, which"
                         + " is relative to the source, and the specification has no source");
             }
             return source + filled;
@@ -171,7 +171,7 @@ record CrawlPlan(Crawl crawl, String url, Scope scope, List<SitemapSeed.Source> 
             String filled = url(value, field);
             String canonical = filled.indexOf('#') >= 0 ? null : CanonicalUrl.of(filled);
             if (canonical == null) {
-                throw new ExecutionException("crawl.not-a-prefix: The prefix of " + the + " is not an absolute http"
+                throw new RunFailedException("crawl.not-a-prefix: The prefix of " + the + " is not an absolute http"
                         + " or https URL with a host, without user information and without a fragment");
             }
             return canonical;

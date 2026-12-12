@@ -1,6 +1,6 @@
 package io.descoped.dc.core.engine;
 
-import io.descoped.dc.api.error.ExecutionException;
+import io.descoped.dc.api.error.RunFailedException;
 import io.descoped.dc.api.fetch.BodyTooLargeException;
 import io.descoped.dc.api.fetch.FetchFailedException;
 import io.descoped.dc.api.fetch.FetchInfo;
@@ -581,7 +581,7 @@ public final class RequestSender {
      * URL's query or a part of a document.
      *
      * @param failure the failure
-     * @return the text, such as {@code ExecutionException <- FetchFailedException: The browser answered ...}
+     * @return the text, such as {@code RunFailedException <- FetchFailedException: The browser answered ...}
      */
     static String failure(Throwable failure) {
         // the most characters of a fetcher's reason that a log shows
@@ -606,7 +606,7 @@ public final class RequestSender {
      * The failure of a request dc makes for an {@code oauth} login that was answered with a status that is not tried
      * again: any its {@code accept} does not take but {@code 429} and a {@code 5xx} other than {@code 501}.
      */
-    static final class RefusedAnswerException extends ExecutionException {
+    static final class RefusedAnswerException extends RunFailedException {
 
         @java.io.Serial
         private static final long serialVersionUID = 1L;
@@ -756,7 +756,7 @@ public final class RequestSender {
         String stored = url(filled.stored());
         Set<String> requestSecrets = read.all(own);
         if (function.login() != null && !credentials.origins().forLogin(function.login(), url)) {
-            throw new ExecutionException("The login " + function.login() + " is not for the host of this request");
+            throw new RunFailedException("The login " + function.login() + " is not for the host of this request");
         }
         if (ofALogin) {
             requireBound(requestSecrets, url);
@@ -776,7 +776,7 @@ public final class RequestSender {
         }
         Signer signer = function.signer();
         if (signer != null && !toSource) {
-            throw new ExecutionException("The signer " + signer.provider() + "." + signer.name() + " of this request"
+            throw new RunFailedException("The signer " + signer.provider() + "." + signer.name() + " of this request"
                     + " is for the origin of the source's URL, and this request goes to another");
         }
         if (signer == null && toSource) {
@@ -854,7 +854,7 @@ public final class RequestSender {
             return null;
         }
         if (signer != null || function.login() != null) {
-            throw new ExecutionException("The request through the fetcher " + fetch.fetcher() + " has a login or a"
+            throw new RunFailedException("The request through the fetcher " + fetch.fetcher() + " has a login or a"
                     + " signer, the source's or its own: a fetcher may make requests of its own, which dc cannot"
                     + " sign");
         }
@@ -862,7 +862,7 @@ public final class RequestSender {
         // fetcher of a provider: it may send it on to another origin
         for (Line header : own) {
             if (settings.masking().isSecret(header.name())) {
-                throw new ExecutionException("The request through the fetcher " + fetch.fetcher() + " has the secret"
+                throw new RunFailedException("The request through the fetcher " + fetch.fetcher() + " has the secret"
                         + " header " + header.name() + ": no secret goes to another fetcher than http");
             }
         }
@@ -1410,9 +1410,9 @@ public final class RequestSender {
 
         // a token request of the refresh token grant that failed without an answer a server gives before it processes
         // a request: it fails, and names the secret only
-        private ExecutionException mayHaveBeenUsed(Exception cause) {
+        private RunFailedException mayHaveBeenUsed(Exception cause) {
             noMoreAttempts = true;
-            return new ExecutionException("The token request got "
+            return new RunFailedException("The token request got "
                     + (answered < 0 ? "no answer (" + cause.getClass().getSimpleName() + ")" : "the answer " + answered)
                     + ", and the issuer may have used " + refreshing.used() + ": it is not sent again. When the issuer"
                     + " rotated a refresh token, the secret holds a used one");
@@ -1464,7 +1464,7 @@ public final class RequestSender {
             Duration told = RetryAfter.of(response.headers().asMap(), Instant.now());
             if (refreshing != null && told != null && told.compareTo(Renewals.LONGEST_WAIT) > 0) {
                 noMoreAttempts = true;
-                throw new ExecutionException("The token endpoint answered " + status + " and asks, with Retry-After,"
+                throw new RunFailedException("The token endpoint answered " + status + " and asks, with Retry-After,"
                         + " for a longer wait than a renewal of " + refreshing.used() + " may"
                         + " wait (" + Renewals.LONGEST_WAIT.toSeconds() + " seconds), so the login fails");
             }
@@ -1777,9 +1777,9 @@ public final class RequestSender {
         }
 
         // the failure of a request whose redirect dc does not follow; no attempt follows it
-        private ExecutionException refusedRedirect(String code, String message) {
+        private RunFailedException refusedRedirect(String code, String message) {
             noMoreAttempts = true;
-            return new ExecutionException(code + ": " + message);
+            return new RunFailedException(code + ": " + message);
         }
 
         // what makes a hop the same as one before it: its method and its URL, its scheme and host in lower case and
@@ -1827,7 +1827,7 @@ public final class RequestSender {
                 lastPass = pass;
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
-                throw new ExecutionException(e);
+                throw new RunFailedException(e);
             } catch (HostBlockedException e) {
                 noMoreAttempts = true;
                 throw e;
@@ -2004,7 +2004,7 @@ public final class RequestSender {
                 refreshing.lock().requireHeld();
             } catch (IllegalStateException e) {
                 noMoreAttempts = true;
-                throw new ExecutionException(e.getMessage());
+                throw new RunFailedException(e.getMessage());
             }
         }
 
@@ -2105,10 +2105,10 @@ public final class RequestSender {
             } catch (InterruptedException e) {
                 task.abandon();
                 Thread.currentThread().interrupt();
-                throw new ExecutionException(e);
+                throw new RunFailedException(e);
             } catch (TimeoutException e) {
                 task.abandon();
-                throw new ExecutionException(e);
+                throw new RunFailedException(e);
             } catch (java.util.concurrent.ExecutionException e) {
                 if (e.getCause() instanceof BodyTooLargeException) {
                     // the fetcher read more of the document than dc takes: as a body of http over the most
@@ -2117,7 +2117,7 @@ public final class RequestSender {
                 throw unchecked(e.getCause());
             }
             if (fetched == null) {
-                throw new ExecutionException("The fetcher " + fetching.fetcher() + " gave nothing");
+                throw new RunFailedException("The fetcher " + fetching.fetcher() + " gave nothing");
             }
             ended(fetched.finalUrl(), hop);
             statusless = fetched.status().isEmpty();
@@ -2198,7 +2198,7 @@ public final class RequestSender {
             if (throwable instanceof Error error) {
                 throw error;
             }
-            return new ExecutionException(throwable);
+            return new RunFailedException(throwable);
         }
 
         private void nap() {
@@ -2214,7 +2214,7 @@ public final class RequestSender {
                 Thread.sleep(wait);
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
-                throw new ExecutionException(e);
+                throw new RunFailedException(e);
             }
         }
     }

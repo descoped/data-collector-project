@@ -1,7 +1,7 @@
 package io.descoped.dc.core.engine;
 
 import com.nimbusds.jose.jwk.RSAKey;
-import io.descoped.dc.api.error.ExecutionException;
+import io.descoped.dc.api.error.RunFailedException;
 import io.descoped.dc.api.model.auth.Audience;
 import io.descoped.dc.api.signing.SigningKey;
 import io.descoped.dc.core.credential.CredentialStore;
@@ -51,7 +51,7 @@ class GrantSignerTest {
             Files.writeString(file, "other=x\n", StandardCharsets.UTF_8);
             GrantSigner signer = new GrantSigner(null, store, Values.of(null));
 
-            ExecutionException failure = assertThrows(ExecutionException.class,
+            RunFailedException failure = assertThrows(RunFailedException.class,
                     () -> signer.assertion("provider", "client-1", Audience.ISSUER, "https://issuer.test", key,
                             "RS256"));
 

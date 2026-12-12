@@ -1,7 +1,7 @@
 package io.descoped.dc.core.engine;
 
 import com.github.mizosoft.methanol.MultipartBodyPublisher;
-import io.descoped.dc.api.error.ExecutionException;
+import io.descoped.dc.api.error.RunFailedException;
 import io.descoped.dc.api.model.Value;
 import io.descoped.dc.api.model.api.Form;
 import io.descoped.dc.api.model.api.Multipart;
@@ -63,7 +63,7 @@ final class RequestBodies {
          *
          * @param timeout how long reading them may take
          * @return the bytes
-         * @throws ExecutionException when the publisher fails or does not end in time
+         * @throws RunFailedException when the publisher fails or does not end in time
          */
         byte[] read(Duration timeout) {
             if (bytes != null) {
@@ -102,9 +102,9 @@ final class RequestBodies {
                 return done.get(timeout.toMillis(), TimeUnit.MILLISECONDS);
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
-                throw new ExecutionException(e);
+                throw new RunFailedException(e);
             } catch (java.util.concurrent.ExecutionException | TimeoutException e) {
-                throw new ExecutionException("The body of the request could not be read to sign it", e);
+                throw new RunFailedException("The body of the request could not be read to sign it", e);
             }
         }
 

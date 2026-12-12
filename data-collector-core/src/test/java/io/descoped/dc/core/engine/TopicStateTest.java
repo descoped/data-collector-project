@@ -4,7 +4,7 @@ import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.descoped.dc.api.content.ContentStore;
 import io.descoped.dc.api.content.ContentStoreInitializer;
-import io.descoped.dc.api.error.ExecutionException;
+import io.descoped.dc.api.error.RunFailedException;
 import io.descoped.dc.api.fetch.FetchInfo;
 import org.junit.jupiter.api.Test;
 
@@ -135,7 +135,7 @@ class TopicStateTest {
             store.bufferDocument("topic", "23", "entry", new byte[1], REQUEST);
             store.publish("topic", "23");
             TopicState state = new TopicState();
-            ExecutionException refused = assertThrows(ExecutionException.class, () -> state.read(store, "topic"));
+            RunFailedException refused = assertThrows(RunFailedException.class, () -> state.read(store, "topic"));
             assertTrue(refused.getMessage().contains("give the run a new topic"), refused.getMessage());
         }
     }
@@ -188,7 +188,7 @@ class TopicStateTest {
             store.addPaginationDocument("topic", "{\"feed\":\"loop\",\"values\":\"" + VALUES
                     + "\",\"page\":1,\"next\":2}", null, null, "page", new byte[1], REQUEST);
             TopicState state = new TopicState();
-            ExecutionException refused = assertThrows(ExecutionException.class, () -> state.read(store, "topic"));
+            RunFailedException refused = assertThrows(RunFailedException.class, () -> state.read(store, "topic"));
             assertTrue(refused.getMessage().contains("give the run a new topic"), refused.getMessage());
         }
     }
@@ -203,7 +203,7 @@ class TopicStateTest {
             store.addPaginationDocument("topic", new RecordPosition(1, RecordPosition.PAGE, "a1b2c3d4e5f60718")
                     .position(), PageTopic.MARK, ciphertext, "page", new byte[1], REQUEST);
             TopicState state = new TopicState();
-            ExecutionException refused = assertThrows(ExecutionException.class, () -> state.read(store, "topic"));
+            RunFailedException refused = assertThrows(RunFailedException.class, () -> state.read(store, "topic"));
             assertTrue(refused.getMessage().contains("cannot be read as dc wrote it"), refused.getMessage());
             assertTrue(refused.getMessage().contains("encrypted content read without its key"), refused.getMessage());
             assertFalse(refused.getMessage().contains("new topic"), refused.getMessage());

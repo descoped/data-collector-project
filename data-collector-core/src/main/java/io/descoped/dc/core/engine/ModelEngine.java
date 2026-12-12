@@ -2,7 +2,7 @@ package io.descoped.dc.core.engine;
 
 import io.descoped.dc.api.Processor;
 import io.descoped.dc.api.content.ContentStore;
-import io.descoped.dc.api.error.ExecutionException;
+import io.descoped.dc.api.error.RunFailedException;
 import io.descoped.dc.api.model.Specification;
 import io.descoped.dc.api.connector.ConnectorProvider;
 import io.descoped.dc.api.model.api.Feed;
@@ -401,7 +401,7 @@ public final class ModelEngine {
         String refused = null;
         try {
             hostRules = rules(setup.model().source(), source, values, setup.parameters());
-        } catch (ExecutionException e) {
+        } catch (RunFailedException e) {
             if (rehearsal == null) {
                 throw e;
             }
@@ -495,7 +495,7 @@ public final class ModelEngine {
         if (rehearsal == null && setup.model().functions().get(setup.model().start()) instanceof Connector connector) {
             ConnectorProviders connectors = ConnectorProviders.installed();
             ConnectorProvider provider = connectors.find(connector.feature()).orElseThrow(() ->
-                    new ExecutionException("The connector " + connector.feature() + " is not installed"));
+                    new RunFailedException("The connector " + connector.feature() + " is not installed"));
             Set<String> codes = new HashSet<>();
             connectors.grammar(connector.feature()).ifPresent(grammar -> grammar.codes()
                     .forEach(code -> codes.add(code.code())));
@@ -529,7 +529,7 @@ public final class ModelEngine {
 
     // what a text says of each host a run may reach: the source's limits block for the host of its URL, and each limits
     // for block for the host of its origin, filled in from the specification's parameters, once. A host the run never
-    // sends to joins no gate, so what the text says of it never limits it. Throws an ExecutionException when an origin
+    // sends to joins no gate, so what the text says of it never limits it. Throws an RunFailedException when an origin
     // of a limits for block, filled in, is not an origin, is for the host of the source's URL, or for the host of
     // another such block
     private static Map<String, HostRules> rules(Source source, String url, Values values,
@@ -547,16 +547,16 @@ public final class ModelEngine {
             String what = "The limits for block " + (i + 1) + " of the source";
             String filled = values.fillPublic(limits.origin(), parameters, "source.limitsFor[" + i + "].origin");
             if (!Origin.isOrigin(filled)) {
-                throw new ExecutionException(what + " is for what is not an origin: http:// or https://, a host and"
+                throw new RunFailedException(what + " is for what is not an origin: http:// or https://, a host and"
                         + " an optional port, with no path, query or fragment");
             }
             String host = Origin.of(filled).host();
             if (host.equals(own)) {
-                throw new ExecutionException(what + " is for the host of the source's URL, whose limits are the"
+                throw new RunFailedException(what + " is for the host of the source's URL, whose limits are the"
                         + " source's own limits block");
             }
             if (rules.putIfAbsent(host, rules(limits.limits())) != null) {
-                throw new ExecutionException(what + " is for the host of another limits for block: a host has one"
+                throw new RunFailedException(what + " is for the host of another limits for block: a host has one"
                         + " block of limits");
             }
         }
