@@ -250,14 +250,14 @@ public class SpecificationCase implements AutoCloseable {
      *                                  served already, or is {@link #ORIGIN}
      */
     public SpecificationCase serve(SimulatedSource... sources) {
-        for (SimulatedSource source : sources) {
-            Objects.requireNonNull(source, "source");
+        for (SimulatedSource given : sources) {
+            Objects.requireNonNull(given, "source");
             synchronized (served) {
-                if (served.stream().noneMatch(each -> each == source)) {
-                    served.add(source);
+                if (served.stream().noneMatch(each -> each == given)) {
+                    served.add(given);
                 }
             }
-            serveOrigins(source);
+            serveOrigins(given);
         }
         return this;
     }

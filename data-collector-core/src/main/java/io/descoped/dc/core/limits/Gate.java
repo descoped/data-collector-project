@@ -1221,9 +1221,9 @@ final class Gate {
         if (first != null) {
             first.condition.signal();
         }
-        Waiter under = inside.peekFirst();
-        if (under != null) {
-            under.condition.signal();
+        Waiter inner = inside.peekFirst();
+        if (inner != null) {
+            inner.condition.signal();
         }
     }
 

@@ -159,9 +159,9 @@ class HostStateRestartTest {
     private JsonNode await(Predicate<JsonNode> condition, String what) {
         long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(30);
         while (System.nanoTime() < deadline) {
-            Optional<JsonNode> host = host();
-            if (host.isPresent() && condition.test(host.get())) {
-                return host.get();
+            Optional<JsonNode> shown = host();
+            if (shown.isPresent() && condition.test(shown.get())) {
+                return shown.get();
             }
             LockSupport.parkNanos(TimeUnit.MILLISECONDS.toNanos(50));
         }
@@ -196,7 +196,7 @@ class HostStateRestartTest {
         source.script(request -> Answer.text(403, "blocked"));
         start(Map.of());
         client.put("/tasks", task("durable-first")).expect201Created();
-        JsonNode blocked = await(host -> !host.get("block").isNull(), "the first task meets a block");
+        JsonNode blocked = await(state -> !state.get("block").isNull(), "the first task meets a block");
         assertEquals(1, source.requests().size());
         assertEquals(2, blocked.get("ceiling").intValue(), "half the 4 at once at the block");
 
@@ -240,7 +240,7 @@ class HostStateRestartTest {
         source.script(request -> Answer.text(403, "blocked"));
         start(shortForget);
         client.put("/tasks", task("forget-first")).expect201Created();
-        await(host -> !host.get("block").isNull(), "the task meets a block");
+        await(state -> !state.get("block").isNull(), "the task meets a block");
         long blockedAt = System.nanoTime();
         client.delete("/limits/" + HOST).expect200Ok();
 
@@ -250,7 +250,7 @@ class HostStateRestartTest {
         assertEquals(2, kept.get("ceiling").intValue(), "the ceiling survives the restart: " + kept);
         assertTrue(kept.get("stored").booleanValue());
 
-        JsonNode risen = await(host -> host.get("ceiling").isNull(), "the ceiling rises again");
+        JsonNode risen = await(state -> state.get("ceiling").isNull(), "the ceiling rises again");
         assertTrue(System.nanoTime() - blockedAt >= TimeUnit.SECONDS.toNanos(7), "not before the forget time");
         assertNotNull(risen.get("limit"));
     }

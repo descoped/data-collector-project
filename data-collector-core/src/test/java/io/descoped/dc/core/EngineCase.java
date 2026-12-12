@@ -201,7 +201,7 @@ final class EngineCase extends SpecificationCase {
         // and gave back every place it took at a host
         assertEquals(0, HostLimiters.shared().openPasses(), "every place at a host is given back");
         // and left every host it joined, so no case's caps hold the next case's runs
-        assertEquals(List.of(), HostLimiters.shared().hosts().stream().filter(host -> host.runs() > 0).toList(),
+        assertEquals(List.of(), HostLimiters.shared().hosts().stream().filter(joined -> joined.runs() > 0).toList(),
                 "every run left its hosts");
     }
 

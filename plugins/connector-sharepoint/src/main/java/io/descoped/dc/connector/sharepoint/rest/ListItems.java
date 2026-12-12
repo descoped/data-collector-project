@@ -112,7 +112,7 @@ final class ListItems {
 
         ObjectNode bucketAt(long bucket) {
             return buckets.computeIfAbsent(bucket,
-                    at -> SitePermissions.state(context, Parts.restItems(siteId, listId, at)));
+                    number -> SitePermissions.state(context, Parts.restItems(siteId, listId, number)));
         }
 
         String base(String id) {
