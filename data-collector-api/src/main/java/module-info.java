@@ -1,6 +1,7 @@
 /**
  * The plug-in API of the Data Collector: the service interfaces a plug-in implements (processors, functions, signers of
- * requests, fetchers, connectors with their words, query languages, content stores, stores of host state, engine observers, health resources) and
+ * requests, fetchers, connectors with their words, query languages, content stores, stores of host state, engine observers, health resources,
+ * readers of API documents) and
  * the plain values they take and give, among them the model of a specification and the checks of a model with their
  * diagnostics ({@code plan}). Each of these packages is stable:
  * from the first SDK release a minor version only adds to it. No type of another library is in an exported signature, so a plug-in needs this module
@@ -18,6 +19,7 @@ module io.descoped.dc.api {
     uses io.descoped.dc.api.ProcessorProvider;
     uses io.descoped.dc.api.connector.ConnectorProvider;
     uses io.descoped.dc.api.content.ContentStoreInitializer;
+    uses io.descoped.dc.api.draft.ApiDocumentReader;
     uses io.descoped.dc.api.fetch.FetcherProvider;
     uses io.descoped.dc.api.function.FunctionProvider;
     uses io.descoped.dc.api.limits.HostStateStoreInitializer;
@@ -33,6 +35,7 @@ module io.descoped.dc.api {
     exports io.descoped.dc.api;
     exports io.descoped.dc.api.connector;
     exports io.descoped.dc.api.content;
+    exports io.descoped.dc.api.draft;
     exports io.descoped.dc.api.error;
     exports io.descoped.dc.api.fetch;
     exports io.descoped.dc.api.function;
