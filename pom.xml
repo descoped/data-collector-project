@@ -102,7 +102,7 @@
         <!-- safe-buffers holds the guarded memory of secrets-client and encryption-util: pinned here so both get the
              same version, and managed by the BOM so an application and a plug-in's tests get it too. -->
         <safe-buffers.version>0.3.0</safe-buffers.version>
-        <rawdata-client.version>3.2.1</rawdata-client.version>
+        <rawdata-client.version>3.2.2-SNAPSHOT</rawdata-client.version>
 
         <slf4j.version>2.0.20</slf4j.version>
         <log4j2.version>2.26.1</log4j2.version>

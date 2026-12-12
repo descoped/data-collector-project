@@ -17,20 +17,25 @@ import java.util.Objects;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.BiConsumer;
 import java.util.function.BiFunction;
-import java.util.function.Consumer;
 
 /**
  * A producer to a rawdata-client topic: it buffers messages by position and publishes them when their position is
  * published, with a manifest of the documents in each message. What one publish holds goes to rawdata-client in as many
  * calls as its publish limit needs, in order, so many large messages are never refused together.
+ * <p>
+ * A write the client fails ends the producer: the client's producer may stay failed (its topic writer fails on a full
+ * or failed disk, or an {@code Error}, and every later publish and close of it throws "The writer of topic … failed"),
+ * so this producer closes it, drops what it buffered, and leaves its stream at once. The topic's next producer is then
+ * a new one, whose client producer gets a new writer once the cause is gone; the other topics' producers go on.
  */
 public class RawdataClientContentStreamProducer implements ContentStreamProducer {
 
     private final RawdataProducer producer;
-    private final Consumer<String> closeAndRemoveProducer;
+    private final Left left;
     // null when the stream does not encrypt
     private final ContentKeys keys;
     private final AtomicBoolean closed = new AtomicBoolean(false);
+    private final AtomicBoolean failed = new AtomicBoolean(false);
     // in the order produced, so what is left when the producer closes is written in that order; guarded by itself
     private final Map<String, List<RawdataMessage>> bufferMap = new LinkedHashMap<>();
     private final ContentStoreLimits contentStoreLimits;
@@ -41,43 +46,43 @@ public class RawdataClientContentStreamProducer implements ContentStreamProducer
      * configured with a lower {@code rawdata.limits.max-publish-bytes}, use the constructor that takes the limits:
      * with this one, a publish over the client's limit is refused.
      *
-     * @param producer               the rawdata producer
-     * @param closeAndRemoveProducer called with the topic when the producer is closed
-     * @param keys                   the keys that encrypt the manifest, and a copy; {@code null} for none
+     * @param producer the rawdata producer
+     * @param left     called when the producer closes, or a write fails
+     * @param keys     the keys that encrypt the manifest, and a copy; {@code null} for none
      */
-    public RawdataClientContentStreamProducer(RawdataProducer producer, Consumer<String> closeAndRemoveProducer, ContentKeys keys) {
-        this(producer, closeAndRemoveProducer, keys, RawdataLimits.DEFAULT);
+    public RawdataClientContentStreamProducer(RawdataProducer producer, Left left, ContentKeys keys) {
+        this(producer, left, keys, RawdataLimits.DEFAULT);
     }
 
     /**
      * Creates the producer for a client with the given limits.
      *
-     * @param producer               the rawdata producer
-     * @param closeAndRemoveProducer called with the topic when the producer is closed
-     * @param keys                   the keys that encrypt the manifest, and a copy; {@code null} for none
-     * @param limits                 the limits of the producer's client, as its provider is configured
+     * @param producer the rawdata producer
+     * @param left     called when the producer closes, or a write fails
+     * @param keys     the keys that encrypt the manifest, and a copy; {@code null} for none
+     * @param limits   the limits of the producer's client, as its provider is configured
      */
-    public RawdataClientContentStreamProducer(RawdataProducer producer, Consumer<String> closeAndRemoveProducer, ContentKeys keys,
+    public RawdataClientContentStreamProducer(RawdataProducer producer, Left left, ContentKeys keys,
                                               RawdataLimits limits) {
-        this(producer, closeAndRemoveProducer, keys, limits, (topic, position) -> {
+        this(producer, left, keys, limits, (topic, position) -> {
         });
     }
 
     /**
      * Creates the producer for a client with the given limits, of a stream that keeps the last position written.
      *
-     * @param producer               the rawdata producer
-     * @param closeAndRemoveProducer called with the topic when the producer is closed
-     * @param keys                   the keys that encrypt the manifest, and a copy; {@code null} for none
-     * @param limits                 the limits of the producer's client, as its provider is configured
-     * @param lastPosition           called with the topic and the last position of each write, when the write returns
+     * @param producer     the rawdata producer
+     * @param left         called when the producer closes, or a write fails
+     * @param keys         the keys that encrypt the manifest, and a copy; {@code null} for none
+     * @param limits       the limits of the producer's client, as its provider is configured
+     * @param lastPosition called with the topic and the last position of each write, when the write returns
      */
-    public RawdataClientContentStreamProducer(RawdataProducer producer, Consumer<String> closeAndRemoveProducer, ContentKeys keys,
+    public RawdataClientContentStreamProducer(RawdataProducer producer, Left left, ContentKeys keys,
                                               RawdataLimits limits, BiConsumer<String, String> lastPosition) {
         Objects.requireNonNull(limits, "limits");
         this.contentStoreLimits = new ContentStoreLimits(limits.maxPositionBytes(), limits.maxPublishBytes());
         this.producer = producer;
-        this.closeAndRemoveProducer = closeAndRemoveProducer;
+        this.left = Objects.requireNonNull(left, "left");
         this.keys = keys;
         this.lastPosition = Objects.requireNonNull(lastPosition, "lastPosition");
     }
@@ -143,7 +148,12 @@ public class RawdataClientContentStreamProducer implements ContentStreamProducer
             for (RawdataMessage message : call) {
                 contentStoreLimits.requirePublishable(message.position(), size(message));
             }
-            producer.publish(call.toArray(new RawdataMessage[0]));
+            try {
+                producer.publish(call.toArray(new RawdataMessage[0]));
+            } catch (RuntimeException | Error e) {
+                failed(e);
+                throw e;
+            }
             lastPosition.accept(producer.topic(), call.getLast().position());
         }
     }
@@ -192,10 +202,31 @@ public class RawdataClientContentStreamProducer implements ContentStreamProducer
         }
     }
 
+    // the client failed a write: this producer writes no more, and what it buffered is never published. Outside a close
+    // it ends here; a close that wrote what was left ends it itself
+    private void failed(Throwable failure) {
+        failed.set(true);
+        if (closed.compareAndSet(false, true)) {
+            synchronized (bufferMap) {
+                bufferMap.clear();
+            }
+            end(failure);
+        }
+    }
+
+    /**
+     * The topic the producer writes.
+     *
+     * @return the topic
+     */
+    public String topic() {
+        return producer.topic();
+    }
+
     /**
      * Whether the producer is closed.
      *
-     * @return true after {@link #close()}
+     * @return true after {@link #close()}, and after a write the client failed
      */
     public boolean isClosed() {
         return closed.get();
@@ -207,10 +238,25 @@ public class RawdataClientContentStreamProducer implements ContentStreamProducer
             try {
                 // Publish all remaining buffered messages
                 publishAllBufferedMessages();
-            } finally {
-                closeAndRemoveProducer.accept(producer.topic());
-                producer.close();
+            } catch (RuntimeException | Error e) {
+                end(e);
+                throw e;
             }
+            end(null);
+        }
+    }
+
+    // leaves the stream, then closes the client's producer; a failure of that close is thrown when nothing failed
+    // before, and suppressed in the failure before otherwise, which a failed writer's close repeats
+    private void end(Throwable failure) {
+        left.left(this, failed.get());
+        try {
+            producer.close();
+        } catch (RuntimeException e) {
+            if (failure == null) {
+                throw e;
+            }
+            failure.addSuppressed(e);
         }
     }
 
@@ -223,5 +269,21 @@ public class RawdataClientContentStreamProducer implements ContentStreamProducer
             bufferMap.clear();
         }
         publishInCalls(allMessages);
+    }
+
+    /**
+     * What a stream is told when one of its producers ends.
+     */
+    @FunctionalInterface
+    public interface Left {
+
+        /**
+         * Called once, when the producer closes or the client fails one of its writes, before the client's producer
+         * is closed.
+         *
+         * @param producer the producer
+         * @param failed   whether the client failed a write of it
+         */
+        void left(RawdataClientContentStreamProducer producer, boolean failed);
     }
 }

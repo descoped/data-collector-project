@@ -427,6 +427,11 @@ A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2
 
 - Topics are stored by rawdata-client 3: message ids are UUIDv7, a position is at most 2,000 bytes and a publish call
   at most 256 MiB by default, and one process writes a topic (a second writer makes the first one fail).
+- rawdata-client is 3.2.2-SNAPSHOT, every module of it, from maven.descoped.io. With `filesystem`, `gcs` and `s3`, a
+  topic's writer that failed on its local disk (a full or failed disk under `local-temp-folder`, or an `Error`) is
+  replaced by the topic's next producer, which first uploads, in order, the windows the failed writer left on disk.
+  The `rawdata` content store closes and forgets a topic's producer as soon as a write of it fails, so the topic's next
+  write gets a new producer; the producers of other topics are not touched.
 - With `filesystem`, `gcs` and `s3`, `local-temp-folder` must be on durable storage, or a crash silently loses what
   was not yet uploaded ([storage]).
 - The manifest of a stored response tells its kind, size and SHA-256, and where redirects ended.
@@ -512,6 +517,10 @@ A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2
   the run a new topic, which would have put a topic in clear beside the encrypted one.
 - A store of host state `local` that LMDB cannot read, as a damaged disk leaves it, stops the start saying which
   directory it is and what removing it costs, no longer with LMDB's exception alone.
+- A full disk under `/rawdata` no longer needs a restart of the server. Every new task on the topic failed with `The
+  writer of topic … failed` until the server was restarted, since the rawdata client kept the topic's failed writer.
+  Now a new task on the topic goes on once there is room, after its last complete page, and while the disk is still
+  full it fails the same way ([administration]).
 
 ### Security
 

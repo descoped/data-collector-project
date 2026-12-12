@@ -314,11 +314,17 @@ Not finished: the log of a stop ends with `stopping server`. The logging library
 told to stop, at the same time as the server, so what the server does after that line, such as `Cancel worker` and
 `Leaving.. Bye!`, is not written to the console or to the file.
 
-**A full disk.** A task whose content store cannot write fails, and says why. In a run whose `/rawdata` filled up, a
-Brreg task ended `FAILED` with `No space left on device` after 980 entries and 49 complete pages. Not finished: once
-there was room again, every new task on that topic failed at once with `The writer of topic enhetsregister-f1 failed`,
-since the rawdata client keeps the topic's failed writer until the store is closed. Restart the server after you make
-room. The task then resumed after its last complete page, and the topic held each position once.
+**A full disk.** A task whose content store cannot write fails, and says why. No restart is needed: once there is
+room, a new task on the topic goes on. Its first write uploads what the failed task left on the disk, in order, and the
+task resumes after its last complete page. While the disk is still full, a new task on the topic fails the same way,
+and the next one tries again. When `/rawdata` holds the topics too (the `filesystem` provider), their uploads failed as
+well, and the rawdata client holds every upload back for 30 seconds
+(`avro-file.upload.circuit-breaker.open-seconds`): a task in that time fails with `the store is unavailable: the
+circuit breaker is open`, and one after it goes on.
+
+In a run whose `/rawdata` filled up, a Brreg task ended `FAILED` with `No space left on device` after 980 entries and
+49 complete pages. The same task again, while the disk was full, failed at once. After room was made, on the same
+server, the same task went on and completed, and the topic held each position once, its pages in order.
 
 ## The stack
 
