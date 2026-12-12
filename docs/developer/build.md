@@ -664,7 +664,8 @@ again. Every job that runs tests uploads every `target/surefire-reports/` for 7 
 
 A pull request gets coverage and the analysis, so SonarCloud's findings are fixed before the merge, in the same pull
 request, rather than in another one after it. The analysis of `master` keeps the base that a pull request's new code is
-compared with.
+compared with. The project's gate is its own, `dc without coverage`: on new code, reliability, security and maintainability rated A,
+duplication at most 3 % and every hotspot reviewed; coverage is measured and shown but is no condition.
 
 Lightpanda runs from its official image by digest: telemetry off, `--block-private-networks` with the one exception
 of the address of Docker's bridge, where the test's site listens, and its DevTools port on 127.0.0.1:9222 only.
