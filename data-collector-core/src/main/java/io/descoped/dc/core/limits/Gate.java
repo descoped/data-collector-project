@@ -80,8 +80,11 @@ final class Gate {
     private static final String SHARED = "its share of the budgets the instances of dc share";
     // the longest single wait of an attempt, in milliseconds: a hundred years, which it looks again after
     private static final long LONGEST_WAIT_MILLIS = Duration.ofDays(36_500).toMillis();
-    // the attempts waiting, in the order they came
+    private static final long LONGEST_WAIT_NANOS = LONGEST_WAIT_MILLIS * 1_000_000L;
+    // the attempts waiting, in the order they came: those that take a place, and those that run under a place of
+    // their run (the requests a fetcher makes of its own)
     private final ArrayDeque<Waiter> waiting = new ArrayDeque<>();
+    private final ArrayDeque<Waiter> inside = new ArrayDeque<>();
     // the runs that use the host, with their caps, places, settings and the blocks they met
     private final Map<Object, RunOnHost> runs = new IdentityHashMap<>();
     private Decision decision;
@@ -266,9 +269,38 @@ final class Gate {
      * @throws HostBudgetSpentException when the units would not come free within the run's wait, now or before
      */
     Admission enter(Object run, Spending.Charge charge, List<Change> tell) throws InterruptedException {
+        return enter(run, charge, true, null, tell);
+    }
+
+    /**
+     * Waits for a start time and the units of the host's budgets an attempt costs, and for a place when it takes one,
+     * within a time or without one. An attempt that takes a place waits in the line of those that do, as
+     * {@link #enter(Object, Spending.Charge, List)} says; one that takes none runs under a place another attempt of its
+     * run holds at the host (a request a fetcher makes of its own while it fetches that attempt), and waits in a line of
+     * its own: for the spacing, a pause, a block it waits out and the units of the budgets, never for a place, the
+     * share of an instance or a renewal of the lease on the host's budget, so it never waits for the place it runs
+     * under. Within a time, an attempt whose start would come later, or that is still waiting when the time is up,
+     * leaves the line holding nothing.
+     *
+     * @param run    the run of the attempt, registered
+     * @param charge what the attempt costs
+     * @param place  whether it takes a place
+     * @param within the longest it waits, or {@code null} for no bound
+     * @param tell   what the gate decided while it waited
+     * @return the admission of the attempt, until {@link #release}; {@code null} when it would not start within the
+     *         time
+     * @throws InterruptedException     when the thread is interrupted while it waits; it holds nothing then
+     * @throws HostBlockedException     when the run met its last block of the host, or a block is in force and the
+     *                                  attempt does not wait it out
+     * @throws HostBudgetSpentException when the units would not come free within the run's wait, now or before
+     */
+    Admission enter(Object run, Spending.Charge charge, boolean place, Duration within, List<Change> tell)
+            throws InterruptedException {
         lock.lockInterruptibly();
         Waiter me = new Waiter(lock.newCondition());
-        waiting.addLast(me);
+        ArrayDeque<Waiter> line = place ? waiting : inside;
+        line.addLast(me);
+        long until = within == null ? 0 : clocks.now() + Math.min(Math.max(0, within.toNanos()), LONGEST_WAIT_NANOS);
         try {
             RunOnHost mine = runs.get(run);
             while (true) {
@@ -287,14 +319,20 @@ final class Gate {
                 if (blocked && (mine == null || !mine.settings.waitForBlock())) {
                     throw new HostBlockedException(host, blockWhy, false, clocks.wallOf(block.untilNanos()));
                 }
-                boolean first = waiting.peekFirst() == me;
-                boolean busy = share.hold() || inFlight >= decision.limit();
-                if (!first || busy || (renewing && inFlight >= frozen) || (unitsRenewing && spending.budgeted())) {
+                if (within != null && now - until >= 0) {
+                    return late(line, me);
+                }
+                boolean first = line.peekFirst() == me;
+                boolean busy = place && (share.hold() || inFlight >= decision.limit());
+                boolean frozenNow = place && renewing && inFlight >= frozen;
+                if (!first || busy || frozenNow || (unitsRenewing && spending.budgeted())) {
                     if (first && busy) {
                         // busy: it could use more than it has, whatever holds it back
                         wanted = true;
                     }
-                    me.condition.await();
+                    if (!await(me, within, until)) {
+                        return late(line, me);
+                    }
                     continue;
                 }
                 long at = startAt(now, blocked ? block.untilNanos() : now);
@@ -322,7 +360,9 @@ final class Gate {
                     }
                     if (earliest.answers() && wait <= 0) {
                         // only the answers in flight hold it back: it waits for one of them to give back its reserve
-                        me.condition.await();
+                        if (!await(me, within, until)) {
+                            return late(line, me);
+                        }
                         continue;
                     }
                     if (earliest.renewal() && wait <= 0) {
@@ -340,8 +380,10 @@ final class Gate {
                             tell.add(new Change.BudgetEnded(SHARED));
                             throw spent;
                         }
-                        // the time left of the wait, whatever woke it
-                        me.unitsLeft = me.condition.awaitNanos(me.unitsLeft);
+                        // the time left of the wait, whatever woke it; within a time, no longer than that
+                        long waitFor = within == null ? me.unitsLeft : Math.min(me.unitsLeft, until - now);
+                        long rest = me.condition.awaitNanos(waitFor);
+                        me.unitsLeft -= waitFor - Math.max(0, rest);
                         continue;
                     }
                     if (wait > 0) {
@@ -350,14 +392,20 @@ final class Gate {
                     }
                 }
                 if (at - now > 0) {
+                    if (within != null && at - until > 0) {
+                        // it would start after its time: it does not wait for it
+                        return late(line, me);
+                    }
                     // it waits for its start time; woken before it (a new decision, a place given back) or when it
                     // came, it looks again, since the decision may have changed while it waited
                     me.condition.awaitNanos(at - now);
                     continue;
                 }
-                waiting.removeFirst();
-                inFlight++;
-                peak = Math.max(peak, inFlight);
+                line.removeFirst();
+                if (place) {
+                    inFlight++;
+                    peak = Math.max(peak, inFlight);
+                }
                 lastStartNanos = now;
                 started = true;
                 Spending.Spend spend = spending.spend(wall(now), charge);
@@ -365,16 +413,38 @@ final class Gate {
                     spendingChanges++;
                 }
                 signalFirst();
-                return new Admission(now, inFlight, decision.generation(), spend);
+                return new Admission(now, place ? inFlight : Math.max(1, inFlight), decision.generation(), spend,
+                        place);
             }
         } catch (InterruptedException | RuntimeException e) {
-            if (waiting.remove(me)) {
+            if (line.remove(me)) {
                 signalFirst();
             }
             throw e;
         } finally {
             lock.unlock();
         }
+    }
+
+    // waits for a signal and, within a time, at most until it; false when the time is up
+    private boolean await(Waiter me, Duration within, long until) throws InterruptedException {
+        if (within == null) {
+            me.condition.await();
+            return true;
+        }
+        long left = until - clocks.now();
+        if (left <= 0) {
+            return false;
+        }
+        me.condition.awaitNanos(left);
+        return true;
+    }
+
+    // an attempt that would not start within its time leaves its line holding nothing; the next in line looks again
+    private Admission late(ArrayDeque<Waiter> line, Waiter me) {
+        line.remove(me);
+        signalFirst();
+        return null;
     }
 
     // the earliest time the first in line may start: the last start plus the spacing, the end of a pause, the end of a
@@ -422,7 +492,9 @@ final class Gate {
         lock.lock();
         long now = clocks.now();
         try {
-            inFlight--;
+            if (admission.place()) {
+                inFlight--;
+            }
             Answer told = spent(run, admission, answer, reading, wall(now), tell);
             if (told != null) {
                 Block before = decision.block();
@@ -508,7 +580,7 @@ final class Gate {
     boolean idle(Duration idle) {
         lock.lock();
         try {
-            return runs.isEmpty() && inFlight == 0 && waiting.isEmpty()
+            return runs.isEmpty() && inFlight == 0 && waiting.isEmpty() && inside.isEmpty()
                     && clocks.now() - idleSinceNanos >= idle.toNanos();
         } finally {
             lock.unlock();
@@ -551,8 +623,8 @@ final class Gate {
             } else {
                 shared = share.hold() ? Integer.valueOf(0) : share.atOnce();
             }
-            return new HostState(host, decision.limit(), inFlight, waiting.size(), decision.spacing(), pause,
-                    blocked, runs.size(), ended, ceiling == Integer.MAX_VALUE ? null : ceiling, false,
+            return new HostState(host, decision.limit(), inFlight, waiting.size() + inside.size(), decision.spacing(),
+                    pause, blocked, runs.size(), ended, ceiling == Integer.MAX_VALUE ? null : ceiling, false,
                     shared,
                     share.instances(), share.fallback(), budgetStates(now), null);
         } finally {
@@ -883,7 +955,9 @@ final class Gate {
         lock.lock();
         try {
             long since = clocks.now() - renewedNanos;
-            boolean held = (share.hold() || spending.unitsWanted()) && !waiting.isEmpty();
+            // a request of a fetcher's own, which runs under a place, waits for units, never for the share
+            boolean held = share.hold() && !waiting.isEmpty()
+                    || spending.unitsWanted() && !(waiting.isEmpty() && inside.isEmpty());
             return since >= lease || (held && since >= Math.min(lease, SECOND));
         } finally {
             lock.unlock();
@@ -1126,23 +1200,29 @@ final class Gate {
         return nanos < 0 ? null : Duration.ofNanos(nanos);
     }
 
+    // the first of each line looks again
     private void signalFirst() {
         Waiter first = waiting.peekFirst();
         if (first != null) {
             first.condition.signal();
         }
+        Waiter under = inside.peekFirst();
+        if (under != null) {
+            under.condition.signal();
+        }
     }
 
     /**
-     * An attempt let through the gate: when it started, the attempts in flight then, itself included, and the
-     * generation of the decision in force.
+     * An attempt let through the gate: when it started, the attempts in flight then, itself included (or the place it
+     * runs under), the generation of the decision in force, and whether it holds a place.
      *
      * @param startNanos when it started
      * @param inFlight   the attempts in flight then
      * @param generation the generation then
      * @param spend      what it spent of the host's budgets
+     * @param place      whether it holds a place, which {@link #release} gives back
      */
-    record Admission(long startNanos, int inFlight, long generation, Spending.Spend spend) {
+    record Admission(long startNanos, int inFlight, long generation, Spending.Spend spend, boolean place) {
     }
 
     /**

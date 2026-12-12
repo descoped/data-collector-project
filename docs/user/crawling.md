@@ -429,7 +429,10 @@ What changes with the browser:
   before it runs (`fetch.credentials`).
 - The scripts, styles and data a page asks for go only to the page's own origin and to addresses dc's guard allows,
   at most `data.collector.browser.page-requests` of them a page (100 by default). They carry dc's `User-Agent` and
-  none of the request's headers. The host limiter does not count them.
+  none of the request's headers. Each waits for the host limiter of its host, as dc's own requests do: the spacing,
+  the budgets, a pause and a block hold for it. One to the page's own host runs under the place the page holds, so
+  `at most 1 at once` still renders a page; one to another host takes a place there. One the limiter refuses is
+  failed in the browser and counted in `requests-refused`, and the page renders without it.
 - A page cannot lead the crawl away. The browser follows no redirect of the document; dc follows it, hop by hop, under
   the scope and `robots.txt`. A script or a `meta refresh` that moves to another page is stopped, and frames and new
   windows are never loaded.
@@ -502,7 +505,8 @@ Content-Type: application/json
 }
 ```
 
-With `fetch with`, each HTML page is two requests at the limiter, the `HEAD` and the rendering.
+With `fetch with`, each HTML page is two requests at the limiter, the `HEAD` and the rendering, and each request the
+page makes of its own is one more.
 
 ## Redirects
 

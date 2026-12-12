@@ -1,5 +1,7 @@
 package io.descoped.dc.testkit.contract;
 
+import io.descoped.dc.api.fetch.AdmissionRefusedException;
+import io.descoped.dc.api.fetch.AdmittedRequest;
 import io.descoped.dc.api.fetch.FetchInfo;
 import io.descoped.dc.api.fetch.FetchRequest;
 import io.descoped.dc.api.fetch.Fetched;
@@ -7,6 +9,7 @@ import io.descoped.dc.api.fetch.Fetcher;
 import io.descoped.dc.api.fetch.FetcherContext;
 import io.descoped.dc.api.fetch.FetcherOption;
 import io.descoped.dc.api.fetch.FetcherProvider;
+import io.descoped.dc.api.fetch.RequestAdmission;
 import io.descoped.dc.api.fetch.SecretInput;
 import io.descoped.dc.api.fetch.Session;
 import io.descoped.dc.api.fetch.SessionRedirect;
@@ -84,6 +87,11 @@ import static org.junit.jupiter.api.Assertions.fail;
  *     <li><b>What is fetched is what dc and the manifest read.</b> With a status or without one, it has the URL it
  *     ended at, its headers, a content type dc can read, and its details, from which dc makes the {@link FetchInfo}
  *     of the manifest.</li>
+ *     <li><b>A request of its own waits for dc's host limiter.</b> A fetcher that makes requests of its own (a
+ *     browser, for a page's scripts, which {@link #makesRequestsOfItsOwn} says) asks dc to admit each before it sends
+ *     it ({@link FetcherContext#admit}), for the attempt dc gave it, tells its answer, and gives its place back
+ *     before the fetch returns; one dc refuses is never sent, and the fetch goes on without it. One that makes none
+ *     admits none.</li>
  *     <li><b>A browser session types a secret only where it may go, and reads no page it typed into.</b> A fetcher
  *     whose provider offers sessions ({@link FetcherProvider#sessions()}, which {@link #sessionOptions} gives the
  *     options of, or {@link #sessionsTypeNothing} says why they type nothing) asks a {@link SecretInput} whether it may go to the page's origin before it reads it, and reads none
@@ -144,7 +152,13 @@ public abstract class FetcherContract {
          * Fetch {@code /redirect}, which the site's origin answers with a redirect to its other origin: the fetcher
          * gives the redirect, and follows it not.
          */
-        REDIRECT
+        REDIRECT,
+        /**
+         * Fetch {@code /own}, an HTML page that asks for its script, {@code /own.js}, at the site's origin
+         * ({@link ContractSite#OWN_PAGE}): a fetcher that makes requests of its own (a browser) asks for it, and
+         * waits until its page is done with it.
+         */
+        OWN
     }
 
     /**
@@ -170,6 +184,15 @@ public abstract class FetcherContract {
      * @return {@code true} when it sends requests
      */
     protected abstract boolean sendsRequests();
+
+    /**
+     * Whether the fetcher makes requests of its own, besides the one dc gives it, as a browser does for a page's
+     * scripts, styles and images: each such request waits for dc's host limiter ({@link FetcherContext#admit}). A
+     * fetcher that says so answers {@link Ask#OWN}; one that makes none admits none.
+     *
+     * @return {@code true} when it makes requests of its own
+     */
+    protected abstract boolean makesRequestsOfItsOwn();
 
     /**
      * The loggers the fetcher logs under, which the contract reads, at every level, for a secret: those of the
@@ -242,15 +265,21 @@ public abstract class FetcherContract {
             case SLOW -> "/slow";
             case FAIL -> "/fail";
             case REDIRECT -> "/redirect";
+            case OWN -> "/own";
         };
     }
 
-    // the context of a run: the most of a body is far above the site's documents, and a request a fetcher makes of its
-    // own may go to the site's origin alone, as dc's guard lets none go to a loopback address the text does not write
+    // the context of a run: the most of a body is far above the site's documents, a request a fetcher makes of its
+    // own may go to the site's origin alone, as dc's guard lets none go to a loopback address the text does not write,
+    // and each one is admitted at once, and kept
     private FetcherContext context() {
+        return context(new Admissions(false));
+    }
+
+    private FetcherContext context(Admissions admissions) {
         String origin = origin(site.url("/"));
         return new FetcherContext(TIMEOUT, "data-collector-contract", MOST_OF_A_BODY,
-                url -> origin.equals(origin(url)), configuration());
+                url -> origin.equals(origin(url)), admissions, configuration());
     }
 
     private static String origin(URI url) {
@@ -652,6 +681,65 @@ public abstract class FetcherContract {
     }
 
     /**
+     * A request a fetcher makes of its own waits for dc's host limiter: each is admitted, for the attempt dc gave the
+     * fetcher, before it is sent, and given back with its answer before the fetch returns; one dc refuses is never
+     * sent, and the fetch goes on without it. A fetcher that makes none admits none.
+     *
+     * @throws Exception when a fetch fails
+     */
+    @Test
+    @Timeout(60)
+    public void thatARequestOfItsOwnWaitsForDcsHostLimiter() throws Exception {
+        FetcherProvider provider = provider();
+        if (!makesRequestsOfItsOwn()) {
+            Admissions admissions = new Admissions(false);
+            Fetcher fetcher = provider.open(context(admissions));
+            try {
+                body(fetch(fetcher, request(Ask.PAGE).orElseThrow()));
+            } finally {
+                fetcher.close();
+            }
+            assertEquals(List.of(), admissions.asked(), "a fetcher that makes no request of its own admits none");
+            return;
+        }
+        FetchRequest own = request(Ask.OWN).orElseThrow(() -> new AssertionError("a fetcher that makes requests of"
+                + " its own answers a page that asks for one"));
+        Admissions admitting = new Admissions(false);
+        Fetcher fetcher = provider.open(context(admitting));
+        try {
+            body(fetch(fetcher, own));
+        } finally {
+            fetcher.close();
+        }
+        List<Asked> asked = admitting.asked();
+        assertEquals(List.of("/own.js"), asked.stream().map(request -> request.url().getPath()).toList(),
+                "the page's script is admitted");
+        for (Asked request : asked) {
+            assertEquals(own.url(), request.page().url(), "a request is admitted for the attempt dc gave");
+            assertEquals(200, request.status(), "its answer is told, and its place given back, before the fetch"
+                    + " returns");
+        }
+        assertEquals(1, sentOwn(), "the script admitted is sent");
+
+        Admissions refusing = new Admissions(true);
+        fetcher = provider.open(context(refusing));
+        try {
+            Fetched page = fetch(fetcher, own);
+            assertTrue(body(page).length > 0, "the page is given without a request dc refused");
+        } finally {
+            fetcher.close();
+        }
+        assertEquals(1, refusing.asked().size(), "the script is asked for");
+        assertEquals(1, sentOwn(), "a request dc refused is never sent");
+    }
+
+    // the requests for the own page's script the site got
+    private long sentOwn() {
+        return site.received().stream().filter(request -> request.origin().equals("origin")
+                && request.path().equals("/own.js")).count();
+    }
+
+    /**
      * A browser session types a secret only into a page of an origin it may go to, reads it once, on the thread that
      * typed, from native memory, gives neither the page nor the cookies of the document it typed into, even after a
      * wait on it matched, gives both once it has gone to another page, and never shows the secret. A provider that
@@ -820,5 +908,83 @@ public abstract class FetcherContract {
     private static String contentType(Map<String, List<String>> headers) {
         return headers.entrySet().stream().filter(header -> header.getKey().equalsIgnoreCase("Content-Type"))
                 .flatMap(header -> header.getValue().stream()).findFirst().orElse(null);
+    }
+
+    // dc's host limiter as the contract plays it: each request of a fetcher's own is kept, and admitted at once, or
+    // refused
+    private static final class Admissions implements RequestAdmission {
+
+        private final boolean refusing;
+        private final List<Asked> asked = new CopyOnWriteArrayList<>();
+
+        Admissions(boolean refusing) {
+            this.refusing = refusing;
+        }
+
+        @Override
+        public AdmittedRequest admit(FetchRequest page, URI url, String method, Duration within)
+                throws AdmissionRefusedException {
+            Asked request = new Asked(page, url);
+            asked.add(request);
+            if (refusing) {
+                throw new AdmissionRefusedException(AdmissionRefusedException.Reason.LATE, "The contract refuses it");
+            }
+            return request;
+        }
+
+        List<Asked> asked() {
+            return List.copyOf(asked);
+        }
+    }
+
+    // a request of a fetcher's own, admitted or refused, with its answer's status once told: -1 while none is, 0 when
+    // its connection failed or it was given up
+    private static final class Asked implements AdmittedRequest {
+
+        private final FetchRequest page;
+        private final URI url;
+        private volatile int status = -1;
+
+        Asked(FetchRequest page, URI url) {
+            this.page = page;
+            this.url = url;
+        }
+
+        FetchRequest page() {
+            return page;
+        }
+
+        URI url() {
+            return url;
+        }
+
+        int status() {
+            return status;
+        }
+
+        @Override
+        public boolean readsBody() {
+            return false;
+        }
+
+        @Override
+        public synchronized boolean answered(int status, Map<String, List<String>> headers, byte[] body) {
+            if (this.status < 0) {
+                this.status = status;
+            }
+            return true;
+        }
+
+        @Override
+        public synchronized void failed() {
+            close();
+        }
+
+        @Override
+        public synchronized void close() {
+            if (status < 0) {
+                status = 0;
+            }
+        }
     }
 }

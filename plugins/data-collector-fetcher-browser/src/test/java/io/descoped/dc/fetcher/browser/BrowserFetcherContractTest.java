@@ -49,6 +49,11 @@ class BrowserFetcherContractTest extends FetcherContract {
     }
 
     @Override
+    protected boolean makesRequestsOfItsOwn() {
+        return true;
+    }
+
+    @Override
     protected Optional<Map<String, Object>> sessionOptions(ContractSite site) {
         chromium.serve(ScriptedChromium.Page.of(site.url("/session/login").toString(), ContractSite.SESSION_LOGIN)
                         .leaksWhatIsTyped())

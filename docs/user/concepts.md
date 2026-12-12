@@ -606,7 +606,8 @@ what the operator must bind.
 ## Limits per host
 
 Every attempt of every request goes through the host limiter of its host before it is sent: from a page, an entry, a
-login, a retry, any fetcher. A host is its name in lower case; the scheme and the port do not make another host. The
+login, a retry, any fetcher, and each request a page the `browser` fetcher renders makes of its own (a script, a
+style, an image), which runs under the place its page holds at the page's host. A host is its name in lower case; the scheme and the port do not make another host. The
 limiter needs no word in the text to work. It starts a host at the run's places, learns how many requests at once the
 host takes, grows while the host answers well and cuts when it does not. Requests to a host are spaced evenly, never
 sent in a burst, and wait in the order they come.

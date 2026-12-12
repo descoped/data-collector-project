@@ -199,6 +199,47 @@ public final class RunLimits implements AutoCloseable {
     }
 
     /**
+     * Waits, within a time, until a request a fetcher makes of its own may start (a script or an image of a page a
+     * browser renders), while it fetches an attempt of the run, and holds what it takes until the pass is closed. It
+     * costs and counts as an attempt of the run does: the spacing, the units of the host's budgets by the cost line
+     * that holds for it, a pause and a block. A request to the host of the attempt runs under the place that attempt
+     * holds there, and takes none, so it never waits for that place; one to another host takes a place there. It
+     * never waits past the time: a request whose start would come later is not let start.
+     *
+     * @param url    the URL of the request
+     * @param method its method
+     * @param page   the URL of the attempt it is made for, which holds its place at its host
+     * @param within the longest it waits
+     * @return the pass, or {@code null} when it would not start within the time
+     * @throws InterruptedException     when the thread is interrupted while it waits; it holds nothing then
+     * @throws HostBlockedException     when the host has blocked dc
+     * @throws HostBudgetSpentException when the units of a budget of the host would not come free in time
+     */
+    public Pass enterOwn(String url, String method, String page, Duration within) throws InterruptedException {
+        String host = registry == null ? null : host(url);
+        if (host == null) {
+            return FREE;
+        }
+        Gate gate = gate(host);
+        HostRules said = rules.getOrDefault(host, HostRules.NONE);
+        Cost line = said.cost(method, url);
+        Spending.Charge charge = line == null ? Spending.Charge.ONE
+                : new Spending.Charge(line.units(), line, line.reading() != null);
+        List<Gate.Change> tell = new ArrayList<>(1);
+        Gate.Admission admission;
+        try {
+            admission = gate.enter(this, charge, !host.equals(host(page)), within, tell);
+        } finally {
+            tell(host, tell);
+        }
+        if (admission == null) {
+            return null;
+        }
+        open.incrementAndGet();
+        return new GatePass(gate, admission, line, said.budgets());
+    }
+
+    /**
      * Whether a budget of the host of a URL is in force: a run on the host declares one. A {@code Retry-After} longer
      * than the longest pause from such a host holds its budget, and does not fail the request.
      *

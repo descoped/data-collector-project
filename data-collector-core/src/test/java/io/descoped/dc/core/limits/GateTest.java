@@ -316,6 +316,54 @@ class GateTest {
         assertEquals(List.of(), registry.hosts());
     }
 
+    // a request a fetcher makes of its own runs under the place its page holds at the host: with one place, held by the
+    // page, it starts at once, takes no place, and holds nothing once closed; another host's request takes a place
+    // there, and one that would wait past its time is let go holding nothing
+    @Test
+    @Timeout(30)
+    void thatARequestOfAFetchersOwnRunsUnderThePlaceOfItsPage() throws Exception {
+        HostLimiters registry = new HostLimiters();
+        try (RunLimits limits = run(registry, 1)) {
+            RunLimits.Pass page = limits.enter(URL);
+            RunLimits.Pass own = limits.enterOwn("https://host.test/app.js", "GET", URL, Duration.ofSeconds(5));
+            assertTrue(own != null, "it does not wait for the place its page holds");
+            assertEquals(1, state(registry).inFlight(), "it takes no place");
+            own.answered(Answer.of(Outcome.OK, "status 200"));
+            own.close();
+            assertEquals(1, state(registry).inFlight());
+            assertEquals(1, limits.openPasses());
+
+            RunLimits.Pass other = limits.enterOwn(URL, "GET", "https://other.test/page", Duration.ofMillis(200));
+            assertEquals(null, other, "a request for a page of another host waits for a place here, within its time");
+            assertEquals(0, state(registry).waiting(), "and leaves the line holding nothing");
+            page.close();
+            assertEquals(0, limits.openPasses());
+        }
+        assertEquals(0, registry.openPasses());
+    }
+
+    // a request of a fetcher's own counts against the spacing: one whose start would come after its time is let go at
+    // once, and one within it waits for its start
+    @Test
+    @Timeout(30)
+    void thatARequestOfAFetchersOwnIsSpacedWithinItsTime() throws Exception {
+        HostLimiters registry = new HostLimiters();
+        Map<String, HostRules> rules = Map.of(HOST, new HostRules(new Caps(null, Duration.ofMillis(500), null, null),
+                null, Signals.NONE));
+        try (RunLimits limits = RunLimits.of(registry, rules, 4, LimitSettings.STANDARD, new Recorded())) {
+            RunLimits.Pass page = limits.enter(URL);
+            long start = System.nanoTime();
+            assertEquals(null, limits.enterOwn("https://host.test/a.js", "GET", URL, Duration.ofMillis(100)),
+                    "its start would come after its time");
+            assertTrue(System.nanoTime() - start < TimeUnit.MILLISECONDS.toNanos(400), "it does not wait for it");
+            RunLimits.Pass own = limits.enterOwn("https://host.test/a.js", "GET", URL, Duration.ofSeconds(5));
+            assertTrue(System.nanoTime() - start >= TimeUnit.MILLISECONDS.toNanos(450), "it waits for its start");
+            own.close();
+            page.close();
+            assertEquals(0, limits.openPasses());
+        }
+    }
+
     // the events a run tells
     static final class Recorded implements HostEvents {
         final List<String> limits = Collections.synchronizedList(new ArrayList<>());

@@ -443,7 +443,7 @@ public final class ModelEngine {
         // the fetchers of providers a run's requests name; a dry run calls none, and answers with the saved response
         RunFetchers fetchers = rehearsal == null
                 ? new RunFetchers(FetcherProviders.installed(), setup.configuration(), settings,
-                url -> reachable(setup.guard(), origins, url)) : null;
+                url -> reachable(setup.guard(), origins, url), queries) : null;
         // a journey in a browser, filled in and checked before anything is sent: the origins its browser opens are
         // the operator's, and the topic of one that gives a login its session is encrypted. A journey by requests
         // sends them as a request function's. A dry run refuses a journey before
@@ -471,6 +471,10 @@ public final class ModelEngine {
         if (rehearsal == null) {
             limits = RunLimits.of(setup.limiters(), hostRules, settings.places(), settings.limits(),
                     new LimitEvents(events));
+            if (fetchers != null) {
+                // the requests a fetcher makes of its own wait for the limiter of their hosts, as the run's do
+                fetchers.limitedBy(limits);
+            }
         } else {
             rehearsal.hostRules(hostRules, refused);
         }
