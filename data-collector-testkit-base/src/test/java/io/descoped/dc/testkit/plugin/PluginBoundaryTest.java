@@ -195,6 +195,35 @@ class PluginBoundaryTest {
         PluginBoundary.assertHeld(MODULE, build);
     }
 
+    // a module without main code, a collector's, is its tests' module: its build has no classes, and what its tests
+    // name is held as a plug-in's tests' is
+    @Test
+    void aModuleWithoutMainCodeIsHeldOnItsTests(@TempDir Path build) throws IOException {
+        layOut(build, "", "");
+        Files.delete(build.resolve("classes"));
+        write(build.resolve("test-classes/org/example/CollectorTest.class"),
+                "io/descoped/dc/testkit/key/TestKey io.descoped.dc.testkit.simulator.ScriptedSource");
+
+        PluginBoundary.assertHeld(MODULE, build);
+
+        write(build.resolve("test-classes/org/example/Reach.class"), "io/descoped/dc/core/executor/Worker");
+        AssertionFailedError failed = assertThrows(AssertionFailedError.class,
+                () -> PluginBoundary.assertHeld(MODULE, build));
+        assertTrue(failed.getMessage().contains(
+                "test-classes/org/example/Reach.class names io.descoped.dc.core.executor.Worker"), failed::getMessage);
+    }
+
+    @Test
+    void aBuildWithoutTheClassesOfItsTestsIsRefused(@TempDir Path build) throws IOException {
+        layOut(build, "", "");
+        Files.delete(build.resolve("test-classes"));
+
+        AssertionFailedError failed = assertThrows(AssertionFailedError.class,
+                () -> PluginBoundary.assertHeld(MODULE, build));
+
+        assertTrue(failed.getMessage().contains("test-classes"), failed::getMessage);
+    }
+
     @Test
     void aBuildWithoutItsFilesIsRefused(@TempDir Path build) throws IOException {
         Files.createDirectories(build.resolve("classes"));

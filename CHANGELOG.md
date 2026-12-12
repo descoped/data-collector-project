@@ -358,7 +358,8 @@ A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2
   dependencies, Surefire's `additionalClasspath*`, every profile, and an `argLine` or a compiler's argument that
   changes, gives or puts on a path a module of dc but the plug-in's own, Surefire's `JDK_JAVA_OPTIONS` and
   `JAVA_TOOL_OPTIONS` too), which the POM writes before the tests run; the API and the kit by the packages their
-  descriptors export, and the libraries the tests run with by the same rule. Every
+  descriptors export, and the libraries the tests run with by the same rule. A module without main code, whose
+  module is its tests' (a module of tests alone, as a collector's can be), is held on its tests' classes. Every
   plug-in and the template call it; `SdkBoundaryTest` fails a plug-in that does not, or whose tests are not built
   since a source changed.
 - What a plug-in's tests need of a login or a signer is in the test kit: `OAuthIssuer`, an OAuth 2.0 issuer a scripted

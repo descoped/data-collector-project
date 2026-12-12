@@ -292,7 +292,8 @@ dot), whether a class file names it or a text with dots (a string for `Class.for
 the build's resolved dependency tree (`target/dc-dependencies.json`) takes of dc's artifacts the plug-in API and, in
 test scope, the kit, and any other of dc's only through those two; and the effective POM
 (`target/effective-pom.xml`) gives no build plugin's dependency, no Surefire `additionalClasspath*` and no profile a
-dc artifact beyond them.
+dc artifact beyond them. A module without main code, a module of tests alone such as a collector's, is held the same
+way on its tests' classes, by the name of its tests' module.
 
 The embedding sample, `data-collector-samples/embedding`, is an application and lies below the top of the repository,
 so the test does not read it.

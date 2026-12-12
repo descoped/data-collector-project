@@ -64,6 +64,9 @@ import static org.junit.jupiter.api.Assertions.fail;
  *     exported to any module (dc's too, which then reaches the plug-in), and it may be patched and read what it
  *     likes of the JDK and its libraries.</li>
  * </ul>
+ * A module without main code, such as a collector's, whose module is that of its tests, is held the same way: its
+ * build has {@code test-classes} and no {@code classes}, and the name given is that of its tests' module.
+ * <p>
  * The plug-in's POM writes the two files before its tests run, with the dependency plugin's {@code tree}
  * ({@code outputType} {@code json}) and the help plugin's {@code effective-pom}; the template's POM shows both
  * ({@code docs/developer/plugins.md}). The test's working directory is the plug-in's folder, as Surefire's is:
@@ -123,7 +126,8 @@ public final class PluginBoundary {
      * Holds the boundary of the plug-in whose module is named, built in the given folder.
      *
      * @param module the name of the plug-in's module
-     * @param build  the build's folder, with {@code classes}, {@code test-classes} and the two files the build wrote
+     * @param build  the build's folder, with {@code test-classes}, {@code classes} unless the module has no main code,
+     *               and the two files the build wrote
      */
     public static void assertHeld(String module, Path build) {
         Set<String> own = ownPackages(module);
@@ -131,7 +135,11 @@ public final class PluginBoundary {
         Set<String> kit = new TreeSet<>(exported(TEST_KIT));
         kit.addAll(exported(TEST_KIT_BASE));
         List<String> found = new ArrayList<>();
-        found.addAll(names(directory(build.resolve("classes")), own, api, Set.of()));
+        // a module without main code, such as a collector's, whose module is its tests': the build made no classes
+        Path classes = build.resolve("classes");
+        if (Files.isDirectory(classes)) {
+            found.addAll(names(classes, own, api, Set.of()));
+        }
         found.addAll(names(directory(build.resolve("test-classes")), own, api, kit));
         found.addAll(libraries(build, api, kit));
         JsonNode tree = tree(file(build.resolve(DEPENDENCIES), "the dependency plugin's tree"));
