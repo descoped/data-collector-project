@@ -15,6 +15,7 @@ name: CI
 # Compile builds the reactor once and hands it on (the artifact build), and the test jobs, the made-up cases, the
 # Javadoc, the plug-in template, the embedding example and the images each start from it, without compiling a module
 # of dc again; SonarCloud comes after the tests, with their coverage. Every job restores one Maven cache, which Compile saves. The job
+# VS Code extension builds the editor extension with Node alone, beside them. The job
 # Build (JDK 27) passes when every other job passed: it is the check release.yml asks for.
 # After the build is green, a push to master, or a run by hand on a branch, publishes SNAPSHOTs to maven.descoped.io
 # (job snapshot), never a release. Releases, the images on Docker Hub, are made only by release.yml
@@ -473,6 +474,49 @@ jobs:
           retention-days: 7
           if-no-files-found: ignore
 
+  # The extension of VS Code for the specification language (editors/vscode), built as the .vsix a person installs by
+  # hand: the grammars copied in from docs/language and every plug-in's docs, checked, packaged, and real
+  # specifications coloured with VS Code's TextMate engine. No Maven; Node and pnpm as the documentation site's. It is
+  # built, never published (not until dc 4.0.0 is released): no token, no publish step. The .vsix is kept as it is,
+  # not zipped, so its download is the file to install.
+  vscode-extension:
+    name: VS Code extension
+    if: github.event.action != 'labeled' || github.event.label.name == 'full-tests'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: editors/vscode
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115  # v6.1.1
+        with:
+          package_json_file: editors/vscode/package.json
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v7.2.0
+        with:
+          node-version: 26
+          cache: pnpm
+          cache-dependency-path: editors/vscode/pnpm-lock.yaml
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Build
+        run: pnpm run build
+
+      - name: Test
+        run: pnpm test
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          path: editors/vscode/dc-language-*.vsix
+          archive: false
+          retention-days: 7
+          if-no-files-found: error
+
   # The three images of the server, as release.yml builds them, from the jars the job Compile built, and the stack of
   # compose.yaml.
   images:
@@ -736,7 +780,7 @@ jobs:
     name: >-
       ${{ (github.event.action == 'labeled' && github.event.label.name != 'full-tests')
       && 'Build (JDK 27), not run for a label' || 'Build (JDK 27)' }}
-    needs: [compile, test, made-up-cases, javadoc, plugin-template, embedding, images, sonar]
+    needs: [compile, test, made-up-cases, javadoc, plugin-template, embedding, vscode-extension, images, sonar]
     if: always() && (github.event.action != 'labeled' || github.event.label.name == 'full-tests')
     runs-on: ubuntu-latest
     timeout-minutes: 5

@@ -1,0 +1,66 @@
+{
+  "name": "dc-language",
+  "displayName": "dc specification language",
+  "description": "Colours the specifications of Data Collector (dc), .dc files and Markdown code blocks named dc, with the grammar written from the language's tables",
+  "version": "0.0.0",
+  "publisher": "descoped",
+  "private": true,
+  "license": "Apache-2.0",
+  "homepage": "https://github.com/descoped/data-collector-project/tree/master/editors/vscode#readme",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/descoped/data-collector-project.git",
+    "directory": "editors/vscode"
+  },
+  "bugs": {
+    "url": "https://github.com/descoped/data-collector-project/issues"
+  },
+  "engines": {
+    "vscode": "^1.100.0"
+  },
+  "categories": [
+    "Programming Languages"
+  ],
+  "keywords": [
+    "dc",
+    "dcl",
+    "data collector",
+    "specification",
+    "crawler"
+  ],
+  "packageManager": "pnpm@12.28.0",
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "test": "node scripts/build.mjs --no-package && node --test"
+  },
+  "contributes": {
+    "languages": [
+      {
+        "id": "dc",
+        "aliases": ["dc", "dcl"],
+        "extensions": [".dc"],
+        "configuration": "./language-configuration.json"
+      }
+    ],
+    "grammars": [
+      {
+        "language": "dc",
+        "scopeName": "source.dc",
+        "path": "./syntaxes/dc.tmLanguage.json"
+      },
+      {
+        "scopeName": "markdown.dc.codeblock",
+        "path": "./syntaxes/dc-codeblock.tmLanguage.json",
+        "injectTo": ["text.html.markdown"],
+        "embeddedLanguages": {
+          "meta.embedded.block.dc": "dc"
+        }
+      }
+    ]
+  },
+  "devDependencies": {
+    "@vscode/vsce": "4.1.1",
+    "vscode-oniguruma": "2.0.1",
+    "vscode-textmate": "9.4.1"
+  }
+}
