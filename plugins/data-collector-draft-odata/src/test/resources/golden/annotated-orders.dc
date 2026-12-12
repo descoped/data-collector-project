@@ -1,0 +1,62 @@
+// A draft by dc from OData 4.01 document (example.shop), for /Orders. It is for a person to review before it runs.
+// Each comment says what the document does not: act on it, then delete it.
+specification SHOP-ORDERS "Draft: Orders of example.shop" {
+  uses api 1, auth 1, jq 1
+  // The topic is the id in lower case; name another when you draft (--topic).
+  topic "shop-orders"
+
+  // The document says nothing of limits or costs: write the source's (api.md, Limits).
+  source "https://shop.example.test"
+
+  // Security scheme ShopLogin: OAuth 2.0's client credentials. Its client id is the setting ShopLogin.clientId and its
+  // secret the secret ShopLogin-client-secret: names, never values. Bind the secret to the issuer
+  // (data.collector.credentials.ShopLogin-client-secret.issuers) before a run.
+  auth ShopLogin oauth {
+    issuer "https://login.shop.example.test/shop"
+    client id setting 'ShopLogin.clientId'
+    client secret "ShopLogin-client-secret"
+    grant client credentials
+    scope "orders.read"
+  }
+
+  // Security scheme Machine: OAuth 2.0's client credentials. Its client id is the setting Machine.clientId and its
+  // secret the secret Machine-client-secret: names, never values. Bind the secret to the issuer
+  // (data.collector.credentials.Machine-client-secret.issuers) before a run.
+  // The document gives only the token URL https://login.shop.example.test/shop/token: dc reads the issuer's metadata
+  // (RFC 8414). Write the issuer here; https://issuer.invalid/ never resolves.
+  auth Machine oauth {
+    issuer "https://issuer.invalid/"
+    client id setting 'Machine.clientId'
+    client secret "Machine-client-secret"
+    grant client credentials
+  }
+
+  // Orders: /Orders.
+  // The document lets it use more logins: Machine. This draft uses the first.
+  // Paged by @nextLink, as the document declares: each page gives the next page's URL, and the last none.
+  // Changes: the last page gives @deltaLink, as the document declares, which the pass carries; the next pass asks it
+  // for what changed since.
+  // Its items are of the type example.shop.Order, of the entity set Orders.
+  // Order: a delta has no order.
+  // $select is not set: without it a service gives all of Order's structural properties or a default set of them, as
+  // it chooses. Name what to store with $select.
+  // The service chooses the size of a page; Prefer: odata.maxpagesize=n asks for one.
+  // Not expanded: Lines.
+  feed Orders "${link}" {
+    auth ShopLogin
+    // Asks the service to track the changes: its last page then gives a delta link.
+    header Prefer = "odata.track-changes"
+    start link = "/odata/Orders"
+    // The key is Id, as the document declares.
+    // Version, as the document declares, makes each version a position of its own; a removed Order, which has none, is
+    // written once.
+    // Deletions: a removed Order comes with @removed.
+    items jq '.value[]' key jq '(.Id | tostring) + "@" + (.Version // "deleted" | tostring)' {
+      store Order
+    }
+    next link = jq '."@nextLink"'
+    carry link = jq '."@deltaLink"'
+    // A delta link the service no longer has is answered 410 Gone: the feed then lists from its start.
+    restart when status 410
+  }
+}

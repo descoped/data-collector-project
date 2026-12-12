@@ -1,0 +1,59 @@
+// A draft by dc from OData 4.01 document (example.shop), for /Lines. It is for a person to review before it runs. Each
+// comment says what the document does not: act on it, then delete it.
+specification SHOP-LINES "Draft: Lines of example.shop" {
+  uses api 1, auth 1, jq 1
+  // The topic is the id in lower case; name another when you draft (--topic).
+  topic "shop-lines"
+  // The document does not say where its service is: give the root here, or name it when you draft (--service).
+  // https://service.invalid is a name that never resolves (RFC 2606). Each path below is written after the root; when
+  // the service's links are paths from its origin, make the source the origin and write the root's path in front of
+  // each start.
+  parameter service = "https://service.invalid"
+
+  // The document says nothing of limits or costs: write the source's (api.md, Limits).
+  source "${service}"
+
+  // Security scheme ShopLogin: OAuth 2.0's client credentials. Its client id is the setting ShopLogin.clientId and its
+  // secret the secret ShopLogin-client-secret: names, never values. Bind the secret to the issuer
+  // (data.collector.credentials.ShopLogin-client-secret.issuers) before a run.
+  auth ShopLogin oauth {
+    issuer "https://login.shop.example.test/shop"
+    client id setting 'ShopLogin.clientId'
+    client secret "ShopLogin-client-secret"
+    grant client credentials
+    scope "orders.read"
+  }
+
+  // Security scheme Machine: OAuth 2.0's client credentials. Its client id is the setting Machine.clientId and its
+  // secret the secret Machine-client-secret: names, never values. Bind the secret to the issuer
+  // (data.collector.credentials.Machine-client-secret.issuers) before a run.
+  // The document gives only the token URL https://login.shop.example.test/shop/token: dc reads the issuer's metadata
+  // (RFC 8414). Write the issuer here; https://issuer.invalid/ never resolves.
+  auth Machine oauth {
+    issuer "https://issuer.invalid/"
+    client id setting 'Machine.clientId'
+    client secret "Machine-client-secret"
+    grant client credentials
+  }
+
+  // Lines: /Lines.
+  // The document lets it use more logins: Machine. This draft uses the first.
+  // Paged by @nextLink, as the document declares: each page gives the next page's URL, and the last none.
+  // Changes: the document declares no way to ask what changed, so each pass lists every OrderLine.
+  // Its items are of the type example.shop.OrderLine, of the entity set Lines.
+  // Order: OData orders no page set without $orderby, which this draft does not set.
+  // $select is not set: without it a service gives all of OrderLine's structural properties or a default set of them,
+  // as it chooses. Name what to store with $select.
+  // The service chooses the size of a page; Prefer: odata.maxpagesize=n asks for one.
+  feed Lines "${link}" {
+    auth ShopLogin
+    start link = "/Lines"
+    // The key is OrderId and LineNumber, as the document declares.
+    // OrderLine has no version: with the key alone each OrderLine is written once, and a change a later pass lists is
+    // never written. Add a value that changes with each change.
+    items jq '.value[]' key jq '(.OrderId | tostring) + "/" + (.LineNumber | tostring)' {
+      store OrderLine
+    }
+    next link = jq '."@nextLink"'
+  }
+}

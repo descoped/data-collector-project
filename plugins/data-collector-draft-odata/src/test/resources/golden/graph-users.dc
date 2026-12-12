@@ -1,0 +1,42 @@
+// A draft by dc from OData 4.0 document (microsoft.graph), for /users/delta. It is for a person to review before it
+// runs. Each comment says what the document does not: act on it, then delete it.
+specification GRAPH-USERS "Draft: users of microsoft.graph" {
+  uses api 1, jq 1
+  // The topic is the id in lower case; name another when you draft (--topic).
+  topic "graph-users"
+
+  // The document declares no security scheme: this draft has no login, and its requests go without one. Write one
+  // (auth.md) and bind its credentials.
+  // The document says nothing of limits or costs: write the source's (api.md, Limits).
+  source "https://graph.microsoft.com"
+
+  // users: /users/delta.
+  // Paged by @odata.nextLink, as the document declares: each page gives the next page's URL, and the last none.
+  // Changes: the last page gives @odata.deltaLink, chosen by its name, which the pass carries; the next pass asks it
+  // for what changed since.
+  // Its items are of the type microsoft.graph.user.
+  // The function delta, bound to what is before it and returning a collection of microsoft.graph.user, is read as
+  // change tracking: the service's convention, not an annotation of OData.
+  // Order: a delta has no order.
+  // $select is not set: without it a service gives all of user's structural properties or a default set of them, as it
+  // chooses. Name what to store with $select.
+  // The service chooses the size of a page; Prefer: odata.maxpagesize=n asks for one.
+  // Not expanded: activities, adhocCalls, agreementAcceptances, appRoleAssignments, authentication, calendar,
+  // calendarGroups, calendars, calendarView, chats, cloudClipboard, cloudPCs, contactFolders, contacts,
+  // createdObjects, dataSecurityAndGovernance, deviceManagementTroubleshootingEvents, directReports,
+  // distributionLists, drive and 39 more.
+  feed users "${link}" {
+    start link = "/v1.0/users/delta"
+    // The key is id, as the document declares.
+    // user has no version: with the key alone each user is written once, and a change a later pass lists is never
+    // written. Add a value that changes with each change.
+    // Deletions: a removed user comes with @removed.
+    items jq '.value[]' key jq '.id' {
+      store user
+    }
+    next link = jq '."@odata.nextLink"'
+    carry link = jq '."@odata.deltaLink"'
+    // A delta link the service no longer has is answered 410 Gone: the feed then lists from its start.
+    restart when status 410
+  }
+}

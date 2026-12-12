@@ -55,4 +55,28 @@
         </dependency>
     </dependencies>
 
+    <build>
+        <plugins>
+            <!-- the simulated tenant (simulator), which the samples run a draft of a drive's delta against: a jar of the
+                 tests' simulator package alone -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-jar-plugin</artifactId>
+                <executions>
+                    <execution>
+                        <id>simulator</id>
+                        <goals>
+                            <goal>test-jar</goal>
+                        </goals>
+                        <configuration>
+                            <includes>
+                                <include>io/descoped/dc/connector/sharepoint/simulator/**</include>
+                            </includes>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
+        </plugins>
+    </build>
+
 </project>

@@ -50,6 +50,21 @@
             <version>${project.version}</version>
             <scope>test</scope>
         </dependency>
+        <!-- the simulated SharePoint tenant, which a draft of a drive's delta runs against beside the example -->
+        <dependency>
+            <groupId>io.descoped.dc</groupId>
+            <artifactId>data-collector-connector-sharepoint</artifactId>
+            <version>${project.version}</version>
+            <type>test-jar</type>
+            <scope>test</scope>
+        </dependency>
+        <!-- the reader of OData documents, which the drafts of the samples are made with -->
+        <dependency>
+            <groupId>io.descoped.dc</groupId>
+            <artifactId>data-collector-draft-odata</artifactId>
+            <version>${project.version}</version>
+            <scope>test</scope>
+        </dependency>
         <!-- the test kit, which the sample plug-ins are tested with -->
         <dependency>
             <groupId>io.descoped.dc</groupId>

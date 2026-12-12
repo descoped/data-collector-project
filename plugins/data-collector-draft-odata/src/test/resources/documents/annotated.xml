@@ -1,0 +1,105 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A CSDL 4.01 document written for the tests of the reader odata: a made-up shop, with change tracking, optimistic
+     concurrency, a composite key, expand restrictions, and the security schemes of the Authorization vocabulary. -->
+<edmx:Edmx Version="4.01" xmlns:edmx="http://docs.oasis-open.org/odata/ns/edmx">
+  <edmx:Reference Uri="https://oasis-tcs.github.io/odata-vocabularies/vocabularies/Org.OData.Core.V1.xml">
+    <edmx:Include Namespace="Org.OData.Core.V1" Alias="Core"/>
+  </edmx:Reference>
+  <edmx:Reference Uri="https://oasis-tcs.github.io/odata-vocabularies/vocabularies/Org.OData.Capabilities.V1.xml">
+    <edmx:Include Namespace="Org.OData.Capabilities.V1" Alias="Capabilities"/>
+  </edmx:Reference>
+  <edmx:Reference Uri="https://oasis-tcs.github.io/odata-vocabularies/vocabularies/Org.OData.Authorization.V1.xml">
+    <edmx:Include Namespace="Org.OData.Authorization.V1" Alias="Auth"/>
+  </edmx:Reference>
+  <edmx:DataServices>
+    <Schema Namespace="example.shop" Alias="shop" xmlns="http://docs.oasis-open.org/odata/ns/edm">
+      <EntityType Name="Order">
+        <Key>
+          <PropertyRef Name="Id"/>
+        </Key>
+        <Property Name="Id" Type="Edm.String" Nullable="false"/>
+        <Property Name="Version" Type="Edm.Int64" Nullable="false"/>
+        <Property Name="Customer" Type="Edm.String"/>
+        <Property Name="Total" Type="Edm.Decimal"/>
+        <NavigationProperty Name="Lines" Type="Collection(shop.OrderLine)" ContainsTarget="true"/>
+        <NavigationProperty Name="Invoice" Type="shop.Invoice"/>
+      </EntityType>
+      <EntityType Name="OrderLine">
+        <Key>
+          <PropertyRef Name="OrderId"/>
+          <PropertyRef Name="LineNumber"/>
+        </Key>
+        <Property Name="OrderId" Type="Edm.String" Nullable="false"/>
+        <Property Name="LineNumber" Type="Edm.Int32" Nullable="false"/>
+        <Property Name="Product" Type="Edm.String"/>
+        <Property Name="Quantity" Type="Edm.Int32"/>
+      </EntityType>
+      <EntityType Name="Invoice">
+        <Key>
+          <PropertyRef Name="Id"/>
+        </Key>
+        <Property Name="Id" Type="Edm.String" Nullable="false"/>
+      </EntityType>
+      <EntityContainer Name="Shop">
+        <EntitySet Name="Orders" EntityType="shop.Order">
+          <Annotation Term="Capabilities.ChangeTracking">
+            <Record>
+              <PropertyValue Property="Supported" Bool="true"/>
+            </Record>
+          </Annotation>
+          <Annotation Term="Core.OptimisticConcurrency">
+            <Collection>
+              <PropertyPath>Version</PropertyPath>
+            </Collection>
+          </Annotation>
+          <Annotation Term="Capabilities.ExpandRestrictions">
+            <Record>
+              <PropertyValue Property="NonExpandableProperties">
+                <Collection>
+                  <NavigationPropertyPath>Invoice</NavigationPropertyPath>
+                </Collection>
+              </PropertyValue>
+            </Record>
+          </Annotation>
+        </EntitySet>
+        <EntitySet Name="Lines" EntityType="shop.OrderLine"/>
+        <EntitySet Name="Invoices" EntityType="shop.Invoice"/>
+        <Annotation Term="Auth.SecuritySchemes">
+          <Collection>
+            <Record>
+              <PropertyValue Property="Authorization" String="ShopLogin"/>
+              <PropertyValue Property="RequiredScopes">
+                <Collection>
+                  <String>orders.read</String>
+                </Collection>
+              </PropertyValue>
+            </Record>
+            <Record>
+              <PropertyValue Property="Authorization" String="Machine"/>
+            </Record>
+          </Collection>
+        </Annotation>
+        <Annotation Term="Auth.Authorizations">
+          <Collection>
+            <Record Type="Auth.OpenIDConnect">
+              <PropertyValue Property="Name" String="ShopLogin"/>
+              <PropertyValue Property="Description" String="The shop's login, which no draft quotes"/>
+              <PropertyValue Property="IssuerUrl" String="https://login.shop.example.test/shop"/>
+            </Record>
+            <Record Type="Auth.OAuth2ClientCredentials">
+              <PropertyValue Property="Name" String="Machine"/>
+              <PropertyValue Property="TokenUrl" String="https://login.shop.example.test/shop/token"/>
+              <PropertyValue Property="Scopes">
+                <Collection>
+                  <Record>
+                    <PropertyValue Property="Scope" String="orders.read"/>
+                  </Record>
+                </Collection>
+              </PropertyValue>
+            </Record>
+          </Collection>
+        </Annotation>
+      </EntityContainer>
+    </Schema>
+  </edmx:DataServices>
+</edmx:Edmx>
