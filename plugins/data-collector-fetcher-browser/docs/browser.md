@@ -77,7 +77,9 @@ own: a `429` or a `503` with `Retry-After` pauses the host, and `busy when` and 
 was; its size is no signal, since a small script is no block page. A request the limiter refuses (the host blocked dc,
 a budget is spent, or it would not start before the page's time is up) is failed in the browser and counted in
 `requests-refused`, and the page renders without it. An answer that is a block is failed too. dc never tries such a
-request again.
+request again. Two pages rendered at once may each wait for the other's host: a page on host A whose script is on
+host B, and a page on B whose script is on A, both under `at most 1 at once`. Neither waits past its page's time;
+the script is then refused and the page renders without it.
 
 ## Codes
 
