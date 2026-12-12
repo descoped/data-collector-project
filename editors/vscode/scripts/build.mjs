@@ -7,7 +7,7 @@
 // no file. With --no-package it lays out out/ and checks it, and packages nothing (the test reads out/).
 import { execFileSync } from 'node:child_process'
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { dirname, join, relative } from 'node:path'
+import { basename, dirname, join, relative } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const HERE = join(dirname(fileURLToPath(import.meta.url)), '..')
@@ -63,7 +63,7 @@ for (const file of plugins) {
   if (typeof grammar.injectionSelector !== 'string' || !grammar.injectionSelector.includes('source.dc')) {
     fail(`${relative(ROOT, file)} has no injectionSelector into source.dc`)
   }
-  const name = file.slice(file.lastIndexOf('/') + 1)
+  const name = basename(file)
   if (existsSync(join(OUT, 'syntaxes', name))) fail(`two grammars of the plug-ins are named ${name}`)
   copyFileSync(file, join(OUT, 'syntaxes', name))
   // Into a specification, and into a Markdown code block named dc, whose content is source.dc too

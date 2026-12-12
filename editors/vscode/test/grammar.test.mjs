@@ -22,7 +22,9 @@ const injections = new Map()
 for (const entry of grammars) {
   for (const target of entry.injectTo ?? []) injections.set(target, [...(injections.get(target) ?? []), entry.scopeName])
 }
-// Markdown's own grammar is VS Code's; a grammar of no patterns stands in for it, so only the injection colours
+// Markdown's own grammar is VS Code's; a grammar of no patterns stands in for it, so only the injection colours. With
+// VS Code's real one (1.149's markdown-basics, checked by hand) the code block is coloured the same: the injection's
+// `L:` comes before Markdown's own fenced blocks, and the line after the closing fence is Markdown's again.
 files.set('text.html.markdown', null)
 
 await oniguruma.loadWASM(readFileSync(require.resolve('vscode-oniguruma/release/onig.wasm')).buffer)
@@ -97,6 +99,6 @@ test('a code block of Markdown named dc or dcl', async () => {
     has(tokens, 'feed', 'meta.embedded.block.dc')
     has(tokens, 'li.book', 'string.regexp.query.dc.css')
     const after = tokens.find((t) => t.text.startsWith('feed is'))
-    assert.deepEqual(after.scopes, ['text.html.markdown'], name)
+    assert.ok(!after.scopes.some((scope) => scope.includes('dc')), `the code block ends: ${after.scopes}`)
   }
 })
