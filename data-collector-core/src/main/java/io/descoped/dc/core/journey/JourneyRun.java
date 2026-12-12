@@ -56,6 +56,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.Callable;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
@@ -492,7 +493,7 @@ public final class JourneyRun implements StartRun {
             done.cancel(true);
             throw new RunFailedException(TIMEOUT + ": " + capital(what) + " of the journey " + journey.id()
                     + " did not end within " + deadline);
-        } catch (java.util.concurrent.ExecutionException e) {
+        } catch (ExecutionException e) {
             Throwable cause = e.getCause();
             if (cause instanceof BodyTooLargeException) {
                 throw ResponseRefusedException.tooLarge(settings.maxBodyBytes(), Settings.MAX_BODY_BYTES);

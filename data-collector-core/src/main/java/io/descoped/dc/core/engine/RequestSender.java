@@ -68,6 +68,7 @@ import java.util.Objects;
 import java.util.OptionalInt;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.FutureTask;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.TimeUnit;
@@ -2109,7 +2110,7 @@ public final class RequestSender {
             } catch (TimeoutException e) {
                 task.abandon();
                 throw new RunFailedException(e);
-            } catch (java.util.concurrent.ExecutionException e) {
+            } catch (ExecutionException e) {
                 if (e.getCause() instanceof BodyTooLargeException) {
                     // the fetcher read more of the document than dc takes: as a body of http over the most
                     throw refused(ResponseRefusedException.tooLarge(most(), bound()), hop);
