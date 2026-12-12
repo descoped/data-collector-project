@@ -17,10 +17,13 @@ import java.util.Objects;
  * @param items       the entries the page would write, in order
  * @param next        the paging value of the next page, as its text, or {@code null} when there is none
  * @param endOfStream whether the page would end the stream
+ * @param keptPage    the mark the page's record would have in the page topic ({@code <topic>-pages}), as JSON, without
+ *                    what only a run knows (where the stream was, the positions the page released, the state of every
+ *                    key); {@code null} when no page would be kept, as for a request that is no feed
  * @param failure     why the page would fail, or {@code null}
  */
 public record TriedPage(String method, String url, Map<String, List<String>> headers, List<Item> items, String next,
-                        boolean endOfStream, String failure) {
+                        boolean endOfStream, String keptPage, String failure) {
 
     /**
      * Copies the headers and the items.
@@ -31,6 +34,7 @@ public record TriedPage(String method, String url, Map<String, List<String>> hea
      * @param items       the entries
      * @param next        the next page, or {@code null}
      * @param endOfStream whether the stream would end
+     * @param keptPage    the mark of the page kept, or {@code null}
      * @param failure     the failure, or {@code null}
      */
     public TriedPage {

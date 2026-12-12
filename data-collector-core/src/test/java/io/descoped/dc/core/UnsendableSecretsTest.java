@@ -2,16 +2,12 @@ package io.descoped.dc.core;
 
 import io.descoped.dc.testkit.RunStatus;
 import io.descoped.dc.core.util.CommonUtils;
-import io.descoped.dc.test.server.TestServer;
-import io.descoped.dc.test.server.TestServerExtension;
 import io.descoped.dc.testkit.simulator.ScriptedSource.Answer;
 import io.descoped.dc.testkit.Ending;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
-import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
 
-import javax.inject.Inject;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
@@ -27,15 +23,11 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * JDK's own refusals quote the value, so they are not the cause. (A secret in a URL that is no URI is refused before,
  * by its origin, SecretOriginsTest's.)
  */
-@ExtendWith(TestServerExtension.class)
 class UnsendableSecretsTest {
 
     static final String SECRET = "s3cr3t-token";
     static final String SETTING = "a setting-value";
     static final String SOURCE = "https://source.test";
-
-    @Inject
-    TestServer testServer;
 
     @TempDir
     Path directory;
@@ -43,7 +35,7 @@ class UnsendableSecretsTest {
     // the secret k is a file of the provider mounted, as the platform mounts it; the setting q is the value given
     Ending run(String secret, String setting, String request) throws Exception {
         Files.writeString(directory.resolve("k"), secret);
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             engineCase.settings().configure("data.collector.secrets.provider", "mounted")
                     .configure("data.collector.secrets.mounted.directory", directory.toString())
                     .configure("spec.q", setting).bindOrigins("k", SOURCE);

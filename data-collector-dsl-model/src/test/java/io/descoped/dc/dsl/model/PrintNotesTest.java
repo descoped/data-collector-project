@@ -34,6 +34,29 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  */
 class PrintNotesTest {
 
+    // the changes of a drive by its delta link, which the pass carries
+    static final String DELTA = """
+            specification DELTA "the changes of a drive" {
+              uses api 1, jq 1
+              topic "changes"
+              parameter drive = "drive-1"
+
+              source "https://files.example.test/v1" {
+                header accept = "application/json"
+              }
+
+              feed changes "${link}" {
+                start link = "https://files.example.test/v1/drives/${drive}/delta"
+                items jq '.value[]' key jq '.id' {
+                  store item
+                }
+                next link = jq '.next'
+                carry link = jq '.delta'
+                restart when status 410
+              }
+            }
+            """;
+
     static List<Path> examples() {
         return Texts.documents();
     }
@@ -108,8 +131,7 @@ class PrintNotesTest {
 
     @Test
     void aLineEndOrACharacterThatDoesNotShowIsNoNote() {
-        Specification model = Texts.valid(Texts.read(Texts.EXAMPLES.resolve("drive-delta-spec.dc")))
-                .specification();
+        Specification model = Texts.valid(DELTA).specification();
         for (String line : List.of("one\ntwo", "one\rtwo", "one\u2028two", "one\u2029two", "a\u0007bell",
                 "right\u202eleft")) {
             PrintResult printed = SpecificationPrinter.print(model, BuiltIn.LANGUAGE,
@@ -121,8 +143,7 @@ class PrintNotesTest {
 
     @Test
     void aPlaceTheModelDoesNotHaveIsNoNote() {
-        Specification model = Texts.valid(Texts.read(Texts.EXAMPLES.resolve("drive-delta-spec.dc")))
-                .specification();
+        Specification model = Texts.valid(DELTA).specification();
         for (Place place : List.of(Place.parameter("nothing"), Place.login("nothing"),
                 Place.at(StepAddress.of("nothing")), Place.at(StepAddress.of("changes").part("stop")),
                 Place.at(StepAddress.of("changes").step("steps", 3)))) {

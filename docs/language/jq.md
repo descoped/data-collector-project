@@ -141,7 +141,7 @@ specification FOLDERS "The files of one folder" {
 }
 ```
 
-The first is [`enhetsregisteret-test-spec.dc`](../../examples/specs/enhetsregisteret-test-spec.dc) of the examples,
+The first is [`enhetsregisteret-test-spec.dc`](../../collectors/brreg/specs/enhetsregisteret-test-spec.dc), the Brreg collector's,
 and the binding is the one of [`moveit-test-spec.dc`](../../collectors/moveit/specs/moveit-test-spec.dc), the MOVEit
 collector's.
 

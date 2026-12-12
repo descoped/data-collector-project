@@ -4,17 +4,13 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.descoped.dc.testkit.RunStatus;
 import io.descoped.dc.core.health.HealthWorkerResource;
-import io.descoped.dc.test.server.TestServer;
-import io.descoped.dc.test.server.TestServerExtension;
 import io.descoped.dc.testkit.simulator.ScriptedSource.Answer;
 import io.descoped.dc.testkit.simulator.ScriptedSource.Received;
 import io.descoped.dc.testkit.Ending;
 import io.descoped.dc.testkit.Run;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
-import org.junit.jupiter.api.extension.ExtendWith;
 
-import javax.inject.Inject;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.util.List;
@@ -32,10 +28,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * text of a specification (EngineCase) against a source it scripts, its runs given their health as the server gives
  * them (EngineCase.Settings#health), and the case listening to the engine with a recorder of the events, as a
  * deployment adds an observer. A fresh health resource of the same worker, told the recorded events and nothing else,
- * without an engine, gives the same health output as the live one: for the run of WorkerHealthPinTest that output is
+ * without an engine, gives the same health output as the live one: for the run of WorkerHealthPinsTest that output is
  * the pinned one. Two workers that run at once each have the health of their own worker's events only.
  */
-@ExtendWith(TestServerExtension.class)
 class WorkerHealthEventsTest {
 
     // the values a snapshot computes from the time it is taken
@@ -70,11 +65,8 @@ class WorkerHealthEventsTest {
             }
             """;
 
-    @Inject
-    TestServer testServer;
-
     static ObjectNode rendered(HealthWorkerResource resource) {
-        return WorkerHealthPinTest.rendered(resource);
+        return WorkerHealthPinsTest.rendered(resource);
     }
 
     // the rendered resource without the values a snapshot computes from the time it is taken, nor those of when the
@@ -106,7 +98,7 @@ class WorkerHealthEventsTest {
 
     // a case whose runs have their health, listening with a recorder
     EngineCase recorded(WorkerEventsRecorder recorder) {
-        EngineCase engineCase = EngineCase.of(testServer);
+        EngineCase engineCase = EngineCase.of();
         engineCase.settings().health();
         engineCase.listen(recorder);
         return engineCase;
@@ -117,9 +109,9 @@ class WorkerHealthEventsTest {
     void thatTheHealthOfThePinnedRunIsRebuiltFromItsEventsAlone() throws Exception {
         WorkerEventsRecorder recorder = new WorkerEventsRecorder();
         try (EngineCase engineCase = recorded(recorder)) {
-            engineCase.source().script(WorkerHealthPinTest::pages);
+            engineCase.source().script(WorkerHealthPinsTest::pages);
             engineCase.settings().readAhead(5);
-            Run run = engineCase.start(WorkerHealthPinTest.SPECIFICATION);
+            Run run = engineCase.start(WorkerHealthPinsTest.SPECIFICATION);
             assertEquals(RunStatus.COMPLETED, run.awaitEnd().status());
 
             HealthWorkerResource live = engineCase.health(run);
@@ -127,7 +119,7 @@ class WorkerHealthEventsTest {
             HealthWorkerResource rebuilt = rebuilt(engineCase, run, recorder);
 
             assertEquals(timeless(live), timeless(rebuilt));
-            assertEquals(Files.readString(WorkerHealthPinTest.GOLDEN, StandardCharsets.UTF_8), WorkerHealthPinTest.pinned(rebuilt));
+            assertEquals(Files.readString(WorkerHealthPinsTest.GOLDEN, StandardCharsets.UTF_8), WorkerHealthPinsTest.pinned(rebuilt));
         }
     }
 

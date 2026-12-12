@@ -124,7 +124,7 @@ described in [Security](security.md) and [Configuration](configuration.md).
 ## A login that uses another
 
 A request of a login may name another login with `auth`. It is then sent with that login's session, and that login
-runs first. The Altinn 3 example of `examples/specs` gets a token from Maskinporten and exchanges it for a token of
+runs first. The Altinn 3 collector's `collectors/altinn3/specs/altinn3-test-spec.dc` gets a token from Maskinporten and exchanges it for a token of
 Altinn's own:
 
 ```text

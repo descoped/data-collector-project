@@ -28,7 +28,7 @@ https://dc.descoped.io (`krantho.config.ts`), which every canonical link, the si
 | `/docs/language/` | `../docs/language/README.md` |
 | `/docs/language/<name>/` | `../docs/language/<name>.md`, the reference of each feature of the language |
 | `/docs/extensions/` | `../docs/extensions/README.md`, what an extension language is, and below it the list of the plug-ins' references, made at build (`app/docs/extensions/page.tsx`) |
-| `/docs/extensions/<feature>/` | `../plugins/<module>/docs/<feature>.md`, the reference of a plug-in's language, which the plug-in keeps in its module |
+| `/docs/extensions/<feature>/` | `../plugins/<kind>-<name>/docs/<feature>.md`, the reference of a plug-in's language, which the plug-in keeps in its module |
 | `/docs/developer/<name>/` | `../docs/developer/<name>.md`, for those who build on dc or change it |
 
 Each folder of `docs/` is a collection of its own, because a collection reads one folder, and so is the `docs` folder
@@ -45,7 +45,7 @@ The `# Title` of the file is the heading of the page.
 
 - A link to another file of `docs/` (`../glossary.md#page-mark`) becomes that page's address, under the path the site
   is served under. krantho does this.
-- A link to any other file of the repository (`../CHANGELOG.md`, `api-1.json`, `../../examples/specs`) goes to that
+- A link to any other file of the repository (`../CHANGELOG.md`, `api-1.json`, `../../collectors/brreg/specs`) goes to that
   file or folder on GitHub, as it does when GitHub shows the Markdown (`resolveRepositoryUrl` in `lib/krantho.ts`).
 - Every heading gets the id GitHub gives it (`lib/html.ts`, with `github-slugger`), so a link to a section leads to
   the same place on the site as on GitHub. The `##` and `###` headings are the page's contents, beside it.

@@ -161,7 +161,8 @@ The answers in this guide show the status line and the body; most headers are le
 
 ## The example specification
 
-The specification of this guide is `examples/specs/enhetsregisteret-test-spec.dc`. It asks Enhetsregisteret for its
+The specification of this guide is `collectors/brreg/specs/enhetsregisteret-test-spec.dc`, of the Brreg
+[collector](../../collectors/brreg/README.md). It asks Enhetsregisteret for its
 organisations, twenty to a page, and keeps each organisation:
 
 ```dc
@@ -205,7 +206,7 @@ nothing. The body is the text of the specification. `--data-binary` sends the fi
 
 ```console
 $ curl -i -H "Authorization: Bearer $DC_TOKEN" -X POST 'http://localhost:9990/specifications/validate' \
-       -H 'Content-Type: text/plain; charset=utf-8' --data-binary @examples/specs/enhetsregisteret-test-spec.dc
+       -H 'Content-Type: text/plain; charset=utf-8' --data-binary @collectors/brreg/specs/enhetsregisteret-test-spec.dc
 HTTP/1.1 200 OK
 Content-Type: application/json
 ```
@@ -246,12 +247,12 @@ The image can also check a specification file without a server. It checks the fi
 result and runs nothing:
 
 ```console
-$ docker run --rm --volume "$PWD/examples/specs/enhetsregisteret-test-spec.dc:/spec.dc:ro" \
+$ docker run --rm --volume "$PWD/collectors/brreg/specs/enhetsregisteret-test-spec.dc:/spec.dc:ro" \
          --entrypoint java data-collector:dev @/opt/dc/check.args /spec.dc
 /spec.dc: valid
 ```
 
-`just check examples/specs/enhetsregisteret-test-spec.dc` does the same, and takes several files.
+`just check collectors/brreg/specs/enhetsregisteret-test-spec.dc` does the same, and takes several files.
 
 It ends with the exit code 1 when the file has a mistake, and prints each diagnostic on a line of its own.
 
@@ -266,12 +267,12 @@ query parameters are [task settings](../glossary.md#task-settings):
 
 ```console
 $ curl -i -H "Authorization: Bearer $DC_TOKEN" -X PUT 'http://localhost:9990/tasks?limit=499&read-ahead=30' \
-       -H 'Content-Type: text/plain; charset=utf-8' --data-binary @examples/specs/enhetsregisteret-test-spec.dc
+       -H 'Content-Type: text/plain; charset=utf-8' --data-binary @collectors/brreg/specs/enhetsregisteret-test-spec.dc
 HTTP/1.1 201 Created
 Content-Length: 0
 ```
 
-`just run examples/specs/enhetsregisteret-test-spec.dc limit=499 read-ahead=30` sends the same request. The answer has
+`just run collectors/brreg/specs/enhetsregisteret-test-spec.dc limit=499 read-ahead=30` sends the same request. The answer has
 no body and does not give the id of the task. A specification that is not valid starts no task: the answer is `400 Bad
 Request`, with its diagnostics.
 
@@ -280,7 +281,7 @@ answered `409 Conflict`:
 
 ```console
 $ curl -i -H "Authorization: Bearer $DC_TOKEN" -X PUT 'http://localhost:9990/tasks?limit=499&read-ahead=30' \
-       -H 'Content-Type: text/plain; charset=utf-8' --data-binary @examples/specs/enhetsregisteret-test-spec.dc
+       -H 'Content-Type: text/plain; charset=utf-8' --data-binary @collectors/brreg/specs/enhetsregisteret-test-spec.dc
 HTTP/1.1 409 Conflict
 Content-Length: 0
 ```

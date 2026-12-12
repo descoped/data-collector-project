@@ -8,9 +8,10 @@ import io.descoped.dc.test.client.ResponseHelper;
 import io.descoped.dc.test.client.TestClient;
 import io.descoped.dc.test.server.TestServer;
 import io.descoped.dc.testkit.simulator.ScriptedSource;
+import io.descoped.dc.testkit.simulator.SourceHost;
 import io.descoped.dc.testkit.simulator.ScriptedSource.Answer;
-import io.descoped.dc.test.simulator.Simulator;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.AutoClose;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
@@ -41,14 +42,17 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * DELETE /limits/<host> the next task probes the host and completes. A ceiling a block left survives the restart and
  * rises again after the forget time (a short one in the test's configuration). The store's directory, beside the
  * topics' indexes, is no topic: neither GET /recovery nor GET /check-integrity lists it. The source is durable.test, a
- * host no other test sends to, mapped to the scripted source of the server under test.
+ * host no other test sends to, mapped to a scripted source on a host of the test's own.
  */
 class HostStateRestartTest {
 
     private static final ObjectMapper JSON = new ObjectMapper();
     private static final String HOST = "durable.test";
 
-    private final ScriptedSource source = Simulator.scripted();
+    // the scripted source, on a host of the test's own, closed after it
+    private final ScriptedSource source = new ScriptedSource();
+    @AutoClose
+    private final SourceHost host = SourceHost.start().serve(ScriptedSource.NAME, source);
     private Path location;
     private TestServer server;
     private TestClient client;
@@ -68,7 +72,7 @@ class HostStateRestartTest {
         source.reset();
     }
 
-    // a server on a port chosen first, so the host mapping can name it, on the test's LMDB directory
+    // a server on a port chosen first, on the test's LMDB directory
     private void start(Map<String, String> more) {
         int port = freePort();
         DynamicConfiguration configuration = DynamicConfiguration.builder()
@@ -78,8 +82,7 @@ class HostStateRestartTest {
                 // four places on any machine, so the host starts at the 4 at once the text declares
                 .value("data.collector.worker.threads", "4")
                 .value("data.collector.integrityCheck.database.location", location.toString())
-                .value("data.collector.http.hostMapping", "https://" + HOST + "=http://127.0.0.1:" + port
-                        + Simulator.CONTEXT_PATH + "/" + ScriptedSource.NAME)
+                .value("data.collector.http.hostMapping", "https://" + HOST + "=" + host.url(ScriptedSource.NAME))
                 .values(more)
                 .build();
         server = new TestServer(configuration, port);

@@ -3,14 +3,10 @@ package io.descoped.dc.core;
 import io.descoped.dc.api.content.ContentStore;
 import io.descoped.dc.api.content.ContentStream;
 import io.descoped.dc.testkit.RunStatus;
-import io.descoped.dc.test.server.TestServer;
-import io.descoped.dc.test.server.TestServerExtension;
 import io.descoped.dc.testkit.simulator.ScriptedSource.Answer;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
-import org.junit.jupiter.api.extension.ExtendWith;
 
-import javax.inject.Inject;
 import java.lang.reflect.InvocationHandler;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
@@ -26,7 +22,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
  * reached through an {@code each}, which the worker's traversal skipped before (A4). Each test is the text of a
  * specification (EngineCase) on the case's store, wrapped to record the producers opened and the topics closed.
  */
-@ExtendWith(TestServerExtension.class)
 class WorkerPageTopicTest {
 
     static final String TOPIC = "page-topic";
@@ -56,12 +51,9 @@ class WorkerPageTopicTest {
             }
             """;
 
-    @Inject
-    TestServer testServer;
-
     // the producers the worker opens and the topics it closes, in order
     List<String> topicsOpenedAndClosed(String step) throws InterruptedException {
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             engineCase.source().script(request -> Answer.json("[]"));
             engineCase.settings().closeTopicsAtEnd();
             List<String> calls = new CopyOnWriteArrayList<>();

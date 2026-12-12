@@ -1,8 +1,6 @@
 package io.descoped.dc.core;
 
 import io.descoped.dc.testkit.RunStatus;
-import io.descoped.dc.test.server.TestServer;
-import io.descoped.dc.test.server.TestServerExtension;
 import io.descoped.dc.testkit.simulator.ScriptedSource;
 import io.descoped.dc.testkit.simulator.ScriptedSource.Answer;
 import io.descoped.dc.testkit.simulator.ScriptedSource.Received;
@@ -11,9 +9,7 @@ import io.descoped.dc.testkit.Run;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
-import org.junit.jupiter.api.extension.ExtendWith;
 
-import javax.inject.Inject;
 import java.util.Collections;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
@@ -32,7 +28,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * and outside one (D6), and the entry limit is counted by each run on its own (E14). Each test is the text of a
  * specification (EngineCase) against a source it scripts: a feed of entries 1 to 100 in pages of five, in XML.
  */
-@ExtendWith(TestServerExtension.class)
 class ItemsFanOutTest {
 
     static final String TOPIC = "fan-out";
@@ -40,9 +35,6 @@ class ItemsFanOutTest {
     static final String FIRST_PAGE = "GET /events?position=1";
     static final String DOES_NOT_EXIST = "GET /does-not-exist";
     static final List<String> ONE_TO_FIVE = List.of("1", "2", "3", "4", "5");
-
-    @Inject
-    TestServer testServer;
 
     // the page of the feed from a position: five entries, and a link to the next page while there is one
     static String page(int from) {
@@ -62,7 +54,7 @@ class ItemsFanOutTest {
     }
 
     EngineCase feedCase() {
-        EngineCase engineCase = EngineCase.of(testServer);
+        EngineCase engineCase = EngineCase.of();
         engineCase.source().script(ItemsFanOutTest::feed);
         return engineCase;
     }

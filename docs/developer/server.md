@@ -67,7 +67,6 @@ specification, and the application. Through its runtime dependencies it puts on 
 | `data-collector-server/src/main/resources/application-defaults.properties` | The server's defaults. |
 | `data-collector-server/src/main/resources/META-INF/services/` | The server's components, services and controllers. |
 | `data-collector-server/src/main/resources/log4j2.xml`, `log4j2-logstash.xml`, `log4j2-check.xml` | The logging of the server, of the image's JSON logs, and of the check. |
-| `data-collector-server/src/main/resources/worker.config/page-test.dc` | An example specification, which the tests of the language read. |
 | `data-collector-server/Dockerfile`, `docker/` | The image and the files it adds. |
 | `data-collector-server/compose.yaml`, `compose.*.yaml`, `compose/` | The stack for a developer's machine and its setups, which the root's `justfile` starts ([operations](../user/operations.md#the-stack)). |
 
@@ -528,7 +527,7 @@ committed before it returns. It keeps at most `data.collector.limits.hosts-kept`
 written longest ago first. LMDB ties a transaction to its thread, and a virtual thread may move between carriers, so
 every read and write runs on one platform thread of the store's own, `dc-host-limits-store`. One process opens a
 directory once: a second server in the JVM on the same directory shares the store, with the settings of the first.
-`LmdbHostStateStoreTest` and `HostStateRestartTest` hold it, and it passes `HostStateStoreContract` like every store of
+`LmdbHostStateStoreContractTest` and `HostStateRestartTest` hold it, and it passes `HostStateStoreContract` like every store of
 host state ([plug-ins](plugins.md)). How an operator deploys a shared store is in [operations](../user/operations.md).
 
 ### The plug-ins
@@ -850,15 +849,17 @@ The tests of `data-collector-server-base` are in its module: `AuthenticationTest
 `PathDispatcherEscapeTest` and `ServiceProviderDiscoveryTest`.
 
 The tests of `data-collector-server` start the test server of `data-collector-testutils` (`TestServerExtension`), which
-is the same `UndertowApplication` with the server's parts, on a free port, with a test authenticator and a source of
-mock data. Among them, by package:
+is the same `UndertowApplication` with the server's parts, on a free port, with a test authenticator. The tasks they
+run read the event feed of `data-collector-testutils` (`EventFeed`: pages of entries in JSON or XML, each entry's
+document, a large array), a source of the test kit's kind that a test serves on a host of its own. Among them, by
+package:
 
 | Package | Tests |
 |---|---|
 | `server` | `RoutingTest` (the first segment, UTF-8 bodies), `CheckSpecificationsTest`, `TopicValidationTest`, `DockerServerTest` |
-| `task` | `TaskControllerTest`, `TaskSettingsTest`, `WorkerServiceTest`, `WorkerServiceLifecycleTest`, `WorkManagerTest`, `WorkerHealthResourcesTest`, `SharedTopicPinTest` |
+| `task` | `TaskControllerTest`, `TaskSettingsTest`, `WorkerServiceTest`, `WorkerServiceLifecycleTest`, `WorkManagerTest`, `WorkerHealthResourcesTest`, `SharedTopicPinsTest` |
 | `specification` | `SpecificationAnswerTest`, `DryRunEndpointTest`, `BodyLimitTest`, `DiagnosticPlacesTest` |
-| `language`, `limits` | `LanguageControllerTest`, `LimitsControllerTest`, `LmdbHostStateStoreTest`, `HostStateRestartTest` |
+| `language`, `limits` | `LanguageControllerTest`, `LimitsControllerTest`, `LmdbHostStateStoreContractTest`, `HostStateRestartTest` |
 | `plugins` | `PluginsTest`, `PluginServerTest` |
 | `content` | `CrashResumeTest`, `StopDuringPublishTest`, `InterruptedThreadTest`, `WorkerClosesWhatItOpenedTest`, `TopicClaimsTest`, `RawdataFileSystemServiceTest` and others |
 | `integrity`, `recovery` | `IntegrityCheckTest`, `IntegrityCheckServiceTest`, `IntegrityCheckJobsTest`, `RecoveryTest`, `RecoveryServiceTest` |

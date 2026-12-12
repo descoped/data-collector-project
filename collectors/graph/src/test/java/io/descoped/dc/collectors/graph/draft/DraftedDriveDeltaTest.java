@@ -1,0 +1,84 @@
+package io.descoped.dc.collectors.graph.draft;
+
+import io.descoped.dc.api.draft.ApiDocument;
+import io.descoped.dc.api.draft.ApiDocumentException;
+import io.descoped.dc.api.draft.ApiDocumentReader;
+import io.descoped.dc.collectors.graph.Graph;
+import io.descoped.dc.simulator.graph.GraphTenant;
+import io.descoped.dc.testkit.SpecificationCase;
+import io.descoped.dc.testkit.draft.Drafts;
+import io.descoped.dc.testkit.plugin.PluginCheck;
+import org.junit.jupiter.api.Test;
+
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.List;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/**
+ * A draft against what the collector already knows: the draft of a drive's delta from Microsoft Graph's metadata
+ * ({@code documents/graph-v1.0-cut.xml}, a cut the reader {@code odata} keeps for its tests too, with its notice beside
+ * it) and the collector's {@code drive-delta-spec.dc}, which a person wrote, run against one simulated tenant ({@link GraphTenant}, dc's simulator of Graph from Microsoft's public
+ * documentation), give the same positions in the same order: on the first pass, on a pass after
+ * changes, and after the tenant forgets its delta links, which it answers 410, and the feed lists the drive again.
+ */
+class DraftedDriveDeltaTest {
+
+    private static final String GRAPH = Graph.ORIGIN;
+    private static final String TOPIC = "drive-changes";
+    // the cut of Graph's metadata, with its notice beside it
+    private static final Path CUT = Path.of("src/test/resources/documents/graph-v1.0-cut.xml");
+
+    @Test
+    void theDraftAndTheExampleGiveTheSamePositions() throws ApiDocumentException, IOException,
+            InterruptedException {
+        String draft = Drafts.draft(odata(), new ApiDocument("graph-v1.0-cut.xml", Files.readAllBytes(CUT),
+                GRAPH + "/v1.0"), List.of("/drives/{drive}/root/delta"), "DRIVE-DELTA", TOPIC).text();
+        String example = Graph.spec("drive-delta");
+        GraphTenant tenant = new GraphTenant(GRAPH + "/v1.0", "https://contoso.sharepoint.com").pageSize(2);
+        tenant.site("hr", "/sites/hr").drive("hr", "docs", "Documents");
+        tenant.file("docs", "handbook.txt", "The handbook").folder("docs", "forms").file("docs", "leave.txt",
+                "Leave").file("docs", "travel.txt", "Travel");
+        String drive = tenant.driveId("docs");
+        try (SpecificationCase drafted = tenantCase(tenant, drive); SpecificationCase written = tenantCase(tenant,
+                drive)) {
+            drafted.run(draft).assertCompleted();
+            written.run(example).assertCompleted();
+            assertFalse(written.positions(TOPIC).isEmpty(), "the example lists the drive");
+            assertEquals(written.positions(TOPIC), drafted.positions(TOPIC), "the first pass");
+            int first = drafted.positions(TOPIC).size();
+
+            tenant.file("docs", "new.txt", "New").file("docs", "handbook.txt", "The handbook, again")
+                    .delete("docs", "travel.txt");
+            drafted.run(draft).assertCompleted();
+            written.run(example).assertCompleted();
+            assertEquals(written.positions(TOPIC), drafted.positions(TOPIC), "a pass after changes");
+            int second = drafted.positions(TOPIC).size();
+            assertTrue(second > first, "the pass after changes writes them");
+            assertTrue(drafted.source().lines().stream().anyMatch(line -> line.contains("/root/delta?token=")),
+                    "the pass after changes asks the carried delta link");
+
+            tenant.forgetDeltaLinks().file("docs", "later.txt", "Later");
+            drafted.run(draft).assertCompleted();
+            written.run(example).assertCompleted();
+            assertEquals(written.positions(TOPIC), drafted.positions(TOPIC), "a pass after a 410");
+            assertTrue(drafted.positions(TOPIC).size() > second + 1, "the drive is listed again after the 410");
+        }
+    }
+
+    private static SpecificationCase tenantCase(GraphTenant tenant, String drive) {
+        SpecificationCase tenantCase = SpecificationCase.open().scripted(GRAPH).parameter("drive", drive);
+        tenantCase.source().script(tenant::answer);
+        tenantCase.source().answerHeaders(_ -> tenant.headers());
+        return tenantCase;
+    }
+
+    // the reader odata, as dc finds it among the providers
+    private static ApiDocumentReader odata() {
+        return PluginCheck.provider(ApiDocumentReader.class, "io.descoped.dc.draft.odata");
+    }
+}

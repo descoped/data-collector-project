@@ -1,14 +1,32 @@
 package io.descoped.dc.testkit.key;
 
+import org.bouncycastle.asn1.x500.X500Name;
+import org.bouncycastle.cert.jcajce.JcaX509CertificateConverter;
+import org.bouncycastle.cert.jcajce.JcaX509v3CertificateBuilder;
+import org.bouncycastle.operator.OperatorCreationException;
+import org.bouncycastle.operator.jcajce.JcaContentSignerBuilder;
+
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.math.BigInteger;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.security.GeneralSecurityException;
 import java.security.KeyPair;
 import java.security.KeyPairGenerator;
+import java.security.PrivateKey;
 import java.security.PublicKey;
+import java.security.SecureRandom;
 import java.security.Signature;
+import java.security.cert.X509Certificate;
 import java.security.spec.ECGenParameterSpec;
 import java.security.spec.MGF1ParameterSpec;
 import java.security.spec.PSSParameterSpec;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.Base64;
+import java.util.Date;
 import java.util.List;
 import java.util.Objects;
 
@@ -25,17 +43,41 @@ import java.util.Objects;
  * }</pre>
  * Each kind signs with the algorithms dc chooses for it: an EC key on P-256 with {@code ES256}, an RSA key of 2048 bits
  * with {@code PS256} and {@code RS256}, and an Ed25519 key with {@code EdDSA}.
+ * <p>
+ * A key may have a certificate: an RSA key whose certificate it signs itself ({@link #certified(String)}), or one a
+ * certified key issues ({@link #issue(String)}), each valid from a day ago to a day ahead. Its certificate bundle
+ * ({@link #bundle(Path, String)}) is the folder dc's certificate scanner reads, a {@code secret.properties} beside the
+ * key and the certificate as PEM, which a case gives its workers with {@code SpecificationCase.certificates}:
+ * <pre>{@code
+ * TestKey business = TestKey.certified("dc-collector");
+ * business.bundle(folder, "business-certs");
+ * engineCase.certificates(folder);
+ * }</pre>
  */
 public final class TestKey {
 
+    /**
+     * The passphrase the {@code secret.properties} of every bundle names.
+     */
+    public static final String PASSPHRASE = "changeit";
+
     private static final int PEM_LINE = 64;
+    private static final String SIGNED_WITH = "SHA256withRSA";
+    private static final Duration VALID = Duration.ofDays(1);
 
     private final KeyPair pair;
     private final List<String> algorithms;
+    // the key's certificate, or null for a key without one
+    private final X509Certificate certificate;
 
     private TestKey(KeyPair pair, List<String> algorithms) {
+        this(pair, algorithms, null);
+    }
+
+    private TestKey(KeyPair pair, List<String> algorithms, X509Certificate certificate) {
         this.pair = pair;
         this.algorithms = algorithms;
+        this.certificate = certificate;
     }
 
     /**
@@ -82,17 +124,135 @@ public final class TestKey {
     }
 
     /**
+     * An RSA key of 2048 bits with a certificate it signs itself, for its common name, valid from a day ago to a day
+     * ahead: a business certificate, a client certificate of TLS, or the certificate of an issuer of others.
+     *
+     * @param commonName the certificate's common name, its subject {@code CN=<commonName>}
+     * @return the key
+     */
+    public static TestKey certified(String commonName) {
+        Objects.requireNonNull(commonName, "commonName");
+        TestKey key = rsa();
+        X500Name subject = new X500Name("CN=" + commonName);
+        return new TestKey(key.pair, key.algorithms, sign(subject, subject, key.pair.getPublic(),
+                key.pair.getPrivate()));
+    }
+
+    /**
+     * A new RSA key whose certificate this key issues: its issuer is this key's certificate's subject, and this key
+     * signs it.
+     *
+     * @param commonName the new certificate's common name
+     * @return the new key
+     * @throws IllegalStateException when this key has no certificate
+     */
+    public TestKey issue(String commonName) {
+        Objects.requireNonNull(commonName, "commonName");
+        X509Certificate issuer = certificate();
+        TestKey key = rsa();
+        return new TestKey(key.pair, key.algorithms, sign(X500Name.getInstance(
+                issuer.getSubjectX500Principal().getEncoded()), new X500Name("CN=" + commonName),
+                key.pair.getPublic(), pair.getPrivate()));
+    }
+
+    // a certificate of a public key, signed with the issuer's private key, valid from a day ago to a day ahead
+    private static X509Certificate sign(X500Name issuer, X500Name subject, PublicKey key, PrivateKey signer) {
+        Instant now = Instant.now();
+        try {
+            return new JcaX509CertificateConverter().getCertificate(new JcaX509v3CertificateBuilder(issuer,
+                    new BigInteger(64, new SecureRandom()).add(BigInteger.ONE), Date.from(now.minus(VALID)),
+                    Date.from(now.plus(VALID)), subject, key)
+                    .build(new JcaContentSignerBuilder(SIGNED_WITH).build(signer)));
+        } catch (GeneralSecurityException | OperatorCreationException e) {
+            throw new IllegalStateException("A certificate cannot be made", e);
+        }
+    }
+
+    /**
+     * The key's certificate.
+     *
+     * @return the certificate
+     * @throws IllegalStateException when the key has none: it was not made with {@link #certified(String)} or
+     *                               {@link #issue(String)}
+     */
+    public X509Certificate certificate() {
+        if (certificate == null) {
+            throw new IllegalStateException("The key has no certificate: make it with certified or issue");
+        }
+        return certificate;
+    }
+
+    /**
+     * The key's certificate as PEM ({@code -----BEGIN CERTIFICATE-----}), with its line breaks.
+     *
+     * @return the text
+     * @throws IllegalStateException when the key has no certificate
+     */
+    public String certificatePem() {
+        return pem(certificate());
+    }
+
+    /**
+     * A certificate as PEM ({@code -----BEGIN CERTIFICATE-----}), with its line breaks: the certificate of a key, or
+     * one a test trusts, such as a simulated server's.
+     *
+     * @param certificate the certificate
+     * @return the text
+     */
+    public static String pem(X509Certificate certificate) {
+        try {
+            return pem("CERTIFICATE", certificate.getEncoded());
+        } catch (GeneralSecurityException e) {
+            throw new IllegalStateException("The certificate cannot be encoded", e);
+        }
+    }
+
+    /**
+     * Writes the key's certificate bundle, as an operator's folder of bundles holds it: the folder
+     * {@code <folder>/<name>} with a {@code secret.properties} that names the passphrase ({@link #PASSPHRASE}), the
+     * private key ({@code key.pem}, PKCS#8 as PEM) and the certificate ({@code cert.pem}), beside those two files.
+     *
+     * @param folder the folder of bundles, which dc's certificate scanner reads
+     * @param name   the bundle's name, the name a text gives it
+     * @return the bundle's folder
+     * @throws IllegalStateException when the key has no certificate
+     * @throws IllegalArgumentException when the name is not that of one folder
+     */
+    public Path bundle(Path folder, String name) {
+        String certificateText = certificatePem();
+        Path bundle = folder.resolve(Objects.requireNonNull(name, "name")).normalize();
+        if (!folder.normalize().equals(bundle.getParent())) {
+            throw new IllegalArgumentException("A bundle's name is that of one folder: " + name);
+        }
+        try {
+            Files.createDirectories(bundle);
+            Files.writeString(bundle.resolve("secret.properties"), "secret.passphrase=" + PASSPHRASE + "\n"
+                    + "private.key=key.pem\n" + "public.certificate=cert.pem\n", StandardCharsets.UTF_8);
+            Files.writeString(bundle.resolve("key.pem"), pem(), StandardCharsets.UTF_8);
+            Files.writeString(bundle.resolve("cert.pem"), certificateText, StandardCharsets.UTF_8);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+        return bundle;
+    }
+
+    /**
      * The key's text, as an operator's secret holds it: PKCS#8 as PEM, with its line breaks.
      *
      * @return the text
      */
     public String pem() {
-        String encoded = Base64.getEncoder().encodeToString(pair.getPrivate().getEncoded());
-        StringBuilder text = new StringBuilder("-----BEGIN PRIVATE KEY-----\n");
+        return pem("PRIVATE KEY", pair.getPrivate().getEncoded());
+    }
+
+    // DER as PEM: Base64 in lines of 64 characters between the label's lines
+    private static String pem(String label, byte[] der) {
+        String encoded = Base64.getEncoder().encodeToString(der);
+        StringBuilder text = new StringBuilder("-----BEGIN ").append(label).append("-----\n");
         for (int at = 0; at < encoded.length(); at += PEM_LINE) {
             text.append(encoded, at, Math.min(encoded.length(), at + PEM_LINE)).append('\n');
         }
-        return text.append("-----END PRIVATE KEY-----\n").toString();
+        return text.append("-----END ").append(label).append("-----\n").toString();
     }
 
     /**
@@ -102,6 +262,15 @@ public final class TestKey {
      */
     public PublicKey publicKey() {
         return pair.getPublic();
+    }
+
+    /**
+     * The private key, for a test that signs with it itself, as a simulated issuer of others does.
+     *
+     * @return the private key
+     */
+    public PrivateKey privateKey() {
+        return pair.getPrivate();
     }
 
     /**
@@ -157,6 +326,7 @@ public final class TestKey {
      */
     @Override
     public String toString() {
-        return "TestKey[" + pair.getPublic().getAlgorithm() + " " + algorithms + "]";
+        return "TestKey[" + pair.getPublic().getAlgorithm() + " " + algorithms
+                + (certificate == null ? "" : " " + certificate.getSubjectX500Principal().getName()) + "]";
     }
 }

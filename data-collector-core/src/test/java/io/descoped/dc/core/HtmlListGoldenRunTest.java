@@ -3,14 +3,10 @@ package io.descoped.dc.core;
 import io.descoped.dc.api.content.ContentStore;
 import io.descoped.dc.api.content.ContentStoreInitializer;
 import io.descoped.dc.core.executor.Worker;
-import io.descoped.dc.test.recorded.RecordedSource;
-import io.descoped.dc.test.server.TestServer;
-import io.descoped.dc.test.server.TestServerExtension;
 import io.descoped.dc.testkit.stream.StreamSnapshot;
+import org.junit.jupiter.api.AutoClose;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.extension.ExtendWith;
 
-import javax.inject.Inject;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
@@ -35,15 +31,15 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  *
  * Run with -Dgolden.update=true to rewrite the golden files after a deliberate change, and read their diff.
  */
-@ExtendWith(TestServerExtension.class)
 class HtmlListGoldenRunTest {
 
     static final String RECORDING = "html-list";
     static final String BUSY = "html-list-busy";
     static final Path GOLDEN = Path.of("src/test/resources/golden/html-list");
 
-    @Inject
-    TestServer testServer;
+    // the recordings, on a host of the test's own, closed after it
+    @AutoClose
+    final Recordings recordings = new Recordings(RECORDING, BUSY);
 
     Map<String, String> configuration() {
         return configuration(RECORDING);
@@ -53,7 +49,7 @@ class HtmlListGoldenRunTest {
         return Map.of(
                 "content.store", "rawdata",
                 "rawdata.client.provider", "memory",
-                "data.collector.http.hostMapping", RecordedSource.hostMapping(testServer, "https://books.example.test", recording));
+                "data.collector.http.hostMapping", recordings.mapping("https://books.example.test", recording));
     }
 
     // one run on a given store, which stays open; null for no iteration limit
@@ -75,12 +71,12 @@ class HtmlListGoldenRunTest {
         return ContentStoreInitializer.open("rawdata", configuration());
     }
 
-    static void assertNoMiss() {
+    void assertNoMiss() {
         assertNoMiss(RECORDING);
     }
 
-    static void assertNoMiss(String recording) {
-        List<String> misses = RecordedSource.requests(recording).stream().filter(line -> line.startsWith("MISS ")).toList();
+    void assertNoMiss(String recording) {
+        List<String> misses = recordings.get(recording).requests().stream().filter(line -> line.startsWith("MISS ")).toList();
         assertTrue(misses.isEmpty(), "requests the recording has no answer for: " + misses);
     }
 
@@ -91,12 +87,12 @@ class HtmlListGoldenRunTest {
 
     @Test
     void htmlList() throws Exception {
-        RecordedSource.reset(RECORDING);
+        recordings.get(RECORDING).reset();
         try (ContentStore contentStore = store()) {
             run(contentStore, null);
             assertNoMiss();
             assertEquals(List.of("GET /books?page=1", "GET /books?page=2", "GET /books?page=3"),
-                    RecordedSource.requests(RECORDING));
+                    recordings.get(RECORDING).requests());
             assertGolden(contentStore);
         }
     }
@@ -105,13 +101,13 @@ class HtmlListGoldenRunTest {
     // The second run resumes the feed at the next page of the last page kept
     @Test
     void htmlListStopAndContinue() throws Exception {
-        RecordedSource.reset(RECORDING);
+        recordings.get(RECORDING).reset();
         try (ContentStore contentStore = store()) {
             run(contentStore, 4);
             run(contentStore, null);
             assertNoMiss();
             assertEquals(List.of("GET /books?page=1", "GET /books?page=2",
-                    "GET /books?page=2", "GET /books?page=3"), RecordedSource.requests(RECORDING));
+                    "GET /books?page=2", "GET /books?page=3"), recordings.get(RECORDING).requests());
             assertGolden(contentStore);
         }
     }
@@ -120,13 +116,13 @@ class HtmlListGoldenRunTest {
     // what it collects from the source that is never busy
     @Test
     void htmlListBusyOnce() throws Exception {
-        RecordedSource.reset(BUSY);
+        recordings.get(BUSY).reset();
         try (ContentStore contentStore = store()) {
             long started = System.nanoTime();
             run(contentStore, null, BUSY);
             assertNoMiss(BUSY);
             assertEquals(List.of("GET /books?page=1", "GET /books?page=2", "GET /books?page=2", "GET /books?page=3"),
-                    RecordedSource.requests(BUSY));
+                    recordings.get(BUSY).requests());
             assertTrue(System.nanoTime() - started >= TimeUnit.MILLISECONDS.toNanos(900), "waited as Retry-After says");
             assertGolden(contentStore);
         }

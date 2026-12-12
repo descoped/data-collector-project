@@ -3,23 +3,45 @@
 
     <modelVersion>4.0.0</modelVersion>
 
+    <!-- the collectors' POM: their group, and never published; it hands out nothing else -->
     <parent>
         <groupId>io.descoped.dc.collectors</groupId>
         <artifactId>data-collector-collectors</artifactId>
         <version>4.0.0-SNAPSHOT</version>
     </parent>
 
-    <artifactId>data-collector-collector-sirius</artifactId>
+    <artifactId>data-collector-collectors-sirius</artifactId>
     <packaging>jar</packaging>
 
-    <name>Data Collector Collector Sirius</name>
-    <description>Skatteetaten's Sirius tax return sharing: its specification, its simulator and their tests. Deprecated, kept for reference. Not published.</description>
+    <name>Data Collector Collectors Sirius</name>
+    <description>The collector of Skatteetaten's Sirius tax return sharing: its specification, the simulated source it
+        runs against and its golden runs. Deprecated, kept for reference. A module of tests alone, on the test kit. Not
+        published, and no part of dc.</description>
+
+    <properties>
+        <!-- the dependency tree and the effective POM, which PluginBoundary reads in the tests -->
+        <plugin-boundary.phase>generate-test-resources</plugin-boundary.phase>
+    </properties>
 
     <dependencies>
+        <!-- the test kit: the case that runs a specification on dc's engine as a deployment does, the host of a
+             simulated source and the boundary -->
         <dependency>
-            <groupId>com.h2database</groupId>
-            <artifactId>h2</artifactId>
-            <version>${h2.version}</version>
+            <groupId>io.descoped.dc</groupId>
+            <artifactId>data-collector-testkit-base</artifactId>
+            <version>${project.version}</version>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>io.descoped.dc</groupId>
+            <artifactId>data-collector-testkit</artifactId>
+            <version>${project.version}</version>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.junit.jupiter</groupId>
+            <artifactId>junit-jupiter</artifactId>
+            <version>${junit.version}</version>
             <scope>test</scope>
         </dependency>
     </dependencies>

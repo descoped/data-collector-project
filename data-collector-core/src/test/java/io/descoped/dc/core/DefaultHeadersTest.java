@@ -2,23 +2,18 @@ package io.descoped.dc.core;
 
 import io.descoped.dc.core.executor.DryRun;
 import io.descoped.dc.testkit.RunStatus;
-import io.descoped.dc.test.server.TestServer;
-import io.descoped.dc.test.server.TestServerExtension;
-import io.descoped.dc.test.simulator.OAuthProvider;
+import io.descoped.dc.testkit.simulator.OAuthIssuer;
 import io.descoped.dc.testkit.simulator.ScriptedSource;
 import io.descoped.dc.testkit.simulator.ScriptedSource.Answer;
 import io.descoped.dc.testkit.simulator.ScriptedSource.Received;
-import io.descoped.dc.test.simulator.Simulator;
 import io.descoped.dc.testkit.Ending;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
-import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
-import javax.inject.Inject;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.time.Duration;
@@ -40,7 +35,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * and every request of an oauth login sends them; a dry run tells what a run would add. A contact or a list of
  * languages that is not one fails the run before it sends anything, naming the key and never the value.
  */
-@ExtendWith(TestServerExtension.class)
 class DefaultHeadersTest {
 
     static final String JSON = "application/json";
@@ -55,9 +49,6 @@ class DefaultHeadersTest {
     static final String XML_BODY = "<r><item><id>1</id></item></r>";
     static final String HTML_BODY = "<!DOCTYPE html><html><body><h2>1</h2><ul><li data-id=\"1\">one</li></ul>"
             + "</body></html>";
-
-    @Inject
-    TestServer testServer;
 
     @TempDir
     Path directory;
@@ -107,7 +98,7 @@ class DefaultHeadersTest {
             "items css 'li' key css 'li::attr(data-id)' | /list.html | text/html, application/xhtml+xml;q=0.9"})
     @Timeout(60)
     void thatTheAcceptIsTheKindThatSplitsTheAnswer(String items, String path, String accept) throws Exception {
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             // the item stream of json-items reads the array the document is
             engineCase.source().script(request -> items.contains("json-items") ? Answer.json("[{\"id\": \"1\"}]")
                     : byPath(request));
@@ -136,7 +127,7 @@ class DefaultHeadersTest {
     @Test
     @Timeout(60)
     void thatTheAcceptOfEachFunctionIsWhatReadsItsAnswer() throws Exception {
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             engineCase.settings().processor(TestProcessors.Recorder.class);
             engineCase.source().script(DefaultHeadersTest::byPath);
 
@@ -234,7 +225,7 @@ class DefaultHeadersTest {
     @Test
     @Timeout(60)
     void thatTheStartAndThePagesOfAFeedEachAcceptWhatTheyRead() throws Exception {
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             engineCase.source().script(DefaultHeadersTest::byPath);
 
             Ending ending = engineCase.run("""
@@ -263,7 +254,7 @@ class DefaultHeadersTest {
     @Test
     @Timeout(60)
     void thatByDefaultDcNamesItselfAndAsksForNoLanguage() throws Exception {
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             engineCase.source().script(DefaultHeadersTest::byPath);
 
             Ending ending = engineCase.run(SIMPLE.formatted("", ""));
@@ -300,7 +291,7 @@ class DefaultHeadersTest {
     @ValueSource(strings = {"https://example.org/bot", "http://example.org", "mailto:ops@example.org"})
     @Timeout(60)
     void thatTheUserAgentNamesTheContactAndTheLanguagesAreSent(String contact) throws Exception {
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             engineCase.configure(CONTACT, contact).configure(LANGUAGE, "nb-NO, nb;q=0.9, en;q=0.8, *;q=0.1");
             engineCase.source().script(DefaultHeadersTest::byPath);
 
@@ -317,7 +308,7 @@ class DefaultHeadersTest {
     @Test
     @Timeout(60)
     void thatTheConfiguredUserAgentReplacesTheWholeValue() throws Exception {
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             engineCase.configure(CONTACT, "https://example.org/bot")
                     .configure("data.collector.http.user-agent", "a-crawler/1");
             engineCase.source().script(DefaultHeadersTest::byPath);
@@ -334,7 +325,7 @@ class DefaultHeadersTest {
     @CsvSource({"true", "false"})
     @Timeout(60)
     void thatALineOfTheSourceOrTheRequestTakesADefaultsPlace(boolean ofTheSource) throws Exception {
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             engineCase.configure(LANGUAGE, "nb").configure(CONTACT, "mailto:ops@example.org");
             engineCase.source().script(DefaultHeadersTest::byPath);
             String lines = """
@@ -358,7 +349,7 @@ class DefaultHeadersTest {
     @Test
     @Timeout(60)
     void thatALoginSendsTheDefaultsAndItsHeadersTakeTheirPlace() throws Exception {
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             engineCase.configure(LANGUAGE, "nb");
             engineCase.source().script(DefaultHeadersTest::byPath);
 
@@ -409,9 +400,9 @@ class DefaultHeadersTest {
     @Test
     @Timeout(60)
     void thatEveryHopOfARedirectSendsTheDefaults() throws Exception {
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             engineCase.configure(LANGUAGE, "nb");
-            engineCase.settings().mapping(OTHER + "=" + Simulator.baseURL(testServer, ScriptedSource.NAME) + "/other");
+            engineCase.settings().mapping(OTHER + "=" + engineCase.sourceUrl() + "/other");
             engineCase.source().script(request -> "/list".equals(request.path())
                     || "/moved".equals(request.path()) ? Answer.text(302, "") : byPath(request));
             engineCase.source().answerHeaders(request -> switch (request.path()) {
@@ -436,11 +427,11 @@ class DefaultHeadersTest {
     @Test
     @Timeout(120)
     void thatTheRequestsOfAnOauthLoginAskForJson() throws Exception {
-        Simulator.oauth().reset();
-        Simulator.oauth().client(OAuthProvider.Client.withSecret("client-1", "a-client-secret"));
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        OAuthIssuer oauth = new OAuthIssuer().client(OAuthIssuer.Client.withSecret("client-1", "a-client-secret"));
+        try (EngineCase engineCase = EngineCase.of()) {
             engineCase.configure(CONTACT, "https://example.org/bot").configure(LANGUAGE, "nb");
-            engineCase.settings().oauth(testServer).bind("client-pw", OAuthProvider.ISSUER)
+            engineCase.serve(oauth);
+            engineCase.settings().bind("client-pw", oauth.issuer())
                     .secrets(directory, Map.of("client-pw", "a-client-secret"));
             engineCase.source().script(DefaultHeadersTest::byPath);
 
@@ -464,8 +455,8 @@ class DefaultHeadersTest {
                     """);
 
             assertEquals(RunStatus.COMPLETED, ending.status(), ending.causes()::toString);
-            assertEquals(2, Simulator.oauth().requests().size(), "the metadata and the token");
-            for (OAuthProvider.Received request : Simulator.oauth().requests()) {
+            assertEquals(2, oauth.requests().size(), "the metadata and the token");
+            for (OAuthIssuer.Received request : oauth.requests()) {
                 assertEquals(JSON, values(request.headers(), "Accept"), request::line);
                 assertEquals(version() + " (+https://example.org/bot)", values(request.headers(), "User-Agent"),
                         request::line);
@@ -479,7 +470,7 @@ class DefaultHeadersTest {
     @Test
     @Timeout(60)
     void thatHtmlToARequestOnlyDcAsksJsonForIsNoBlock() throws Exception {
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             engineCase.source().script(request -> request.repeat() == 0
                     ? new Answer(200, "text/html", HTML_BODY.getBytes(StandardCharsets.UTF_8), Duration.ZERO)
                     : byPath(request));
@@ -502,7 +493,7 @@ class DefaultHeadersTest {
     @CsvSource({"false, COMPLETED", "true, FAILED"})
     @Timeout(60)
     void thatXhtmlReadByXpathIsABlockOnlyByAWrittenAccept(boolean written, RunStatus status) throws Exception {
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             engineCase.source().script(_ -> new Answer(200, "application/xhtml+xml",
                     "<html><body><p><id>1</id></p></body></html>".getBytes(StandardCharsets.UTF_8), Duration.ZERO));
 
@@ -541,7 +532,7 @@ class DefaultHeadersTest {
             "data.collector.http.accept-language | en,, x4711"})
     @Timeout(60)
     void thatAWrongValueFailsTheRunWithoutShowingIt(String key, String value) throws Exception {
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             engineCase.configure(key, value);
             engineCase.source().script(DefaultHeadersTest::byPath);
 

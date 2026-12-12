@@ -17,9 +17,8 @@
 
     <properties>
         <!-- requires: Tika, Undertow and lmdbjava are automatic modules, so javac warns on every requires
-             of them. opens: worker.config is a package of resources only (worker.config/page-test.dc), which
-             javac does not see. Neither can be changed in this module. -->
-        <lint.exclusions>,-opens,-requires-automatic,-requires-transitive-automatic</lint.exclusions>
+             of them, which cannot be changed in this module. -->
+        <lint.exclusions>,-requires-automatic,-requires-transitive-automatic</lint.exclusions>
     </properties>
 
     <dependencies>

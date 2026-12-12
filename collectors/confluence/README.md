@@ -3,7 +3,7 @@
 Confluence Cloud, a product with a public REST API: every space, page, blog post, attachment and comment that a
 service account can read, collected in full, and then by what changed, into one topic. It serves any Confluence Cloud
 site. It is tested against
-`ConfluenceSimulator`, built from Atlassian's published OpenAPI files for the REST API v2 and v1 and the metadata of
+a simulated Atlassian (`simulator.Atlassian`), built from Atlassian's published OpenAPI files for the REST API v2 and v1 and the metadata of
 its issuer, with made-up data. It has not been run against a real site: the list [To verify on a real
 tenant](#to-verify-on-a-real-tenant) says what the simulator had to guess, and it comes first.
 
@@ -181,32 +181,38 @@ header values of a `429`, and a page size of 4 whatever the `limit` (the documen
 
 ## The simulator and the tests
 
-`ConfluenceSources` registers three simulated hosts under the test server, and `ConfluenceSources.hostMapping` sends
-the three origins the texts reach to them:
+The module is a module of tests alone, on dc's test kit (`src/test/java/module-info.java`), and takes nothing else of
+dc but, in its tests, the reader `openapi` (`ConfluenceBoundaryTest`). Each test makes its own simulated Atlassian
+(`simulator.Atlassian`), whose three simulated sources a case serves for the origins the texts reach:
 
-- `AtlassianIssuer`, `https://auth.atlassian.com`: the metadata as Atlassian publishes it, and the token endpoint of the
-  client credentials grant, which takes the client by HTTP Basic or in the form.
-- `ConfluenceSimulator`, `https://api.atlassian.com/ex/confluence/<cloud id>`: the listings with the checks the OpenAPI
-  file gives (`limit` at most 250, the sorts, the statuses and their defaults, the cursor), the page and the blog post,
-  and the download's `302`. A request costs points, and over the pool it is `429`.
+- `AtlassianIssuer`, `https://auth.atlassian.com`, on the kit's `OAuthIssuer`: the metadata as Atlassian publishes
+  it, and the token endpoint of the client credentials grant, which takes the client by HTTP Basic or in the form.
+- `ConfluenceGateway`, `https://api.atlassian.com/ex/confluence/<cloud id>`, and the site's own origin, where the same
+  API has no prefix: the listings with the checks the OpenAPI file gives (`limit` at most 250, the sorts, the statuses
+  and their defaults, the cursor), the page and the blog post, and the download's `302`. A request costs points
+  (`Points`), and over the pool it is `429`.
 - `ConfluenceFiles`, a made-up file host that the download leads to, which keeps what each request carried.
 
-The simulator's clock (`SimulatedClock`) is the worker's too (`WorkerBuilder.clock`), so the time a listing's run
+The simulator's clock (`SimulatedClock`) is the worker's too (`SpecificationCase.clock`), so the time a listing's run
 starts at, which it carries, and the time of a change a test makes are on one clock, which a test stands still.
 
 `ConfluenceSite` is the made-up site: 3 spaces, 12 pages (one with three versions, one archived, one trashed, one with
 55 labels), 2 blog posts, 7 attachments (one archived, one that claims 300 MiB, one whose listing gives no size), 5 footer and 3 inline comments. A test
-changes it (edit, status, purge, a new file, a comment, a renamed space), and `ConfluenceSources.reset()` makes it
+changes it (edit, status, purge, a new file, a comment, a renamed space), and `ConfluenceSite.reset()` makes it
 again.
+
+The tests, a package for each feature (`Confluence` holds what they share: the texts and the case of a run against
+the simulated Atlassian, with its secrets and their bindings):
 
 | Test | What it holds |
 |---|---|
-| `ConfluenceSimulatorTest` | the simulator against the published files: the checks, the cursor, the statuses, the `302`, the points and the `429`, the changes, the issuer |
-| `SpecificationTextsTest` | each text is in the formatter's layout and prints back to its model |
-| `ConfluenceGoldenRunTest` | a full harvest by each text: the requests, and the stream and the pages in `src/test/resources/golden/confluence-full`; a window the task gives with `since`; two later runs after the site changed, the second closer to the first than the ten minutes of overlap: only the new positions and their calls, nothing twice (`confluence-changed`); a harvest stopped in its attachments and resumed, held to the kit's `StreamGuarantees`, whose stream is the full harvest's (`confluence-resumed`) |
-| `ConfluenceDownloadTest` | the bearer token never reaches the file host, by either text; each file is under its attachment's position with its final URL; the large one has no file; a file host that wants the bearer token fails the run and gets none |
-| `ConfluenceLimitsTest` | a `429` within `retry-after.max` is waited and the stream is the golden one; one past it fails the run and names the key, and the next run resumes the harvest in the same topic, which then holds the golden stream |
-| `ConfluenceDraftTest` | the draft of `GET /pages` by the reader `openapi`, from a document made up in the shape of the published v2 file (`confluence-shaped.json` of the reader's tests, since Atlassian's terms grant no licence to keep a cut), run against the simulator beside this collector's text: it lists the default statuses by id to the last page; given this text's status, sort, body and key, it gives the same positions of pages in the same order; a later run of it asks its last page again; the test's comment lists the differences |
+| `simulator.AtlassianTest` | the simulator against the published files: the checks, the cursor, the statuses, the `302`, the points and the `429`, the changes, the issuer |
+| `SpecificationTextsTest` | each text is in the formatter's layout, prints back to its model and passes dc's check; the two texts differ in their login alone |
+| `harvest.HarvestGoldenRunTest` | a full harvest by each text: the requests, and the stream and the pages in `src/test/resources/golden/confluence-full`; a harvest stopped in its attachments and resumed, held to the kit's `StreamGuarantees`, whose stream is the full harvest's (`confluence-resumed`) |
+| `changes.ChangesGoldenRunTest` | a window the task gives with `since`; two later runs after the site changed, the second closer to the first than the ten minutes of overlap: only the new positions and their calls, nothing twice (`confluence-changed`) |
+| `download.DownloadTest` | the bearer token never reaches the file host, by either text; each file is under its attachment's position with its final URL; the large one has no file; a file host that wants the bearer token fails the run and gets none |
+| `limits.LimitsTest` | a `429` within `retry-after.max` is waited and the stream is the golden one; one past it fails the run and names the key, and the next run resumes the harvest in the same topic, which then holds the golden stream |
+| `draft.DraftedPagesTest` | the draft of `GET /pages` by the reader `openapi` (found as dc finds it, `PluginCheck.provider`), from a document made up in the shape of the published v2 file (`src/test/resources/documents/confluence-shaped.json`, a copy of the reader's own with its notice beside it, since Atlassian's terms grant no licence to keep a cut), run against the simulator beside this collector's text: it lists the default statuses by id to the last page; given this text's status, sort, body and key, it gives the same positions of pages in the same order; a later run of it asks its last page again; the test's comment lists the differences |
 
 The golden files are rewritten with `-Dgolden.update=true`; read their diff.
 

@@ -3,16 +3,47 @@
 
     <modelVersion>4.0.0</modelVersion>
 
+    <!-- the collectors' POM: their group, and never published; it hands out nothing else -->
     <parent>
         <groupId>io.descoped.dc.collectors</groupId>
         <artifactId>data-collector-collectors</artifactId>
         <version>4.0.0-SNAPSHOT</version>
     </parent>
 
-    <artifactId>data-collector-collector-moveit</artifactId>
+    <artifactId>data-collector-collectors-moveit</artifactId>
     <packaging>jar</packaging>
 
-    <name>Data Collector Collector MOVEit</name>
-    <description>MOVEit Transfer, a product with a public REST API: its specification, its simulator and their tests. Not published.</description>
+    <name>Data Collector Collectors MOVEit</name>
+    <description>The collector of MOVEit Transfer, a product with a public REST API: its specification, the simulated
+        server it runs against and its golden runs. A module of tests alone, on the test kit. Not published, and no
+        part of dc.</description>
+
+    <properties>
+        <!-- the dependency tree and the effective POM, which PluginBoundary reads in the tests -->
+        <plugin-boundary.phase>generate-test-resources</plugin-boundary.phase>
+    </properties>
+
+    <dependencies>
+        <!-- the test kit: the case that runs a specification on dc's engine as a deployment does, the host of a
+             simulated source and the boundary -->
+        <dependency>
+            <groupId>io.descoped.dc</groupId>
+            <artifactId>data-collector-testkit-base</artifactId>
+            <version>${project.version}</version>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>io.descoped.dc</groupId>
+            <artifactId>data-collector-testkit</artifactId>
+            <version>${project.version}</version>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.junit.jupiter</groupId>
+            <artifactId>junit-jupiter</artifactId>
+            <version>${junit.version}</version>
+            <scope>test</scope>
+        </dependency>
+    </dependencies>
 
 </project>

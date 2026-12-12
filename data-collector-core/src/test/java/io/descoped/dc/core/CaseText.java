@@ -12,7 +12,7 @@ import io.descoped.dc.core.CaseShape.Split;
 import java.util.Locale;
 
 /**
- * The text of the specification of a made-up case, as a file of {@code examples/specs} is written.
+ * The text of the specification of a made-up case, as a file of {@code src/test/specs} is written.
  * <p>
  * A {@code call} is the last step of its block, so no step after a call reads a response (X12, H3a); a feed's steps
  * are its items (X11); an {@code each} splits JSON only (X26). A call below an item

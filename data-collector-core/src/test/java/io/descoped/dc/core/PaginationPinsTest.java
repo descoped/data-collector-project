@@ -3,8 +3,6 @@ package io.descoped.dc.core;
 import io.descoped.dc.api.plan.Diagnostic;
 import io.descoped.dc.api.plan.PlanException;
 import io.descoped.dc.testkit.RunStatus;
-import io.descoped.dc.test.server.TestServer;
-import io.descoped.dc.test.server.TestServerExtension;
 import io.descoped.dc.testkit.simulator.ScriptedSource;
 import io.descoped.dc.testkit.simulator.ScriptedSource.Answer;
 import io.descoped.dc.testkit.simulator.ScriptedSource.Received;
@@ -12,11 +10,9 @@ import io.descoped.dc.testkit.Ending;
 import io.descoped.dc.testkit.Run;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
-import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
-import javax.inject.Inject;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -40,7 +36,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * The feed of most tests: page p (0, 1 and 2) has the items 3p+1, 3p+2 and 3p+3 and the next page p+1; page 3 has
  * none. Each item asks for its document, then stores itself.
  */
-@ExtendWith(TestServerExtension.class)
 class PaginationPinsTest {
 
     static final String TOPIC = "pagination";
@@ -78,9 +73,6 @@ class PaginationPinsTest {
               }
             }
             """;
-
-    @Inject
-    TestServer testServer;
 
     // page p of a feed of the given number of pages with three items each, then an empty page
     static String page(int page, int pages) {
@@ -120,7 +112,7 @@ class PaginationPinsTest {
     // later fails the wait, and one asked for earlier is recorded with an earlier position
     Map<Integer, String> readAhead(int readAhead, Map<Integer, String> expected) throws Exception {
         Map<Integer, String> lastPublishedAtRequest = new ConcurrentHashMap<>();
-        try (EngineCase engineCase = EngineCase.of(testServer).configure(THREADS, "12")) {
+        try (EngineCase engineCase = EngineCase.of().configure(THREADS, "12")) {
             engineCase.settings().readAhead(readAhead);
             engineCase.source().script(request -> {
                 if (ITEMS.equals(request.path())) {
@@ -190,7 +182,7 @@ class PaginationPinsTest {
     void thatTheNextPageIsAskedForOnlyWhenThePageStepsAreDone() throws Exception {
         AtomicBoolean linkReleased = new AtomicBoolean();
         Map<String, Boolean> releasedAtRequest = new ConcurrentHashMap<>();
-        try (EngineCase engineCase = EngineCase.of(testServer).configure(THREADS, "4")) {
+        try (EngineCase engineCase = EngineCase.of().configure(THREADS, "4")) {
             engineCase.settings().readAhead(10);
             engineCase.source().script(request -> {
                 releasedAtRequest.putIfAbsent(request.target(), linkReleased.get());
@@ -244,7 +236,7 @@ class PaginationPinsTest {
     @Test
     @Timeout(120)
     void thatOnOneThreadTheDocumentsAreAskedForInOrderAndEachPageBeforeItsDocuments() throws Exception {
-        try (EngineCase engineCase = EngineCase.of(testServer).configure(THREADS, "1")) {
+        try (EngineCase engineCase = EngineCase.of().configure(THREADS, "1")) {
             engineCase.source().script(PaginationPinsTest::feed);
             engineCase.settings().readAhead(10);
             assertEquals(RunStatus.COMPLETED, engineCase.run(FEED).status());
@@ -266,7 +258,7 @@ class PaginationPinsTest {
     @Test
     @Timeout(120)
     void thatAFeedGivesNothingBackToItsCaller() throws Exception {
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             engineCase.source().script(request -> switch (request.target()) {
                 case "/items?page=0" -> Answer.json("""
                         {"items": [{"id": "1"}], "next": "1"}""");
@@ -322,7 +314,7 @@ class PaginationPinsTest {
     @Test
     @Timeout(120)
     void thatAFeedWithoutItemsPagesOn() throws Exception {
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             engineCase.source().script(request -> Answer.json("0".equals(request.query(PAGE)) ? """
                     {"next": "1"}""" : "{}"));
             Ending ending = engineCase.run(WITHOUT_ITEMS);
@@ -335,7 +327,7 @@ class PaginationPinsTest {
     @Test
     @Timeout(120)
     void thatAFeedWithoutItemsWhoseStopHoldsCompletes() throws Exception {
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             engineCase.source().script(request -> Answer.json("""
                     {"last": true, "next": "1"}"""));
             assertEquals(RunStatus.COMPLETED, engineCase.run(WITHOUT_ITEMS.replace("next fromPage = jq '.next'",
@@ -350,7 +342,7 @@ class PaginationPinsTest {
     @Test
     @Timeout(120)
     void thatACallAfterTheItemsRunsWhileThePageWaitsForItsItems() throws Exception {
-        try (EngineCase engineCase = EngineCase.of(testServer).configure(THREADS, "5")) {
+        try (EngineCase engineCase = EngineCase.of().configure(THREADS, "5")) {
             engineCase.source().script(request -> ITEMS.equals(request.path())
                     ? Answer.json(page(Integer.parseInt(request.query(PAGE)), 3))
                     : Answer.json(DOC));
@@ -442,7 +434,7 @@ class PaginationPinsTest {
     @Test
     @Timeout(120)
     void thatAnItemThatStoresNothingHoldsNothingBackWhenReadingAheadOne() throws Exception {
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             engineCase.source().script(PaginationPinsTest::partsFeed);
             assertEveryPositionThatStoresIsPublished(engineCase, 1);
         }
@@ -452,7 +444,7 @@ class PaginationPinsTest {
     @Test
     @Timeout(120)
     void thatAnItemThatStoresNothingHoldsNothingBackWhenReadingAheadTen() throws Exception {
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             engineCase.source().script(PaginationPinsTest::partsFeed);
             assertEveryPositionThatStoresIsPublished(engineCase, 10);
         }
@@ -495,7 +487,7 @@ class PaginationPinsTest {
     @Test
     @Timeout(120)
     void thatAStopThatReadsAVariableNoPageHasIsRefused() {
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             Diagnostic diagnostic = refused(engineCase, STOP.formatted("max = true"));
 
             assertEquals("variable.unset", diagnostic.code());
@@ -509,7 +501,7 @@ class PaginationPinsTest {
     @Test
     @Timeout(120)
     void thatAStopEndsTheFeedAtThePageItHoldsOn() throws Exception {
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             engineCase.source().script(PaginationPinsTest::onePerPage);
             Ending ending = engineCase.run(STOP.formatted("jq '.last' = true"));
 
@@ -526,7 +518,7 @@ class PaginationPinsTest {
     @ValueSource(strings = {"jq '.page' > true", "jq '.page' > jq '.word'", "jq '.word' <= jq '.word'"})
     @Timeout(120)
     void thatAStopThatOrdersAValueThatIsNotANumberFails(String stop) throws Exception {
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             engineCase.source().script(request -> Answer.json("""
                     {"items": [{"id": "1"}], "next": "1", "page": 0, "word": "secret-word"}"""));
             Ending ending = engineCase.run(STOP.formatted(stop));
@@ -547,7 +539,7 @@ class PaginationPinsTest {
     @Test
     @Timeout(120)
     void thatAStopComparesATextThatReadsAsANumberAsANumber() throws Exception {
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             engineCase.source().script(request -> {
                 int page = Integer.parseInt(request.query(PAGE));
                 return Answer.json("""
@@ -568,7 +560,7 @@ class PaginationPinsTest {
     @ValueSource(ints = {9, 10})
     @Timeout(120)
     void thatAStopComparesTwoNumbersAsNumbers(int totalPages) throws Exception {
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             engineCase.source().script(request -> {
                 int page = Integer.parseInt(request.query(PAGE));
                 return Answer.json("""
@@ -607,7 +599,7 @@ class PaginationPinsTest {
     @ValueSource(ints = {2, 10})
     @Timeout(120)
     void thatAnXPathStopComparesTextsThatReadAsNumbersAsNumbers(int totalPages) throws Exception {
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             engineCase.source().script(request -> {
                 int page = Integer.parseInt(request.query(PAGE));
                 return Answer.xml("""
@@ -643,7 +635,7 @@ class PaginationPinsTest {
     @Test
     @Timeout(120)
     void thatAPageWithoutItemsEndsTheFeedBeforeItsStopIsAsked() throws Exception {
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             engineCase.source().script(request -> Answer.json("""
                     {"items": []}"""));
             Ending ending = engineCase.run(STOP.formatted("jq '.page' > 5"));
@@ -659,7 +651,7 @@ class PaginationPinsTest {
     @Test
     @Timeout(120)
     void thatAFeedWhoseUrlDoesNotReadItsPagingValueIsRefused() {
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             Diagnostic diagnostic = refused(engineCase, STOP.formatted("jq '.last' = true")
                     .replace("items?page=${fromPage}", "items"));
 
@@ -673,7 +665,7 @@ class PaginationPinsTest {
     @Test
     @Timeout(120)
     void thatAStartOfNullAsksForNoPage() throws Exception {
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             engineCase.source().script(PaginationPinsTest::onePerPage);
             Ending ending = engineCase.run(STOP.formatted("jq '.last' = true").replace("start fromPage = 0",
                     "start fromPage = setting 'none'"));
@@ -689,7 +681,7 @@ class PaginationPinsTest {
     @Test
     @Timeout(120)
     void thatThePagingValueIsANumberOnEveryPage() throws Exception {
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             engineCase.source().script(request -> Answer.json("1".equals(request.query(PAGE))
                     ? """
                     {"items": [{"id": "1"}], "next": 1}"""
@@ -720,7 +712,7 @@ class PaginationPinsTest {
     @Test
     @Timeout(120)
     void thatAStartOfAnUnsetVariableIsRefused() {
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             Diagnostic diagnostic = refused(engineCase, """
                     specification PAGINATION "an unset start" {
                       uses api 1, jq 1
@@ -748,7 +740,7 @@ class PaginationPinsTest {
     @Test
     @Timeout(120)
     void thatAFeedsArgumentsAreTheSameOnEveryPage() throws Exception {
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             engineCase.source().script(request -> switch (request.path()) {
                 case "/start" -> Answer.json("""
                         {"y": "from-start"}""");
@@ -787,7 +779,7 @@ class PaginationPinsTest {
     @Test
     @Timeout(120)
     void thatAFeedVariableNothingSetsIsRefused() {
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             Diagnostic diagnostic = refused(engineCase, """
                     specification PAGINATION "no response for the argument" {
                       uses api 1, jq 1

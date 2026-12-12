@@ -1,16 +1,12 @@
 package io.descoped.dc.core;
 
 import io.descoped.dc.testkit.RunStatus;
-import io.descoped.dc.test.server.TestServer;
-import io.descoped.dc.test.server.TestServerExtension;
 import io.descoped.dc.testkit.simulator.ScriptedSource.Answer;
 import io.descoped.dc.testkit.simulator.ScriptedSource.Received;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
-import org.junit.jupiter.api.extension.ExtendWith;
 
-import javax.inject.Inject;
 import java.util.List;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
@@ -24,7 +20,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
  * and one for each page after the first, so on pages of 10 a limit of 26 writes 24 entries. Each test is the text of a specification (EngineCase) against a
  * source it scripts: five pages of ten entries (positions 1 to 50), then an empty page.
  */
-@ExtendWith(TestServerExtension.class)
 class IterationLimitPinsTest {
 
     static final String TOPIC = "limit";
@@ -45,9 +40,6 @@ class IterationLimitPinsTest {
               }
             }
             """;
-
-    @Inject
-    TestServer testServer;
 
     // pages of 10 (positions 10p+1 to 10p+10), five of them, then an empty page
     static Answer pagesOfTen(Received request) {
@@ -73,7 +65,7 @@ class IterationLimitPinsTest {
     // runs the feed with the worker's limit, or none, and the default limit of the configuration, or none; it
     // completes. A case whose run does not complete is closed here, because the test's try does not own it yet
     EngineCase limited(Integer limit, String byDefault) throws InterruptedException {
-        EngineCase engineCase = EngineCase.of(testServer);
+        EngineCase engineCase = EngineCase.of();
         try {
             engineCase.source().script(IterationLimitPinsTest::pagesOfTen);
             engineCase.settings().stopAtNumberOfIterations(limit);

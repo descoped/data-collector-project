@@ -41,10 +41,13 @@ service, except the tests tagged `live` (see [Live tests](#live-tests)), which t
 |---|---|
 | `pom.xml` (root) | Parent and aggregator, `io.descoped.dc:data-collector-project`. The list of modules, the JDK, the version of every dependency (properties), the versions and settings of the plugins (`pluginManagement`), the profiles, the repository of SNAPSHOTs it reads, and the enforcer plugin. |
 | `data-collector-bom/pom.xml` | The BOM. It manages the versions of the SDK's modules and of safe-buffers, and nothing else. |
-| `plugins/<module>` | The plug-ins of this repository (`discarding`, `rawdata`, `css`, `postgres`, `browser`, `sharepoint`), modules of the reactor like the others, each with its documents in its `docs`. Their parent is the root POM, two folders up (`relativePath`). |
+| `plugins/<kind>-<name>` | The plug-ins of this repository (`content-store-discarding`, `content-store-rawdata`, `query-css`, `limits-postgres`, `fetcher-browser`, `connector-sharepoint`, `draft-odata`, `draft-openapi`), modules of the reactor like the others, artifacts `data-collector-<kind>-<name>`, each with its documents in its `docs` when it has a feature of the language. Their parent is the root POM, two folders up (`relativePath`). |
+| `collectors/<name>` | The collectors, one module each of tests alone on the test kit, artifacts `data-collector-collectors-<name>` ([collectors/README.md](../../collectors/README.md)). Their parent is `collectors/pom.xml`, which holds only their group and settings. |
+| `simulators/<provider>` | The simulators of closed sources (`maskinporten`, `entra`, `helseid`, `graph`), framework of the tests on the kit's base alone, artifacts `data-collector-simulator-<provider>`. Their parent is the root POM, two folders up. |
 | `<module>/pom.xml` | The dependencies of the module, its `lint.exclusions`, and the `argLine` of its tests where it needs one. |
-| `<module>/src/main/java/module-info.java` | The module descriptor of every module but testutils, testkit-base, testkit and simulators. |
+| `<module>/src/main/java/module-info.java` | The module descriptor of every module with main code but testutils and testkit, whose descriptor is in `src/main/module` (core compiles its `src/main/java`). A module of tests alone, such as a collector, has its descriptor in `src/test/java`. |
 | `examples/plugin-template` | A plug-in built as an outsider builds one, on the published plug-in API, test kit and BOM; no module of the reactor ([Plug-in template](#ci)). |
+| `examples/embedding` | An application that embeds dc, built as an outsider builds one, on the published core, dsl-model, content store `rawdata`, test kit and BOM; no module of the reactor ([Embedding](#ci)). |
 | `mvnw`, `mvnw.cmd`, `.mvn/wrapper/maven-wrapper.properties` | The Maven wrapper: which Maven is used, and the checksum of its download. |
 | `.mvn/maven.config` | The options of every Maven build: `-T 1C`, the modules in parallel, one thread for each core. |
 | `.github/workflows/ci.yml` | The build in GitHub Actions, the images built and started, and the publication of the SNAPSHOTs. |
@@ -71,7 +74,7 @@ The root POM is the parent of every module and lists them in `<modules>` in the 
 | `data-collector-testkit-base` | `io.descoped.dc.testkit.base` | yes | yes |
 | `data-collector-server-base` | `io.descoped.dc.application` | yes | yes |
 | `data-collector-testutils` | none (class path) | yes | yes |
-| `data-collector-simulators` | none (class path) | no | no |
+| `simulators/<provider>` (`data-collector-simulator-<provider>`) | `io.descoped.dc.simulator.<provider>` | no | no |
 | `data-collector-content-store-discarding` | `io.descoped.dc.content.discarding` | no | yes |
 | `data-collector-content-store-rawdata` | `io.descoped.dc.content.rawdata` | yes | yes |
 | `data-collector-query-css` | `io.descoped.dc.query.css` | no | yes |
@@ -79,26 +82,34 @@ The root POM is the parent of every module and lists them in `<modules>` in the 
 | `data-collector-fetcher-browser` | `io.descoped.dc.fetcher.browser` | no | yes |
 | `data-collector-core` | `io.descoped.dc.core` | yes | yes |
 | `data-collector-testkit` | `io.descoped.dc.testkit` | yes | yes |
+| `data-collector-connector-sharepoint` | `io.descoped.dc.connector.sharepoint` | no | yes |
+| `data-collector-draft-odata` | `io.descoped.dc.draft.odata` | no | yes |
+| `data-collector-draft-openapi` | `io.descoped.dc.draft.openapi` | no | yes |
 | `data-collector-server` | `io.descoped.dc.server` | no | yes |
-| `data-collector-samples` | its submodule `embedding` is `io.descoped.dc.samples.embedding`; the rest are on the class path | no | no |
-| `collectors` | none (class path) | no | no |
+| `data-collector-integration-tests` | none (class path) | no | no |
+| `collectors` | each collector's tests a module of their own, `io.descoped.dc.collectors.<name>.tests` | no | no |
 | `data-collector-coverage` | none (packaging `pom`) | no | no |
 
 What each module holds and how they depend on each other is in [the architecture](architecture.md).
 
-`data-collector-samples` is an aggregator of two submodules (group `io.descoped.dc.samples`): `embedding` and
-`enhetsregisteret-worker`.
-The parent of `embedding` is the root POM, so that it depends on what an application that embeds dc depends on and
-nothing more. The samples and the simulators are neither installed nor deployed (`maven.install.skip`,
-`maven.deploy.skip`), and the samples have no Javadoc (`maven.javadoc.skip`).
-`enhetsregisteret-worker` is built after every module of dc and has each on its class path, which is why
-`SdkBoundaryTest` runs there.
+`data-collector-integration-tests` runs dc on the class path with its plug-ins and the test providers installed from
+`META-INF/services` (packages `io.descoped.dc.integration.<feature>`). It and the simulators are neither installed nor
+deployed (`maven.install.skip`, `maven.deploy.skip`), and it has no Javadoc (`maven.javadoc.skip`). It is built after
+every module of dc and has each on its class path, which is why `SdkBoundaryTest` runs there.
 
-`collectors` is an aggregator of the collectors (group `io.descoped.dc.collectors`), one submodule each: `freg`,
-`sirius`, `toll-tvinn`, `altinn3`, `moveit` and `confluence`. A collector is the specifications of one domain, in its `specs`
+Two folders of `examples` are built as someone outside this repository builds against dc, and are no modules of the
+reactor: the plug-in template (`examples/plugin-template`, [Plug-ins](plugins.md)) and the embedding example
+(`examples/embedding`, [Embedding dc](embedding.md)). Each has a POM of its own with no parent, the BOM and
+`dc.version`, and a CI job of its own builds it against the reactor's build.
+
+`collectors` is the parent and aggregator of the collectors, one submodule each: `brreg`, `graph`, `moveit`, `sirius`,
+`toll-tvinn`, `altinn3`, `freg` and `confluence`. A collector is the specifications of one domain, in its `specs`
 folder, with their tests, the simulator of the source and its golden runs
-([the collectors](../../collectors/README.md)).
-The collectors are tests only and no part of dc: they are neither installed, deployed nor published, as the samples.
+([the collectors](../../collectors/README.md)), a module of tests alone on the test kit whose artifact is
+`data-collector-collectors-<name>`. The collectors' POM gives them their group, `io.descoped.dc.collectors`, and that
+none is published, and nothing else: no dependency, plug-in or argument of the tests, which each collector declares
+for itself.
+The collectors are tests only and no part of dc: they are neither installed, deployed nor published, as the integration tests.
 
 ### One reactor, one version
 
@@ -175,7 +186,7 @@ a time, when a build's log must be read in order or a fault seems to depend on t
 For each module, in reactor order:
 
 1. `enforcer:enforce` checks the JDK (`requireJavaVersion` `${java.version}`, 27 or newer) and Maven. For the root, the
-   BOM and the samples' aggregator, which have packaging `pom`, this is all.
+   BOM, the collectors' aggregator and the coverage, which have packaging `pom`, this is all.
 2. The resources are copied and the main code is compiled, as a named module where there is a `module-info.java`,
    with the rules of [Compiling](#compiling).
 3. The test code is compiled into the module (patch mode), with the same rules and two lint categories fewer.
@@ -240,8 +251,8 @@ the Foreign Function and Memory API, and the client refuses to start without nat
 `native-access.argLine` is `--enable-native-access=io.descoped.safe` in the root POM and comes after
 `${preview.argLine}` in every Surefire `argLine`. A module whose tests make no secrets client sets it empty: the
 API, the DSL, the DSL model, the discarding content store, the CSS query language, the browser fetcher, testutils, testkit-base,
-testkit, simulators and the sample `embedding`. The samples on the class path, where the secrets client is in the unnamed module,
-set it to `--enable-native-access=ALL-UNNAMED`. The tests of the connector `sharepoint` and of the template run on the
+testkit and simulators. The integration tests, on the class path, where the secrets client is in the unnamed
+module, set it to `--enable-native-access=ALL-UNNAMED`. The tests of the connector `sharepoint` and of the template run on the
 module path and keep `io.descoped.safe`.
 
 The root POM's Surefire `argLine` is `@{argLine} ${preview.argLine} ${native-access.argLine} ${tmpdir.argLine}`, where
@@ -251,7 +262,7 @@ of the JVM, because the JDK reads the property once, when it starts; a test that
 Surefire an `argLine` of its own starts it the same way. `@{argLine}` is where the profile `coverage` puts the JaCoCo
 agent, late, when the tests start; the root POM defines `argLine` empty for a build without it. A module that leaves
 out `@{argLine}` reports no coverage. The `argLine`s of the modules add what their tests need: `-Xmx1500m` in core,
-testutils, the server and the samples, `--add-modules` and `--add-reads` for `java.net.http` in the server base and
+testutils, the server and the integration tests, `--add-modules` and `--add-reads` for `java.net.http` in the server base and
 the server, and in the server the opens and exports that lmdbjava and the plug-in tests need.
 
 ### Compiling
@@ -274,7 +285,7 @@ not see. Anything else a module still breaks is listed until its revision emptie
 |---|---|---|
 | `data-collector-core` | `,-requires-automatic` | jackson-jq and the Prometheus client are automatic modules. |
 | `data-collector-server-base` | `,-requires-automatic,-requires-transitive-automatic` | Undertow and the Prometheus client are automatic modules. |
-| `data-collector-server` | `,-opens,-requires-automatic,-requires-transitive-automatic` | Tika, Undertow and lmdbjava are automatic modules; `worker.config` is a package of resources only. |
+| `data-collector-server` | `,-requires-automatic,-requires-transitive-automatic` | Tika, Undertow and lmdbjava are automatic modules. |
 | every other module | empty | The rule of the root POM holds. |
 
 The tests are compiled into their module (patch mode), so the module's lint of exports would reach the test classes.
@@ -288,18 +299,18 @@ The Javadoc plugin runs with doclint `all${doclint.exclusions}` and `failOnWarni
 `--enable-preview` and the release of the compiler. Every public element has Javadoc, and a fault in it fails the
 build. No module sets `doclint.exclusions` now. The Javadoc is not part of the lifecycle: it runs when
 `javadoc:javadoc` is named, as CI's job `Javadoc` does, so a plain `./mvnw verify` does not check it.
-testutils and simulators, which run on the class path, set `detectOfflineLinks` to `false`.
+testutils, which runs on the class path, sets `detectOfflineLinks` to `false`.
 
 ### JPMS
 
-Every module but testutils and simulators is a named module, the sample `embedding` too, and the test kit's two:
+Every module with main code but testutils is a named module, and the test kit's two:
 `io.descoped.dc.testkit.base` and `io.descoped.dc.testkit`, whose `module-info.java` is in `src/main/module`: core
 compiles the kit's `src/main/java` into its own tests, where javac would read a descriptor it found there. Which module
 requires which, and the rules of `requires transitive`, `provides`, `uses` and `META-INF/services`, are in [the
 architecture](architecture.md). The build checks them in four places: the compiler, which reads each descriptor;
 `PluginApiTest` (data-collector-api), which holds what the plug-in API may expose; `EmbeddingApiTest`
 (data-collector-core), `TestKitApiTest` (data-collector-testkit) and `TestKitBaseApiTest` (data-collector-testkit-base),
-which hold the embedding API and the test kit; and `SdkBoundaryTest` (enhetsregisteret-worker), which reads the
+which hold the embedding API and the test kit; and `SdkBoundaryTest` (data-collector-integration-tests), which reads the
 descriptor, classes and resources of every module from the built reactor and holds the boundary between the SDK and the
 plug-ins, with each plug-in's own `PluginBoundary` test, which reads the plug-in's classes, resolved dependencies and
 effective POM; a plug-in's POM sets `plugin-boundary.phase` to `generate-test-resources`, so the root POM's executions
@@ -336,18 +347,18 @@ the root POM's property of the same name, which `-P full` changes and `-D` on th
 
 | Suite | Module | Property | Fast | Full |
 |---|---|---|---|---|
-| `GeneratedCasesTest`, made-up specifications | data-collector-core | `comparison.cases` | 40 | 400 |
-| `GeneratedCasesTest`, made-up crawls | data-collector-core | `comparison.crawls` | 20 | 200 |
-| `GeneratedCasesTest`, made-up listings | data-collector-core | `comparison.listings` | 20 | 200 |
-| `SpendingCasesTest`, made-up budgets | data-collector-core | `comparison.spendings` | 30 | 300 |
-| `GeneratedWalksTest`, made-up walks of `catalog 1` | data-collector-samples/enhetsregisteret-worker | `comparison.walks` | 20 | 200 |
+| `GeneratedCasesTest`, made-up specifications | data-collector-core | `engine.cases` | 40 | 400 |
+| `GeneratedCasesTest`, made-up crawls | data-collector-core | `engine.crawls` | 20 | 200 |
+| `GeneratedCasesTest`, made-up listings | data-collector-core | `engine.listings` | 20 | 200 |
+| `SpendingCasesTest`, made-up budgets | data-collector-core | `limits.spendings` | 30 | 300 |
+| `GeneratedWalksTest`, made-up walks of `catalog 1` | data-collector-integration-tests | `connector.walks` | 20 | 200 |
 | `GeneratedGrammarTest`, made-up connectors | data-collector-dsl-model | `grammar.cases` | 20 | 200 |
 | `GeneratedDraftsTest`, made-up outlines | data-collector-dsl-model | `draft.cases` | 20 | 200 |
-| `SharePointWalksTest`, made-up walks of a tenant | plugins/data-collector-connector-sharepoint | `sharepoint.walks` | 10 | 100 |
+| `SharePointWalksTest`, made-up walks of a tenant | plugins/connector-sharepoint | `sharepoint.walks` | 10 | 100 |
 
 The full counts are the tests' own defaults, so a test run from an IDE is full. Case n is made from the seed and n
 alone, so it is the same case in either tier: a case that fails in a full run runs again alone with its `-D...case=n`
-(`comparison.case`, `.crawl`, `.listing`, `.spending`, `.walk`, `grammar.case`, `draft.case`, `sharepoint.walk`).
+(`engine.case`, `.crawl`, `.listing`, `limits.spending`, `connector.walk`, `grammar.case`, `draft.case`, `sharepoint.walk`).
 What a suite checks of the whole set, that its cases cover every shape and every kind of fault, holds only at the
 full count, so the fast tier leaves it out.
 
@@ -363,7 +374,7 @@ The tag filter is Surefire's `excludedGroups`, from the property `surefire.exclu
 ### JUnit 6, in patch mode
 
 The tests are JUnit 6 (`junit.version`), run by Surefire 3.6.1. In a named module the tests are compiled into the
-module and run on the module path, patched into it. testutils, simulators and the samples other than `embedding` are
+module and run on the module path, patched into it. testutils and the integration tests are
 not modules, and their tests run on the class path.
 
 The tests of a plug-in that need nothing but what the plug-in gives dc (the query language `css`, the content store
@@ -379,9 +390,9 @@ the file of arguments it writes, exports to the class path every package a modul
 the API's loader among them, so the kit's `PluginCheck` reaches it with no flag of the POM's. There reflection reaches
 every member of the kit, so the kit's jars hold no class that gives out a type of core, whatever its visibility
 (`TestKitApiTest`): what dc's own tests reach of a case's worker (`CaseEngine`) is in
-`data-collector-testkit/src/engine/java`, which core and the samples compile into their tests. `PluginBoundary` refuses an
-`argLine` or a compiler's argument that changes a module of dc. Core opens four packages to every module, for its
-tests; `OpenPackagesTest` holds them to the tests' anchor class alone. Every plug-in has a test that loads it as the server loads it
+`data-collector-testkit/src/engine/java`, which core and the integration tests compile into their tests. `PluginBoundary` refuses an
+`argLine` or a compiler's argument that changes a module of dc. Core opens one package to every module, `io.descoped.dc.core`,
+for its tests; `OpenPackagesTest` holds it to the tests' anchor class alone. Every plug-in has a test that loads it as the server loads it
 (`PluginCheck.assertLoads`).
 
 The root POM gives every test a timeout of 5 minutes (`junit.jupiter.execution.timeout.default`, from
@@ -402,13 +413,13 @@ for n in $(seq 1 10); do ./mvnw -B -q verify || break; done
 
 `data-collector-testutils` starts dc's Undertow application as a test server (`TestServer`), with the controllers,
 services and components the test class path lists in `META-INF/services`. A test class takes it with
-`@ExtendWith(TestServerExtension.class)` and gets the server and its client injected. Each server listens on a port
-the system chooses. Tests without a configuration profile or override share one server, and a test method with one
-gets a server of its own. The servers also serve the sources a test runs against: the scripted source
-(`Simulator.scripted()`), the site a crawl test lays out (`Simulator.site()`), the scripted OAuth issuer
-(`Simulator.oauth()`), the recorded sources (`RecordedSource`), the simulated Maskinporten of the simulators module, and
-each collector's simulator, which its own tests register. What
-each of them does is in [the test kit](testkit.md).
+`@ExtendWith(TestServerExtension.class)` and gets the server and its client injected. Every such class in a JVM shares
+one server, on a port the system chooses; a test that needs a server of another configuration makes one itself (`new
+TestServer(configuration, port)`). The test servers serve dc's endpoints only. The sources a test runs against are the
+kit's, each on a host of the test's own that closes with it (`SourceHost`): a case's scripted source, a site a crawl
+test lays out (`SimulatedSite`, which testutils' `Sites` serves for every origin a test names), the recorded answers of
+a source (`RecordedSource`), and the event feed that core's and the server's tests read (`EventFeed`, `/api/events` and
+`/api/large-array`, `EventFeed.serve()`). What each of them does is in [the test kit](testkit.md).
 
 The test servers keep their LMDB under the module's `target/test-server`, the store of host state
 (`lmdb/_host-limits`) among it. The first test server of a JVM removes that store, so no block or learned limit of an
@@ -420,8 +431,8 @@ servers a directory of its own.
 An engine test is written against the text of a [specification](../glossary.md#specification) and what a caller can
 see: the [stream](../glossary.md#content-stream) and its pages, the requests the source got, and how the run ended. It
 never names a class of the engine. `EngineCase` (data-collector-core's tests) is the test kit's `SpecificationCase` with
-what only dc's own tests ask of the engine: it runs a text against the scripted source, and the kit builds every
-worker from the model of the text. What an author of specifications needs goes in the kit; what names a class of the
+what only dc's own tests ask of the engine: it runs a text against a scripted source of its own, on a host of its own
+that closes with it, and the kit builds every worker from the model of the text. What an author of specifications needs goes in the kit; what names a class of the
 engine stays in `EngineCase`. A test that needs a model takes it from a text too (`TextModels`), and a test reads a
 worker's services through `WorkerInternals`.
 
@@ -436,8 +447,8 @@ a host. A test of an odd behaviour the engine keeps on purpose carries `@Tag("od
 
 ### The golden runs
 
-The golden runs hold the feature set: what every example specification in `examples/specs` and the server's
-`worker.config/page-test.dc` collects, dc still collects. Each `*GoldenRunTest` class of data-collector-core starts from
+The golden runs hold the feature set: what every example specification in core's `src/test/specs` and the server's
+`src/test/resources/page-test.dc` collects, dc still collects. Each `*GoldenRunTest` class of data-collector-core starts from
 the example's text, read into the model, runs it with the task settings the example has (`ExampleSettings`: its
 read-ahead and its limit) against recorded or simulated answers, and compares what it published with the files in
 `src/test/resources/golden/<example>/`. Most runs are also made as a stop and a continue on one store, which must
@@ -448,26 +459,32 @@ counts from its own start.
 
 | Test | Examples |
 |---|---|
-| `BrregGoldenRunTest` | the three Enhetsregisteret examples, against answers recorded from the public API |
 | `HtmlListGoldenRunTest` | `html-list-spec.dc`, the example of the query language `css` |
 | `ExtractJobGoldenRunTest` | `extract-job-spec.dc`, an extract job made by a journey by requests, against a recorded register of a made-up company; a run stopped after the hand-over goes on without making the job again |
 | `ChangedRecordsGoldenRunTest` | `changed-records-spec.dc`, three runs four minutes apart on the worker's clock, each asking from when the pass before started less ten minutes, against a recorded made-up source of records |
-| `DriveDeltaGoldenRunTest` | `drive-delta-spec.dc`, a delta of a drive simulated from Microsoft Graph's public documentation: a run, the drive changes, a run from the carried delta link; and with `drive-delta-resync`, a third run whose delta link has expired (`410`), so the drive is listed again |
 | `SiteCrawlGoldenRunTest` | `site-crawl-spec.dc`, a crawl |
 | `PageTestGoldenRunTest` | the server's `page-test.dc` |
 
-Each collector has golden runs of its own specifications, against its simulator, in the same form
-(`collectors/<collector>/src/test/resources/golden`). They run on the class path, where dc's `User-Agent` names no
-version, so their files have `data-collector` where core's have `data-collector/*`.
+Each collector has golden runs of its own specifications, against recordings or a simulator of its source, in the same
+form (`collectors/<collector>/src/test/resources/golden`): `brreg` the three Enhetsregisteret specifications against
+answers recorded from the public API, `graph` the delta of a drive simulated from Microsoft Graph's public
+documentation (a run, the drive changes, a run from the carried delta link; and a third run whose delta link has
+expired, `410`, so the drive is listed again), `moveit` the files of a folder against a MOVEit Transfer server
+simulated from its public REST API reference, `sirius` the events and tax returns of both stages against a source
+simulated from the event lists' OpenAPI, `toll-tvinn` the clearance feed through Maskinporten and with a business
+certificate against a feed simulated in the shape its specifications expect. A collector whose tests are a named
+module (`brreg`, `graph`, `moveit`, `sirius`, `toll-tvinn`) runs on the module path through the test kit, and its files have `data-collector/*` as core's do; the others still
+run on the class path, where dc's `User-Agent` names no version, so their files have `data-collector`. The golden runs of a
+collector do not see core's compile of the queries (`CompiledRun`), which core's own golden runs assert.
 
 `-Dgolden.update=true` rewrites every golden file a run compares, after a deliberate change. A pull request that moves
 a golden file shows the difference and says why. The answers of Enhetsregisteret are recorded again with
-`python3 data-collector-core/src/test/recording/record-brreg.py`, run from the repository root.
+`python3 collectors/brreg/src/test/recording/record-brreg.py`, run from the repository root.
 
 The tests of data-collector-dsl and data-collector-dsl-model read every example too (each module's `DocumentsTest`,
 against its golden syntax tree or model), and core checks every example with no diagnostic
-(`SpecificationCheckTest`), each finding the repository root by `examples/specs`. So a change that breaks an example
-fails the build.
+(`SpecificationCheckTest`), each finding the repository root by the Maven wrapper's
+`.mvn/wrapper/maven-wrapper.properties`, which only the root has. So a change that breaks an example fails the build.
 `LanguageDocumentsTest` (core) checks the JSON documents and the tables of `docs/language` against the tables of the
 language, and `-Dgolden.update=true` writes them (see [the language in code](language.md)).
 
@@ -482,8 +499,8 @@ the stream (`CaseGuarantees`, with the kit's `StreamGuarantees`). It also runs 2
 recrawled on its unchanged site, and the recrawl is held to the crawl. And it runs 200 made-up specifications of more than
 one listing (`ListingGenerator`, from a random of its own, so the 400 cases stay as they are): a list then a feed, two
 lists, two feeds, a job created again with a new id. Each runs three times on one topic, with a fault, resumed, and
-after its source grew, held message for message to `ListingOracle`; `-Dcomparison.listing=…` runs one,
-`-Dcomparison.listings=…` more. The same seed and number give the same case on every machine. These are the counts
+after its source grew, held message for message to `ListingOracle`; `-Dengine.listing=…` runs one,
+`-Dengine.listings=…` more. The same seed and number give the same case on every machine. These are the counts
 of the full tier; the fast tier runs 40 cases, 20 crawls and 20 listings (see [Test tiers](#test-tiers)).
 
 A case that breaks a guarantee is made smaller (`CaseShrinker`) and printed with its seed and number, its text, the
@@ -492,13 +509,13 @@ script of its source and its outcome. These system properties run other cases:
 ```sh
 # one case again, alone
 ./mvnw test -pl data-collector-core -am -Dtest=GeneratedCasesTest -Dsurefire.failIfNoSpecifiedTests=false \
-    -Dcomparison.seed=1 -Dcomparison.case=137
+    -Dengine.seed=1 -Dengine.case=137
 # one crawl again, alone
 ./mvnw test -pl data-collector-core -am -Dtest=GeneratedCasesTest -Dsurefire.failIfNoSpecifiedTests=false \
-    -Dcomparison.seed=1 -Dcomparison.crawl=42
+    -Dengine.seed=1 -Dengine.crawl=42
 # another seed, and more cases and crawls
 ./mvnw test -pl data-collector-core -am -Dtest=GeneratedCasesTest -Dsurefire.failIfNoSpecifiedTests=false \
-    -Dcomparison.seed=7 -Dcomparison.cases=2000 -Dcomparison.crawls=1000
+    -Dengine.seed=7 -Dengine.cases=2000 -Dengine.crawls=1000
 ```
 
 The test is never weakened to hide a broken case. Only a run of at least the full set also checks that the cases
@@ -529,19 +546,19 @@ environment variable is not set, so a build without them passes. CI starts all t
 
 | Test | Service | Environment |
 |---|---|---|
-| `PostgresHostStateStoreTest` (data-collector-limits-postgres) | PostgreSQL 18 | `DC_LIMITS_POSTGRES_HOST` (without it the tests skip), `DC_LIMITS_POSTGRES_PORT`, `DC_LIMITS_POSTGRES_USER`, `DC_LIMITS_POSTGRES_DATABASE`, `DC_LIMITS_POSTGRES_PASSWORD` |
+| `PostgresHostStateStoreContractTest` (data-collector-limits-postgres) | PostgreSQL 18 | `DC_LIMITS_POSTGRES_HOST` (without it the tests skip), `DC_LIMITS_POSTGRES_PORT`, `DC_LIMITS_POSTGRES_USER`, `DC_LIMITS_POSTGRES_DATABASE`, `DC_LIMITS_POSTGRES_PASSWORD` |
 | `LightpandaTest` (data-collector-fetcher-browser) | Lightpanda, its DevTools endpoint | `DC_BROWSER_ENDPOINT` (`ws://127.0.0.1:9222/`), `DC_BROWSER_SITE_HOST` (the host the browser reaches the test's site by, `host.docker.internal`), `DC_BROWSER_SITE_BIND` (the address the site listens on, `127.0.0.1` by default) |
 | `ChromiumTest` (data-collector-fetcher-browser) | Chromium (`chromedp/headless-shell`) behind a Squid egress proxy | `DC_CHROMIUM_ENDPOINT` (`http://127.0.0.1:9223`), `DC_CHROMIUM_EGRESS` (the proxy as the browser reaches it, `http://egress:3128`), and the two `DC_BROWSER_SITE_*` |
 
 To run them on a workstation, start the services as the steps `Lightpanda` and `Chromium` of `ci.yml` do (the same
-images by digest, the same flags; Squid with `plugins/data-collector-fetcher-browser/src/test/egress/squid.conf`), and give the
+images by digest, the same flags; Squid with `plugins/fetcher-browser/src/test/egress/squid.conf`), and give the
 same variables. A PostgreSQL 18 on localhost is enough for the first:
 
 ```sh
 docker run -d --name dc-postgres -e POSTGRES_USER=dc -e POSTGRES_DB=dc -e POSTGRES_PASSWORD=dc \
     -p 127.0.0.1:5432:5432 postgres:18
 DC_LIMITS_POSTGRES_HOST=localhost DC_LIMITS_POSTGRES_USER=dc DC_LIMITS_POSTGRES_DATABASE=dc \
-    DC_LIMITS_POSTGRES_PASSWORD=dc ./mvnw verify -pl plugins/data-collector-limits-postgres -am
+    DC_LIMITS_POSTGRES_PASSWORD=dc ./mvnw verify -pl plugins/limits-postgres -am
 ```
 
 The plug-ins' tests extend the contracts of their kinds (`FetcherContract`, `HostStateStoreContract`, ...), which
@@ -557,15 +574,14 @@ gives to Surefire's `groups` and `excludedGroups`; the profile `live` sets the f
 
 | Test | Module |
 |---|---|
-| `EnhetsregisteretWorkerTest`, `EnhetsregisteretUpdatesWorkerTest`, `DownloadEnhetregisterWorkerTest` | `data-collector-samples/enhetsregisteret-worker` |
-| `HostLimiterSoakTest` | `data-collector-samples/enhetsregisteret-worker` |
-| `RunPinsTest.thatTheBrregDownloadIsReadWithJsonItems` | `data-collector-core` |
+| `EnhetsregisteretWorkerTest`, `EnhetsregisteretUpdatesWorkerTest`, `DownloadEnhetsregisteretWorkerTest` | `collectors/brreg` |
+| `HostLimiterSoakTest` | `collectors/brreg` |
 
 To run one live test, keep `-P live`, or the tag filter leaves it out and the build passes without running it:
 
 ```sh
-./mvnw verify -P live -pl data-collector-core -am \
-    -Dtest='RunPinsTest#thatTheBrregDownloadIsReadWithJsonItems' -Dsurefire.failIfNoSpecifiedTests=false
+./mvnw verify -P live -pl collectors/brreg -am \
+    -Dtest=DownloadEnhetsregisteretWorkerTest -Dsurefire.failIfNoSpecifiedTests=false
 ```
 
 The bulk download of Enhetsregisteret alone takes over an hour.
@@ -585,12 +601,13 @@ limits {
 
 It runs for a bounded time, `-Dsoak.duration` (an ISO-8601 duration, `PT20M` by default and at most `PT30M`), and is
 then stopped. It asserts only what a real host cannot make flaky: the run ends by its stop or completes, no
-[block](../glossary.md#block), the limit never above the caps nor the spacing of the rate, and every place given back.
-It never asserts a latency. Every decision of the limiter is written to `target/limits-soak/<host>.jsonl`, one JSON
-object a line, with numbers and the host only (`LimitsRecord`). A short run:
+[block](../glossary.md#block), the limit never above the caps nor the spacing of the rate, and every request the run
+sent ended, answered or failed. It never asserts a latency. Every decision of the limiter is written to
+`target/limits-soak/<host>.jsonl`, one JSON object a line, with numbers and the host only (`LimitsRecord`, heard
+through the engine observer the collector's tests provide, `LimitsObserver`). A short run:
 
 ```sh
-./mvnw verify -P live -pl data-collector-samples/enhetsregisteret-worker -am -Dtest=HostLimiterSoakTest \
+./mvnw verify -P live -pl collectors/brreg -am -Dtest=HostLimiterSoakTest \
     -Dsurefire.failIfNoSpecifiedTests=false -Dsoak.duration=PT2M
 ```
 
@@ -631,10 +648,11 @@ The jobs, in the order they start:
 | Job | What it does |
 |---|---|
 | `Compile` (`compile`) | Builds the reactor once: `./mvnw --update-snapshots install -DskipTests -P coverage -Dmaven.install.skip=false`, into the runner's own local repository, which is thrown away with it. `--update-snapshots` takes a SNAPSHOT dependency at its newest build. It hands on the artifact `build`: every module's `target` folder and `io/descoped` of the local repository (dc's modules as installed, the Descoped libraries as resolved), each a `tar.zst`. It then takes dc's modules out of the repository and saves the Maven cache (`~/.m2/repository` and `~/.m2/wrapper`, keyed on every `pom.xml` and the wrapper's properties), once for each set of POMs; a pull request reads master's when its POMs are master's. |
-| `Test (...)` (`test`) | Seven jobs at once, each about as long as the others: core twice, its tests split by name with Surefire's `-Dtest` (its golden runs, made-up cases and limits; the rest); `SharePoint`; `server`; `browser, PostgreSQL and the collectors` (but Confluence); `samples`; and `the language, the test kit, Confluence and the rest`, which takes every module the others do not name, so a new module is tested without a change to the workflow. Each restores the build, runs `./mvnw --no-snapshot-updates verify -pl <its modules>` (with `-P coverage` when the analysis runs, its JaCoCo data kept for SonarCloud, and `-P full` in the full tier), and starts only the services its tests need: the third starts PostgreSQL, Lightpanda and Chromium and sets the `DC_*` variables of [Tests that need a service](#tests-that-need-a-service). |
+| `Test (...)` (`test`) | Seven jobs at once, each about as long as the others: core twice, its tests split by name with Surefire's `-Dtest` (its golden runs, made-up cases and limits; the rest); `SharePoint`; `server`; `browser and PostgreSQL`; `integration tests`; and `the language, the test kit, the collectors and the rest`, which takes every module the others do not name, so a new module is tested without a change to the workflow. Each restores the build, runs `./mvnw --no-snapshot-updates verify -pl <its modules>` (with `-P coverage` when the analysis runs, its JaCoCo data kept for SonarCloud, and `-P full` in the full tier), and starts only the services its tests need: `browser and PostgreSQL` starts PostgreSQL, Lightpanda and Chromium and sets the `DC_*` variables of [Tests that need a service](#tests-that-need-a-service). |
 | `Made-up cases on one processor` | In the full tier only: `GeneratedCasesTest` of core again, at its full counts (`-P full`), with `JDK_JAVA_OPTIONS=-XX:ActiveProcessorCount=1` and `-Djacoco.skip=true`. |
 | `Javadoc` | `./mvnw javadoc:javadoc` of every module, doclint's warnings failing it. |
 | `Plug-in template` | Builds `examples/plugin-template` with `-f` and `--no-snapshot-updates`, as an outsider builds a plug-in, on the plug-in API, the test kit and the BOM that `Compile` installed: on the branch's artifacts, never on a newer SNAPSHOT of maven.descoped.io. On a machine of your own, install them into a folder you throw away: `-Dmaven.repo.local=<folder> --no-snapshot-updates install -pl data-collector-bom,data-collector-testkit -am -DskipTests`, then the template's build with the same two options. |
+| `Embedding` | Builds `examples/embedding` in the same way, on core, dsl-model, the content store `rawdata`, the test kit and the BOM that `Compile` installed; on a machine of your own, as the template, with `data-collector-core,data-collector-dsl-model,plugins/content-store-rawdata` beside the BOM and the kit in `-pl`. |
 | `Images` | Builds the three images (`regular`, `distroless`, `debug`) from the build's jars for the runner's platform, pushes none, checks each (below), and starts the stack. |
 | `SonarCloud` (`sonar`) | After the test jobs, on a pull request and a push to `master`: their JaCoCo data put back at each module (core's two jobs' joined), then `verify -DskipTests` with `-P sonar,coverage`, which writes each module's report and the reactor's (`data-collector-coverage`) without compiling again, and the scanner with the secret `SONARCLOUD_TOKEN`. On a pull request it waits for the quality gate (`sonar.qualitygate.wait`) and fails the build when the gate fails. On `master` it has `continue-on-error`, so an outage or a fault of the token does not fail master's build. A pull request from a fork gets no secrets, so it is built and tested but not analysed. |
 | `Build (JDK 27)` (`build`) | Passes when every job above passed or was left out on purpose (`SonarCloud`; `Made-up cases on one processor` in the fast tier, which in the full tier must pass); the check `release.yml` asks for by name. |
@@ -660,7 +678,7 @@ The job `Images` checks, for each of the three images, that:
 
 - it has OpenSSL 3 (`libssl.so.3`), which the Google and AWS secret stores need;
 - nothing under `/opt/dc` belongs to another user than root or can be written by group or others;
-- its check command (`java @/opt/dc/check.args`) finds `examples/specs/enhetsregisteret-test-spec.dc`,
+- its check command (`java @/opt/dc/check.args`) finds `collectors/brreg/specs/enhetsregisteret-test-spec.dc`,
   `data-collector-server/src/test/resources/check/browser.dc` and the example of the connector sharepoint valid and
   ends with 0, and prints the diagnostic `spec.unknown-feature` for `check/unknown-feature.dc` and ends with 1, each
   on one line;
@@ -693,7 +711,7 @@ the workflows. One job per language:
 |---|---|
 | `java-kotlin` | Manual: `./mvnw --batch-mode --no-transfer-progress --update-snapshots test-compile` on JDK 27, so the class path is Maven's and each module is extracted as it compiles, preview features included. |
 | `actions` | None: the workflows. |
-| `python` | None: `data-collector-core/src/test/recording/record-brreg.py`. |
+| `python` | None: `collectors/brreg/src/test/recording/record-brreg.py`. |
 
 The default setup extracts Java without a build on another JDK, guesses the class path, and scans every source file at
 once, so the `module-info.java` files of the modules clash and only one of each is scanned. That is why the build is
@@ -769,7 +787,7 @@ offers a later major when there is one.
 The job `snapshot` of `ci.yml` publishes the SNAPSHOTs of the modules, each jar with its sources jar, to Descoped's
 repository of SNAPSHOTs in AWS CodeArtifact, which is read publicly at <https://maven.descoped.io/>. They are for
 development across repositories: a plug-in or an application built against the SDK (see
-[the SDK](sdk.md#depending-on-the-sdk)). Every module is published but the samples, the collectors and the
+[the SDK](sdk.md#depending-on-the-sdk)). Every module is published but the integration tests, the collectors and the
 simulators. Only CI publishes; no developer deploys by hand.
 
 It runs when `build` has passed, and only:

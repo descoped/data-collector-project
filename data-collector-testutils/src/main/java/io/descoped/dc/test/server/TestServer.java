@@ -23,8 +23,7 @@ import java.util.stream.Stream;
  * it) is removed, so no block or learned limit of an earlier build holds. The servers after it in the JVM share what
  * it keeps; a test of what outlives a restart gives its servers a directory of its own.
  * <p>
- * Stable, as a part of the test kit (docs/developer/testkit.md): from the first SDK release a minor version only
- * adds to it.
+ * Part of the harness of dc's own tests, not of the test kit: it may change in any version.
  */
 public class TestServer implements TestUriResolver {
 

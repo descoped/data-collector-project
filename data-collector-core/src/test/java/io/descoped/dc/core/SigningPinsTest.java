@@ -3,9 +3,7 @@ package io.descoped.dc.core;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.descoped.dc.testkit.RunStatus;
-import io.descoped.dc.test.closed.TestCertificates;
-import io.descoped.dc.test.server.TestServer;
-import io.descoped.dc.test.server.TestServerExtension;
+import io.descoped.dc.testkit.key.TestKey;
 import io.descoped.dc.testkit.simulator.ScriptedSource.Answer;
 import io.descoped.dc.testkit.simulator.ScriptedSource.Received;
 import io.descoped.dc.testkit.Ending;
@@ -13,10 +11,8 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
-import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
 
-import javax.inject.Inject;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.security.Signature;
@@ -34,13 +30,12 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /*
  * Pins of the token request of an oauth login, as a closed source (Maskinporten) receives it: the form with the grant
  * in it, and the grant's header and claims, decoded, with the lines of the login filled in from the parameters of the
- * specification. JwtGrantPinTest pins the grant against the simulated Maskinporten; these runs are from text,
+ * specification. JwtGrantPinsTest pins the grant against the simulated Maskinporten; these runs are from text,
  * against the scripted source, which serves the issuer's metadata and keeps the bytes.
  *
- * The bundle is made by TestCertificates in a directory the case gives the worker, as the server gives its
+ * The bundle is made by the kit's TestKey in a directory the case gives the worker, as the server gives its
  * certificate directory.
  */
-@ExtendWith(TestServerExtension.class)
 class SigningPinsTest {
 
     static final String BUNDLE = "test-certs";
@@ -77,23 +72,20 @@ class SigningPinsTest {
             }
             """;
 
-    static TestCertificates.Material material;
-
-    @Inject
-    TestServer testServer;
+    static TestKey material;
 
     @TempDir
     Path scanDir;
 
     @BeforeAll
     static void generate() throws Exception {
-        material = TestCertificates.generate("dc-signing-pins");
+        material = TestKey.certified("dc-signing-pins");
     }
 
     // the token request of a run of the specification
     Received grant() throws Exception {
-        TestCertificates.pemBundle(scanDir, BUNDLE, material);
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        material.bundle(scanDir, BUNDLE);
+        try (EngineCase engineCase = EngineCase.of()) {
             engineCase.settings().certificates(scanDir).bind(BUNDLE, "https://source.test/");
             engineCase.source().script(request -> switch (request.path()) {
                 case "/.well-known/oauth-authorization-server" -> Answer.json("{\"issuer\": \"https://source.test/\","

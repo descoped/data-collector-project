@@ -1,18 +1,13 @@
 package io.descoped.dc.test.server;
 
 import io.descoped.dc.test.client.TestClient;
-import org.junit.jupiter.api.extension.AfterTestExecutionCallback;
 import org.junit.jupiter.api.extension.BeforeAllCallback;
 import org.junit.jupiter.api.extension.BeforeEachCallback;
-import org.junit.jupiter.api.extension.BeforeTestExecutionCallback;
 import org.junit.jupiter.api.extension.ExtensionContext;
 import org.junit.jupiter.api.extension.ParameterContext;
 import org.junit.jupiter.api.extension.ParameterResolver;
 import org.junit.platform.commons.support.HierarchyTraversalMode;
 import org.junit.platform.commons.support.ReflectionSupport;
-import org.junit.platform.engine.support.descriptor.MethodSource;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 
 import javax.inject.Inject;
 import java.lang.reflect.Field;
@@ -20,24 +15,18 @@ import java.lang.reflect.Modifier;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
 
-// https://junit.org/junit5/docs/current/user-guide/#extensions-intercepting-invocations
-
 /**
- * Start a common server for all tests
- * Start a server per test class
- * Start a server per test method
+ * Starts the test server every test class that extends with it shares in a JVM ({@link TestServerFactory}), at the
+ * first of them, and stops it when the JVM's tests are done; it gives each test the server and its client, in the
+ * fields marked {@code @Inject} and in parameters of their types.
  * <p>
- * (or)
- * <p>
- * Start a server per @ConfigurationProfile (default, overridden)
- * <p>
- * Stable, as a part of the test kit (docs/developer/testkit.md): from the first SDK release a minor version only
- * adds to it.
+ * Part of the harness of dc's own tests, not of the test kit: it may change in any version.
  */
+public class TestServerExtension implements BeforeAllCallback, BeforeEachCallback, ParameterResolver {
 
-public class TestServerExtension implements BeforeAllCallback, BeforeEachCallback, BeforeTestExecutionCallback, ParameterResolver, AfterTestExecutionCallback {
-
-    private static final Logger LOG = LoggerFactory.getLogger(TestServerExtension.class);
+    // where the server is kept: the root of the test plan, so every class shares it and JUnit closes it at the end
+    private static final ExtensionContext.Namespace NAMESPACE =
+            ExtensionContext.Namespace.create(TestServerExtension.class);
 
     private final TestServerFactory testServerFactory;
 
@@ -46,19 +35,6 @@ public class TestServerExtension implements BeforeAllCallback, BeforeEachCallbac
      */
     public TestServerExtension() {
         testServerFactory = TestServerFactory.instance();
-    }
-
-    private TestConfigurationBinding createContainerConfigurationBinding() {
-        return TestConfigurationBinding.container();
-    }
-
-    private TestConfigurationBinding createClassConfigurationBinding(ExtensionContext context) {
-        return TestConfigurationBinding.clazz(context.getRequiredTestClass());
-    }
-
-    private TestConfigurationBinding createMethodConfigurationBinding(ExtensionContext context) {
-        MethodSource methodSource = MethodSource.from(context.getRequiredTestClass(), context.getRequiredTestMethod());
-        return TestConfigurationBinding.method(methodSource);
     }
 
     boolean setFieldValueIfInjectionPoint(Field field, Object instance, Object value) {
@@ -79,124 +55,43 @@ public class TestServerExtension implements BeforeAllCallback, BeforeEachCallbac
         return false;
     }
 
-    private ExtensionContext.Store getStore(ExtensionContext context, TestConfigurationBinding fallbackTestConfigurationBinding) {
-        ExtensionContext.Store store;
-        if (fallbackTestConfigurationBinding.isContainer()) {
-            store = context.getRoot().getStore(ExtensionContext.Namespace.create(fallbackTestConfigurationBinding));
-
-        } else if (fallbackTestConfigurationBinding.isClass()) {
-            store = context.getParent().get().getStore(ExtensionContext.Namespace.create(fallbackTestConfigurationBinding));
-
-        } else if (fallbackTestConfigurationBinding.isMethod()) {
-            store = context.getStore(ExtensionContext.Namespace.create(fallbackTestConfigurationBinding));
-
-        } else {
-            throw new IllegalStateException();
-        }
-        return store;
+    // the started server of the test plan
+    private TestServerResource startedServer(ExtensionContext context) {
+        TestServerResource resource = context.getRoot().getStore(NAMESPACE).computeIfAbsent(TestServerResource.class,
+                _ -> new TestServerResource(testServerFactory.newServer()), TestServerResource.class);
+        resource.startIfInactive();
+        testServerFactory.setCurrentTestServerResource(resource);
+        return resource;
     }
 
-    private TestServerResource getTestServerResource(ExtensionContext context, TestConfigurationBinding fallbackTestConfigurationBinding) {
-        ExtensionContext.Store store = getStore(context, fallbackTestConfigurationBinding);
-        return store.get(fallbackTestConfigurationBinding, TestServerResource.class);
+    @Override
+    public void beforeAll(ExtensionContext context) {
+        startedServer(context);
     }
 
-    private TestServerResource createOrGetTestServerResource(TestConfigurationBinding fallbackTestConfigurationBinding, ExtensionContext.Store store) {
-        TestServerResource testServerResource = store.computeIfAbsent(
-                fallbackTestConfigurationBinding,
-                produce -> new TestServerResource(testServerFactory.getSupplier(fallbackTestConfigurationBinding).get()),
-                TestServerResource.class
-        );
-        testServerFactory.setCurrentTestServerResource(testServerResource);
-        return testServerResource;
-    }
-
-    private boolean isContainerContext(ExtensionContext context) {
-        return !context.getTestInstance().isPresent();
-    }
-
-    private void computeAndStartTestServerIfInactive(ExtensionContext context, TestConfigurationBinding fallbackTestConfigurationBinding, ExtensionContext.Store store) {
-        TestServerResource testServerResource = createOrGetTestServerResource(fallbackTestConfigurationBinding, store);
-        testServerResource.startIfInactive();
-
-        if (isContainerContext(context)) {
-            return;
-        }
-
+    @Override
+    public void beforeEach(ExtensionContext context) {
+        TestServerResource resource = startedServer(context);
         Object testInstance = context.getRequiredTestInstance();
         List<Field> injectFields = ReflectionSupport.findFields(context.getRequiredTestClass(),
                 field -> field.isAnnotationPresent(Inject.class), HierarchyTraversalMode.TOP_DOWN);
-
         for (Field field : injectFields) {
-            // test server
-            setFieldValueIfInjectionPoint(field, testInstance, testServerResource.getServer());
-
-            // test client
-            setFieldValueIfInjectionPoint(field, testInstance, testServerResource.getClient());
+            setFieldValueIfInjectionPoint(field, testInstance, resource.getServer());
+            setFieldValueIfInjectionPoint(field, testInstance, resource.getClient());
         }
-
-    }
-
-    @Override
-    public void beforeAll(ExtensionContext context) throws Exception {
-        TestConfigurationBinding classConfigurationBinding = createContainerConfigurationBinding();
-        TestConfigurationBinding fallbackTestConfigurationBinding = testServerFactory.findFallbackConfiguration(classConfigurationBinding);
-
-        LOG.trace("BEGIN {} @ TestServer Binding: {}", context.getRequiredTestClass().getSimpleName(), testServerFactory.state(fallbackTestConfigurationBinding));
-
-        ExtensionContext.Store store = getStore(context, fallbackTestConfigurationBinding);
-        computeAndStartTestServerIfInactive(context, fallbackTestConfigurationBinding, store);
-
-    }
-
-    @Override
-    public void beforeEach(ExtensionContext context) throws Exception {
-        TestConfigurationBinding classConfigurationBinding = createClassConfigurationBinding(context);
-        TestConfigurationBinding fallbackTestConfigurationBinding = testServerFactory.findFallbackConfiguration(classConfigurationBinding);
-
-        LOG.trace("BEGIN {} @ TestServer Binding: {}", context.getRequiredTestClass().getSimpleName(), testServerFactory.state(fallbackTestConfigurationBinding));
-
-        ExtensionContext.Store store = getStore(context, fallbackTestConfigurationBinding);
-        computeAndStartTestServerIfInactive(context, fallbackTestConfigurationBinding, store);
-    }
-
-    @Override
-    public void beforeTestExecution(ExtensionContext context) throws Exception {
-        TestConfigurationBinding methodConfigurationBinding = createMethodConfigurationBinding(context);
-        TestConfigurationBinding fallbackTestConfigurationBinding = testServerFactory.findFallbackConfiguration(methodConfigurationBinding);
-
-        LOG.trace("BEGIN {} # {} @ TestServer Binding: {}", context.getRequiredTestClass().getSimpleName(), context.getRequiredTestMethod().getName(), testServerFactory.state(fallbackTestConfigurationBinding));
-
-        ExtensionContext.Store store = getStore(context, fallbackTestConfigurationBinding);
-        computeAndStartTestServerIfInactive(context, fallbackTestConfigurationBinding, store);
     }
 
     @Override
     public boolean supportsParameter(ParameterContext parameterContext, ExtensionContext extensionContext) {
-        return List.of(TestServer.class, TestClient.class).stream().anyMatch(paramClass -> parameterContext.getParameter().getType().equals(paramClass));
+        Class<?> type = parameterContext.getParameter().getType();
+        return type.equals(TestServer.class) || type.equals(TestClient.class);
     }
 
     @Override
     public Object resolveParameter(ParameterContext parameterContext, ExtensionContext extensionContext) {
-        TestConfigurationBinding methodConfigurationBinding = createMethodConfigurationBinding(extensionContext);
-        TestConfigurationBinding fallbackTestConfigurationBinding = testServerFactory.findFallbackConfiguration(methodConfigurationBinding);
-        TestServerResource testServerResource = getTestServerResource(extensionContext, fallbackTestConfigurationBinding);
-
-        Class<?> parameterType = parameterContext.getParameter().getType();
-        if (parameterType.equals(TestServer.class)) {
-            return testServerResource.getServer();
-
-        } else if (parameterType.equals(TestClient.class)) {
-            return testServerResource.getClient();
-
-        } else {
-            throw new UnsupportedOperationException("Parameter type '" + parameterType.getName() + "' is NOT implemented!");
-        }
-    }
-
-    @Override
-    public void afterTestExecution(ExtensionContext context) throws Exception {
-        LOG.trace("END {} # {}", context.getRequiredTestClass().getSimpleName(), context.getRequiredTestMethod().getName());
+        TestServerResource resource = startedServer(extensionContext);
+        return parameterContext.getParameter().getType().equals(TestServer.class) ? resource.getServer()
+                : resource.getClient();
     }
 
     // JUnit closes an AutoCloseable value when its store is closed

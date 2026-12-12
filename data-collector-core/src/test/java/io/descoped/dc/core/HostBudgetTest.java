@@ -1,17 +1,13 @@
 package io.descoped.dc.core;
 
 import io.descoped.dc.testkit.RunStatus;
-import io.descoped.dc.test.server.TestServer;
-import io.descoped.dc.test.server.TestServerExtension;
-import io.descoped.dc.test.simulator.CapacityModel;
-import io.descoped.dc.test.simulator.CapacityModel.Quota;
+import io.descoped.dc.testkit.simulator.Capacity;
+import io.descoped.dc.testkit.simulator.Capacity.Quota;
 import io.descoped.dc.testkit.simulator.ScriptedSource.Answer;
 import io.descoped.dc.testkit.Ending;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
-import org.junit.jupiter.api.extension.ExtendWith;
 
-import javax.inject.Inject;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
@@ -20,12 +16,11 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /*
- * A host that meters what it is asked by a quota (CapacityModel's), as an API does by points or units, each case the
+ * A host that meters what it is asked by a quota (Capacity's), as an API does by points or units, each case the
  * text of a specification against the scripted source. What is asserted is what a caller sees: how the run ended, the
  * requests the quota refused, what was stored. The windows a text may write are a minute or longer, so the cases that
  * run to their end are paced by what the source says (what is left and when it renews) or by its Retry-After.
  */
-@ExtendWith(TestServerExtension.class)
 class HostBudgetTest {
 
     // the budget of a text that the source paces: what is left and when it renews, as the quota's headers say
@@ -38,9 +33,6 @@ class HostBudgetTest {
                   }
                 }""";
 
-    @Inject
-    TestServer testServer;
-
     // a list and ten documents, one at a time, against a quota of 3 requests in each fixed 2 seconds that says what is
     // left and when it renews: dc waits for each renewal, so the quota refuses nothing and the run completes. Without
     // the budget, the quota answered the fourth request 429 with a Retry-After longer than retry-after.max allows, and
@@ -48,10 +40,10 @@ class HostBudgetTest {
     @Test
     @Timeout(60)
     void thatABudgetToldByTheSourceKeepsARunWithinItsQuota() throws Exception {
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             engineCase.configure("data.collector.worker.threads", "2")
                     .configure("data.collector.http.retry-after.max", "PT0.5S");
-            CapacityModel host = CapacityModel.of(4, Duration.ofMillis(5),
+            Capacity host = Capacity.of(4, Duration.ofMillis(5),
                     request -> HostLimiterTest.listOrDocument(request, 10, Duration.ZERO))
                     .quota(Quota.requests(3, Duration.ofSeconds(2), true).told());
             host.install(engineCase.source());
@@ -70,10 +62,10 @@ class HostBudgetTest {
     @Test
     @Timeout(60)
     void thatAWaitPastBudgetWaitEndsTheRunsWorkOnTheHost() throws Exception {
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             engineCase.configure("data.collector.worker.threads", "2")
                     .configure("data.collector.limits.budget-wait", "PT0.05S");
-            CapacityModel host = CapacityModel.of(4, Duration.ofMillis(5),
+            Capacity host = Capacity.of(4, Duration.ofMillis(5),
                     request -> HostLimiterTest.listOrDocument(request, 10, Duration.ZERO))
                     .quota(Quota.requests(3, Duration.ofSeconds(2), true).told());
             host.install(engineCase.source());
@@ -94,12 +86,12 @@ class HostBudgetTest {
     @Test
     @Timeout(60)
     void thatALongRetryAfterHoldsTheBudgetWithoutACut() throws Exception {
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             engineCase.configure("data.collector.worker.threads", "2")
                     .configure("data.collector.http.retry-after.max", "PT0.5S");
             HostLimiterTest.Limits limits = new HostLimiterTest.Limits();
             engineCase.listen(limits);
-            CapacityModel host = CapacityModel.of(4, Duration.ofMillis(5),
+            Capacity host = Capacity.of(4, Duration.ofMillis(5),
                     request -> HostLimiterTest.listOrDocument(request, 5, Duration.ZERO))
                     .quota(Quota.requests(3, Duration.ofSeconds(2), true));
             host.install(engineCase.source());
@@ -121,7 +113,7 @@ class HostBudgetTest {
     @Test
     @Timeout(60)
     void thatALoginsAnswerIsNeverReadForItsCost() throws Exception {
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             engineCase.configure("data.collector.worker.threads", "2")
                     .configure("data.collector.limits.budget-wait", "PT0.05S");
             engineCase.source().script(request -> switch (request.path()) {

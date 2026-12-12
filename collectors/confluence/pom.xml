@@ -3,20 +3,35 @@
 
     <modelVersion>4.0.0</modelVersion>
 
+    <!-- the collectors' POM: their group, and never published; it hands out nothing else -->
     <parent>
         <groupId>io.descoped.dc.collectors</groupId>
         <artifactId>data-collector-collectors</artifactId>
         <version>4.0.0-SNAPSHOT</version>
     </parent>
 
-    <artifactId>data-collector-collector-confluence</artifactId>
+    <artifactId>data-collector-collectors-confluence</artifactId>
     <packaging>jar</packaging>
 
-    <name>Data Collector Collector Confluence</name>
-    <description>Confluence Cloud, a product with a public REST API: its specifications, its simulator and their tests. Not published.</description>
+    <name>Data Collector Collectors Confluence</name>
+    <description>The collector of Confluence Cloud, a product with a public REST API: its specifications, the
+        simulated Atlassian they run against, their golden runs and the draft of its pages by the reader openapi. A
+        module of tests alone, on the test kit. Not published, and no part of dc.</description>
+
+    <properties>
+        <!-- the dependency tree and the effective POM, which PluginBoundary reads in the tests -->
+        <plugin-boundary.phase>generate-test-resources</plugin-boundary.phase>
+    </properties>
 
     <dependencies>
-        <!-- the guarantees of the stream, which a resumed harvest is held to -->
+        <!-- the test kit: the case that runs a specification on dc's engine as a deployment does, the host of a
+             simulated source and the boundary -->
+        <dependency>
+            <groupId>io.descoped.dc</groupId>
+            <artifactId>data-collector-testkit-base</artifactId>
+            <version>${project.version}</version>
+            <scope>test</scope>
+        </dependency>
         <dependency>
             <groupId>io.descoped.dc</groupId>
             <artifactId>data-collector-testkit</artifactId>
@@ -29,6 +44,19 @@
             <groupId>io.descoped.dc</groupId>
             <artifactId>data-collector-draft-openapi</artifactId>
             <version>${project.version}</version>
+            <scope>test</scope>
+        </dependency>
+        <!-- the simulator's own test reads its answers -->
+        <dependency>
+            <groupId>com.fasterxml.jackson.core</groupId>
+            <artifactId>jackson-databind</artifactId>
+            <version>${jackson.version}</version>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.junit.jupiter</groupId>
+            <artifactId>junit-jupiter</artifactId>
+            <version>${junit.version}</version>
             <scope>test</scope>
         </dependency>
     </dependencies>

@@ -3,7 +3,7 @@ import { join } from 'node:path'
 
 /** A plug-in of the repository whose module keeps the reference of its language in its docs/ folder */
 export interface Extension {
-  /** The name of the plug-in's collection: `plugin-` and the folder of its module */
+  /** The name of the plug-in's collection: `plugin-` and its folder under plugins/, `<kind>-<name>` */
   name: string
   /** The plug-in's docs/ folder, which holds its reference, `<feature>.md` */
   directory: string
@@ -12,7 +12,7 @@ export interface Extension {
 }
 
 /**
- * The plug-ins of plugins/ that keep a reference in their docs/ folder, by the name of their module's folder: each is
+ * The plug-ins of plugins/ that keep a reference in their docs/ folder, by the name of their folder: each is
  * a collection of its own, since a collection reads one folder, and all of them are the section "Extension languages".
  * A plug-in added to plugins/ with its reference joins the section without a change here.
  */

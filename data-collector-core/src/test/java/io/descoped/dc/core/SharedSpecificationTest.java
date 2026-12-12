@@ -5,16 +5,13 @@ import io.descoped.dc.api.model.SpecificationDump;
 import io.descoped.dc.api.plan.Diagnostic;
 import io.descoped.dc.api.plan.PlanException;
 import io.descoped.dc.testkit.RunStatus;
-import io.descoped.dc.test.recorded.RecordedSource;
-import io.descoped.dc.test.server.TestServer;
-import io.descoped.dc.test.server.TestServerExtension;
 import io.descoped.dc.testkit.stream.StreamSnapshot;
 import io.descoped.dc.testkit.Run;
+import io.descoped.dc.testkit.simulator.RecordedSource;
+import io.descoped.dc.testkit.simulator.ScriptedSource;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
-import org.junit.jupiter.api.extension.ExtendWith;
 
-import javax.inject.Inject;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -33,15 +30,13 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
  * make a run fail: a call of a function the specification does not have, and functions that call each other in a
  * cycle. The runs are on EngineCase, against the recording of RecordedSourceTest.
  */
-@ExtendWith(TestServerExtension.class)
 class SharedSpecificationTest {
 
     static final String GOLDEN_TOPIC = "sample-items";
     static final String FIRST_PAGE = "GET /api/items?page=0&size=2";
     static final List<String> REQUESTS = List.of(FIRST_PAGE, "GET /api/items?page=1&size=2", "GET /api/items?page=2&size=2");
 
-    @Inject
-    TestServer testServer;
+    final RecordedSource recording = RecordedSourceTest.recording();
 
     // what a run published to its topic and page topic is what the golden run published to sample-items: the topic
     // name in the manifests is the only difference
@@ -59,11 +54,11 @@ class SharedSpecificationTest {
         String dump = SpecificationDump.dump(specification);
 
         for (String topic : List.of("shared-first", "shared-second")) {
-            try (EngineCase engineCase = RecordedSourceTest.recordedCase(testServer)) {
+            try (EngineCase engineCase = RecordedSourceTest.recordedCase(recording)) {
                 engineCase.settings().topic(topic);
                 assertEquals(RunStatus.COMPLETED, engineCase.start(specification).awaitEnd().status());
 
-                assertEquals(REQUESTS, RecordedSource.requests(RecordedSourceTest.RECORDING), topic);
+                assertEquals(REQUESTS, recording.requests(), topic);
                 assertGoldenStream(engineCase, topic);
             }
         }
@@ -78,8 +73,8 @@ class SharedSpecificationTest {
         Specification specification = EngineCase.read(RecordedSourceTest.text());
         String dump = SpecificationDump.dump(specification);
 
-        try (EngineCase engineCase = RecordedSourceTest.recordedCase(testServer)) {
-            runAtOnce(engineCase, () -> engineCase.start(specification), "shared-one", "shared-two");
+        try (EngineCase engineCase = RecordedSourceTest.recordedCase(recording)) {
+            runAtOnce(recording, engineCase, () -> engineCase.start(specification), "shared-one", "shared-two");
             assertGoldenStream(engineCase, "shared-one");
             assertGoldenStream(engineCase, "shared-two");
         }
@@ -96,9 +91,9 @@ class SharedSpecificationTest {
                 "jq '.items[] | select(.name != $skipped)' with { skipped = skippedName }")
                 .replace("  topic \"sample-items\"\n", "  topic \"sample-items\"\n  parameter skippedName = \"\"\n"));
 
-        try (EngineCase engineCase = RecordedSourceTest.recordedCase(testServer)) {
+        try (EngineCase engineCase = RecordedSourceTest.recordedCase(recording)) {
             Iterator<Object> values = List.<Object>of("none", "nobody").iterator();
-            runAtOnce(engineCase, () -> {
+            runAtOnce(recording, engineCase, () -> {
                 engineCase.settings().parameter("skippedName", values.next());
                 return engineCase.start(specification);
             }, "bound-text", "bound-number");
@@ -114,8 +109,9 @@ class SharedSpecificationTest {
 
     // runs two workers at once, one for each topic: the held first page is released when both have asked for it; each
     // asks for each page once
-    static void runAtOnce(EngineCase engineCase, Starter starter, String firstTopic, String secondTopic) throws Exception {
-        RecordedSource.hold(RecordedSourceTest.RECORDING, "GET", "/api/items?page=0&size=2");
+    static void runAtOnce(RecordedSource recording, EngineCase engineCase, Starter starter, String firstTopic,
+                          String secondTopic) throws Exception {
+        ScriptedSource.Hold hold = recording.hold("GET", "/api/items?page=0&size=2");
         Run first;
         Run second;
         try {
@@ -123,16 +119,16 @@ class SharedSpecificationTest {
             first = starter.start();
             engineCase.settings().topic(secondTopic);
             second = starter.start();
-            EngineCase.await(() -> Collections.frequency(RecordedSource.requests(RecordedSourceTest.RECORDING), FIRST_PAGE) == 2,
+            EngineCase.await(() -> Collections.frequency(recording.requests(), FIRST_PAGE) == 2,
                     "both workers ask for the first page");
             assertFalse(first.hasEnded() || second.hasEnded(), "no run ends before both have asked");
         } finally {
-            RecordedSource.release(RecordedSourceTest.RECORDING);
+            hold.release();
         }
         assertEquals(RunStatus.COMPLETED, first.awaitEnd().status());
         assertEquals(RunStatus.COMPLETED, second.awaitEnd().status());
 
-        List<String> requests = RecordedSource.requests(RecordedSourceTest.RECORDING);
+        List<String> requests = recording.requests();
         for (String request : REQUESTS) {
             assertEquals(2, Collections.frequency(requests, request), () -> "each worker asks once: " + requests);
         }
@@ -146,7 +142,7 @@ class SharedSpecificationTest {
     @Test
     @Timeout(120)
     void thatACallOfAnUnknownFunctionIsRefused() {
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             PlanException refusal = refusal(engineCase, """
                     specification UNKNOWN "an unknown function" {
                       uses api 1
@@ -169,7 +165,7 @@ class SharedSpecificationTest {
     @Test
     @Timeout(120)
     void thatFunctionsThatCallEachOtherInACycleAreRefused() {
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             PlanException cycle = refusal(engineCase, """
                     specification CYCLE "a cycle" {
                       uses api 1, jq 1

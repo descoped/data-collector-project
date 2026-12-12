@@ -2,18 +2,14 @@ package io.descoped.dc.core;
 
 import io.descoped.dc.core.executor.DryRun;
 import io.descoped.dc.testkit.RunStatus;
-import io.descoped.dc.test.server.TestServer;
-import io.descoped.dc.test.server.TestServerExtension;
 import io.descoped.dc.testkit.simulator.ScriptedSource.Answer;
 import io.descoped.dc.testkit.Ending;
 import io.descoped.dc.testkit.Message;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
-import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
-import javax.inject.Inject;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.OutputStream;
@@ -44,7 +40,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * What dc does with the documents a source answers with: their kinds, a query of a binary one, the most of a body,
  * content codings, and what the manifest says of a stored response.
  */
-@ExtendWith(TestServerExtension.class)
 class DocumentsTest {
 
     static final String TOPIC = "documents";
@@ -98,9 +93,6 @@ class DocumentsTest {
               }
             }
             """;
-
-    @Inject
-    TestServer testServer;
 
     static byte[] utf8(String text) {
         return text.getBytes(StandardCharsets.UTF_8);
@@ -159,7 +151,7 @@ class DocumentsTest {
     @Timeout(60)
     void thatAPdfIsStoredAsItIsWithItsKind(String contentType, String kind) throws Exception {
         byte[] pdf = utf8("%PDF-1.7\n\0\u0001binary\n%%EOF");
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             listAndFile(engineCase, contentType, pdf);
             engineCase.source().answerHeaders(request -> request.path().endsWith("/items") ? Map.of()
                     : Map.of("Last-Modified", "Mon, 07 Dec 2026 10:00:00 GMT", "ETag", "\"v1\""));
@@ -183,7 +175,7 @@ class DocumentsTest {
     @Timeout(60)
     void thatAWorkbookIsStoredAsItIsWithItsKind(String contentType) throws Exception {
         byte[] workbook = xlsx();
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             listAndFile(engineCase, contentType, workbook);
             Ending ending = engineCase.run(STORE);
 
@@ -201,7 +193,7 @@ class DocumentsTest {
     void thatACodedBodyIsDecoded(String coding) throws Exception {
         byte[] text = utf8("a line\n".repeat(20_000));
         byte[] wire = coding.equals("deflate") ? deflate(text) : gzip(text);
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             listAndFile(engineCase, "text/plain", wire);
             engineCase.source().answerHeaders(request -> request.path().endsWith("/items") ? Map.of()
                     : Map.of(ENCODING, coding));
@@ -221,7 +213,7 @@ class DocumentsTest {
     @Timeout(60)
     void thatACodedBodyIsQueriedDecoded(String coding) throws Exception {
         byte[] json = utf8("{\"items\": [{\"id\": \"1\"}]}");
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             answer(engineCase, "application/json", coding.equals("gzip") ? gzip(json) : deflate(json));
             engineCase.source().answerHeaders(request -> Map.of(ENCODING, coding));
             Ending ending = engineCase.run(SPLIT);
@@ -237,7 +229,7 @@ class DocumentsTest {
     @Timeout(60)
     void thatAGzipFileIsStoredAsItIs() throws Exception {
         byte[] file = gzip(utf8("content"));
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             listAndFile(engineCase, "application/gzip", file);
             Ending ending = engineCase.run(STORE);
 
@@ -259,7 +251,7 @@ class DocumentsTest {
             "application/pdf | items json-items key jq '.id' { store item } | pdf"})
     @Timeout(60)
     void thatAQueryOfABinaryDocumentIsRefused(String contentType, String steps, String kind) throws Exception {
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             answer(engineCase, contentType, utf8("%PDF-1.7\n{\"items\": [{\"id\": \"secret-content\"}]}"));
             String written = steps.replace("\\n", "\n").replace("{ ", "{\n").replace(" }", "\n}");
             String next = written.contains("call next") ? """
@@ -346,7 +338,7 @@ class DocumentsTest {
     void thatABodyOverTheMostFails(String how) throws Exception {
         byte[] body = marked(how.equals("plain") ? 100_001 : 4_000_000);
         byte[] wire = how.equals("plain") ? body : gzip(body);
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             engineCase.configure("data.collector.http.max-body-bytes", "100000");
             answer(engineCase, how.equals("gzip-file") ? "application/gzip" : "application/json", wire);
             if (how.equals("coded")) {
@@ -370,7 +362,7 @@ class DocumentsTest {
         byte[] body = marked(how.equals("plain") ? 100_001 : 4_000_000);
         byte[] wire = how.equals("plain") ? body : gzip(body);
         Set<Path> before = LeftBehindFiles.snapshot();
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             engineCase.configure("data.collector.http.max-stream-bytes", "100000");
             answer(engineCase, how.equals("gzip-file") ? "application/gzip" : "application/json", wire);
             if (how.equals("coded")) {
@@ -387,7 +379,7 @@ class DocumentsTest {
     @Timeout(60)
     void thatAStreamMayBeLargerThanABodyInMemory() throws Exception {
         byte[] body = marked(300_000);
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             engineCase.configure("data.collector.http.max-body-bytes", "1000");
             answer(engineCase, "application/gzip", gzip(body));
             Ending ending = engineCase.run(STREAM);
@@ -401,7 +393,7 @@ class DocumentsTest {
     @Timeout(60)
     void thatABodyOfTheMostIsRead() throws Exception {
         byte[] json = utf8("{\"items\": [{\"id\": \"1\"}]}");
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             engineCase.configure("data.collector.http.max-body-bytes", String.valueOf(json.length));
             answer(engineCase, "application/json", json);
             Ending ending = engineCase.run(SPLIT);
@@ -413,7 +405,7 @@ class DocumentsTest {
     @Test
     @Timeout(60)
     void thatTheAnswerToALoginHasAtMostOneMebibyte() throws Exception {
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             answer(engineCase, "application/json",
                     utf8("{\"access_token\": \"t\", \"padding\": \"" + "x".repeat(1 << 20) + "\"}"));
             Ending ending = engineCase.run("""
@@ -452,7 +444,7 @@ class DocumentsTest {
     @CsvSource(delimiter = '|', value = {"br", "compress", "gzip, gzip", "zstd"})
     @Timeout(60)
     void thatAnUnaskedCodingFails(String coding) throws Exception {
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             answer(engineCase, "application/json", utf8("{\"items\": [{\"id\": \"1\"}]}"));
             engineCase.source().answerHeaders(request -> Map.of(ENCODING, coding));
             Ending ending = engineCase.run(SPLIT);
@@ -469,7 +461,7 @@ class DocumentsTest {
     @Timeout(60)
     void thatACutCodingIsTriedAgain() throws Exception {
         byte[] whole = gzip(utf8("{\"items\": [{\"id\": \"1\"}]}"));
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             engineCase.source().script(request -> new Answer(200, "application/json",
                     request.repeat() == 0 ? Arrays.copyOf(whole, whole.length - 6) : whole, Duration.ZERO));
             engineCase.source().answerHeaders(request -> Map.of(ENCODING, "gzip"));
@@ -484,7 +476,7 @@ class DocumentsTest {
     @Test
     @Timeout(60)
     void thatAnEmptyBodyNeedsNoDecoding() throws Exception {
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             engineCase.source().script(request -> request.path().equals("/items")
                     ? new Answer(302, null, new byte[0], Duration.ZERO)
                     : Answer.json("{\"items\": [{\"id\": \"1\"}]}"));
@@ -500,7 +492,7 @@ class DocumentsTest {
     @Test
     @Timeout(60)
     void thatATextsAcceptEncodingTakesThePlaceOfDcs() throws Exception {
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             answer(engineCase, "application/json", utf8("{\"items\": [{\"id\": \"1\"}]}"));
             Ending ending = engineCase.run(SPLIT.replace("items\" {", "items\" {\n    header Accept-Encoding = \"identity\""));
 
@@ -514,7 +506,7 @@ class DocumentsTest {
     @Timeout(60)
     void thatABlockPagesSizeIsMeasuredDecoded() throws Exception {
         byte[] json = utf8("{\"items\": [{\"id\": \"1\"}], \"padding\": \"" + "x".repeat(4096) + "\"}");
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             answer(engineCase, "application/json", gzip(json));
             engineCase.source().answerHeaders(request -> Map.of(ENCODING, "gzip"));
             Ending ending = engineCase.run(SPLIT

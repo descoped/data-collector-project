@@ -1,15 +1,11 @@
 package io.descoped.dc.core;
 
 import io.descoped.dc.testkit.RunStatus;
-import io.descoped.dc.test.server.TestServer;
-import io.descoped.dc.test.server.TestServerExtension;
 import io.descoped.dc.testkit.simulator.ScriptedSource.Answer;
 import io.descoped.dc.testkit.simulator.ScriptedSource.Received;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
-import org.junit.jupiter.api.extension.ExtendWith;
 
-import javax.inject.Inject;
 import java.time.Duration;
 import java.util.List;
 import java.util.stream.Collectors;
@@ -23,7 +19,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * not reach it. The two FREG bulk examples use it to wait for a batch that answers 404 until it is ready. The test is
  * the text of a specification (EngineCase) against a source it scripts.
  */
-@ExtendWith(TestServerExtension.class)
 class RetryWhileTest {
 
     static final int WAIT_MILLIS = 300;
@@ -32,9 +27,6 @@ class RetryWhileTest {
     static final String FEED = IntStream.rangeClosed(1, 10)
             .mapToObj(id -> "<entry><id>" + id + "</id></entry>")
             .collect(Collectors.joining("", "<feed>", "</feed>"));
-
-    @Inject
-    TestServer testServer;
 
     // the feed answers 404 to the first two requests and the feed to the third; the rule waits after each 404, then
     // the page is taken as if it had answered at once
@@ -45,7 +37,7 @@ class RetryWhileTest {
     @Test
     @Timeout(120)
     void thatAGetWaitsAndAsksAgainWhileTheStatusIsTheRulesAndThenGoesOn() throws Exception {
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             engineCase.source().script(RetryWhileTest::feed);
             assertEquals(RunStatus.COMPLETED, engineCase.run("""
                     specification RETRY-WHILE "retry while" {

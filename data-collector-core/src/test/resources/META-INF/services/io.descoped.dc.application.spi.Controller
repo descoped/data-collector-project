@@ -1,3 +1,2 @@
-io.descoped.dc.core.controller.TestController
-io.descoped.dc.core.controller.LoopbackController
-io.descoped.dc.core.controller.CaptureController
+io.descoped.dc.core.TestController
+io.descoped.dc.core.LoopbackController

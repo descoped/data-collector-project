@@ -8,6 +8,8 @@ import io.descoped.dc.test.client.ResponseHelper;
 import io.descoped.dc.test.client.TestClient;
 import io.descoped.dc.test.server.TestServer;
 import io.descoped.dc.test.server.TestServerExtension;
+import io.descoped.dc.test.source.EventFeed;
+import io.descoped.dc.testkit.simulator.SourceHost;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -84,19 +86,22 @@ class DryRunEndpointTest {
         return positions;
     }
 
-    // page-test.dc, the server's example task, against a page of the test server's event feed, saved: ten entries,
+    // page-test.dc, the specification of the event feed (EventFeed), against a page of the feed, saved: ten entries,
     // each stored, each with the call of its event document told and not followed. The default of its parameter base
     // is a placeholder that is not a URL (http://0.0.0.0:PORT), so the dry run is given one, as a task gives it
     @Test
     @Timeout(60)
-    void thatAPageOfPageTestIsTriedAgainstASavedFeed() throws IOException {
-        ResponseHelper<String> feed = client.get("/api/events?position=1&pageSize=10", "Accept", "application/xml")
-                .expect200Ok();
-        String pageTest = Files.readString(SpecificationTexts.REPOSITORY
-                .resolve("data-collector-server/src/main/resources/worker.config/page-test.dc"));
+    void thatAPageOfPageTestIsTriedAgainstASavedFeed() throws IOException, InterruptedException {
+        HttpResponse<String> feed;
+        try (SourceHost host = EventFeed.serve(); HttpClient http = HttpClient.newHttpClient()) {
+            feed = http.send(HttpRequest.newBuilder(URI.create(EventFeed.url(host, "/api/events?position=1&pageSize=10")))
+                    .header("Accept", "application/xml").build(), HttpResponse.BodyHandlers.ofString());
+        }
+        assertEquals(200, feed.statusCode());
+        String pageTest = Files.readString(SpecificationTexts.PAGE_TEST);
 
         JsonNode answer = tried("events", body(pageTest, 200,
-                feed.response().headers().firstValue("Content-Type").orElseThrow(), feed.body(),
+                feed.headers().firstValue("Content-Type").orElseThrow(), feed.body(),
                 Map.of("base", "http://page-test.example"), Map.of()));
 
         assertEquals("events", answer.get("function").textValue());
@@ -130,24 +135,41 @@ class DryRunEndpointTest {
         assertEquals(0, answer.get("diagnostics").size());
     }
 
-    // a jq example, enhetsregisteret-test, against a saved JSON page, the paging value given: its items, its next
-    // value, and that the feed goes on
+    // a feed read with jq, paged by its page number, against a saved JSON page, the paging value given: its items,
+    // its next value, and that the feed goes on
     @Test
     @Timeout(60)
-    void thatAJqPageIsTriedAgainstSavedJson() throws IOException {
-        String specification = Files.readString(SpecificationTexts.EXAMPLES.resolve("enhetsregisteret-test-spec.dc"));
+    void thatAJqPageIsTriedAgainstSavedJson() {
+        String specification = """
+                specification Companies "Collect the companies of a register" {
+                  uses api 1, jq 1
+                  topic "companies"
+
+                  source "https://register.example.test/api" {
+                    header accept = "application/json"
+                  }
+
+                  feed companies "/companies/?page=${page}&size=20" {
+                    start page = 0
+                    items jq '._embedded.companies[]' key jq '.number' {
+                      store company
+                    }
+                    next page = jq '.page.number' + 1
+                  }
+                }
+                """;
         String page = """
-                {"_embedded": {"enheter": [{"organisasjonsnummer": "910000001", "navn": "A"},
-                                           {"organisasjonsnummer": "910000002", "navn": "B"}]},
+                {"_embedded": {"companies": [{"number": "910000001", "name": "A"},
+                                             {"number": "910000002", "name": "B"}]},
                  "page": {"number": 4}}""";
 
-        JsonNode answer = tried("enheter", body(specification, 200, "application/json", page,
+        JsonNode answer = tried("companies", body(specification, 200, "application/json", page,
                 Map.of("page", 4)));
 
-        assertEquals("https://data.brreg.no/enhetsregisteret/api/enheter/?page=4&size=20",
+        assertEquals("https://register.example.test/api/companies/?page=4&size=20",
                 answer.get("request").get("url").textValue());
         assertEquals(List.of("910000001", "910000002"), positions(answer));
-        assertEquals("{\"organisasjonsnummer\":\"910000001\",\"navn\":\"A\"}",
+        assertEquals("{\"number\":\"910000001\",\"name\":\"A\"}",
                 answer.get("items").get(0).get("stored").get(0).get("text").textValue());
         assertEquals("application/json", answer.get("items").get(0).get("stored").get(0).get("contentType").textValue());
         assertTrue(answer.get("next").isIntegralNumber(), "the next page is a JSON number");

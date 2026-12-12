@@ -1,8 +1,6 @@
 package io.descoped.dc.core;
 
 import io.descoped.dc.testkit.RunStatus;
-import io.descoped.dc.test.server.TestServer;
-import io.descoped.dc.test.server.TestServerExtension;
 import io.descoped.dc.testkit.simulator.ScriptedSource.Answer;
 import io.descoped.dc.testkit.Ending;
 import io.descoped.dc.testkit.Message;
@@ -11,13 +9,11 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
-import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
 
-import javax.inject.Inject;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.nio.charset.Charset;
@@ -46,7 +42,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * A streamed body leaves no file in the temporary directory (X4, pinned in LeftBehindPinsTest); should a run leave
  * one, the test deletes it, so it does not add to the directory.
  */
-@ExtendWith(TestServerExtension.class)
 class RequestBodyPinsTest {
 
     static final String TOPIC = "bodies";
@@ -78,9 +73,6 @@ class RequestBodyPinsTest {
               }
             }
             """;
-
-    @Inject
-    TestServer testServer;
 
     Set<Path> tempFiles;
     final List<byte[]> served = new ArrayList<>();
@@ -130,7 +122,7 @@ class RequestBodyPinsTest {
     @Test
     @Timeout(60)
     void thatAGzipBodyReadWithJsonItemsIsUnzipped() throws Exception {
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             engineCase.source().answerHeaders(request -> Map.of(CONTENT_ENCODING, "gzip"));
             Ending ending = run(engineCase, JSON, gzip(utf8(ONE_ITEM)), JSON_ITEMS, ID);
 
@@ -146,7 +138,7 @@ class RequestBodyPinsTest {
     @Test
     @Timeout(60)
     void thatADeflateBodyIsInflated() throws Exception {
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             engineCase.source().answerHeaders(request -> Map.of(CONTENT_ENCODING, "deflate"));
             Ending ending = run(engineCase, JSON, deflate(utf8(ONE_ITEM)), JSON_ITEMS, ID);
 
@@ -166,7 +158,7 @@ class RequestBodyPinsTest {
             "ISO-8859-1, application/json, false"})
     @Timeout(60)
     void thatABodyIsReadAsUtf8WhateverItsCharset(String charset, String contentType, boolean read) throws Exception {
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             byte[] body = """
                     {"items": [{"id": "1", "name": "æøå"}]}""".getBytes(Charset.forName(charset));
             Ending ending = run(engineCase, contentType, body, ITEMS, ID);
@@ -187,7 +179,7 @@ class RequestBodyPinsTest {
     @Test
     @Timeout(60)
     void thatABodyWithoutAContentTypeIsStoredAsOctetStream() throws Exception {
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             Ending ending = run(engineCase, null, utf8(PAGE_OF_ONE), ITEMS, ID);
 
             assertEquals(RunStatus.COMPLETED, ending.status(), ending.causes()::toString);
@@ -210,7 +202,7 @@ class RequestBodyPinsTest {
     @MethodSource("bodiesJqCannotRead")
     @Timeout(60)
     void thatABodyJqCannotReadFailsTheRun(String body, String failure) throws Exception {
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             Ending ending = run(engineCase, JSON, utf8(body), ITEMS, ID);
 
             assertEquals(RunStatus.FAILED, ending.status());
@@ -230,7 +222,7 @@ class RequestBodyPinsTest {
     @MethodSource("bodiesXPathCannotRead")
     @Timeout(60)
     void thatABodyXPathCannotReadFailsTheRun(String body, String failure) throws Exception {
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             Ending ending = run(engineCase, XML, utf8(body), "xpath '/feed/entry'", "xpath '/entry/id'");
 
             assertEquals(RunStatus.FAILED, ending.status());
@@ -262,7 +254,7 @@ class RequestBodyPinsTest {
     @CsvSource({"jq, true", "json-items, true", "xpath, false", "xml-items, false"})
     @Timeout(120)
     void thatABodyOfTenMegabytesIsSplitAndEveryItemPublished(String split, boolean json) throws Exception {
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             String items = largeJsonItems();
             byte[] body = json ? utf8("jq".equals(split) ? "{\"items\": " + items + "}" : items) : utf8(largeXml());
             assertTrue(body.length > 10_000_000, "the body is larger than 10 MB");
@@ -288,7 +280,7 @@ class RequestBodyPinsTest {
     @Test
     @Timeout(60)
     void thatJsonItemsStopsAtTheFirstElementThatIsNotAnObject() throws Exception {
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             Ending ending = run(engineCase, JSON, utf8("""
                     [{"id": "1"}, 2, {"id": "3"}]"""), JSON_ITEMS, ID);
 
@@ -302,7 +294,7 @@ class RequestBodyPinsTest {
     @Test
     @Timeout(60)
     void thatXmlItemsGivesEachChildOfTheRootWithTheRootsNamespaces() throws Exception {
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             Ending ending = run(engineCase, XML, utf8("""
                     <feed xmlns="urn:a" xmlns:b="urn:b"><entry><id>1</id></entry><b:entry><id>2</id></b:entry></feed>"""),
                     XML_ITEMS, "xpath '/*/*[local-name()=\"id\"]'");
@@ -324,7 +316,7 @@ class RequestBodyPinsTest {
     @Tag("odd")
     @Timeout(60)
     void thatJsonItemsInAPostFailsTheRun() throws Exception {
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             byte[] body = utf8(ONE_ITEM);
             served.add(body);
             engineCase.source().script(request -> new Answer(200, JSON, body, Duration.ZERO));

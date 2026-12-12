@@ -14,8 +14,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 /**
  * The documents of the language's design, the example specifications, read where they are: each reads with no
  * diagnostic, and the dump of its model ({@link SpecificationDump}) is the golden file
- * {@code src/test/resources/model/<name>.txt}. The models of two of them were built by hand in data-collector-api, line
- * by line from the same documents; the reader gives exactly those.
+ * {@code src/test/resources/model/<name>.txt}. Two models were built by hand in data-collector-api, line by line from
+ * texts of these tests ({@code src/test/resources/page-model}); the reader gives exactly those.
  */
 class DocumentsTest {
 
@@ -23,8 +23,8 @@ class DocumentsTest {
     private static final String TXT = ".txt";
 
     @Test
-    void thereAreNineDocuments() {
-        assertEquals(9, Texts.documents().size());
+    void thereAreFiveDocuments() {
+        assertEquals(5, Texts.documents().size());
     }
 
     @TestFactory
@@ -38,8 +38,8 @@ class DocumentsTest {
 
     @TestFactory
     Stream<DynamicTest> theModelsBuiltByHandAreTheModelsRead() {
-        // an example, and a text of a login by requests that exchanges an oauth login's token, which no example has
-        return Stream.of(Texts.EXAMPLES.resolve("enhetsregisteret-test-spec.dc"),
+        // a feed paged by its page number, and a text of a login by requests that exchanges an oauth login's token
+        return Stream.of(Texts.RESOURCES.resolve("page-model/paged-feed-spec.dc"),
                 Texts.RESOURCES.resolve("page-model/token-exchange-spec.dc")).map(file ->
                 DynamicTest.dynamicTest(Texts.name(file), () -> {
                     String name = Texts.name(file);

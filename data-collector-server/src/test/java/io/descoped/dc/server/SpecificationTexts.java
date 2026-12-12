@@ -11,31 +11,39 @@ import java.util.List;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 /**
- * What the server's tests share of the text of specifications: the repository's examples, a text read into its model,
- * and the specification of the test server's event feed.
+ * What the server's tests share of the text of specifications: the examples core's golden runs run, a text read into
+ * its model, and the specifications of the test server's event feed.
  */
 public final class SpecificationTexts {
 
     /**
-     * The repository root: the nearest directory above the working directory that has {@code examples/specs}.
+     * The repository root: the nearest directory above the working directory that has the Maven wrapper's
+     * {@code .mvn/wrapper/maven-wrapper.properties}, which only the root has.
      */
     public static final Path REPOSITORY = repository();
 
     /**
-     * The example specifications.
+     * The example specifications, which core's golden runs run.
      */
-    public static final Path EXAMPLES = REPOSITORY.resolve("examples").resolve("specs");
+    public static final Path SPECS = REPOSITORY.resolve("data-collector-core/src/test/specs");
+
+    /**
+     * The specification of the event feed of dc's tests ({@code EventFeed}), its source's URL a placeholder
+     * ({@code http://0.0.0.0:PORT}) a test fills in.
+     */
+    public static final Path PAGE_TEST = Path.of("src/test/resources/page-test.dc");
 
     private SpecificationTexts() {
     }
 
     private static Path repository() {
         for (Path dir = Path.of("").toAbsolutePath(); dir != null; dir = dir.getParent()) {
-            if (Files.isDirectory(dir.resolve("examples").resolve("specs"))) {
+            if (Files.isRegularFile(dir.resolve(".mvn/wrapper/maven-wrapper.properties"))) {
                 return dir;
             }
         }
-        throw new IllegalStateException("examples/specs not found above " + Path.of("").toAbsolutePath());
+        throw new IllegalStateException(".mvn/wrapper/maven-wrapper.properties not found above "
+                + Path.of("").toAbsolutePath());
     }
 
     /**
@@ -51,10 +59,10 @@ public final class SpecificationTexts {
     }
 
     /**
-     * The text of {@code WORKER-TEST}, which pages through the test server's event feed ({@code /api/events}) and
-     * stores each entry and its event document.
+     * The text of {@code WORKER-TEST}, which pages through the event feed of dc's tests ({@code /api/events},
+     * {@code EventFeed}) and stores each entry and its event document.
      *
-     * @param baseURL   the test server's URL
+     * @param baseURL   the URL of the feed's host, {@code EventFeed.root}
      * @param pageQuery what the URL of a page adds to its query, such as {@code &stopAt=1000}
      * @param eventPath what the URL of an event document adds after its id, such as {@code ?type=event}
      * @return the text

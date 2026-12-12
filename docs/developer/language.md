@@ -522,7 +522,7 @@ puts them together.
 `BuiltIn.LANGUAGE.taken(name)` is true for every word of the built-in features, every reserved word and the name of
 every built-in feature. `QueryLanguages`, `FunctionProviders`, `SignerProviders` and `FetcherProviders` refuse a
 provider whose name is taken, and `FetcherProviders` also refuses `http`, dc's own fetcher. `language()` is the one
-`Language` of every feature, which refuses a name or a word another feature has; the server, the embedding sample
+`Language` of every feature, which refuses a name or a word another feature has; the server, the embedding example
 and the test kit read a text in it (`SpecificationCheck.language()`), so a text reads as dc reads it.
 
 `ModelFeatures.check(model, features)` is the first check of the compile, so it also covers a model built in code.
@@ -706,7 +706,7 @@ of the productions, 49. A new production needs its test and the new count.
 | `LexerTest` | dsl | each lexical rule, and the readings of the grammar the lexer settles |
 | `GrammarTest` | dsl | every production with its smallest valid form, each optional part and each alternative; one test per production of the documents |
 | `LanguageTest` | dsl | no feature takes a word of the core or of another feature; every word stands in a defined block and says what it means; the parser reads each block by its table; the words `auth`, `crawl` and `journey` take |
-| `MistakesTest` | dsl | each file of `src/test/resources/mistakes` gives the diagnostics of its `.txt`, exact message and place; together they cover every `syntax.*` code but the two limits, and every `spec.*` code the parser gives |
+| `DiagnosticsTest` | dsl | each file of `src/test/resources/diagnostics` gives the diagnostics of its `.txt`, exact message and place; together they cover every `syntax.*` code but the two limits, and every `spec.*` code the parser gives |
 | `RecoveryTest`, `LimitsTest` | dsl | two and three mistakes are each reported once; nesting, the most mistakes, a large text and rubbish |
 | `SecretsTest` | dsl, dsl-model | no message shows any part of a string, a raw literal or an expression |
 | `CommentsTest` | dsl | walking the tree (`TokenWalk`) gives back every token and comment of each example, and of `comments/every-place.dc` |
@@ -722,10 +722,11 @@ of the productions, 49. A new production needs its test and the new count.
 | `RobustnessTest` | dsl-model | each example damaged 200 times reads to a model or to diagnostics, never both and never neither |
 | `LanguageDocumentsTest` | core | the documents of `docs/language` against the tables |
 
-The examples are the 15 specifications of `examples/specs` and the server's
-`data-collector-server/src/main/resources/worker.config/page-test.dc`: the tests call them the 16 documents of the
-language's design. Each module's tests find the repository root by `examples/specs`, so a change that breaks an
-example fails the build in each of the three modules. How to run one test class is in [the build](build.md).
+The examples are the 4 specifications of core's `data-collector-core/src/test/specs`, which core's golden runs run,
+and the server's `data-collector-server/src/test/resources/page-test.dc`: the tests call them the 5 documents of the
+language's design. Each module's tests find the repository root by the Maven wrapper's
+`.mvn/wrapper/maven-wrapper.properties`, which only the root has, and read the examples there, so a change that breaks
+an example fails the build in each of the three modules. How to run one test class is in [the build](build.md).
 
 ## The rules of change
 
@@ -772,7 +773,7 @@ example: its pull request touched each of the places below.
 5. **The tests of data-collector-dsl.** Add the record to `TokenWalk`, which gives back the tokens of each kind of
    node in order, so `CommentsTest` sees it. `SyntaxDump` reads the records' components and needs no change. A new
    production gets its test in `GrammarTest`, and the count of productions changes. A new mistake gets a file in
-   `src/test/resources/mistakes` with its `.txt`. A golden file of a mistake whose message lists the words that may
+   `src/test/resources/diagnostics` with its `.txt`. A golden file of a mistake whose message lists the words that may
    stand next changes too, since that list now has the new word.
 6. **The model.** When the word says something the model must hold, add it to the record of
    `io.descoped.dc.api.model` (the `Crawl` record has `revisit`), to `SpecificationDump`, and to the model checks of

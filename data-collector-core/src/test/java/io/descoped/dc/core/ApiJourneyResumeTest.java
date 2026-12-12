@@ -3,9 +3,6 @@ package io.descoped.dc.core;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
-import io.descoped.dc.test.server.TestServer;
-import io.descoped.dc.test.server.TestServerExtension;
-import io.descoped.dc.test.simulator.Simulator;
 import io.descoped.dc.testkit.Ending;
 import io.descoped.dc.testkit.Message;
 import io.descoped.dc.testkit.RunStatus;
@@ -15,12 +12,10 @@ import io.descoped.dc.testkit.simulator.ScriptedSource.Answer;
 import io.descoped.dc.testkit.simulator.ScriptedSource.Received;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
-import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
-import javax.inject.Inject;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -40,7 +35,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * after the journey ended starts a new pass. A source that refuses the first request a run goes on with, with a
  * restart status, starts the journey over, once; and other values of the parameters start a new pass. Each test is the text of a specification (EngineCase) against a source it scripts.
  */
-@ExtendWith(TestServerExtension.class)
 class ApiJourneyResumeTest {
 
     static final String TOPIC = "jobs";
@@ -82,9 +76,6 @@ class ApiJourneyResumeTest {
             """;
 
     static final String UNDISTURBED_J1 = "s-j1 a b c";
-
-    @Inject
-    TestServer testServer;
 
     // the source: each create a new job; the paths a test names refused while they are named, and the paths of a job
     // that is gone answered 410
@@ -165,7 +156,7 @@ class ApiJourneyResumeTest {
     @Timeout(60)
     void aRunStoppedAtARequestGoesOnAtIt(String refusedPath, String firstRecords, String resumedJourney)
             throws Exception {
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             Source source = scripted(engineCase);
             source.refused.add(refusedPath);
             Ending stopped = engineCase.run(JOB.formatted(""));
@@ -192,7 +183,7 @@ class ApiJourneyResumeTest {
     @Test
     @Timeout(60)
     void aRunStoppedAfterTheHandOverSendsNoRequestOfTheJourneyAgain() throws Exception {
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             Source source = scripted(engineCase);
             Ending stopped = engineCase.run(JOB.formatted(""), RefusingContentStore.refusingFrom(engineCase.store(),
                     TOPIC, "b"));
@@ -216,7 +207,7 @@ class ApiJourneyResumeTest {
     @Test
     @Timeout(60)
     void aRunAfterTheJourneyEndedStartsANewPass() throws Exception {
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             Source source = scripted(engineCase);
             engineCase.run(JOB.formatted("")).assertCompleted();
             engineCase.run(JOB.formatted("")).assertCompleted();
@@ -231,7 +222,7 @@ class ApiJourneyResumeTest {
     @Test
     @Timeout(60)
     void otherValuesStartANewPass() throws Exception {
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             Source source = scripted(engineCase);
             source.refused.add("/jobs/j1");
             assertEquals(RunStatus.FAILED, engineCase.run(JOB.formatted("")).status());
@@ -250,7 +241,7 @@ class ApiJourneyResumeTest {
     @Timeout(60)
     void aRestartStatusStartsTheJourneyOverOnce() throws Exception {
         String text = JOB.formatted("    restart when status 410\n");
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             Source source = scripted(engineCase);
             source.refused.add("/jobs/j1/ready");
             assertEquals(RunStatus.FAILED, engineCase.run(text).status());
@@ -265,7 +256,7 @@ class ApiJourneyResumeTest {
             assertEquals(List.of("start 0", "start 1", "restart -1", "restart 0", "restart 1",
                     "restart 2 handedOver", "restart 2 handedOver ended"), records);
         }
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             Source source = scripted(engineCase);
             source.refused.add("/jobs/j1/ready");
             assertEquals(RunStatus.FAILED, engineCase.run(text).status());
@@ -341,9 +332,9 @@ class ApiJourneyResumeTest {
     @Test
     @Timeout(60)
     void theKeptAnswerHoldsNoSecretAndNoUrlOfAnotherOriginWhole() throws Exception {
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             engineCase.settings().secrets(directory, Map.of("k", KEY)).bindOrigins("k", "https://source.test")
-                    .mapping(OTHER + "=" + Simulator.baseURL(testServer, ScriptedSource.NAME) + "/other");
+                    .mapping(OTHER + "=" + engineCase.sourceUrl() + "/other");
             engineCase.source().script(request -> switch (request.path()) {
                 case "/jobs" -> Answer.json(201, "{\"id\": \"j1\"}");
                 case "/jobs/j1/ready" -> Answer.text(302, "");
@@ -375,13 +366,13 @@ class ApiJourneyResumeTest {
     @Timeout(60)
     void theKeptAnswerHasNoHeaderButItsValidatorsAndGivesTheStepsItsFetch() throws Exception {
         ObjectNode undisturbed;
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             Source source = scripted(engineCase);
             source.headers(engineCase);
             engineCase.run(JOB.formatted("")).assertCompleted();
             undisturbed = manifest(engineCase, TOPIC, "s-j1", "summary");
         }
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             Source source = scripted(engineCase);
             source.headers(engineCase);
             Ending stopped = engineCase.run(JOB.formatted(""), RefusingContentStore.refusingFrom(engineCase.store(),
@@ -452,7 +443,7 @@ class ApiJourneyResumeTest {
     @Test
     @Timeout(60)
     void aJobThatExpiredAfterTheHandOverStartsTheJourneyOver() throws Exception {
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             Source source = scripted(engineCase);
             Ending stopped = engineCase.run(EXPIRING, RefusingContentStore.refusingFrom(engineCase.store(), TOPIC,
                     "b"));
@@ -477,7 +468,7 @@ class ApiJourneyResumeTest {
     @Test
     @Timeout(60)
     void aJobThatExpiresAgainFailsTheRun() throws Exception {
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             Source source = scripted(engineCase);
             Ending stopped = engineCase.run(EXPIRING, RefusingContentStore.refusingFrom(engineCase.store(), TOPIC,
                     "b"));

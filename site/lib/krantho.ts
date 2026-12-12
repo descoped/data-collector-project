@@ -32,7 +32,7 @@ const documentFolders = new Set(Object.values(folderOf))
 
 /**
  * A link as GitHub reads it: to another document, that document's page (krantho's resolver); to any other file of
- * the repository (`../CHANGELOG.md`, `api-1.json`, `../../examples/specs`), that file on GitHub, as the repository
+ * the repository (`../CHANGELOG.md`, `api-1.json`, `../../collectors/brreg/specs`), that file on GitHub, as the repository
  * shows it, since the site serves only the documents.
  */
 function resolveRepositoryUrl(url: string, source: { collection: string; slug: string }): string {

@@ -4,8 +4,6 @@ import io.descoped.dc.api.content.ContentStore;
 import io.descoped.dc.api.content.ContentStream;
 import io.descoped.dc.core.EngineCase.Observer;
 import io.descoped.dc.testkit.RunStatus;
-import io.descoped.dc.test.server.TestServer;
-import io.descoped.dc.test.server.TestServerExtension;
 import io.descoped.dc.testkit.simulator.ScriptedSource;
 import io.descoped.dc.testkit.simulator.ScriptedSource.Answer;
 import io.descoped.dc.testkit.simulator.ScriptedSource.Received;
@@ -13,9 +11,7 @@ import io.descoped.dc.testkit.Ending;
 import io.descoped.dc.testkit.Run;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
-import org.junit.jupiter.api.extension.ExtendWith;
 
-import javax.inject.Inject;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.lang.reflect.InvocationHandler;
@@ -47,14 +43,14 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * of the topic, the topics closed, a close of the store); an observer writes down when it hears the end. When the
  * topic is discarded, the test also writes down whether the threads the run started (its HTTP client's) have
  * ended. A store the worker makes itself is made through the service loader, which in this module (a
- * named module) cannot be given a recording provider: its place in the order is pinned in data-collector-samples
- * (RunEndMadeStorePinTest); that it is closed is pinned in data-collector-server (WorkerClosesWhatItOpenedTest).
+ * named module) cannot be given a recording provider: its place in the order is pinned in
+ * data-collector-integration-tests (RunEndMadeStorePinsTest); that it is closed is pinned in data-collector-server
+ * (WorkerClosesWhatItOpenedTest).
  *
  * A response body streamed to a file (items split with json-items) is deleted when the steps of its function have
  * ended, or when its request fails (K1, X4), so a long-running server does not fill its disk with the feeds it
  * downloads.
  */
-@ExtendWith(TestServerExtension.class)
 class RunEndPinsTest {
 
     static final String TOPIC = EngineEdgePinsTest.TOPIC;
@@ -67,9 +63,6 @@ class RunEndPinsTest {
     static final Pattern CLIENT_THREAD = Pattern.compile("HttpClient-\\d+-.+");
     // a file Files.createTempFile names: a random UUID and .tmp
     static final Pattern TEMP_FILE = Pattern.compile("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}.*\\.tmp");
-
-    @Inject
-    TestServer testServer;
 
     // the run's threads, given ten seconds together to end: the threads other than the caller's that called the store (the
     // pool's), and the HTTP client's, started since the snapshot. Ended when the pool had threads (so the check is not
@@ -161,7 +154,7 @@ class RunEndPinsTest {
     // server stops a task) while the source holds that request.
     List<String> runEnd(int refusals, boolean closeTopics, String heldTarget, RunStatus expected) throws InterruptedException {
         List<String> calls = new CopyOnWriteArrayList<>();
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             engineCase.source().script(request -> EngineEdgePinsTest.pages(request, refusals));
             engineCase.settings().readAhead(1);
             engineCase.settings().observer(new Observer(() -> {
@@ -283,7 +276,7 @@ class RunEndPinsTest {
     @Timeout(120)
     void thatAStreamedBodyLeavesNoFileAfterARunARetryAndAFailure() throws Exception {
         int left = 0;
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             engineCase.source().script(RunEndPinsTest::array);
 
             String completed = UUID.randomUUID().toString();

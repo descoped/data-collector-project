@@ -223,6 +223,12 @@ public final class ScriptedSource implements SimulatedSource {
                 }
             }
         }
+        write(exchange, answer, answerHeaders.get().apply(request));
+    }
+
+    // writes an answer as it says it is given: whole, not at all, cut short or chunked; the headers of the source go
+    // after the content type, the answer's own after them
+    static void write(SourceExchange exchange, Answer answer, Map<String, String> sourceHeaders) throws IOException {
         Delivery delivery = answer.delivery();
         if (delivery.kind() == Delivery.Kind.NONE) {
             exchange.abort();
@@ -232,7 +238,7 @@ public final class ScriptedSource implements SimulatedSource {
         if (answer.contentType() != null) {
             headers.put("Content-Type", List.of(answer.contentType()));
         }
-        answerHeaders.get().apply(request).forEach((name, value) -> {
+        sourceHeaders.forEach((name, value) -> {
             headers.keySet().removeIf(name::equalsIgnoreCase);
             headers.put(name, List.of(value));
         });

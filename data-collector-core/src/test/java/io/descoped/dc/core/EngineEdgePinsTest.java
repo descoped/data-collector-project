@@ -1,8 +1,6 @@
 package io.descoped.dc.core;
 
 import io.descoped.dc.testkit.RunStatus;
-import io.descoped.dc.test.server.TestServer;
-import io.descoped.dc.test.server.TestServerExtension;
 import io.descoped.dc.testkit.simulator.ScriptedSource;
 import io.descoped.dc.testkit.simulator.ScriptedSource.Answer;
 import io.descoped.dc.testkit.simulator.ScriptedSource.Received;
@@ -11,9 +9,7 @@ import io.descoped.dc.testkit.Message;
 import io.descoped.dc.testkit.Run;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
-import org.junit.jupiter.api.extension.ExtendWith;
 
-import javax.inject.Inject;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
 import java.util.function.BooleanSupplier;
@@ -35,7 +31,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * - A shape no example has: the same position twice in one page. A position that has no content is pinned in
  *   DefectPinsTest (C5).
  */
-@ExtendWith(TestServerExtension.class)
 class EngineEdgePinsTest {
 
     static final String TOPIC = "edges";
@@ -83,9 +78,6 @@ class EngineEdgePinsTest {
             }
             """;
 
-    @Inject
-    TestServer testServer;
-
     // the pages and the documents; the document of 1002 is refused (404) the first given number of times
     static Answer pages(Received request, int refusals) {
         String path = request.path();
@@ -99,7 +91,7 @@ class EngineEdgePinsTest {
     }
 
     EngineCase pagesCase(int refusals) {
-        EngineCase engineCase = EngineCase.of(testServer);
+        EngineCase engineCase = EngineCase.of();
         engineCase.source().script(request -> pages(request, refusals));
         engineCase.settings().readAhead(1);
         return engineCase;
@@ -252,7 +244,7 @@ class EngineEdgePinsTest {
     @Test
     @Timeout(120)
     void thatAPositionTwiceInAPageIsPublishedTwice() throws Exception {
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             engineCase.source().script(request -> Answer.json("/duplicates".equals(request.path())
                     ? """
                     {"items": [{"id": "1001", "name": "a"}, {"id": "1002", "name": "b"}, {"id": "1001", "name": "c"}]}"""

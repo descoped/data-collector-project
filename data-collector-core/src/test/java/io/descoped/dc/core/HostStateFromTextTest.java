@@ -7,16 +7,12 @@ import io.descoped.dc.core.executor.HostStatus;
 import io.descoped.dc.testkit.RunStatus;
 import io.descoped.dc.core.health.HostLimits;
 import io.descoped.dc.core.limits.MemoryHostStateStore;
-import io.descoped.dc.test.server.TestServer;
-import io.descoped.dc.test.server.TestServerExtension;
-import io.descoped.dc.test.simulator.CapacityModel;
+import io.descoped.dc.testkit.simulator.Capacity;
 import io.descoped.dc.testkit.simulator.ScriptedSource.Answer;
 import io.descoped.dc.testkit.Ending;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
-import org.junit.jupiter.api.extension.ExtendWith;
 
-import javax.inject.Inject;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
@@ -39,21 +35,17 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * run on the host at once, saying when it ends, until it is cleared; a store that fails neither fails a run nor stops
  * the limiter.
  */
-@ExtendWith(TestServerExtension.class)
 class HostStateFromTextTest {
-
-    @Inject
-    TestServer testServer;
 
     @Test
     @Timeout(120)
     void thatABlockKeptStopsTheNextRunAtOnceUntilItIsCleared() throws Exception {
         MemoryHostStateStore store = new MemoryHostStateStore();
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             HostLimits.useStore(store, Duration.ofDays(7));
             engineCase.configure("data.collector.worker.threads", "2");
             engineCase.source().script(request -> switch (request.path()) {
-                case "/docs/4" -> new Answer(200, "text/html", CapacityModel.CHALLENGE.getBytes(StandardCharsets.UTF_8),
+                case "/docs/4" -> new Answer(200, "text/html", Capacity.CHALLENGE.getBytes(StandardCharsets.UTF_8),
                         Duration.ZERO);
                 case "/items" -> Answer.json(items(10));
                 default -> Answer.json("{}");
@@ -102,7 +94,7 @@ class HostStateFromTextTest {
     @Timeout(120)
     void thatAStoreThatFailsNeitherFailsTheRunNorStopsTheLimiter() throws Exception {
         HostStateStore failing = new Failing();
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             HostLimits.useStore(failing, Duration.ofDays(7));
             long before = HostLimits.store().failures();
             engineCase.source().script(request -> "/items".equals(request.path()) ? Answer.json(items(20))

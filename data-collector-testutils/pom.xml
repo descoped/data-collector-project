@@ -13,7 +13,7 @@
     <packaging>jar</packaging>
 
     <name>Data Collector Testutils</name>
-    <description>JUnit test harness for data collector specifications: an embedded test server with mock data, a test client and configuration profiles.</description>
+    <description>JUnit test harness for data collector specifications: an embedded test server, its client and the event feed of core's and the server's tests.</description>
 
     <properties>
         <!-- no test of this module creates a secrets client, and io.descoped.safe is not a named module
@@ -36,26 +36,17 @@
             <artifactId>data-collector-server-base</artifactId>
             <version>${project.version}</version>
         </dependency>
-        <!-- the golden files' property; the contracts its test fetchers pass -->
+        <!-- the golden files' property; the contracts its test fetchers pass; the kit's host, which serves the event
+             feed -->
         <dependency>
             <groupId>io.descoped.dc</groupId>
             <artifactId>data-collector-testkit-base</artifactId>
             <version>${project.version}</version>
         </dependency>
         <dependency>
-            <groupId>org.freemarker</groupId>
-            <artifactId>freemarker</artifactId>
-            <version>${freemarker.version}</version>
-        </dependency>
-        <dependency>
             <groupId>io.descoped.config</groupId>
             <artifactId>dynamic-configuration</artifactId>
             <version>${dynamic-configuration.version}</version>
-        </dependency>
-        <dependency>
-            <groupId>com.fasterxml.jackson.dataformat</groupId>
-            <artifactId>jackson-dataformat-xml</artifactId>
-            <version>${jackson.version}</version>
         </dependency>
         <dependency>
             <groupId>org.slf4j</groupId>
@@ -92,18 +83,6 @@
             <artifactId>jansi</artifactId>
             <version>${jansi.version}</version>
         </dependency>
-        <!-- the scripted OAuth provider: JOSE to read and check what a client signs, and BouncyCastle to make the
-             certificate of its TLS endpoint -->
-        <dependency>
-            <groupId>com.nimbusds</groupId>
-            <artifactId>nimbus-jose-jwt</artifactId>
-            <version>${nimbus-jose-jwt.version}</version>
-        </dependency>
-        <dependency>
-            <groupId>org.bouncycastle</groupId>
-            <artifactId>bcpkix-jdk18on</artifactId>
-            <version>${bouncycastle.version}</version>
-        </dependency>
         <dependency>
             <groupId>javax.inject</groupId>
             <artifactId>javax.inject</artifactId>
@@ -112,11 +91,6 @@
         <dependency>
             <groupId>org.junit.jupiter</groupId>
             <artifactId>junit-jupiter</artifactId>
-            <version>${junit.version}</version>
-        </dependency>
-        <dependency>
-            <groupId>org.junit.platform</groupId>
-            <artifactId>junit-platform-launcher</artifactId>
             <version>${junit.version}</version>
         </dependency>
     </dependencies>

@@ -1,7 +1,7 @@
 package io.descoped.dc.core;
 
-import io.descoped.dc.test.simulator.SimulatedSite;
-import io.descoped.dc.test.simulator.SimulatedSite.Page;
+import io.descoped.dc.testkit.simulator.SimulatedSite;
+import io.descoped.dc.testkit.simulator.SimulatedSite.Page;
 
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
@@ -17,7 +17,7 @@ import java.util.stream.Collectors;
  * ({@link PageLink#href}), with the canonical URL it leads to beside it ({@link PageLink#target}), so the reference
  * ({@link CrawlOracle}) resolves no URL itself.
  * <p>
- * The site's hosts are {@value #WWW} and {@value #FILES}; a link or a redirect may also lead to a host the test server
+ * The site's hosts are {@value #WWW} and {@value #FILES}; a link or a redirect may also lead to a host the site's host
  * does not answer for, or to a loopback, private or metadata address: none of them is in a crawl's scope, so none is
  * ever fetched.
  *
@@ -385,9 +385,9 @@ record CrawlShape(boolean files, boolean except, List<String> sitemapSources, in
      * @param pages the pages, as the run sees them
      */
     void layOut(SimulatedSite site, Map<String, SitePage> pages) {
-        robots.forEach((origin, file) -> site.serve(origin + "/robots.txt", Page.text(file.text())));
-        sitemaps.forEach((url, sitemap) -> site.serve(url, sitemap.page()));
-        pages.forEach((url, page) -> site.serve(url, page.page(url)));
+        robots.forEach((origin, file) -> site.page(origin + "/robots.txt", Page.text(file.text())));
+        sitemaps.forEach((url, sitemap) -> site.page(url, sitemap.page()));
+        pages.forEach((url, page) -> site.page(url, page.page(url)));
     }
 
     /**

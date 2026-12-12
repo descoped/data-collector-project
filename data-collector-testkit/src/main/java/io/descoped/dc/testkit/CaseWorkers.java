@@ -47,6 +47,12 @@ final class CaseWorkers {
         if (settings.previous != null) {
             builder.previous(settings.previous);
         }
+        if (settings.certificates != null) {
+            builder.buildCertificateFactory(settings.certificates);
+        }
+        if (settings.clock != null) {
+            builder.clock(settings.clock);
+        }
         Worker worker = builder.build();
         return new BuiltWorker(worker.getWorkerId(), worker.topic(), worker::run, worker::terminate,
                 () -> statusOf(status.get()));

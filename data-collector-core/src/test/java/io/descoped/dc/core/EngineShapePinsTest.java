@@ -1,8 +1,6 @@
 package io.descoped.dc.core;
 
 import io.descoped.dc.testkit.RunStatus;
-import io.descoped.dc.test.server.TestServer;
-import io.descoped.dc.test.server.TestServerExtension;
 import io.descoped.dc.testkit.simulator.ScriptedSource.Answer;
 import io.descoped.dc.testkit.simulator.ScriptedSource.Received;
 import io.descoped.dc.testkit.Ending;
@@ -10,9 +8,7 @@ import io.descoped.dc.testkit.Message;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
-import org.junit.jupiter.api.extension.ExtendWith;
 
-import javax.inject.Inject;
 import java.time.Duration;
 import java.util.List;
 
@@ -23,8 +19,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * Pins of engine shapes the golden runs do not reach (plan row 0.5b), on the engine as it is, defects included: a
  * later row that changes one of them changes its pin on purpose. Each test is the text of a specification
  * (EngineCase) against a source it scripts. Other shapes of the row are pinned by golden runs: a feed whose start
- * is a request, and a feed that resumes from its page mark (TollGoldenRunTest, MoveItGoldenRunTest), a feed called
- * from a step of a GET, stopped and resumed (BrregGoldenRunTest), the JWT grant (JwtGrantPinTest).
+ * is a request, and a feed that resumes from its page mark (the golden runs of the collectors toll-tvinn and
+ * moveit), a feed called from a step of a GET, stopped and resumed (Brreg's UpdatesGoldenRunTest), the JWT grant
+ * (JwtGrantPinsTest).
  *
  * - N2 (F15, X17): a request with "retry while" passes its rule to every request under it, so a request of a function
  *   called from its items follows the rule too. The test also shows C4 fixed: an answer that fails validation on
@@ -35,7 +32,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * - C11 (A24): a topic given to the worker is the topic of everything the run does: the producers, the page marks a
  *   feed resumes from, and publishing.
  */
-@ExtendWith(TestServerExtension.class)
 class EngineShapePinsTest {
 
     static final String ITEMS = """
@@ -54,9 +50,6 @@ class EngineShapePinsTest {
     static final String FROM_LAST = "GET /c11/items?from=1002";
     static final List<String> BOTH = List.of("1001", "1002");
 
-    @Inject
-    TestServer testServer;
-
     // the list and the documents; the document of 1002 answers 404 the first time and 500 after that
     static Answer shapes(Received request) {
         String path = request.path();
@@ -73,7 +66,7 @@ class EngineShapePinsTest {
     }
 
     EngineCase shapesCase() {
-        EngineCase engineCase = EngineCase.of(testServer);
+        EngineCase engineCase = EngineCase.of();
         engineCase.source().script(EngineShapePinsTest::shapes);
         return engineCase;
     }

@@ -86,7 +86,7 @@ dev: build token
     exec env 'DC_http.authentication.secrets.provider=mounted' "DC_http.authentication.secrets.mounted.directory=$PWD/local/secrets" \
       'DC_http.authentication.bearer.secret=bearer-token' java @target/java.args
 
-# Check specification files as PUT /tasks would, in the stack's image, without a server: just check examples/specs/*.dc
+# Check specification files as PUT /tasks would, in the stack's image, without a server: just check collectors/brreg/specs/*.dc
 check +files: build
     #!/usr/bin/env bash
     set -euo pipefail
@@ -107,7 +107,7 @@ draft file *args: build
     docker run --rm --volume "$PWD/{{ file }}:/document:ro" \
       --entrypoint java "${DC_IMAGE:-data-collector:dev}" @/opt/dc/draft.args /document {{ args }}
 
-# Run a specification as a task: just run examples/specs/enhetsregisteret-test-spec.dc limit=499 read-ahead=30
+# Run a specification as a task: just run collectors/brreg/specs/enhetsregisteret-test-spec.dc limit=499 read-ahead=30
 run file *settings:
     curl --silent --show-error --fail-with-body --include --request PUT \
       --header "Authorization: Bearer $(cat {{ token-file }})" --header 'Content-Type: text/plain; charset=utf-8' \

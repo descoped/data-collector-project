@@ -19,8 +19,8 @@ import java.util.function.Consumer;
  * The variant of the kit's CaseWorkers that dc's own tests compile in its place, never in the kit's jar: it builds a
  * case's worker as the kit's does, then gives the builder what dc's tests give it through
  * {@link io.descoped.dc.testkit.engine.CaseEngine}, and keeps the worker for them. Core compiles the kit's sources
- * without the kit's own CaseWorkers and with this folder (data-collector-core/pom.xml); the samples, on the class path,
- * compile this folder, whose classes come before the kit's jar there.
+ * without the kit's own CaseWorkers and with this folder (data-collector-core/pom.xml); the integration tests, on the
+ * class path, compile this folder, whose classes come before the kit's jar there.
  */
 public final class CaseWorkers {
 
@@ -64,6 +64,12 @@ public final class CaseWorkers {
         }
         if (settings.previous != null) {
             builder.previous(settings.previous);
+        }
+        if (settings.certificates != null) {
+            builder.buildCertificateFactory(settings.certificates);
+        }
+        if (settings.clock != null) {
+            builder.clock(settings.clock);
         }
         for (BiConsumer<Worker.WorkerBuilder, ContentStore> customization : copy(CUSTOMIZATIONS, owner)) {
             customization.accept(builder, store);

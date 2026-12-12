@@ -2,15 +2,11 @@ package io.descoped.dc.core;
 
 import io.descoped.dc.api.content.ContentStore;
 import io.descoped.dc.testkit.RunStatus;
-import io.descoped.dc.test.server.TestServer;
-import io.descoped.dc.test.server.TestServerExtension;
 import io.descoped.dc.testkit.simulator.ScriptedSource.Answer;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
-import org.junit.jupiter.api.extension.ExtendWith;
 
-import javax.inject.Inject;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicReference;
@@ -29,7 +25,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
  * the worker that leaves them out, not the store. Each test is the text of a specification (EngineCase) against a
  * source it scripts.
  */
-@ExtendWith(TestServerExtension.class)
 class CommittedPositionsPinsTest {
 
     static final String TOPIC = "committed";
@@ -47,9 +42,6 @@ class CommittedPositionsPinsTest {
               }
             }
             """;
-
-    @Inject
-    TestServer testServer;
 
     static Answer list(String... ids) {
         StringBuilder items = new StringBuilder();
@@ -86,7 +78,7 @@ class CommittedPositionsPinsTest {
     @Test
     @Timeout(60)
     void thatASecondRunOfTheSameListDiscardsWhatTheTopicHolds() throws Exception {
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             assertEquals(List.of("publish committed 1", "publish committed 2"), sorted(run(engineCase, "1", "2")));
             assertEquals(List.of(), sorted(run(engineCase, "1", "2")));
 
@@ -99,7 +91,7 @@ class CommittedPositionsPinsTest {
     @Test
     @Timeout(60)
     void thatWhatFollowsTheEntryMarkIsWritten() throws Exception {
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             run(engineCase, "1", "2");
             run(engineCase, "1", "2", "3");
 
@@ -112,7 +104,7 @@ class CommittedPositionsPinsTest {
     @Test
     @Timeout(60)
     void thatANewEntryBeforeTheLastEntryOfAnEndedListIsWritten() throws Exception {
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             run(engineCase, "1", "2");
             List<String> calls = run(engineCase, "0", "1", "2");
 
@@ -125,7 +117,7 @@ class CommittedPositionsPinsTest {
     @Test
     @Timeout(60)
     void thatAListWhoseLastEntryIsGoneWritesOnlyWhatItGained() throws Exception {
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             run(engineCase, "1", "2");
             List<String> calls = run(engineCase, "1", "3");
 
@@ -141,7 +133,7 @@ class CommittedPositionsPinsTest {
     @Tag("odd")
     @Timeout(60)
     void thatANewEntryBeforeTheEntryMarkOfTheOpenPageIsNeverWritten() throws Exception {
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             String feed = """
                     specification COMMITTED "an open page" {
                       uses api 1, jq 1

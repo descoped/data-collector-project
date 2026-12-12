@@ -7,13 +7,10 @@ import io.descoped.dc.api.plan.PlanException;
 import io.descoped.dc.core.executor.DryRun;
 import io.descoped.dc.core.executor.SpecificationCheck;
 import io.descoped.dc.testkit.RunStatus;
-import io.descoped.dc.test.closed.TestCertificates;
 import io.descoped.dc.core.util.CommonUtils;
 import io.descoped.dc.dsl.model.SpecificationReader;
-import io.descoped.dc.test.closed.ClosedSources;
-import io.descoped.dc.test.closed.MaskinportenSimulator;
-import io.descoped.dc.test.server.TestServer;
-import io.descoped.dc.test.server.TestServerExtension;
+import io.descoped.dc.simulator.maskinporten.MaskinportenIssuer;
+import io.descoped.dc.testkit.key.TestKey;
 import io.descoped.dc.testkit.simulator.ScriptedSource.Answer;
 import io.descoped.dc.testkit.simulator.ScriptedSource.Received;
 import io.descoped.dc.testkit.Ending;
@@ -21,10 +18,8 @@ import io.descoped.dc.testkit.Message;
 import io.descoped.dc.testkit.Run;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
-import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
 
-import javax.inject.Inject;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.time.Duration;
@@ -51,7 +46,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * The login sends POST /token, whose answer gives the token and its time to live; the page lists items and each item
  * calls a detail that uses the login. The page itself does not use it, so the items ask for the login at once.
  */
-@ExtendWith(TestServerExtension.class)
 class LoginTest {
 
     static final String TOKEN_LINE = "POST /token";
@@ -131,9 +125,6 @@ class LoginTest {
     static final String PAGE = """
             {"items": [{"id": "1"}, {"id": "2"}, {"id": "3"}, {"id": "4"}, {"id": "5"}, {"id": "6"}]}""";
 
-    @Inject
-    TestServer testServer;
-
     @TempDir
     Path scanDir;
 
@@ -153,7 +144,7 @@ class LoginTest {
     @Test
     @Timeout(120)
     void thatManyRequestsAtOnceWaitForOneLogin() throws Exception {
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             engineCase.settings().configure("data.collector.worker.threads", "6");
             AtomicInteger logins = new AtomicInteger();
             engineCase.source().script(request -> switch (request.path()) {
@@ -180,7 +171,7 @@ class LoginTest {
     @Test
     @Timeout(120)
     void thatA401RenewsTheLoginOnceAndSendsTheRequestAgain() throws Exception {
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             engineCase.settings().configure("data.collector.worker.threads", "6");
             AtomicInteger logins = new AtomicInteger();
             engineCase.source().script(request -> switch (request.path()) {
@@ -210,7 +201,7 @@ class LoginTest {
     @Test
     @Timeout(120)
     void thatASecond401FailsTheRequest() throws Exception {
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             AtomicInteger logins = new AtomicInteger();
             engineCase.source().script(request -> switch (request.path()) {
                 case "/token" -> Answer.json(tokenAnswer(logins.incrementAndGet(), "1200"));
@@ -235,7 +226,7 @@ class LoginTest {
     @Test
     @Timeout(120)
     void thatTheLoginRunsAgainWhenItsHeadersExpire() throws Exception {
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             engineCase.settings().configure("data.collector.worker.threads", "1");
             AtomicInteger logins = new AtomicInteger();
             engineCase.source().script(request -> switch (request.path()) {
@@ -260,7 +251,7 @@ class LoginTest {
     @Test
     @Timeout(120)
     void thatALoginIsRenewedBeforeItsHeadersEnd() throws Exception {
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             engineCase.settings().configure("data.collector.worker.threads", "1");
             AtomicInteger logins = new AtomicInteger();
             engineCase.source().script(request -> switch (request.path()) {
@@ -284,7 +275,7 @@ class LoginTest {
     @Test
     @Timeout(120)
     void thatHeadersThatHaveNotExpiredAreKept() throws Exception {
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             engineCase.settings().configure("data.collector.worker.threads", "1");
             engineCase.source().script(request -> switch (request.path()) {
                 case "/token" -> Answer.json(tokenAnswer(1, "3600"));
@@ -304,7 +295,7 @@ class LoginTest {
     @Test
     @Timeout(120)
     void thatATimeToLiveTooLongToCountHoldsForTheRun() throws Exception {
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             engineCase.settings().configure("data.collector.worker.threads", "1");
             engineCase.source().script(request -> switch (request.path()) {
                 case "/token" -> Answer.json(tokenAnswer(1, "1e16"));
@@ -333,7 +324,7 @@ class LoginTest {
                     }
                     header X-Session = "Bearer ${session}"
                 """);
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             engineCase.source().script(request -> switch (request.path()) {
                 case "/token" -> Answer.json(tokenAnswer(9, "1200"));
                 case "/exchange" -> Answer.json(500, "{\"error\": \"down\"}");
@@ -356,7 +347,7 @@ class LoginTest {
     @Test
     @Timeout(120)
     void thatALoginThatFailsFailsTheRun() throws Exception {
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             engineCase.source().script(request -> switch (request.path()) {
                 case "/token" -> Answer.json(500, "{\"error\": \"down\"}");
                 case "/page" -> Answer.json("{\"items\": [{\"id\": \"1\"}]}");
@@ -379,10 +370,11 @@ class LoginTest {
     @Test
     @Timeout(120)
     void thatAnOAuthLoginGetsItsTokenAndALoginThatUsesItExchangesIt() throws Exception {
-        TestCertificates.pemBundle(scanDir, SigningPinsTest.BUNDLE, TestCertificates.generate("dc-login"));
-        ClosedSources.maskinporten().reset();
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
-            engineCase.settings().certificates(scanDir).maskinporten(testServer)
+        TestKey.certified("dc-login").bundle(scanDir, SigningPinsTest.BUNDLE);
+        MaskinportenIssuer maskinporten = new MaskinportenIssuer();
+        try (EngineCase engineCase = EngineCase.of()) {
+            engineCase.serve(maskinporten);
+            engineCase.settings().certificates(scanDir)
                     .bind(SigningPinsTest.BUNDLE, "https://test.maskinporten.no/");
             engineCase.source().script(request -> switch (request.path()) {
                 case "/exchange" -> Answer.text(200, "exchanged-" + request.header("Authorization"));
@@ -393,9 +385,9 @@ class LoginTest {
             Ending ending = engineCase.run(OAUTH);
 
             assertEquals(RunStatus.COMPLETED, ending.status(), ending.causes()::toString);
-            assertEquals(List.of(), ClosedSources.maskinporten().refusals());
-            assertEquals(1, ClosedSources.maskinporten().grants().size());
-            MaskinportenSimulator.Grant grant = ClosedSources.maskinporten().grants().getFirst();
+            assertEquals(List.of(), maskinporten.refusals());
+            assertEquals(1, maskinporten.grants().size());
+            MaskinportenIssuer.Grant grant = maskinporten.grants().getFirst();
             assertEquals(Set.of("aud", "iss", "iat", "exp", "jti", "scope", "resource"), grant.claims().keySet());
             assertEquals("https://test.maskinporten.no/", grant.claims().get("aud"));
             assertEquals("client-1", grant.claims().get("iss"));
@@ -408,7 +400,7 @@ class LoginTest {
             assertEquals(List.of("GET /exchange", "GET /page"), lines.subList(0, 2));
             assertEquals(4, lines.size(), lines::toString);
             String bearer = lines(engineCase, "GET /exchange").getFirst().header("Authorization");
-            assertEquals(Optional.of("read"), ClosedSources.maskinporten().scopeOf(bearer));
+            assertEquals(Optional.of("read"), maskinporten.scopeOf(bearer));
             String expected = "Bearer exchanged-" + bearer;
             assertEquals(expected, lines(engineCase, "GET /page").getFirst().header("Authorization"));
             lines(engineCase, "GET /detail/").forEach(detail -> assertEquals(expected, detail.header("Authorization")));
@@ -420,10 +412,11 @@ class LoginTest {
     @Test
     @Timeout(120)
     void thatAnIssuerTheMetadataDoesNotNameFailsTheLogin() throws Exception {
-        TestCertificates.pemBundle(scanDir, SigningPinsTest.BUNDLE, TestCertificates.generate("dc-login"));
-        ClosedSources.maskinporten().reset();
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
-            engineCase.settings().certificates(scanDir).maskinporten(testServer)
+        TestKey.certified("dc-login").bundle(scanDir, SigningPinsTest.BUNDLE);
+        MaskinportenIssuer maskinporten = new MaskinportenIssuer();
+        try (EngineCase engineCase = EngineCase.of()) {
+            engineCase.serve(maskinporten);
+            engineCase.settings().certificates(scanDir)
                     .bind(SigningPinsTest.BUNDLE, "https://test.maskinporten.no/",
                             "https://test.maskinporten.no");
             engineCase.source().script(request -> Answer.json("{}"));
@@ -434,7 +427,7 @@ class LoginTest {
             assertEquals(RunStatus.FAILED, ending.status());
             String causes = ending.causes().toString();
             assertTrue(causes.contains("names another issuer"), causes);
-            assertEquals(List.of(), ClosedSources.maskinporten().grants());
+            assertEquals(List.of(), maskinporten.grants());
             assertEquals(List.of(), engineCase.source().lines());
         }
     }
@@ -443,7 +436,7 @@ class LoginTest {
     @Test
     @Timeout(60)
     void thatLoginsThatUseEachOtherInARingAreRefused() {
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             PlanException ring = assertThrows(PlanException.class, () -> engineCase.start("""
                     specification RING "logins in a ring" {
                       uses api 1, auth 1
@@ -503,7 +496,7 @@ class LoginTest {
     @Test
     @Timeout(60)
     void thatTheCheckRefusesAnUnknownLoginAndAVariableALoginCannotSee() {
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             PlanException unknown = assertThrows(PlanException.class, () -> engineCase.start("""
                     specification UNKNOWN "an unknown login" {
                       uses api 1, auth 1
@@ -555,7 +548,7 @@ class LoginTest {
     @Test
     @Timeout(120)
     void thatTheValuesOfALoginReachNeitherTheHealthNorAManifest() throws Exception {
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             engineCase.settings().health();
             engineCase.source().script(request -> switch (request.path()) {
                 case "/token" -> Answer.json(tokenAnswer(7, "1200"));
@@ -568,7 +561,7 @@ class LoginTest {
 
             assertEquals(RunStatus.COMPLETED, ending.status(), ending.causes()::toString);
             assertEquals("Bearer tok-7", lines(engineCase, "GET /detail/").getFirst().header("X-Session"), "it is sent");
-            String health = WorkerHealthPinTest.rendered(engineCase.health(run)).toString();
+            String health = WorkerHealthPinsTest.rendered(engineCase.health(run)).toString();
             assertFalse(health.contains("tok-7"), health);
             assertFalse(health.contains(SECRET), health);
             List<Message> messages = engineCase.messages("login");
@@ -648,7 +641,7 @@ class LoginTest {
     @Test
     @Timeout(120)
     void thatTheCookiesOfALoginGoWhereTheirPathsAllow() throws Exception {
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             engineCase.source().script(request -> switch (request.path()) {
                 case "/login" -> Answer.text(200, "one");
                 case "/login/check" -> Answer.text(200, "two");
@@ -682,7 +675,7 @@ class LoginTest {
     @Test
     @Timeout(120)
     void thatACookieThatEndsRenewsTheLogin() throws Exception {
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             AtomicInteger logins = new AtomicInteger();
             engineCase.source().script(request -> switch (request.path()) {
                 case "/login" -> {

@@ -1,14 +1,12 @@
 package io.descoped.dc.core;
 
-import io.descoped.dc.testkit.RunStatus;
-import io.descoped.dc.test.server.TestServer;
-import io.descoped.dc.test.server.TestServerExtension;
+import io.descoped.dc.test.source.EventFeed;
 import io.descoped.dc.testkit.Message;
+import io.descoped.dc.testkit.RunStatus;
+import io.descoped.dc.testkit.simulator.SourceHost;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
-import org.junit.jupiter.api.extension.ExtendWith;
 
-import javax.inject.Inject;
 import java.util.List;
 import java.util.stream.IntStream;
 
@@ -16,19 +14,15 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /*
- * The test server's mock event feed, read by a run of a text (EngineCase) as other tests read it: a page of ten XML
- * entries, each with the event id of its event document, which the feed serves too.
+ * The event feed of dc's tests (EventFeed), read by a run of a text (EngineCase) as other tests read it: a page of ten
+ * XML entries, each with the event id of its event document, which the feed serves too.
  */
-@ExtendWith(TestServerExtension.class)
 class MockDataTest {
-
-    @Inject
-    TestServer server;
 
     @Test
     @Timeout(120)
     void thatAcceptXmlContent() throws Exception {
-        try (EngineCase engineCase = EngineCase.of(server)) {
+        try (SourceHost feed = EventFeed.serve(); EngineCase engineCase = EngineCase.of()) {
             engineCase.settings().header("Accept", "application/xml");
             assertEquals(RunStatus.COMPLETED, engineCase.run("""
                     specification MOCK "the mock feed" {
@@ -46,7 +40,7 @@ class MockDataTest {
                         store event
                       }
                     }
-                    """.formatted(server.testURL("/api/events?position=1&pageSize=10"), server.testURL("/api/events"))).status());
+                    """.formatted(EventFeed.url(feed, "/api/events?position=1&pageSize=10"), EventFeed.url(feed, "/api/events"))).status());
 
             List<Message> messages = engineCase.messages("mock");
             assertEquals(IntStream.rangeClosed(1, 10).mapToObj(String::valueOf).toList(),

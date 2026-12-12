@@ -2,16 +2,12 @@ package io.descoped.dc.core;
 
 import io.descoped.dc.testkit.RunStatus;
 import io.descoped.dc.testkit.content.RefusingContentStore;
-import io.descoped.dc.test.server.TestServer;
-import io.descoped.dc.test.server.TestServerExtension;
 import io.descoped.dc.testkit.simulator.ScriptedSource.Answer;
 import io.descoped.dc.testkit.simulator.ScriptedSource.Received;
 import io.descoped.dc.testkit.Ending;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
-import org.junit.jupiter.api.extension.ExtendWith;
 
-import javax.inject.Inject;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
 
@@ -28,7 +24,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * a specification (EngineCase) against a source it scripts; an interrupted run is one whose store refuses the publish
  * of a position (RefusingContentStore), which writes exactly the positions before it.
  */
-@ExtendWith(TestServerExtension.class)
 class ListingResumeTest {
 
     static final String TOPIC = "listings";
@@ -105,9 +100,6 @@ class ListingResumeTest {
             }
             """;
 
-    @Inject
-    TestServer testServer;
-
     // the source the tests script: the accounts a1 and a2; the lists answer nothing; a feed's page 0 has its items 1
     // and 2 and the next page, page 1 the items 3 and 4 and, for the transactions, page 2, whose items 5 and 6 end the
     // feed (no next), and 7 too once the source has grown; each job answers a new id, and every job has the same
@@ -181,7 +173,7 @@ class ListingResumeTest {
     @Test
     @Timeout(60)
     void thatAResumedExtractJobWithANewJobWritesEachCustomerOnce() throws Exception {
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             scripted(engineCase);
             interrupted(engineCase, EXTRACT_JOB, "c4");
             assertEquals(List.of("c1", "c2", "c3"), engineCase.positions(TOPIC));
@@ -200,7 +192,7 @@ class ListingResumeTest {
     @Test
     @Timeout(60)
     void thatANewJobAfterAnEndedOneWritesItsCustomersAgain() throws Exception {
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             scripted(engineCase);
             completed(engineCase, EXTRACT_JOB);
             completed(engineCase, EXTRACT_JOB);
@@ -214,7 +206,7 @@ class ListingResumeTest {
     @Test
     @Timeout(60)
     void thatAListTheRunStoppedInGoesOn() throws Exception {
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             scripted(engineCase);
             interrupted(engineCase, LIST_THEN_FEED, "a2");
             assertEquals(List.of("a1"), engineCase.positions(TOPIC));
@@ -230,7 +222,7 @@ class ListingResumeTest {
     @Test
     @Timeout(60)
     void thatAListBeforeAResumedFeedIsNotWrittenAgain() throws Exception {
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             scripted(engineCase);
             interrupted(engineCase, LIST_THEN_FEED, "t3");
             assertEquals(List.of("a1", "a2", "t1", "t2"), engineCase.positions(TOPIC));
@@ -247,7 +239,7 @@ class ListingResumeTest {
     @Test
     @Timeout(60)
     void thatTheResumedPageOfAFeedAfterAListSkipsItsWrittenEntries() throws Exception {
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             scripted(engineCase);
             interrupted(engineCase, LIST_THEN_FEED, "t4");
             assertEquals(List.of("a1", "a2", "t1", "t2", "t3"), engineCase.positions(TOPIC));
@@ -263,7 +255,7 @@ class ListingResumeTest {
     @Test
     @Timeout(60)
     void thatTheOpenPageOutlivesARunThatStoppedBeforeIt() throws Exception {
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             Source source = scripted(engineCase);
             interrupted(engineCase, LIST_THEN_FEED, "t4");
             source.moreAccounts();
@@ -281,7 +273,7 @@ class ListingResumeTest {
     @Test
     @Timeout(60)
     void thatTheRunAfterAnEndedFeedWritesOnlyWhatTheSourceGained() throws Exception {
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             Source source = scripted(engineCase);
             completed(engineCase, LIST_THEN_FEED);
             assertEquals(List.of("a1", "a2", "t1", "t2", "t3", "t4", "t5", "t6"), engineCase.positions(TOPIC));
@@ -308,7 +300,7 @@ class ListingResumeTest {
     @Test
     @Timeout(60)
     void thatEachOfTwoFeedsResumesByItsOwnRecords() throws Exception {
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             scripted(engineCase);
             interrupted(engineCase, TWO_FEEDS, "s4");
             assertEquals(List.of("f1", "f2", "f3", "f4", "s1", "s2", "s3"), engineCase.positions(TOPIC));
@@ -325,7 +317,7 @@ class ListingResumeTest {
     @Test
     @Timeout(60)
     void thatEachListingWritesItsPassAndItsEnd() throws Exception {
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             scripted(engineCase);
             completed(engineCase, LIST_THEN_FEED);
 

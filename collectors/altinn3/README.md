@@ -6,10 +6,11 @@
 Altinn 3 storage: the instances of an app and their data. A Maskinporten token is exchanged for an Altinn token by a
 login by requests, which the other requests use. Access needs an agreement with Digdir and the app's owner.
 
-`altinn3-test-spec.dc` reads the settings `maskinporten.clientId` and `ssb.altinn.appId`, and a business certificate
-(`ssb-test-certs`) signs its grant.
+| Specification | Collects | Needs |
+|---|---|---|
+| [`altinn3-test-spec.dc`](specs/altinn3-test-spec.dc) | the instances of an app, each with its data elements | Maskinporten, a grant a business certificate signs (`ssb-test-certs`); the settings `maskinporten.clientId` and `ssb.altinn.appId` |
 
-`AltinnSimulator` is built from the public documentation of Altinn Authentication and Storage.
+Its simulator is built from the public documentation of Altinn Authentication and Storage.
 
 ## The Maskinporten login
 
@@ -20,3 +21,19 @@ issuer; without the binding it goes to none:
 ```properties
 data.collector.credentials.ssb-test-certs.issuers=https://test.maskinporten.no/
 ```
+
+## What its tests hold
+
+The module is a module of tests alone, on dc's test kit (`src/test/java/module-info.java`), and takes nothing else of
+dc but the simulated Maskinporten (`simulators/maskinporten`) (`Altinn3BoundaryTest`). Its Java names follow its
+folder (`altinn3`, `Altinn3`); its module is `io.descoped.dc.collectors.altinn.tests`, since javac's lint refuses a
+component of a module name that ends in a digit.
+
+- `SpecificationTextsTest`: the text is in the formatter's layout, prints back to its model and passes dc's check.
+- `instances.InstancesGoldenRunTest`: the text against the simulated platform and Maskinporten, compared with the
+  stream in `src/test/resources/golden/altinn3-test`; `-Dgolden.update=true` writes it again; read its diff. The
+  certificate bundle is made by the kit's `TestKey`, and bound to the issuer. The golden run holds the stream, not the
+  page topic.
+- `simulator.Altinn3Platform`: the simulated platform, Altinn Authentication's exchange of a Maskinporten token and
+  Altinn Storage's instances and data elements (12 made-up instances, one attachment gone and one failing, which the
+  specification accepts), and `Altinn3PlatformTest`, its refusals the golden run does not reach.

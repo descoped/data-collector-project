@@ -1,17 +1,20 @@
 package io.descoped.dc.server;
 
-import io.descoped.dc.core.util.CommonUtils;
 import io.descoped.dc.test.client.ResponseHelper;
 import io.descoped.dc.test.client.TestClient;
-import io.descoped.dc.test.server.TestServer;
 import io.descoped.dc.test.server.TestServerExtension;
+import io.descoped.dc.test.source.EventFeed;
+import io.descoped.dc.testkit.simulator.SourceHost;
 import io.undertow.util.StatusCodes;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import javax.inject.Inject;
+import java.io.IOException;
+import java.nio.file.Files;
 
 @ExtendWith(TestServerExtension.class)
 class DockerServerTest {
@@ -19,10 +22,14 @@ class DockerServerTest {
     private static final Logger LOG = LoggerFactory.getLogger(DockerServerTest.class);
 
     @Inject
-    TestServer server;
-
-    @Inject
     TestClient client;
+
+    final SourceHost feed = EventFeed.serve();
+
+    @AfterEach
+    void stopTheFeed() {
+        feed.close();
+    }
 
     @Test
     void testPingServer() {
@@ -30,13 +37,8 @@ class DockerServerTest {
     }
 
     @Test
-    void testMockServer() {
-        client.get("/api/events").expect200Ok();
-    }
-
-    @Test
-    void testPutTask() throws InterruptedException {
-        String spec = CommonUtils.readFileOrClasspathResource("worker.config/page-test.dc").replace("PORT", Integer.valueOf(server.getTestServerServicePort()).toString());
+    void testPutTask() throws InterruptedException, IOException {
+        String spec = Files.readString(SpecificationTexts.PAGE_TEST).replace("http://0.0.0.0:PORT", EventFeed.root(feed));
         client.put("/tasks", spec).expect201Created();
         LOG.trace("list: {}", client.get("/tasks").expect200Ok().body());
         client.put("/tasks", spec).expectAnyOf(StatusCodes.CONFLICT);

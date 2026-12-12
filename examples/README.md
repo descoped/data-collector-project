@@ -1,11 +1,12 @@
 # Examples
 
-Real-world specifications, and two setups that show what runs beside dc: a crawl through a browser and a journey
-through a browser. The server itself, with its setups for PostgreSQL, encryption, metrics and buckets, is started from
+Two setups that show what runs beside dc, a crawl through a browser and a journey through a browser, two builds that
+use dc as someone outside this repository does, and where the specifications are. The server itself, with its setups for PostgreSQL, encryption, metrics and buckets, is started from
 the root of the repository with [`just up`](../docs/user/operations.md#the-stack).
 
 - [A crawl through a browser](#a-crawl-through-a-browser)
 - [A journey through a browser](#a-journey-through-a-browser)
+- [Builds outside the repository](#builds-outside-the-repository)
 - [Specifications](#specifications)
 
 For how the server is configured, see [Configuration](../docs/user/configuration.md). For the text of a specification, see
@@ -112,23 +113,27 @@ with its identity provider's, its origin to the journey's text, and both origins
 `acl site_address` line and `!site_address` out of [`egress/squid.conf`](compose/journey/egress/squid.conf), so no
 private address is let through. `docker compose down -v` stops it and deletes what was collected.
 
+## Builds outside the repository
+
+Two folders are built against dc's published coordinates, with a POM of their own that has no parent, and are no
+modules of the reactor; CI builds each against the branch's build. Copy one to start your own.
+
+- [`plugin-template`](plugin-template): a plug-in, the query language `lines`, on the plug-in API and the test kit
+  ([Plug-ins](../docs/developer/plugins.md)).
+- [`embedding`](embedding): an application that embeds dc on the module path: it reads, checks, dry-runs and runs a
+  specification, and its test runs it against a scripted source ([Embedding dc](../docs/developer/embedding.md)).
+
 ## Specifications
 
-`specs/` holds specifications for real APIs, in the [specification language](../docs/language/README.md),
-the text the server takes as the body of `PUT /tasks`. The tests run each of them: core's golden runs replay every one
-against a recording, and the server checks that each is valid.
+The specifications of real sources are [the collectors](../collectors/README.md), one source each, with its
+specifications in its `specs/`, its tests and the recordings or simulator of its source. The first run of
+[Getting started](../docs/user/getting-started.md) is the Brreg collector's: Brønnøysundregistrene's Enhetsregisteret,
+a public register that needs nothing (`just run collectors/brreg/specs/enhetsregisteret-test-spec.dc limit=499`;
+without the task setting `limit` the task fails after 10 000 organisations, where the API stops paging). The
+specifications that show what dc can do against made-up sources are core's examples, in
+[`data-collector-core/src/test/specs`](../data-collector-core/src/test/specs), which core's golden runs run.
 
-| Specification | Source | Needs |
-|---|---|---|
-| `enhetsregisteret-test-spec.dc` | Brønnøysundregistrene, Enhetsregisteret (public) | Nothing: a good first run, with the task setting `limit` (`just run examples/specs/enhetsregisteret-test-spec.dc limit=499`); without it the task fails after 10 000 organisations, where the API stops paging |
-| `enhetsregisteret-updates-spec.dc` | Enhetsregisteret updates (public) | Nothing |
-| `enhetsregisteret-download-spec.dc` | Enhetsregisteret full download (public, large) | Nothing |
-| `html-list-spec.dc` | An HTML list of books at `books.example.test`, a made-up host: read with `css` | A site of your own in its place |
-| `extract-job-spec.dc` | The customer register of Acme at `api.acme.example.com`, a made-up host: read through an extract job | A register of your own in its place |
-| `site-crawl-spec.dc` | A crawl of `www.example.test` and its file server, made-up hosts | A site of your own in its place ([Crawling a site](../docs/user/crawling.md)) |
-
-The specifications of one domain each, with a simulator of the source, are [the collectors](../collectors/README.md);
-each collector's README says what its source needs: the agreement with its owner, the client certificate or login,
+Each collector's README says what its source needs: the agreement with its owner, the client certificate or login,
 and the settings. Their configuration goes in `data-collector-server/local/conf/application.properties`, which the
 stack mounts on `/conf` (`just restart` reads it again), their client certificates in
 `data-collector-server/local/certs`, one folder for each bundle, mounted on `/certs`, and their secrets in

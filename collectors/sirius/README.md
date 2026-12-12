@@ -7,7 +7,9 @@ Skatteetaten's Sirius: the tax returns shared with a consumer, by their events. 
 `utkast` by default and `fastsatt` with `PUT /tasks?event=fastsatt`, its parameter `event` in the topic and the
 source. Access needs an agreement with Skatteetaten and a business certificate (`ske-test-certs`).
 
-`SiriusSimulator` is built from the event lists' OpenAPI and the archived page of the tax return.
+| Specification | Collects |
+|---|---|
+| [`ske-sirius-person-spec.dc`](specs/ske-sirius-person-spec.dc) | the events of a stage, a feed of 100 a page read with XPath, and each event's tax return, accepting the `404` and `410` the documentation gives for an unknown person, a year without a tax return and a deleted one |
 
 ## The certificate
 
@@ -29,3 +31,17 @@ data.collector.sslBundle.privateCertificate=ssb-test-private-key
 
 A bundle can also be a folder of `secret.properties` and PEM files under the server's certificate folder
 ([Security](../../docs/user/security.md)).
+
+## What its tests hold
+
+The module is a module of tests alone, on dc's test kit (`src/test/java/module-info.java`), and takes nothing else of
+dc (`SiriusBoundaryTest`).
+
+- `SpecificationTextsTest`: the text is in the formatter's layout, prints back to its model and passes dc's check.
+- `skattemelding.SkattemeldingGoldenRunTest`: the text for each event against the simulated source, `fastsatt` also
+  as a stop and a continue on one store, compared with the streams in `src/test/resources/golden/ske-sirius-person-<event>`;
+  `-Dgolden.update=true` writes them again; read their diff. The certificate bundle is made by the kit's `TestKey`;
+  plain HTTP on the kit's host does not use it. The golden runs hold the stream, not the page topic.
+- `simulator.SiriusSource`: the simulated tax return sharing, from the event lists' OpenAPI 1.0.0 and the archived
+  documentation of the tax return (40 made-up persons with synthetic identity numbers, 150 events a stage), and
+  `SiriusSourceTest`, its answers the golden runs do not reach.

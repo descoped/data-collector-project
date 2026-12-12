@@ -1,7 +1,6 @@
 package io.descoped.dc.core.executor;
 
 import io.descoped.dc.api.model.Specification;
-import io.descoped.dc.core.SpecificationSource;
 import io.descoped.dc.core.TextModels;
 import io.descoped.dc.core.http.Client;
 import org.junit.jupiter.api.Test;
@@ -20,6 +19,27 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * with a source of certificates.
  */
 class ModelWorkerBuildTest {
+
+    // a feed of a test's own, with a topic and a call
+    static final String PAGES = """
+            specification TEST "paging" {
+              uses api 1, jq 1
+              topic "topic"
+
+              feed events "http://localhost/events?position=${position}" {
+                start position = 1
+                items jq '.entries[]' key jq '.id' {
+                  store entry
+                  call event(id = jq '.id')
+                }
+                next position = jq '.next'
+              }
+
+              get event(id) "http://localhost/events/${id}" {
+                store event
+              }
+            }
+            """;
 
     @Test
     void aProcessorNoProviderGivesIsRefusedWithTheSameMessage() {
@@ -51,7 +71,7 @@ class ModelWorkerBuildTest {
     @Test
     void aWorkerThreadsSettingBelowOneIsRefused() {
         Worker.WorkerBuilder builder = Worker.newBuilder()
-                .specification(SpecificationSource.model(SpecificationSource.PAGE_TEST))
+                .specification(TextModels.read(PAGES))
                 .configuration(Map.of("data.collector.worker.threads", "0"));
 
         assertThrows(IllegalArgumentException.class, builder::build);
@@ -62,7 +82,7 @@ class ModelWorkerBuildTest {
     @Test
     void aModelThatNamesNoCertificateIsBuiltWithACertificateSourceAndNoBundleName(@TempDir Path certificates) {
         Worker worker = Worker.newBuilder()
-                .specification(SpecificationSource.model(SpecificationSource.PAGE_TEST))
+                .specification(TextModels.read(PAGES))
                 .buildCertificateFactory(certificates)
                 .build();
 

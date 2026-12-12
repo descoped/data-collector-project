@@ -139,10 +139,22 @@
             <version>${project.version}</version>
             <scope>test</scope>
         </dependency>
-        <!-- the closed sources the example specifications read, simulated; not published -->
+        <!-- the closed sources the tests of logins run against, simulated; not published -->
         <dependency>
             <groupId>io.descoped.dc</groupId>
-            <artifactId>data-collector-simulators</artifactId>
+            <artifactId>data-collector-simulator-maskinporten</artifactId>
+            <version>${project.version}</version>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>io.descoped.dc</groupId>
+            <artifactId>data-collector-simulator-entra</artifactId>
+            <version>${project.version}</version>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>io.descoped.dc</groupId>
+            <artifactId>data-collector-simulator-helseid</artifactId>
             <version>${project.version}</version>
             <scope>test</scope>
         </dependency>

@@ -2,35 +2,25 @@ package io.descoped.dc.core;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import io.descoped.dc.api.content.ContentStore;
-import io.descoped.dc.api.content.ContentStoreInitializer;
 import io.descoped.dc.testkit.RunStatus;
-import io.descoped.dc.test.server.TestServer;
-import io.descoped.dc.test.server.TestServerExtension;
 import io.descoped.dc.testkit.simulator.ScriptedSource.Answer;
 import io.descoped.dc.testkit.simulator.ScriptedSource.Received;
 import io.descoped.dc.testkit.Ending;
 import io.descoped.dc.testkit.Message;
-import io.descoped.dc.testkit.Run;
-import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
-import org.junit.jupiter.api.extension.ExtendWith;
 
-import javax.inject.Inject;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.List;
-import java.util.Map;
 import java.util.TreeSet;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import java.util.zip.GZIPOutputStream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -39,7 +29,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * item of a streamed page (NestedRequestBodyHandlerTest), a refused connection (OperationHandlerTest) and a gzip page
  * read with json-items (JsonTokenTest).
  */
-@ExtendWith(TestServerExtension.class)
 class RunPinsTest {
 
     static final String TOPIC = "topic";
@@ -48,9 +37,6 @@ class RunPinsTest {
     static final String JSON = "application/json";
     static final String ACCEPT = "Accept";
     static final ObjectMapper MAPPER = new ObjectMapper();
-
-    @Inject
-    TestServer testServer;
 
     // the entries 1 to n as a JSON list, each with its event id (its id + 1000)
     static String entries(int n) {
@@ -78,7 +64,7 @@ class RunPinsTest {
     @Test
     @Timeout(120)
     void thatTheStateOfAStoreIsFilledForEachItem() throws Exception {
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             engineCase.source().script(request -> Answer.xml(
                     "<feed><entry><id>1</id></entry><entry><id>2</id></entry><entry><id>3</id></entry></feed>"));
             engineCase.settings().header(ACCEPT, "application/xml");
@@ -113,7 +99,7 @@ class RunPinsTest {
     @Test
     @Timeout(120)
     void thatAnItemsRequestKeepsOutOfTheStreamedPagesFile() throws Exception {
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             engineCase.source().script(request -> EVENTS.equals(request.path())
                     ? Answer.json(entries(10))
                     : Answer.json("{\"event\": \"" + request.path().substring(EVENTS.length() + 1) + "\"}"));
@@ -157,7 +143,7 @@ class RunPinsTest {
     @Test
     @Timeout(120)
     void thatARefusedConnectionFailsAfterTheConfiguredRetries() throws Exception {
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             engineCase.settings()
                     .configure("data.collector.http.request.retryCount", "1")
                     .configure("data.collector.http.request.napOnRetryInMillis", "10");
@@ -181,7 +167,7 @@ class RunPinsTest {
     @Test
     @Timeout(120)
     void thatAGzipPageReadWithJsonItemsIsUnzippedAndSplit() throws Exception {
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             byte[] page = gzip(entries(10));
             engineCase.source().script(request -> new Answer(200, JSON, page, Duration.ZERO));
             engineCase.settings().header(ACCEPT, JSON).parameter("fromPosition", 1);
@@ -206,38 +192,6 @@ class RunPinsTest {
         }
     }
 
-    // the whole download of enhetsregisteret, from the real service, read with json-items: a live test, run by -P live.
-    // More than a million entries: the run writes to the store that drops what it is given, since the case's own
-    // store keeps every entry in memory, which the test JVM does not have
-    @Tag("live")
-    @Test
-    @Timeout(3600)
-    void thatTheBrregDownloadIsReadWithJsonItems() throws Exception {
-        // the store first, so it is closed last: the case stops a run that still writes before its store closes
-        try (ContentStore dropping = ContentStoreInitializer.open("discarding", Map.of());
-             EngineCase engineCase = EngineCase.of(testServer)) {
-            engineCase.settings()
-                    .configure("data.collector.http.client.timeout.seconds", "3600")
-                    .configure("data.collector.http.request.timeout.seconds", "3600");
-            Run run = engineCase.start("""
-                    specification test "getPage" {
-                      uses api 1, jq 1
-                      topic "topic"
-
-                      get page "https://data.brreg.no/enhetsregisteret/api/enheter/lastned" {
-                        items json-items key jq '.organisasjonsnummer' {
-                          store entry
-                        }
-                      }
-                    }
-                    """, dropping);
-            run.thread().join(Duration.ofSeconds(3500).toMillis());
-            Ending ending = run.awaitEnd();
-            assertEquals(RunStatus.COMPLETED, ending.status(), ending.causes()::toString);
-            assertNotNull(dropping.lastPosition(TOPIC), "the download holds entries");
-        }
-    }
-
     // the client asks the source to upgrade to HTTP/2 (h2c) on a plain http connection, unless the configuration
     // holds it to HTTP/1.1 (F18; WorkerTest#thatBuilderAppliesHttpAndThreadConfiguration reads the client's version)
     @Test
@@ -252,7 +206,7 @@ class RunPinsTest {
                   }
                 }
                 """;
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             engineCase.source().script(request -> Answer.json("{}"));
             assertEquals(RunStatus.COMPLETED, engineCase.run(text).status());
             engineCase.settings().configure("data.collector.http.version", "http_1_1");

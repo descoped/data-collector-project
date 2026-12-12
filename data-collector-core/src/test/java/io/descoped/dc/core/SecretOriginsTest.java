@@ -1,19 +1,15 @@
 package io.descoped.dc.core;
 
 import io.descoped.dc.testkit.RunStatus;
-import io.descoped.dc.test.server.TestServer;
-import io.descoped.dc.test.server.TestServerExtension;
 import io.descoped.dc.testkit.simulator.ScriptedSource.Answer;
 import io.descoped.dc.testkit.Ending;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
-import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 
-import javax.inject.Inject;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
@@ -31,14 +27,10 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * header or its body; and a login's own requests and the headers a login gives too. What a redirect does with a secret
  * is RedirectsTest's. Each failure names the secret and the origin, never the value.
  */
-@ExtendWith(TestServerExtension.class)
 class SecretOriginsTest {
 
     static final String SECRET = "s3cr3t-value";
     static final String SOURCE = "https://source.test";
-
-    @Inject
-    TestServer testServer;
 
     @TempDir
     Path directory;
@@ -107,7 +99,7 @@ class SecretOriginsTest {
     @MethodSource("reads")
     @Timeout(60)
     void thatASecretToAnOriginItIsNotBoundToFailsBeforeItIsSent(String how, String request) throws Exception {
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             engineCase.settings().secrets(directory, Map.of("k", SECRET)).bindOrigins("k", "https://elsewhere.test");
             engineCase.source().script(_ -> Answer.json("{\"t\": \"token\"}"));
 
@@ -128,7 +120,7 @@ class SecretOriginsTest {
     @MethodSource("reads")
     @Timeout(60)
     void thatASecretGoesToAnOriginItIsBoundTo(String how, String request) throws Exception {
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             engineCase.settings().secrets(directory, Map.of("k", SECRET)).bindOrigins("k", "https://elsewhere.test",
                     SOURCE);
             engineCase.source().script(_ -> Answer.json("{\"t\": \"token\"}"));
@@ -144,7 +136,7 @@ class SecretOriginsTest {
     @Test
     @Timeout(60)
     void thatASecretBoundToNoOriginRefusesTheRun() throws Exception {
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             engineCase.settings().secrets(directory, Map.of("k", SECRET));
             engineCase.source().script(_ -> Answer.json("{}"));
 
@@ -163,7 +155,7 @@ class SecretOriginsTest {
     @Test
     @Timeout(60)
     void thatACredentialBoundToIssuersOnlyIsNoSecretValue() throws Exception {
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             engineCase.settings().secrets(directory, Map.of("k", SECRET)).bind("k", "https://issuer.test");
             engineCase.source().script(_ -> Answer.json("{}"));
 

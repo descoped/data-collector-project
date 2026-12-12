@@ -4,18 +4,14 @@ import io.descoped.dc.api.observer.EngineObserver;
 import io.descoped.dc.api.observer.HostEvent;
 import io.descoped.dc.api.observer.LimitWindow;
 import io.descoped.dc.testkit.RunStatus;
-import io.descoped.dc.test.server.TestServer;
-import io.descoped.dc.test.server.TestServerExtension;
-import io.descoped.dc.test.simulator.CapacityModel;
+import io.descoped.dc.testkit.simulator.Capacity;
 import io.descoped.dc.testkit.simulator.ScriptedSource.Answer;
 import io.descoped.dc.testkit.simulator.ScriptedSource.Received;
 import io.descoped.dc.testkit.Ending;
 import io.descoped.dc.testkit.Run;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
-import org.junit.jupiter.api.extension.ExtendWith;
 
-import javax.inject.Inject;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
@@ -39,11 +35,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * the requests the source got (when, and how many were in flight at it), how each run ended, and the limiter's events.
  * The bands are wide, so a slow machine with one processor holds them; each case sets the run's threads itself.
  */
-@ExtendWith(TestServerExtension.class)
 class HostLimiterTest {
-
-    @Inject
-    TestServer testServer;
 
     static String items(int count) {
         return IntStream.rangeClosed(1, count).mapToObj(id -> "{\"id\": \"" + id + "\"}")
@@ -140,13 +132,13 @@ class HostLimiterTest {
     @Test
     @Timeout(120)
     void thatTheLimitSettlesInABandBelowTheCapacity() throws Exception {
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             engineCase.configure("data.collector.worker.threads", "6")
                     .configure("data.collector.http.backoff.first", "PT0.05S")
                     .configure("data.collector.http.backoff.max", "PT0.2S");
             Limits limits = new Limits();
             engineCase.listen(limits);
-            CapacityModel host = CapacityModel.of(3, Duration.ofMillis(20), request -> listOrDocument(request, 90,
+            Capacity host = Capacity.of(3, Duration.ofMillis(20), request -> listOrDocument(request, 90,
                     Duration.ZERO));
             host.install(engineCase.source());
 
@@ -216,7 +208,7 @@ class HostLimiterTest {
     @Test
     @Timeout(120)
     void thatTheDeclaredCapsAreNeverPassed() throws Exception {
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             engineCase.configure("data.collector.worker.threads", "8");
             Limits limits = new Limits();
             engineCase.listen(limits);
@@ -250,7 +242,7 @@ class HostLimiterTest {
     @Test
     @Timeout(120)
     void thatARetryAfterHoldsEveryRequestToTheHost() throws Exception {
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             engineCase.configure("data.collector.worker.threads", "4");
             Limits limits = new Limits();
             engineCase.listen(limits);
@@ -280,13 +272,13 @@ class HostLimiterTest {
     @Test
     @Timeout(120)
     void thatABlockStopsTheHostAndTheRunSaysWhy() throws Exception {
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             engineCase.configure("data.collector.worker.threads", "3");
-            engineCase.settings().route(testServer, "https://other.test", "scripted");
+            engineCase.settings().route("https://other.test");
             Limits limits = new Limits();
             engineCase.listen(limits);
             engineCase.source().script(request -> switch (request.path()) {
-                case "/docs/4" -> new Answer(200, "text/html", CapacityModel.CHALLENGE.getBytes(StandardCharsets.UTF_8), Duration.ZERO);
+                case "/docs/4" -> new Answer(200, "text/html", Capacity.CHALLENGE.getBytes(StandardCharsets.UTF_8), Duration.ZERO);
                 case "/items", "/other/items" -> Answer.json(items(30));
                 default -> Answer.json("{}").after(Duration.ofMillis(20));
             });
@@ -320,7 +312,7 @@ class HostLimiterTest {
     @Test
     @Timeout(60)
     void thatARetryTheBudgetRefusesFailsTheRequestSayingSo() throws Exception {
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             engineCase.configure("data.collector.http.request.retryCount", "6")
                     .configure("data.collector.worker.threads", "3");
             Limits limits = new Limits();
@@ -344,10 +336,10 @@ class HostLimiterTest {
     @Test
     @Timeout(60)
     void thatHtmlToAJsonRequestIsABlock() throws Exception {
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             engineCase.configure("data.collector.worker.threads", "2");
             engineCase.source().script(request -> "/docs/2".equals(request.path())
-                    ? new Answer(200, "text/html", CapacityModel.CHALLENGE.getBytes(StandardCharsets.UTF_8), Duration.ZERO)
+                    ? new Answer(200, "text/html", Capacity.CHALLENGE.getBytes(StandardCharsets.UTF_8), Duration.ZERO)
                     : listOrDocument(request, 10, Duration.ZERO));
 
             Ending ending = engineCase.run(documents("html", "header Accept = \"application/json\"",
@@ -365,7 +357,7 @@ class HostLimiterTest {
     @Test
     @Timeout(60)
     void thatHtmlByItsContentTypeAloneIsABlock() throws Exception {
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             engineCase.configure("data.collector.worker.threads", "2");
             engineCase.source().script(request -> "/docs/2".equals(request.path())
                     ? new Answer(200, "text/html", "please wait".getBytes(StandardCharsets.UTF_8), Duration.ZERO)
@@ -386,7 +378,7 @@ class HostLimiterTest {
     @Test
     @Timeout(120)
     void thatTwoRunsOnOneHostShareItFairly() throws Exception {
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             engineCase.configure("data.collector.worker.threads", "8");
             engineCase.source().script(request -> request.path().endsWith("/items") ? Answer.json(items(60))
                     : Answer.json("{}").after(Duration.ofMillis(20)));
@@ -429,7 +421,7 @@ class HostLimiterTest {
     @Test
     @Timeout(120)
     void thatOneAtOnceWithALoginAndA401RenewalCompletes() throws Exception {
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             engineCase.configure("data.collector.worker.threads", "6");
             AtomicInteger logins = new AtomicInteger();
             engineCase.source().script(request -> switch (request.path()) {
@@ -483,7 +475,7 @@ class HostLimiterTest {
     @Test
     @Timeout(120)
     void thatPagesReadAheadAndItemsShareOnePlace() throws Exception {
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             engineCase.configure("data.collector.worker.threads", "6");
             engineCase.settings().readAhead(5);
             engineCase.source().script(request -> {
@@ -542,7 +534,7 @@ class HostLimiterTest {
     @Test
     @Timeout(120)
     void thatARunsLastBlockEndsItsOwnWorkOnTheHostAlone() throws Exception {
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             engineCase.configure("data.collector.worker.threads", "2")
                     .configure("data.collector.limits.block-cool-down", "PT0.5S")
                     .configure("data.collector.limits.wait-for-block", "true");
@@ -553,7 +545,7 @@ class HostLimiterTest {
                 case "/b/items", "/c/items" -> Answer.json(items(10));
                 case "/t1/items", "/t2/items" -> Answer.json(items(1));
                 case "/t1/docs/1", "/t2/docs/1" ->
-                        new Answer(200, "text/html", CapacityModel.CHALLENGE.getBytes(StandardCharsets.UTF_8), Duration.ZERO);
+                        new Answer(200, "text/html", Capacity.CHALLENGE.getBytes(StandardCharsets.UTF_8), Duration.ZERO);
                 default -> Answer.json("{}").after(Duration.ofMillis(20));
             });
             engineCase.source().answerHeaders(request -> request.path().endsWith("/docs/1")
@@ -590,7 +582,7 @@ class HostLimiterTest {
     @Test
     @Timeout(120)
     void thatWhatARunDeclaresNeverBindsALaterRun() throws Exception {
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             engineCase.source().script(request -> request.path().endsWith("/items") ? Answer.json(items(60))
                     : Answer.json("{}").after(Duration.ofMillis(20)));
 
@@ -617,7 +609,7 @@ class HostLimiterTest {
     @Test
     @Timeout(120)
     void thatA401AfterTheLoginWasRenewedIsARefusal() throws Exception {
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             engineCase.configure("data.collector.worker.threads", "20");
             Limits limits = new Limits();
             engineCase.listen(limits);

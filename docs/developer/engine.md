@@ -143,7 +143,7 @@ Tests: `executor/SpecificationCheckTest` (the order of the steps, an error that 
 a test reads a service through `WorkerInternals` (in `executor`, in core's tests).
 
 Tests: `executor/WorkerTest`, `executor/ModelWorkerBuildTest`, `WorkerPageTopicTest`, `RunEndPinsTest`,
-`EngineEventsPinTest.thatARunWhoseDiscardFailsStillClosesItsTopics`, `TaskDefaultsTest`, `BackgroundRunTest`.
+`EngineEventsPinsTest.thatARunWhoseDiscardFailsStillClosesItsTopics`, `TaskDefaultsTest`, `BackgroundRunTest`.
 
 ## The engine and its threads
 
@@ -170,7 +170,7 @@ stop's failure whichever of its threads ended first; a failure of its own is kep
 content store tell what they do (`ObservedClient`, `ObservedContentStore`).
 
 Tests: `engine/TaskGroupTest`, `StopPinsTest` (a stop before, during and after items, a feed and a retry),
-`ConcurrencyPinsTest` (the places, the read-ahead held back by the places alone), `EngineEventsPinTest`,
+`ConcurrencyPinsTest` (the places, the read-ahead held back by the places alone), `EngineEventsPinsTest`,
 `EngineObserverMetricsTest`, `ThrowingObserverTest`.
 
 ## Functions, items and each
@@ -408,7 +408,7 @@ Tests: `value/ValuesTest`, `value/WipedTextTest`, `TemplateNullTest`, `SecretOri
 In a dry run no login runs: a request is made with each header of its login as `****`.
 
 Tests: `LoginTest`, `OAuthClientTest`, `OAuthBoundTest` (refresh tokens, DPoP, certificate-bound tokens, FAPI 2),
-`JwtGrantPinTest`, `engine/GrantSignerTest`, `engine/DpopTest`, `engine/LoginCookiesTest`, `limits/RenewalsTest`.
+`JwtGrantPinsTest`, `engine/GrantSignerTest`, `engine/DpopTest`, `engine/LoginCookiesTest`, `limits/RenewalsTest`.
 
 ## One request
 
@@ -633,8 +633,8 @@ answered by then from the word's time to now instead of adding them again. A wor
 counted adds nothing and lets nothing be left out, so the count never falls below what dc counted itself.
 
 Tests: `limits/ControllerTest`, `limits/ControllerPropertyTest`, `limits/ControllerConvergenceTest`, `limits/GateTest`,
-`limits/OutcomesTest`, `limits/RetryAfterTest`, `limits/HostStateKeptTest`, `limits/MemoryHostStateStoreTest`,
-`limits/LeasesTest`, `limits/SharedHostsTest` (three registries on one shared store against `CapacityModel`),
+`limits/OutcomesTest`, `limits/RetryAfterTest`, `limits/HostStateKeptTest`, `limits/MemoryHostStateStoreContractTest`,
+`limits/LeasesTest`, `limits/SharedHostsTest` (three registries on one shared store against the kit's `Capacity`),
 `limits/AllotmentsTest`, `limits/SharedBudgetsTest` (two registries sharing a host's units),
 `limits/SpendingCasesTest` (made-up cases of one to four instances, with crashes and outages of the store, held to an
 oracle of every budget's window),
@@ -755,7 +755,7 @@ hand-over.
 Tests: `compile/JourneyChecksTest`; `ApiJourneyTest` (a journey by requests against the scripted source);
 `ApiJourneyResumeTest` (a stop at each request and after the hand-over, a new pass, other values, a restart, a job
 that expired after the hand-over, the kept answer's manifest, no secret or URL at another origin kept whole);
-`JourneyRunTest` in data-collector-samples (`engine`), against the scripted Chromium of the test harness;
+`JourneyRunTest` in data-collector-integration-tests (`engine`), against the scripted Chromium of the test harness;
 `ChromiumTest` in data-collector-fetcher-browser, behind Squid.
 
 ## A connector's walk
@@ -821,7 +821,7 @@ call after it throws it again, and when the walk returns, also after it caught i
 The walk's settings are `data.collector.walk.checkpoint-records` and `data.collector.walk.checkpoint-bytes`
 (`WalkSettings`), and the connector reads its own keys under `data.collector.connector.<name>.`.
 
-Tests: `connector/ConnectorChecksTest`; and in data-collector-samples (`connector`), where the test connectors are
+Tests: `connector/ConnectorChecksTest`; and in data-collector-integration-tests (`connector`), where the test connectors are
 registered as a deployment registers its own, `ConnectorRunTest` (the stream and its records, a run stopped at every
 position on one place and four, a shelf started over, checkpoints of every size, a setting in a URL and a header
 masked, the rules, a stop the walk catches, a group left open, with `catalog 1` and the probe of `ProbeConnector`), and the 200 made-up walks of `GeneratedWalksTest`, each held pass by pass to
@@ -850,7 +850,7 @@ take, a feed whose start is a request without its paging value,
 a function with a `process` step, a saved status its `retry while` would send again, a journey and a connector. The endpoint is in
 [the REST API](../user/rest-api.md).
 
-Tests: `DryRunTest`, `DryRunGoldenTest`, `CrawlDryRunTest`, `RedirectsTest.thatADryRunTellsASavedRedirect`,
+Tests: `DryRunTest`, the Brreg collector's `EnheterDryRunTest` and `DownloadDryRunTest`, `CrawlDryRunTest`, `RedirectsTest.thatADryRunTellsASavedRedirect`,
 `DefaultHeadersTest.thatADryRunTellsWhatARunWouldAdd`.
 
 ## Rules to keep
@@ -879,13 +879,13 @@ Tests: `DryRunTest`, `DryRunGoldenTest`, `CrawlDryRunTest`, `RedirectsTest.thatA
 
 All in `data-collector-core/src/test/java/io/descoped/dc/core` unless named otherwise. An engine test is written
 against the text of a specification and what a caller sees, through `EngineCase` (the test kit's `SpecificationCase`
-with what only dc's tests ask of the engine) and the scripted source of the test harness. The test kit is in
+with what only dc's tests ask of the engine) and a scripted source of the case's own. The test kit is in
 [the test kit](testkit.md).
 
 | Test | What it holds |
 |---|---|
 | `executor/SpecificationCheckTest`, `compile/*Test` | The steps of the compile, their order and their codes. |
-| `*GoldenRunTest` (`BrregGoldenRunTest`, `FregGoldenRunTest`, `SiteCrawlGoldenRunTest` and others) | What every example specification collects, against the golden files in `src/test/resources/golden`. |
+| `*GoldenRunTest` (`SiteCrawlGoldenRunTest` and the others of core, each collector's, such as `EnheterGoldenRunTest` and `UttrekkGoldenRunTest`) | What every example specification collects, against the golden files in `src/test/resources/golden`. |
 | `GeneratedCasesTest` | 400 made-up specifications, 200 made-up crawls and 200 made-up listings (a tenth of them in the fast tier), each kept to the stream's guarantees, resumed after its fault. |
 | `DurableStreamTest`, `ResumePageOrderTest`, `PageMarkPinsTest`, `CommittedPositionsPinsTest`, `ListingResumeTest` | Page marks, listings, resume and the committed positions. |
 | `StopPinsTest`, `engine/TaskGroupTest`, `ConcurrencyPinsTest` | The stop, the groups, the places and the read-ahead. |
@@ -893,7 +893,7 @@ with what only dc's tests ask of the engine) and the scripted source of the test
 | `limits/*Test`, `HostLimiterTest`, `PolitenessTest` | The host limiter. |
 | `LoginTest`, `OAuthClientTest`, `OAuthBoundTest` | Logins. |
 | `Crawl*Test`, `crawl/*Test` | The crawl. |
-| `DryRunTest`, `DryRunGoldenTest` | The dry run. |
+| `DryRunTest`; the Brreg collector's `EnheterDryRunTest`, `DownloadDryRunTest` | The dry run. |
 | `SecretsWipedTest`, `SecretOriginsTest`, `UrlSecretsTest` | Where secrets go and that they are wiped. |
 | `*PinsTest` | The behaviours the engine keeps, among them the odd ones listed in [architecture](architecture.md). |
 

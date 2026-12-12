@@ -8,19 +8,17 @@ import io.descoped.dc.api.content.ContentStreamBuffer;
 import io.descoped.dc.api.content.ContentStreamConsumer;
 import io.descoped.dc.core.crawl.CrawlEntry;
 import io.descoped.dc.core.executor.Worker;
-import io.descoped.dc.test.server.TestServer;
-import io.descoped.dc.test.server.TestServerExtension;
-import io.descoped.dc.test.simulator.SimulatedSite;
-import io.descoped.dc.test.simulator.SimulatedSite.Page;
-import io.descoped.dc.test.simulator.Simulator;
+import io.descoped.dc.test.source.Sites;
+import io.descoped.dc.testkit.simulator.SimulatedSite;
+import io.descoped.dc.testkit.simulator.SimulatedSite.Page;
+import io.descoped.dc.testkit.simulator.SourceHost;
 import io.descoped.dc.testkit.stream.StreamSnapshot;
+import org.junit.jupiter.api.AutoClose;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
-import javax.inject.Inject;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
@@ -61,7 +59,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  *
  * Run with -Dgolden.update=true to rewrite the golden files after a deliberate change, and read their diff.
  */
-@ExtendWith(TestServerExtension.class)
 class SiteCrawlGoldenRunTest {
 
     static final Path GOLDEN = Path.of("src/test/resources/golden/site-crawl");
@@ -70,14 +67,14 @@ class SiteCrawlGoldenRunTest {
     private static final String XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
     private static final ObjectMapper JSON = new ObjectMapper();
 
-    @Inject
-    TestServer testServer;
+    // the site, on a host of the test's own, closed after it
+    private final SimulatedSite site = new SimulatedSite();
+    @AutoClose
+    private final SourceHost host = Sites.serve(site);
 
     @BeforeEach
     void layOut() {
-        SimulatedSite site = Simulator.site();
-        site.reset();
-        site.serve(WWW + "/robots.txt", Page.text("""
+        site.page(WWW + "/robots.txt", Page.text("""
                         User-agent: *
                         Disallow: /private/
                         Crawl-delay: 0.05
@@ -85,52 +82,52 @@ class SiteCrawlGoldenRunTest {
                         Sitemap: https://www.example.test/sitemap-index.xml
                         Sitemap: https://files.example.test/sitemap.xml
                         """))
-                .serve(WWW + "/sitemap-index.xml", Page.xml(index("/sitemap-pages.xml.gz", "/sitemap-deep.xml")))
-                .serve(WWW + "/sitemap-pages.xml.gz", Page.gzip(urlset(
+                .page(WWW + "/sitemap-index.xml", Page.xml(index("/sitemap-pages.xml.gz", "/sitemap-deep.xml")))
+                .page(WWW + "/sitemap-pages.xml.gz", Page.gzip(urlset(
                         "/", "/about|2026-11-30", "/report.pdf", "/search/q", "/private/secret", "/gone", "/forbidden",
                         "/old", "/away", "/big", "/stub", "/notes.txt", FILES + "/x", "/about")))
-                .serve(WWW + "/sitemap-deep.xml", Page.xml(index("/sitemap-more.xml", "/sitemap-deeper.xml")))
-                .serve(WWW + "/sitemap-more.xml", Page.xml(urlset("/more/1", "/more/2", "/more/3", "/more/4",
+                .page(WWW + "/sitemap-deep.xml", Page.xml(index("/sitemap-more.xml", "/sitemap-deeper.xml")))
+                .page(WWW + "/sitemap-more.xml", Page.xml(urlset("/more/1", "/more/2", "/more/3", "/more/4",
                         "/more/5", "/more/6", "/more/7", "/more/8")))
-                .serve(WWW + "/sitemap-deeper.xml", Page.xml(index("/sitemap-deepest.xml")))
-                .serve(WWW + "/extra-sitemap.txt", Page.text(WWW + "/extra\n" + WWW + "/about\n"))
-                .serve(FILES + "/sitemap.xml", Page.xml(urlset(FILES + "/annual.xlsx", FILES + "/report.pdf",
+                .page(WWW + "/sitemap-deeper.xml", Page.xml(index("/sitemap-deepest.xml")))
+                .page(WWW + "/extra-sitemap.txt", Page.text(WWW + "/extra\n" + WWW + "/about\n"))
+                .page(FILES + "/sitemap.xml", Page.xml(urlset(FILES + "/annual.xlsx", FILES + "/report.pdf",
                         WWW + "/cross")))
-                .serve(WWW + "/", page("start", "", """
+                .page(WWW + "/", page("start", "", """
                         <a href="/about">about</a> <a href="/contact">contact</a> <a href="/#top">top</a>
                         <a href="https://elsewhere.test/x">out</a>
                         <a href="http://169.254.169.254/latest/meta-data/">metadata</a>
                         <a rel="author nofollow" href="/members">members</a> <a href="/search/q2">search</a>
                         <a href="/private/p">private</a> <a href="mailto:info@example.test">mail</a>""",
                         "<a href=\"/nav-only\">nav</a>"))
-                .serve(WWW + "/about", page("about", "<base href=\"/docs/\">", """
+                .page(WWW + "/about", page("about", "<base href=\"/docs/\">", """
                         <a href="guide">guide</a> <a href="/contact">contact</a> <a href="/quiet">quiet</a>""",
                         ""))
-                .serve(WWW + "/contact", page("contact", "", """
+                .page(WWW + "/contact", page("contact", "", """
                         <a href="/">home</a> <a href="/contact">here</a> <area href="/team" alt="team">""", ""))
-                .serve(WWW + "/docs/guide", page("guide", "", "<a href=\"/about\">about</a>", ""))
-                .serve(WWW + "/quiet", page("quiet", "<meta name=\"robots\" content=\"noindex\">",
+                .page(WWW + "/docs/guide", page("guide", "", "<a href=\"/about\">about</a>", ""))
+                .page(WWW + "/quiet", page("quiet", "<meta name=\"robots\" content=\"noindex\">",
                         "<a href=\"/quiet-child\">child</a>", ""))
-                .serve(WWW + "/quiet-child", html("quiet child"))
-                .serve(WWW + "/team", page("team", "", """
+                .page(WWW + "/quiet-child", html("quiet child"))
+                .page(WWW + "/team", page("team", "", """
                         <a href="/about-us">about us</a> <a href="/team-more">more</a>""", ""))
-                .serve(WWW + "/nav-only", html("nav"))
-                .serve(WWW + "/members", html("members"))
-                .serve(WWW + "/team-more", html("more"))
-                .serve(WWW + "/about-us", html("about us"))
-                .serve(WWW + "/report.pdf", Page.of("application/pdf", padded("%PDF-1.7\n", 1500)))
-                .serve(WWW + "/gone", Page.status(410))
-                .serve(WWW + "/forbidden", Page.status(403))
-                .serve(WWW + "/old", Page.redirect(301, "/about-us"))
-                .serve(WWW + "/away", Page.redirect(302, "https://other.example.test/"))
-                .serve(WWW + "/big", Page.of("text/html", padded("<html>", 40_000)))
-                .serve(WWW + "/stub", html("stub"))
-                .serve(WWW + "/notes.txt", Page.of("text/plain; charset=utf-8", padded("notes", 1200)))
-                .serve(WWW + "/extra", html("extra"))
-                .serve(FILES + "/annual.xlsx", Page.of(XLSX, padded("PK\u0003\u0004", 600)))
-                .serve(FILES + "/report.pdf", Page.of("application/pdf", padded("%PDF-1.4\n", 700)));
+                .page(WWW + "/nav-only", html("nav"))
+                .page(WWW + "/members", html("members"))
+                .page(WWW + "/team-more", html("more"))
+                .page(WWW + "/about-us", html("about us"))
+                .page(WWW + "/report.pdf", Page.of("application/pdf", padded("%PDF-1.7\n", 1500)))
+                .page(WWW + "/gone", Page.status(410))
+                .page(WWW + "/forbidden", Page.status(403))
+                .page(WWW + "/old", Page.redirect(301, "/about-us"))
+                .page(WWW + "/away", Page.redirect(302, "https://other.example.test/"))
+                .page(WWW + "/big", Page.of("text/html", padded("<html>", 40_000)))
+                .page(WWW + "/stub", html("stub"))
+                .page(WWW + "/notes.txt", Page.of("text/plain; charset=utf-8", padded("notes", 1200)))
+                .page(WWW + "/extra", html("extra"))
+                .page(FILES + "/annual.xlsx", Page.of(XLSX, padded("PK\u0003\u0004", 600)))
+                .page(FILES + "/report.pdf", Page.of("application/pdf", padded("%PDF-1.4\n", 700)));
         for (int i = 1; i <= 8; i++) {
-            site.serve(WWW + "/more/" + i, html("more " + i));
+            site.page(WWW + "/more/" + i, html("more " + i));
         }
     }
 
@@ -180,7 +177,7 @@ class SiteCrawlGoldenRunTest {
         Map<String, String> configuration = new LinkedHashMap<>();
         configuration.put("content.store", "rawdata");
         configuration.put("rawdata.client.provider", "memory");
-        configuration.put("data.collector.http.hostMapping", SimulatedSite.hostMapping(testServer, WWW, FILES));
+        configuration.put("data.collector.http.hostMapping", Sites.mapping(host, WWW, FILES));
         configuration.put("data.collector.http.max-body-bytes", "32768");
         configuration.put("data.collector.worker.threads", String.valueOf(threads));
         return configuration;
@@ -282,7 +279,7 @@ class SiteCrawlGoldenRunTest {
                     "/sitemap-deep.xml 1 read", "/sitemap-more.xml 2 read", "/sitemap-deeper.xml 2 read",
                     "/sitemap-deepest.xml 3 too-deep", FILES + "/sitemap.xml 0 read", "/extra-sitemap.txt 0 read"),
                     sitemaps);
-            List<String> requests = Simulator.site().requests();
+            List<String> requests = site.requests();
             assertEquals(List.of("GET " + WWW + "/robots.txt", "GET " + FILES + "/robots.txt"), requests.subList(0, 2),
                     "robots.txt of each origin first, in the scope's order");
             for (String never : List.of("/private/secret", "/search/q", "/sitemap-deepest.xml", "/cross", "/x",
@@ -317,7 +314,7 @@ class SiteCrawlGoldenRunTest {
     // nothing of it written; a run after the block resumes and collects what a run that was never blocked collects
     @Test
     void siteCrawlBlockedOnAStubAndResumed() throws Exception {
-        Simulator.site().serve(WWW + "/stub", Page.html("<html>stub</html>"), html("stub"));
+        site.page(WWW + "/stub", Page.html("<html>stub</html>"), html("stub"));
         try (ContentStore store = store()) {
             RuntimeException blocked = assertThrows(RuntimeException.class, () -> run(store, 4, null));
             assertTrue(blocked.toString().contains("block") || String.valueOf(blocked.getCause()).contains("block"),

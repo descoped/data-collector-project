@@ -12,9 +12,9 @@ import io.descoped.dc.core.executor.Worker;
 import io.descoped.dc.core.executor.WorkerInternals;
 import io.descoped.dc.core.executor.WorkerObserver;
 import io.descoped.dc.core.limits.HostLimiters;
-import io.descoped.dc.test.server.TestUriResolver;
-import io.descoped.dc.test.simulator.SimulatedSite;
-import io.descoped.dc.test.simulator.Simulator;
+import io.descoped.dc.test.source.Sites;
+import io.descoped.dc.testkit.simulator.SimulatedSite;
+import io.descoped.dc.testkit.simulator.SourceHost;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -32,7 +32,7 @@ import java.util.concurrent.atomic.AtomicReference;
 import java.util.concurrent.locks.LockSupport;
 
 /**
- * Runs a made-up crawl as a caller runs a specification, against the simulated site of the test server
+ * Runs a made-up crawl as a caller runs a specification, against a simulated site of the runner's own
  * ({@link SimulatedSite}): the worker is built from the model of the case's text. A case without a fault runs once. A
  * case with a fault runs once with it (on the site as the fault makes it, with the entry limit, or stopped at its
  * request), then is resumed on the same topic and store, on the site without the fault and with the places of the
@@ -41,26 +41,26 @@ import java.util.concurrent.locks.LockSupport;
  * A case is recrawled with {@link #recrawl}, on a site where half of the documents have an {@code ETag}.
  * <p>
  * A run is awaited for at most {@link CaseRunner#BOUND}, and is {@code HUNG} when it does not end by then. The
- * simulated site is shared by the JVM; a run resets it before it starts and after it ends.
+ * site and its host close with the runner; a run resets the site before it starts and after it ends.
  */
-final class CrawlRunner {
+final class CrawlRunner implements AutoCloseable {
 
     private static final ObjectMapper JSON = new ObjectMapper();
     private static final long AFTER_STOP_SECONDS = 5;
     private static final int SETTLED_CHECKS = 5;
 
     private final Map<String, String> configuration = new LinkedHashMap<>();
+    private final SimulatedSite site = new SimulatedSite();
+    private final SourceHost host = Sites.serve(site);
 
     /**
-     * A runner whose workers send the crawl's requests to the simulated site of the test server.
-     *
-     * @param testServer the test server
+     * A runner whose workers send the crawl's requests to its simulated site.
      */
-    CrawlRunner(TestUriResolver testServer) {
+    CrawlRunner() {
         configuration.put("content.store", "rawdata");
         configuration.put("rawdata.client.provider", "memory");
         configuration.put("data.collector.http.hostMapping",
-                SimulatedSite.hostMapping(testServer, CrawlShape.WWW, CrawlShape.FILES));
+                Sites.mapping(host, CrawlShape.WWW, CrawlShape.FILES));
         configuration.put("data.collector.http.request.napOnRetryInMillis", "0");
         configuration.put("data.collector.http.backoff.first", "PT0.01S");
         configuration.put("data.collector.http.backoff.max", "PT0.02S");
@@ -127,13 +127,12 @@ final class CrawlRunner {
     // one run on a store, on the site as the run sees it, with the fault given
     private CrawlRun once(Target target, GeneratedCrawl generated, Map<String, SitePage> pages, int threads,
                           CrawlFault fault) throws InterruptedException {
-        SimulatedSite site = Simulator.site();
         site.reset();
         generated.shape().layOut(site, pages);
         if (target.tagged()) {
             pages.forEach((url, page) -> {
                 if (page.status() == 200 && page.kind() != null && Math.floorMod(url.hashCode(), 2) == 0) {
-                    site.serve(url, page.page(url).with("ETag", "\"" + url.hashCode() + "\""));
+                    site.page(url, page.page(url).with("ETag", "\"" + url.hashCode() + "\""));
                 }
             });
         }
@@ -399,5 +398,13 @@ final class CrawlRunner {
         public String toString() {
             return "  first run: " + first + (resume == null ? "" : "\n  resume: " + resume);
         }
+    }
+
+    /**
+     * Stops the runner's host.
+     */
+    @Override
+    public void close() {
+        host.close();
     }
 }

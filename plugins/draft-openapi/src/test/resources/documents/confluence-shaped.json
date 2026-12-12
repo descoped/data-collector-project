@@ -1,0 +1,213 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "Confluence-shaped REST API v2",
+    "description": "Made up for dc's tests in the shape of a wiki's REST API v2. A description no draft quotes.",
+    "version": "2.0.0"
+  },
+  "servers": [
+    {
+      "url": "https://{your-domain}/wiki/api/v2",
+      "variables": {
+        "your-domain": {
+          "default": "your-domain",
+          "description": "The site's domain, which no draft quotes."
+        }
+      }
+    }
+  ],
+  "paths": {
+    "/pages": {
+      "get": {
+        "operationId": "getPages",
+        "summary": "A summary no draft quotes.",
+        "parameters": [
+          {"name": "id", "in": "query", "schema": {"type": "array", "maxItems": 250, "items": {"type": "integer", "format": "int64"}}},
+          {"name": "space-id", "in": "query", "schema": {"type": "array", "maxItems": 100, "items": {"type": "integer", "format": "int64"}}},
+          {"name": "sort", "in": "query", "schema": {"$ref": "#/components/schemas/PageSortOrder"}},
+          {"name": "status", "in": "query", "description": "A description no draft quotes.", "schema": {"type": "array", "items": {"type": "string", "enum": ["current", "archived", "deleted", "trashed"]}}},
+          {"name": "title", "in": "query", "schema": {"type": "string"}},
+          {"name": "body-format", "in": "query", "schema": {"$ref": "#/components/schemas/PrimaryBodyRepresentation"}},
+          {"$ref": "#/components/parameters/cursor"},
+          {"name": "limit", "in": "query", "schema": {"type": "integer", "format": "int32", "default": 25, "minimum": 1, "maximum": 250}}
+        ],
+        "responses": {
+          "200": {
+            "description": "The pages.",
+            "headers": {
+              "Link": {"description": "The next page's relative URL, which no draft quotes.", "schema": {"type": "string"}}
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "results": {"type": "array", "items": {"$ref": "#/components/schemas/PageBulk"}},
+                    "_links": {"$ref": "#/components/schemas/MultiEntityLinks"}
+                  }
+                }
+              }
+            }
+          },
+          "400": {"description": "A bad request."},
+          "401": {"description": "No credentials."}
+        },
+        "security": [
+          {"basicAuth": []},
+          {"oAuthDefinitions": ["read:page:confluence"]}
+        ]
+      }
+    },
+    "/pages/{id}": {
+      "get": {
+        "operationId": "getPageById",
+        "parameters": [
+          {"name": "id", "in": "path", "required": true, "schema": {"type": "integer", "format": "int64"}},
+          {"name": "body-format", "in": "query", "schema": {"$ref": "#/components/schemas/PrimaryBodyRepresentation"}}
+        ],
+        "responses": {
+          "200": {
+            "description": "One page.",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/PageBulk"}}}
+          }
+        },
+        "security": [
+          {"basicAuth": []},
+          {"oAuthDefinitions": ["read:page:confluence"]}
+        ]
+      }
+    },
+    "/spaces": {
+      "get": {
+        "operationId": "getSpaces",
+        "parameters": [
+          {"name": "status", "in": "query", "schema": {"type": "string", "enum": ["current", "archived"]}},
+          {"name": "description-format", "in": "query", "schema": {"type": "string", "enum": ["plain", "view"]}},
+          {"$ref": "#/components/parameters/cursor"},
+          {"name": "limit", "in": "query", "schema": {"type": "integer", "format": "int32", "default": 25, "minimum": 1, "maximum": 250}}
+        ],
+        "responses": {
+          "200": {
+            "description": "The spaces.",
+            "headers": {"Link": {"schema": {"type": "string"}}},
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "results": {"type": "array", "items": {"$ref": "#/components/schemas/SpaceBulk"}},
+                    "_links": {"$ref": "#/components/schemas/MultiEntityLinks"}
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {"basicAuth": []},
+          {"oAuthDefinitions": ["read:space:confluence"]}
+        ]
+      }
+    },
+    "/spaces/{id}/pages": {
+      "get": {
+        "operationId": "getPagesInSpace",
+        "parameters": [
+          {"name": "id", "in": "path", "required": true, "schema": {"type": "integer", "format": "int64"}},
+          {"name": "depth", "in": "query", "schema": {"type": "string", "enum": ["all", "root"], "default": "all"}},
+          {"$ref": "#/components/parameters/cursor"},
+          {"name": "limit", "in": "query", "schema": {"type": "integer", "format": "int32", "default": 25, "minimum": 1, "maximum": 250}}
+        ],
+        "responses": {
+          "200": {
+            "description": "The pages of a space.",
+            "headers": {"Link": {"schema": {"type": "string"}}},
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "results": {"type": "array", "items": {"$ref": "#/components/schemas/PageBulk"}},
+                    "_links": {"$ref": "#/components/schemas/MultiEntityLinks"}
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {"basicAuth": []},
+          {"oAuthDefinitions": ["read:page:confluence"]}
+        ]
+      }
+    }
+  },
+  "components": {
+    "parameters": {
+      "cursor": {"name": "cursor", "in": "query", "description": "An opaque cursor, which no draft quotes.", "schema": {"type": "string"}}
+    },
+    "schemas": {
+      "PageSortOrder": {"type": "string", "enum": ["id", "-id", "created-date", "-created-date", "modified-date", "-modified-date", "title", "-title"]},
+      "PrimaryBodyRepresentation": {"type": "string", "enum": ["storage", "atlas_doc_format"]},
+      "ContentStatus": {"type": "string", "enum": ["current", "draft", "archived", "historical", "trashed", "deleted", "any"]},
+      "Version": {
+        "type": "object",
+        "properties": {
+          "createdAt": {"type": "string", "format": "date-time"},
+          "message": {"type": "string"},
+          "number": {"type": "integer", "format": "int32"},
+          "minorEdit": {"type": "boolean"},
+          "authorId": {"type": "string"}
+        }
+      },
+      "PageBulk": {
+        "type": "object",
+        "properties": {
+          "id": {"type": "string"},
+          "status": {"$ref": "#/components/schemas/ContentStatus"},
+          "title": {"type": "string"},
+          "spaceId": {"type": "string"},
+          "parentId": {"type": "string"},
+          "authorId": {"type": "string"},
+          "createdAt": {"type": "string", "format": "date-time"},
+          "version": {"$ref": "#/components/schemas/Version"},
+          "body": {"type": "object", "properties": {"storage": {"type": "object"}, "atlas_doc_format": {"type": "object"}}}
+        }
+      },
+      "SpaceBulk": {
+        "type": "object",
+        "properties": {
+          "id": {"type": "string"},
+          "key": {"type": "string"},
+          "name": {"type": "string"},
+          "type": {"type": "string", "enum": ["global", "personal"]},
+          "status": {"type": "string", "enum": ["current", "archived"]},
+          "createdAt": {"type": "string", "format": "date-time"}
+        }
+      },
+      "MultiEntityLinks": {
+        "type": "object",
+        "properties": {
+          "next": {"type": "string", "description": "The next page's relative URL, which no draft quotes."},
+          "base": {"type": "string"}
+        }
+      }
+    },
+    "securitySchemes": {
+      "basicAuth": {"type": "http", "scheme": "basic", "description": "A description no draft quotes."},
+      "oAuthDefinitions": {
+        "type": "oauth2",
+        "flows": {
+          "authorizationCode": {
+            "authorizationUrl": "https://auth.example.test/authorize",
+            "tokenUrl": "https://auth.example.test/oauth/token",
+            "scopes": {
+              "read:page:confluence": "Read pages.",
+              "read:space:confluence": "Read spaces."
+            }
+          }
+        }
+      }
+    }
+  }
+}

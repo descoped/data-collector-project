@@ -1,8 +1,6 @@
 package io.descoped.dc.core;
 
 import io.descoped.dc.testkit.RunStatus;
-import io.descoped.dc.test.server.TestServer;
-import io.descoped.dc.test.server.TestServerExtension;
 import io.descoped.dc.testkit.simulator.ScriptedSource.Answer;
 import io.descoped.dc.testkit.simulator.ScriptedSource.Received;
 import io.descoped.dc.testkit.Ending;
@@ -10,12 +8,10 @@ import io.descoped.dc.testkit.Message;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
-import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 
-import javax.inject.Inject;
 import java.util.List;
 import java.util.stream.Stream;
 
@@ -28,7 +24,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * (an item's key) and as stored content (the items a split gives). A value that is null fails the step that writes it
  * into a text (D13), before its request, so the source sees only the page.
  */
-@ExtendWith(TestServerExtension.class)
 class QueryPinsTest {
 
     static final String TOPIC = "queries";
@@ -86,11 +81,8 @@ class QueryPinsTest {
     static final String XML_PAGE = """
             <feed><entry a="A1"><id>1</id><t>text <b>bold</b> tail</t><e/><v k="a">A</v><v k="b">B</v></entry></feed>""";
 
-    @Inject
-    TestServer testServer;
-
     EngineCase engineCase(Answer page) {
-        EngineCase engineCase = EngineCase.of(testServer);
+        EngineCase engineCase = EngineCase.of();
         engineCase.source().script(request -> "/items".equals(request.path()) ? page : Answer.json("{}"));
         return engineCase;
     }

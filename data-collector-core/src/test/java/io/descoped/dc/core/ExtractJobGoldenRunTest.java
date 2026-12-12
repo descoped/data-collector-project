@@ -3,15 +3,11 @@ package io.descoped.dc.core;
 import io.descoped.dc.api.content.ContentStore;
 import io.descoped.dc.api.content.ContentStoreInitializer;
 import io.descoped.dc.core.executor.Worker;
-import io.descoped.dc.test.recorded.RecordedSource;
-import io.descoped.dc.test.server.TestServer;
-import io.descoped.dc.test.server.TestServerExtension;
 import io.descoped.dc.testkit.stream.StreamSnapshot;
+import org.junit.jupiter.api.AutoClose;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
-import org.junit.jupiter.api.extension.ExtendWith;
 
-import javax.inject.Inject;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
@@ -33,23 +29,23 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  *
  * Run with -Dgolden.update=true to rewrite the golden files after a deliberate change, and read their diff.
  */
-@ExtendWith(TestServerExtension.class)
 class ExtractJobGoldenRunTest {
 
     static final String RECORDING = "extract-job";
     static final String EXAMPLE = "extract-job";
-    static final Path GOLDEN = Path.of("src/test/resources/golden/extract-job");
+    static final Path GOLDEN = Path.of("src/test/resources/golden");
     static final List<String> CUSTOMERS = List.of("c-1001", "c-1002", "c-1003", "c-1004", "c-1005", "c-1006",
             "c-1007", "c-1008", "c-1009", "c-1010");
 
-    @Inject
-    TestServer testServer;
+    // the recordings, on a host of the test's own, closed after it
+    @AutoClose
+    final Recordings recordings = new Recordings(RECORDING);
 
     Map<String, String> configuration() {
         return Map.of(
                 "content.store", "rawdata",
                 "rawdata.client.provider", "memory",
-                "data.collector.http.hostMapping", RecordedSource.hostMapping(testServer, "https://api.acme.example.com", RECORDING));
+                "data.collector.http.hostMapping", recordings.mapping("https://api.acme.example.com", RECORDING));
     }
 
     ContentStore store() {
@@ -68,15 +64,17 @@ class ExtractJobGoldenRunTest {
         CompiledRun.run(builder.build());
     }
 
-    static void assertNoMiss() {
-        List<String> misses = RecordedSource.requests(RECORDING).stream().filter(line -> line.startsWith("MISS ")).toList();
+    void assertNoMiss() {
+        List<String> misses = recordings.get(RECORDING).requests().stream().filter(line -> line.startsWith("MISS ")).toList();
         assertTrue(misses.isEmpty(), "requests the recording has no answer for: " + misses);
     }
 
-    // the stream and its pages, in the golden files stream.txt and pages.txt with the run's own prefix
-    static void assertGolden(ContentStore contentStore, String prefix) throws InterruptedException {
-        StreamSnapshot.assertGolden(StreamSnapshot.read(contentStore, "acme-customers"), GOLDEN.resolve(prefix + "stream.txt"));
-        StreamSnapshot.assertGolden(StreamSnapshot.read(contentStore, "acme-customers-pages"), GOLDEN.resolve(prefix + "pages.txt"));
+    // the stream and its pages, in the golden files stream.txt and pages.txt of the run's own folder
+    static void assertGolden(ContentStore contentStore, String folder) throws InterruptedException {
+        StreamSnapshot.assertGolden(StreamSnapshot.read(contentStore, "acme-customers"),
+                GOLDEN.resolve(folder).resolve("stream.txt"));
+        StreamSnapshot.assertGolden(StreamSnapshot.read(contentStore, "acme-customers-pages"),
+                GOLDEN.resolve(folder).resolve("pages.txt"));
     }
 
     // The requests of a whole run, sorted: the lookups of a batch's customers run at the same time
@@ -93,8 +91,8 @@ class ExtractJobGoldenRunTest {
         return requests.stream().sorted().toList();
     }
 
-    static List<String> sortedRequests() {
-        return RecordedSource.requests(RECORDING).stream().sorted().toList();
+    List<String> sortedRequests() {
+        return recordings.get(RECORDING).requests().stream().sorted().toList();
     }
 
     // from change 0: the job's first batch answers 404 once, is asked again a second later, and then the three batches
@@ -102,13 +100,13 @@ class ExtractJobGoldenRunTest {
     @Test
     @Timeout(60)
     void extractJob() throws Exception {
-        RecordedSource.reset(RECORDING);
+        recordings.get(RECORDING).reset();
         try (ContentStore contentStore = store()) {
             run(contentStore, null, Map.of());
             assertNoMiss();
             assertEquals(requests("j-0001", 0, List.of(CUSTOMERS.subList(0, 4), CUSTOMERS.subList(4, 8),
                     CUSTOMERS.subList(8, 10), List.of()), true), sortedRequests());
-            assertGolden(contentStore, "");
+            assertGolden(contentStore, EXAMPLE);
         }
     }
 
@@ -120,20 +118,21 @@ class ExtractJobGoldenRunTest {
     @Test
     @Timeout(60)
     void extractJobStopAndContinue() throws Exception {
-        RecordedSource.reset(RECORDING);
+        recordings.get(RECORDING).reset();
         try (ContentStore contentStore = store()) {
             run(contentStore, 7, Map.of());
-            int firstRun = RecordedSource.requests(RECORDING).size();
+            int firstRun = recordings.get(RECORDING).requests().size();
             run(contentStore, null, Map.of());
             assertNoMiss();
-            List<String> requests = RecordedSource.requests(RECORDING);
+            List<String> requests = recordings.get(RECORDING).requests();
             List<String> secondRun = requests.subList(firstRun, requests.size());
             assertEquals(1, requests.stream().filter(line -> line.startsWith("GET /v1/extracts?")).count(),
                     "the job is made once");
             assertEquals("GET /v1/extracts/j-0001/batches/1", secondRun.getFirst());
-            StreamSnapshot.assertGolden(StreamSnapshot.read(contentStore, "acme-customers"), GOLDEN.resolve("stream.txt"));
+            StreamSnapshot.assertGolden(StreamSnapshot.read(contentStore, "acme-customers"),
+                    GOLDEN.resolve(EXAMPLE).resolve("stream.txt"));
             StreamSnapshot.assertGolden(StreamSnapshot.read(contentStore, "acme-customers-pages"),
-                    GOLDEN.resolve("resumed-pages.txt"));
+                    GOLDEN.resolve(EXAMPLE + "-resumed").resolve("pages.txt"));
         }
     }
 
@@ -142,13 +141,13 @@ class ExtractJobGoldenRunTest {
     @Test
     @Timeout(60)
     void extractJobFromAChange() throws Exception {
-        RecordedSource.reset(RECORDING);
+        recordings.get(RECORDING).reset();
         try (ContentStore contentStore = store()) {
             run(contentStore, null, Map.of("fromChange", "7"));
             assertNoMiss();
             assertEquals(requests("j-0002", 7, List.of(List.of("c-1003", "c-1007", "c-1010"), List.of()), false),
                     sortedRequests());
-            assertGolden(contentStore, "from-change-7-");
+            assertGolden(contentStore, EXAMPLE + "-from-change-7");
         }
     }
 }

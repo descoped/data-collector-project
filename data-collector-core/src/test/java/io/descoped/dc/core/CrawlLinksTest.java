@@ -3,18 +3,12 @@ package io.descoped.dc.core;
 import com.fasterxml.jackson.databind.JsonNode;
 import io.descoped.dc.core.crawl.CrawlEntry;
 import io.descoped.dc.testkit.RunStatus;
-import io.descoped.dc.test.server.TestServer;
-import io.descoped.dc.test.server.TestServerExtension;
-import io.descoped.dc.test.simulator.SimulatedSite;
-import io.descoped.dc.test.simulator.SimulatedSite.Page;
-import io.descoped.dc.test.simulator.Simulator;
+import io.descoped.dc.testkit.simulator.SimulatedSite;
+import io.descoped.dc.testkit.simulator.SimulatedSite.Page;
 import io.descoped.dc.testkit.Ending;
 import io.descoped.dc.testkit.Message;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.extension.ExtendWith;
 
-import javax.inject.Inject;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.IdentityHashMap;
@@ -37,29 +31,22 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * the bounds of a page and of F, and the requests the site got. The golden run of a crawl with links, its resumes
  * among them, is {@code SiteCrawlGoldenRunTest}.
  */
-@ExtendWith(TestServerExtension.class)
 class CrawlLinksTest {
 
     static final String SITE = CrawlRunTest.SITE;
 
-    @Inject
-    TestServer testServer;
-
-    @BeforeEach
-    void reset() {
-        Simulator.site().reset();
-    }
+    // the site the test lays out, served by each case
+    private final SimulatedSite site = new SimulatedSite();
 
     private EngineCase crawlCase() {
-        EngineCase crawl = EngineCase.of(testServer);
-        crawl.settings().mapping(SimulatedSite.hostMapping(testServer, SITE, CrawlRunTest.FILES));
+        EngineCase crawl = EngineCase.of().site(site, SITE, CrawlRunTest.FILES);
         crawl.configure("data.collector.limits.crawl-default.spacing", "PT0S");
         crawl.configure("data.collector.limits.crawl-default.at-once", "8");
         return crawl;
     }
 
-    private static SimulatedSite site() {
-        return Simulator.site();
+    private SimulatedSite site() {
+        return site;
     }
 
     // a crawl of the site that may read css, its lines in the block
@@ -102,13 +89,13 @@ class CrawlLinksTest {
 
     @Test
     void aCrawlWithoutSitemapsFollowsTheLinksOfItsPagesToItsDepth() throws InterruptedException {
-        site().serve(SITE + "/robots.txt", Page.status(404))
-                .serve(SITE + "/", html(links("/a", "/b", "/a", "/") + " <area href=\"/c\">"))
-                .serve(SITE + "/a", html(links("/d", "/b")))
-                .serve(SITE + "/b", html(links("/e")))
-                .serve(SITE + "/c", Page.of("application/pdf", "%PDF-1.7\n".getBytes(StandardCharsets.UTF_8)))
-                .serve(SITE + "/d", html(links("/f")))
-                .serve(SITE + "/e", html(""));
+        site().page(SITE + "/robots.txt", Page.status(404))
+                .page(SITE + "/", html(links("/a", "/b", "/a", "/") + " <area href=\"/c\">"))
+                .page(SITE + "/a", html(links("/d", "/b")))
+                .page(SITE + "/b", html(links("/e")))
+                .page(SITE + "/c", Page.of("application/pdf", "%PDF-1.7\n".getBytes(StandardCharsets.UTF_8)))
+                .page(SITE + "/d", html(links("/f")))
+                .page(SITE + "/e", html(""));
         try (EngineCase crawl = crawlCase()) {
             Ending ending = crawl.run(text("""
                     within "/"
@@ -138,11 +125,11 @@ class CrawlLinksTest {
 
     @Test
     void theLinksOfARegionAreTheOnlyLinksRead() throws InterruptedException {
-        site().serve(SITE + "/robots.txt", Page.status(404))
-                .serve(SITE + "/", html("<nav>" + links("/menu") + "</nav><main>" + links("/a") + "</main><aside>"
+        site().page(SITE + "/robots.txt", Page.status(404))
+                .page(SITE + "/", html("<nav>" + links("/menu") + "</nav><main>" + links("/a") + "</main><aside>"
                         + links("/side") + "</aside><main>" + links("/b") + "</main>"))
-                .serve(SITE + "/a", html("<main></main>"))
-                .serve(SITE + "/b", html("nothing to match"));
+                .page(SITE + "/a", html("<main></main>"))
+                .page(SITE + "/b", html("nothing to match"));
         try (EngineCase crawl = crawlCase()) {
             Ending ending = crawl.run(text("""
                     within "/"
@@ -159,19 +146,19 @@ class CrawlLinksTest {
     // for every agent or for data-collector, and never for another agent
     @Test
     void aPagesDirectivesHold() throws InterruptedException {
-        site().serve(SITE + "/robots.txt", Page.status(404))
-                .serve(SITE + "/", html(links("/quiet", "/closed", "/doc.pdf", "/tagged", "/theirs", "/rel")))
-                .serve(SITE + "/quiet", Page.html("<html><head><meta name=\"ROBOTS\" content=\"noindex\"></head>"
+        site().page(SITE + "/robots.txt", Page.status(404))
+                .page(SITE + "/", html(links("/quiet", "/closed", "/doc.pdf", "/tagged", "/theirs", "/rel")))
+                .page(SITE + "/quiet", Page.html("<html><head><meta name=\"ROBOTS\" content=\"noindex\"></head>"
                         + "<body>" + links("/q1") + "</body></html>"))
-                .serve(SITE + "/closed", Page.html("<html><head><meta name=\"data-collector\" content=\"none\">"
+                .page(SITE + "/closed", Page.html("<html><head><meta name=\"data-collector\" content=\"none\">"
                         + "</head><body>" + links("/c1") + "</body></html>"))
-                .serve(SITE + "/doc.pdf", Page.of("application/pdf", "%PDF-1.7\n".getBytes(StandardCharsets.UTF_8))
+                .page(SITE + "/doc.pdf", Page.of("application/pdf", "%PDF-1.7\n".getBytes(StandardCharsets.UTF_8))
                         .with("X-Robots-Tag", "noindex"))
-                .serve(SITE + "/tagged", html(links("/t1")).with("X-Robots-Tag", "data-collector: nofollow"))
-                .serve(SITE + "/theirs", html(links("/o1")).with("X-Robots-Tag", "otherbot: noindex, nofollow"))
-                .serve(SITE + "/rel", html("<a rel=\"nofollow\" href=\"/r1\">r1</a>"))
-                .serve(SITE + "/q1", html(""))
-                .serve(SITE + "/o1", html(""));
+                .page(SITE + "/tagged", html(links("/t1")).with("X-Robots-Tag", "data-collector: nofollow"))
+                .page(SITE + "/theirs", html(links("/o1")).with("X-Robots-Tag", "otherbot: noindex, nofollow"))
+                .page(SITE + "/rel", html("<a rel=\"nofollow\" href=\"/r1\">r1</a>"))
+                .page(SITE + "/q1", html(""))
+                .page(SITE + "/o1", html(""));
         try (EngineCase crawl = crawlCase()) {
             Ending ending = crawl.run(text("""
                     within "/"
@@ -194,15 +181,15 @@ class CrawlLinksTest {
     // the override, on a host the operator lists, lifts noindex and nofollow on its prefix, a link's too, and says so
     @Test
     void theOverrideLiftsAPagesDirectives() throws InterruptedException {
-        site().serve(SITE + "/robots.txt", Page.status(404))
-                .serve(SITE + "/", html(links("/own/page", "/public/page")))
-                .serve(SITE + "/own/page", Page.html("<html><head><meta name=\"robots\" content=\"noindex,"
+        site().page(SITE + "/robots.txt", Page.status(404))
+                .page(SITE + "/", html(links("/own/page", "/public/page")))
+                .page(SITE + "/own/page", Page.html("<html><head><meta name=\"robots\" content=\"noindex,"
                         + " nofollow\"></head><body>" + links("/own/next") + " <a rel=\"nofollow\" href=\"/own/rel\">"
                         + "r</a></body></html>").with("X-Robots-Tag", "none"))
-                .serve(SITE + "/public/page", Page.html("<html><head><meta name=\"robots\" content=\"noindex,"
+                .page(SITE + "/public/page", Page.html("<html><head><meta name=\"robots\" content=\"noindex,"
                         + " nofollow\"></head><body>" + links("/public/next") + "</body></html>"))
-                .serve(SITE + "/own/next", html(""))
-                .serve(SITE + "/own/rel", html(""));
+                .page(SITE + "/own/next", html(""))
+                .page(SITE + "/own/rel", html(""));
         try (EngineCase crawl = crawlCase()) {
             crawl.configure("data.collector.crawl.robots-override-hosts", "www.site.test");
             Ending ending = crawl.run(text("""
@@ -224,8 +211,8 @@ class CrawlLinksTest {
     @Test
     void aPageAndTheFrontierAreBounded() throws InterruptedException {
         List<String> many = IntStream.range(0, 4100).mapToObj(i -> "/m" + i).toList();
-        site().serve(SITE + "/robots.txt", Page.status(404))
-                .serve(SITE + "/", html(links(many.toArray(String[]::new))));
+        site().page(SITE + "/robots.txt", Page.status(404))
+                .page(SITE + "/", html(links(many.toArray(String[]::new))));
         try (EngineCase crawl = crawlCase()) {
             crawl.configure("data.collector.crawl.max-pages", "5000");
             Ending ending = crawl.run(text("""
@@ -242,9 +229,9 @@ class CrawlLinksTest {
             assertEquals(1025, crawl.messages("site").size());
         }
         site().reset();
-        site().serve(SITE + "/robots.txt", Page.status(404))
-                .serve(SITE + "/", html(links("/a", "/b", "/c")))
-                .serve(SITE + "/a", html(links("/d")));
+        site().page(SITE + "/robots.txt", Page.status(404))
+                .page(SITE + "/", html(links("/a", "/b", "/c")))
+                .page(SITE + "/a", html(links("/d")));
         try (EngineCase crawl = crawlCase()) {
             Ending ending = crawl.run(text("""
                     within "/"
@@ -262,12 +249,12 @@ class CrawlLinksTest {
     // the final URL of a redirect is seen at its batch's commit, so a later link to it is not fetched again
     @Test
     void aLinkedEntrysRedirectsAreCheckedAndItsFinalUrlIsSeen() throws InterruptedException {
-        site().serve(SITE + "/robots.txt", Page.text("User-agent: *\nDisallow: /private/\n"))
-                .serve(SITE + "/", html(links("/hop", "/moved")))
-                .serve(SITE + "/hop", Page.redirect(302, "/private/z"))
-                .serve(SITE + "/moved", Page.redirect(301, "/landing"))
-                .serve(SITE + "/landing", html(links("/later")))
-                .serve(SITE + "/later", html(links("/landing")));
+        site().page(SITE + "/robots.txt", Page.text("User-agent: *\nDisallow: /private/\n"))
+                .page(SITE + "/", html(links("/hop", "/moved")))
+                .page(SITE + "/hop", Page.redirect(302, "/private/z"))
+                .page(SITE + "/moved", Page.redirect(301, "/landing"))
+                .page(SITE + "/landing", html(links("/later")))
+                .page(SITE + "/later", html(links("/landing")));
         try (EngineCase crawl = crawlCase()) {
             Ending ending = crawl.run(text("""
                     within "/"

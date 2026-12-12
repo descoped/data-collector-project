@@ -32,7 +32,7 @@ development across repositories. CI's job `snapshot` publishes them after a gree
 - a run by hand on another branch publishes `X.Y.Z-<branch>-SNAPSHOT`, which never replaces master's;
 - a pull request or a tag publishes nothing, and a release version is skipped without taking any credentials.
 
-Every module but the samples, the collectors and the simulators is published as a SNAPSHOT, with its sources jar.
+Every module but the integration tests, the collectors and the simulators is published as a SNAPSHOT, with its sources jar.
 The POM has no `<distributionManagement>`, so `deploy` without a target fails, and a release version can never go to
 maven.descoped.io. The job names the target on its command line (`-DaltSnapshotDeploymentRepository`, which applies
 to SNAPSHOTs only). The publishing endpoint is in no file of this repository: CI assumes the role from the

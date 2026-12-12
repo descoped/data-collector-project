@@ -13,8 +13,8 @@ name: CI
 # before the merge and not in another round after it; master's analysis records only.
 # The work is split into jobs that run at once, so a round trip takes about as long as the longest of them: the job
 # Compile builds the reactor once and hands it on (the artifact build), and the test jobs, the made-up cases, the
-# Javadoc, the plug-in template and the images each start from it, without compiling a module of dc again; SonarCloud
-# comes after the tests, with their coverage. Every job restores one Maven cache, which Compile saves. The job
+# Javadoc, the plug-in template, the embedding example and the images each start from it, without compiling a module
+# of dc again; SonarCloud comes after the tests, with their coverage. Every job restores one Maven cache, which Compile saves. The job
 # Build (JDK 27) passes when every other job passed: it is the check release.yml asks for.
 # After the build is green, a push to master, or a run by hand on a branch, publishes SNAPSHOTs to maven.descoped.io
 # (job snapshot), never a release. Releases, the images on Docker Hub, are made only by release.yml
@@ -96,7 +96,7 @@ jobs:
   # (-pl, without -am) and finds the others in the local repository. The install goes to the runner's repository
   # only, which is thrown away with the runner, and never into the Maven cache (the step "Pack the build" takes the
   # installed modules out of it first); -Dmaven.install.skip=false installs too the modules that are never published
-  # (the simulators, the samples, the collectors), which later jobs need. On a developer's machine dc is never
+  # (the simulators, the integration tests, the collectors), which later jobs need. On a developer's machine dc is never
   # installed: there, ./mvnw verify -pl <module> -am.
   # This job also saves the Maven cache that every job restores, once for each set of POMs; a pull request reads
   # master's when its POMs are master's.
@@ -197,22 +197,21 @@ jobs:
             tests: '**/Test*,**/*Test,**/*Tests,**/*TestCase,!*GoldenRunTest,!Generated*Test,!**/core/limits/**'
           - name: SharePoint
             key: sharepoint
-            modules: plugins/data-collector-connector-sharepoint
+            modules: plugins/connector-sharepoint
           - name: server
             key: server
             modules: data-collector-server
-          - name: browser, PostgreSQL and the collectors
+          - name: browser and PostgreSQL
             key: services
             services: true
-            modules: >-
-              plugins/data-collector-fetcher-browser,plugins/data-collector-limits-postgres,collectors,collectors/freg,collectors/sirius,collectors/toll-tvinn,collectors/altinn3,collectors/moveit
-          - name: samples
-            key: samples
-            modules: data-collector-samples,data-collector-samples/embedding,data-collector-samples/enhetsregisteret-worker
-          - name: the language, the test kit, Confluence and the rest
+            modules: plugins/fetcher-browser,plugins/limits-postgres
+          - name: integration tests
+            key: integration-tests
+            modules: data-collector-integration-tests
+          - name: the language, the test kit, the collectors and the rest
             key: rest
             modules: >-
-              !data-collector-core,!plugins/data-collector-connector-sharepoint,!data-collector-server,!plugins/data-collector-fetcher-browser,!plugins/data-collector-limits-postgres,!collectors,!collectors/freg,!collectors/sirius,!collectors/toll-tvinn,!collectors/altinn3,!collectors/moveit,!data-collector-samples,!data-collector-samples/embedding,!data-collector-samples/enhetsregisteret-worker,!data-collector-coverage
+              !data-collector-core,!plugins/connector-sharepoint,!data-collector-server,!plugins/fetcher-browser,!plugins/limits-postgres,!data-collector-integration-tests,!data-collector-coverage
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
@@ -276,7 +275,7 @@ jobs:
 
       # Chromium, the browser of a journey's session, from chromedp/headless-shell pinned by digest and unchanged, as
       # an operator runs it: behind an egress proxy (Squid, Canonical's image,
-      # plugins/data-collector-fetcher-browser/src/test/egress) that lets through the test's site alone and refuses
+      # plugins/fetcher-browser/src/test/egress) that lets through the test's site alone and refuses
       # loopback, private, link-local, shared and metadata addresses but the site's, its CDP port on the loopback
       # address only and at a fixed number. Each session ends its browser; the image's own start script (run.sh) runs
       # in a loop, so a fresh browser is there as soon as the last one ended, in the same container as a restart by
@@ -293,7 +292,7 @@ jobs:
           echo "$gateway/32" > "$egress/site-address"
           docker network create dc-browser
           docker run -d --name egress --network dc-browser --add-host=host.docker.internal:host-gateway \
-            -v "$PWD/plugins/data-collector-fetcher-browser/src/test/egress/squid.conf:/etc/squid/squid.conf:ro" \
+            -v "$PWD/plugins/fetcher-browser/src/test/egress/squid.conf:/etc/squid/squid.conf:ro" \
             -v "$egress/allowed-hosts:/etc/squid/allowed-hosts:ro" -v "$egress/site-address:/etc/squid/site-address:ro" \
             ubuntu/squid:7.2-26.04_stable@sha256:51e524f1b8c72b5ce15c288ba0b1618771cee09dc1a317b0dd7d81dc4f441312
           docker run -d --name chromium --network dc-browser -p 127.0.0.1:9223:9222 --entrypoint /bin/bash \
@@ -442,6 +441,38 @@ jobs:
           retention-days: 7
           if-no-files-found: ignore
 
+  # The embedding example (examples/embedding), an application that embeds dc, built as someone outside this repository
+  # builds one, as the plug-in template is: against the coordinates of core, the language's reader, the content store
+  # rawdata and the test kit, which the job Compile installed in the local repository of its runner, of the reactor's
+  # version (-Ddc.version; SdkBoundaryTest holds the example's own dc.version to it). It is no module of the reactor
+  # and is published nowhere. Its application runs on the module path, and its test runs it against a scripted source.
+  embedding:
+    name: Embedding
+    needs: compile
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/restore-build
+
+      - name: Embedding
+        run: |
+          version="$(./mvnw --batch-mode --quiet help:evaluate -Dexpression=project.version -DforceStdout)"
+          ./mvnw --batch-mode --no-transfer-progress --no-snapshot-updates \
+            -f examples/embedding/pom.xml "-Ddc.version=$version" verify
+
+      - name: Keep the test reports of a failed build
+        if: failure() || cancelled()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: test-reports-embedding-${{ github.run_attempt }}
+          path: '**/target/surefire-reports/'
+          retention-days: 7
+          if-no-files-found: ignore
+
   # The three images of the server, as release.yml builds them, from the jars the job Compile built, and the stack of
   # compose.yaml.
   images:
@@ -506,9 +537,9 @@ jobs:
             "$probe/module-info.java" "$probe/ci/probe/Probe.java"
           jar --create --file image-plugins/probe/probe.jar -C plugin-classes .
           chmod -R a+rX image-plugins
-          graph=plugins/data-collector-draft-odata/src/test/resources/documents/graph-v1.0-cut.xml
-          shaped=plugins/data-collector-draft-openapi/src/test/resources/documents/confluence-shaped.json
-          helpdesk=plugins/data-collector-draft-openapi/src/test/resources/documents/helpdesk.yaml
+          graph=plugins/draft-odata/src/test/resources/documents/graph-v1.0-cut.xml
+          shaped=plugins/draft-openapi/src/test/resources/documents/confluence-shaped.json
+          helpdesk=plugins/draft-openapi/src/test/resources/documents/helpdesk.yaml
           for target in regular distroless debug; do
             docker build --quiet --target "$target" --tag "data-collector:$target" data-collector-server
             container="$(docker create "data-collector:$target")"
@@ -518,11 +549,11 @@ jobs:
               if ($2 != "0/0" || ($1 !~ /^l/ && $1 ~ /^.....w|^........w/)) print } END { if (!seen) print "no /opt/dc listed" }')"
             [ -z "$writable" ] || { echo "$writable"; echo "::error::The $target image has files dc could write"; exit 1; }
             docker rm "$container" > /dev/null
-            check "$target" examples/specs/enhetsregisteret-test-spec.dc 0 '/spec.dc: valid'
+            check "$target" collectors/brreg/specs/enhetsregisteret-test-spec.dc 0 '/spec.dc: valid'
             check "$target" data-collector-server/src/test/resources/check/browser.dc 0 '/spec.dc: valid'
             check "$target" data-collector-server/src/test/resources/check/unknown-feature.dc 1 \
               '/spec.dc: ERROR spec.unknown-feature (specification) (uses\[sign\]) at /spec.dc:2:15: The feature sign is not one dc has: *'
-            check "$target" plugins/data-collector-connector-sharepoint/specs/sharepoint.dc 0 '/spec.dc: valid'
+            check "$target" plugins/connector-sharepoint/specs/sharepoint.dc 0 '/spec.dc: valid'
             # the third command drafts from Graph's cut with the reader odata the image ships: the text alone on
             # standard output, its first line the draft's, and the status 0
             status=0
@@ -676,7 +707,7 @@ jobs:
     name: >-
       ${{ (github.event.action == 'labeled' && github.event.label.name != 'full-tests')
       && 'Build (JDK 27), not run for a label' || 'Build (JDK 27)' }}
-    needs: [compile, test, made-up-cases, javadoc, plugin-template, images, sonar]
+    needs: [compile, test, made-up-cases, javadoc, plugin-template, embedding, images, sonar]
     if: always() && (github.event.action != 'labeled' || github.event.label.name == 'full-tests')
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -702,7 +733,7 @@ jobs:
   # role is taken through GitHub's OIDC token; its ARN is an organization secret. The POM has no distributionManagement
   # and the deploy names only a SNAPSHOT target, so a release version has no repository. A safeguard: the release
   # plugin's commits carry [skip ci], but should a release version still be built (a run by hand), the job skips the
-  # deploy and takes no credentials. The samples and the simulators are not published.
+  # deploy and takes no credentials. The integration tests, the collectors and the simulators are not published.
   snapshot:
     name: Publish SNAPSHOTs
     needs: [build]

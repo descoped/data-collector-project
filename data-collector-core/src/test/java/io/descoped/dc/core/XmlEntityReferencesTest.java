@@ -1,18 +1,14 @@
 package io.descoped.dc.core;
 
 import io.descoped.dc.testkit.RunStatus;
-import io.descoped.dc.test.server.TestServer;
-import io.descoped.dc.test.server.TestServerExtension;
 import io.descoped.dc.testkit.simulator.ScriptedSource.Answer;
 import io.descoped.dc.testkit.Ending;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Timeout;
-import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
-import javax.inject.Inject;
 import javax.xml.stream.XMLInputFactory;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
@@ -30,7 +26,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
  * would give. dc asks for the JDK's by name; the system property below makes newFactory() give the JDK's too, so a
  * parser asked for that way cannot pass here and fail in the server.
  */
-@ExtendWith(TestServerExtension.class)
 class XmlEntityReferencesTest {
 
     static final String PAGE = """
@@ -47,9 +42,6 @@ class XmlEntityReferencesTest {
             """;
 
     static final String STAX = "javax.xml.stream.XMLInputFactory";
-
-    @Inject
-    TestServer testServer;
 
     private String before;
 
@@ -78,7 +70,7 @@ class XmlEntityReferencesTest {
     @ValueSource(strings = {"xpath '/feed/entry'", "xml-items"})
     @Timeout(60)
     void thatAnAnswerWithManyEntityReferencesIsCollected(String items) throws Exception {
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             engineCase.source().script(request -> Answer.xml(feed()));
 
             Ending ending = engineCase.run(PAGE.formatted(items));
@@ -95,7 +87,7 @@ class XmlEntityReferencesTest {
     @ValueSource(strings = {"xpath '/feed/entry'", "xml-items"})
     @Timeout(60)
     void thatAnAnswerWithADoctypeIsStillRefused(String items) throws Exception {
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             engineCase.source().script(request -> Answer.xml("<!DOCTYPE feed [<!ENTITY a \"aaaa\">"
                     + "<!ENTITY b \"&a;&a;&a;&a;\">]><feed><entry><id>&b;</id></entry></feed>"));
 

@@ -31,7 +31,7 @@ import java.util.stream.IntStream;
  * {@code next} can be read from it, and a feed of it has one page; one {@code get} covers it. It is never
  * in a request that is not a {@code get} (X31).</li>
  * <li>A {@code process} step: it is left to the text tests that have a processor of their own
- * ({@code EngineNodeKindPinsTest}).</li>
+ * ({@code StepKindPinsTest}).</li>
  * <li>Signed bodies and certificates.</li>
  * </ul>
  * A read of a variable that is not set, a start of one among them, and a feed whose URL does not read its paging
@@ -87,11 +87,11 @@ final class CaseGenerator {
 
     // the system properties that run other cases: another seed, more cases, or one case alone; more crawls, or one
     // crawl alone
-    static final String SEED_PROPERTY = "comparison.seed";
-    static final String CASES_PROPERTY = "comparison.cases";
-    static final String CASE_PROPERTY = "comparison.case";
-    static final String CRAWLS_PROPERTY = "comparison.crawls";
-    static final String CRAWL_PROPERTY = "comparison.crawl";
+    static final String SEED_PROPERTY = "engine.seed";
+    static final String CASES_PROPERTY = "engine.cases";
+    static final String CASE_PROPERTY = "engine.case";
+    static final String CRAWLS_PROPERTY = "engine.crawls";
+    static final String CRAWL_PROPERTY = "engine.crawl";
 
     private final SplittableRandom random;
     private final SplittableRandom limits;
@@ -99,7 +99,7 @@ final class CaseGenerator {
     private final SplittableRandom busyHosts;
 
     /**
-     * The seed of this run of cases: {@code -Dcomparison.seed}, or {@link #SEED}.
+     * The seed of this run of cases: {@code -Dengine.seed}, or {@link #SEED}.
      *
      * @return the seed
      */
@@ -108,8 +108,8 @@ final class CaseGenerator {
     }
 
     /**
-     * The numbers of the cases of this run: the one case of {@code -Dcomparison.case}, none when
-     * {@code -Dcomparison.crawl} runs one crawl alone, or the cases from 0 to {@code -Dcomparison.cases} ({@link #CASES}
+     * The numbers of the cases of this run: the one case of {@code -Dengine.case}, none when
+     * {@code -Dengine.crawl} runs one crawl alone, or the cases from 0 to {@code -Dengine.cases} ({@link #CASES}
      * by default).
      *
      * @return the numbers
@@ -136,8 +136,8 @@ final class CaseGenerator {
     }
 
     /**
-     * The numbers of the made-up crawls of this run: the one crawl of {@code -Dcomparison.crawl}, none when
-     * {@code -Dcomparison.case} runs one case alone, or the crawls from 0 to {@code -Dcomparison.crawls}
+     * The numbers of the made-up crawls of this run: the one crawl of {@code -Dengine.crawl}, none when
+     * {@code -Dengine.case} runs one case alone, or the crawls from 0 to {@code -Dengine.crawls}
      * ({@link #CRAWLS} by default).
      *
      * @return the numbers

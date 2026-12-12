@@ -247,8 +247,8 @@ not show (a control character, a direction mark) is left out of a draft and of t
 
 The Confluence collector (`collectors/confluence`) was written by hand from Atlassian's OpenAPI document of the REST API
 v2. Atlassian's terms grant no licence to keep a cut of that document, so the reader's tests keep a document made up in
-its shape, `confluence-shaped.json`, with a notice beside it. `ConfluenceDraftTest` runs its draft of `GET /pages`
-against the collector's simulator beside the collector's text. The draft gets the feed's shape right: the source and
+its shape, `confluence-shaped.json`, with a notice beside it, and the collector keeps a copy of it.
+`DraftedPagesTest` runs its draft of `GET /pages` against the collector's simulator beside the collector's text. The draft gets the feed's shape right: the source and
 the whole paths, the start with `limit=250`, the items in `results`, the paging by `_links.next` to the last page, and a
 key of the id and the version. Given the status, the sort and the body the collector asks for, and a key with the
 status, it gives the collector's positions of pages, the same in the same order. What it cannot know, its comments name:

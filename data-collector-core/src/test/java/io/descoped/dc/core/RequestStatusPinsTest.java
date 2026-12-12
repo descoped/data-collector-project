@@ -1,8 +1,6 @@
 package io.descoped.dc.core;
 
 import io.descoped.dc.testkit.RunStatus;
-import io.descoped.dc.test.server.TestServer;
-import io.descoped.dc.test.server.TestServerExtension;
 import io.descoped.dc.testkit.simulator.ScriptedSource.Answer;
 import io.descoped.dc.testkit.simulator.ScriptedSource.Received;
 import io.descoped.dc.testkit.Ending;
@@ -10,13 +8,11 @@ import io.descoped.dc.testkit.Run;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
-import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
 
-import javax.inject.Inject;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
@@ -38,7 +34,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * test that pins the wait sets it to 150 ms, the engine's default without the setting (a case's setting cannot be taken
  * away).
  */
-@ExtendWith(TestServerExtension.class)
 class RequestStatusPinsTest {
 
     static final String TOPIC = "statuses";
@@ -80,9 +75,6 @@ class RequestStatusPinsTest {
             }
             """;
 
-    @Inject
-    TestServer testServer;
-
     // a page of one item, with the status, and the code a `when` reads
     static Answer page(int status, String code) {
         return Answer.json(status, """
@@ -107,7 +99,7 @@ class RequestStatusPinsTest {
     @CsvSource({"201, Created", "302, Found", "404, Not Found", "500, Internal Server Error"})
     @Timeout(60)
     void thatAStatusOtherThan200FailsEachOfThreeAttemptsAndTheRun(int status, String reason) throws Exception {
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             engineCase.settings().configure("data.collector.http.redirects.max", "0");
             engineCase.source().script(request -> page(status, "A"));
             engineCase.source().answerHeaders(request -> Map.of("Location", "/elsewhere"));
@@ -130,7 +122,7 @@ class RequestStatusPinsTest {
     @Test
     @Timeout(60)
     void thatARedirectIsFollowed() throws Exception {
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             engineCase.source().script(request -> page(ITEMS_PATH.equals(request.path()) ? 302 : 200, "A"));
             engineCase.source().answerHeaders(request -> ITEMS_PATH.equals(request.path())
                     ? Map.of("Location", "/elsewhere") : Map.of());
@@ -146,7 +138,7 @@ class RequestStatusPinsTest {
     @Test
     @Timeout(60)
     void thatARedirectAcceptTakesIsTheAnswer() throws Exception {
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             engineCase.source().script(request -> page(ITEMS_PATH.equals(request.path()) ? 302 : 200, "A"));
             engineCase.source().answerHeaders(request -> Map.of("Location", "/elsewhere"));
             Ending ending = engineCase.run(SPECIFICATION.formatted("accept 200, 302"));
@@ -163,7 +155,7 @@ class RequestStatusPinsTest {
     @CsvSource({"1", "4"})
     @Timeout(60)
     void thatTheNumberOfAttemptsIsTheRetryCount(int retryCount) throws Exception {
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             engineCase.settings().configure("data.collector.http.request.retryCount", String.valueOf(retryCount));
             engineCase.source().script(request -> page(500, "A"));
             Ending ending = engineCase.run(SPECIFICATION.formatted(""));
@@ -180,7 +172,7 @@ class RequestStatusPinsTest {
     @Tag("odd")
     @Timeout(60)
     void thatTheEngineWaits150MillisecondsAfterEachFailedAttemptTheLastToo() throws Exception {
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             engineCase.settings().configure(NAP, "150");
             engineCase.source().script(request -> page(500, "A"));
             Run run = engineCase.start(SPECIFICATION.formatted(""));
@@ -224,7 +216,7 @@ class RequestStatusPinsTest {
     @MethodSource("accepts")
     @Timeout(60)
     void thatAnAcceptLinePassesItsCodesAndItsWhenReadsTheBody(String accept, int status, String code, boolean accepted) throws Exception {
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             engineCase.source().script(request -> page(status, code));
             Ending ending = engineCase.run(SPECIFICATION.formatted(accept));
 
@@ -239,7 +231,7 @@ class RequestStatusPinsTest {
     @CsvSource({"A, true", "B, false"})
     @Timeout(60)
     void thatAWhenInXPathReadsAnXmlBody(String code, boolean accepted) throws Exception {
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             engineCase.source().script(request -> xmlPage(404, code));
             Ending ending = engineCase.run(XML_SPECIFICATION.formatted("accept 404 when xpath '/page/code' is \"A\""));
 
@@ -254,7 +246,7 @@ class RequestStatusPinsTest {
     @Tag("odd")
     @Timeout(60)
     void thatRetryWhileAsksAgainWithoutALimit() throws Exception {
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             engineCase.source().script(request -> page(request.repeat() < 10 ? 404 : 200, "A"));
             Ending ending = engineCase.run(SPECIFICATION.formatted("retry while 404 every 1ms"));
 
@@ -272,7 +264,7 @@ class RequestStatusPinsTest {
     @Test
     @Timeout(90)
     void thatARequestThatTimesOutIsAbortedAndTheNextAttemptIsSent() throws Exception {
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             EngineCase.await(() -> engineCase.source().inFlight() == 0, "no request of an earlier test is in flight");
             engineCase.settings().configure("data.collector.http.request.timeout.seconds", "1");
             engineCase.source().script(request -> page(200, "A").after(Duration.ofSeconds(2)));

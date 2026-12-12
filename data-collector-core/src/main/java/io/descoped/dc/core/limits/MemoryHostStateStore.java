@@ -15,10 +15,10 @@ import java.util.Optional;
 import java.util.function.UnaryOperator;
 
 /**
- * The store of host state in memory: the store of a worker built alone (tests, samples) and of the JVM's host limiters
- * until the server gives them its own. It keeps each state in {@link HostStateForm}, as every store does, so it reads
- * and drops what it keeps as the others do; what it keeps lives as long as the registry that has it. It keeps the
- * leases of each budget beside its state, and an update is one step under the store's lock.
+ * The store of host state in memory: the store of a worker built alone (in a test or an application that embeds dc)
+ * and of the JVM's host limiters until the server gives them its own. It keeps each state in {@link HostStateForm}, as
+ * every store does, so it reads and drops what it keeps as the others do; what it keeps lives as long as the registry
+ * that has it. It keeps the leases of each budget beside its state, and an update is one step under the store's lock.
  * <p>
  * A store made {@link #shared() shared} stands for a store several instances use: the registries of host limiters in
  * one JVM that are given it share the budget of each host as instances on one shared store do (tests).

@@ -7,16 +7,12 @@ import io.descoped.dc.core.executor.DryRun;
 import io.descoped.dc.core.executor.DryRunRefusedException;
 import io.descoped.dc.testkit.RunStatus;
 import io.descoped.dc.core.security.Masking;
-import io.descoped.dc.test.server.TestServer;
-import io.descoped.dc.test.server.TestServerExtension;
 import io.descoped.dc.testkit.simulator.ScriptedSource.Answer;
 import io.descoped.dc.testkit.Ending;
 import io.descoped.dc.testkit.Message;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
-import org.junit.jupiter.api.extension.ExtendWith;
 
-import javax.inject.Inject;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -38,15 +34,11 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * sent and nothing stored. What it gives is what a run gives for that page; what it cannot do, it refuses with a
  * message that says why, or tells as the page's failure.
  */
-@ExtendWith(TestServerExtension.class)
 class DryRunTest {
 
     static final String SECRET = "s3cr3t-api-key";
     static final String JSON = "application/json";
     static final String PAGE = "page";
-
-    @Inject
-    TestServer testServer;
 
     static final String PAGES = """
             specification DRY "a dry run" {
@@ -229,7 +221,7 @@ class DryRunTest {
                 """;
         String body = """
                 {"items": [{"id": "b2", "v": [1, 2]}, {"id": "a1", "v": "x"}, {"id": "c3", "v": {"k": true}}]}""";
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             engineCase.source().script(_ -> Answer.json(body));
             Ending ending = engineCase.run(text);
             assertEquals(RunStatus.COMPLETED, ending.status(), () -> String.valueOf(ending.causes()));

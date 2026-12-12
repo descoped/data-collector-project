@@ -83,6 +83,20 @@ class SpecificationCaseTest {
         }
     }
 
+    // a limit holds for the runs built after it, until noLimit lets them write every entry: the second run goes on
+    // where the first stopped
+    @Test
+    void thatALimitHoldsUntilItIsLifted() throws InterruptedException {
+        try (SpecificationCase events = events()) {
+            events.limit(2).run(EVENTS);
+            List<String> limited = events.positions("events");
+            assertTrue(limited.size() < 4, () -> "the limit stops the run: " + limited);
+
+            events.noLimit().run(EVENTS).assertCompleted();
+            assertEquals(List.of("a", "b", "c", "d"), events.positions("events"));
+        }
+    }
+
     @Test
     void thatAFailureIsAssertedByItsMessage() throws InterruptedException {
         try (SpecificationCase events = events()) {
@@ -106,6 +120,8 @@ class SpecificationCaseTest {
             assertEquals(API + "/events?kind=all&page=1", page.url());
             assertEquals(List.of("a", "b"), page.positions());
             assertEquals("2", page.next());
+            assertTrue(page.keptPage().contains("\"kind\":\"page\"") && page.keptPage().contains("\"page\":1"),
+                    page::keptPage);
 
             TriedPage second = events.dryRun(EVENTS, "events", Answer.json(LAST), Map.of("kind", "new"),
                     Map.of("page", 2));

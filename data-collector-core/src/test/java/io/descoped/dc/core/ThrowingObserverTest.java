@@ -12,15 +12,11 @@ import io.descoped.dc.api.observer.RequestObservation;
 import io.descoped.dc.api.observer.RunEvent;
 import io.descoped.dc.api.observer.WorkerEvent;
 import io.descoped.dc.testkit.RunStatus;
-import io.descoped.dc.test.server.TestServer;
-import io.descoped.dc.test.server.TestServerExtension;
 import io.descoped.dc.testkit.Ending;
 import io.descoped.dc.testkit.Message;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
-import org.junit.jupiter.api.extension.ExtendWith;
 
-import javax.inject.Inject;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
@@ -34,7 +30,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * observer that throws on every event, and whose observations throw, never stops a run nor changes what it does. The
  * run collects the same stream, the same pages and sends the same requests as a run without it.
  */
-@ExtendWith(TestServerExtension.class)
 class ThrowingObserverTest {
 
     static final String TOPIC = "throwing-observer";
@@ -56,16 +51,13 @@ class ThrowingObserverTest {
             }
             """;
 
-    @Inject
-    TestServer testServer;
-
     // what a caller sees of a run: how it ended, its stream and its pages, and the requests the source got, sorted
     record Seen(RunStatus status, List<String> positions, List<String> entries, List<String> pages,
                 List<String> requests) {
     }
 
     private Seen run(EngineObserver observer) throws Exception {
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             engineCase.source().script(WorkerHealthEventsTest::events);
             if (observer != null) {
                 engineCase.listen(observer);

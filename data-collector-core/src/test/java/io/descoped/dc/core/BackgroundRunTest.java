@@ -2,16 +2,13 @@ package io.descoped.dc.core;
 
 import io.descoped.dc.core.executor.Worker;
 import io.descoped.dc.core.executor.WorkerObserver;
-import io.descoped.dc.test.server.TestServer;
-import io.descoped.dc.test.server.TestServerExtension;
 import io.descoped.dc.testkit.simulator.ScriptedSource;
+import io.descoped.dc.testkit.simulator.SourceHost;
 import io.descoped.dc.testkit.simulator.ScriptedSource.Answer;
-import io.descoped.dc.test.simulator.Simulator;
+import org.junit.jupiter.api.AutoClose;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
-import org.junit.jupiter.api.extension.ExtendWith;
 
-import javax.inject.Inject;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
@@ -25,11 +22,10 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 /**
  * A run in the background, {@code Worker.runAsync()}, as the server starts every task.
  */
-@ExtendWith(TestServerExtension.class)
 class BackgroundRunTest {
 
-    @Inject
-    TestServer testServer;
+    @AutoClose
+    final SourceHost host = SourceHost.start();
 
     // On a machine with one or two processors the JVM's common pool has one thread. A run in the background once ran
     // in that pool: the first task of a server held its one thread for as long as it ran, and every integrity check
@@ -39,8 +35,8 @@ class BackgroundRunTest {
     @Test
     @Timeout(60)
     void thatARunInTheBackgroundHasAThreadOfItsOwn() throws Exception {
-        ScriptedSource source = Simulator.scripted();
-        source.reset();
+        ScriptedSource source = new ScriptedSource();
+        host.serve(ScriptedSource.NAME, source);
         source.script(request -> Answer.xml("<feed><entry><id>1</id></entry><entry><id>2</id></entry></feed>"));
         AtomicReference<Thread> ranOn = new AtomicReference<>();
         Worker worker = Worker.newBuilder()
@@ -58,8 +54,7 @@ class BackgroundRunTest {
                         """))
                 .configuration(Map.of(
                         "content.store", "discarding",
-                        "data.collector.http.hostMapping",
-                        Simulator.hostMapping(testServer, EngineCase.ORIGIN, ScriptedSource.NAME)))
+                        "data.collector.http.hostMapping", host.mapping(EngineCase.ORIGIN, ScriptedSource.NAME)))
                 .workerObserver(new WorkerObserver(observable -> ranOn.set(Thread.currentThread()), (observable, status) -> {
                 }))
                 .build();
@@ -70,6 +65,5 @@ class BackgroundRunTest {
         assertEquals("dc-worker-" + worker.getWorkerId(), ranOn.get().getName());
         assertFalse(ranOn.get() instanceof ForkJoinWorkerThread, "not a thread of a fork-join pool");
         assertEquals(List.of("GET /events"), source.lines());
-        source.reset();
     }
 }

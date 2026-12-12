@@ -52,15 +52,11 @@ module io.descoped.dc.core {
     provides io.descoped.dc.api.query.QueryLanguage with io.descoped.dc.core.query.JqLanguage,
             io.descoped.dc.core.query.XPathLanguage, io.descoped.dc.core.query.RegexLanguage;
 
-    // for the tests, compiled into these packages (patch mode): the test server makes their controllers and services,
+    // for the tests, compiled into this package (patch mode): the test server makes their controllers and services,
     // and surefire opens only the packages of the tests it selects. Opened, never exported: no application compiles
-    // against them
+    // against it. It holds only the tests' class CircumventIllegalModulePackage: anything real put there would be open
+    // to every module by reflection
     opens io.descoped.dc.core;
-    // controller and service hold only the tests' class CircumventIllegalModulePackage: anything real put there
-    // would be open to every module by reflection
-    opens io.descoped.dc.core.controller;
-    opens io.descoped.dc.core.server;
-    opens io.descoped.dc.core.service;
 
     // stable: the embedding API
     exports io.descoped.dc.core.certificate;

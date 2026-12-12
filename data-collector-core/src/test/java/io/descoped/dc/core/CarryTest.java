@@ -5,17 +5,13 @@ import io.descoped.dc.api.plan.Diagnostic;
 import io.descoped.dc.core.executor.SpecificationCheck;
 import io.descoped.dc.testkit.RunStatus;
 import io.descoped.dc.testkit.content.RefusingContentStore;
-import io.descoped.dc.test.server.TestServer;
-import io.descoped.dc.test.server.TestServerExtension;
 import io.descoped.dc.testkit.simulator.ScriptedSource.Answer;
 import io.descoped.dc.testkit.simulator.ScriptedSource.Received;
 import io.descoped.dc.testkit.Ending;
 import io.descoped.dc.testkit.Message;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
-import org.junit.jupiter.api.extension.ExtendWith;
 
-import javax.inject.Inject;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -38,7 +34,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * goes on in a later run keeps what it started from. Each test is the text of a specification (EngineCase) against a
  * source it scripts.
  */
-@ExtendWith(TestServerExtension.class)
 class CarryTest {
 
     static final String TOPIC = "carried";
@@ -97,9 +92,6 @@ class CarryTest {
             """;
 
     static final Instant EIGHT = Instant.parse("2026-12-10T08:00:00Z");
-
-    @Inject
-    TestServer testServer;
 
     // a source of records each changed at a time, which it shows once the clock has passed it: those changed since a
     // time, in the order they changed, on one page
@@ -202,7 +194,7 @@ class CarryTest {
     @Test
     @Timeout(60)
     void thatTheNextPassStartsFromTheValueThePassBeforeCarried() throws Exception {
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             Source source = scripted(engineCase);
             completed(engineCase, DELTA);
             assertEquals(List.of("d1", "d2", "d3"), engineCase.positions(TOPIC));
@@ -227,7 +219,7 @@ class CarryTest {
     @Test
     @Timeout(60)
     void thatAPageWithoutItemsWhereAPassEndsIsKeptInItsEnd() throws Exception {
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             scripted(engineCase);
             completed(engineCase, DELTA);
             completed(engineCase, DELTA);
@@ -245,7 +237,7 @@ class CarryTest {
     @Test
     @Timeout(60)
     void thatACarriedParameterIsSeenByTheFeed() throws Exception {
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             Source source = scripted(engineCase);
             completed(engineCase, WINDOW);
             source.grow();
@@ -263,7 +255,7 @@ class CarryTest {
     @Test
     @Timeout(60)
     void thatAValueTheTaskGivesWinsOverTheCarriedValue() throws Exception {
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             scripted(engineCase);
             completed(engineCase, WINDOW);
             engineCase.worker(builder -> builder.parameter("since", "0"));
@@ -278,7 +270,7 @@ class CarryTest {
     @Test
     @Timeout(60)
     void thatACarriedPassThatGoesOnKeepsWhatItStartedFrom() throws Exception {
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             Source source = scripted(engineCase);
             completed(engineCase, WINDOW);
             source.grow();
@@ -300,7 +292,7 @@ class CarryTest {
     @Timeout(60)
     void thatACarryThatFindsNothingFailsTheRunAndKeepsNoEnd() throws Exception {
         String missing = DELTA.replace("carry token = jq '.delta'", "carry token = jq '.missing'");
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             scripted(engineCase);
             Ending ending = engineCase.run(missing);
 
@@ -318,7 +310,7 @@ class CarryTest {
     @Test
     @Timeout(60)
     void thatACarriedTimeOverlapsAndSkipsWhatThePassBeforeListed() throws Exception {
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             Times times = new Times();
             engineCase.source().script(times::answer);
             for (int minutes : new int[]{0, 4, 8}) {
@@ -342,7 +334,7 @@ class CarryTest {
     @Test
     @Timeout(60)
     void thatAPassThatGoesOnKeepsTheTimeItStartedAt() throws Exception {
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             Times times = new Times();
             engineCase.source().script(times::answer);
             times.now = EIGHT;

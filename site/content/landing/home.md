@@ -143,7 +143,7 @@ just up
 curl -X PUT 'localhost:9990/tasks?limit=40' \
   -H "Authorization: Bearer $(cat data-collector-server/local/secrets/bearer-token)" \
   -H 'Content-Type: text/plain; charset=utf-8' \
-  --data-binary @examples/specs/enhetsregisteret-test-spec.dc
+  --data-binary @collectors/brreg/specs/enhetsregisteret-test-spec.dc
 ```
 
 ## When it fits

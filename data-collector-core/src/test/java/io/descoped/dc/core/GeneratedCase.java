@@ -168,7 +168,7 @@ record GeneratedCase(long seed, int number, CaseShape shape, CaseFault fault) {
      * @return the text
      */
     String describe() {
-        return "run it again alone with -Dcomparison.seed=" + seed + " -Dcomparison.case=" + number
+        return "run it again alone with -Dengine.seed=" + seed + " -Dengine.case=" + number
                 + "\nthe specification of the first run:\n" + text()
                 + "the source: " + new CaseSource(shape, fault, () -> {
                 }).describe()

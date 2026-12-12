@@ -30,23 +30,28 @@
         <module>data-collector-dsl</module>
         <module>data-collector-dsl-model</module>
         <module>data-collector-testkit-base</module>
+        <!-- the simulators of closed sources, framework of the tests on the kit's base alone; not published -->
+        <module>simulators/maskinporten</module>
+        <module>simulators/entra</module>
+        <module>simulators/helseid</module>
+        <module>simulators/graph</module>
         <module>data-collector-server-base</module>
         <module>data-collector-testutils</module>
-        <module>data-collector-simulators</module>
-        <module>plugins/data-collector-content-store-discarding</module>
-        <module>plugins/data-collector-content-store-rawdata</module>
-        <module>plugins/data-collector-query-css</module>
-        <module>plugins/data-collector-limits-postgres</module>
-        <module>plugins/data-collector-fetcher-browser</module>
+        <module>plugins/content-store-discarding</module>
+        <module>plugins/content-store-rawdata</module>
+        <module>plugins/query-css</module>
+        <module>plugins/limits-postgres</module>
+        <module>plugins/fetcher-browser</module>
         <module>data-collector-core</module>
         <module>data-collector-testkit</module>
-        <module>plugins/data-collector-connector-sharepoint</module>
-        <module>plugins/data-collector-draft-odata</module>
-        <module>plugins/data-collector-draft-openapi</module>
+        <module>plugins/connector-sharepoint</module>
+        <module>plugins/draft-odata</module>
+        <module>plugins/draft-openapi</module>
         <module>data-collector-server</module>
-        <module>data-collector-samples</module>
-        <!-- the specifications of one domain each, with the simulators of their sources; no part of dc -->
+        <!-- the collectors, the specifications of one domain each with the simulators of their sources and their
+             tests, no part of dc; before the integration tests, whose SdkBoundaryTest reads their built tests -->
         <module>collectors</module>
+        <module>data-collector-integration-tests</module>
         <!-- last: it reads the coverage of every module before it -->
         <module>data-collector-coverage</module>
     </modules>
@@ -86,11 +91,11 @@
              of a full run, which are the tests' own defaults (a run in an IDE is full). Case n is the same case
              whatever the count, so a case that fails in full runs again alone with its -D...case=n. Each is a system
              property of every test JVM; -D on the command line wins, as before. -->
-        <comparison.cases>40</comparison.cases>
-        <comparison.crawls>20</comparison.crawls>
-        <comparison.listings>20</comparison.listings>
-        <comparison.spendings>30</comparison.spendings>
-        <comparison.walks>20</comparison.walks>
+        <engine.cases>40</engine.cases>
+        <engine.crawls>20</engine.crawls>
+        <engine.listings>20</engine.listings>
+        <limits.spendings>30</limits.spendings>
+        <connector.walks>20</connector.walks>
         <grammar.cases>20</grammar.cases>
         <draft.cases>20</draft.cases>
         <sharepoint.walks>10</sharepoint.walks>
@@ -139,7 +144,6 @@
              nearest-wins would take xnio-api's older one, which is no named module and leaves jboss-threads
              unresolved on a module path -->
         <wildfly-common.version>2.0.1</wildfly-common.version>
-        <freemarker.version>2.3.35</freemarker.version>
         <tika.version>4.3.0</tika.version>
         <lmdbjava.version>0.9.3</lmdbjava.version>
         <jnr-ffi.version>2.3.7</jnr-ffi.version>
@@ -194,7 +198,8 @@
 
     <!-- No <distributionManagement>, here or in a profile: CI's job snapshot names maven.descoped.io on its command
          line (altSnapshotDeploymentRepository), which applies to SNAPSHOTs only, so a release version has no
-         repository to deploy to. The samples and the simulators are not published (maven.deploy.skip). -->
+         repository to deploy to. The integration tests, the collectors and the simulators are not published
+         (maven.deploy.skip). -->
 
     <profiles>
         <!-- The tests tagged "live", against real public APIs, and only those: ./mvnw verify -P live. A module
@@ -215,11 +220,11 @@
             <id>full</id>
             <properties>
                 <surefire.excludedGroups>live</surefire.excludedGroups>
-                <comparison.cases>400</comparison.cases>
-                <comparison.crawls>200</comparison.crawls>
-                <comparison.listings>200</comparison.listings>
-                <comparison.spendings>300</comparison.spendings>
-                <comparison.walks>200</comparison.walks>
+                <engine.cases>400</engine.cases>
+                <engine.crawls>200</engine.crawls>
+                <engine.listings>200</engine.listings>
+                <limits.spendings>300</limits.spendings>
+                <connector.walks>200</connector.walks>
                 <grammar.cases>200</grammar.cases>
                 <draft.cases>200</draft.cases>
                 <sharepoint.walks>100</sharepoint.walks>
@@ -254,8 +259,8 @@
         </profile>
 
         <!-- One SonarCloud project for the whole reactor. Its coverage is one report, data-collector-coverage's
-             aggregate of every module's classes from every module's tests (core's and the samples' tests run the API,
-             the language and the plug-ins), imported once for the project by SonarCloud's aggregate importer, which
+             aggregate of every module's classes from every module's tests (core's and the integration tests run the
+             API, the language and the plug-ins), imported once for the project by SonarCloud's aggregate importer, which
              matches it against every module's sources. A module's own importer is left at its default,
              target/site/jacoco/jacoco.xml: a module with sources has its own report there, the others (this POM, the
              BOM, the test harness, which SonarCloud analyses as tests, and the coverage module) none. -->
@@ -270,7 +275,7 @@
                 <!-- the code uses JDK 27's preview features (StructuredTaskScope) -->
                 <sonar.java.enablePreview>true</sonar.java.enablePreview>
                 <!-- what dc does on purpose; each entry is a rule and the files it does not hold for, with the reason -->
-                <sonar.issue.ignore.multicriteria>e1,e2,e3,e5,e6,e7,e8,e9,e10,e11,e12,e13,e14,e15,e16,e17,e18,e19,e20,e21,e22,e23,e24,e25,e26,e27,e28,e29,e30,e31,e32,e33,e34,e35,e36,e37,e38,e39,e40,e41,e42,e43,e44,e45,e46,e47,e48,e49,e50,e51,e52,e53,e54,e55,e56,e57,e58,e59,e60,e61,e62,e63,e64,e65,e66,e67,e68,e69,e70,e71,e72,e73,e74,e75,e76,e77,e78,e79,e80,e81,e82,e83,e84,e85,e86,e87,e88,e89,e90,e91,e92,e93,e94,e95,e96,e97,e98,e99,e100,e101,e102,e103,e104,e105,e106,e107,e108,e109,e110,e111,e112,e113,e114,e115,e116,e117,e118,e119,e120,e121,e122,e123,e124,e125,e126,e127,e128,e129,e130,e131,e132,e133,e134,e135,e136,e137,e138,e139,e140,e141,e142,e143,e144,e145,e146,e147,e148,e149,e150,e151,e152,e153,e154,e155,e156,e157,e158,e159,e160,e161,e162,e163,e164,e165,e166,e167,e168,e169,e170,e171,e172,e173,e174,e175,e176,e177,e178,e179,e180</sonar.issue.ignore.multicriteria>
+                <sonar.issue.ignore.multicriteria>e1,e2,e3,e5,e6,e7,e8,e9,e10,e11,e12,e13,e14,e15,e16,e17,e18,e19,e20,e21,e22,e23,e24,e25,e26,e27,e28,e29,e30,e31,e32,e33,e34,e35,e36,e37,e38,e39,e40,e41,e42,e43,e44,e45,e46,e47,e48,e49,e50,e51,e52,e53,e54,e55,e56,e57,e58,e59,e60,e61,e62,e63,e64,e65,e66,e67,e68,e69,e70,e71,e72,e73,e74,e75,e76,e77,e78,e79,e80,e81,e82,e83,e84,e85,e86,e87,e88,e89,e90,e91,e92,e93,e94,e95,e96,e97,e98,e99,e100,e101,e102,e103,e104,e105,e106,e107,e108,e109,e110,e111,e112,e114,e115,e116,e117,e118,e119,e120,e121,e122,e123,e124,e125,e126,e127,e128,e129,e130,e131,e132,e133,e134,e135,e136,e137,e138,e139,e140,e141,e142,e143,e144,e145,e146,e147,e148,e149,e150,e151,e152,e153,e154,e155,e156,e157,e158,e159,e160,e161,e162,e163,e164,e165,e166,e167,e168,e169,e170,e171,e172,e173,e174,e175,e176,e177,e178,e179,e180,e181</sonar.issue.ignore.multicriteria>
                 <!-- A volatile field that holds an object that is immutable, or not changed after it is published, is a safe publication: the bytes of a document, a page's response, paging value and failure, a page mark, a run's variables (an unmodifiable copy), a login's session (a record of unmodifiable headers), and the setup and engine of a run -->
                 <sonar.issue.ignore.multicriteria.e1.ruleKey>java:S3077</sonar.issue.ignore.multicriteria.e1.ruleKey>
                 <sonar.issue.ignore.multicriteria.e1.resourceKey>**/io/descoped/dc/core/engine/Doc.java</sonar.issue.ignore.multicriteria.e1.resourceKey>
@@ -282,7 +287,7 @@
                 <sonar.issue.ignore.multicriteria.e5.resourceKey>**/io/descoped/dc/core/executor/ModelEngineRun.java</sonar.issue.ignore.multicriteria.e5.resourceKey>
                 <!-- The rawdata client is closed on every failure path (the catch closes it and rethrows), and on success the store it is given to owns it and closes it -->
                 <sonar.issue.ignore.multicriteria.e6.ruleKey>java:S2095</sonar.issue.ignore.multicriteria.e6.ruleKey>
-                <sonar.issue.ignore.multicriteria.e6.resourceKey>**/io/descoped/dc/content/provider/rawdata/RawdataClientContentStoreInitializer.java</sonar.issue.ignore.multicriteria.e6.resourceKey>
+                <sonar.issue.ignore.multicriteria.e6.resourceKey>**/io/descoped/dc/content/rawdata/RawdataClientContentStoreInitializer.java</sonar.issue.ignore.multicriteria.e6.resourceKey>
                 <!-- A literal here is a word of the language, the name of a field of the model, a key of a JSON document or a part of a message, and is read where it stands; a constant for each would hide the text it is -->
                 <sonar.issue.ignore.multicriteria.e7.ruleKey>java:S1192</sonar.issue.ignore.multicriteria.e7.ruleKey>
                 <sonar.issue.ignore.multicriteria.e7.resourceKey>**/io/descoped/dc/dsl/**/*.java</sonar.issue.ignore.multicriteria.e7.resourceKey>
@@ -300,7 +305,7 @@
                 <!-- A class that wraps one collection names its field for what it holds (Headers.headers, Logins.logins) -->
                 <sonar.issue.ignore.multicriteria.e13.ruleKey>java:S1700</sonar.issue.ignore.multicriteria.e13.ruleKey>
                 <sonar.issue.ignore.multicriteria.e13.resourceKey>**/src/main/java/**/*.java</sonar.issue.ignore.multicriteria.e13.resourceKey>
-                <!-- A test that sleeps polls a condition, waits out a time the test is about, or gives a server's background work time before it stops; the samples' sleeps are in disabled developer tools against closed sources -->
+                <!-- A test that sleeps polls a condition, waits out a time the test is about, or gives a server's background work time before it stops -->
                 <sonar.issue.ignore.multicriteria.e14.ruleKey>java:S2925</sonar.issue.ignore.multicriteria.e14.ruleKey>
                 <sonar.issue.ignore.multicriteria.e14.resourceKey>**/src/test/java/**/*.java</sonar.issue.ignore.multicriteria.e14.resourceKey>
                 <!-- The request builder's methods are named as the HTTP methods and as java.net.http names them (GET, POST) -->
@@ -312,7 +317,7 @@
                 <sonar.issue.ignore.multicriteria.e17.ruleKey>java:S1181</sonar.issue.ignore.multicriteria.e17.ruleKey>
                 <sonar.issue.ignore.multicriteria.e17.resourceKey>**/io/descoped/dc/core/executor/Worker.java</sonar.issue.ignore.multicriteria.e17.resourceKey>
                 <sonar.issue.ignore.multicriteria.e18.ruleKey>java:S1181</sonar.issue.ignore.multicriteria.e18.ruleKey>
-                <sonar.issue.ignore.multicriteria.e18.resourceKey>**/io/descoped/dc/content/provider/rawdata/RawdataClientContentStoreInitializer.java</sonar.issue.ignore.multicriteria.e18.resourceKey>
+                <sonar.issue.ignore.multicriteria.e18.resourceKey>**/io/descoped/dc/content/rawdata/RawdataClientContentStoreInitializer.java</sonar.issue.ignore.multicriteria.e18.resourceKey>
                 <!-- The compare idiom, difference != 0 ? difference : next, reads in the order the keys are compared -->
                 <sonar.issue.ignore.multicriteria.e19.ruleKey>java:S9435</sonar.issue.ignore.multicriteria.e19.ruleKey>
                 <sonar.issue.ignore.multicriteria.e19.resourceKey>**/*.java</sonar.issue.ignore.multicriteria.e19.resourceKey>
@@ -343,7 +348,7 @@
                 <sonar.issue.ignore.multicriteria.e29.resourceKey>**/io/descoped/dc/dsl/core/Parser.java</sonar.issue.ignore.multicriteria.e29.resourceKey>
                 <!-- null is the answer for no such content, no address a URL can be made of, and a request already answered with 400; callers read it so -->
                 <sonar.issue.ignore.multicriteria.e30.ruleKey>java:S1168</sonar.issue.ignore.multicriteria.e30.ruleKey>
-                <sonar.issue.ignore.multicriteria.e30.resourceKey>**/io/descoped/dc/content/provider/discarding/DiscardingContentStreamBuffer.java</sonar.issue.ignore.multicriteria.e30.resourceKey>
+                <sonar.issue.ignore.multicriteria.e30.resourceKey>**/io/descoped/dc/content/discarding/DiscardingContentStreamBuffer.java</sonar.issue.ignore.multicriteria.e30.resourceKey>
                 <sonar.issue.ignore.multicriteria.e31.ruleKey>java:S1168</sonar.issue.ignore.multicriteria.e31.ruleKey>
                 <sonar.issue.ignore.multicriteria.e31.resourceKey>**/io/descoped/dc/core/crawl/CanonicalUrl.java</sonar.issue.ignore.multicriteria.e31.resourceKey>
                 <sonar.issue.ignore.multicriteria.e32.ruleKey>java:S1168</sonar.issue.ignore.multicriteria.e32.ruleKey>
@@ -517,14 +522,14 @@
                 <sonar.issue.ignore.multicriteria.e109.ruleKey>java:S5961</sonar.issue.ignore.multicriteria.e109.ruleKey>
                 <sonar.issue.ignore.multicriteria.e109.resourceKey>**/io/descoped/dc/server/limits/HostStateRestartTest.java</sonar.issue.ignore.multicriteria.e109.resourceKey>
                 <sonar.issue.ignore.multicriteria.e110.ruleKey>java:S5961</sonar.issue.ignore.multicriteria.e110.ruleKey>
-                <sonar.issue.ignore.multicriteria.e110.resourceKey>**/io/descoped/dc/test/simulator/OAuthProviderTest.java</sonar.issue.ignore.multicriteria.e110.resourceKey>
+                <sonar.issue.ignore.multicriteria.e110.resourceKey>**/io/descoped/dc/testkit/simulator/OAuthIssuerGrantsTest.java</sonar.issue.ignore.multicriteria.e110.resourceKey>
                 <!-- The comment shows the syntax a method reads, the JSON a command is, or the answer a source gives, not code -->
                 <sonar.issue.ignore.multicriteria.e111.ruleKey>java:S125</sonar.issue.ignore.multicriteria.e111.ruleKey>
                 <sonar.issue.ignore.multicriteria.e111.resourceKey>**/io/descoped/dc/dsl/**/*Grammar.java</sonar.issue.ignore.multicriteria.e111.resourceKey>
                 <sonar.issue.ignore.multicriteria.e112.ruleKey>java:S125</sonar.issue.ignore.multicriteria.e112.ruleKey>
                 <sonar.issue.ignore.multicriteria.e112.resourceKey>**/io/descoped/dc/fetcher/browser/TypingConnection.java</sonar.issue.ignore.multicriteria.e112.resourceKey>
-                <sonar.issue.ignore.multicriteria.e113.ruleKey>java:S125</sonar.issue.ignore.multicriteria.e113.ruleKey>
-                <sonar.issue.ignore.multicriteria.e113.resourceKey>**/io/descoped/dc/test/closed/MaskinportenSimulatorTest.java</sonar.issue.ignore.multicriteria.e113.resourceKey>
+                <sonar.issue.ignore.multicriteria.e181.ruleKey>java:S125</sonar.issue.ignore.multicriteria.e181.ruleKey>
+                <sonar.issue.ignore.multicriteria.e181.resourceKey>**/io/descoped/dc/simulator/maskinporten/MaskinportenIssuerTest.java</sonar.issue.ignore.multicriteria.e181.resourceKey>
                 <sonar.issue.ignore.multicriteria.e114.ruleKey>java:S125</sonar.issue.ignore.multicriteria.e114.ruleKey>
                 <sonar.issue.ignore.multicriteria.e114.resourceKey>**/io/descoped/dc/testkit/SpecificationCase.java</sonar.issue.ignore.multicriteria.e114.resourceKey>
                 <!-- RFC 6455 requires SHA-1 for the key of the WebSocket handshake -->
@@ -560,9 +565,9 @@
                 <sonar.issue.ignore.multicriteria.e126.resourceKey>**/io/descoped/dc/fetcher/browser/BrowserFetcherTest.java</sonar.issue.ignore.multicriteria.e126.resourceKey>
                 <!-- A store catches an Error only to fail closed: it closes what it opened and rethrows -->
                 <sonar.issue.ignore.multicriteria.e127.ruleKey>java:S1181</sonar.issue.ignore.multicriteria.e127.ruleKey>
-                <sonar.issue.ignore.multicriteria.e127.resourceKey>**/io/descoped/dc/content/provider/rawdata/ContentKeys.java</sonar.issue.ignore.multicriteria.e127.resourceKey>
+                <sonar.issue.ignore.multicriteria.e127.resourceKey>**/io/descoped/dc/content/rawdata/ContentKeys.java</sonar.issue.ignore.multicriteria.e127.resourceKey>
                 <sonar.issue.ignore.multicriteria.e128.ruleKey>java:S1181</sonar.issue.ignore.multicriteria.e128.ruleKey>
-                <sonar.issue.ignore.multicriteria.e128.resourceKey>**/io/descoped/dc/content/provider/rawdata/RawdataClientContentStore.java</sonar.issue.ignore.multicriteria.e128.resourceKey>
+                <sonar.issue.ignore.multicriteria.e128.resourceKey>**/io/descoped/dc/content/rawdata/RawdataClientContentStore.java</sonar.issue.ignore.multicriteria.e128.resourceKey>
                 <sonar.issue.ignore.multicriteria.e129.ruleKey>java:S1181</sonar.issue.ignore.multicriteria.e129.ruleKey>
                 <sonar.issue.ignore.multicriteria.e129.resourceKey>**/io/descoped/dc/limits/postgres/PostgresHostStateStore.java</sonar.issue.ignore.multicriteria.e129.resourceKey>
                 <!-- The repeated literal is a piece of SQL or of an English message, read where it stands -->
@@ -688,7 +693,7 @@
                 <sonar.issue.ignore.multicriteria.e177.resourceKey>**/io/descoped/dc/core/engine/RequestSender.java</sonar.issue.ignore.multicriteria.e177.resourceKey>
                 <!-- The comment is prose that says what the test is about, not code -->
                 <sonar.issue.ignore.multicriteria.e178.ruleKey>java:S125</sonar.issue.ignore.multicriteria.e178.ruleKey>
-                <sonar.issue.ignore.multicriteria.e178.resourceKey>**/io/descoped/dc/core/JwtGrantPinTest.java</sonar.issue.ignore.multicriteria.e178.resourceKey>
+                <sonar.issue.ignore.multicriteria.e178.resourceKey>**/io/descoped/dc/core/JwtGrantPinsTest.java</sonar.issue.ignore.multicriteria.e178.resourceKey>
                 <!-- The readers of the model take a line of the syntax tree in a case of a switch, and the check that a line
                      stands once (reading.once, first) reports a second one of its kind as a diagnostic. That makes the
                      case a statement, not a guard: a guard that reports, with an empty case after it only for the
@@ -769,11 +774,11 @@
                         <groups>${surefire.groups}</groups>
                         <excludedGroups>${surefire.excludedGroups}</excludedGroups>
                         <systemPropertyVariables>
-                            <comparison.cases>${comparison.cases}</comparison.cases>
-                            <comparison.crawls>${comparison.crawls}</comparison.crawls>
-                            <comparison.listings>${comparison.listings}</comparison.listings>
-                            <comparison.spendings>${comparison.spendings}</comparison.spendings>
-                            <comparison.walks>${comparison.walks}</comparison.walks>
+                            <engine.cases>${engine.cases}</engine.cases>
+                            <engine.crawls>${engine.crawls}</engine.crawls>
+                            <engine.listings>${engine.listings}</engine.listings>
+                            <limits.spendings>${limits.spendings}</limits.spendings>
+                            <connector.walks>${connector.walks}</connector.walks>
                             <grammar.cases>${grammar.cases}</grammar.cases>
                             <draft.cases>${draft.cases}</draft.cases>
                             <sharepoint.walks>${sharepoint.walks}</sharepoint.walks>

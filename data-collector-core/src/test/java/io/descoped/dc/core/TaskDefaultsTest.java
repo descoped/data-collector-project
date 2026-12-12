@@ -1,14 +1,10 @@
 package io.descoped.dc.core;
 
 import io.descoped.dc.core.executor.Worker;
-import io.descoped.dc.test.server.TestServer;
-import io.descoped.dc.test.server.TestServerExtension;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
-import javax.inject.Inject;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
@@ -22,7 +18,6 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
  * one is refused with a message that names the key and what it takes, never the value. The builder's own limit and
  * read-ahead are refused below 1 and below 0.
  */
-@ExtendWith(TestServerExtension.class)
 class TaskDefaultsTest {
 
     static final String TEXT = """
@@ -37,9 +32,6 @@ class TaskDefaultsTest {
               }
             }
             """;
-
-    @Inject
-    TestServer testServer;
 
     // defaults that are set and good, blank, or not set pass
     @Test
@@ -76,7 +68,7 @@ class TaskDefaultsTest {
     // a worker built with a wrong default is refused the same way
     @Test
     void thatAWorkerIsNotBuiltWithAWrongDefault() {
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             engineCase.settings().configure(Worker.WorkerBuilder.TASK_DEBUG, "on");
 
             IllegalArgumentException refused = assertThrows(IllegalArgumentException.class,
@@ -88,12 +80,12 @@ class TaskDefaultsTest {
     // the builder refuses a limit below 1 as it refuses a read-ahead below 0
     @Test
     void thatTheBuilderRefusesALimitBelowOneAndAReadAheadBelowZero() {
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             engineCase.settings().stopAtNumberOfIterations(0);
             assertEquals("The limit is less than 1",
                     assertThrows(IllegalArgumentException.class, () -> engineCase.build(TEXT)).getMessage());
         }
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             engineCase.settings().readAhead(-1);
             assertEquals("The read-ahead is less than 0",
                     assertThrows(IllegalArgumentException.class, () -> engineCase.build(TEXT)).getMessage());

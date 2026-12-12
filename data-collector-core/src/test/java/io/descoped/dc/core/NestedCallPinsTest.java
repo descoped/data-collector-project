@@ -1,17 +1,13 @@
 package io.descoped.dc.core;
 
 import io.descoped.dc.testkit.RunStatus;
-import io.descoped.dc.test.server.TestServer;
-import io.descoped.dc.test.server.TestServerExtension;
 import io.descoped.dc.testkit.simulator.ScriptedSource.Answer;
 import io.descoped.dc.testkit.simulator.ScriptedSource.Received;
 import io.descoped.dc.testkit.Ending;
 import io.descoped.dc.testkit.Message;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
-import org.junit.jupiter.api.extension.ExtendWith;
 
-import javax.inject.Inject;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -23,7 +19,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
  * entity fetches its document, and the document points to a referral that needs a fetch of its own. Each pins what
  * the engine does with that text, whether or not it is useful.
  */
-@ExtendWith(TestServerExtension.class)
 class NestedCallPinsTest {
 
     static final String TOPIC = "nested";
@@ -61,9 +56,6 @@ class NestedCallPinsTest {
             }
             """;
 
-    @Inject
-    TestServer testServer;
-
     static List<String> get(String... targets) {
         return Arrays.stream(targets).map(target -> GET + " " + target).toList();
     }
@@ -91,7 +83,7 @@ class NestedCallPinsTest {
     @Test
     @Timeout(120)
     void thatAReferralInAFetchedDocumentIsFollowed() throws Exception {
-        try (EngineCase engineCase = EngineCase.of(testServer).configure(THREADS, "1")) {
+        try (EngineCase engineCase = EngineCase.of().configure(THREADS, "1")) {
             engineCase.source().script(request -> entities(request, """
                     [{"id": "e1"}, {"id": "e2"}]"""));
             Ending ending = engineCase.run(ENTITIES_FEED);
@@ -108,7 +100,7 @@ class NestedCallPinsTest {
     @Test
     @Timeout(120)
     void thatAnArgumentTwoCallsBelowAnItemIsReadFromTheDocumentOfItsStep() throws Exception {
-        try (EngineCase engineCase = EngineCase.of(testServer).configure(THREADS, "1")) {
+        try (EngineCase engineCase = EngineCase.of().configure(THREADS, "1")) {
             engineCase.source().script(request -> entities(request, """
                     [{"id": "e1", "referral": "e1-in-entity"}, {"id": "e2", "referral": "e2-in-entity"}]"""));
             Ending ending = engineCase.run(ENTITIES_FEED);
@@ -128,7 +120,7 @@ class NestedCallPinsTest {
     @Test
     @Timeout(120)
     void thatAnEachBelowAnItemSplitsTheResponseOfItsOwnFunction() throws Exception {
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             engineCase.source().script(request -> Answer.json("/list".equals(request.path()) ? """
                     {"items": [{"id": "1", "parts": [{"name": "from-item"}]}]}""" : """
                     {"parts": [{"name": "from-doc-a"}, {"name": "from-doc-b"}]}"""));

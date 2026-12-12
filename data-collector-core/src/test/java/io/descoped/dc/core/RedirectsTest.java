@@ -8,26 +8,22 @@ import io.descoped.dc.core.limits.HostLimiters;
 import io.descoped.dc.core.limits.HostState;
 import io.descoped.dc.core.util.CommonUtils;
 import io.descoped.dc.testkit.log.CapturedLog;
-import io.descoped.dc.test.server.TestServer;
-import io.descoped.dc.test.server.TestServerExtension;
 import io.descoped.dc.testkit.simulator.ScriptedSource;
 import io.descoped.dc.testkit.simulator.ScriptedSource.Answer;
 import io.descoped.dc.testkit.simulator.ScriptedSource.Received;
-import io.descoped.dc.test.simulator.Simulator;
 import io.descoped.dc.testkit.Ending;
 import io.descoped.dc.testkit.Message;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
-import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
-import javax.inject.Inject;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Function;
 
@@ -50,7 +46,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * The scripted source answers for https://source.test, and for the origins a test routes to it under a path of their
  * own: /other/ is https://other.test.
  */
-@ExtendWith(TestServerExtension.class)
 class RedirectsTest {
 
     static final String TOPIC = "redirects";
@@ -88,9 +83,6 @@ class RedirectsTest {
                 %s
               }""";
 
-    @Inject
-    TestServer testServer;
-
     @TempDir
     Path directory;
 
@@ -109,8 +101,8 @@ class RedirectsTest {
     // a case whose source answers as the script says, with the Location each path is given, https://other.test
     // routed to it under /other
     EngineCase engineCase(Function<Received, Answer> script, Map<String, String> locations) {
-        EngineCase engineCase = EngineCase.of(testServer);
-        engineCase.settings().mapping(OTHER + "=" + Simulator.baseURL(testServer, ScriptedSource.NAME) + "/other");
+        EngineCase engineCase = EngineCase.of();
+        engineCase.settings().mapping(OTHER + "=" + engineCase.sourceUrl() + "/other");
         engineCase.source().script(request -> "/token".equals(request.path())
                 ? Answer.json("{\"access_token\": \"tok-1\"}") : script.apply(request));
         engineCase.source().answerHeaders(request -> locations.containsKey(request.path())
@@ -363,7 +355,7 @@ class RedirectsTest {
     @Test
     @Timeout(60)
     void thatALoginByRequestsKeepsTheCookiesOfEachHop() throws Exception {
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             engineCase.source().script(request -> switch (request.path()) {
                 case "/login" -> redirect(302);
                 case "/login/done" -> Answer.json("{\"access_token\": \"tok-1\"}");
@@ -460,17 +452,19 @@ class RedirectsTest {
         }
     }
 
-    // the operator's allow list lets a deployment's private service be reached through a redirect: here the test
-    // server on the loopback address, which is refused without it; a block of addresses or one address
+    // the operator's allow list lets a deployment's private service be reached through a redirect: here the case's
+    // host on the loopback address, which is refused without it; a block of addresses or one address
     @ParameterizedTest
     @CsvSource({"'', FAILED", "127.0.0.0/8, COMPLETED", "'10.0.0.0/8, 127.0.0.1', COMPLETED"})
     @Timeout(60)
     void thatTheAllowListLetsAPrivateAddressPass(String allowed, RunStatus status) throws Exception {
-        String landing = testServer.testURL(Simulator.CONTEXT_PATH + "/" + ScriptedSource.NAME + "/landing");
+        Map<String, String> locations = new ConcurrentHashMap<>();
         try (EngineCase engineCase = engineCase(request -> "/items".equals(request.path()) ? redirect(302) : items(),
-                Map.of("/items", landing))) {
-            // the test server's host is an address, or localhost, which the case's resolver gives the loopback address
-            engineCase.settings().route(testServer, "http://plain.test", ScriptedSource.NAME)
+                locations)) {
+            // the case's source on its host's loopback address
+            locations.put("/items", engineCase.sourceUrl() + "/landing");
+            // the case's host is an address, or localhost, which the case's resolver gives the loopback address
+            engineCase.settings().route("http://plain.test")
                     .resolve("localhost", "127.0.0.1")
                     .configure("data.collector.http.allowed-addresses", allowed);
             Ending ending = engineCase.run(text("", "", "get", "/items", "")

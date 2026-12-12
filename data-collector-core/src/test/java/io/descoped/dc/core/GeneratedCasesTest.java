@@ -1,13 +1,10 @@
 package io.descoped.dc.core;
 
 import io.descoped.dc.core.CaseRunner.CaseOutcome;
-import io.descoped.dc.test.server.TestServer;
-import io.descoped.dc.test.server.TestServerExtension;
+import org.junit.jupiter.api.AutoClose;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
-import org.junit.jupiter.api.extension.ExtendWith;
 
-import javax.inject.Inject;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
@@ -20,30 +17,32 @@ import static org.junit.jupiter.api.Assertions.fail;
  * Made-up cases ({@link CaseGenerator}), each run on the engine: every case keeps the guarantees of the stream
  * ({@link CaseGuarantees}), with its fault and after its resume. A case that breaks one is made as small as it can be ({@link CaseShrinker}), and the
  * failure shows its seed and number, the text of its specification, the script of its source and its outcome;
- * {@code -Dcomparison.seed=... -Dcomparison.case=...} runs it again alone.
+ * {@code -Dengine.seed=... -Dengine.case=...} runs it again alone.
  * <p>
  * Made-up crawls ({@link CaseGenerator#crawl}) run the same way: each run's stream and page topic must be those of the
  * reference ({@link CrawlOracle}), also after its fault and its resume, whatever its places; a crawl that breaks a
- * guarantee is made smaller, and {@code -Dcomparison.seed=... -Dcomparison.crawl=...} runs it again alone.
+ * guarantee is made smaller, and {@code -Dengine.seed=... -Dengine.crawl=...} runs it again alone.
  * <p>
  * Every made-up crawl that ends is recrawled on its unchanged site, and the recrawl is held to the crawl
  * ({@link CrawlRunner.Recrawls}).
  * <p>
  * Made-up cases of more than one listing ({@link ListingGenerator}: a list then a feed, two lists, two feeds, a job
  * created again with a new id) run three times on one topic, with a fault, resumed, and after the source grew, each
- * held to the reference ({@link ListingOracle}); {@code -Dcomparison.seed=... -Dcomparison.listing=...} runs one
- * again alone, {@code -Dcomparison.listings=...} more.
+ * held to the reference ({@link ListingOracle}); {@code -Dengine.seed=... -Dengine.listing=...} runs one
+ * again alone, {@code -Dengine.listings=...} more.
  */
-@ExtendWith(TestServerExtension.class)
 class GeneratedCasesTest {
 
-    @Inject
-    TestServer testServer;
+    // a runner of the made-up cases and one of the made-up crawls, each with a host of its own, closed after each test
+    @AutoClose
+    final CaseRunner caseRunner = new CaseRunner();
+    @AutoClose
+    final CrawlRunner crawlRunner = new CrawlRunner();
 
     @Test
     @Timeout(value = 60, unit = TimeUnit.MINUTES)
     void thatEveryCaseKeepsTheGuaranteesOfTheStream() throws InterruptedException {
-        CaseRunner runner = new CaseRunner(testServer);
+        CaseRunner runner = caseRunner;
         CaseCoverage coverage = new CaseCoverage();
         List<Integer> broken = new ArrayList<>();
         GeneratedCase first = null;
@@ -79,7 +78,7 @@ class GeneratedCasesTest {
     @Test
     @Timeout(value = 30, unit = TimeUnit.MINUTES)
     void thatEveryCrawlKeepsTheGuaranteesOfTheStream() throws InterruptedException {
-        CrawlRunner runner = new CrawlRunner(testServer);
+        CrawlRunner runner = crawlRunner;
         CaseCoverage coverage = CaseCoverage.ofCrawls();
         List<Integer> broken = new ArrayList<>();
         GeneratedCrawl first = null;
@@ -116,7 +115,7 @@ class GeneratedCasesTest {
     @Test
     @Timeout(value = 30, unit = TimeUnit.MINUTES)
     void thatARecrawlOfEveryCrawlsUnchangedSiteGivesTheCrawlUnchanged() throws InterruptedException {
-        CrawlRunner runner = new CrawlRunner(testServer);
+        CrawlRunner runner = crawlRunner;
         List<String> broken = new ArrayList<>();
         int recrawled = 0;
         int resumed = 0;
@@ -149,7 +148,7 @@ class GeneratedCasesTest {
         List<String> broken = new ArrayList<>();
         for (int number : ListingGenerator.numbers()) {
             ListingGenerator.ListingCase listingCase = ListingGenerator.generate(CaseGenerator.seed(), number);
-            List<String> wrong = ListingOracle.broken(testServer, listingCase);
+            List<String> wrong = ListingOracle.broken(listingCase);
             if (!wrong.isEmpty() && broken.add(number + " " + wrong.getFirst()) && broken.size() == 1) {
                 broken.add(listingCase.describe() + "\n" + String.join("\n", wrong));
             }

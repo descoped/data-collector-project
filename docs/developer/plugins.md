@@ -60,8 +60,8 @@ by a name a specification gives.
 | Kind | Interface (`io.descoped.dc.api...`) | How dc chooses it | Contract (`io.descoped.dc.testkit.contract`; a connector's `io.descoped.dc.testkit.connector`, a reader's `io.descoped.dc.testkit.draft`) | Example in this repository |
 |---|---|---|---|---|
 | Query language | `query.QueryLanguage` | by its name, on the `uses` line and in each query | `QueryLanguageContract` | `css` (data-collector-query-css), `lines` ([the template](#write-a-plug-in)) |
-| Functions | `function.FunctionProvider` | by its name, on the `uses` line and in each call | `FunctionProviderContract` | `sign` (the samples) |
-| Request signers | `signing.SignerProvider` | by its name, on the `uses` line and in `signed by` | `SignerProviderContract` | `hmac`, `jws` (the samples) |
+| Functions | `function.FunctionProvider` | by its name, on the `uses` line and in each call | `FunctionProviderContract` | `sign` (the integration tests) |
+| Request signers | `signing.SignerProvider` | by its name, on the `uses` line and in `signed by` | `SignerProviderContract` | `hmac`, `jws` (the integration tests) |
 | Fetcher | `fetch.FetcherProvider` | by its name, on the `uses` line and in `fetch with` | `FetcherContract` | `browser` (data-collector-fetcher-browser) |
 | Connector | `connector.ConnectorProvider` | by its name, on the `uses` line and as its function's word | `ConnectorGrammarContract`, `ConnectorContract` (data-collector-testkit) | `sharepoint` (data-collector-connector-sharepoint) |
 | Content store | `content.ContentStoreInitializer` | by its name, `content.store` | `ContentStoreContract` | `rawdata`, `discarding` (the content stores) |
@@ -120,7 +120,7 @@ io.descoped.dc.query.css.CssLanguage
 The POM of a plug-in depends on `data-collector-api`, on its own libraries, and, in test scope, on the test kit for
 the contract of its kind. A plug-in whose tests run no specification takes the kit's base, `data-collector-testkit-base`;
 one that runs texts with dc (a connector) takes `data-collector-testkit`, which brings the base. A plug-in's tests use
-nothing else of dc: no class of core, of `data-collector-testutils` or of `data-collector-simulators`
+nothing else of dc: no class of core or of `data-collector-testutils`
 (`PluginBoundary`, [below](#loaded-as-the-server-loads-it)):
 
 ```xml
@@ -179,8 +179,9 @@ kit](testkit.md#adding-the-kit-to-a-build) tells both setups). Two methods of `P
   [the SDK](sdk.md#the-modules-of-the-jdk)): the server would not start with it.
 
 - `PluginBoundary.assertHeld("org.example.dc.lines")` holds what the plug-in takes of dc: the plug-in API, and in
-  its tests the test kit, alone, each by the packages its module descriptor exports to every module (a package of the
-  kit it does not export is refused). It reads what the build made and what the
+  its tests the test kit and dc's simulators of closed sources (`io.descoped.dc.simulator.*`), alone, the API and the
+  kit each by the packages its module descriptor exports to every module (a package of the kit it does not export is
+  refused), and never the jar of a module's tests. It reads what the build made and what the
   tests run with: the classes and resources of the plug-in and of its tests (a class file's names, a text with dots,
   a `META-INF/services` file), the libraries of the tests' class path and module path that are not dc's artifacts,
   which may name no more of dc than the tests may, the dependency tree the build resolved,
@@ -188,8 +189,8 @@ kit](testkit.md#adding-the-kit-to-a-build) tells both setups). Two methods of `P
   Surefire's `additionalClasspath*`, every profile, and the arguments of a JVM or a compiler: an `argLine`, a
   compiler's `arg`, Surefire's `environmentVariables` `JDK_JAVA_OPTIONS`, `JAVA_TOOL_OPTIONS` and `_JAVA_OPTIONS`,
   which may change no module of dc with `--add-opens`, `--add-exports`, `--add-reads` or
-  `--patch-module`, give one but the API and the kit with `--add-reads` or `--add-modules`, or put dc's jars on
-  `--module-path` or `--class-path`; the plug-in's own module is the one allowed, which may be opened, exported or
+  `--patch-module`, give one but the API, the kit and a simulator with `--add-reads` or `--add-modules`, or put
+  dc's jars on `--module-path` or `--class-path`; the plug-in's own module is the one allowed, which may be opened, exported or
   patched). The POM writes the two files before the tests run, with the
   dependency plugin's `tree` (`outputType` `json`, `target/dc-dependencies.json`) and the help plugin's
   `effective-pom` (`target/effective-pom.xml`), as the template's POM does.
@@ -524,7 +525,7 @@ The `ArgumentType` of an argument is `TEXT` (the function gets a `String`), `WHO
 (a `Boolean`) or `ANY`. `KEY` is for a signer only; a function never takes one. A name passes the value it holds, as a
 query gave it, and a setting that is not set is `null`.
 
-The samples' provider `sign` (`io.descoped.dc.samples.functions.TestFunctions`) gives `sign.hmac`:
+The integration tests' provider `sign` (`io.descoped.dc.integration.functions.TestFunctions`) gives `sign.hmac`:
 
 ```java
 @Override
@@ -633,7 +634,7 @@ which signs bytes and never gives the private key:
 | `publicKey()`, `certificates()`, `certificate()` | The public key and its certificate chain, own certificate first. |
 | `sign(algorithm, content)` | The signature as JOSE writes it (for ECDSA the two numbers, not DER). |
 
-The key is read into guarded memory for each signature and closed when it is made. The samples' signer `jws.sign`
+The key is read into guarded memory for each signature and closed when it is made. The integration tests' signer `jws.sign`
 uses one:
 
 ```java
@@ -653,7 +654,7 @@ signers.put("sign", new ProvidedSigner("Signs the method, the path with its quer
         }));
 ```
 
-A text that signs every request to its source with the samples' `hmac.sha256` (shortened from `SignersTest`):
+A text that signs every request to its source with the integration tests' `hmac.sha256` (shortened from `SignersTest`):
 
 ```dc
 specification SIGNED "signed requests" {
@@ -978,7 +979,7 @@ URL's origin (a fetcher of a folder of files does not). `configuration()` gives 
 endpoint. `sessionOptions(site)` gives the options of a session at the site's session pages, and
 `sessionsTypeNothing()` says why a provider's sessions type nothing (a test's double that runs no browser). The
 `browser` fetcher runs its contract against scripted browsers of its own tests (`ScriptedBrowser`, `ScriptedChromium`,
-in its tests' package `simulator`, which the journeys of the samples take from its test jar):
+in its tests' package `simulator`, which the journeys of the integration tests take from its test jar):
 
 ```java
 @Override
@@ -1148,7 +1149,8 @@ state the walk left. The records are in [the engine](engine.md#a-connectors-walk
 The connector `sharepoint 1` (data-collector-connector-sharepoint) is a whole connector on the plug-in API alone:
 each drive and each list a part, walked by its delta link page by page, each page a batch, the delta link the state a
 later pass goes on from, and a delta Graph answers `410` read again from its start. Its tests run it on the test kit
-alone, against its own simulator of a tenant and its Entra ID login.
+alone, against dc's simulators of a tenant of Microsoft Graph and its Entra ID login (`simulators/graph`,
+`simulators/entra`).
 
 ### The contracts
 
@@ -1162,11 +1164,10 @@ codes its walk gives and its check never does; `documents()`, the documents of i
 by default ([The documents of a plug-in's feature](#the-documents-of-a-plug-ins-feature)); `earlierDocuments()`, the
 JSON documents of the earlier minors of its major; `loggers()`.
 
-The test connector `catalog 1` has its golden document in two places, each the copy its own test holds:
-`data-collector-testkit/src/test/resources/language/catalog-1.json` (the contract's test, beside its reference and
-grammar, which `documents()` puts there) and
-`data-collector-samples/enhetsregisteret-worker/src/test/resources/language/catalog-1.json` (`ConnectorsDocumentTest`,
-the document a deployment's server gives). A change to its words changes both, and `-Dgolden.update=true` writes both.
+The test connector `catalog 1` has its golden document in
+`data-collector-testkit/src/test/resources/language/catalog-1.json`, which the contract's test writes beside its
+reference and grammar (`documents()`, `-Dgolden.update=true`). `ConnectorsDocumentTest` of the integration tests holds
+the document a deployment's server gives, from the connector dc installs, to that one file.
 
 | Test | Holds |
 |---|---|
@@ -1640,7 +1641,7 @@ service. The reader `openapi` (data-collector-draft-openapi) passes it too, keep
 in the shape of Confluence's REST API v2 and of a made-up help desk (one resource for each way of paging, one login of
 each kind), holds its refusals of hostile documents (`OpenApiHardeningTest`), and runs the help desk's draft, paged by
 a cursor with an OpenID Connect login, on dc's engine; the Confluence collector runs the first draft against its
-simulator (`ConfluenceDraftTest`). Its YAML library, Jackson's YAML module with SnakeYAML, is its own: the rest of dc does
+simulator (`DraftedPagesTest`). Its YAML library, Jackson's YAML module with SnakeYAML, is its own: the rest of dc does
 not have it, so the server brings it with the plug-in as a runtime dependency, and a plug-in of yours that needs a
 library dc does not have holds it in its folder beside its jar ([adding plug-ins](../user/operations.md#adding-plug-ins)).
 

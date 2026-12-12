@@ -1,0 +1,16 @@
+specification Companies "Collect the companies of a register" {
+  uses api 1, jq 1
+  topic "companies"
+
+  source "https://register.example.test/api" {
+    header accept = "application/json"
+  }
+
+  feed companies "/companies/?page=${page}&size=20" {
+    start page = 0
+    items jq '._embedded.companies[]' key jq '.number' {
+      store company
+    }
+    next page = jq '.page.number' + 1
+  }
+}

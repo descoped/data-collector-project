@@ -5,16 +5,12 @@ import io.descoped.dc.api.plan.Diagnostic;
 import io.descoped.dc.core.executor.SpecificationCheck;
 import io.descoped.dc.testkit.RunStatus;
 import io.descoped.dc.testkit.content.RefusingContentStore;
-import io.descoped.dc.test.server.TestServer;
-import io.descoped.dc.test.server.TestServerExtension;
 import io.descoped.dc.testkit.simulator.ScriptedSource.Answer;
 import io.descoped.dc.testkit.simulator.ScriptedSource.Received;
 import io.descoped.dc.testkit.Ending;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
-import org.junit.jupiter.api.extension.ExtendWith;
 
-import javax.inject.Inject;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -27,7 +23,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * feed without carried values when the refused request was the pass's first. A second refusal in a run fails it. Each
  * test is the text of a specification (EngineCase) against a source it scripts.
  */
-@ExtendWith(TestServerExtension.class)
 class RestartTest {
 
     static final String TOPIC = "restarted";
@@ -48,9 +43,6 @@ class RestartTest {
               }
             }
             """;
-
-    @Inject
-    TestServer testServer;
 
     // the source: start gives d1 and d2 and the next page, p2 gives d3 and the delta t1, or t5 once listed again. Once
     // t1 has expired it is answered 410; once p2 has expired, it too; once everything has, start too
@@ -101,7 +93,7 @@ class RestartTest {
     @Test
     @Timeout(60)
     void thatARefusedCarriedDeltaStartsTheFeedOver() throws Exception {
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             Source source = scripted(engineCase);
             completed(engineCase);
             source.deltaExpired = true;
@@ -122,7 +114,7 @@ class RestartTest {
     @Test
     @Timeout(60)
     void thatARefusedPassThatGoesOnStartsOverFromItsStart() throws Exception {
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             Source source = scripted(engineCase);
             Ending refused = engineCase.run(DELTA, RefusingContentStore.refusingFrom(engineCase.store(), TOPIC, "d3"));
             assertEquals(RunStatus.FAILED, refused.status(), refused.causes()::toString);
@@ -148,7 +140,7 @@ class RestartTest {
     @Timeout(60)
     void thatEveryPageStartedIsCompleteAfterARestart() throws Exception {
         WorkerEventsRecorder recorder = new WorkerEventsRecorder();
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             engineCase.listen(recorder);
             Source source = scripted(engineCase);
             completed(engineCase);
@@ -166,7 +158,7 @@ class RestartTest {
     @Test
     @Timeout(60)
     void thatASecondRefusalFailsTheRun() throws Exception {
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             Source source = scripted(engineCase);
             completed(engineCase);
             source.allExpired = true;
@@ -182,7 +174,7 @@ class RestartTest {
     @Test
     @Timeout(60)
     void thatAnotherStatusFailsTheRun() throws Exception {
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             Source source = scripted(engineCase);
             completed(engineCase);
             source.deltaExpired = true;

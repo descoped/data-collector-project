@@ -7,6 +7,9 @@ import io.descoped.dc.test.client.ResponseHelper;
 import io.descoped.dc.test.client.TestClient;
 import io.descoped.dc.test.server.TestServer;
 import io.descoped.dc.test.server.TestServerExtension;
+import io.descoped.dc.test.source.EventFeed;
+import io.descoped.dc.testkit.simulator.SourceHost;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -60,6 +63,13 @@ class SpecificationAnswerTest {
 
     @Inject
     TestClient client;
+
+    final SourceHost feed = EventFeed.serve();
+
+    @AfterEach
+    void stopTheFeed() {
+        feed.close();
+    }
 
     // a specification of the id, its topic the id, with the functions; the first function is on line 4
     static String specification(String id, String functions) {
@@ -321,7 +331,7 @@ class SpecificationAnswerTest {
 
                 get unused "http://localhost/unused" {
                 }
-                """.formatted(server.testURL("/api/events?position=1&pageSize=1")));
+                """.formatted(EventFeed.url(feed, "/api/events?position=1&pageSize=1")));
 
         JsonNode validation = validated(withAWarning);
 
@@ -456,16 +466,17 @@ class SpecificationAnswerTest {
         String valid = specification("still-runs", """
                 get list "%s" {
                 }
-                """.formatted(server.testURL("/api/events?position=1&pageSize=1")));
+                """.formatted(EventFeed.url(feed, "/api/events?position=1&pageSize=1")));
 
         client.put(TASKS, valid).expect201Created();
     }
 
     @Test
     void thatEveryExampleSpecificationIsValid() throws IOException {
-        try (Stream<Path> files = Files.list(SpecificationTexts.EXAMPLES)) {
-            List<Path> examples = files.filter(path -> path.toString().endsWith(".dc")).sorted().toList();
-            assertEquals(8, examples.size());
+        try (Stream<Path> files = Files.list(SpecificationTexts.SPECS)) {
+            List<Path> examples = Stream.concat(files.filter(path -> path.toString().endsWith(".dc")),
+                    Stream.of(SpecificationTexts.PAGE_TEST)).sorted().toList();
+            assertEquals(5, examples.size());
             for (Path file : examples) {
                 JsonNode answer = validated(Files.readString(file));
                 assertEquals("{\"valid\":true,\"diagnostics\":[]}", answer.toString(), file::toString);

@@ -33,8 +33,8 @@ final class ListingGenerator {
      */
     static final String TOPIC = "made-up-listings";
 
-    static final String LISTINGS_PROPERTY = "comparison.listings";
-    static final String LISTING_PROPERTY = "comparison.listing";
+    static final String LISTINGS_PROPERTY = "engine.listings";
+    static final String LISTING_PROPERTY = "engine.listing";
 
     /**
      * The shapes of a case.
@@ -267,8 +267,8 @@ final class ListingGenerator {
     }
 
     /**
-     * The numbers of the cases of this run: the one case of {@code -Dcomparison.listing}, none when another property
-     * runs one made-up case or crawl alone, or the cases from 0 to {@code -Dcomparison.listings} ({@link #LISTINGS} by
+     * The numbers of the cases of this run: the one case of {@code -Dengine.listing}, none when another property
+     * runs one made-up case or crawl alone, or the cases from 0 to {@code -Dengine.listings} ({@link #LISTINGS} by
      * default).
      *
      * @return the numbers

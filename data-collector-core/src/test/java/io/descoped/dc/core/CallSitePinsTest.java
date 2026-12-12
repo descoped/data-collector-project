@@ -4,16 +4,12 @@ import io.descoped.dc.api.plan.Diagnostic;
 import io.descoped.dc.api.plan.ModelCheckCodes;
 import io.descoped.dc.api.plan.PlanException;
 import io.descoped.dc.testkit.RunStatus;
-import io.descoped.dc.test.server.TestServer;
-import io.descoped.dc.test.server.TestServerExtension;
 import io.descoped.dc.testkit.simulator.ScriptedSource.Answer;
 import io.descoped.dc.testkit.simulator.ScriptedSource.Received;
 import io.descoped.dc.testkit.Message;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
-import org.junit.jupiter.api.extension.ExtendWith;
 
-import javax.inject.Inject;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -29,13 +25,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * - how variables overlay (N4): the specification's variables, evaluated when the run starts, are the variables of the
  *   start function, and a value a step sets wins over them in the steps after it, also at the start of a feed.
  */
-@ExtendWith(TestServerExtension.class)
 class CallSitePinsTest {
 
     static final String MANIFEST = "manifest.json";
-
-    @Inject
-    TestServer testServer;
 
     // /items/1-2 answers two items, /merge/... a page whose next is null, anything else an empty object
     static Answer pins(Received request) {
@@ -46,8 +38,8 @@ class CallSitePinsTest {
         return Answer.json(request.path().startsWith("/merge/") ? "{\"next\": null}" : "{}");
     }
 
-    static EngineCase pinsCase(TestServer testServer) {
-        EngineCase engineCase = EngineCase.of(testServer);
+    static EngineCase pinsCase() {
+        EngineCase engineCase = EngineCase.of();
         engineCase.source().script(CallSitePinsTest::pins);
         return engineCase;
     }
@@ -55,7 +47,7 @@ class CallSitePinsTest {
     @Test
     @Timeout(120)
     void thatEachCallSiteFillsItsText() throws Exception {
-        try (EngineCase engineCase = pinsCase(testServer)) {
+        try (EngineCase engineCase = pinsCase()) {
             assertEquals(RunStatus.COMPLETED, engineCase.run("""
                     specification PINS "call sites" {
                       uses api 1, jq 1
@@ -99,7 +91,7 @@ class CallSitePinsTest {
     @Test
     @Timeout(120)
     void thatAFunctionCannotTakeTheNameOfAParameterOfTheSpecification() {
-        try (EngineCase engineCase = pinsCase(testServer)) {
+        try (EngineCase engineCase = pinsCase()) {
             PlanException refused = assertThrows(PlanException.class, () -> engineCase.run("""
                     specification PINS "join" {
                       uses api 1, jq 1
@@ -125,7 +117,7 @@ class CallSitePinsTest {
     @Test
     @Timeout(120)
     void thatAFeedsStartSeesItsParametersAndTheSpecifications() throws Exception {
-        try (EngineCase engineCase = pinsCase(testServer)) {
+        try (EngineCase engineCase = pinsCase()) {
             assertEquals(RunStatus.COMPLETED, engineCase.run("""
                     specification PINS "merge" {
                       uses api 1, jq 1

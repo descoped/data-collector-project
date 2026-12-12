@@ -6,20 +6,15 @@ import io.descoped.dc.core.http.Client;
 import io.descoped.dc.core.http.Request;
 import io.descoped.dc.core.http.Response;
 import io.descoped.dc.testkit.heap.HeapCanary;
-import io.descoped.dc.test.server.TestServer;
-import io.descoped.dc.test.server.TestServerExtension;
-import io.descoped.dc.test.simulator.OAuthProvider;
+import io.descoped.dc.testkit.simulator.OAuthIssuer;
+import io.descoped.dc.testkit.simulator.SourceHost;
 import io.descoped.dc.testkit.simulator.ScriptedSource;
 import io.descoped.dc.testkit.simulator.ScriptedSource.Answer;
-import io.descoped.dc.test.simulator.Simulator;
 import io.descoped.dc.testkit.Ending;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
-import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
 
-import javax.inject.Inject;
 import java.io.ByteArrayOutputStream;
 import java.io.Writer;
 import java.net.http.HttpRequest;
@@ -52,34 +47,27 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * request from an array that is wiped and that java.net.http does not copy (a heap canary, in a JVM of its own, whose
  * issuer is this JVM's, over plain HTTP).
  */
-@ExtendWith(TestServerExtension.class)
 class SecretsWipedTest {
 
     static final String CLIENT_ID = "client-1";
     static final String CLIENT_SECRET = "s3cr3t-client-pw";
     static final String FIRST_REFRESH = "refresh-first-0";
 
-    @Inject
-    TestServer testServer;
-
     @TempDir
     Path directory;
 
-    @BeforeEach
-    void reset() {
-        Simulator.oauth().reset();
-    }
+    final OAuthIssuer oauth = new OAuthIssuer();
 
     @Test
     @Timeout(120)
     void thatTheTokenRequestAndItsAnswerAreWiped() throws InterruptedException {
-        Simulator.oauth().client(OAuthProvider.Client.withSecret(CLIENT_ID, CLIENT_SECRET));
-        Simulator.oauth().refreshToken(CLIENT_ID, FIRST_REFRESH);
+        oauth.client(OAuthIssuer.Client.withSecret(CLIENT_ID, CLIENT_SECRET)).refreshToken(CLIENT_ID, FIRST_REFRESH);
         Recording recording = new Recording();
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             engineCase.source().script(_ -> Answer.json("{}"));
-            engineCase.settings().oauth(testServer).httpClient(recording::wrap)
-                    .bind("client-pw", OAuthProvider.ISSUER).bind("refresh", OAuthProvider.ISSUER)
+            engineCase.serve(oauth);
+            engineCase.settings().httpClient(recording::wrap)
+                    .bind("client-pw", oauth.issuer()).bind("refresh", oauth.issuer())
                     .secrets(directory, Map.of("client-pw", CLIENT_SECRET, "refresh", FIRST_REFRESH));
 
             Ending ending = engineCase.run("""
@@ -102,9 +90,9 @@ class SecretsWipedTest {
                     """);
 
             assertEquals(RunStatus.COMPLETED, ending.status(), ending.causes()::toString);
-            assertEquals(List.of(), Simulator.oauth().refusals());
+            assertEquals(List.of(), oauth.refusals());
             // the issuer got the form as it is
-            assertEquals(FIRST_REFRESH, Simulator.oauth().requests().stream()
+            assertEquals(FIRST_REFRESH, oauth.requests().stream()
                     .filter(request -> request.line().equals("POST /token")).findFirst().orElseThrow()
                     .form("refresh_token"));
             Exchange token = recording.exchange("/token");
@@ -120,7 +108,7 @@ class SecretsWipedTest {
     @Timeout(120)
     void thatABodyThatReadsASecretAndALoginsRequestAndAnswerAreWiped() throws InterruptedException {
         Recording recording = new Recording();
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             engineCase.source().script(request -> Answer.json(request.path().equals("/login")
                     ? "{\"access_token\": \"token-1\"}" : "{}"));
             engineCase.settings().httpClient(recording::wrap).bindOrigins("password", "https://source.test")
@@ -176,20 +164,37 @@ class SecretsWipedTest {
     void thatTheRefreshTokenOfTheVaultIsOnNoPartOfTheHeap() throws Exception {
         Path folder = Files.createDirectories(directory.resolve("canary"));
         HeapCanary canary = HeapCanary.create(folder, "refresh.canary");
-        Simulator.oauth().client(OAuthProvider.Client.withSecret(CLIENT_ID, CLIENT_SECRET));
-        Simulator.oauth().refreshToken(CLIENT_ID, canary.value());
-        Simulator.scripted().reset();
-        Simulator.scripted().script(_ -> Answer.json("{}"));
+        oauth.client(OAuthIssuer.Client.withSecret(CLIENT_ID, CLIENT_SECRET)).refreshToken(CLIENT_ID, canary.value());
+        ScriptedSource source = new ScriptedSource();
+        source.script(_ -> Answer.json("{}"));
         Path secrets = Files.writeString(folder.resolve("dc.secrets"), "client-pw=" + CLIENT_SECRET + "\nrefresh="
                 + canary.value() + "\n", StandardCharsets.UTF_8);
+        try (SourceHost host = SourceHost.start().serve("oauth", oauth).serve(ScriptedSource.NAME, source)) {
+            runVault(folder, canary, secrets, host.url("oauth"), host.url(ScriptedSource.NAME));
+        }
+
+        // the issuer got the vault's refresh token, and the vault holds the one it rotated
+        assertEquals(List.of(), oauth.refusals());
+        assertEquals(canary.value(), oauth.requests().stream()
+                .filter(request -> request.line().equals("POST /token")).findFirst().orElseThrow()
+                .form("refresh_token"));
+        String held = Files.readString(secrets, StandardCharsets.UTF_8);
+        assertFalse(held.contains(canary.value()), "the rotated refresh token is written");
+        assertTrue(held.contains("refresh=refresh-"), "the rotated refresh token is written");
+        assertEquals(1, source.requests().size());
+    }
+
+    // the run of the vault's text in a child JVM, whose issuer and source are served at the URLs given
+    private void runVault(Path folder, HeapCanary canary, Path secrets, String issuerUrl, String sourceUrl)
+            throws Exception {
         Properties configuration = new Properties();
-        configuration.setProperty("data.collector.http.hostMapping", Simulator.hostMapping(testServer,
-                "https://source.test", ScriptedSource.NAME) + ";" + OAuthProvider.hostMapping(testServer));
+        configuration.setProperty("data.collector.http.hostMapping", "https://source.test=" + sourceUrl + ";"
+                + oauth.origin() + "=" + issuerUrl);
         configuration.setProperty("data.collector.http.request.napOnRetryInMillis", "0");
         configuration.setProperty("data.collector.secrets.provider", "safe-configuration");
         configuration.setProperty("data.collector.secrets.property-resource-path", secrets.toString());
-        configuration.setProperty("data.collector.credentials.client-pw.issuers", OAuthProvider.ISSUER);
-        configuration.setProperty("data.collector.credentials.refresh.issuers", OAuthProvider.ISSUER);
+        configuration.setProperty("data.collector.credentials.client-pw.issuers", oauth.issuer());
+        configuration.setProperty("data.collector.credentials.refresh.issuers", oauth.issuer());
         Path file = folder.resolve("worker.properties");
         try (Writer out = Files.newBufferedWriter(file, StandardCharsets.UTF_8)) {
             configuration.store(out, null);
@@ -214,16 +219,6 @@ class SecretsWipedTest {
                 """, StandardCharsets.UTF_8);
 
         canary.run(VaultTokenSubject.class, file.toString(), text.toString()).assertClean();
-
-        // the issuer got the vault's refresh token, and the vault holds the one it rotated
-        assertEquals(List.of(), Simulator.oauth().refusals());
-        assertEquals(canary.value(), Simulator.oauth().requests().stream()
-                .filter(request -> request.line().equals("POST /token")).findFirst().orElseThrow()
-                .form("refresh_token"));
-        String held = Files.readString(secrets, StandardCharsets.UTF_8);
-        assertFalse(held.contains(canary.value()), "the rotated refresh token is written");
-        assertTrue(held.contains("refresh=refresh-"), "the rotated refresh token is written");
-        assertEquals(1, Simulator.scripted().requests().size());
     }
 
     static void assertWiped(byte[] bytes) {

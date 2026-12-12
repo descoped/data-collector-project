@@ -1,17 +1,13 @@
 package io.descoped.dc.core;
 
 import io.descoped.dc.testkit.RunStatus;
-import io.descoped.dc.test.server.TestServer;
-import io.descoped.dc.test.server.TestServerExtension;
 import io.descoped.dc.testkit.simulator.ScriptedSource.Answer;
 import io.descoped.dc.testkit.simulator.ScriptedSource.Received;
 import io.descoped.dc.testkit.Ending;
 import io.descoped.dc.testkit.Run;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
-import org.junit.jupiter.api.extension.ExtendWith;
 
-import javax.inject.Inject;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
@@ -35,11 +31,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * the scripted source, asserting what a caller sees: the requests the source got, how the run ended, and the limiter's
  * events. Each case sets the run's threads itself.
  */
-@ExtendWith(TestServerExtension.class)
 class LimitsLanguageTest {
-
-    @Inject
-    TestServer testServer;
 
     // a JSON body of more than a kilobyte: content, not a block page
     static String padded(String json) {
@@ -51,7 +43,7 @@ class LimitsLanguageTest {
     @Test
     @Timeout(120)
     void thatAStatusTheTextSaysIsBusyCutsAndPausesTheHost() throws Exception {
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             engineCase.configure("data.collector.worker.threads", "4");
             HostLimiterTest.Limits limits = new HostLimiterTest.Limits();
             engineCase.listen(limits);
@@ -82,7 +74,7 @@ class LimitsLanguageTest {
     @Test
     @Timeout(60)
     void thatTheStatusWithoutTheLineIsNoBusySource() throws Exception {
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             engineCase.configure("data.collector.worker.threads", "2")
                     .configure("data.collector.http.request.retryCount", "1");
             HostLimiterTest.Limits limits = new HostLimiterTest.Limits();
@@ -104,7 +96,7 @@ class LimitsLanguageTest {
     @Test
     @Timeout(60)
     void thatAStatusTheTextSaysIsABlockStopsTheHost() throws Exception {
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             engineCase.configure("data.collector.worker.threads", "3");
             HostLimiterTest.Limits limits = new HostLimiterTest.Limits();
             engineCase.listen(limits);
@@ -134,7 +126,7 @@ class LimitsLanguageTest {
     @Test
     @Timeout(60)
     void thatAnAnswerUnderTheSizeIsABlockPage() throws Exception {
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             engineCase.configure("data.collector.worker.threads", "2");
             HostLimiterTest.Limits limits = new HostLimiterTest.Limits();
             engineCase.listen(limits);
@@ -160,7 +152,7 @@ class LimitsLanguageTest {
     @Test
     @Timeout(60)
     void thatTheSizeIsNotReadInALoginsAnswerNorInABodilessOne() throws Exception {
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             engineCase.configure("data.collector.worker.threads", "2");
             HostLimiterTest.Limits limits = new HostLimiterTest.Limits();
             engineCase.listen(limits);
@@ -216,7 +208,7 @@ class LimitsLanguageTest {
     @Test
     @Timeout(120)
     void thatStartWithIsWhereTheHostStarts() throws Exception {
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             engineCase.configure("data.collector.worker.threads", "8");
             engineCase.source().script(request -> listOrDocument(request, 40, Duration.ofMillis(20)));
 
@@ -239,9 +231,9 @@ class LimitsLanguageTest {
     @Test
     @Timeout(120)
     void thatLimitsForHoldsTheOtherHost() throws Exception {
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             engineCase.configure("data.collector.worker.threads", "8");
-            engineCase.settings().route(testServer, "https://auth.test", "scripted");
+            engineCase.settings().route("https://auth.test");
             AtomicInteger atAuth = new AtomicInteger();
             AtomicInteger mostAtAuth = new AtomicInteger();
             AtomicInteger atSource = new AtomicInteger();
@@ -319,7 +311,7 @@ class LimitsLanguageTest {
     @Test
     @Timeout(60)
     void thatTheRetryAllowanceIsThePlacesOfEveryRunOnTheHost() throws Exception {
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             engineCase.configure("data.collector.worker.threads", "3")
                     .configure("data.collector.http.request.retryCount", "12")
                     .configure("data.collector.http.request.napOnRetryInMillis", "10");

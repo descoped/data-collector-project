@@ -8,13 +8,13 @@ packages, *offentlig med hjemmel* and the Svalbard register (BRSV). Access needs
 
 | Specification | Source | Needs |
 |---|---|---|
-| `ske-freg-playground-spec.dc` | the playground's event feed | a business certificate (`ske-test-certs`) |
-| `ske-freg-konsument-test-spec.dc` | the consumer test's event feed | a business certificate (`ske-test-certs`) |
-| `ske-freg-bulk-uttrekk-spec.dc` | the complete extract | a business certificate (`ske-p12-certs`) |
-| `ske-freg-brsv-konsument-test-spec.dc` | the Svalbard register's event feed | Maskinporten, a grant a business certificate signs (`ssb-test-certs`) |
-| `ske-freg-brsv-bulk-uttrekk-spec.dc` | the Svalbard register's complete extract | Maskinporten, a grant a business certificate signs (`ske-p12-certs`) |
+| [`ske-freg-playground-spec.dc`](specs/ske-freg-playground-spec.dc) | the playground's event feed | a business certificate (`ske-test-certs`) |
+| [`ske-freg-konsument-test-spec.dc`](specs/ske-freg-konsument-test-spec.dc) | the consumer test's event feed | a business certificate (`ske-test-certs`) |
+| [`ske-freg-bulk-uttrekk-spec.dc`](specs/ske-freg-bulk-uttrekk-spec.dc) | the complete extract | a business certificate (`ske-p12-certs`) |
+| [`ske-freg-brsv-konsument-test-spec.dc`](specs/ske-freg-brsv-konsument-test-spec.dc) | the Svalbard register's event feed | Maskinporten, a grant a business certificate signs (`ssb-test-certs`) |
+| [`ske-freg-brsv-bulk-uttrekk-spec.dc`](specs/ske-freg-brsv-bulk-uttrekk-spec.dc) | the Svalbard register's complete extract | Maskinporten, a grant a business certificate signs (`ske-p12-certs`) |
 
-`FregSimulator` is built from Skatteetaten's public documentation of the API; the Svalbard register is not publicly
+Its simulator is built from Skatteetaten's public documentation of the API; the Svalbard register is not publicly
 documented, so its runs are regression only.
 
 ## The certificate
@@ -47,3 +47,22 @@ issuer; without the binding it goes to none:
 ```properties
 data.collector.credentials.ssb-test-certs.issuers=https://test.maskinporten.no/
 ```
+
+## What its tests hold
+
+The module is a module of tests alone, on dc's test kit (`src/test/java/module-info.java`), and takes nothing else of
+dc but the simulated Maskinporten (`simulators/maskinporten`) (`FregBoundaryTest`).
+
+- `SpecificationTextsTest`: each text is in the formatter's layout, prints back to its model and passes dc's check.
+- The golden runs, a package for each of the register's ways out: `hendelser.HendelserGoldenRunTest` (the event
+  feeds: `ske-freg-konsument-test-spec.dc`, also as a stop and a continue on one store, `ske-freg-playground-spec.dc`
+  and `ske-freg-brsv-konsument-test-spec.dc`) and `uttrekk.UttrekkGoldenRunTest` (the complete extracts:
+  `ske-freg-bulk-uttrekk-spec.dc` and `ske-freg-brsv-bulk-uttrekk-spec.dc`, each as written and from the last event,
+  the value a task gives its parameter `fromFeedSequence`), each compared with the files in
+  `src/test/resources/golden/<specification>`, and a run from the last event with
+  `src/test/resources/golden/<specification>-feedsekvensnr-25`; `-Dgolden.update=true` writes them again; read their
+  diff. The certificate bundles are made by the kit's `TestKey`, those of a Maskinporten grant bound to its issuer;
+  plain HTTP on the kit's host does not use them. The extracts' golden runs hold the stream, not the page topic.
+- `simulator.Folkeregisteret`: the simulated register at its three origins, from Skatteetaten's public documentation
+  (10 made-up persons with synthetic identity numbers, 25 events), whose Svalbard register takes the tokens the
+  simulated Maskinporten issues, and `FolkeregisteretTest`, its answers the golden runs do not reach.

@@ -1,19 +1,15 @@
 package io.descoped.dc.core;
 
 import io.descoped.dc.testkit.RunStatus;
-import io.descoped.dc.test.server.TestServer;
-import io.descoped.dc.test.server.TestServerExtension;
 import io.descoped.dc.testkit.simulator.ScriptedSource;
 import io.descoped.dc.testkit.simulator.ScriptedSource.Answer;
 import io.descoped.dc.testkit.Ending;
 import io.descoped.dc.testkit.Run;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
-import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
-import javax.inject.Inject;
 import java.util.List;
 import java.util.Set;
 import java.util.stream.IntStream;
@@ -27,7 +23,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * data.collector.parallel.queueBuffer.threshold (J2) is pinned in ItemsFanOutTest, the entry limit (`limit n
  * entries`, E14) with the stream's tests.
  */
-@ExtendWith(TestServerExtension.class)
 class LimitPinsTest {
 
     static final String TOPIC = "limits";
@@ -52,9 +47,6 @@ class LimitPinsTest {
             }
             """;
 
-    @Inject
-    TestServer testServer;
-
     // a page of items with the ids, each with its number on the page from 1
     static String page(String... ids) {
         StringBuilder page = new StringBuilder("{\"items\": [");
@@ -65,7 +57,7 @@ class LimitPinsTest {
     }
 
     EngineCase pageCase(String... ids) {
-        EngineCase engineCase = EngineCase.of(testServer);
+        EngineCase engineCase = EngineCase.of();
         engineCase.source().script(request -> "/items".equals(request.path()) ? Answer.json(page(ids)) : Answer.json("{}"));
         return engineCase;
     }

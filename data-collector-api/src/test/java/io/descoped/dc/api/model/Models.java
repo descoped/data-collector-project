@@ -78,9 +78,9 @@ import java.util.stream.Stream;
 
 import static java.util.Map.entry;
 
-// models built by hand: one follows its example specification in examples/specs line by line, one the text of a token
-// exchange in data-collector-dsl-model's tests (page-model/token-exchange-spec.dc), the third has every kind and
-// every optional part
+// models built by hand: two follow texts of data-collector-dsl-model's tests line by line, a feed paged by its page
+// number (page-model/paged-feed-spec.dc) and a token exchange (page-model/token-exchange-spec.dc), the third has every
+// kind and every optional part
 final class Models {
 
     static final String JQ = "jq";
@@ -93,18 +93,18 @@ final class Models {
     private Models() {
     }
 
-    // enhetsregisteret-test-spec.dc
-    static Specification enhetsregisteretTest() {
-        Feed enheter = new Feed("enheter", List.of(), new Template("/enheter/?page=${page}&size=20"), null,
+    // paged-feed-spec.dc of data-collector-dsl-model's tests
+    static Specification pagedFeed() {
+        Feed companies = new Feed("companies", List.of(), new Template("/companies/?page=${page}&size=20"), null,
                 null, null, Map.of(), null, List.of(), Start.of("page", new Literal(0L)),
-                List.of(new Items(jq("._embedded.enheter[]"), jq(".organisasjonsnummer"), Map.of(),
-                        List.of(store("enhet")))),
+                List.of(new Items(jq("._embedded.companies[]"), jq(".number"), Map.of(),
+                        List.of(store("company")))),
                 new Next("page", jq(".page.number"), 1L), null, List.of(), null);
 
-        return new Specification("Enhetsregisteret", "Collect enhetsregiseret", new java.util.TreeMap<>(Map.of("api", FeatureVersion.of(1), "jq", FeatureVersion.of(1))), new Template("enhetsregister"),
-                Map.of(), Source.unlimited(new Template("https://data.brreg.no/enhetsregisteret/api"),
+        return new Specification("Companies", "Collect the companies of a register", new java.util.TreeMap<>(Map.of("api", FeatureVersion.of(1), "jq", FeatureVersion.of(1))), new Template("companies"),
+                Map.of(), Source.unlimited(new Template("https://register.example.test/api"),
                 ordered(entry("accept", List.of(new Template("application/json")))), null), List.of(),
-                functions(enheter), "enheter");
+                functions(companies), "companies");
     }
 
     // token-exchange-spec.dc of data-collector-dsl-model's tests

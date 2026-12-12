@@ -3,8 +3,6 @@ package io.descoped.dc.core;
 import io.descoped.dc.core.TestProcessors.ReturnNextPagePosition;
 import io.descoped.dc.testkit.RunStatus;
 import io.descoped.dc.core.metrics.MetricSamples;
-import io.descoped.dc.test.server.TestServer;
-import io.descoped.dc.test.server.TestServerExtension;
 import io.descoped.dc.testkit.simulator.ScriptedSource.Answer;
 import io.descoped.dc.testkit.simulator.ScriptedSource.Received;
 import io.descoped.dc.testkit.Ending;
@@ -12,9 +10,7 @@ import io.descoped.dc.testkit.Message;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
-import org.junit.jupiter.api.extension.ExtendWith;
 
-import javax.inject.Inject;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.List;
@@ -29,10 +25,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * Runs of a GET: a process step, a page of entries each with its own document, an empty feed, a request timeout of
  * zero, a 404 accepted by its body, retry while, a feed cut by its entry limit and resumed, and a feed whose
  * entries fan out in batches. Each run is the text of a specification (EngineCase) against a feed the test scripts
- * (feed below), as the test server's mock feed answers. The processor of the process step is
+ * (feed below), as the event feed of dc's tests (EventFeed) answers. The processor of the process step is
  * TestProcessors$ReturnNextPagePosition.
  */
-@ExtendWith(TestServerExtension.class)
 class GetTest {
 
     static final String TOPIC = "get";
@@ -73,15 +68,12 @@ class GetTest {
             }
             """;
 
-    @Inject
-    TestServer testServer;
-
     @AfterAll
     static void afterAll() {
         System.out.printf("%s%n", MetricSamples.text());
     }
 
-    // the feed, as the test server's mock feed: /events?position=p&pageSize=n gives the entries p to p + n - 1, each
+    // the feed, as the event feed of dc's tests: /events?position=p&pageSize=n gives the entries p to p + n - 1, each
     // with its event id (its id + 1000), and a link to the next page, while p is below the feed's end; from the end on
     // it gives no entry, the link still there. /events/{eventId} is the entry's event document. To a request with
     // ?json the feed answers a JSON list of the entries
@@ -118,7 +110,7 @@ class GetTest {
     @Test
     @Timeout(120)
     void thatAProcessorsOutputReachesTheStepAfterIt() throws Exception {
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             engineCase.source().script(request -> feed(request, 25));
             engineCase.settings().processor(ReturnNextPagePosition.class).parameter(FROM_POSITION, 1);
             Ending ending = engineCase.run("""
@@ -161,7 +153,7 @@ class GetTest {
                   }
                 }
                 """;
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             engineCase.source().script(request -> feed(request, 25));
             engineCase.settings().processor(ReturnNextPagePosition.class);
 
@@ -179,7 +171,7 @@ class GetTest {
     @Test
     @Timeout(120)
     void thatEachEntryIsPublishedInPageOrderWithItsEventDocument() throws Exception {
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             engineCase.source().script(request -> feed(request, 25));
             engineCase.settings().header(ACCEPT, XML).parameter(FROM_POSITION, 1);
             Ending ending = engineCase.run("""
@@ -240,7 +232,7 @@ class GetTest {
     @Test
     @Timeout(120)
     void thatAnEmptyFeedEndsAfterItsFirstPage() throws Exception {
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             engineCase.source().script(request -> feed(request, 25));
             engineCase.settings().header(ACCEPT, XML).parameter(NEXT_POSITION, 1);
 
@@ -256,7 +248,7 @@ class GetTest {
     @Test
     @Timeout(120)
     void thatARequestTimeoutOfZeroFailsTheRun() throws Exception {
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             engineCase.source().script(request -> feed(request, 25));
             engineCase.settings().header(ACCEPT, XML).parameter(NEXT_POSITION, 1)
                     .configure("data.collector.http.request.timeout.seconds", "0");
@@ -277,7 +269,7 @@ class GetTest {
     @Test
     @Timeout(120)
     void thatA404WhoseBodyNamesAnAllowedErrorIsAcceptedAndStored() throws Exception {
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             engineCase.source().script(request -> request.path().startsWith(EVENTS + "/")
                     ? new Answer(404, XML, NOT_FOUND.getBytes(StandardCharsets.UTF_8), Duration.ZERO)
                     : feed(request, 25));
@@ -315,7 +307,7 @@ class GetTest {
     @Test
     @Timeout(120)
     void thatARetryWhileWaitsUntilThePageIsThere() throws Exception {
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             engineCase.source().script(request -> request.repeat() < 2 ? Answer.text(404, "") : feed(request, 25));
             engineCase.settings().header(ACCEPT, XML).parameter(FROM_POSITION, 1);
             Ending ending = engineCase.run("""
@@ -346,7 +338,7 @@ class GetTest {
     @Test
     @Timeout(120)
     void thatARunCutByItsEntryLimitIsResumedAndWritesEachEntryOnce() throws Exception {
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             engineCase.source().script(request -> feed(request, 25));
             engineCase.settings().readAhead(5).stopAtNumberOfIterations(5);
 
@@ -368,7 +360,7 @@ class GetTest {
     @Test
     @Timeout(120)
     void thatAFeedWhoseEntriesFanOutInBatchesWritesEachEntryOnce() throws Exception {
-        try (EngineCase engineCase = EngineCase.of(testServer)) {
+        try (EngineCase engineCase = EngineCase.of()) {
             engineCase.source().script(request -> feed(request, 101));
             engineCase.settings().configure("data.collector.parallel.queueBuffer.threshold", "5").readAhead(15)
                     .stopAtNumberOfIterations(100);

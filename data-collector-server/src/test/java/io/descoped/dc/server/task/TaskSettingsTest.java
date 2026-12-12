@@ -4,8 +4,10 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.descoped.dc.test.client.ResponseHelper;
 import io.descoped.dc.test.client.TestClient;
-import io.descoped.dc.test.server.TestServer;
 import io.descoped.dc.test.server.TestServerExtension;
+import io.descoped.dc.test.source.EventFeed;
+import io.descoped.dc.testkit.simulator.SourceHost;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -31,8 +33,12 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 @ExtendWith(TestServerExtension.class)
 class TaskSettingsTest {
 
-    @Inject
-    TestServer server;
+    final SourceHost feed = EventFeed.serve();
+
+    @AfterEach
+    void stopTheFeed() {
+        feed.close();
+    }
 
     @Inject
     TestClient client;
@@ -93,7 +99,7 @@ class TaskSettingsTest {
                   get list "%s" {
                   }
                 }
-                """.formatted(server.testURL("/api/events?position=1&pageSize=1"));
+                """.formatted(EventFeed.url(feed, "/api/events?position=1&pageSize=1"));
 
         ResponseHelper<String> refused = client.put("/tasks?read-ahead=-1", specification).expect400BadRequest();
         JsonNode answer = JSON.readTree(refused.body());
@@ -121,7 +127,7 @@ class TaskSettingsTest {
                   get list "%s" {
                   }
                 }
-                """.formatted(server.testURL("/api/events?position=1&pageSize=1"));
+                """.formatted(EventFeed.url(feed, "/api/events?position=1&pageSize=1"));
 
         JsonNode unknown = JSON.readTree(client.put("/tasks?until=1", specification).expect400BadRequest().body());
         assertEquals("variable.unknown-parameter", unknown.get("diagnostics").get(0).get("code").textValue());
@@ -148,7 +154,7 @@ class TaskSettingsTest {
                   get list "%s" {
                   }
                 }
-                """.formatted(server.testURL("/api/events?position=1&pageSize=1"));
+                """.formatted(EventFeed.url(feed, "/api/events?position=1&pageSize=1"));
 
         JsonNode invalid = JSON.readTree(client.put("/tasks?event=a/b", specification).expect400BadRequest().body());
         assertEquals("The topic, filled in with the values of the parameters, is not a topic name: 1 to 100 of"

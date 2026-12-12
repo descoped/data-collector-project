@@ -16,16 +16,15 @@ import java.util.stream.Stream;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 /*
- * Core opens four packages to every module, for its tests, which are compiled into them (module-info.java). An
- * unqualified opens lets any module, a plug-in's among them, reach by reflection what is there, so the main code of
- * those packages holds the tests' anchor class alone, and no other package is open to every module: what is open is
- * held to what it holds now.
+ * Core opens one package to every module, io.descoped.dc.core, for its tests, which are compiled into it
+ * (module-info.java): the test server makes their controllers and services by reflection. An unqualified opens lets
+ * any module, a plug-in's among them, reach by reflection what is there, so the main code of that package holds the
+ * tests' anchor class alone, and no other package is open to every module.
  */
 class OpenPackagesTest {
 
     private static final Path CLASSES = Path.of("target", "classes");
-    private static final Set<String> OPEN = Set.of("io.descoped.dc.core", "io.descoped.dc.core.controller",
-            "io.descoped.dc.core.server", "io.descoped.dc.core.service");
+    private static final Set<String> OPEN = Set.of("io.descoped.dc.core");
     private static final Set<String> ANCHOR = Set.of("CircumventIllegalModulePackage.class", "package-info.class");
 
     @Test
