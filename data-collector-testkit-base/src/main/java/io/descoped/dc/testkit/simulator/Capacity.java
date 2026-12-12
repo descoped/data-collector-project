@@ -1,6 +1,5 @@
-package io.descoped.dc.test.simulator;
+package io.descoped.dc.testkit.simulator;
 
-import io.descoped.dc.testkit.simulator.ScriptedSource;
 import io.descoped.dc.testkit.simulator.ScriptedSource.Answer;
 import io.descoped.dc.testkit.simulator.ScriptedSource.Received;
 
@@ -25,16 +24,19 @@ import java.util.function.Function;
  * (more requests than {@code rate} within a second) 429 with {@code Retry-After: 1}. Else it answers the content.
  * <p>
  * A host may also meter what it is asked by a quota ({@link #quota(Quota)}), as an API does by points or units: so
- * many units in a window (fixed, from the epoch on the model's clock, the time each request came; or rolling), each
+ * many units in a window (fixed, from the epoch on the clock of the requests, the time each request came; or rolling), each
  * answered request costing what the quota's cost says of it and its answer. Once the units of the window are spent,
  * it answers 429 with a {@code Retry-After} of the seconds until units come free, or (as some APIs do) 200 with
  * nothing left; a refused request costs nothing. Its answers may say what is left and when units come free
  * ({@value #REMAINING}, and {@value #RESET} in seconds from the answer).
  * <p>
- * {@link #install(ScriptedSource)} gives the source the model's answers and their headers. The model counts what it
+ * {@link #install(ScriptedSource)} gives the source the host's answers and their headers. The host counts what it
  * answered.
+ * <p>
+ * Stable, as a part of the test kit (docs/developer/testkit.md): from the first SDK release a minor version only adds
+ * to it.
  */
-public final class CapacityModel {
+public final class Capacity {
 
     /**
      * The page of a challenge.
@@ -74,7 +76,7 @@ public final class CapacityModel {
     private int challenged;
     private int throttled;
 
-    private CapacityModel(int capacity, Duration base, int rate, int burst, Duration burstSpan,
+    private Capacity(int capacity, Duration base, int rate, int burst, Duration burstSpan,
                           boolean challengeHeader, Function<Received, Answer> content, Quota quota) {
         this.capacity = capacity;
         this.base = base;
@@ -93,10 +95,10 @@ public final class CapacityModel {
      * @param capacity the requests it takes at once
      * @param base     its latency when it is idle
      * @param content  the content of an answer
-     * @return the model
+     * @return the host
      */
-    public static CapacityModel of(int capacity, Duration base, Function<Received, Answer> content) {
-        return new CapacityModel(capacity, base, Integer.MAX_VALUE, Integer.MAX_VALUE, Duration.ZERO, true, content,
+    public static Capacity of(int capacity, Duration base, Function<Received, Answer> content) {
+        return new Capacity(capacity, base, Integer.MAX_VALUE, Integer.MAX_VALUE, Duration.ZERO, true, content,
                 null);
     }
 
@@ -104,10 +106,10 @@ public final class CapacityModel {
      * The same host, which answers 429 with {@code Retry-After: 1} to more than {@code rate} requests in a second.
      *
      * @param perSecond the rate
-     * @return the model
+     * @return the host
      */
-    public CapacityModel rate(int perSecond) {
-        return new CapacityModel(capacity, base, perSecond, burst, burstSpan, challengeHeader, content, quota);
+    public Capacity rate(int perSecond) {
+        return new Capacity(capacity, base, perSecond, burst, burstSpan, challengeHeader, content, quota);
     }
 
     /**
@@ -116,25 +118,25 @@ public final class CapacityModel {
      * @param count  the burst
      * @param span   its time
      * @param header whether the challenge has a {@code cf-mitigated} header, or is the HTML page alone
-     * @return the model
+     * @return the host
      */
-    public CapacityModel burst(int count, Duration span, boolean header) {
-        return new CapacityModel(capacity, base, rate, count, span, header, content, quota);
+    public Capacity burst(int count, Duration span, boolean header) {
+        return new Capacity(capacity, base, rate, count, span, header, content, quota);
     }
 
     /**
      * The same host, which meters what it is asked by a quota.
      *
      * @param quota the quota
-     * @return the model
+     * @return the host
      */
-    public CapacityModel quota(Quota quota) {
-        return new CapacityModel(capacity, base, rate, burst, burstSpan, challengeHeader, content,
+    public Capacity quota(Quota quota) {
+        return new Capacity(capacity, base, rate, burst, burstSpan, challengeHeader, content,
                 Objects.requireNonNull(quota, "quota"));
     }
 
     /**
-     * Gives a source the answers of the model, and their headers.
+     * Gives a source the answers of the host, and their headers.
      *
      * @param source the source
      */
@@ -296,7 +298,7 @@ public final class CapacityModel {
     }
 
     /**
-     * The units the quota counted, over the model's life.
+     * The units the quota counted, over the host's life.
      *
      * @return the units
      */

@@ -524,20 +524,18 @@ class SharePointWalksTest {
                 big ? "none" : rest, layout, passes);
     }
 
-    // the case's source answers the tenant's Graph and its SharePoint host, and, for a text with a login of the REST API,
-    // the issuer
+    // the case serves the tenant's Graph and its SharePoint host, and, for a text with a login of the REST API, the
+    // issuer
     private static SpecificationCase engineCase(GraphTenant tenant, EntraIssuer entra, WalkCase walkCase) {
-        SpecificationCase engineCase = SpecificationCase.open().scripted(GRAPH).scripted(FILES);
+        SpecificationCase engineCase = SpecificationCase.open().serve(tenant);
         if (!walkCase.rest().equals("none")) {
             try {
-                engineCase.scripted(EntraIssuer.HOST).bindIssuers("walks-key", entra.issuer())
+                engineCase.serve(entra).bindIssuers("walks-key", entra.issuer())
                         .secrets(Files.createTempDirectory("walks"), Map.of("walks-key", KEY.pem()));
             } catch (IOException e) {
                 throw new UncheckedIOException(e);
             }
         }
-        engineCase.source().script(request -> entra.serves(request) ? entra.answer(request) : tenant.answer(request));
-        engineCase.source().answerHeaders(request -> entra.serves(request) ? entra.headers(request) : tenant.headers());
         return engineCase;
     }
 

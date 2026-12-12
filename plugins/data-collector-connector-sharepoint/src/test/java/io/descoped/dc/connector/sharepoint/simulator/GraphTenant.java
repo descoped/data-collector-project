@@ -3,9 +3,14 @@ package io.descoped.dc.connector.sharepoint.simulator;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import io.descoped.dc.testkit.simulator.ScriptedSource;
 import io.descoped.dc.testkit.simulator.ScriptedSource.Answer;
 import io.descoped.dc.testkit.simulator.ScriptedSource.Received;
+import io.descoped.dc.testkit.simulator.SimulatedSource;
+import io.descoped.dc.testkit.simulator.SourceExchange;
 
+import java.io.IOException;
+import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
@@ -30,8 +35,10 @@ import java.util.regex.Pattern;
 /**
  * A SharePoint Online tenant as Microsoft Graph v1.0 shows it, laid out by a test, from Microsoft's public
  * documentation only (Graph's reference of sites, drives, lists, driveItem and listItem delta, content download,
- * versions and site pages, and the guidance on scanning at scale). It answers the requests of a scripted source
- * ({@link #answer}, {@link #headers}), at whatever origin the test maps to it:
+ * versions and site pages, and the guidance on scanning at scale). It is a simulated source of Graph's origin and the
+ * file host's ({@link #origins()}), which a case serves ({@code SpecificationCase.serve}); its scripted source
+ * ({@link #source()}) keeps the requests it got, and a test may script it over the tenant's own answers
+ * ({@link #answer}, {@link #headers}):
  * <ul>
  * <li>{@code GET /v1.0/sites/getAllSites}, paged by {@code $skiptoken}, personal sites among them, or {@code 403}
  * when the app may read only granted sites ({@link #sitesSelected()});</li>
@@ -93,7 +100,7 @@ import java.util.regex.Pattern;
  * enumeration (the order items were made in) and the tokens of its links (its own); a link keeps the {@code fields} of
  * a list item delta that asked for them.
  */
-public final class GraphTenant {
+public final class GraphTenant implements SimulatedSource {
 
     private static final ObjectMapper JSON = new ObjectMapper();
     private static final Instant EPOCH = Instant.parse("2026-01-05T08:00:00Z");
@@ -122,6 +129,7 @@ public final class GraphTenant {
 
     private final String graph;
     private final String files;
+    private final ScriptedSource source = new ScriptedSource();
     private final Map<String, Site> sites = new LinkedHashMap<>();
     private final Map<String, Drive> drives = new LinkedHashMap<>();
     private final Map<String, SiteList> lists = new LinkedHashMap<>();
@@ -553,6 +561,35 @@ public final class GraphTenant {
     public GraphTenant(String graph, String files) {
         this.graph = graph;
         this.files = files;
+        source.script(this::answer);
+        source.answerHeaders(request -> headers());
+    }
+
+    /**
+     * Graph's origin and the file host's.
+     *
+     * @return the origins
+     */
+    @Override
+    public List<String> origins() {
+        URI base = URI.create(graph);
+        return List.of(base.getScheme() + "://" + base.getRawAuthority(), files);
+    }
+
+    @Override
+    public void serve(SourceExchange exchange) throws IOException {
+        source.serve(exchange);
+    }
+
+    /**
+     * The scripted source that answers the tenant's requests: the requests it got, in order, and a test's own script
+     * over the tenant's answers, such as a fault on one request ({@code source().script(request -> ... :
+     * tenant.answer(request))}).
+     *
+     * @return the source
+     */
+    public ScriptedSource source() {
+        return source;
     }
 
     private static String uuid(String name) {

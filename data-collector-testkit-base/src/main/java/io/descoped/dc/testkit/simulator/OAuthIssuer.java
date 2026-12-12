@@ -35,20 +35,21 @@ import java.util.concurrent.atomic.AtomicInteger;
  * 7523 2.2: a client assertion signed with the client's key, whose {@code iss} and {@code sub} are the client id, whose
  * audience is the issuer, or the token endpoint when the issuer is told so, and which lives at most two minutes and is
  * used once). It gives a Bearer token for an hour, and refuses with RFC 6749's errors.
+ * It is a simulated source of its origin, which a case serves on a host of its own:
  * <pre>{@code
  * OAuthIssuer issuer = new OAuthIssuer("https://login.example.test", "/tenant")
  *         .client("dc-collector", "the secret").clientKey("dc-signer", key.publicKey());
- * engineCase.scripted("https://login.example.test").bindIssuers("client-secret", issuer.issuer());
- * engineCase.source().script(request -> issuer.serves(request) ? issuer.answer(request) : api.answer(request));
+ * engineCase.serve(issuer).bindIssuers("client-secret", issuer.issuer());
  * }</pre>
- * A second issuer on another host, for a second login, is served beside it by the same source: it is told apart by
- * its paths, so the two have different paths ({@code /a} and {@code /b}), and by its tokens
- * ({@link #tokenPrefix(String)}).
+ * A test may also answer its requests from a scripted source of its own, beside another source's:
+ * {@code issuer.serves(request) ? issuer.answer(request) : api.answer(request)}. A second issuer on another host, for
+ * a second login, is then told apart by its paths, so the two have different paths ({@code /a} and {@code /b}); its
+ * tokens are told apart by their prefix ({@link #tokenPrefix(String)}).
  * A simulator of a particular issuer builds on it: its paths, the fields of its metadata ({@link #metadata()}), the
  * form of its errors ({@link #refusal(int, String, String)}), what more it checks of a request
  * ({@link #check(String, Map)}) and its token's answer ({@link #token(String, String)}).
  */
-public class OAuthIssuer {
+public class OAuthIssuer implements SimulatedSource {
 
     /** How a client asserts itself with a key: RFC 7523's type. */
     public static final String JWT_BEARER = "urn:ietf:params:oauth:client-assertion-type:jwt-bearer";
@@ -82,6 +83,8 @@ public class OAuthIssuer {
     private final List<String> tokens = new ArrayList<>();
     private boolean tokenEndpointAudience;
     private String tokenPrefix = "access-token";
+    // what serves the issuer's requests as a simulated source: its answers, and their headers
+    private final ScriptedSource served = new ScriptedSource();
 
     /**
      * An issuer at a path of an origin, its metadata by RFC 8414 and its token endpoint at {@code <path>/token}.
@@ -106,6 +109,29 @@ public class OAuthIssuer {
         this.path = Objects.requireNonNull(path, "path");
         this.tokenPath = Objects.requireNonNull(tokenPath, "tokenPath");
         this.discovery = Objects.requireNonNull(discovery, "discovery");
+        served.script(this::answer);
+        served.answerHeaders(this::headers);
+    }
+
+    /**
+     * The issuer's origin, the one it answers for as a simulated source.
+     *
+     * @return the origin
+     */
+    @Override
+    public List<String> origins() {
+        return List.of(origin);
+    }
+
+    /**
+     * Answers a request for the issuer's origin: its metadata and its token endpoint, {@code 404} for another path.
+     *
+     * @param exchange the request and where its answer goes
+     * @throws IOException when the answer cannot be written
+     */
+    @Override
+    public void serve(SourceExchange exchange) throws IOException {
+        served.serve(exchange);
     }
 
     /**

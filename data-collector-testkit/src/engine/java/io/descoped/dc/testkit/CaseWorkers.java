@@ -65,6 +65,12 @@ public final class CaseWorkers {
         if (settings.previous != null) {
             builder.previous(settings.previous);
         }
+        if (settings.certificates != null) {
+            builder.buildCertificateFactory(settings.certificates);
+        }
+        if (settings.clock != null) {
+            builder.clock(settings.clock);
+        }
         for (BiConsumer<Worker.WorkerBuilder, ContentStore> customization : copy(CUSTOMIZATIONS, owner)) {
             customization.accept(builder, store);
         }

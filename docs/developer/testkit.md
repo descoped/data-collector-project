@@ -34,10 +34,13 @@ the engine does inside. The kit is one package, `io.descoped.dc.testkit`, with t
 | `TriedPage` | What one page would do, tried with nothing sent: the request, the entries, the next page. |
 | `Message` | A message of a topic: its position and its contents by key. |
 | `StreamGuarantees` | What three streams of one specification (undisturbed, interrupted, resumed) break of dc's guarantees. |
+| `SpecificationTexts` | The texts a module keeps, such as a collector's `specs`, held as dc's own are: in the formatter's layout, printed back to the same model, and passing dc's check. |
 
 Beside the runner, the kit has a base, `data-collector-testkit-base`, which runs no specification and so depends on no
 engine: the simulated sources and their host (`io.descoped.dc.testkit.simulator`: `ScriptedSource`, the interface
-`SimulatedSource` a simulator of a test's own has, and `SourceHost`, which serves them on loopback), the contracts of
+`SimulatedSource` a simulator of a test's own has, `SourceHost`, which serves them on loopback, the recorded answers of
+a real source (`RecordedSource`), a web site for a crawl (`SimulatedSite`), a host with a capacity (`Capacity`) and
+the helpers of a simulator's documents (`Documents`)), the contracts of
 the plug-ins (`io.descoped.dc.testkit.contract`), the documents of a plug-in's feature
 (`io.descoped.dc.testkit.language.FeatureDocuments`), golden files (`io.descoped.dc.testkit.golden.Golden`) and the
 golden file of a stream (`io.descoped.dc.testkit.stream.StreamSnapshot`), a content store that refuses a publish
@@ -45,7 +48,8 @@ golden file of a stream (`io.descoped.dc.testkit.stream.StreamSnapshot`), a cont
 which reads what is written through SLF4J or Log4j 2, through java.util.logging, and through `System.Logger`, which the
 JDK sends to java.util.logging), the check that a plug-in loads as the server loads it
 (`io.descoped.dc.testkit.plugin.PluginCheck`) and takes of dc the plug-in API and the kit alone (`PluginBoundary`), keys
-made for a test (`io.descoped.dc.testkit.key.TestKey`), an OAuth issuer (`OAuthIssuer`) and the heap canary
+made for a test and their certificates (`io.descoped.dc.testkit.key.TestKey`), an OAuth issuer (`OAuthIssuer`) and the
+heap canary
 (`io.descoped.dc.testkit.heap`). The kit brings it; a plug-in whose tests run no specification depends on it alone. A
 test written with the kit needs nothing of `data-collector-testutils`, the harness of dc's own tests.
 
@@ -183,13 +187,14 @@ The keys are described in [the configuration](../user/configuration.md).
 
 A request of a run goes to a source of the test when its origin is mapped. A mapping is a pair of the setting
 `data.collector.http.hostMapping`, `origin=URL`, which sends the requests for the origin to the URL and keeps the
-origin in the manifest. A case maps an origin in one of three ways:
+origin in the manifest. A case maps an origin in one of these ways:
 
 | Method | Where the requests go |
 |---|---|
 | (none) | `SpecificationCase.ORIGIN`, `https://source.test`, goes to the scripted source from the start. Its name never resolves. |
 | `scripted(origin)` | to the scripted source, which `source()` gives |
 | `scripted(origin, under)` | to the scripted source under a path of its own, so a test tells the origins apart: with `rest`, `https://rest.example.com/items` comes as `/rest/items` |
+| `serve(sources...)` | to a simulated source that says which origins it answers for (`SimulatedSource.origins()`), on a host of the case's own |
 | `map(pairs)` | to any URL, as pairs of the host mapping, several joined with `;`, such as a simulator of the test's own on a `SourceHost` |
 
 **The scripted source.** `source()` gives the case's `ScriptedSource`, which `sourceUrl()` is the address of. A test
@@ -206,12 +211,38 @@ source's own clock among them, and `hold` holds a request line back until the te
 request it got: `requests()` and `lines()` (each request as its method and target), `maxInFlight()`, and
 `abandoned()`, the requests the client gave up on before their answer.
 
-**A simulator of the test's own.** A source that answers as a product does, such as SharePoint's tenant, is a script
-too: `GraphTenant` of `data-collector-connector-sharepoint` is a function from a `Received` to an `Answer`, which the
-test gives the case's source, and the case maps each of the product's origins to it. One source may answer several
-origins when their paths differ, as Graph, a tenant's files and Entra ID's login do there. A simulator that needs a
-host of its own implements `SimulatedSource` and is served by a `SourceHost`, whose `mapping(origin, name)` the test
-gives `map(...)`. Its `SourceExchange` answers whole (`answer(status, headers, body)`, the headers a name with its
+**Sources served for their origins.** A source that answers as a product does, such as SharePoint's tenant, says which
+origins it answers for, and the case serves it: `serve(sources...)` sends each origin of each source to a host of the
+case's own on the loopback address, which gives each request to its source and tells it the origin it was sent to
+(`SourceExchange.origin()`). Each case serves the instances it is given, so tests that run at once share nothing; an
+origin is served once, and `SpecificationCase.ORIGIN` is the scripted source's. A source that answers for more origins
+once the test has laid it out, such as a site, is asked again each time the case builds a worker. SharePoint's tests
+serve the tenant's Graph and files (`GraphTenant`, whose `source()` keeps the requests it got and takes a test's own
+script over its answers) and Entra ID's login (`EntraIssuer`) so:
+
+```java
+try (SpecificationCase engineCase = SpecificationCase.open().serve(entra, tenant)
+        .bindIssuers("sharepoint-client-secret", entra.issuer())
+        .secrets(secrets, Map.of("sharepoint-client-secret", CLIENT_SECRET))) {
+    engineCase.run(example()).assertCompleted();
+}
+```
+
+The kit has these sources, beside the scripted one:
+
+| Source | What it answers |
+|---|---|
+| `OAuthIssuer` | an OAuth 2.0 issuer at its origin (below) |
+| `RecordedSource.of(folder, origins...)` | the recorded answers of a real source, read from a folder with a `recording.json` (a list of exchanges, each its `method`, `target`, `status`, `headers` and the file of its `body`): each request line its answers in order, the last again once they are used; a line it has no answer for `404`, listed by `misses()`; `requests()` lists every line, `hold(method, target)` holds one back, `reset()` starts over |
+| `SimulatedSite` | a web site a test lays out for a crawl, `page(url, answers...)` on any host: pages, files, `robots.txt`, sitemaps (gzip too), any status and redirects; a page with an `ETag` or a `Last-Modified` is answered `304` to a request that has it; `requests()` lists each as its method and URL, `onRequest` tells a listener of each |
+
+`Capacity` makes the scripted source a host with a capacity, which answers slower under load, `503` above its
+capacity, `429` above its rate, a challenge to a burst, and meters a quota (`Capacity.of(capacity, base,
+content).rate(n).quota(...)`, given the source with `install(source)`). `Documents` writes one made-up document as XML
+or as JSON, and reads what a request asks for (its query, `wantsXml`, `acceptable`).
+
+A simulator that needs a host of its own implements `SimulatedSource` and is served by a `SourceHost`, whose
+`mapping(origin, name)` the test gives `map(...)`. Its `SourceExchange` answers whole (`answer(status, headers, body)`, the headers a name with its
 values; a `Connection: close` among them ends the connection after the answer, and a `HEAD` keeps the
 `Content-Length` they give), streams a body it writes as it likes (`stream(status, headers)`: as it is with a
 `Content-Length`, chunked without one), or ends the connection (`abort()`), before an answer or within its body.
@@ -270,6 +301,9 @@ workers built after it is called.
 | `secrets(directory, secrets)` | a secrets provider that holds the secrets, written to files of the directory: `safe-configuration` (the file `dc.secrets`) when each is one line, which can write a rotated refresh token back; `mounted` (a file for each, held exactly) when one has more lines, such as a key as PEM, which cannot |
 | `bindOrigins(secret, origins...)` | `data.collector.credentials.<name>.origins`: the origins a `secret '...'` or a signer's key may go to |
 | `bindIssuers(credential, issuers...)` | `data.collector.credentials.<name>.issuers`: the issuers a credential of an `oauth` login may go to |
+| `configure(keys)` | keys of configuration in bulk, a map, each as `configure(key, value)` sets one |
+| `certificates(folder)` | a folder of certificate bundles, as the server gives one: a text's `certificate "name"` or a login's client certificate is the bundle of that name |
+| `clock(clock)` | the worker's clock, which the time a feed's pass started (`carry ... = started`) and a crawl's `revisit after` count by |
 
 A secret that is not bound to an origin refuses the run, in a case as in a deployment.
 [Security](../user/security.md) tells what the operator binds and why. This test of `SpecificationCaseTest` gives the
@@ -295,31 +329,37 @@ Two tools of the base serve a run with a login or a signer:
 - `TestKey` (`io.descoped.dc.testkit.key`) makes a private key for the test, never stored: `ec()` (P-256, `ES256`),
   `rsa()` (2048 bits, `PS256` and `RS256`) or `ed25519()` (`EdDSA`). Its `pem()` is the secret a case gives for a
   login's `client key` or a signer's argument of type `key`, and `TestKey.verifies(publicKey, algorithm, content,
-  signature)` checks what it signed.
-- `OAuthIssuer` (`io.descoped.dc.testkit.simulator`) is an OAuth 2.0 issuer a scripted source answers for: its
+  signature)` checks what it signed. A key may have a certificate, valid from a day ago to a day ahead:
+  `certified(commonName)` is an RSA key that signs its own, and `issue(commonName)` a new key whose certificate a
+  certified key signs. `certificate()` and `certificatePem()` give it, and `bundle(folder, name)` writes the bundle
+  folder dc's certificate scanner reads (a `secret.properties` that names the passphrase, `key.pem` and `cert.pem`),
+  which `certificates(folder)` gives the workers.
+- `OAuthIssuer` (`io.descoped.dc.testkit.simulator`) is an OAuth 2.0 issuer, a simulated source of its origin: its
   metadata by RFC 8414 or by OpenID Connect discovery, and the client credentials grant at its token endpoint, for a
   client proven by a client secret (`client(id, secret)`) or by a key (`clientKey(id, publicKey)`,
   `private_key_jwt`: the signature, `iss`, `sub`, the audience, the issuer or with `tokenEndpointAudience()` the
   token endpoint, the time and a `jti` used once are checked). It counts the tokens it gave (`issued()`, and
   `tokens()` lists them), the refusals by their error codes (`refusals()`) and the assertions it took
-  (`assertions()`). A second issuer, for a second login, is served beside the first on another host (`origin()`):
-  the two have different paths, and `tokenPrefix(prefix)` tells their tokens apart where they are sent. A simulator of a
-  particular issuer extends it and gives its own paths, metadata, errors, checks and answer: SharePoint's
-  `EntraIssuer` does.
+  (`assertions()`). A case serves it for its origin (`serve(issuer)`); a test may also answer its requests from the
+  scripted source beside another source's (`issuer.serves(request) ? issuer.answer(request) : ...`), where a second
+  issuer is told apart by its paths. `tokenPrefix(prefix)` tells the tokens of two issuers apart where they are sent. A
+  simulator of a particular issuer extends it and gives its own paths, metadata, errors, checks and answer:
+  SharePoint's `EntraIssuer` does.
 
 ```java
 TestKey key = TestKey.ec();
 OAuthIssuer issuer = new OAuthIssuer("https://login.example.test", "/tenant")
         .clientKey("dc-collector", key.publicKey());
-try (SpecificationCase login = SpecificationCase.open().scripted("https://login.example.test").scripted(API)
+try (SpecificationCase login = SpecificationCase.open().serve(issuer).scripted(API)
         .secrets(directory, Map.of("client-key", key.pem())).bindIssuers("client-key", issuer.issuer())) {
-    login.source().script(request -> issuer.serves(request) ? issuer.answer(request) : api(request));
+    login.source().script(request -> api(request));
     login.run(SPECIFICATION).assertCompleted();
     assertEquals(List.of(), issuer.refusals());
 }
 ```
 
-The kit's `OAuthIssuerTest` runs both proofs this way.
+The kit's `OAuthIssuerTest` runs both proofs from the scripted source, and `ServedSourcesTest` serves an issuer and a
+recording for their origins.
 
 ## Running a case
 
@@ -536,15 +576,31 @@ to reach, on the module path or the class path. It adds what only dc's tests ask
 limiters and a resolver of its own. [The build](build.md)
 describes those tests.
 
+## The texts a module keeps
+
+A module that keeps texts of specifications, such as a collector's `specs`, holds them as dc's own examples are held,
+with `SpecificationTexts`: each is in the formatter's layout, reads without an error, prints to a text that reads back
+to the same model, and passes dc's check of a model, as the server checks a task's text. Each is read in the language
+of the features dc has, the plug-ins on the test's path among them. `assertHeld(file)` holds one and gives its model;
+`eachIn(folder)` gives a test of each `.dc` file of a folder, in the order of their names, and fails a folder without
+one:
+
+```java
+@TestFactory
+Stream<DynamicTest> eachTextIsHeld() {
+    return SpecificationTexts.eachIn(Path.of("specs"));
+}
+```
+
 ## What is stable
 
 The packages of the kit and its base are stable: from the first SDK release a minor version only adds to them, and a
 removal or a change needs a major. The contracts of the plug-ins (`io.descoped.dc.testkit.contract`, in the base, and
 `io.descoped.dc.testkit.connector`, in the kit, for those that read, check and run texts with dc,
 `ConnectorGrammarContract` and `ConnectorContract`) are
-described in [writing plug-ins](plugins.md). `data-collector-testutils` is the harness of dc's own tests, with the
-simulated web site, the scripted OAuth issuer and the recorded sources, and may change in any version; a case for a
-crawl or a journey that uses them, as the sample's `JourneyOAuthTest` does, depends on types that are not stable.
+described in [writing plug-ins](plugins.md). `data-collector-testutils` is the harness of dc's own tests, with its
+test server and the scripted OAuth issuer of a journey, and may change in any version; a case for a journey that uses
+them, as the sample's `JourneyOAuthTest` does, depends on types that are not stable.
 
 `TestKitApiTest` holds the kit's signatures and `TestKitBaseApiTest` its base's. Each reads every class of its
 module's exported packages as it was built, and every class a caller sees there (public, or protected in a class open

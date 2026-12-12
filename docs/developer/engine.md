@@ -634,7 +634,7 @@ counted adds nothing and lets nothing be left out, so the count never falls belo
 
 Tests: `limits/ControllerTest`, `limits/ControllerPropertyTest`, `limits/ControllerConvergenceTest`, `limits/GateTest`,
 `limits/OutcomesTest`, `limits/RetryAfterTest`, `limits/HostStateKeptTest`, `limits/MemoryHostStateStoreTest`,
-`limits/LeasesTest`, `limits/SharedHostsTest` (three registries on one shared store against `CapacityModel`),
+`limits/LeasesTest`, `limits/SharedHostsTest` (three registries on one shared store against the kit's `Capacity`),
 `limits/AllotmentsTest`, `limits/SharedBudgetsTest` (two registries sharing a host's units),
 `limits/SpendingCasesTest` (made-up cases of one to four instances, with crashes and outages of the store, held to an
 oracle of every budget's window),

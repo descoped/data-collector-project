@@ -103,18 +103,12 @@ class SharePointSitePermissionsTest {
     }
 
     private SpecificationCase engineCase() {
-        SpecificationCase engineCase = SpecificationCase.open().scripted(GRAPH).scripted(FILES)
-                .scripted(EntraIssuer.HOST)
+        return SpecificationCase.open().serve(entra, tenant)
                 .configure("spec.entra.clientId", CLIENT_ID)
                 .bindIssuers("sharepoint-client-secret", entra.issuer())
                 .bindIssuers("sharepoint-key", entra.issuer())
                 .secrets(secrets, Map.of("sharepoint-client-secret", CLIENT_SECRET, "sharepoint-key", key.pem()))
                 .parameter("tenant", TENANT);
-        // one source answers the three hosts: the issuer's paths start with the tenant's id or /.well-known
-        engineCase.source().script(request -> entra.serves(request) ? entra.answer(request) : tenant.answer(request));
-        engineCase.source().answerHeaders(request -> entra.serves(request) ? entra.headers(request)
-                : tenant.headers());
-        return engineCase;
     }
 
     // the positions of documents and records of role assignments, a document's hash left out, sorted
@@ -140,8 +134,8 @@ class SharePointSitePermissionsTest {
                 + "/permissions:";
     }
 
-    private static List<ScriptedSource.Received> rest(SpecificationCase engineCase) {
-        return engineCase.source().requests().stream().filter(request -> request.path().contains("/_api/")).toList();
+    private List<ScriptedSource.Received> rest() {
+        return tenant.source().requests().stream().filter(request -> request.path().contains("/_api/")).toList();
     }
 
     private static JsonNode document(List<Message> messages, String prefix) {
@@ -176,7 +170,7 @@ class SharePointSitePermissionsTest {
         try (SpecificationCase engineCase = engineCase()) {
             engineCase.run(text("none")).assertCompleted();
             assertEquals(List.of(), access(engineCase.messages(TOPIC)));
-            assertEquals(List.of(), rest(engineCase));
+            assertEquals(List.of(), rest());
             // the login of the REST API never ran: the only token is Graph's
             assertEquals(1, entra.issued());
         }
@@ -197,11 +191,11 @@ class SharePointSitePermissionsTest {
             assertEquals("i:0#.f|membership|adele@contoso.com", value.get(1).path("Member").path("LoginName").asText());
             assertEquals("adele@contoso.com", value.get(1).path("Member").path("Email").asText());
             assertEquals("Full Control", value.get(0).path("RoleDefinitionBindings").get(0).path("Name").asText());
-            assertEquals(2, rest(engineCase).stream().filter(request -> request.path()
+            assertEquals(2, rest().stream().filter(request -> request.path()
                     .equals("/sites/hr/_api/web/roleassignments")).count());
             // no list or item was asked for
-            assertTrue(rest(engineCase).stream().noneMatch(request -> request.path().contains("/lists(")),
-                    () -> rest(engineCase).toString());
+            assertTrue(rest().stream().noneMatch(request -> request.path().contains("/lists(")),
+                    () -> rest().toString());
             Message skipped = messages.stream().filter(message -> message.position().equals(site("adele") + "skipped"))
                     .findFirst().orElseThrow();
             assertEquals(List.of("permissions-skipped"), skipped.contents().keySet().stream()
@@ -216,7 +210,7 @@ class SharePointSitePermissionsTest {
             // a list that inherits its site's has no document
             assertEquals(List.of(list("hr", "hr-news") + "*", site("adele") + "skipped", site("hr") + "*").stream()
                     .sorted().toList(), access(engineCase.messages(TOPIC)));
-            assertTrue(rest(engineCase).stream().noneMatch(request -> request.path().contains("/items")));
+            assertTrue(rest().stream().noneMatch(request -> request.path().contains("/items")));
         }
     }
 
@@ -231,7 +225,7 @@ class SharePointSitePermissionsTest {
             assertEquals(2, document(messages, item("hr-news", "party")).get("value").size());
             // each list's items were enumerated in pages of the service's, with the property that says which have role
             // assignments of their own, and no item that inherits was asked for its role assignments
-            List<String> requests = rest(engineCase).stream().map(ScriptedSource.Received::target).toList();
+            List<String> requests = rest().stream().map(ScriptedSource.Received::target).toList();
             assertTrue(requests.stream().anyMatch(target -> target.contains("/items?$select=Id,HasUniqueRoleAssignments")),
                     requests::toString);
             assertTrue(requests.stream().noneMatch(target -> target.contains("items(" + tenant.listItemId("hr-news",
@@ -247,10 +241,10 @@ class SharePointSitePermissionsTest {
             engineCase.run(text("items")).assertCompleted();
             int first = engineCase.messages(TOPIC).size();
             // nothing changed: nothing written, though every object is asked again
-            int asked = rest(engineCase).size();
+            int asked = rest().size();
             engineCase.run(text("items")).assertCompleted();
             assertEquals(List.of(), access(since(engineCase.messages(TOPIC), first)));
-            assertTrue(rest(engineCase).size() > asked, "no delta covers role assignments: each pass asks again");
+            assertTrue(rest().size() > asked, "no delta covers role assignments: each pass asks again");
 
             change();
             int second = engineCase.messages(TOPIC).size();
@@ -345,10 +339,10 @@ class SharePointSitePermissionsTest {
     void theRestTokenGoesToTheTenantsHostOnlyAndGraphsTokenToGraphOnly() throws InterruptedException {
         try (SpecificationCase engineCase = engineCase()) {
             engineCase.run(text("items")).assertCompleted();
-            List<ScriptedSource.Received> all = engineCase.source().requests();
+            List<ScriptedSource.Received> all = tenant.source().requests();
             List<ScriptedSource.Received> graph = all.stream().filter(request -> request.path().startsWith("/v1.0/"))
                     .toList();
-            List<ScriptedSource.Received> sharePoint = rest(engineCase);
+            List<ScriptedSource.Received> sharePoint = rest();
             assertFalse(graph.isEmpty());
             assertFalse(sharePoint.isEmpty());
             for (ScriptedSource.Received request : graph) {
@@ -381,7 +375,7 @@ class SharePointSitePermissionsTest {
             assertTrue(ending.isFailed(), ending::toString);
             // no document of role assignments: the personal site's record that it is not read came before the refusal
             assertTrue(access(engineCase.messages(TOPIC)).stream().allMatch(position -> position.endsWith("skipped")));
-            assertTrue(rest(engineCase).stream().allMatch(request -> request.header("Authorization") != null));
+            assertTrue(rest().stream().allMatch(request -> request.header("Authorization") != null));
         }
     }
 
@@ -402,7 +396,7 @@ class SharePointSitePermissionsTest {
         try (SpecificationCase engineCase = engineCase()) {
             Ending ending = engineCase.run(unlisted);
             assertTrue(ending.isFailed(), ending::toString);
-            assertEquals(List.of(), rest(engineCase));
+            assertEquals(List.of(), rest());
         }
     }
 

@@ -29,6 +29,16 @@ public interface SourceExchange {
     String target();
 
     /**
+     * The origin the request was sent to, where the host knows it: a case of the test kit serves a source for each of
+     * its origins ({@link SimulatedSource#origins()}) and tells it which one a request is for.
+     *
+     * @return the origin, such as {@code https://api.example.com}, or {@code null} when the host does not know it
+     */
+    default String origin() {
+        return null;
+    }
+
+    /**
      * The request's headers, each name as the host gives it with its values in order.
      *
      * @return the headers

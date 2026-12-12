@@ -76,10 +76,7 @@ class SharePointLargeSiteTest {
     }
 
     private static SpecificationCase engineCase(GraphTenant tenant) {
-        SpecificationCase engineCase = SpecificationCase.open().scripted(GRAPH).scripted(FILES);
-        engineCase.source().script(tenant::answer);
-        engineCase.source().answerHeaders(request -> tenant.headers());
-        return engineCase;
+        return SpecificationCase.open().serve(tenant);
     }
 
     private static List<String> positions(List<Message> messages, int from) {

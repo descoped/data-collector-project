@@ -2,7 +2,6 @@ package io.descoped.dc.connector.sharepoint.simulator;
 
 import io.descoped.dc.testkit.simulator.OAuthIssuer;
 import io.descoped.dc.testkit.simulator.ScriptedSource.Answer;
-import io.descoped.dc.testkit.simulator.ScriptedSource.Received;
 
 import java.security.PublicKey;
 import java.util.HashMap;
@@ -34,8 +33,7 @@ import java.util.Set;
  * message"), which the simulator keeps as {@link #sharePointToken(String)}: a token for a SharePoint scope that an
  * assertion proved. A test's key is a key and not a certificate, so what it can tell apart is a client assertion
  * from a client secret, not the certificate's thumbprint ({@code x5t#S256}).
- * Its paths start with the tenant's id or {@code /.well-known}, which a tenant's Graph and files never do, so a test
- * answers both from one scripted source: {@link #serves(Received)} says which requests are the issuer's.
+ * It is a simulated source of Entra's origin ({@link #HOST}), which a case serves ({@code SpecificationCase.serve}).
  */
 public final class EntraIssuer extends OAuthIssuer {
 
@@ -138,18 +136,6 @@ public final class EntraIssuer extends OAuthIssuer {
      */
     public synchronized boolean sharePointToken(String token) {
         return sharePointScopes.contains(scopes.get(token)) && Boolean.TRUE.equals(proofs.get(token));
-    }
-
-    /**
-     * Whether a request is one of the issuer's: its path starts with the tenant's id or {@code /.well-known}.
-     *
-     * @param request the request
-     * @return whether the issuer answers it
-     */
-    @Override
-    public boolean serves(Received request) {
-        String path = request.path();
-        return path.startsWith("/" + tenant + "/") || path.startsWith("/.well-known/");
     }
 
     // an app's access to Graph or to a SharePoint host, and no other scope

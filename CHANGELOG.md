@@ -367,6 +367,15 @@ A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2
   SharePoint's simulated Entra ID builds on; `TestKey`, a key made for the test whose PEM a case gives as a secret;
   and `SpecificationCase.secrets` takes a value of more than one line, such as a PEM key, through the provider
   `mounted`. A processor has a contract, `ProcessorContract`.
+- A case serves simulated sources for the origins each says it answers for (`SpecificationCase.serve`, with
+  `SimulatedSource.origins()`), each on a host of the case's own that tells a request's source the origin it was sent
+  to (`SourceExchange.origin()`): an `OAuthIssuer`, the recorded answers of a real source (`RecordedSource`, a folder
+  with a `recording.json`), a web site for a crawl (`SimulatedSite`), or a simulator of a product's, as SharePoint's
+  tenant and Entra ID login are. The kit's base has a host with a capacity (`Capacity`) and the helpers of a
+  simulator's documents (`Documents`), and `TestKey` makes certificates (`certified`, `issue`) and writes a key's
+  certificate bundle (`bundle`). A case gives its workers a folder of certificate bundles (`certificates`), a clock
+  (`clock`) and keys of configuration in bulk (`configure(map)`), and `SpecificationTexts` holds the texts a module
+  keeps as dc's own are: in the formatter's layout, printed back to the same model, and passing dc's check.
 - `TestKitApiTest` and `TestKitBaseApiTest` hold every class of the kit's exported packages, with its supertypes,
   fields and nested types, to the types of the JDK, the plug-in API, core's embedding API, JUnit and the kit.
   `CapturedLog` holds a Log4j appender instead of being one, so no logging library's type is in the kit's API.

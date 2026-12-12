@@ -68,19 +68,16 @@ class SharePointPermissionsTest {
     }
 
     private SpecificationCase engineCase() {
-        SpecificationCase engineCase = SpecificationCase.open().scripted(GRAPH).scripted(FILES);
-        engineCase.source().script(tenant::answer);
-        engineCase.source().answerHeaders(request -> tenant.headers());
-        return engineCase;
+        return SpecificationCase.open().serve(tenant);
     }
 
     private String item(String key) {
         return "item:" + tenant.driveId("docs") + "/" + tenant.itemId("docs", key) + ":";
     }
 
-    // the requests of a scripted source after the first n, for a pass
-    private static List<ScriptedSource.Received> after(SpecificationCase engineCase, int n) {
-        List<ScriptedSource.Received> all = engineCase.source().requests();
+    // the requests the tenant got after the first n, for a pass
+    private List<ScriptedSource.Received> after(int n) {
+        List<ScriptedSource.Received> all = tenant.source().requests();
         return all.subList(n, all.size());
     }
 
@@ -128,8 +125,8 @@ class SharePointPermissionsTest {
         try (SpecificationCase engineCase = engineCase()) {
             engineCase.run(text("")).assertCompleted();
             plain = stored(engineCase.messages(TOPIC));
-            assertEquals(List.of(), permissionRequests(engineCase.source().requests()));
-            engineCase.source().requests().forEach(request -> {
+            assertEquals(List.of(), permissionRequests(tenant.source().requests()));
+            tenant.source().requests().forEach(request -> {
                 assertNull(request.header("Prefer"), request::line);
                 assertNull(request.header("deltaExcludeParent"), request::line);
             });
@@ -142,7 +139,7 @@ class SharePointPermissionsTest {
         try (SpecificationCase engineCase = engineCase()) {
             engineCase.run(text("permissions none")).assertCompleted();
             assertEquals(plain, stored(engineCase.messages(TOPIC)));
-            assertEquals(List.of(), permissionRequests(engineCase.source().requests()));
+            assertEquals(List.of(), permissionRequests(tenant.source().requests()));
         }
     }
 
@@ -160,7 +157,7 @@ class SharePointPermissionsTest {
             String root = itemPosition(messages, item("root"));
             assertEquals(List.of(root + "/permissions"), permissions);
             // six permissions, five a page: two requests, for the root alone
-            assertEquals(2, permissionRequests(engineCase.source().requests()).size());
+            assertEquals(2, permissionRequests(tenant.source().requests()).size());
             // right after the root's own entry
             int at = messages.stream().map(Message::position).toList().indexOf(root);
             assertEquals(root + "/permissions", messages.get(at + 1).position());
@@ -188,7 +185,7 @@ class SharePointPermissionsTest {
                     .map(bytes -> new String(bytes, StandardCharsets.UTF_8))
                     .noneMatch(content -> content.contains("link-token-1")));
             // the delta asks for sharing changes, and the first pass lists the whole drive
-            deltas(engineCase.source().requests()).forEach(request -> {
+            deltas(tenant.source().requests()).forEach(request -> {
                 assertTrue(request.header("Prefer").contains("deltashowsharingchanges"), request::line);
                 assertNull(request.header("deltaExcludeParent"), request::line);
             });
@@ -222,7 +219,7 @@ class SharePointPermissionsTest {
                 assertEquals(position + "/permissions", positions.get(positions.indexOf(position) + 1), key);
             }
             assertEquals(5, positions.stream().filter(position -> position.endsWith("/permissions")).count());
-            assertEquals(5, permissionRequests(engineCase.source().requests()).size());
+            assertEquals(5, permissionRequests(tenant.source().requests()).size());
 
             JsonNode handbook = json(at(messages, itemPosition(messages, item("handbook.txt")) + "/permissions")
                     .text("permissions")).path("value");
@@ -253,7 +250,7 @@ class SharePointPermissionsTest {
                     .text("permissions")).path("value");
             assertEquals(7, value.size());
             // three a page: three requests for it, and one each for the four others
-            assertEquals(3 + 4, permissionRequests(engineCase.source().requests()).size());
+            assertEquals(3 + 4, permissionRequests(tenant.source().requests()).size());
         }
     }
 
@@ -262,7 +259,7 @@ class SharePointPermissionsTest {
         try (SpecificationCase engineCase = engineCase()) {
             engineCase.run(text("permissions files")).assertCompleted();
             int written = engineCase.messages(TOPIC).size();
-            int asked = engineCase.source().requests().size();
+            int asked = tenant.source().requests().size();
 
             tenant.grant("docs", "handbook.txt", "Robin Danielsen", "write");
             engineCase.run(text("permissions files")).assertCompleted();
@@ -272,7 +269,7 @@ class SharePointPermissionsTest {
             assertEquals(List.of(handbook, handbook + "/permissions"), second.stream().map(Message::position)
                     .toList());
             assertEquals(4, json(second.get(1).text("permissions")).path("value").size());
-            List<ScriptedSource.Received> requests = after(engineCase, asked);
+            List<ScriptedSource.Received> requests = after(asked);
             assertEquals(1, permissionRequests(requests).size());
             assertEquals(1, deltas(requests).size());
             // a delta that reads changes asks for the items that changed, not the folders above them
@@ -282,10 +279,10 @@ class SharePointPermissionsTest {
 
             // a pass with nothing changed writes nothing and reads no permission
             written = engineCase.messages(TOPIC).size();
-            asked = engineCase.source().requests().size();
+            asked = tenant.source().requests().size();
             engineCase.run(text("permissions files")).assertCompleted();
             assertEquals(written, engineCase.messages(TOPIC).size());
-            assertEquals(List.of(), permissionRequests(after(engineCase, asked)));
+            assertEquals(List.of(), permissionRequests(after(asked)));
         }
     }
 
@@ -294,7 +291,7 @@ class SharePointPermissionsTest {
         try (SpecificationCase engineCase = engineCase()) {
             engineCase.run(text("permissions files")).assertCompleted();
             int written = engineCase.messages(TOPIC).size();
-            int asked = engineCase.source().requests().size();
+            int asked = tenant.source().requests().size();
 
             tenant.grant("docs", "forms", "Robin Danielsen", "write");
             engineCase.run(text("permissions files")).assertCompleted();
@@ -311,17 +308,17 @@ class SharePointPermissionsTest {
                     .text("permissions")).path("value");
             assertEquals("Robin Danielsen", form1.get(form1.size() - 1).path("grantedToV2").path("user")
                     .path("displayName").asText());
-            List<ScriptedSource.Received> requests = after(engineCase, asked);
+            List<ScriptedSource.Received> requests = after(asked);
             assertEquals(5, permissionRequests(requests).size());
             assertTrue(requests.stream().noneMatch(request -> request.path().equals(GraphTenant.DOWNLOAD)));
 
             // the sweep is over: the next pass asks for the changes alone
-            asked = engineCase.source().requests().size();
+            asked = tenant.source().requests().size();
             written = messages.size();
             engineCase.run(text("permissions files")).assertCompleted();
             assertEquals(written, engineCase.messages(TOPIC).size());
-            assertEquals(1, deltas(after(engineCase, asked)).size());
-            assertEquals(List.of(), permissionRequests(after(engineCase, asked)));
+            assertEquals(1, deltas(after(asked)).size());
+            assertEquals(List.of(), permissionRequests(after(asked)));
         }
     }
 
@@ -345,7 +342,7 @@ class SharePointPermissionsTest {
     @Test
     void aFileGraphListsAndAnswers404ForGetsARecordThatItsPermissionsAreGone() throws InterruptedException {
         try (SpecificationCase engineCase = engineCase()) {
-            engineCase.source().script(request -> request.path().contains(tenant.itemId("docs", "leave.txt"))
+            tenant.source().script(request -> request.path().contains(tenant.itemId("docs", "leave.txt"))
                     && request.path().endsWith("/permissions")
                     ? ScriptedSource.Answer.json(404, "{\"error\":{\"code\":\"itemNotFound\"}}")
                     : tenant.answer(request));
@@ -359,7 +356,7 @@ class SharePointPermissionsTest {
     @Test
     void aRefusalOfAnItemsPermissionsFailsTheRunWithoutTheBody() throws InterruptedException {
         try (SpecificationCase engineCase = engineCase()) {
-            engineCase.source().script(request -> request.path().contains(tenant.itemId("docs", "leave.txt"))
+            tenant.source().script(request -> request.path().contains(tenant.itemId("docs", "leave.txt"))
                     && request.path().endsWith("/permissions")
                     ? ScriptedSource.Answer.json(403, "{\"error\":{\"code\":\"accessDenied\","
                     + "\"message\":\"secret-in-the-message\"}}")
@@ -374,26 +371,26 @@ class SharePointPermissionsTest {
     void aLevelAboveTheOneADeltaLinkWasMadeForListsTheDriveAgainAndALowerOneDoesNot() throws InterruptedException {
         try (SpecificationCase engineCase = engineCase()) {
             engineCase.run(text("permissions libraries")).assertCompleted();
-            assertEquals(1, permissionRequests(engineCase.source().requests()).size());
+            assertEquals(1, permissionRequests(tenant.source().requests()).size());
             int written = engineCase.messages(TOPIC).size();
-            int asked = engineCase.source().requests().size();
+            int asked = tenant.source().requests().size();
 
             engineCase.run(text("permissions files")).assertCompleted();
             List<Message> messages = engineCase.messages(TOPIC);
             List<String> second = messages.subList(written, messages.size()).stream().map(Message::position).toList();
             // the drive from its start: each item again, each with its permissions
             assertEquals(5, second.stream().filter(position -> position.endsWith("/permissions")).count());
-            assertEquals(5, permissionRequests(after(engineCase, asked)).size());
+            assertEquals(5, permissionRequests(after(asked)).size());
             assertTrue(second.contains(itemPosition(messages, item("handbook.txt"))));
 
             // fewer permissions: the delta link serves, nothing is written, no permission is read
             written = messages.size();
-            asked = engineCase.source().requests().size();
+            asked = tenant.source().requests().size();
             engineCase.run(text("permissions libraries")).assertCompleted();
             engineCase.run(text("")).assertCompleted();
             assertEquals(written, engineCase.messages(TOPIC).size());
-            assertEquals(List.of(), permissionRequests(after(engineCase, asked)));
-            after(engineCase, asked).stream().filter(request -> request.path().endsWith("/root/delta"))
+            assertEquals(List.of(), permissionRequests(after(asked)));
+            after(asked).stream().filter(request -> request.path().endsWith("/root/delta"))
                     .skip(1).forEach(request -> assertNull(request.header("Prefer"), request::line));
         }
     }
@@ -438,9 +435,9 @@ class SharePointPermissionsTest {
             // the level drops: this pass owes no sweep and the stopped one is dropped
             engineCase.run(text("permissions libraries")).assertCompleted();
             // and rises again: the drive is listed again once, with no sweep of the old pass beside it
-            int asked = engineCase.source().requests().size();
+            int asked = tenant.source().requests().size();
             engineCase.run(text("permissions files")).assertCompleted();
-            List<ScriptedSource.Received> requests = after(engineCase, asked);
+            List<ScriptedSource.Received> requests = after(asked);
             // each of the five items once (a list of permissions is two pages here)
             assertEquals(5, permissionRequests(requests).stream().map(ScriptedSource.Received::path).distinct()
                     .count());
@@ -451,10 +448,10 @@ class SharePointPermissionsTest {
             assertTrue(engineCase.messages(TOPIC).size() > written);
 
             // and it is over: the next pass asks for the changes alone
-            asked = engineCase.source().requests().size();
+            asked = tenant.source().requests().size();
             engineCase.run(text("permissions files")).assertCompleted();
-            assertEquals(1, deltas(after(engineCase, asked)).size());
-            assertEquals(List.of(), permissionRequests(after(engineCase, asked)));
+            assertEquals(1, deltas(after(asked)).size());
+            assertEquals(List.of(), permissionRequests(after(asked)));
         }
     }
 
