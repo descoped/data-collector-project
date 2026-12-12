@@ -1561,7 +1561,11 @@ public class OAuthIssuer implements SimulatedSource, AutoCloseable {
         if (!rotate) {
             return new Granted(client, null, grant.family(), null);
         }
-        refreshTokens.put(token, new RefreshGrant(grant.clientId(), grant.family(), true));
+        // marked used in one step: of two refreshes with one token at once, the one that comes second is a reuse
+        if (!refreshTokens.replace(token, grant, new RefreshGrant(grant.clientId(), grant.family(), true))) {
+            revokedFamilies.add(grant.family());
+            throw new Refusal(INVALID_GRANT, "the refresh token was used before: the grant is revoked");
+        }
         String next = nextRefresh.getAndSet(null);
         String rotated = next != null ? next : "refresh-" + madeCount.incrementAndGet();
         refreshTokens.put(rotated, new RefreshGrant(grant.clientId(), grant.family(), false));

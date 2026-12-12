@@ -132,6 +132,19 @@ class ServedSourcesTest {
         }
     }
 
+    // an origin the case maps and serves would have two answers: the case builds no worker, whichever came first
+    @Test
+    void anOriginIsServedOrMappedNeverBoth() {
+        try (SpecificationCase engineCase = SpecificationCase.open().scripted(API).serve(recording(API))) {
+            IllegalStateException refused = assertThrows(IllegalStateException.class, () -> engineCase.build(RECORDS));
+            assertEquals(API + " is both mapped and served: one source answers for it", refused.getMessage());
+        }
+        try (SpecificationCase engineCase = SpecificationCase.open().serve(recording("https://API.example.test"))
+                .map(API + ":443=http://127.0.0.1:1")) {
+            assertThrows(IllegalStateException.class, () -> engineCase.build(RECORDS));
+        }
+    }
+
     private static RecordedSource recording(String origin) {
         try {
             Path folder = Files.createTempDirectory("recorded");

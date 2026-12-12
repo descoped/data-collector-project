@@ -240,7 +240,9 @@ public class SpecificationCase implements AutoCloseable {
      * sent to the case's own host on the loopback address, which gives each request to its source and tells it the
      * origin it was sent to ({@link SourceExchange#origin()}). Each case serves its own instances, so tests that run at
      * once share nothing. A source that answers for more origins once the test has laid it out, such as a
-     * {@link io.descoped.dc.testkit.simulator.SimulatedSite}, is asked again each time the case builds a worker.
+     * {@link io.descoped.dc.testkit.simulator.SimulatedSite}, is asked again each time the case builds a worker. An
+     * origin is served or mapped ({@link #map}, {@link #scripted(String)}), never both: the case builds no worker
+     * then, and throws {@link IllegalStateException}.
      *
      * @param sources the sources
      * @return this case
@@ -893,10 +895,34 @@ public class SpecificationCase implements AutoCloseable {
         }
         synchronized (served) {
             served.forEach(this::serveOrigins);
+            for (String mapped : mappedOrigins(all.get(HOST_MAPPING))) {
+                if (servedOrigins.containsKey(mapped)) {
+                    throw new IllegalStateException(mapped + " is both mapped and served: one source answers for it");
+                }
+            }
             servedOrigins.forEach((origin, each) -> all.merge(HOST_MAPPING, origin + "=" + host.url(each.name()),
                     (mapping, more) -> mapping + ";" + more));
         }
         return all;
+    }
+
+    // the origins the pairs of a host mapping name, as dc keys them; a pair that names none is dc's to refuse
+    private static List<String> mappedOrigins(String mapping) {
+        List<String> origins = new ArrayList<>();
+        if (mapping == null) {
+            return origins;
+        }
+        for (String pair : mapping.split(";")) {
+            int equals = pair.indexOf('=');
+            if (equals > 0) {
+                try {
+                    origins.add(origin(pair.substring(0, equals).strip()));
+                } catch (IllegalArgumentException _) {
+                    // not an origin: the worker's build refuses the setting
+                }
+            }
+        }
+        return origins;
     }
 
     // a source the case serves for an origin, and the name the origin is served under on the case's host

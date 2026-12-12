@@ -41,12 +41,17 @@ import java.security.interfaces.ECPrivateKey;
 import java.security.interfaces.ECPublicKey;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -261,6 +266,33 @@ class OAuthIssuerGrantsTest {
         assertFalse(issuer.issued("Bearer " + second.get("access_token")));
         assertEquals(400, token("grant_type=refresh_token&refresh_token=" + second.get("refresh_token"),
                 basic(CLIENT_ID, "pw")).statusCode());
+    }
+
+    // one refresh token sent many times at once: one refresh gets the next token, every other is a reuse, and the
+    // grant is revoked, so a client that sends its token twice is seen whatever the timing
+    @Test
+    void thatARefreshTokenSentTwiceAtOnceIsAReuse() throws Exception {
+        issuer.client(Client.withSecret(CLIENT_ID, "pw"));
+        issuer.refreshToken(CLIENT_ID, "rt-0");
+        int sends = 8;
+        CountDownLatch start = new CountDownLatch(1);
+        List<Future<Integer>> statuses = new ArrayList<>();
+        try (ExecutorService threads = Executors.newVirtualThreadPerTaskExecutor()) {
+            for (int i = 0; i < sends; i++) {
+                statuses.add(threads.submit(() -> {
+                    start.await();
+                    return token("grant_type=refresh_token&refresh_token=rt-0", basic(CLIENT_ID, "pw")).statusCode();
+                }));
+            }
+            start.countDown();
+            List<Integer> answered = new ArrayList<>();
+            for (Future<Integer> status : statuses) {
+                answered.add(status.get());
+            }
+            assertEquals(1, answered.stream().filter(status -> status == 200).count(), answered::toString);
+            assertEquals(sends - 1, answered.stream().filter(status -> status == 400).count(), answered::toString);
+        }
+        assertTrue(issuer.revoked("rt-0"));
     }
 
     // private_key_jwt with each algorithm of the allow-list's families, and a key given without an id
