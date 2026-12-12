@@ -61,7 +61,7 @@ class RandomModelsTest {
             "LoginRequest.accept", "LoginRequest.next", "LoginRequest.expires", "Request.login", "Request.headers", "Request.body", "Request.retry", "Request.accept", "Request.steps", "Part.file", "Part.charset", "Accept.when", "Feed.login", "Feed.headers", "Feed.retry",
             "Feed.accept", "Feed.steps", "Feed.stop", "Feed.carry", "Feed.restart", "CarryStarted.minus", "CarryStarted.pattern",
             "CarryStarted.zone", "Start.value", "Start.url", "Start.query",
-            "Call.arguments", "Items.variables", "Items.steps", "Each.steps", "Store.state",
+            "Call.arguments", "Items.variables", "Items.steps", "Each.steps", "StoreStep.state",
             "ProcessStep.yields", "LanguageQuery.input", "LanguageQuery.bindings", "FunctionCall.arguments",
             "Source.signer", "Request.signer", "Feed.signer", "LoginRequest.signer", "RequestLogin.origins",
             "Signer.arguments", "Request.fetch", "Feed.fetch", "Fetch.options", "Crawl.login", "Crawl.keep",

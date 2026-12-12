@@ -22,7 +22,7 @@ import io.descoped.dc.api.model.api.Request;
 import io.descoped.dc.api.model.api.RequestBody;
 import io.descoped.dc.api.model.api.Start;
 import io.descoped.dc.api.model.api.Step;
-import io.descoped.dc.api.model.api.Store;
+import io.descoped.dc.api.model.api.StoreStep;
 import io.descoped.dc.api.model.api.Text;
 import io.descoped.dc.api.model.auth.JourneyLogin;
 import io.descoped.dc.api.model.auth.LoginRequest;
@@ -410,7 +410,7 @@ final class ModelTexts {
             switch (steps.get(i)) {
                 case Items items -> items(items, at);
                 case Call call -> call(call, at);
-                case Store store -> store(store, at);
+                case StoreStep store -> store(store, at);
                 case Each(var split, var inner) -> {
                     query(split, at.part(SPLIT), true);
                     table.split(at, split);
@@ -436,7 +436,7 @@ final class ModelTexts {
         reach(call.target());
     }
 
-    private void store(Store store, StepAddress at) {
+    private void store(StoreStep store, StepAddress at) {
         table.value(at, "key", store.key());
         store.state().forEach((name, value) -> table.value(at.part("state").key(name), null, value));
     }

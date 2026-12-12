@@ -4,6 +4,7 @@ import io.descoped.dc.api.model.Reference;
 import io.descoped.dc.api.model.Template;
 import io.descoped.dc.api.model.Value;
 import io.descoped.dc.api.model.api.ProcessStep;
+import io.descoped.dc.api.model.api.StoreStep;
 import io.descoped.dc.api.plan.StepAddress;
 import io.descoped.dc.dsl.api.Argument;
 import io.descoped.dc.dsl.api.Call;
@@ -105,7 +106,7 @@ public final class StepReader {
     }
 
     // store name has the key Template(name); store "..." or store ${...} has that value
-    private io.descoped.dc.api.model.api.Store store(Store store, StepAddress at) {
+    private StoreStep store(Store store, StepAddress at) {
         Value key;
         if (store.name() != null) {
             key = new Template(store.name().text());
@@ -126,7 +127,7 @@ public final class StepReader {
                 }
             }
         }
-        return new io.descoped.dc.api.model.api.Store(key, state);
+        return new StoreStep(key, state);
     }
 
     private ProcessStep process(Process process, StepAddress at) {

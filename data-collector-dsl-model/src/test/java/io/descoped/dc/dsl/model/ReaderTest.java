@@ -25,7 +25,7 @@ import io.descoped.dc.api.model.api.Source;
 import io.descoped.dc.api.model.api.Start;
 import io.descoped.dc.api.model.api.StatusRange;
 import io.descoped.dc.api.model.api.Stop;
-import io.descoped.dc.api.model.api.Store;
+import io.descoped.dc.api.model.api.StoreStep;
 import io.descoped.dc.api.model.api.StreamFormat;
 import io.descoped.dc.api.model.api.StreamItems;
 import io.descoped.dc.api.model.auth.Audience;
@@ -185,7 +185,7 @@ class ReaderTest {
         assertEquals(new Literal(Long.MIN_VALUE), specification.parameters().get("below"));
         assertEquals(new Literal(true), specification.parameters().get("flag"));
         Items items = (Items) ((Request) specification.functions().get("f")).steps().getFirst();
-        assertEquals(new Store(new Literal(false), Map.of("done", new Literal(true))), items.steps().getFirst());
+        assertEquals(new StoreStep(new Literal(false), Map.of("done", new Literal(true))), items.steps().getFirst());
     }
 
     @Test
@@ -199,12 +199,12 @@ class ReaderTest {
                       }
                       store "${key}"
                     }""").steps().getFirst();
-        assertEquals(new Store(new Template("entry"), Map.of()), items.steps().get(0));
-        Store withState = (Store) items.steps().get(1);
+        assertEquals(new StoreStep(new Template("entry"), Map.of()), items.steps().get(0));
+        StoreStep withState = (StoreStep) items.steps().get(1);
         assertEquals(new Template("file-${id}"), withState.key());
         assertEquals(List.of(A, B), List.copyOf(withState.state().keySet()));
         assertEquals(new Template("${a}"), withState.state().get(A));
-        assertEquals(new Store(new Template("${key}"), Map.of()), items.steps().get(2));
+        assertEquals(new StoreStep(new Template("${key}"), Map.of()), items.steps().get(2));
     }
 
     @Test
@@ -432,7 +432,7 @@ class ReaderTest {
         Request request = (Request) specification.functions().get("f");
         assertEquals(List.of("a \"b\" \\ $"), List.copyOf(request.headers().keySet()));
         assertEquals("file[]", ((Multipart) request.body()).parts().getFirst().name());
-        assertEquals(List.of(GET, "post"), List.copyOf(((Store) request.steps().getFirst()).state().keySet()));
+        assertEquals(List.of(GET, "post"), List.copyOf(((StoreStep) request.steps().getFirst()).state().keySet()));
         SourceMap map = result.sourceMap();
         assertEquals("header \"X-Api.Version\" = \"1\"", at(text, map.header("X-Api.Version", 0)));
         assertEquals("claim \"https://example.org/role\" = \"reader\"", at(text,

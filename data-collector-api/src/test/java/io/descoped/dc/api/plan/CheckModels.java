@@ -19,7 +19,7 @@ import io.descoped.dc.api.model.api.RequestBody;
 import io.descoped.dc.api.model.api.Source;
 import io.descoped.dc.api.model.api.Start;
 import io.descoped.dc.api.model.api.Step;
-import io.descoped.dc.api.model.api.Store;
+import io.descoped.dc.api.model.api.StoreStep;
 
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -53,8 +53,8 @@ final class CheckModels {
         return new Each(jq(".parts[]"), List.of(steps));
     }
 
-    static Store store() {
-        return new Store(new Template("entry"), Map.of());
+    static StoreStep store() {
+        return new StoreStep(new Template("entry"), Map.of());
     }
 
     static Call call(String target) {

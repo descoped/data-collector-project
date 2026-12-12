@@ -22,7 +22,7 @@ import io.descoped.dc.api.model.api.Start;
 import io.descoped.dc.api.model.api.StatusRange;
 import io.descoped.dc.api.model.api.Step;
 import io.descoped.dc.api.model.api.Stop;
-import io.descoped.dc.api.model.api.Store;
+import io.descoped.dc.api.model.api.StoreStep;
 import io.descoped.dc.api.model.api.StreamItems;
 import io.descoped.dc.api.model.api.Text;
 import io.descoped.dc.api.model.auth.Audience;
@@ -160,9 +160,9 @@ class ModelRecordsTest {
         assertThrows(NullPointerException.class, () -> new Items(QUERY, null, Map.of(), List.of()));
         assertThrows(NullPointerException.class, () -> new Items(QUERY, QUERY, null, List.of()));
         assertThrows(NullPointerException.class, () -> new Items(QUERY, QUERY, Map.of(), null));
-        assertThrows(NullPointerException.class, () -> new Store(null, Map.of()));
-        assertThrows(NullPointerException.class, () -> new Store(TEMPLATE, null));
-        assertThrows(NullPointerException.class, () -> new Store(TEMPLATE, nullState));
+        assertThrows(NullPointerException.class, () -> new StoreStep(null, Map.of()));
+        assertThrows(NullPointerException.class, () -> new StoreStep(TEMPLATE, null));
+        assertThrows(NullPointerException.class, () -> new StoreStep(TEMPLATE, nullState));
         assertThrows(NullPointerException.class, () -> new Next(null, QUERY));
         assertThrows(NullPointerException.class, () -> new Next(NAME, null));
         assertThrows(NullPointerException.class, () -> new Each(null, List.of()));
@@ -368,7 +368,7 @@ class ModelRecordsTest {
         assertListCopied(itemSteps, items::steps, CALL);
 
         Map<String, Value> state = valuesByKey(TEMPLATE);
-        Store store = new Store(TEMPLATE, state);
+        StoreStep store = new StoreStep(TEMPLATE, state);
         assertMapCopied(state, store::state, SETTING);
 
         List<Step> eachSteps = new ArrayList<>(List.of(new ProcessStep("p", List.of()), CALL));

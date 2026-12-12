@@ -8,7 +8,7 @@ import io.descoped.dc.api.model.api.Items;
 import io.descoped.dc.api.model.api.LanguageQuery;
 import io.descoped.dc.api.model.api.Request;
 import io.descoped.dc.api.model.api.Step;
-import io.descoped.dc.api.model.api.Store;
+import io.descoped.dc.api.model.api.StoreStep;
 import io.descoped.dc.api.plan.Diagnostic;
 import io.descoped.dc.dsl.SpecificationParser;
 import org.junit.jupiter.api.Test;
@@ -38,7 +38,7 @@ class PrintLimitsTest {
     void aModelOfTwentyThousandStepsPrints() {
         List<Step> steps = new ArrayList<>(STEPS);
         for (int i = 0; i < STEPS; i++) {
-            steps.add(i % 2 == 0 ? new Store(new Template("entry-${position}"), Map.of())
+            steps.add(i % 2 == 0 ? new StoreStep(new Template("entry-${position}"), Map.of())
                     : new Call("g", Map.of("id", Models.jq(".id"))));
         }
         Specification model = Models.specification(Models.get(F, steps.toArray(Step[]::new)));

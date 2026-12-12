@@ -612,6 +612,8 @@ A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2
   `WalkFailedException`. `QueryException` and every failure of the engine extend it.
 - The engine observers' event of a function, `NodeEvent(workerId, type, id)`, is `FunctionEvent(workerId, kind,
   function)`, the words of the model.
+- The model's step `store`, `io.descoped.dc.api.model.api.Store`, is `StoreStep`, beside `ProcessStep`: "store" names
+  the content store and the store of host state elsewhere.
 
 ### Removed
 

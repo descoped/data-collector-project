@@ -56,7 +56,7 @@ Specification
               bindings {}
           variables {}
           steps
-            Store
+            StoreStep
               key
                 Template "company"
               state {}

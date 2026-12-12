@@ -19,7 +19,7 @@ import io.descoped.dc.api.model.api.Retry;
 import io.descoped.dc.api.model.api.Start;
 import io.descoped.dc.api.model.api.StatusRange;
 import io.descoped.dc.api.model.api.Step;
-import io.descoped.dc.api.model.api.Store;
+import io.descoped.dc.api.model.api.StoreStep;
 import io.descoped.dc.api.model.api.StreamItems;
 import io.descoped.dc.api.model.connector.Connector;
 import io.descoped.dc.api.model.crawl.Crawl;
@@ -593,7 +593,7 @@ final class Functions {
         control.check();
         switch (step) {
             case Call call -> call(call, frame, at);
-            case Store store -> store(store, frame);
+            case StoreStep store -> store(store, frame);
             case Each each -> each(each, frame, at);
             case ProcessStep process -> processes.run(process, frame);
             case Items _ -> throw new IllegalStateException("A checked model has no " + step.kind() + " here");
@@ -631,7 +631,7 @@ final class Functions {
     }
 
     // stores at the position of the item the frame is under: the item itself with its state, or the function's response
-    private void store(Store store, Frame frame) {
+    private void store(StoreStep store, Frame frame) {
         Slot slot = frame.slot();
         if (frame.isItem()) {
             Map<String, Object> state = new LinkedHashMap<>();

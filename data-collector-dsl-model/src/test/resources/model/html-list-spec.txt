@@ -87,7 +87,7 @@ Specification
                     bindings {}
                 bindings {}
           steps
-            Store
+            StoreStep
               key
                 Template "book"
               state

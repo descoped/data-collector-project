@@ -81,7 +81,7 @@ one `start` and `next` give, and the feed's URL must read it. It keeps its type:
 
 A line of a function that runs on the document at hand: the answer of a request, a page of a feed, or one item. The
 steps are `items`, `store`, `call`, `each` and `process`. See [api](language/api.md). Code: `Step`, with `Items`,
-`Store`, `Call`, `Each` and `ProcessStep`.
+`StoreStep`, `Call`, `Each` and `ProcessStep`.
 
 ### Item
 

@@ -19,7 +19,7 @@ import io.descoped.dc.api.model.api.Retry;
 import io.descoped.dc.api.model.api.Source;
 import io.descoped.dc.api.model.api.StatusRange;
 import io.descoped.dc.api.model.api.Step;
-import io.descoped.dc.api.model.api.Store;
+import io.descoped.dc.api.model.api.StoreStep;
 import io.descoped.dc.api.model.api.Text;
 import io.descoped.dc.api.model.auth.LoginRequest;
 import io.descoped.dc.api.model.auth.RequestLogin;
@@ -70,8 +70,8 @@ class ModelLimitsTest {
         return items(jq(ID), steps);
     }
 
-    static Store store() {
-        return new Store(new Template("entry"), Map.of());
+    static StoreStep store() {
+        return new StoreStep(new Template("entry"), Map.of());
     }
 
     static Request request(String id, Method method, RequestBody body, Retry retry, List<Accept> accept,

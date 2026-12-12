@@ -20,7 +20,7 @@ import io.descoped.dc.api.model.api.Source;
 import io.descoped.dc.api.model.api.Start;
 import io.descoped.dc.api.model.api.StatusRange;
 import io.descoped.dc.api.model.api.Stop;
-import io.descoped.dc.api.model.api.Store;
+import io.descoped.dc.api.model.api.StoreStep;
 import io.descoped.dc.api.model.api.StreamFormat;
 import io.descoped.dc.api.model.api.StreamItems;
 import io.descoped.dc.api.model.api.Text;
@@ -88,7 +88,7 @@ class ModelChecksSecretsTest {
                 null,
                 List.of(new Accept(List.of(new StatusRange(200, 200)), new AcceptWhen(QUERY, List.of(MARKER)))),
                 List.of(
-                        new Store(TEMPLATE, Map.of("state", CALL)),
+                        new StoreStep(TEMPLATE, Map.of("state", CALL)),
                         new Items(QUERY, new StreamItems(StreamFormat.JSON), Map.of("variable", nested), List.of(
                                 new Items(QUERY, QUERY, Map.of(), List.of()),
                                 call)),

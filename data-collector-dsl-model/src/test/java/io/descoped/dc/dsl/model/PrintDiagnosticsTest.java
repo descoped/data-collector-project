@@ -19,7 +19,7 @@ import io.descoped.dc.api.model.api.RequestBody;
 import io.descoped.dc.api.model.api.Retry;
 import io.descoped.dc.api.model.api.Source;
 import io.descoped.dc.api.model.api.Step;
-import io.descoped.dc.api.model.api.Store;
+import io.descoped.dc.api.model.api.StoreStep;
 import io.descoped.dc.api.model.auth.LoginRequest;
 import io.descoped.dc.api.model.auth.RequestLogin;
 import io.descoped.dc.api.plan.Diagnostic;
@@ -236,7 +236,7 @@ class PrintDiagnosticsTest {
     // a function id, a header, a part, a state entry, a query language and a call target that the text cannot name:
     // a header, a part and a state entry may be strings, which hold no control character
     private static Specification notNames() {
-        List<Step> steps = List.of(new Store(new Template("k"), Map.of("e\n", VALUE)),
+        List<Step> steps = List.of(new StoreStep(new Template("k"), Map.of("e\n", VALUE)),
                 new Items(new LanguageQuery("body", ".", null, Map.of()), DOT, Map.of(), List.of()),
                 new io.descoped.dc.api.model.api.Call("f\ng", Map.of()));
         return Models.specification(new Request("a b", List.of(), Method.POST, Models.URL, null,
@@ -278,7 +278,7 @@ class PrintDiagnosticsTest {
 
     // items and each blocks nested in one another, the innermost with a store
     static Step nested(int depth) {
-        Step step = new Store(new Template("k"), Map.of());
+        Step step = new StoreStep(new Template("k"), Map.of());
         for (int i = 0; i < depth; i++) {
             step = i % 2 == 0 ? new Each(DOT, List.of(step)) : new Items(DOT, DOT, Map.of(), List.of(step));
         }

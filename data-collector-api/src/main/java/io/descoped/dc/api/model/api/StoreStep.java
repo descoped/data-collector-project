@@ -12,7 +12,7 @@ import java.util.Objects;
  * @param key   the key the document is stored under
  * @param state the state stored with it, the value by name, in the order written
  */
-public record Store(Value key, Map<String, Value> state) implements Step {
+public record StoreStep(Value key, Map<String, Value> state) implements Step {
 
     /**
      * Creates the step, with an unmodifiable copy of its state, in the order given.
@@ -22,7 +22,7 @@ public record Store(Value key, Map<String, Value> state) implements Step {
      * @throws NullPointerException     if a part is {@code null}, or the state holds {@code null}
      * @throws IllegalArgumentException if a name of the state is blank
      */
-    public Store {
+    public StoreStep {
         Objects.requireNonNull(key, "key");
         state = ModelCollections.map(state, "state");
     }

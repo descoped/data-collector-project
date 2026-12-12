@@ -403,7 +403,7 @@ Specification
             "checked"
               Literal true
           steps
-            Store
+            StoreStep
               key
                 Template "item"
               state
@@ -561,7 +561,7 @@ Specification
               bindings {}
           variables {}
           steps
-            Store
+            StoreStep
               key
                 Template "entry"
               state {}
@@ -577,7 +577,7 @@ Specification
               bindings {}
           variables {}
           steps
-            Store
+            StoreStep
               key
                 Template "entry"
               state {}
@@ -695,7 +695,7 @@ Specification
               bindings {}
           variables {}
           steps
-            Store
+            StoreStep
               key
                 Template "account"
               state {}

@@ -23,7 +23,7 @@ import io.descoped.dc.api.model.api.RequestBody;
 import io.descoped.dc.api.model.api.Signer;
 import io.descoped.dc.api.model.api.Start;
 import io.descoped.dc.api.model.api.Step;
-import io.descoped.dc.api.model.api.Store;
+import io.descoped.dc.api.model.api.StoreStep;
 import io.descoped.dc.api.model.api.Text;
 import io.descoped.dc.api.model.auth.JourneyLogin;
 import io.descoped.dc.api.model.auth.LoginRequest;
@@ -534,7 +534,7 @@ final class ModelVariables {
                     arguments.forEach((name, query) -> query(query, step.part("arguments").key(name), caller,
                             "the argument " + name + " of the call of " + target));
                 }
-                case Store(var key, var values) -> {
+                case StoreStep(var key, var values) -> {
                     template(key, step, "key", at, "the key of a store");
                     Scope state = at;
                     values.forEach((name, value) -> template(value, step.part("state").key(name), null, state,

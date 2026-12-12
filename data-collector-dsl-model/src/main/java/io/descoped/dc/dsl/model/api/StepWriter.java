@@ -9,7 +9,7 @@ import io.descoped.dc.api.model.api.Each;
 import io.descoped.dc.api.model.api.Items;
 import io.descoped.dc.api.model.api.ProcessStep;
 import io.descoped.dc.api.model.api.Step;
-import io.descoped.dc.api.model.api.Store;
+import io.descoped.dc.api.model.api.StoreStep;
 import io.descoped.dc.api.plan.StepAddress;
 import io.descoped.dc.dsl.SpecificationParser;
 import io.descoped.dc.dsl.api.Argument;
@@ -66,7 +66,7 @@ public final class StepWriter {
             case Call call -> call(call, at);
             case Items items -> items(items, at, depth);
             case Each each -> each(each, at, depth);
-            case Store store -> store(store, at);
+            case StoreStep store -> store(store, at);
             case ProcessStep(var processor, var yields) -> new Process(Printing.NO_SPAN, printing.trivia(at),
                     ValueWriter.plain(printing, processor, at, "processor", "the processor"),
                     printing.names(yields, at, "yields", "the variable the processor yields"));
@@ -114,7 +114,7 @@ public final class StepWriter {
         return steps(steps, at, depth + 1);
     }
 
-    private io.descoped.dc.dsl.api.Store store(Store store, StepAddress at) {
+    private io.descoped.dc.dsl.api.Store store(StoreStep store, StepAddress at) {
         Name name = null;
         io.descoped.dc.dsl.syntax.Value value = null;
         // a key that is a name is written as one, but true and false, which the text reads as booleans
