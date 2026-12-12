@@ -17,7 +17,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 public final class SpecificationTexts {
 
     /**
-     * The repository root: the nearest directory above the working directory that has {@code examples/specs}.
+     * The repository root: the nearest directory above the working directory that has the Maven wrapper's
+     * {@code .mvn/wrapper/maven-wrapper.properties}, which only the root has.
      */
     public static final Path REPOSITORY = repository();
 
@@ -31,11 +32,12 @@ public final class SpecificationTexts {
 
     private static Path repository() {
         for (Path dir = Path.of("").toAbsolutePath(); dir != null; dir = dir.getParent()) {
-            if (Files.isDirectory(dir.resolve("examples").resolve("specs"))) {
+            if (Files.isRegularFile(dir.resolve(".mvn/wrapper/maven-wrapper.properties"))) {
                 return dir;
             }
         }
-        throw new IllegalStateException("examples/specs not found above " + Path.of("").toAbsolutePath());
+        throw new IllegalStateException(".mvn/wrapper/maven-wrapper.properties not found above "
+                + Path.of("").toAbsolutePath());
     }
 
     /**

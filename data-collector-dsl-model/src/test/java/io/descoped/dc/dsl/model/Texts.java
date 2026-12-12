@@ -27,7 +27,10 @@ final class Texts {
     static final Path RESOURCES = Path.of("src/test/resources");
     static final Path MISTAKES = Path.of("../data-collector-dsl/src/test/resources/mistakes");
     static final Path PAGE_MODEL = Path.of("../data-collector-api/src/test/resources/page-model");
-    /** The repository root: the nearest directory above the working directory that has {@code examples/specs}. */
+    /**
+     * The repository root: the nearest directory above the working directory that has the Maven wrapper's
+     * {@code .mvn/wrapper/maven-wrapper.properties}, which only the root has.
+     */
     static final Path REPOSITORY = repository();
     /** The example specifications of {@code examples/specs}. */
     static final Path EXAMPLES = REPOSITORY.resolve("examples").resolve("specs");
@@ -39,11 +42,12 @@ final class Texts {
 
     private static Path repository() {
         for (Path dir = Path.of("").toAbsolutePath(); dir != null; dir = dir.getParent()) {
-            if (Files.isDirectory(dir.resolve("examples").resolve("specs"))) {
+            if (Files.isRegularFile(dir.resolve(".mvn/wrapper/maven-wrapper.properties"))) {
                 return dir;
             }
         }
-        throw new IllegalStateException("examples/specs not found above " + Path.of("").toAbsolutePath());
+        throw new IllegalStateException(".mvn/wrapper/maven-wrapper.properties not found above "
+                + Path.of("").toAbsolutePath());
     }
 
     /** The files of a directory with the extension, sorted. */

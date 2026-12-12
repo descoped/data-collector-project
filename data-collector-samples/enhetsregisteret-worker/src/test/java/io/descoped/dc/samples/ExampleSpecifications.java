@@ -36,17 +36,22 @@ public final class ExampleSpecifications {
      * @return the text
      */
     public static String text(String name) {
+        try {
+            return Files.readString(repository().resolve("examples").resolve("specs").resolve(name + "-spec.dc"));
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    // the root of the repository: the folder above that holds the Maven wrapper's properties, which only the root has
+    private static Path repository() {
         for (Path dir = Path.of("").toAbsolutePath(); dir != null; dir = dir.getParent()) {
-            Path file = dir.resolve("examples").resolve("specs").resolve(name + "-spec.dc");
-            if (Files.isRegularFile(file)) {
-                try {
-                    return Files.readString(file);
-                } catch (IOException e) {
-                    throw new UncheckedIOException(e);
-                }
+            if (Files.isRegularFile(dir.resolve(".mvn/wrapper/maven-wrapper.properties"))) {
+                return dir;
             }
         }
-        throw new IllegalStateException("examples/specs/" + name + "-spec.dc not found above " + Path.of("").toAbsolutePath());
+        throw new IllegalStateException(".mvn/wrapper/maven-wrapper.properties not found above "
+                + Path.of("").toAbsolutePath());
     }
 
     /**
