@@ -376,6 +376,12 @@ A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2
   certificate bundle (`bundle`). A case gives its workers a folder of certificate bundles (`certificates`), a clock
   (`clock`) and keys of configuration in bulk (`configure(map)`), and `SpecificationTexts` holds the texts a module
   keeps as dc's own are: in the formatter's layout, printed back to the same model, and passing dc's check.
+- `PluginBoundary` knows dc's artifacts by their group, in a repository of Maven and in dc's reactor (the group of the
+  POM beside what a module built, or its parent's), not by the name of a module's folder. A plug-in's tests may use dc's simulators of closed sources
+  (`io.descoped.dc.simulator.*`, `data-collector-simulator-*`), and a collector's tests, of the group
+  `io.descoped.dc.collectors`, dc's plug-ins too; no build depends on the jar of a module's tests. `SdkBoundaryTest`
+  reads `simulators/` and `collectors/`: a simulator requires of dc the kit's base and the API alone, and a collector
+  whose tests are a named module calls `PluginBoundary`.
 - The kit's `OAuthIssuer` is the one OAuth issuer of every test, dc's own too: one instance for each test, served by
   the case. Beside the client credentials grant it has, each on a test's word, the JWT bearer grant, refresh tokens
   (rotated, a family revoked when a used token comes again), the authorization code grant with pushed requests, PKCE

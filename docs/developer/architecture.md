@@ -156,8 +156,10 @@ flowchart BT
   depend on the test kit alone: `data-collector-testkit-base`, for the contract of its kind, and for `browser` its
   feature's documents; a connector's on `data-collector-testkit`, whose case runs a scripted source and the
   connector's own simulator (SharePoint's tenant and its Entra ID login) on a host of its own. No plug-in's tests name a
-  class of core, testutils or simulators: each plug-in's own test holds it (`PluginBoundary`), and `SdkBoundaryTest`
-  that every plug-in has that test.
+  class of core, testutils or data-collector-simulators: each plug-in's own test holds it (`PluginBoundary`), and
+  `SdkBoundaryTest` that every plug-in has that test. A plug-in's tests may use the simulators of closed sources
+  (`simulators/<provider>`, framework that requires of dc the kit's base and the API alone), and a collector's tests
+  dc's plug-ins too.
 - The server requires core, the application, the language and `dsl-model`. The content store `rawdata`, the query
   language `css` and the fetcher `browser` are on its module path at run time, with the rawdata providers
   (`filesystem`, `gcs`, `s3`, `postgres`) and the secrets providers (`safe-configuration`, `mounted`,

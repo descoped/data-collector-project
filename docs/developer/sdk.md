@@ -270,30 +270,42 @@ So a plug-in takes and gives JDK types and dc's own records and interfaces, and 
 `SdkBoundaryTest` runs in `data-collector-samples/enhetsregisteret-worker`, which is built last and has every module
 of the reactor on its class path. It reads the module descriptor, the classes and the resources of each built module.
 The SDK's modules are `io.descoped.dc.api`, `.dsl`, `.dsl.model`, `.core`, `.application`, `.server` and the test
-kit's two, `.testkit.base` and `.testkit`; every other module of dc is a plug-in, so a module added later is a plug-in
-unless the test names it. The test fails when
+kit's two, `.testkit.base` and `.testkit`. The simulators of closed sources (`simulators/<provider>`, the modules
+`io.descoped.dc.simulator.*`) are framework of the tests, and the collectors (`collectors/<name>`) modules of tests
+alone; every other module of dc is a plug-in, so a module added later is a plug-in unless the test names it. The test
+fails when
 
 - a plug-in requires a module of dc other than `io.descoped.dc.api`;
 - the plug-in API, the language (`io.descoped.dc.dsl`, `io.descoped.dc.dsl.model`) or core requires a plug-in, or a
   class or resource of theirs holds the name of a plug-in's module or package;
 - a class or resource of the plug-in API, the language or core holds the name of an agency or vendor of the closed
   sources the samples simulate (a short list in the test); their tests may;
-- a module at the top of the repository or under `plugins/` with a `module-info.java` is not on the test's class
-  path, so no module is left unread;
+- a module at the top of the repository or under `plugins/` or `simulators/` with a `module-info.java` is not on the
+  test's class path, so no module is left unread;
 - a plug-in has no test that calls the kit's `PluginBoundary` and `PluginCheck`, or its built tests are missing or
-  older than their sources, so the test never passes on an earlier build.
+  older than their sources, so the test never passes on an earlier build;
+- a simulator requires a module of dc other than `io.descoped.dc.testkit.base` and `io.descoped.dc.api` (it may name
+  its domain), or a folder under `simulators/` has no `module-info.java`;
+- a collector whose tests are a named module (`src/test/java/module-info.java`) has no test that calls
+  `PluginBoundary`, or its built tests are missing or older than their sources; the collectors still on the class
+  path are listed in the test, which fails when the list is not exactly them, so it only shrinks.
 
 What a plug-in takes of dc is held in the plug-in's own build, by `PluginBoundary.assertHeld(module)`
 (`io.descoped.dc.testkit.plugin`), the same assertion a plug-in written outside this repository calls
 ([Loaded as the server loads it](plugins.md#loaded-as-the-server-loads-it)). It reads what the build made, never an
 earlier build: the classes and resources of the plug-in and of its tests name no class of dc but the plug-in API's
-(not its internal package), the kit's in the tests, and the plug-in's own (its packages and those under them, at a
-dot), whether a class file names it or a text with dots (a string for `Class.forName`, a `META-INF/services` file);
-the build's resolved dependency tree (`target/dc-dependencies.json`) takes of dc's artifacts the plug-in API and, in
-test scope, the kit, and any other of dc's only through those two; and the effective POM
-(`target/effective-pom.xml`) gives no build plugin's dependency, no Surefire `additionalClasspath*` and no profile a
-dc artifact beyond them. A module without main code, a module of tests alone such as a collector's, is held the same
-way on its tests' classes, by the name of its tests' module.
+(not its internal package), the kit's and a simulator's in the tests, and the plug-in's own (its packages and those
+under them, at a dot), whether a class file names it or a text with dots (a string for `Class.forName`, a
+`META-INF/services` file); the build's resolved dependency tree (`target/dc-dependencies.json`) takes of dc's
+artifacts the plug-in API and, in test scope, the kit and the simulators (`data-collector-simulator-*`), never the jar
+of a module's tests, and any other of dc's only through those; and the effective POM (`target/effective-pom.xml`)
+gives no build plugin's dependency, no Surefire `additionalClasspath*` and no profile a dc artifact beyond them. A
+module without main code, a module of tests alone such as a collector's, is held the same way on its tests' classes,
+by the name of its tests' module. A collector, of the group `io.descoped.dc.collectors`, may also depend in test scope
+on dc's plug-ins (`data-collector-<kind>-<name>` of the kinds of the plug-in API), whose texts it runs; never on core,
+the server, testutils or the language. An artifact of dc is known by its group in a repository of Maven
+(`io.descoped.dc` and the groups under it) and, in dc's reactor, by what a module built beside a POM of those groups
+(its own group or its parent's), whatever its folder is called.
 
 The embedding sample, `data-collector-samples/embedding`, is an application and lies below the top of the repository,
 so the test does not read it.

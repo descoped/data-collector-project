@@ -40,7 +40,7 @@ class PluginBoundaryTest {
             """;
 
     static final String TREE = """
-            {"groupId": "org.example", "artifactId": "plugin", "children": [
+            {"groupId": "%s", "artifactId": "plugin", "children": [
               {"groupId": "io.descoped.dc", "artifactId": "data-collector-api", "scope": "provided", "children": []},
               {"groupId": "io.descoped.dc", "artifactId": "data-collector-testkit", "scope": "test", "children": [
                 {"groupId": "io.descoped.dc", "artifactId": "data-collector-core", "scope": "test", "children": []}
@@ -219,6 +219,148 @@ class PluginBoundaryTest {
                 "test-classes/org/example/Reach.class names io.descoped.dc.core.executor.Worker"), failed::getMessage);
     }
 
+    // an artifact of dc is known by its group in a repository of Maven, and in dc's reactor by the POM beside what a
+    // module built, of dc's groups by its own group or its parent's, whatever the module's folder is called; a build of
+    // another group is not dc's, nor a folder no module built
+    @Test
+    void anArtifactOfDcIsKnownByItsGroupInARepositoryAndInDcsReactor(@TempDir Path folder) throws IOException {
+        assertTrue(PluginBoundary.dc(Path.of("/m2/io/descoped/dc/data-collector-simulator-graph/4.0.0"
+                + "/data-collector-simulator-graph-4.0.0.jar")));
+        assertTrue(PluginBoundary.dc(Path.of("/m2/io/descoped/dc/collectors/moveit/4.0.0/moveit-4.0.0-tests.jar")));
+        assertFalse(PluginBoundary.dc(Path.of("/m2/org/example/lines/1.0/lines-1.0.jar")));
+
+        Path dc = folder.resolve("dc");
+        write(dc.resolve("simulators/graph/pom.xml"), "<project><parent><groupId>io.descoped.dc</groupId>"
+                + "<artifactId>data-collector-project</artifactId></parent><artifactId>graph</artifactId></project>");
+        write(dc.resolve("plugins/query-css/pom.xml"), "<project><groupId>io.descoped.dc</groupId>"
+                + "<artifactId>query-css</artifactId></project>");
+        write(dc.resolve("collectors/moveit/pom.xml"), "<project><parent><groupId>io.descoped.dc.collectors</groupId>"
+                + "</parent><artifactId>moveit</artifactId></project>");
+        Path other = folder.resolve("other");
+        write(other.resolve("pom.xml"), "<project><parent><groupId>io.descoped.dc</groupId></parent>"
+                + "<groupId>org.example</groupId><artifactId>lines</artifactId></project>");
+        assertTrue(PluginBoundary.dc(dc.resolve("simulators/graph/target/classes")));
+        assertTrue(PluginBoundary.dc(dc.resolve("plugins/query-css/target/query-css-4.0.0.jar")));
+        assertTrue(PluginBoundary.dc(dc.resolve("collectors/moveit/target/test-classes")));
+        assertFalse(PluginBoundary.dc(dc.resolve("simulators/graph/src/main/java")));
+        assertFalse(PluginBoundary.dc(other.resolve("target/classes")));
+        assertFalse(PluginBoundary.dc(folder.resolve("unbuilt/target/classes")));
+
+        // a path is dc's by what it holds too (the test's folder lies in dc's build, whose name says dc)
+        assertEquals(List.of("puts dc on a path: -cp " + dc.resolve("simulators/graph/target/classes")),
+                PluginBoundary.arguments("-cp " + dc.resolve("simulators/graph/target/classes"), MODULE));
+    }
+
+    // a plug-in's tests may run against dc's simulators of closed sources: name their classes, depend on them in test
+    // scope and add their modules; the plug-in's own classes may not, nor may it depend on them beyond its tests
+    @Test
+    void thePlugInsTestsMayUseDcsSimulators(@TempDir Path build) throws IOException {
+        layOut(build, """
+                <dependencies><dependency><groupId>io.descoped.dc</groupId>
+                  <artifactId>data-collector-simulator-graph</artifactId><scope>test</scope></dependency>
+                </dependencies>
+                """, """
+                ,
+                {"groupId": "io.descoped.dc", "artifactId": "data-collector-simulator-graph", "scope": "test",
+                 "type": "jar", "classifier": "", "children": [
+                  {"groupId": "io.descoped.dc", "artifactId": "data-collector-testkit-base", "scope": "test",
+                   "children": []}
+                ]}
+                """);
+        write(build.resolve("test-classes/org/example/TenantTest.class"),
+                "io/descoped/dc/simulator/graph/GraphTenant io.descoped.dc.simulator.entra.EntraIssuer");
+
+        PluginBoundary.assertHeld(MODULE, build);
+        assertEquals(List.of(), PluginBoundary.arguments(
+                "--add-modules io.descoped.dc.simulator.graph,io.descoped.dc.simulator.entra", MODULE));
+
+        write(build.resolve("classes/org/example/Language.class"), "io/descoped/dc/simulator/graph/GraphTenant");
+        write(build.resolve(PluginBoundary.DEPENDENCIES), TREE.formatted("org.example", """
+                ,
+                {"groupId": "io.descoped.dc", "artifactId": "data-collector-simulator-graph", "scope": "compile",
+                 "children": []}
+                """));
+        AssertionFailedError failed = assertThrows(AssertionFailedError.class,
+                () -> PluginBoundary.assertHeld(MODULE, build));
+        assertTrue(failed.getMessage().contains(
+                "classes/org/example/Language.class names io.descoped.dc.simulator.graph.GraphTenant"),
+                failed::getMessage);
+        assertTrue(failed.getMessage().contains(
+                "the build depends on data-collector-simulator-graph in scope compile"), failed::getMessage);
+    }
+
+    // no build depends on the jar of a module's tests: what a test of dc's needs of another's is in the kit or a
+    // simulator
+    @Test
+    void aJarOfAModulesTestsIsRefused(@TempDir Path build) throws IOException {
+        layOut(build, """
+                <dependencies><dependency><groupId>io.descoped.dc</groupId>
+                  <artifactId>data-collector-testkit-base</artifactId><type>test-jar</type><scope>test</scope>
+                </dependency></dependencies>
+                """, """
+                ,
+                {"groupId": "io.descoped.dc", "artifactId": "data-collector-simulator-graph", "scope": "test",
+                 "type": "jar", "classifier": "tests", "children": []}
+                """);
+
+        AssertionFailedError failed = assertThrows(AssertionFailedError.class,
+                () -> PluginBoundary.assertHeld(MODULE, build));
+
+        assertTrue(failed.getMessage().contains("the build depends on the tests of data-collector-simulator-graph"),
+                failed::getMessage);
+        assertTrue(failed.getMessage().contains("project/dependencies/dependency is the tests of"
+                + " data-collector-testkit-base"), failed::getMessage);
+    }
+
+    // a collector, of the group io.descoped.dc.collectors, runs its texts with dc's plug-ins: it may depend on them in
+    // test scope and add their modules; a plug-in may not, and a collector takes no more of dc's SDK than a plug-in
+    @Test
+    void aCollectorsTestsMayUseDcsPlugIns(@TempDir Path build) throws IOException {
+        String pom = """
+                <dependencies><dependency><groupId>io.descoped.dc</groupId>
+                  <artifactId>data-collector-draft-openapi</artifactId><scope>test</scope></dependency>
+                </dependencies>
+                """;
+        String tree = """
+                ,
+                {"groupId": "io.descoped.dc", "artifactId": "data-collector-draft-openapi", "scope": "test",
+                 "children": []},
+                {"groupId": "io.descoped.dc", "artifactId": "data-collector-query-css", "scope": "test",
+                 "children": []}
+                """;
+        layOut(build, "io.descoped.dc.collectors", pom, tree);
+
+        PluginBoundary.assertHeld(MODULE, build);
+        assertEquals(List.of(), PluginBoundary.arguments("--add-modules io.descoped.dc.draft.openapi", MODULE, true));
+
+        layOut(build, "org.example", pom, tree);
+        AssertionFailedError plugIn = assertThrows(AssertionFailedError.class,
+                () -> PluginBoundary.assertHeld(MODULE, build));
+        assertTrue(plugIn.getMessage().contains("the build depends on data-collector-draft-openapi in scope test"),
+                plugIn::getMessage);
+        assertTrue(plugIn.getMessage().contains("project/dependencies/dependency is data-collector-draft-openapi"),
+                plugIn::getMessage);
+        assertEquals(List.of("gives a module of dc: --add-modules io.descoped.dc.draft.openapi"),
+                PluginBoundary.arguments("--add-modules io.descoped.dc.draft.openapi", MODULE));
+
+        layOut(build, "io.descoped.dc.collectors", "", """
+                ,
+                {"groupId": "io.descoped.dc", "artifactId": "data-collector-core", "scope": "test", "children": []},
+                {"groupId": "io.descoped.dc", "artifactId": "data-collector-server", "scope": "test", "children": []},
+                {"groupId": "io.descoped.dc", "artifactId": "data-collector-testutils", "scope": "test",
+                 "children": []},
+                {"groupId": "io.descoped.dc", "artifactId": "data-collector-dsl", "scope": "test", "children": []}
+                """);
+        AssertionFailedError collector = assertThrows(AssertionFailedError.class,
+                () -> PluginBoundary.assertHeld(MODULE, build));
+        for (String artifact : List.of("core", "server", "testutils", "dsl")) {
+            assertTrue(collector.getMessage().contains("the build depends on data-collector-" + artifact
+                    + " in scope test"), collector::getMessage);
+        }
+        assertEquals(List.of("gives a module of dc: --add-modules io.descoped.dc.core"),
+                PluginBoundary.arguments("--add-modules io.descoped.dc.core", MODULE, true));
+    }
+
     @Test
     void aBuildWithoutTheClassesOfItsTestsIsRefused(@TempDir Path build) throws IOException {
         layOut(build, "", "");
@@ -242,10 +384,14 @@ class PluginBoundaryTest {
     }
 
     private static void layOut(Path build, String pom, String tree) throws IOException {
+        layOut(build, "org.example", pom, tree);
+    }
+
+    private static void layOut(Path build, String group, String pom, String tree) throws IOException {
         Files.createDirectories(build.resolve("classes"));
         Files.createDirectories(build.resolve("test-classes"));
         write(build.resolve(PluginBoundary.EFFECTIVE_POM), POM.formatted(pom));
-        write(build.resolve(PluginBoundary.DEPENDENCIES), TREE.formatted(tree));
+        write(build.resolve(PluginBoundary.DEPENDENCIES), TREE.formatted(group, tree));
     }
 
     private static void write(Path file, String text) throws IOException {
