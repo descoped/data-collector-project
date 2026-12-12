@@ -1,7 +1,6 @@
 package io.descoped.dc.core;
 
 import io.descoped.dc.testkit.RunStatus;
-import io.descoped.dc.testkit.simulator.ScriptedSource;
 import io.descoped.dc.testkit.simulator.ScriptedSource.Answer;
 import io.descoped.dc.testkit.Ending;
 import org.junit.jupiter.api.Test;

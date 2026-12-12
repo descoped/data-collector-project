@@ -46,7 +46,7 @@ class CertificateScannerTest {
     static TestKey material;
 
     @BeforeAll
-    static void generateKeyMaterial() throws Exception {
+    static void generateKeyMaterial() {
         material = TestKey.certified("dc-test");
         keyPair = new KeyPair(material.publicKey(), material.privateKey());
         privateKeyPem = material.pem();
@@ -64,7 +64,7 @@ class CertificateScannerTest {
         return bundleDir;
     }
 
-    static Path pemBundle(Path scanDir, String bundleName) throws IOException {
+    static Path pemBundle(Path scanDir, String bundleName) {
         return material.bundle(scanDir, bundleName);
     }
 

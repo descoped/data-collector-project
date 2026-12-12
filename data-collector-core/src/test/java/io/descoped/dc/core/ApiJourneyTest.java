@@ -240,7 +240,7 @@ class ApiJourneyTest {
     // refused before the run sends anything
     @Test
     @Timeout(60)
-    void aLoginGoesOnlyToItsOrigins() throws Exception {
+    void aLoginGoesOnlyToItsOrigins() {
         try (EngineCase engineCase = EngineCase.of()) {
             engineCase.source().script(request -> Answer.json("{\"token\": \"t1\"}"));
             String text = GUARDED.formatted("https://elsewhere.test/jobs", "");

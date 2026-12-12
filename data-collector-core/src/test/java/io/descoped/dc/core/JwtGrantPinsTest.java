@@ -65,12 +65,12 @@ class JwtGrantPinsTest {
     Path scanDir;
 
     @BeforeAll
-    static void generate() throws Exception {
+    static void generate() {
         material = TestKey.certified("dc-jwt-test");
     }
 
     @BeforeEach
-    void bundle() throws Exception {
+    void bundle() {
         material.bundle(scanDir, BUNDLE);
     }
 

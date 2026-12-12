@@ -8,7 +8,6 @@ import io.descoped.dc.core.limits.HostLimiters;
 import io.descoped.dc.core.limits.HostState;
 import io.descoped.dc.core.util.CommonUtils;
 import io.descoped.dc.testkit.log.CapturedLog;
-import io.descoped.dc.testkit.simulator.ScriptedSource;
 import io.descoped.dc.testkit.simulator.ScriptedSource.Answer;
 import io.descoped.dc.testkit.simulator.ScriptedSource.Received;
 import io.descoped.dc.testkit.Ending;

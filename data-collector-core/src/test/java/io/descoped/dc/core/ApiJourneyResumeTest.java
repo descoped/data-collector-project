@@ -7,7 +7,6 @@ import io.descoped.dc.testkit.Ending;
 import io.descoped.dc.testkit.Message;
 import io.descoped.dc.testkit.RunStatus;
 import io.descoped.dc.testkit.content.RefusingContentStore;
-import io.descoped.dc.testkit.simulator.ScriptedSource;
 import io.descoped.dc.testkit.simulator.ScriptedSource.Answer;
 import io.descoped.dc.testkit.simulator.ScriptedSource.Received;
 import org.junit.jupiter.api.Test;

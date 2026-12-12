@@ -40,9 +40,8 @@ final class Sweep {
      * @param graph   Graph
      * @param driveId the drive
      * @param level   this pass's level
-     * @throws InterruptedException when the run was stopped
      */
-    static void forget(Graph graph, String driveId, Access.Level level) throws InterruptedException {
+    static void forget(Graph graph, String driveId, Access.Level level) {
         WalkContext context = graph.context();
         String drive = Parts.drive(driveId);
         String part = Parts.sweep(driveId);

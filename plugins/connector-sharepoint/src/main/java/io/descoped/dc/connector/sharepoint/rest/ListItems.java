@@ -3,7 +3,6 @@ package io.descoped.dc.connector.sharepoint.rest;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.descoped.dc.api.connector.Answer;
-import io.descoped.dc.api.connector.PartChanges;
 import io.descoped.dc.api.connector.StreamSlot;
 import io.descoped.dc.api.connector.WalkContext;
 import io.descoped.dc.api.connector.WalkTasks;
