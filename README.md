@@ -103,11 +103,11 @@ decided yet. Releases of the image are made as [Releasing](docs/releasing.md) sa
 | [data-collector-server-base](data-collector-server-base) | `io.descoped.dc.application` | The Undertow application: configuration, authentication, routing, CORS, health, Prometheus metrics |
 | [data-collector-server](data-collector-server) | `io.descoped.dc.server` | The server: tasks, integrity check (LMDB) and recovery; the Docker image |
 | [data-collector-testutils](data-collector-testutils) | (class path) | JUnit harness of dc's own tests: embedded test server, test client, the event feed of core's and the server's tests, the test connectors and fetchers |
-| [data-collector-testkit-base](data-collector-testkit-base) | (class path) | The part of the test kit that runs no specification: the contracts of the plug-ins, the documents of a plug-in's feature, the captured log |
-| [data-collector-testkit](data-collector-testkit) | (class path) | The test kit: run a specification against a scripted or recorded source and assert on what it did ([The test kit](docs/developer/testkit.md)) |
+| [data-collector-testkit-base](data-collector-testkit-base) | `io.descoped.dc.testkit.base` | The part of the test kit that runs no specification: the simulated sources (scripted, recorded, a web site, an OAuth issuer), the contracts of the plug-ins, the documents of a plug-in's feature, the captured log, the boundary of a plug-in |
+| [data-collector-testkit](data-collector-testkit) | `io.descoped.dc.testkit` | The test kit: run a specification against a scripted or recorded source and assert on what it did ([The test kit](docs/developer/testkit.md)) |
 | [simulators](simulators) | `io.descoped.dc.simulator.*` | The simulators of closed sources on the test kit's base: Maskinporten, Microsoft Entra ID, HelseID and Microsoft Graph's tenant, for dc's tests and the collectors'; not published |
 | [data-collector-integration-tests](data-collector-integration-tests) | (class path) | dc run as tests with its plug-ins and the test providers installed, and the test of the boundary between the SDK and the plug-ins; not published |
-| [collectors](collectors) | `io.descoped.dc.collectors.<name>.tests` | The specifications of one domain each, with a simulator of the source, each a module of tests alone on the test kit; no part of dc, not published |
+| [collectors](collectors) | `io.descoped.dc.collectors.<name>.tests` | The collectors, each read in its one folder: the specifications of one domain, its recordings or a simulator of its source, its tests and golden runs, a module of tests alone on the test kit; no part of dc, not published |
 | [data-collector-bom](data-collector-bom) | | Bill of materials for the published modules |
 
 ## Building

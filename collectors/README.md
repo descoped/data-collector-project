@@ -7,8 +7,8 @@ are never published.
 
 Each collector is a Maven module of its own. Its golden runs replay its specifications against its simulator, or
 against answers recorded from its source, and compare what they publish with the files in `src/test/resources/golden`,
-as dc's own golden runs do. Its tests against the real source need access to it, and are disabled; those of a public
-source are tagged `live` and run weekly (`live.yml`).
+as dc's own golden runs do. Only a public source is asked by a collector's tests: those tests are tagged `live` and
+run weekly (`live.yml`); a source that needs an agreement or a login is never asked by a test.
 
 Each collector's tests are a named module (`src/test/java/module-info.java`, `io.descoped.dc.collectors.<name>.tests`),
 a module of tests alone on dc's test kit, read in its one folder: its README, its `specs/`, its tests by feature, its

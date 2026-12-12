@@ -82,7 +82,7 @@ path. The integration tests and the collectors have tests only.
 | `data-collector-testkit` | `io.descoped.dc.testkit` | The test kit for authors of specifications and plug-ins ([The test kit](testkit.md)): it runs texts with dc against a scripted source on a host of its own, and holds the contracts of a connector. It builds on the base, and needs nothing of testutils. |
 | `simulators/<provider>` (`data-collector-simulator-<provider>`) | `io.descoped.dc.simulator.<provider>` | The simulators of closed sources, framework of the tests on the kit's base alone: Maskinporten in its two environments (`maskinporten`), the login of a tenant of Microsoft Entra ID (`entra`), an issuer of HelseID's shape (`helseid`) and a tenant of SharePoint Online as Microsoft Graph shows it (`graph`), each from the provider's public documentation and served by a case for its origins. A plug-in's or a collector's tests may use them. Not published. |
 | `data-collector-integration-tests` | none (class path) | dc run as tests on the class path, with its plug-ins and the test providers installed from `META-INF/services` (`io.descoped.dc.integration.<feature>`), and `SdkBoundaryTest`. Not published. |
-| `collectors` | each collector's tests a module of their own, `io.descoped.dc.collectors.<name>.tests` | The collectors: the specifications of one domain each, with their tests and the simulator of their source ([the collectors](../../collectors/README.md)). No part of dc, not published. |
+| `collectors/<name>` | each collector's tests a module of their own, `io.descoped.dc.collectors.<name>.tests` | The collectors, each read in its one folder: the specifications of one domain, its tests by feature, its recordings or the simulator of its source, its golden runs and its live tests ([the collectors](../../collectors/README.md)). No part of dc, not published. |
 | `data-collector-coverage` | none | Build only: the reactor's coverage report, every module's classes from every module's tests, which SonarCloud imports. Not published. |
 
 ### How the modules depend on each other
@@ -151,7 +151,7 @@ flowchart BT
   (`LanguageFeatures`), and `dsl-model` for the feature each provider gives (`ProvidedFeatures`). It provides the query languages `jq`, `xpath` and `regex` and the Prometheus engine observer.
   Its exported packages are `executor` and `certificate` (stable, held by `EmbeddingApiTest`); `health`, `http`,
   `language`, `observer`, `security` and `util` are exported to the server only.
-- Each plug-in (`rawdata`, `discarding`, `css`, `browser`, `postgres`, `sharepoint`) requires the API and no other dc
+- Each plug-in (`rawdata`, `discarding`, `css`, `browser`, `postgres`, `sharepoint`, `odata`, `openapi`) requires the API and no other dc
   module, and exports nothing: dc finds it as a provider. Each one's tests
   depend on the test kit alone: `data-collector-testkit-base`, for the contract of its kind, and for `browser` its
   feature's documents; a connector's on `data-collector-testkit`, whose case runs a scripted source and the
@@ -160,11 +160,10 @@ flowchart BT
   `SdkBoundaryTest` that every plug-in has that test. A plug-in's tests may use the simulators of closed sources
   (`simulators/<provider>`, framework that requires of dc the kit's base and the API alone), and a collector's tests
   dc's plug-ins too.
-- The server requires core, the application, the language and `dsl-model`. The content store `rawdata`, the query
-  language `css` and the fetcher `browser` are on its module path at run time, with the rawdata providers
-  (`filesystem`, `gcs`, `s3`, `postgres`) and the secrets providers (`safe-configuration`, `mounted`,
-  `google-secret-manager`, `aws-secrets-manager`). The store of host state `postgres` is not; an operator adds it as
-  a plug-in.
+- The server requires core, the application, the language and `dsl-model`. Every plug-in of `plugins/` is on its
+  module path at run time, with the rawdata providers (`filesystem`, `gcs`, `s3`, `postgres`) and the secrets
+  providers (`safe-configuration`, `mounted`, `google-secret-manager`, `aws-secrets-manager`); an operator adds the
+  plug-ins of others in `/opt/dc/plugins`.
 - Core's tests use `testutils`, `testkit-base`, the simulators of Maskinporten, Entra ID and HelseID, both content
   stores and `css`. Core compiles the test
   kit's sources into its own test classes, so the kit can only use what core's tests have. That is why the kit has a
@@ -493,12 +492,12 @@ where it is one test. One that is removed goes from this list and gets an entry 
 | A form body's filled values are not URL-encoded, so a space, `&` or `=` in a value is sent raw. | `StepKindPinsTest.thatAFormBodyAndAMultipartBodyAreFilledIn` |
 | A multipart body drops the charset a part names (its text is sent in UTF-8), and a file part has no `Content-Type`. | `RequestPinsTest.thatAMultipartBodyFillsItsPartsAndDropsTheirCharset`, `StepKindPinsTest.thatAFormBodyAndAMultipartBodyAreFilledIn` |
 | Only a `get` that fails is told as a failed step (`operationFailed`, `dc_client_request_failure`); a `post`, `put` or `delete` is not. | `EngineObserverMetricsTest.thatAFailedPostPutOrDeleteIsNotCountedAsAFailedStep` |
-| A `get` is told as failed when its request fails or a step on its own thread fails, so a `get` whose call fails is told as well as the `get` it called; the failure of one of its items is not its own. | `EngineEventsPinTest`, `EngineObserverMetricsTest.thatAFailedGetIsCounted` (the request only) |
+| A `get` is told as failed when its request fails or a step on its own thread fails, so a `get` whose call fails is told as well as the `get` it called; the failure of one of its items is not its own. | `EngineEventsPinsTest`, `EngineObserverMetricsTest.thatAFailedGetIsCounted` (the request only) |
 | A failure or a stop inside a feed is wrapped in one `CompletionException`; outside a feed it is not. | `ItemsFanOutTest.thatAFailingEntryFailsThePagination`, `StopPinsTest.thatAStopOfAStreamedItemIsCanceled`, `StopPinsTest.thatAStopOfAFeedCalledFromAFunctionIsCanceled` |
 | An item stream waits for its items at each thousand, and a split by a query at each `data.collector.parallel.queueBuffer.threshold` when it is set. | `ConcurrencyPinsTest.thatJsonItemsWaitsForEachThousandItems`, `ItemsFanOutTest.thatBufferedFanOutWaitsAtEachThreshold` |
-| A run's status is decided before its topics close: a close that then throws makes the run throw, but the observers and health heard `COMPLETED`. A discard that fails at the end still closes both topics. | `EngineEventsPinTest.thatARunWhoseTopicFailsToCloseIsHeardAsCompletedAndThrows`, `EngineEventsPinTest.thatARunWhoseDiscardFailsStillClosesItsTopics` |
+| A run's status is decided before its topics close: a close that then throws makes the run throw, but the observers and health heard `COMPLETED`. A discard that fails at the end still closes both topics. | `EngineEventsPinsTest.thatARunWhoseTopicFailsToCloseIsHeardAsCompletedAndThrows`, `EngineEventsPinsTest.thatARunWhoseDiscardFailsStillClosesItsTopics` |
 | A worker that is built and not run has made its HTTP client and starts no thread. | `LeftBehindPinsTest.thatAWorkerBuiltAndNotRunStartsNoThread` |
-| A JWT bearer grant holds exactly the claims the issuer lists, and its token request is a form of `grant_type` and the assertion, with no `Authorization` header. | `JwtGrantPinTest.thatTheGrantIsSignedWithTheBundleAndHoldsDigdirsClaimsOnly`, `SigningPinsTest.thatTheTokenRequestIsAFormOfTheGrantTypeAndTheAssertion`, `SigningPinsTest.thatTheGrantHoldsTheLinesOfTheLoginFilledIn` |
+| A JWT bearer grant holds exactly the claims the issuer lists, and its token request is a form of `grant_type` and the assertion, with no `Authorization` header. | `JwtGrantPinsTest.thatTheGrantIsSignedWithTheBundleAndHoldsDigdirsClaimsOnly`, `SigningPinsTest.thatTheTokenRequestIsAFormOfTheGrantTypeAndTheAssertion`, `SigningPinsTest.thatTheGrantHoldsTheLinesOfTheLoginFilledIn` |
 | A crawl's resume counts an entry it fetches again and does not write by its new fetch, so the failed entries in a row count on across the resume. | `GeneratedCasesTest` (the made-up crawls, held to `CrawlOracle`) |
 
 ## Content stores

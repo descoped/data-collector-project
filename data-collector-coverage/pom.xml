@@ -12,7 +12,7 @@
     <artifactId>data-collector-coverage</artifactId>
     <packaging>pom</packaging>
 
-    <name>Data Collector coverage</name>
+    <name>Data Collector Coverage</name>
     <description>The reactor's coverage: one JaCoCo report of every module's classes from every module's tests, which
         SonarCloud imports for the whole project (sonar.coverage.jacoco.aggregateXmlReportPaths in the root POM).
     </description>
@@ -26,9 +26,10 @@
     <!-- report-aggregate takes the classes, sources and execution data of the compile, runtime and provided
          dependencies, and only the execution data of the test ones. Every module whose main code SonarCloud analyses
          as sources is provided, so a class is covered by the tests of any module that runs it (core's and the
-         integration tests run the API, the language and the plug-ins). The test harness (testutils, testkit-base, testkit,
-         simulators), which SonarCloud analyses as tests, and the integration tests and the collectors, which are tests only, add the execution data
-         of their tests. A module added to the reactor is added here too, or its coverage drops out of the report. -->
+         integration tests run the API, the language and the plug-ins). The test harness (testutils, testkit-base,
+         testkit and the simulators of simulators/), which SonarCloud analyses as tests, and the integration tests and
+         the collectors, which are tests only, add the execution data of their tests. A module added to the reactor is
+         added here too, or its coverage drops out of the report. -->
     <dependencies>
         <dependency>
             <groupId>io.descoped.dc</groupId>

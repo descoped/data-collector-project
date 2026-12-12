@@ -575,7 +575,7 @@ specification does with the plug-in. They use only the plug-in API, the kit and 
 simulators of closed sources (below). What a test needs of a
 run is reached through the kit, whose signatures name no type of core (`TestKitApiTest`): `RunStatus` in place of the
 worker's status, `parameter(name, value)` and the other methods of a case in place of the worker's builder.
-`DestinationCheckFetcherTest` of the same sample is a case for a fetcher: it runs
+`DestinationCheckFetcherTest` of dc's integration tests is a case for a fetcher: it runs
 the test fetcher `scripted` with a destination check of its own and asserts that the request the fetcher is given is
 refused before the fetcher is called.
 

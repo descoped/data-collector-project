@@ -26,7 +26,8 @@ import java.util.regex.Pattern;
  * recorded answer gets {@code 404} and is listed as a miss. Matching ignores the request's body and headers, so a
  * request with a random part in its body (a signed grant) is matched by its line alone.
  * <pre>{@code
- * RecordedSource brreg = RecordedSource.of(Path.of("src/test/resources/recorded/brreg"), "https://data.brreg.no");
+ * RecordedSource brreg = RecordedSource.of(Path.of("src/test/resources/recorded/enhetsregisteret-enheter"),
+ *         "https://data.brreg.no");
  * try (SpecificationCase engineCase = SpecificationCase.open().serve(brreg)) {
  *     engineCase.run(text).assertCompleted();
  *     assertEquals(List.of(), brreg.misses());

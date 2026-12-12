@@ -12,7 +12,7 @@
     <artifactId>data-collector-integration-tests</artifactId>
     <packaging>jar</packaging>
 
-    <name>Data Collector integration tests</name>
+    <name>Data Collector Integration Tests</name>
     <description>dc run as tests on the class path, with its plug-ins and the test providers installed from
         META-INF/services, and the test of the boundary between the SDK and the plug-ins. Not published.</description>
 
