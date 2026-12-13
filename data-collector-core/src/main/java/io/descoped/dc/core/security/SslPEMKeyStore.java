@@ -173,7 +173,7 @@ class SslPEMKeyStore implements SslKeyStore {
             keyManagerFactory.init(clientKeyStore, certificateBundle.passphrase);
 
             // Create SSL socket factory
-            SSLContext context = SSLContext.getInstance(CertificateBundle.PROTOCOL);
+            SSLContext context = SSLContext.getInstance("TLS");
             TrustManager[] trustManagers = {TrustManagers.create(certificateBundle.trustCertificates)};
             context.init(keyManagerFactory.getKeyManagers(), trustManagers, new SecureRandom());
 

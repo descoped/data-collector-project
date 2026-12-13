@@ -737,6 +737,18 @@ A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2
 
 ### Fixed
 
+- The failure of a plug-in's fetcher, browser session or connector walk reaches `GET /health` (`failure-cause`) and
+  the server's log by its class, and by the reason of a `FetchFailedException` or a `WalkFailedException`, as the
+  plug-in API says. It carried the message of every cause, which may hold a URL's query, a value or a part of a
+  document.
+- A connector's `Ask.head` is signed and proven as the `HEAD` it is: a signer's `SignedRequest.method()` and a DPoP
+  proof's `htm` said `GET`, so a signed source or a `bind dpop` resource refused every one. A `HEAD` answer is not read
+  for its size either, so `blocked when body under` no longer blocks the host on a `200` with no body.
+- A worker with a certificate bundle, and an `oauth` login that proves its client by `tls_client_auth`, offer TLS 1.3
+  as well as TLS 1.2; the bundle's context offered TLS 1.2 only, so a source or issuer that takes TLS 1.3 only failed
+  every handshake.
+- The address guard refuses the IPv6 metadata addresses of Google Cloud (`fd20:ce::254`) and Oracle Cloud
+  (`fd00:c1::a9fe:a9fe`) for a host the text writes too, as it refuses `169.254.169.254`.
 - The test kit's simulated sources answer at once on Linux: an answer's head and body went out as two small
   writes, and the second waited for the client's delayed ACK, 40 ms, which the host limiter took for a slow host.
 - A feed that a list calls after its items, read ahead, no longer fails the run when its first page is complete while

@@ -22,6 +22,8 @@ import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.io.TempDir;
 
 import java.io.IOException;
+import java.io.PrintWriter;
+import java.io.StringWriter;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -573,6 +575,25 @@ class JourneyRunTest {
             assertEquals(List.of(), left.toList(), "the page's file is deleted");
         }
         assertEquals(1, ScriptedFetcher.journal(journal).sessionCloses());
+    }
+
+    // the message of another library's exception may hold a typed value, a URL's query or a part of the page: the run's
+    // failure, which GET /health and the server's log print whole, tells the class of the session's failure and keeps
+    // neither its message nor the exception as a cause
+    @Test
+    void theMessageOfASessionsFailureIsNotInTheRunsFailure() throws Exception {
+        String marker = "MARKER-" + UUID.randomUUID();
+        Map<String, String> configuration = configuration();
+        configuration.put(ScriptedFetcher.JOURNAL_KEY, "journey-run-" + UUID.randomUUID());
+        try (ContentStore store = ContentStoreProvider.open("rawdata", configuration)) {
+            String text = scripted("breaks = '" + marker + "'");
+            RuntimeException failure = assertThrows(RuntimeException.class, () -> run(text, configuration, store));
+            StringWriter trace = new StringWriter();
+            failure.printStackTrace(new PrintWriter(trace));
+            assertFalse(trace.toString().contains(marker), trace.toString());
+            assertTrue(trace.toString().contains("The reading of its page of the journey login failed with"
+                    + " java.lang.IllegalStateException"), trace.toString());
+        }
     }
 
     // the journey of the accounts, through the test fetcher with options

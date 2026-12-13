@@ -70,7 +70,9 @@ import java.util.concurrent.locks.LockSupport;
  *     that makes requests of its own does; the journal keeps what dc said ({@link Journal#reached()});</li>
  *     <li>{@code etag}: the {@code ETag} of the answer, as a fetcher gives the validators of its source's document;</li>
  *     <li>{@code tooLarge}: {@code true} throws a {@link BodyTooLargeException}, as a fetcher that stops reading at
- *     the most of a body.</li>
+ *     the most of a body;</li>
+ *     <li>{@code breaks}: a message that every call fails with as another library's exception does, an
+ *     {@link IOException} of a fetch, an {@link IllegalStateException} of a session's page.</li>
  * </ul>
  * With {@value #FAIL_OPEN_KEY} {@code true} in the configuration, its provider fails to open it.
  * <p>
@@ -151,6 +153,7 @@ public final class ScriptedFetcher implements FetcherProvider {
                 new FetcherOption("asks", ArgumentType.TEXT, "a URL it asks dc whether it may reach", false),
                 new FetcherOption("etag", ArgumentType.TEXT, "the ETag of the answer", false),
                 new FetcherOption("tooLarge", ArgumentType.BOOLEAN, "whether the body is over the most", false),
+                new FetcherOption("breaks", ArgumentType.TEXT, "the message every call fails with", false),
                 new FetcherOption("cookiesFail", ArgumentType.BOOLEAN, "whether a session fails to read its cookies",
                         false));
     }
@@ -338,6 +341,9 @@ public final class ScriptedFetcher implements FetcherProvider {
 
         @Override
         public Fetched page() throws IOException {
+            if (options.get("breaks") instanceof String message) {
+                throw new IllegalStateException(message);
+            }
             byte[] body = (options.get("body") instanceof String text ? text : "<html><body></body></html>")
                     .getBytes(StandardCharsets.UTF_8);
             String contentType = options.get("contentType") instanceof String type ? type : "text/html";
@@ -393,6 +399,9 @@ public final class ScriptedFetcher implements FetcherProvider {
             Map<String, Object> options = request.options();
             if (options.get("asks") instanceof String asked) {
                 journal.reached.add(context.mayReach(URI.create(asked)));
+            }
+            if (options.get("breaks") instanceof String message) {
+                throw new IOException(message);
             }
             if (call < whole(options.get("failures"), 0)) {
                 throw new FetchFailedException("The scripted fetcher fails call " + (call + 1));
