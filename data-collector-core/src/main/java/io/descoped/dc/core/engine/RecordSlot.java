@@ -10,7 +10,7 @@ import java.util.concurrent.atomic.AtomicReference;
  * that a feed or a crawl writes before it is done ({@link StreamWriter#write}) is written once, and still holds back
  * the slots after it, so what its writer tells of it comes before them.
  */
-final class RecordSlot extends Slot {
+public final class RecordSlot extends Slot {
 
     // the record, given whole in one write so a reader sees all of it or none of it
     private final AtomicReference<PageRecord> held = new AtomicReference<>();
@@ -36,7 +36,7 @@ final class RecordSlot extends Slot {
      * @return the position, or {@code null} while the record is not written
      */
     @Override
-    String position() {
+    public String position() {
         RecordPosition at = written.get();
         return at == null ? null : at.position();
     }

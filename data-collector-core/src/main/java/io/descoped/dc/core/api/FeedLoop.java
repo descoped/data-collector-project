@@ -1,9 +1,19 @@
-package io.descoped.dc.core.engine;
+package io.descoped.dc.core.api;
 
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.descoped.dc.api.model.api.CarryStarted;
 import io.descoped.dc.api.model.api.Feed;
+import io.descoped.dc.core.engine.EngineEvents;
+import io.descoped.dc.core.engine.Listing;
+import io.descoped.dc.core.engine.MarkValues;
+import io.descoped.dc.core.engine.Page;
+import io.descoped.dc.core.engine.PageRecord;
+import io.descoped.dc.core.engine.RecordPosition;
+import io.descoped.dc.core.engine.RecordSlot;
+import io.descoped.dc.core.engine.StreamWriter;
+import io.descoped.dc.core.engine.TaskGroup;
+import io.descoped.dc.core.engine.TopicState;
 import io.descoped.dc.core.security.Masking;
 
 import java.time.Clock;

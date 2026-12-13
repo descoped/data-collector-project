@@ -85,7 +85,7 @@ public final class AcceptDefaults {
      * @param feed the feed
      * @return the {@code Accept}
      */
-    String ofPage(Feed feed) {
+    public String ofPage(Feed feed) {
         Set<String> read = new LinkedHashSet<>();
         steps(feed.steps(), true, read);
         query(feed.next().query(), true, read);
@@ -108,7 +108,7 @@ public final class AcceptDefaults {
      * @param feed a feed whose start is a request
      * @return the {@code Accept}
      */
-    String ofStart(Feed feed) {
+    public String ofStart(Feed feed) {
         Set<String> read = new LinkedHashSet<>();
         query(feed.start().query(), true, read);
         accepts(feed.accept(), read);

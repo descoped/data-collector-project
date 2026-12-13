@@ -1,8 +1,10 @@
-package io.descoped.dc.core.engine;
+package io.descoped.dc.core.api;
 
 import io.descoped.dc.api.error.RunFailedException;
 import io.descoped.dc.api.model.api.Comparison;
 import io.descoped.dc.api.model.api.Feed;
+import io.descoped.dc.core.engine.Doc;
+import io.descoped.dc.core.engine.QueryRunner;
 import io.descoped.dc.core.value.Values;
 
 import java.math.BigDecimal;
@@ -22,7 +24,7 @@ import java.util.Objects;
  *       values as they are: a text equals the same text, a boolean the same boolean, {@code null} only {@code null}.</li>
  * </ul>
  */
-final class Stops {
+public final class Stops {
 
     private Stops() {
     }
@@ -54,7 +56,7 @@ final class Stops {
      * @return whether the comparison holds
      * @throws RunFailedException when the sign orders the values and one of them is not a number
      */
-    static boolean compare(String what, Object left, Comparison comparison, Object right) {
+    public static boolean compare(String what, Object left, Comparison comparison, Object right) {
         BigDecimal a = Values.number(left);
         BigDecimal b = Values.number(right);
         if (a != null && b != null) {

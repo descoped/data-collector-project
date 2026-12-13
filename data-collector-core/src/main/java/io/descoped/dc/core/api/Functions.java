@@ -1,4 +1,4 @@
-package io.descoped.dc.core.engine;
+package io.descoped.dc.core.api;
 
 import io.descoped.dc.api.error.RunFailedException;
 import io.descoped.dc.api.model.Function;
@@ -24,6 +24,23 @@ import io.descoped.dc.api.model.api.StreamItems;
 import io.descoped.dc.api.model.connector.Connector;
 import io.descoped.dc.api.model.crawl.Crawl;
 import io.descoped.dc.api.model.journey.Journey;
+import io.descoped.dc.core.engine.AcceptDefaults;
+import io.descoped.dc.core.engine.Doc;
+import io.descoped.dc.core.engine.EngineEvents;
+import io.descoped.dc.core.engine.Fetched;
+import io.descoped.dc.core.engine.JourneyRestarted;
+import io.descoped.dc.core.engine.Listing;
+import io.descoped.dc.core.engine.Page;
+import io.descoped.dc.core.engine.QueryRunner;
+import io.descoped.dc.core.engine.Rehearsal;
+import io.descoped.dc.core.engine.RequestSender;
+import io.descoped.dc.core.engine.RunControl;
+import io.descoped.dc.core.engine.Secrets;
+import io.descoped.dc.core.engine.Slot;
+import io.descoped.dc.core.engine.StartRun;
+import io.descoped.dc.core.engine.StreamWriter;
+import io.descoped.dc.core.engine.TaskGroup;
+import io.descoped.dc.core.engine.TopicState;
 import io.descoped.dc.core.security.Masking;
 import io.descoped.dc.core.value.ValueText;
 import io.descoped.dc.core.value.Values;
@@ -86,12 +103,12 @@ public final class Functions {
     /**
      * The code of a run whose feed carries a value longer than {@link #MOST_CARRIED} bytes.
      */
-    static final String CARRY_TOO_LONG = "carry.too-long";
+    public static final String CARRY_TOO_LONG = "carry.too-long";
 
     /**
      * The most bytes of a carried value, as text in UTF-8, which keeps the state of a page topic small.
      */
-    static final int MOST_CARRIED = 64 * 1024;
+    public static final int MOST_CARRIED = 64 * 1024;
 
     private final Map<String, Function> functions;
     // the request of a page of each feed, and the request of its start when a request finds it, by the feed's id
@@ -413,7 +430,7 @@ public final class Functions {
 
     // a request that also accepts the statuses of a restart, a feed's or a journey's, so that such an answer is read,
     // not refused
-    static Request restarting(Request page, Restart restart) {
+    public static Request restarting(Request page, Restart restart) {
         // a page without accept accepts a 200 only, which it keeps beside the restart statuses
         List<Accept> accept = new ArrayList<>(page.accept().isEmpty()
                 ? List.of(new Accept(List.of(new StatusRange(200, 200)), null)) : page.accept());

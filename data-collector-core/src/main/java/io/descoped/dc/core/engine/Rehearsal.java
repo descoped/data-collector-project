@@ -101,7 +101,7 @@ public final class Rehearsal implements Page.Listener {
     }
 
     // a call a step made, told in place of running it
-    void called(Call call, Map<String, Object> variables, Request request, Slot slot) {
+    public void called(Call call, Map<String, Object> variables, Request request, Slot slot) {
         Map<String, Object> arguments = new LinkedHashMap<>();
         call.arguments().keySet().forEach(name -> arguments.put(name, variables.get(name)));
         calls.add(new Called(slot == null ? null : slot.position(), call.target(), arguments, request));

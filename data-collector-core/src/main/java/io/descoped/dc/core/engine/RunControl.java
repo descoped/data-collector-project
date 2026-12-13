@@ -77,14 +77,14 @@ public final class RunControl {
     /**
      * A feed starts.
      */
-    void feedStarted() {
+    public void feedStarted() {
         feeds.incrementAndGet();
     }
 
     /**
      * A feed ended.
      */
-    void feedEnded() {
+    public void feedEnded() {
         feeds.decrementAndGet();
     }
 

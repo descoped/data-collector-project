@@ -1,4 +1,4 @@
-package io.descoped.dc.core.engine;
+package io.descoped.dc.core.api;
 
 import io.descoped.dc.api.error.RunFailedException;
 import io.descoped.dc.api.model.Query;
@@ -6,6 +6,17 @@ import io.descoped.dc.api.model.api.Items;
 import io.descoped.dc.api.model.api.StreamItems;
 import io.descoped.dc.core.document.DocumentKind;
 import io.descoped.dc.core.document.DocumentParserFeature;
+import io.descoped.dc.core.engine.Doc;
+import io.descoped.dc.core.engine.EngineEvents;
+import io.descoped.dc.core.engine.EntryLimit;
+import io.descoped.dc.core.engine.Listing;
+import io.descoped.dc.core.engine.Page;
+import io.descoped.dc.core.engine.Places;
+import io.descoped.dc.core.engine.QueryRunner;
+import io.descoped.dc.core.engine.Slot;
+import io.descoped.dc.core.engine.StreamWriter;
+import io.descoped.dc.core.engine.TaskGroup;
+import io.descoped.dc.core.engine.TopicState;
 import io.descoped.dc.core.http.BodyHandler;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;

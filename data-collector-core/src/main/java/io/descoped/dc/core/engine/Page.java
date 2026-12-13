@@ -13,7 +13,7 @@ public final class Page implements Slot.Owner {
     /**
      * What a page tells its feed.
      */
-    interface Listener {
+    public interface Listener {
         /**
          * The page's items are counted.
          *
@@ -74,7 +74,7 @@ public final class Page implements Slot.Owner {
      *
      * @return the variables
      */
-    Map<String, Object> variables() {
+    public Map<String, Object> variables() {
         return variables;
     }
 
@@ -83,7 +83,7 @@ public final class Page implements Slot.Owner {
      *
      * @return the value
      */
-    Object value() {
+    public Object value() {
         return value;
     }
 
@@ -92,19 +92,19 @@ public final class Page implements Slot.Owner {
      *
      * @return the listing, or {@code null} for a page of a dry run
      */
-    Listing listing() {
+    public Listing listing() {
         return listing;
     }
 
-    Fetched fetched() {
+    public Fetched fetched() {
         return fetched;
     }
 
-    void fetched(Fetched response) {
+    public void fetched(Fetched response) {
         this.fetched = response;
     }
 
-    int expected() {
+    public int expected() {
         return positions.size();
     }
 
@@ -132,7 +132,7 @@ public final class Page implements Slot.Owner {
      * @param itemPositions their positions, in the page's order
      * @param skippedCount  how many of them are not written again
      */
-    void expected(List<String> itemPositions, int skippedCount) {
+    public void expected(List<String> itemPositions, int skippedCount) {
         this.positions = List.copyOf(itemPositions);
         this.skipped = skippedCount;
         listener.expected(itemPositions);
@@ -142,16 +142,16 @@ public final class Page implements Slot.Owner {
         return endOfStream;
     }
 
-    void endOfStream() {
+    public void endOfStream() {
         this.endOfStream = true;
     }
 
-    boolean isCut() {
+    public boolean isCut() {
         return cut;
     }
 
     // the entry limit ended the stream in this page, before its last item
-    void cut() {
+    public void cut() {
         this.cut = true;
         this.endOfStream = true;
     }
@@ -161,7 +161,7 @@ public final class Page implements Slot.Owner {
      *
      * @return the value, or {@code null} when there is none
      */
-    Object next() {
+    public Object next() {
         return next;
     }
 
@@ -180,7 +180,7 @@ public final class Page implements Slot.Owner {
      *
      * @return the values by name, in the order written; empty when the pass does not end here or carries none
      */
-    Map<String, Object> carried() {
+    public Map<String, Object> carried() {
         return carried;
     }
 
@@ -189,11 +189,11 @@ public final class Page implements Slot.Owner {
      *
      * @param values the values by name
      */
-    void carried(Map<String, Object> values) {
+    public void carried(Map<String, Object> values) {
         this.carried = Map.copyOf(values);
     }
 
-    boolean isStepsDone() {
+    public boolean isStepsDone() {
         return stepsDone;
     }
 
@@ -203,7 +203,7 @@ public final class Page implements Slot.Owner {
      * @param nextValue its next value, or {@code null}
      * @param stop      whether its stop holds
      */
-    void stepsDone(Object nextValue, boolean stop) {
+    public void stepsDone(Object nextValue, boolean stop) {
         if (!stepsDone) {
             this.next = nextValue;
             this.stops = stop;
@@ -212,33 +212,33 @@ public final class Page implements Slot.Owner {
         }
     }
 
-    boolean isStepsTold() {
+    public boolean isStepsTold() {
         return stepsTold;
     }
 
     // the feed told that the page's steps are done
-    void stepsTold() {
+    public void stepsTold() {
         this.stepsTold = true;
     }
 
-    boolean isComplete() {
+    public boolean isComplete() {
         return complete;
     }
 
-    void complete() {
+    public void complete() {
         stepsDone(next, stops);
         this.complete = true;
         listener.changed();
     }
 
-    Throwable failure() {
+    public Throwable failure() {
         return failure;
     }
 
     /**
      * Makes the page the one whose refusal by a status of its feed's {@code restart when status} starts the pass over.
      */
-    void restartable() {
+    public void restartable() {
         restartable = true;
     }
 
@@ -247,11 +247,11 @@ public final class Page implements Slot.Owner {
      *
      * @return whether it does
      */
-    boolean isRestartable() {
+    public boolean isRestartable() {
         return restartable;
     }
 
-    void fail(Throwable cause) {
+    public void fail(Throwable cause) {
         this.failure = cause;
         listener.changed();
     }

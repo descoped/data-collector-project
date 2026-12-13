@@ -26,7 +26,7 @@ public final class EntryLimit {
     /**
      * An {@code items} step runs.
      */
-    void itemsStep() {
+    public void itemsStep() {
         if (limit != null) {
             count.incrementAndGet();
         }
@@ -37,14 +37,14 @@ public final class EntryLimit {
      *
      * @return whether the stream ends before it
      */
-    boolean isReached() {
+    public boolean isReached() {
         return limit != null && count.get() >= limit;
     }
 
     /**
      * An item starts.
      */
-    void itemStarted() {
+    public void itemStarted() {
         if (count.get() > -1) {
             count.incrementAndGet();
         }

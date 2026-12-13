@@ -49,7 +49,7 @@ public final class TaskGroup implements AutoCloseable {
      * @return the group, owned by the calling thread
      */
     @SuppressWarnings("preview")
-    static TaskGroup independent() {
+    public static TaskGroup independent() {
         settle();
         return new TaskGroup(java.util.concurrent.StructuredTaskScope.open(
                 java.util.concurrent.StructuredTaskScope.Joiner.<Object>allUntil(_ -> false)));

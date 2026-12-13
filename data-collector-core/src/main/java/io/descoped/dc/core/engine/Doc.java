@@ -41,7 +41,7 @@ public final class Doc {
      * @param writer writes the item as the bytes that are stored
      * @return the document
      */
-    static Doc item(Object node, Function<Object, byte[]> writer) {
+    public static Doc item(Object node, Function<Object, byte[]> writer) {
         return new Doc(node, writer, null, null);
     }
 
@@ -68,7 +68,7 @@ public final class Doc {
      *
      * @return the bytes
      */
-    byte[] bytes() {
+    public byte[] bytes() {
         byte[] written = bytes;
         if (written == null && node != null) {
             // two threads may both write the item; the race is benign, since a writer gives the same bytes each time

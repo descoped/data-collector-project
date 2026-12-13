@@ -3,6 +3,7 @@ package io.descoped.dc.core.compile;
 import io.descoped.dc.api.model.Specification;
 import io.descoped.dc.api.plan.Diagnostic;
 import io.descoped.dc.api.plan.ModelChecks;
+import io.descoped.dc.core.api.CarryChecks;
 import io.descoped.dc.core.connector.ConnectorChecks;
 import io.descoped.dc.core.connector.ConnectorProviders;
 import io.descoped.dc.core.fetch.FetcherProviders;

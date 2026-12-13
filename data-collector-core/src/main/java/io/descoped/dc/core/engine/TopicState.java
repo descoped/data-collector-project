@@ -429,7 +429,7 @@ public final class TopicState {
      *
      * @param positions the positions
      */
-    void commit(Collection<String> positions) {
+    public void commit(Collection<String> positions) {
         committed.addAll(positions);
     }
 

@@ -61,7 +61,7 @@ public final class QueryRunner {
      * @param variables the variables, which bindings and names read
      * @return the value, or {@code null}
      */
-    Object value(Query query, Doc document, Doc response, Map<String, Object> variables) {
+    public Object value(Query query, Doc document, Doc response, Map<String, Object> variables) {
         return switch (query) {
             case LanguageQuery language -> language(language, document, response, variables);
             case ResponseBody _ -> new String(readable(response).bytes(), StandardCharsets.UTF_8);
@@ -83,7 +83,7 @@ public final class QueryRunner {
      * @throws QueryException when a whole number is added to a value that is not one; the message never shows the
      *                        value
      */
-    Object next(Next next, String whose, Doc document, Doc response, Map<String, Object> variables) {
+    public Object next(Next next, String whose, Doc document, Doc response, Map<String, Object> variables) {
         Object value = value(next.query(), document, response, variables);
         try {
             return Values.add(value, next.add());
@@ -102,7 +102,7 @@ public final class QueryRunner {
      * @param variables the variables, which bindings and names read
      * @return the text, or {@code null}
      */
-    String text(Query query, Doc document, Doc response, Map<String, Object> variables) {
+    public String text(Query query, Doc document, Doc response, Map<String, Object> variables) {
         return ValueText.of(value(query, document, response, variables));
     }
 
@@ -114,7 +114,7 @@ public final class QueryRunner {
      * @param variables the variables, which bindings read
      * @return the items
      */
-    List<Doc> items(Query split, Doc document, Map<String, Object> variables) {
+    public List<Doc> items(Query split, Doc document, Map<String, Object> variables) {
         if (!(split instanceof LanguageQuery query)) {
             throw new UnsupportedOperationException(NOT_A_LIST);
         }
@@ -132,7 +132,7 @@ public final class QueryRunner {
      * @param items the item stream
      * @return the parser
      */
-    static DocumentParserFeature stream(StreamItems items) {
+    public static DocumentParserFeature stream(StreamItems items) {
         return items.format() == StreamFormat.JSON ? new JsonTokenParser() : new XmlTokenParser();
     }
 
@@ -155,7 +155,7 @@ public final class QueryRunner {
     }
 
     // the failure of a query of a binary document: its kind, never its content
-    static QueryException binary(DocumentKind kind) {
+    public static QueryException binary(DocumentKind kind) {
         return new QueryException(QueryCodes.BINARY_DOCUMENT + ": A query does not read a binary document, and this"
                 + " one is " + kind.label() + ": store keeps it as it is");
     }

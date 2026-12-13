@@ -3,17 +3,17 @@ package io.descoped.dc.core.engine;
 /**
  * An answer with a status of a journey's {@code restart when status} line: to the first request a journey by requests
  * sends after a request an earlier run did ({@link ApiJourneyRun}), or to the first request its steps send in a run that
- * goes on after its hand-over ({@link Functions}). The journey starts over at its first request, in a new pass. It is
- * no failure, and it carries no message of the source. It is not a feed's {@link Restarted}, which a feed takes as its
- * own.
+ * goes on after its hand-over ({@code Functions}, in {@code api}). The journey starts over at its first request, in a
+ * new pass. It is no failure, and it carries no message of the source. It is not a feed's {@code Restarted}, which a
+ * feed takes as its own.
  */
-final class JourneyRestarted extends RuntimeException {
+public final class JourneyRestarted extends RuntimeException {
 
     private static final long serialVersionUID = 1L;
 
     private final int status;
 
-    JourneyRestarted(int status) {
+    public JourneyRestarted(int status) {
         super("restart when status " + status, null, false, false);
         this.status = status;
     }
@@ -23,7 +23,7 @@ final class JourneyRestarted extends RuntimeException {
      *
      * @return the status
      */
-    int status() {
+    public int status() {
         return status;
     }
 
@@ -34,7 +34,7 @@ final class JourneyRestarted extends RuntimeException {
      * @param failure the failure
      * @return the restart, or {@code null} when it is none
      */
-    static JourneyRestarted in(Throwable failure) {
+    public static JourneyRestarted in(Throwable failure) {
         for (Throwable at = failure; at != null; at = at.getCause()) {
             if (at instanceof JourneyRestarted restarted) {
                 return restarted;

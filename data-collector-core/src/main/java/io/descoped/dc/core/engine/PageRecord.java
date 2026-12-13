@@ -13,7 +13,7 @@ import java.util.Objects;
  * <p>
  * It is never compared, so a class, not a record (whose equals would compare the document by its identity).
  */
-final class PageRecord {
+public final class PageRecord {
 
     /**
      * Where a record is among the records of a walk's checkpoint ({@link PageTopic}).

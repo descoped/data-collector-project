@@ -20,6 +20,8 @@ import io.descoped.dc.api.model.journey.AnswerWait;
 import io.descoped.dc.api.model.journey.ByRequests;
 import io.descoped.dc.api.model.journey.Journey;
 import io.descoped.dc.api.model.journey.JourneyRequest;
+import io.descoped.dc.core.api.Functions;
+import io.descoped.dc.core.api.Stops;
 import io.descoped.dc.core.document.DocumentKind;
 import io.descoped.dc.core.http.Headers;
 import io.descoped.dc.core.security.Masking;

@@ -1,11 +1,11 @@
-package io.descoped.dc.core.engine;
+package io.descoped.dc.core.api;
 
 /**
  * The answer to the first request of a feed's pass that starts from what an earlier pass left, refused with a status
  * of its {@code restart when status} line: the feed starts a new pass over ({@link FeedLoop}). It is no failure, and
  * it carries no message of the source.
  */
-final class Restarted extends RuntimeException {
+public final class Restarted extends RuntimeException {
 
     private static final long serialVersionUID = 1L;
 

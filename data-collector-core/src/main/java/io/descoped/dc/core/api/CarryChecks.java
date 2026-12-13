@@ -1,4 +1,4 @@
-package io.descoped.dc.core.compile;
+package io.descoped.dc.core.api;
 
 import io.descoped.dc.api.model.Function;
 import io.descoped.dc.api.model.Specification;
@@ -19,7 +19,7 @@ import java.util.List;
  * so a carried parameter of the specification has no secret name and a default that reads no secret, setting or call
  * ({@link ModelCheckCodes#CARRY_SECRET}).
  */
-final class CarryChecks {
+public final class CarryChecks {
 
     private CarryChecks() {
     }
@@ -30,7 +30,7 @@ final class CarryChecks {
      * @param model the model
      * @return the errors, feed by feed in the order of their carry lines
      */
-    static List<Diagnostic> check(Specification model) {
+    public static List<Diagnostic> check(Specification model) {
         List<Diagnostic> diagnostics = new ArrayList<>();
         Masking masking = Masking.defaults();
         for (Function function : model.functions().values()) {

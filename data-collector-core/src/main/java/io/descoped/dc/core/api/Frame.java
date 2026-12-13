@@ -1,6 +1,10 @@
-package io.descoped.dc.core.engine;
+package io.descoped.dc.core.api;
 
 import io.descoped.dc.api.model.api.Retry;
+import io.descoped.dc.core.engine.Doc;
+import io.descoped.dc.core.engine.Fetched;
+import io.descoped.dc.core.engine.Listing;
+import io.descoped.dc.core.engine.Slot;
 
 import java.util.LinkedHashMap;
 import java.util.Map;

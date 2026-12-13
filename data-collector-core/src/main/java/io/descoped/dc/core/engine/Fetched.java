@@ -43,14 +43,14 @@ public record Fetched(Response response, FetchInfo info, String finalUrl, Shown 
      *
      * @return the body
      */
-    byte[] body() {
+    public byte[] body() {
         return response.body();
     }
 
     /**
      * Deletes the file the body went to, if it did.
      */
-    void deleteFile() {
+    public void deleteFile() {
         delete(file);
     }
 

@@ -71,7 +71,7 @@ public final class StreamWriter {
      * @param owner     told when slots of the page are released, or {@code null}
      * @return the slots, in the same order
      */
-    List<Slot> expect(List<String> positions, Slot.Owner owner) {
+    public List<Slot> expect(List<String> positions, Slot.Owner owner) {
         List<Slot> made = new ArrayList<>(positions.size());
         synchronized (lock) {
             for (String position : positions) {
@@ -89,7 +89,7 @@ public final class StreamWriter {
      *
      * @return the record's slot
      */
-    RecordSlot reserveRecord() {
+    public RecordSlot reserveRecord() {
         RecordSlot slot = new RecordSlot();
         synchronized (lock) {
             slots.add(slot);
@@ -107,7 +107,7 @@ public final class StreamWriter {
      * @throws TerminationException  when the run was stopped: nothing is written after a stop
      * @throws RuntimeException      the store's failure when it refuses the write
      */
-    RecordSlot writeRecord(PageRecord pageRecord) {
+    public RecordSlot writeRecord(PageRecord pageRecord) {
         RecordSlot slot = reserveRecord();
         slot.fill(pageRecord);
         done(slot);
@@ -187,7 +187,7 @@ public final class StreamWriter {
      * @throws TerminationException  when the run was stopped: nothing is written after a stop
      * @throws RuntimeException      the store's failure when it refuses the write
      */
-    void write(RecordSlot slot, PageRecord pageRecord) {
+    public void write(RecordSlot slot, PageRecord pageRecord) {
         Map<Slot.Owner, Integer> released;
         synchronized (lock) {
             control.check();
@@ -229,7 +229,7 @@ public final class StreamWriter {
      * @throws TerminationException  when the run was stopped: nothing is written after a stop
      * @throws RuntimeException      the store's failure when it refuses this publish
      */
-    void done(Slot slot) {
+    public void done(Slot slot) {
         Map<Slot.Owner, Integer> released;
         synchronized (lock) {
             // under the lock: a write that began before the stop ends, and none begins after it
@@ -328,7 +328,7 @@ public final class StreamWriter {
      * @param info    the request of the response the item is from
      * @param state   the item's state
      */
-    void entry(Slot slot, String key, byte[] content, FetchInfo info, Map<String, Object> state) {
+    public void entry(Slot slot, String key, byte[] content, FetchInfo info, Map<String, Object> state) {
         contentStore.bufferPaginationEntryDocument(topic, slot.position(), key, content, info, state);
         slot.stored();
     }
@@ -341,7 +341,7 @@ public final class StreamWriter {
      * @param content the document
      * @param info    the request that fetched it
      */
-    void document(Slot slot, String key, byte[] content, FetchInfo info) {
+    public void document(Slot slot, String key, byte[] content, FetchInfo info) {
         contentStore.bufferDocument(topic, slot.position(), key, content, info);
         slot.stored();
     }

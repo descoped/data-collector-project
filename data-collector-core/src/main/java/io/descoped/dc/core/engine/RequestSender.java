@@ -316,7 +316,7 @@ public final class RequestSender {
      * @param toFile    whether the body goes to a temporary file, for an item stream
      * @return the answer, accepted
      */
-    Fetched send(io.descoped.dc.api.model.api.Request function, String accept, Map<String, Object> variables, Retry retry,
+    public Fetched send(io.descoped.dc.api.model.api.Request function, String accept, Map<String, Object> variables, Retry retry,
                  boolean toFile) {
         return send(function, accept, variables, retry, toFile, null);
     }
@@ -680,7 +680,7 @@ public final class RequestSender {
      * @param variables its variables
      * @return the request
      */
-    Request request(io.descoped.dc.api.model.api.Request function, String accept, Map<String, Object> variables) {
+    public Request request(io.descoped.dc.api.model.api.Request function, String accept, Map<String, Object> variables) {
         Prepared prepared = prepare(function, accept, variables, false);
         return first(prepared, function.login() == null ? null : logins.session(function.login(), this));
     }

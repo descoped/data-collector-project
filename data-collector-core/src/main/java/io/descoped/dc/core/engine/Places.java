@@ -24,7 +24,7 @@ public final class Places {
      *
      * @throws RunFailedException when the thread is interrupted while it waits; its interrupt status is kept
      */
-    void take() {
+    public void take() {
         try {
             places.acquire();
         } catch (InterruptedException e) {
@@ -36,7 +36,7 @@ public final class Places {
     /**
      * Gives a place back.
      */
-    void give() {
+    public void give() {
         places.release();
     }
 }
