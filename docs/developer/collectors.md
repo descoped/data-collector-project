@@ -114,9 +114,9 @@ tests. What each active collector takes:
 | Collector | Beside the kit |
 |---|---|
 | `brreg` | the content store `discarding`, for the live download; Jackson, to read its recordings |
-| `graph` | the simulator `graph` and the reader of API documents `odata` |
+| `graph` | the simulator `graph` and the OData reader (`odata`) |
 | `moveit` | nothing |
-| `confluence` | the reader of API documents `openapi`; Jackson, for its simulator's own test |
+| `confluence` | the OpenAPI reader (`openapi`); Jackson, for its simulator's own test |
 
 Two tests hold the boundary. The collector's own boundary test calls the kit's `PluginBoundary` with the name of its
 tests' module:
@@ -287,10 +287,10 @@ Beside its golden runs, a collector tests what its source needs, each in the pac
   [The test kit](testkit.md#one-page-without-a-run)).
 - **The queries of a text.** `brreg`'s `UpdatesQueryPinsTest` pins the jq queries of the updates feed on a scripted
   feed of its shape.
-- **A draft beside the text.** `graph`'s `DraftedDriveDeltaTest` drafts from Graph's metadata with the reader `odata`,
-  and `confluence`'s `DraftedPagesTest` from an OpenAPI document with the reader `openapi`; each runs the draft
-  against its simulator beside the collector's own text and compares their positions. The reader is found as dc finds
-  it, with the kit's `PluginCheck.provider(ApiDocumentReader.class, module)`. How a draft is made is in
+- **A draft beside the text.** `graph`'s `DraftedDriveDeltaTest` drafts from Graph's metadata with the OData reader
+  (`odata`), and `confluence`'s `DraftedPagesTest` from an OpenAPI document with the OpenAPI reader (`openapi`); each
+  runs the draft against its simulator beside the collector's own text and compares their positions. The reader is found
+  as dc finds it, with the kit's `PluginCheck.provider(ApiDocumentReader.class, module)`. How a draft is made is in
   [Drafts](../user/drafts.md).
 - **What a credential reaches.** `confluence`'s `DownloadTest` holds that the bearer token never reaches the file host
   a download is redirected to.

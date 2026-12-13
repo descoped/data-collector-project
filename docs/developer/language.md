@@ -617,7 +617,7 @@ or a token in a header and a client certificate are written with the names of th
 comment says what to write instead. What the document leaves open is a note at its place (`PrintNotes`), and what a
 person must act on before the draft runs is a warning too. It takes only from the root and the API's model, and no
 package takes from it (`DslModelBoundTest`). The readers of API documents that give the outline are plug-ins
-(`plugins/draft-odata`, `plugins/draft-openapi`, [plug-ins](plugins.md#a-reader-of-api-documents)), and the image's
+(`plugins/apidoc-odata`, `plugins/apidoc-openapi`, [plug-ins](plugins.md#a-reader-of-api-documents)), and the image's
 `draft` command runs a reader, drafts, prints and checks the draft ([drafts](../user/drafts.md)).
 `SpecificationDraftsTest` keeps golden drafts, and `GeneratedDraftsTest` drafts 200 made-up outlines (20 in the fast
 tier of the build; seed 1; `-Ddraft.seed=… -Ddraft.case=…` runs one again, `-Ddraft.cases=…` more), each of which must

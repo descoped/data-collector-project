@@ -78,8 +78,8 @@ path. The integration tests and the collectors have tests only.
 | `data-collector-fetcher-browser` (`plugins/fetcher-browser`) | `io.descoped.dc.fetch.browser` | Fetcher `browser`: a page rendered by Lightpanda over the Chrome DevTools Protocol, its own requests admitted by dc's host limiter, and a journey's session in Chromium. |
 | `data-collector-connector-sharepoint` (`plugins/connector-sharepoint`) | `io.descoped.dc.connector.sharepoint` | Connector `sharepoint 1`: the sites of SharePoint Online through Microsoft Graph, their drives and files by delta links, lists, pages and versions, and who has access, through Graph and SharePoint's REST API. |
 | `data-collector-limits-postgres` (`plugins/limits-postgres`) | `io.descoped.dc.limits.postgres` | Store of host state `postgres`: the budgets and leases of several instances of dc in PostgreSQL 18. |
-| `data-collector-draft-odata` (`plugins/draft-odata`) | `io.descoped.dc.draft.odata` | Reader of API documents `odata`: an OData CSDL XML `$metadata` read into the outline a draft is made from. |
-| `data-collector-draft-openapi` (`plugins/draft-openapi`) | `io.descoped.dc.draft.openapi` | Reader of API documents `openapi`: an OpenAPI 3.0 or 3.1 document, JSON or YAML, read into the same outline. |
+| `data-collector-apidoc-odata` (`plugins/apidoc-odata`) | `io.descoped.dc.apidoc.odata` | The OData reader (`odata`): an OData CSDL XML `$metadata` read into the outline a draft is made from. |
+| `data-collector-apidoc-openapi` (`plugins/apidoc-openapi`) | `io.descoped.dc.apidoc.openapi` | The OpenAPI reader (`openapi`): an OpenAPI 3.0 or 3.1 document, JSON or YAML, read into the same outline. |
 | `data-collector-server-base` | `io.descoped.dc.server.base` | The Undertow application: discovery of components, services and controllers, authentication, routing, CORS, health and Prometheus metrics. |
 | `data-collector-server` | `io.descoped.dc.server` | The server: plug-in layers, tasks, the check and the dry run of specifications, the language's features, the host limiter's endpoints, the store of host state, integrity check and recovery. The main class is `io.descoped.dc.server.Server`; the image's other commands are `CheckSpecifications` and `DraftSpecification`. |
 | `data-collector-testutils` | none (class path) | The test harness of dc's own tests: the embedded test server, its client and authenticator, the event feed of core's and the server's tests (`EventFeed`), a site of the kit on a host of a test (`Sites`), the test fetchers `files 1` and `scripted 1`, and the test connectors `catalog 1` and `probe 1`. No plug-in's or collector's tests use it. |
@@ -131,8 +131,8 @@ flowchart BT
         browser["fetcher-browser"]
         sharepoint["connector-sharepoint"]
         postgres["limits-postgres"]
-        odata["draft-odata"]
-        openapi["draft-openapi"]
+        odata["apidoc-odata"]
+        openapi["apidoc-openapi"]
     end
     base["server-base<br/>io.descoped.dc.server.base"]
     server["server<br/>io.descoped.dc.server"]

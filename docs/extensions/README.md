@@ -30,7 +30,7 @@ The plug-ins of this repository that add words, each in the server image:
 
 The image's other plug-ins add no words, so they have no reference here: the content stores `rawdata` and
 `discarding`, the store of host state `postgres` ([Running dc](../user/operations.md#adding-plug-ins)), and the
-readers of API documents `odata` and `openapi` ([Drafting from an API document](../user/drafts.md)).
+OData and OpenAPI readers of API documents (`odata`, `openapi`) ([Drafting from an API document](../user/drafts.md)).
 
 A deployment may load other plug-ins, whose languages are in their own references. A server gives the JSON document of
 every feature it has ([The language](../user/rest-api.md#the-language)).

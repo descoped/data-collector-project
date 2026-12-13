@@ -620,12 +620,12 @@ still reads back to the model. A note with a line break (`print.note-line`), or 
 ### Drafting a model from an API document
 
 `SpecificationDrafts.draft(outline, choices)` (package `io.descoped.dc.dsl.model.draft`) turns the outline a reader of
-API documents gives (`ApiDocumentReader.read`, of the plug-in API) into a `Draft`: the model, its notes and its
-warnings (`draft.*` codes of `DraftCodes`). `DraftChoices` gives the specification's id and topic. It is a pure
-function and fetches nothing. The application prints the draft with its notes, reads the text back and checks it, as
-the image's `draft` command does ([drafts](../user/drafts.md)). The readers `odata` and `openapi` are plug-ins
-([writing plug-ins](plugins.md#a-reader-of-api-documents)), found on the path as the other providers are. The test
-kit's `Drafts` does the same steps in a test ([the test kit](testkit.md#contracts-and-drafts)).
+API documents gives (`ApiDocumentReader.read`, of the plug-in API) into a `Draft`: the model, its notes and its warnings
+(`draft.*` codes of `DraftCodes`). `DraftChoices` gives the specification's id and topic. It is a pure function and
+fetches nothing. The application prints the draft with its notes, reads the text back and checks it, as the image's
+`draft` command does ([drafts](../user/drafts.md)). The OData and OpenAPI readers (`odata`, `openapi`) are plug-ins
+([writing plug-ins](plugins.md#a-reader-of-api-documents)), found on the path as the other providers are. The test kit's
+`Drafts` does the same steps in a test ([the test kit](testkit.md#contracts-and-drafts)).
 
 ### Formatting a text
 

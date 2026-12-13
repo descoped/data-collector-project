@@ -42,7 +42,7 @@
              collector's own text -->
         <dependency>
             <groupId>io.descoped.dc</groupId>
-            <artifactId>data-collector-draft-openapi</artifactId>
+            <artifactId>data-collector-apidoc-openapi</artifactId>
             <version>${project.version}</version>
             <scope>test</scope>
         </dependency>

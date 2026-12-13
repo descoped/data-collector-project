@@ -111,9 +111,9 @@ public final class PluginBoundary {
     private static final String SIMULATOR_ARTIFACT = "data-collector-simulator-";
     // the plug-ins of dc, by the kinds of the plug-in API: their artifacts and their modules
     private static final Pattern PLUG_IN_ARTIFACT = Pattern.compile(
-            "data-collector-(content-store|query|fetcher|connector|draft|limits)-[a-z0-9-]+");
+            "data-collector-(content-store|query|fetcher|connector|apidoc|limits)-[a-z0-9-]+");
     private static final Pattern PLUG_IN_MODULE = Pattern.compile(
-            "io\\.descoped\\.dc\\.(content|query|fetcher|connector|draft|limits)\\.[a-z0-9_.]+");
+            "io\\.descoped\\.dc\\.(content|query|fetcher|connector|apidoc|limits)\\.[a-z0-9_.]+");
 
     private static final Set<String> TEST_KIT_MODULES = Set.of("io.descoped.dc.testkit", "io.descoped.dc.testkit.base");
     // the elements of an effective POM that hold the arguments of a JVM or a compiler

@@ -88,7 +88,7 @@ Hub ([Running dc](../user/operations.md#the-image)). How a release is made is in
 | `data-collector-testkit-base` | the tests of a plug-in: the simulated sources and their host, the contracts, the documents of its feature, its boundary and its load as the server loads it, test keys, golden files, the captured log and the heap canary | the packages `io.descoped.dc.testkit.simulator`, `.contract`, `.language`, `.plugin`, `.key`, `.golden`, `.stream`, `.content`, `.log` and `.heap`, held by `TestKitBaseApiTest` |
 | `data-collector-content-store-rawdata` | the content store `rawdata`, which the test kit runs a case with and an application may write with | it exports nothing and is found as a provider; its provider name and configuration keys ([Configuration](../user/configuration.md)) |
 | `data-collector-content-store-discarding` | the content store `discarding`, the default of a `Worker` built without a content store setting; a SNAPSHOT, which the BOM does not manage | it exports nothing; it is found as a provider |
-| `data-collector-query-css`, `data-collector-fetcher-browser`, `data-collector-limits-postgres`, `data-collector-connector-sharepoint`, `data-collector-draft-odata`, `data-collector-draft-openapi` | the query language `css`, the fetcher `browser`, the store of host state `postgres`, the connector `sharepoint` and the readers of API documents `odata` and `openapi`; SNAPSHOTs, which the BOM does not manage (all are in the image) | they export nothing; they are found as providers |
+| `data-collector-query-css`, `data-collector-fetcher-browser`, `data-collector-limits-postgres`, `data-collector-connector-sharepoint`, `data-collector-apidoc-odata`, `data-collector-apidoc-openapi` | the query language `css`, the fetcher `browser`, the store of host state `postgres`, the connector `sharepoint` and the OData and OpenAPI readers of API documents (`odata`, `openapi`); SNAPSHOTs, which the BOM does not manage (all are in the image) | they export nothing; they are found as providers |
 | `data-collector-server` | the server; in the image only | no part of the SDK |
 
 The text a reader of `data-collector-dsl-model` or the parser of `data-collector-dsl` accepts follows the features of
@@ -270,7 +270,7 @@ exists for one vendor, product or domain, it is a plug-in.
 
 The plug-ins of this repository keep to that. Each of them (`plugins/<kind>-<name>`: the two content stores,
 `data-collector-query-css`, `data-collector-fetcher-browser`, `data-collector-limits-postgres`,
-`data-collector-connector-sharepoint`, `data-collector-draft-odata` and `data-collector-draft-openapi`) requires
+`data-collector-connector-sharepoint`, `data-collector-apidoc-odata` and `data-collector-apidoc-openapi`) requires
 `io.descoped.dc.api` and its own libraries, and nothing of core. The language `css` is the one exception of a kind: core
 knows its name, because a crawl's `follow links in css '...'` takes it, but it names no module or class of the plug-in.
 

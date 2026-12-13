@@ -318,12 +318,12 @@ class PluginBoundaryTest {
     void aCollectorsTestsMayUseDcsPlugIns(@TempDir Path build) throws IOException {
         String pom = """
                 <dependencies><dependency><groupId>io.descoped.dc</groupId>
-                  <artifactId>data-collector-draft-openapi</artifactId><scope>test</scope></dependency>
+                  <artifactId>data-collector-apidoc-openapi</artifactId><scope>test</scope></dependency>
                 </dependencies>
                 """;
         String tree = """
                 ,
-                {"groupId": "io.descoped.dc", "artifactId": "data-collector-draft-openapi", "scope": "test",
+                {"groupId": "io.descoped.dc", "artifactId": "data-collector-apidoc-openapi", "scope": "test",
                  "children": []},
                 {"groupId": "io.descoped.dc", "artifactId": "data-collector-query-css", "scope": "test",
                  "children": []}
@@ -331,17 +331,17 @@ class PluginBoundaryTest {
         layOut(build, "io.descoped.dc.collectors", pom, tree);
 
         PluginBoundary.assertHeld(MODULE, build);
-        assertEquals(List.of(), PluginBoundary.arguments("--add-modules io.descoped.dc.draft.openapi", MODULE, true));
+        assertEquals(List.of(), PluginBoundary.arguments("--add-modules io.descoped.dc.apidoc.openapi", MODULE, true));
 
         layOut(build, "org.example", pom, tree);
         AssertionFailedError plugIn = assertThrows(AssertionFailedError.class,
                 () -> PluginBoundary.assertHeld(MODULE, build));
-        assertTrue(plugIn.getMessage().contains("the build depends on data-collector-draft-openapi in scope test"),
+        assertTrue(plugIn.getMessage().contains("the build depends on data-collector-apidoc-openapi in scope test"),
                 plugIn::getMessage);
-        assertTrue(plugIn.getMessage().contains("project/dependencies/dependency is data-collector-draft-openapi"),
+        assertTrue(plugIn.getMessage().contains("project/dependencies/dependency is data-collector-apidoc-openapi"),
                 plugIn::getMessage);
-        assertEquals(List.of("gives a module of dc: --add-modules io.descoped.dc.draft.openapi"),
-                PluginBoundary.arguments("--add-modules io.descoped.dc.draft.openapi", MODULE));
+        assertEquals(List.of("gives a module of dc: --add-modules io.descoped.dc.apidoc.openapi"),
+                PluginBoundary.arguments("--add-modules io.descoped.dc.apidoc.openapi", MODULE));
 
         layOut(build, "io.descoped.dc.collectors", "", """
                 ,

@@ -166,13 +166,13 @@ A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2
   needs (the order, the version of an entry, what to select, the page size, the limits, a login it cannot write) and
   a warning with a `draft.*` code for each; it is checked as `PUT /tasks` checks a text, and the exit status is the
   check's. Nothing the document names is fetched.
-- The reader `odata` (`data-collector-draft-odata`, a plug-in the image ships) reads OData CSDL XML 4.0 and
+- The OData reader `odata` (`data-collector-apidoc-odata`, a plug-in the image ships) reads OData CSDL XML 4.0 and
   4.01 (`$metadata`): entity sets, singletons and their navigation, keys, the next link, change tracking by a delta
   link (an annotation, or a bound function `delta`), with `restart when status 410` for a delta link the service has
   forgotten, a version from `Core.OptimisticConcurrency` or an `eTag`, and the logins of the Authorization
   vocabulary. No DOCTYPE or external entity is read.
-- The reader `openapi` (`data-collector-draft-openapi`, a plug-in the image ships, with Jackson's YAML module and
-  SnakeYAML) reads OpenAPI 3.0 and 3.1, JSON or YAML: the paths whose `get` answers a
+- The OpenAPI reader `openapi` (`data-collector-apidoc-openapi`, a plug-in the image ships, with Jackson's YAML
+  module and SnakeYAML) reads OpenAPI 3.0 and 3.1, JSON or YAML: the paths whose `get` answers a
   list, paged by a next link, a cursor sent back as a parameter, an offset and a limit, or a page and a size, as
   `x-ms-pageable` or `x-speakeasy-pagination` declares or the names suggest (each comment says which); a key and a
   version chosen by their names; the logins of the `securitySchemes` an operation requires (`oauth2` client
@@ -378,7 +378,7 @@ A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2
   `CapturedLog` holds a Log4j appender instead of being one, so no logging library's type is in the kit's API.
 - The plug-ins of this repository are under `plugins/`, each in a folder of its kind and name:
   `plugins/content-store-discarding`, `content-store-rawdata`, `query-css`, `limits-postgres`, `fetcher-browser`,
-  `connector-sharepoint`, `draft-odata` and `draft-openapi`. Their module names, artifact ids
+  `connector-sharepoint`, `apidoc-odata` and `apidoc-openapi`. Their module names, artifact ids
   (`data-collector-<kind>-<name>`) and packages are the same; a build of one names its folder, as
   `./mvnw package -pl plugins/limits-postgres -am`.
 - A plug-in template, `examples/plugin-template`: the query language `lines`, written as someone outside this
@@ -440,21 +440,21 @@ A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2
   read. `page-test.dc`, the text the server's tests run against the test server, is in the server's test resources:
   the server's jar no longer carries it, and its module opens no package of resources.
 - Each collector ([collectors]) is a module of tests alone on the test kit (`collectors/<name>`, artifact
-  `data-collector-collectors-<name>`, its tests the named module `io.descoped.dc.collectors.<name>.tests`), read in
-  its one folder: its README, its `specs/`, its tests by feature, its recordings or its simulator (package
-  `simulator`), its golden runs and its live tests. The collectors' POM gives them their group and that none is
-  published, nothing else. Two are new: Brønnøysundregistrene's Enhetsregisteret (`collectors/brreg`: its three
-  specifications, their golden runs against answers recorded from the register, the dry runs of a page, the pins of
-  the updates feed's queries, the live tests and the host limiter's soak run) and Microsoft Graph (`collectors/graph`:
-  the delta of a drive, its golden runs, and the draft of the same from Graph's metadata with the reader `odata`).
-  MOVEit, Confluence Cloud, and FREG, Sirius, Toll TVINN and Altinn 3, kept as deprecated prior art, moved onto the
-  kit: each simulator (`MoveItTransfer`, `SiriusSource`, `ClearanceFeed`, `Altinn3Platform`, `Folkeregisteret`, and
-  Confluence's `AtlassianIssuer`, `ConfluenceGateway` and `ConfluenceFiles`) is a simulated source served by each case,
-  the Maskinporten logins go to `simulators/maskinporten`, and the certificate bundles are made by `TestKey`. Toll
-  TVINN's Java names are `tolltvinn` and `TollTvinn`, Altinn 3's `altinn3` and `Altinn3`, though Altinn 3's module is
+  `data-collector-collectors-<name>`, its tests the named module `io.descoped.dc.collectors.<name>.tests`), read in its
+  one folder: its README, its `specs/`, its tests by feature, its recordings or its simulator (package `simulator`), its
+  golden runs and its live tests. The collectors' POM gives them their group and that none is published, nothing else.
+  Two are new: Brønnøysundregistrene's Enhetsregisteret (`collectors/brreg`: its three specifications, their golden runs
+  against answers recorded from the register, the dry runs of a page, the pins of the updates feed's queries, the live
+  tests and the host limiter's soak run) and Microsoft Graph (`collectors/graph`: the delta of a drive, its golden runs,
+  and the draft of the same from Graph's metadata with the OData reader `odata`). MOVEit, Confluence Cloud, and FREG,
+  Sirius, Toll TVINN and Altinn 3, kept as deprecated prior art, moved onto the kit: each simulator (`MoveItTransfer`,
+  `SiriusSource`, `ClearanceFeed`, `Altinn3Platform`, `Folkeregisteret`, and Confluence's `AtlassianIssuer`,
+  `ConfluenceGateway` and `ConfluenceFiles`) is a simulated source served by each case, the Maskinporten logins go to
+  `simulators/maskinporten`, and the certificate bundles are made by `TestKey`. Toll TVINN's Java names are `tolltvinn`
+  and `TollTvinn`, Altinn 3's `altinn3` and `Altinn3`, though Altinn 3's module is
   `io.descoped.dc.collectors.altinn.tests`, as javac's lint refuses a part of a module's name that ends in a digit.
-  Confluence collects a site into one topic, in full and then by what changed since each listing's run before; its
-  tests run on the simulator's clock, and its draft test finds the reader `openapi` as dc does
+  Confluence collects a site into one topic, in full and then by what changed since each listing's run before; its tests
+  run on the simulator's clock, and its draft test finds the OpenAPI reader (`openapi`) as dc does
   (`PluginCheck.provider`).
 - The golden runs of the collectors run on the module path, against sources served by the kit's host: their files now
   have the `User-Agent` `data-collector/*` and no `Connection: keep-alive`, and nothing else changed. Those of
@@ -517,12 +517,12 @@ A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2
 **Platform and image** ([administration])
 
 - The image ships every plug-in of `plugins/`, as runtime dependencies of the server on its module path: the content
-  store `discarding`, the store of host state `postgres`, the connector `sharepoint 1` and the readers `odata` and
-  `openapi` (with Jackson's YAML module and SnakeYAML) join `rawdata`, `css` and `browser`. Nothing is mounted to draft
-  from an API document, and `GET /language` lists `sharepoint 1`. `rawdata` is still the content store and `local` the
-  store of host state until an operator names another (`data.collector.content.store`, `data.collector.limits.store`).
-  `/opt/dc/plugins` stays, empty, for the plug-ins of others, and a plug-in there cannot take the name of one the image
-  ships.
+  store `discarding`, the store of host state `postgres`, the connector `sharepoint 1` and the OData and OpenAPI readers
+  (`odata`, `openapi`) (with Jackson's YAML module and SnakeYAML) join `rawdata`, `css` and `browser`. Nothing is
+  mounted to draft from an API document, and `GET /language` lists `sharepoint 1`. `rawdata` is still the content store
+  and `local` the store of host state until an operator names another (`data.collector.content.store`,
+  `data.collector.limits.store`). `/opt/dc/plugins` stays, empty, for the plug-ins of others, and a plug-in there cannot
+  take the name of one the image ships.
 - safe-buffers, the guarded memory and OpenSSL of secrets-client and encryption-util, is 0.3.0, and the BOM manages
   it, so an application and a plug-in's tests get the version dc runs with (the released secrets-client and
   encryption-util name 0.1.0). dc uses none of what 0.2.0 and 0.3.0 changed; a TLS connection of the Google and AWS

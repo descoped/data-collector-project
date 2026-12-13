@@ -181,9 +181,9 @@ header values of a `429`, and a page size of 4 whatever the `limit` (the documen
 
 ## The simulator and the tests
 
-The module is a module of tests alone, on dc's test kit (`src/test/java/module-info.java`), and takes nothing else of
-dc but, in its tests, the reader `openapi` (`ConfluenceBoundaryTest`). Each test makes its own simulated Atlassian
-(`simulator.Atlassian`), whose three simulated sources a case serves for the origins the texts reach:
+The module is a module of tests alone, on dc's test kit (`src/test/java/module-info.java`), and takes nothing else of dc
+but, in its tests, the OpenAPI reader `openapi` (`ConfluenceBoundaryTest`). Each test makes its own simulated
+Atlassian (`simulator.Atlassian`), whose three simulated sources a case serves for the origins the texts reach:
 
 - `AtlassianIssuer`, `https://auth.atlassian.com`, on the kit's `OAuthIssuer`: the metadata as Atlassian publishes
   it, and the token endpoint of the client credentials grant, which takes the client by HTTP Basic or in the form.
@@ -212,7 +212,7 @@ the simulated Atlassian, with its secrets and their bindings):
 | `changes.ChangesGoldenRunTest` | a window the task gives with `since`; two later runs after the site changed, the second closer to the first than the ten minutes of overlap: only the new positions and their calls, nothing twice (`confluence-changed`) |
 | `download.DownloadTest` | the bearer token never reaches the file host, by either text; each file is under its attachment's position with its final URL; the large one has no file; a file host that wants the bearer token fails the run and gets none |
 | `limits.LimitsTest` | a `429` within `retry-after.max` is waited and the stream is the golden one; one past it fails the run and names the key, and the next run resumes the harvest in the same topic, which then holds the golden stream |
-| `draft.DraftedPagesTest` | the draft of `GET /pages` by the reader `openapi` (found as dc finds it, `PluginCheck.provider`), from a document made up in the shape of the published v2 file (`src/test/resources/documents/confluence-shaped.json`, a copy of the reader's own with its notice beside it, since Atlassian's terms grant no licence to keep a cut), run against the simulator beside this collector's text: it lists the default statuses by id to the last page; given this text's status, sort, body and key, it gives the same positions of pages in the same order; a later run of it asks its last page again; the test's comment lists the differences |
+| `draft.DraftedPagesTest` | the draft of `GET /pages` by the OpenAPI reader `openapi` (found as dc finds it, `PluginCheck.provider`), from a document made up in the shape of the published v2 file (`src/test/resources/documents/confluence-shaped.json`, a copy of the reader's own with its notice beside it, since Atlassian's terms grant no licence to keep a cut), run against the simulator beside this collector's text: it lists the default statuses by id to the last page; given this text's status, sort, body and key, it gives the same positions of pages in the same order; a later run of it asks its last page again; the test's comment lists the differences |
 
 The golden files are rewritten with `-Dgolden.update=true`; read their diff.
 

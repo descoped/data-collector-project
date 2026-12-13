@@ -305,7 +305,7 @@ In a properties file a backslash in `data.collector.server.cors.allow.origin` is
 
 The image has dc's own plug-ins beside the server, and they need no key: the content stores `rawdata` and
 `discarding`, the store of host state `postgres`, the query language `css`, the fetcher `browser`, the connector
-`sharepoint` and the readers of API documents `odata` and `openapi`.
+`sharepoint` and the OData and OpenAPI readers of API documents (`odata`, `openapi`).
 [Operations](operations.md#adding-plug-ins) tells how to add a plug-in. The check of specification files and the draft
 command of the image read this key too, so they work with the plug-ins the server has. A plug-in may read keys of its
 own, which its documentation names.
