@@ -116,7 +116,8 @@ async function highlight(lang: string, escaped: string, title?: string): Promise
   // commands and their answers, and a block of text (a message, a log) wrap their long lines; code keeps its lines
   // and scrolls sideways.
   const kind = lang === 'http' ? ' code-answer code-wrap' : !label || lang === 'console' ? ' code-wrap' : ''
-  return `<div class="code-block${kind}"><div class="code-head"><span class="code-lang">${title ? escape(decode(title)) : (label ?? 'Text')}</span></div>${pre}</div>`
+  // The bar's label and copy button are the site's, not the document's: the search index leaves them out
+  return `<div class="code-block${kind}"><div class="code-head" data-pagefind-ignore><span class="code-lang">${title ? escape(decode(title)) : (label ?? 'Text')}</span></div>${pre}</div>`
 }
 
 /** Replaces each match of a pattern by what an async function makes of it */
@@ -193,7 +194,8 @@ function markKeys(html: string): string {
  * The HTML of a page as krantho renders its markdown, made ready to show:
  *
  * - every heading gets the id GitHub gives it (github-slugger, the algorithm GitHub uses), so a link such as
- *   `concepts.md#the-stream-and-its-guarantees` leads to the same place on the site as on GitHub;
+ *   `concepts.md#the-stream-and-its-guarantees` leads to the same place on the site as on GitHub, and a search result
+ *   in a section leads to its heading (its `#` is left out of the search index);
  * - a ```mermaid block becomes a `<pre class="mermaid">` with its source, which the page draws in the browser;
  * - every other code block is coloured by its language when the site is built (`highlight`);
  * - an SVG figure of docs/ is put into the page itself (`inlineFigures`);
@@ -207,7 +209,7 @@ export async function prepareHtml(source: string): Promise<{ html: string; toc: 
     const text = decode(inner.replace(/<[^>]+>/g, ''))
     const id = slugger.slug(text)
     if (level === '2' || level === '3') toc.push({ id, text, level: Number(level) as 2 | 3 })
-    return `<h${level} id="${id}"><a class="anchor" href="#${id}" aria-hidden="true" tabindex="-1">#</a>${inner}</h${level}>`
+    return `<h${level} id="${id}"><a class="anchor" href="#${id}" aria-hidden="true" tabindex="-1" data-pagefind-ignore>#</a>${inner}</h${level}>`
   })
   let hasFigures = false
   html = html.replace(/<pre><code class="language-mermaid">([\s\S]*?)<\/code><\/pre>/g, (_, code: string) => {
