@@ -737,6 +737,8 @@ A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2
 
 ### Fixed
 
+- The address guard refuses the IPv6 metadata addresses of Google Cloud (`fd20:ce::254`) and Oracle Cloud
+  (`fd00:c1::a9fe:a9fe`) for a host the text writes too, as it refuses `169.254.169.254`.
 - The test kit's simulated sources answer at once on Linux: an answer's head and body went out as two small
   writes, and the second waited for the client's delayed ACK, 40 ms, which the host limiter took for a slow host.
 - A feed that a list calls after its items, read ahead, no longer fails the run when its first page is complete while
