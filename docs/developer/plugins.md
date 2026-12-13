@@ -1193,9 +1193,10 @@ such as the host a download is redirected to; `settings()`, the configuration ke
 `incremental()`, `false` for a connector whose source cannot tell what changed; `logins()`, the `oauth` logins the
 text declares, each a client secret by name and the `OAuthIssuer` that takes it, which the case serves on the issuer's
 origin with the secret bound to it (two issuers have different paths, and `tokenPrefix` tells their tokens apart);
-`loggers()`, the connector's package and dc's engine by default. The test connector `catalog 1` holds the contract
-with two logins: the block's, and `pages with auth reader at "https://pages.test"` for the pages of the books, at an
-origin the reader's login lists.
+`loggers()`, the connector's package, dc's engine and dc's connectors (`io.descoped.dc.core.engine` and
+`io.descoped.dc.core.connector`, where a walk's lines are logged) by default. The test connector `catalog 1` holds the
+contract with two logins: the block's, and `pages with auth reader at "https://pages.test"` for the pages of the books,
+at an origin the reader's login lists.
 
 | Test | Holds |
 |---|---|
