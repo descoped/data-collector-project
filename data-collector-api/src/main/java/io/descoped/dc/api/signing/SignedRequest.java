@@ -38,7 +38,7 @@ public final class SignedRequest {
     }
 
     /**
-     * The method, in capitals: {@code GET}, {@code POST}, {@code PUT} or {@code DELETE}.
+     * The method, in capitals: {@code GET}, {@code HEAD}, {@code POST}, {@code PUT} or {@code DELETE}.
      *
      * @return the method
      */

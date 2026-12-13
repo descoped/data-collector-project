@@ -1258,13 +1258,19 @@ public final class RequestSender {
             return build(first(), session, signature);
         }
 
-        // the request of a hop with the headers of a session of its login, or without, and the signature last; a get
-        // of a crawl that asks before it renders is a HEAD
+        // the method a hop is sent with: a get of a connector's HEAD, or of a crawl that asks before it renders, is a
+        // HEAD, which the model's methods cannot say. The limiter, the signer and a DPoP proof are told this one
+        String sentMethod(Hop hop) {
+            return hop.method() == Method.GET && (head || crawling != null && crawling.head())
+                    ? "HEAD" : hop.method().name();
+        }
+
+        // the request of a hop with the headers of a session of its login, or without, and the signature last
         Request build(Hop hop, LoginSessions.Session session, Map<String, String> signature) {
             Request.Builder builder = Request.newRequestBuilder();
             switch (hop.method()) {
                 case GET -> {
-                    if (head || crawling != null && crawling.head()) {
+                    if (sentMethod(hop).equals("HEAD")) {
                         builder.HEAD();
                     } else {
                         builder.GET();
@@ -1288,7 +1294,7 @@ public final class RequestSender {
                     .add(header.getValue()));
             // a secret an argument of the signer reads, and a key it signs with, must be bound to the request's origin,
             // checked before it is read
-            return credentials.signing().sign(signer, variables, new SignedRequest(hop.method().name(),
+            return credentials.signing().sign(signer, variables, new SignedRequest(sentMethod(hop),
                     URI.create(request.url()), headers, bodyBytes(hop)), secret -> requireBound(List.of(secret),
                     hop.url()), key -> credentials.secrets().requireSigns(key, hop.url()));
         }
@@ -1822,9 +1828,7 @@ public final class RequestSender {
             RunLimits.Pass pass;
             try {
                 // costed by the method it is sent with: a crawl's question before it renders is a HEAD
-                boolean head = hop.method() == Method.GET && (prepared.head
-                        || prepared.crawling != null && prepared.crawling.head());
-                pass = limits.enter(hop.url(), head ? "HEAD" : hop.method().name());
+                pass = limits.enter(hop.url(), prepared.sentMethod(hop));
                 lastPass = pass;
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
@@ -1966,7 +1970,8 @@ public final class RequestSender {
             // a 401 that renews the login is its expiry; one after the login was renewed ends the request: a refusal
             boolean renews = !statusless && isUnauthorized(response) && !renewed;
             Signals signals = limits.signals(hop.url());
-            boolean unsized = prepared.ofALogin || prepared.crawling != null && !prepared.crawling.sized();
+            boolean unsized = prepared.ofALogin || prepared.crawling != null && !prepared.crawling.sized()
+                    || prepared.sentMethod(hop).equals("HEAD");
             return Outcomes.of(status, response.headers().asMap(), type, firstBytes(response), size(response),
                     accepts, renews, unsized ? signals.ofALogin() : signals, Instant.now());
         }
@@ -2019,7 +2024,7 @@ public final class RequestSender {
                     added.putAll(prepared.sign(hop, sent, sending));
                 }
                 if (sent != null && sent.bound()) {
-                    added.put(LoginSessions.DPOP_HEADER, sent.proof(hop.method().name(), hop.url()));
+                    added.put(LoginSessions.DPOP_HEADER, sent.proof(prepared.sentMethod(hop), hop.url()));
                 }
                 signedNames = added.keySet();
                 return prepared.build(hop, sent, added);

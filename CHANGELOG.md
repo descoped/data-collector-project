@@ -737,6 +737,9 @@ A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2
 
 ### Fixed
 
+- A connector's `Ask.head` is signed and proven as the `HEAD` it is: a signer's `SignedRequest.method()` and a DPoP
+  proof's `htm` said `GET`, so a signed source or a `bind dpop` resource refused every one. A `HEAD` answer is not read
+  for its size either, so `blocked when body under` no longer blocks the host on a `200` with no body.
 - A worker with a certificate bundle, and an `oauth` login that proves its client by `tls_client_auth`, offer TLS 1.3
   as well as TLS 1.2; the bundle's context offered TLS 1.2 only, so a source or issuer that takes TLS 1.3 only failed
   every handshake.
