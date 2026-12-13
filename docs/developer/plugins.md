@@ -1042,6 +1042,7 @@ fetcher: one fetcher per run, each attempt on a thread of its own, interrupted a
 - a timeout honoured, and an interrupt answered;
 - no redirect followed, and the request's headers only to the request's origin;
 - a secret header in no log line, message, detail or document;
+- a body over `maxBodyBytes()` refused with a `BodyTooLargeException` that shows no secret;
 - what is fetched has what dc and the manifest read;
 - a request of its own admitted before it is sent, its answer told and its place given back before the fetch returns;
 - a session that types a secret only where it may go, reads no page it typed into, and catches its redirect.
