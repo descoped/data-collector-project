@@ -737,6 +737,9 @@ A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2
 
 ### Fixed
 
+- A document stored under the content key `manifest.json` is refused (a `store` whose key is that, an item named so)
+  and fails the run: before, the manifest dc writes under that key replaced the document in both content stores, and
+  the position was published without it and with no error.
 - `PUT /tasks` answers 400 for a topic of 95 to 100 characters: before, it started the task and every run of it failed,
   because its page topic (the topic and `-pages`) is not a topic name. A task's topic has at most 94 characters.
 - An integrity check that fails ends `FAILED` and its topic can be checked again: before, it ended `CLOSED` with the

@@ -335,6 +335,29 @@ public abstract class ContentStoreContract {
     }
 
     /**
+     * {@code manifest.json} is the store's own content key: the store writes its manifest there at publish. A
+     * document under that key is refused in every store, with nothing buffered, and never replaced by the manifest
+     * with no error.
+     */
+    @Test
+    public void thatTheManifestsContentKeyIsRefusedForADocument() {
+        try (ContentStore store = store()) {
+            byte[] content = bytes("x");
+            FetchInfo request = request();
+            refused(IllegalArgumentException.class, "a document under the manifest's key", () -> store.bufferDocument(TOPIC, "1", MANIFEST, content, request));
+            refused(IllegalArgumentException.class, "a record under the manifest's key", () -> store.bufferDocument(TOPIC, "1", MANIFEST, content, null));
+            refused(IllegalArgumentException.class, "an entry under the manifest's key", () -> store.bufferPaginationEntryDocument(TOPIC, "1", MANIFEST, content, request, Map.of()));
+            refused(IllegalArgumentException.class, "a page under the manifest's key", () -> store.addPaginationDocument(TOPIC, "1", null, null, MANIFEST, content, request));
+            refused(IllegalArgumentException.class, "a record of a page under the manifest's key", () -> store.addPaginationDocument(TOPIC, "1", MANIFEST, content, null, null, null));
+            refused(IllegalArgumentException.class, "a document of a page under the manifest's key", () -> store.addPaginationDocument(TOPIC, "1", "record", content, MANIFEST, content, request));
+
+            assertEquals(List.of(), keys(store, "1"));
+            assertEquals(0, store.monitor().build().activePositionCount, "nothing is buffered");
+            assertNull(store.lastPosition(PAGES), "and no page is written");
+        }
+    }
+
+    /**
      * An entry's state holds strings, integers and booleans. Another value fails the entry in every store, and
      * nothing is buffered.
      *

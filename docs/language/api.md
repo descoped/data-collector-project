@@ -692,7 +692,9 @@ stream, no more items start, and the rest of the answer is not read.
 [content key](../glossary.md#content-key) `key`. A name is the key as written (`store entry` stores under `entry`),
 and a string is a template that the item's values fill in. Directly in `items`, it stores the item itself, with the
 state of its `with` block, each value a template. In an `each`, or in a function called from the item, it stores the
-answer of its function, without state. An item that stores nothing is no message and holds nothing back.
+answer of its function, without state. An item that stores nothing is no message and holds nothing back. The content
+key `manifest.json` is the store's own, for the message's manifest: a `store` whose key is `manifest.json` fails the run
+instead of replacing the manifest.
 
 A `store` must be inside `items` on every call path from the start function (`check.store-outside-items`).
 
