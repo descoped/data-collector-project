@@ -131,7 +131,9 @@ long meanings, it gets in the way.
   list, or a key that should be shorter.
 - **Long keys are shortened by their group.** A configuration key such as `data.collector.http.max-body-bytes` sits
   under a heading for `data.collector.http.*` and appears in the table as `max-body-bytes`. The full key is in the
-  heading and in the text, so a search still finds it.
+  heading and in the text, so a search still finds it. The heading form: `## <area>` keeps the anchor other pages
+  link to, and `### <topic> (`prefix.*`)` names the prefix, put last so that the page's outline, which cuts a long
+  heading, still shows the topic.
 - **Cells hold a phrase or one sentence,** at most about 25 words. Anything longer goes below the table or on the
   topic's home.
 - **Split a table** of more than about 12 rows or more than 4 columns by topic, under headings.
