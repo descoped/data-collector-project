@@ -263,7 +263,7 @@ of the same major and the same or an earlier minor. If the server has `jq 1.2`, 
 `POST /specifications/validate` reports these mistakes with their places. Here the text asks for a version of `jq`
 the server does not have and a feature it does not have at all:
 
-<!-- mistake: spec.unknown-version -->
+<!-- mistake: spec.unknown-version, spec.unknown-feature -->
 ```dc
 specification Example "A feature dc does not have" {
   uses api 1, jq 2, yaml 1
@@ -510,7 +510,7 @@ This is where the parser reports a mistake:
 A message says what was expected, with the words that fit, and what was found. In this text `store` is misspelt
 on line 7, and the `}` of the `items` block is missing:
 
-<!-- mistake: syntax.expected -->
+<!-- mistake: syntax.expected, syntax.unclosed-block -->
 ```dc
 specification Example "Two mistakes" {
   uses api 1, jq 1
@@ -611,6 +611,7 @@ The rules:
 
 Before and after (rules 1, 2, 3, 4, 6, 9, 11 and 12):
 
+<!-- layout: before -->
 ```dc
 specification EXAMPLE "Example" { uses api 1, jq 1 topic "example"
 parameter pageSize = 20 // per page

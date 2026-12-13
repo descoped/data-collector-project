@@ -122,10 +122,10 @@ one pull request; the owner reads the result on the published site.
 1. **Dry run.** Run `scripts/check-docs.py` and `scripts/measure-pages.js` for the baseline. Apply the standard to
    two pages, Concepts and Getting started, look at them in the browser, and adjust this skill from what they show.
 2. **The ground the pages need:**
-   - a test that reads every `dc` block of the docs;
    - the local stand-in for `api.example.com` that examples run against;
-   - done: the site's table style (key cells kept whole), the Collectors section, SVG figures on the landing page,
-     the class `.dc` for a diagram's own box, figure lines at 3:1 in both themes, and search of the docs with
+   - done: the test that reads every `dc` block of the docs (`DocsExamplesTest`), the site's table style (key
+     cells kept whole), the Collectors section, SVG figures on the landing page, the class `.dc` for a diagram's own
+     box, figure lines at 3:1 in both themes, and search of the docs with
      Pagefind (the owner's decision, 2026-12-13): an index built after the site's build, and a search dialog in the
      header (`site/README.md`, *Search*).
 3. **Using dc,** in reading order: the docs home and What dc can do, Concepts, Getting started, the guides, then
@@ -148,7 +148,8 @@ Record each step's state in the dossier's site plan.
 4. Search the built site (serve `out/`, `site/README.md` says how): a word of each changed page, and a word of the
    language from a code block, are found, and a section's result leads to its heading.
 5. The tests that read the docs pass: `LanguageDocumentsTest`, `GrammarTest`, `FormatterTest`, `JourneyExampleTest`,
-   the plug-ins' documents tests, and the test of the docs' `dc` blocks once it exists.
+   the plug-ins' documents tests, and `DocsExamplesTest` (every `dc` block of the docs, in
+   data-collector-integration-tests: [references/examples-and-figures.md](references/examples-and-figures.md#checked-examples)).
 6. Look at every changed page yourself. Serve the site from your worktree, which has the branch's `docs/`:
    `cd site && pnpm install --frozen-lockfile && pnpm dev -p <a free port>` (restart it after changing `docs/`; it
    caches the content), then open the page with the browser tools (Playwright, or Claude in Chrome). Never review a

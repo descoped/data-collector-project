@@ -28,6 +28,7 @@ the browsers beside dc is in [Operations](../../../docs/user/operations.md#the-b
 The fetcher is a [plug-in](../../../docs/glossary.md#plug-in) that the server image ships. A text that uses it names it
 on its `uses` line, as in `uses api 1, crawl 1, browser 1`, and names it where a request or a crawl is fetched:
 
+<!-- fragment -->
 ```dc
 crawl site "/" {
   fetch with browser(wait = 'networkidle', selector = 'main a')

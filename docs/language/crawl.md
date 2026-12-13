@@ -313,7 +313,13 @@ When the crawl runs:
 
 <!-- fragment -->
 ```dc
+// every link of a page, to depth 2
 follow links to depth 2
+```
+
+<!-- fragment -->
+```dc
+// only the links inside the page's main element, to depth 3
 follow links in css 'main' to depth 3
 ```
 

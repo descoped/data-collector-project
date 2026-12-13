@@ -539,7 +539,7 @@ journey reaches.
 
 This journey's `select` takes its option from a parameter that reads a setting, and its `click` has an XPath selector:
 
-<!-- mistake: journey.secret -->
+<!-- mistake: journey.secret, journey.selector-not-css -->
 ```dc
 specification AcmeSearch "A form on a page" {
   uses api 1, journey 1, css 1, xpath 1, browser 1

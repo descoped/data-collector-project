@@ -88,28 +88,42 @@ answer, so the docs run against a stand-in:
 
 ## Checked examples
 
-An example that stops working misleads more than no example. So every ` ```dc ` block in `docs/`, `plugins/*/docs/`
-and the landing page is read by a test, the way `SpecificationTexts` holds a collector's `specs`:
+An example that stops working misleads more than no example. So every ` ```dc ` (and ` ```dcl `) block of
+`docs/`, `plugins/*/docs/`, `collectors/*/README.md` and the landing page is read by a test, `DocsExamplesTest`
+(data-collector-integration-tests, package `io.descoped.dc.integration.docs`), in the language of every feature dc
+has, the plug-ins' and the test providers' among them. Each block is one test, named by its page, the line of its
+fence and its kind, and a failure gives the diagnostics with their lines on the page. Run it with
+`./mvnw -B -pl data-collector-integration-tests -am verify -Dtest=DocsExamplesTest -Dsurefire.failIfNoSpecifiedTests=false`.
+A marker is an HTML comment on the line before the block, which the site and GitHub do not show.
 
-- **A whole specification** (it starts with `specification`) must read without an error, pass the check, and be in
-  the formatter's layout.
-- **A fragment** shows a few lines of a larger text. It is marked with the HTML comment `<!-- fragment -->` on the
-  line before the block, which the site and GitHub do not show. The test only checks that it parses as lines of a
-  specification. A fragment never leaves something out with `...`. It shows whole lines, and a comment says what is
-  left out (`// the source and the login as above`).
+- **A whole specification** (its first line that is not a comment starts with `specification`) must read without an
+  error, pass the check (`SpecificationCheck`, as the server's check command does), and be in the formatter's layout
+  (`SpecificationFormatter` gives back the same text).
+- **A fragment** shows a few lines of a larger text, marked `<!-- fragment -->`. The test puts its lines into a short
+  whole text where its first word stands: in each block of the language that has the word (the specification, a
+  source, `limits`, a request, a feed, `items`, a crawl, a login, a journey, a connector's block ...), with the lines
+  that open that block, the lines the block must have and the fragment lacks (a feed's `start` and `next`, a crawl's
+  `within` and one of `sitemaps` and `follow`), and a function at the end. The fragment passes when it parses in one
+  of these places; it is not checked or formatted. Its lines must be able to stand in one block together: two
+  alternatives of a line a block has once (`follow links ...`) are two fragments. A fragment whose first word stands
+  in more than one place and should be held to one is marked `<!-- fragment: in <block> -->`, such as
+  `<!-- fragment: in feed -->`. A fragment never leaves something out with `...`. It shows whole lines, and a comment
+  says what is left out (`// the source and the login as above`).
 - **A block that shows a mistake on purpose** (for a diagnostic) is marked `<!-- mistake: <code> -->`, or
-  `<!-- mistake: <code>, <code> -->` when it gives more than one on purpose. The test checks that reading it gives
-  those codes.
+  `<!-- mistake: <code>, <code> -->` when it gives more than one. Reading it, and checking it when it reads, must give
+  exactly those codes, warnings included: the marker names every code the block gives, so the prose around it can
+  say what each is.
 - **A text out of layout on purpose** (the "before" of a formatting example) is marked `<!-- layout: before -->`; the
   test checks only that it reads.
-- **Not finished:** the test does not exist yet. Today only `FormatterTest` (core.md's formatting example),
-  `JourneyExampleTest` (journey.md's journey by requests) and `GrammarTest` (the `## Grammar` block of every language
-  page) read blocks of the docs. The test comes with the upgrade, in
-  data-collector-core, next to `LanguageDocumentsTest`. Until then, check each block by hand: the server's check
-  command (`CheckSpecifications`, as `just check` runs it) for whether it reads and passes, and the formatter
-  (`SpecificationFormatter` of data-collector-dsl) for its layout, since the check command does not look at layout. A
-  fragment is checked inside a whole text that adds what it lacks; a `store` needs an `items` step around it, or the
-  check refuses it (`check.store-outside-items`).
+- **A text in a language this repository's tests cannot have** (the plug-in template's `lines 1`, which is not a
+  module of the reactor) is marked `<!-- unchecked: <reason> -->`. The test is then skipped with the reason, so the
+  report lists and counts it. Use it for nothing else: a block that can be checked is checked.
+- **Generated regions** (`<!-- generated ... -->`) are left to `LanguageDocumentsTest` and the plug-ins' documents
+  tests, which write them.
+- **A block of none of these kinds** fails: a block that is not a whole specification is marked.
+
+`FormatterTest` (core.md's formatting example), `JourneyExampleTest` (journey.md's journey by requests, also run
+against a source) and `GrammarTest` (the `## Grammar` block of every language page) read blocks of the docs too.
 
 Other examples are checked the same way where they can be: a `console` session is copied from a real run; a JSON
 answer is the answer the server gave, trimmed only where a comment or the text says so.

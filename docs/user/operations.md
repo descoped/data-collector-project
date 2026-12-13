@@ -860,6 +860,7 @@ The image has a command that checks specification files as `POST /specifications
 server, no port, no topic, no connection and no token. It is `java` with the arguments in `/opt/dc/check.args`, so it
 works in the distroless image too. The file `broken.dc` of this run held a specification with no function:
 
+<!-- mistake: syntax.missing -->
 ```dc
 specification Broken "No function" {
   uses api 1

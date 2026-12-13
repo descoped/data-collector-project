@@ -404,6 +404,9 @@ A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2
   `/`, and a filter by group), a section Collectors (each collector's README, and the deprecated ones in a group of
   their own, kept for reference since their sources answer only organisations given access), and a sidebar of flat
   lists, one for each group, in reading order.
+- Every `dc` code block of the documentation is checked by a test (`DocsExamplesTest`): a whole specification reads,
+  passes the check and is in the formatter's layout, a fragment parses where its first word stands, and a mistake
+  gives exactly the codes its marker names.
 - The repository is laid out so that each unit is read in one folder, and what units share is in the test kit and
   `simulators/` alone. `examples/` holds how to run and extend dc (the compose setups, the plug-in template and the
   embedding example); `examples/specs` is gone.

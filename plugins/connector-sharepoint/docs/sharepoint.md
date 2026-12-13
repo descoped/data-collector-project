@@ -219,6 +219,7 @@ inheritance is broken, and have role assignments, each a member (a user or a gro
 ([Set custom permissions on a list by using the REST interface](https://learn.microsoft.com/en-us/sharepoint/dev/sp-add-ins/set-custom-permissions-on-a-list-by-using-the-rest-interface)).
 The line `site-permissions` stores them:
 
+<!-- fragment -->
 ```dc
 sharepoint contoso {
   auth entra
