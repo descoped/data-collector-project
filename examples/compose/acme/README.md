@@ -26,7 +26,7 @@ Acme's API, from [`api/`](api), on port 80 of the stand-in:
 | `GET /reports` | The daily reports, from `api/reports/daily.json`. The first ask of each pair is answered `429` with `Retry-After: 3`. |
 | `GET /partners/<id>` | `451`, as a source answers a client it has blocked. |
 
-The orders and customers are for Getting started and Writing a specification, the export job for a journey by
+The orders and customers are for Getting started and Collecting from an API, the export job for a journey by
 requests, `/v2/orders` for a login, and the reports and partners for Being gentle with hosts.
 
 ### www.example.com
@@ -117,6 +117,8 @@ layout.
 |---|---|---|---|
 | [`acme-orders.dc`](acme-orders.dc) | request functions | Every order, page by page, each stored under its id. Getting started runs it. | `acme-orders` |
 | [`acme-orders-customers.dc`](acme-orders-customers.dc) | request functions | The same, with each order's customer stored beside it. [Key concepts](../../../docs/user/concepts.md) shows what it stores. | `acme-orders` |
+| [`acme-orders-page.dc`](acme-orders-page.dc) | request functions | The first page of orders, one request. [Collecting from an API](../../../docs/user/specifications.md) starts with it. | `acme-orders-page` |
+| [`acme-order-changes.dc`](acme-order-changes.dc) | request functions | The orders changed since the last run, by a carried time (`GET /orders` reads only `page`, so each run asks for every order). | `acme-order-changes` |
 | [`acme-site-crawl.dc`](acme-site-crawl.dc) | crawl | Every page of `www.example.com` that its sitemap lists or its links reach, to depth 2. | `acme-site` |
 | [`acme-site-recrawl.dc`](acme-site-recrawl.dc) | crawl, a recrawl | The same crawl into a topic of each run, `acme-site-<run>`, which a recrawl compares with an earlier one. | `acme-site-2` |
 | [`acme-export-journey.dc`](acme-export-journey.dc) | journey by requests | Starts an export job, waits until it is done, and stores each order of its file. | `acme-export` |

@@ -17,7 +17,9 @@ async function measurePages(pages, widths = [1280, 390], extraCss = '') {
   }
   const rows = []
   for (const page of pages) {
-    const html = await fetch(`/docs/${page}/`).then((r) => r.text())
+    // a page by its slug under /docs/ ('' is the docs home), or a whole path that starts with /
+    const path = page.startsWith('/') ? page : page ? `/docs/${page}/` : '/docs/'
+    const html = await fetch(path).then((r) => r.text())
     for (const width of widths) {
       const frame = document.createElement('iframe')
       Object.assign(frame.style, { width: `${width}px`, height: '900px', position: 'absolute', left: '-10000px' })

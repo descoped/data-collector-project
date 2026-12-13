@@ -18,7 +18,7 @@ A text that says what dc collects and how: the features it uses, the topic it wr
 give, the source its requests go to, its logins and its functions. dc reads the text into a model and checks it before
 anything runs; a text that does not pass is refused with its [diagnostics](#diagnostic). The first function of the text
 is the one a run starts at. A file holds one specification, and the examples of the repository end in `.dc`. See
-[Concepts](user/concepts.md) and [Writing a specification](user/specifications.md). Code: `Specification`
+[Concepts](user/concepts.md) and [Collecting from an API](user/specifications.md). Code: `Specification`
 (the model); the language word is `specification`.
 
 ### Model
@@ -72,7 +72,7 @@ those of the specification, and nothing of the function that called it. It gives
 A function that asks a source for one page after another. `start` gives the first paging value (or asks for it with a
 request), the steps run on each page, and `next` reads the paging value of the next page. A feed ends when `next`
 gives `null`, when a page has no items, or when its `stop when` holds. dc keeps each complete page of a feed and
-resumes the feed from it. See [Writing a specification](user/specifications.md). The language word is `feed`.
+resumes the feed from it. See [Collecting from an API](user/specifications.md). The language word is `feed`.
 
 ### Paging value
 
@@ -534,7 +534,7 @@ of that host first. The limiter needs no word of the language: it learns how muc
 is stable and backs off before a block. A text says only what a host allows (`at most 4 at once`,
 `at most 5 per second`, a [budget](#budget)) and how it says "slow down" or "blocked" (`busy when status`,
 `blocked when status`, `blocked when body under n KB`). The server's tasks share one limiter, so a host is pressed by
-all of them together. `GET /limits` shows it. See [Concepts](user/concepts.md#limits-per-host). Code:
+all of them together. `GET /limits` shows it. See [Concepts](user/limits.md). Code:
 `HostLimiters`, `Controller`.
 
 ### Gate

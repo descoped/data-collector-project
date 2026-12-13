@@ -29,13 +29,14 @@ Each row names a task and the pages to read for it, in order:
 
 | You want to | Read |
 |---|---|
-| Collect from an API | [Key concepts](user/concepts.md), [Writing a specification](user/specifications.md), [Logins](user/logins.md) |
+| Collect from an API | [Key concepts](user/concepts.md), [Collecting from an API](user/specifications.md), [Logins](user/logins.md) |
 | Start from an API document | [Drafting from an API document](user/drafts.md) |
 | Crawl a web site | [Key concepts](user/concepts.md), [Crawling a site](user/crawling.md) |
+| Run a job or a login first | [Walking a journey](user/journeys.md), [Logins](user/logins.md) |
+| Keep within a host's limits | [Being gentle with hosts](user/limits.md) |
 | Collect from a product | [Collecting with a connector](user/connectors.md), then the connector's reference |
 | Look up a word | [The specification language](language/README.md), [Extension languages](extensions/README.md) |
-| Run the server | [Running dc](user/operations.md), [Security](user/security.md), [Configuration](user/configuration.md) |
-| Call the server | [The REST API](user/rest-api.md) |
+| Run the server | [Running dc](user/operations.md), [Security](user/security.md), [Configuration](user/configuration.md), [The REST API](user/rest-api.md) |
 | See real specifications | [Collectors](../collectors/README.md) |
 | Write a plug-in | [The SDK](developer/sdk.md), [Writing a plug-in](developer/plugins.md), [The test kit](developer/testkit.md) |
 | Embed dc | [The SDK](developer/sdk.md), [Embedding dc](developer/embedding.md) |

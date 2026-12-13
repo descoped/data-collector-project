@@ -22,7 +22,7 @@ This document is the reference of the feature `api 1`. A specification uses it t
 source and how to reach it, the requests and the feeds that page through the source, the steps that split an answer
 into items and store them, and the queries that read an answer. The document gives each block and word with its rules
 and what it does when a task runs it, and lists the codes of the diagnostics `api` gives. It is for people who write
-specifications. [Writing a specification](../user/specifications.md) builds one step by step, and
+specifications. [Collecting from an API](../user/specifications.md) builds one step by step, and
 [Concepts](../user/concepts.md) explains the ideas behind it.
 
 `api` stands on [the core](core.md), whose words, values and rules it uses. A specification that collects from an API
@@ -240,7 +240,7 @@ a browser's scripts and images. The limiter needs no word of the text to work. I
 much a host takes, sends more while the host answers well, and sends less before the host blocks dc. A text says only
 what is true of its source: what the owner allows, and how the source says "slow down" or "blocked". How the limiter
 learns is dc's, and only the operator changes it ([Limits per host](../user/configuration.md#limits-per-host)).
-[Concepts](../user/concepts.md#limits-per-host) explains the limiter as a user meets it.
+[Concepts](../user/limits.md) explains the limiter as a user meets it.
 
 ```dc
 source "https://www.example.no" {
@@ -409,7 +409,7 @@ run that has met two blocks of a host (`data.collector.limits.blocks-per-run`) h
 later requests to the host fails at once, while other runs try the host again.
 
 A block, and what the limiter learned of a host, outlive a restart of the server, in the
-[store of host state](../glossary.md#store-of-host-state) ([Operations](../user/operations.md#the-store-of-host-state)
+[store of host state](../glossary.md#store-of-host-state) ([Operations](../user/limits.md#what-the-limiter-keeps)
 says how it is deployed). A run that reaches a host whose block still holds fails at
 once and says when the block ends. A host starts where the limiter left it, and its `start with` counts only for a
 host the limiter knows nothing of. The ceiling a block left rises again a week after the host's last block
@@ -798,22 +798,11 @@ not ready yet.
 
 ### Task settings
 
-Four things say how a run goes, not what it collects. They are [task settings](../glossary.md#task-settings), never
-lines of the text. A task gives them as query parameters of `PUT /tasks`, `limit`, `read-ahead`, `debug` and
-`previous` ([Start a task](../user/rest-api.md#start-a-task)). Every other query parameter of `PUT /tasks` gives a
-value to a parameter of the specification. A specification cannot have a parameter named `limit`, `read-ahead`,
-`debug` or `previous` (`check.reserved-name`), so a name is never both. A task that does not give one of the first
-three gets the default of the server's configuration: `data.collector.task.limit`, `data.collector.task.read-ahead`
-and `data.collector.task.debug` ([Tasks](../user/configuration.md#tasks)).
-
-- **`limit`** ends the stream early. This is the [entry limit](../glossary.md#entry-limit). The count adds one for
-  each `items` step that runs and one for each item started, from -1, and no item starts once the count has reached
-  the limit. The stream ends there. So a limit of 26 on pages of 10 writes 24 entries. The page that the limit cuts is
-  not kept, so a later run writes the rest of it. Without a limit, the stream ends where the source does.
-- **`read-ahead`** is how many positions a feed reads ahead of what is published ([Feeds](#feeds)), 0 by default.
-- **`debug`** logs each answer a run fetches, at the level INFO: its status and URL (masked), the names the step sees
-  (with secret values masked) and the document.
-- **`previous`** belongs to a crawl: the topic of an earlier crawl to compare with ([`crawl`](crawl.md)).
+Four things say how a run goes, not what it collects: `limit`, `read-ahead`, `debug` and `previous`. They are
+[task settings](../glossary.md#task-settings), given by the task as query parameters of `PUT /tasks`, never lines of
+the text, so a specification cannot have a parameter of one of those names (`check.reserved-name`). Every other query
+parameter gives a value to a parameter of the specification. [Task settings](../user/rest-api.md#task-settings) in the
+REST API says what each does and its default.
 
 ### Queries
 
@@ -1468,7 +1457,7 @@ specification RULES "Limits a text cannot claim" {
 A [dry run](../glossary.md#dry-run) tries one request function, or one page of a feed, against an answer saved from
 its source. It sends nothing and stores nothing, and tells what a run would do with that answer. The server answers
 it at `POST /specifications/dry-run?function=<id>`. [Try one page](../user/rest-api.md#try-one-page) gives its
-body and answer, and [Writing a specification](../user/specifications.md#try-one-page-with-a-dry-run) shows one.
+body and answer, and [Collecting from an API](../user/specifications.md#try-one-page-with-a-dry-run) shows one.
 Save a page from the source once, with `curl -i` for example, then change the text and try it again until the page
 gives what it should, before a run writes anything.
 

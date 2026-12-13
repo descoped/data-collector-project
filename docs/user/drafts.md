@@ -13,7 +13,7 @@ An API that publishes a document of itself, an OpenAPI document or an OData `$me
 [specification](../glossary.md#specification) needs. Data Collector (dc) reads such a document and prints a draft: a
 specification with a comment at each place where a person must decide. This guide tells how to make a draft, read it
 and run it, and what each reader takes from its format. It is for people who write specifications.
-[Writing a specification](specifications.md) tells how to write one from nothing.
+[Collecting from an API](specifications.md) tells how to write one from nothing.
 
 ## What a draft is
 
@@ -258,7 +258,7 @@ specification AcmeOrdersDraft "The Acme orders, from their OpenAPI document" {
 ### Run it
 
 The reviewed text is a specification like any other: check it, then run it as a task
-([Writing a specification](specifications.md)). Run against the stand-in with `PUT /tasks`, as in
+([Collecting from an API](specifications.md)). Run against the stand-in with `PUT /tasks`, as in
 [Getting started](getting-started.md#run-it), it got its token and collected every order:
 
 ```json
@@ -567,7 +567,7 @@ service that supports drafts (`IsActiveEntity`), which the OData reader treats a
 
 ## Where to read next
 
-- [Writing a specification](specifications.md): check a draft, try one page with a dry run, and run it.
+- [Collecting from an API](specifications.md): check a draft, try one page with a dry run, and run it.
 - [Logins](logins.md): each kind of login a draft writes.
 - [Being gentle with hosts](limits.md): the limits a document does not give.
 - [Writing plug-ins](../developer/plugins.md#a-reader-of-api-documents): a reader of another format.

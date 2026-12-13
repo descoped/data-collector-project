@@ -53,8 +53,9 @@ answer, so the docs run against a stand-in:
 - **The Acme stand-in** is `examples/compose/acme/` (nginx serving files, with its README), started beside dc by
   `just up acme` (`data-collector-server/compose.acme.yaml`). It answers as three Acme origins would:
   - `api.example.com`: the orders feed in three pages, the customers, an export job (`POST /exports`, then
-    `GET /exports/<id>` until it is done, then its file of every order), and the same orders under `/v2/orders`,
-    which require the token of `login.example.com`;
+    `GET /exports/<id>` until it is done, then its file of every order), the same orders under `/v2/orders`,
+    which require the token of `login.example.com`, reports that answer `429` with `Retry-After` and partners that
+    answer `451`, for the host limiter;
   - `www.example.com`: a small web site for a crawl, with `robots.txt` (one disallowed folder), `sitemap.xml`, a
     page with `noindex`, a link out of scope and one redirect;
   - `login.example.com`: an OAuth issuer with RFC 8414 metadata and a token endpoint for the client credentials
@@ -62,12 +63,17 @@ answer, so the docs run against a stand-in:
 
   The setup points each origin at it (`data.collector.http.host-mapping`; a mapped origin passes the address guard
   without being resolved, so no address needs allowing). The specification keeps the `https` origin, so what the
-  reader sees is what they would write. Its specifications are files there, one for each mode and login the guides
-  show (`acme-orders.dc`, `acme-orders-customers.dc`, `acme-site-crawl.dc`, `acme-export-journey.dc`,
-  `acme-orders-oauth.dc`), and a page shows them byte for byte. A page that needs a text of its own (a task slow
+  reader sees is what they would write. Its specifications are files there, one for each thing the guides
+  show (the README's table lists them), and a page shows them byte for byte; its API documents for drafts
+  (`acme-openapi.yaml`, `acme-metadata.xml`) are there too. A page that needs a text of its own (a task slow
   enough to watch, a fault) adds it to the stand-in's folder as a file, with its run in the README, rather than asking
   the reader to save a copy. The README has the command and the real output of
   a run of each.
+- **What the stand-in cannot show** runs elsewhere, and the page says where: a crawl through the browser uses
+  `examples/compose/crawl` (the host mapping reaches dc's own client, not the browser), a journey in a browser
+  `examples/compose/journey`, and a connector that is not in the image (`catalog 1`) a test of the test kit, whose
+  output the page shows and names. A guide may restart the stand-in (`docker restart dc-acme-1`) to show what dc does
+  when a source forgets, such as an export job that is gone.
 - **Getting started runs against it,** and so does every guide that shows an answer. A reader can repeat each step on
   their own machine. When a guide needs more of Acme than the stand-in answers, add it to the stand-in first, then
   write the page from what it answers.
@@ -76,7 +82,8 @@ answer, so the docs run against a stand-in:
 - **Real output, shown honestly:** an answer is shown as it was printed. Leave out what would mislead or go stale,
   with a command that does it in plain sight (`jq 'map(.metadata)'`) or a sentence that says what was left out:
   headers such as `Date` and `Connection`, and fields that carry dc's own version (`User-Agent: data-collector/...`),
-  since a page names no version of dc. Validators such as `etag` and `last-modified` differ from run to run; say so
+  since a page names no version of dc. A failure's cause is shown by its message; the Java class in front of it is
+  left out on a page of Using dc, which names no class. Validators such as `etag` and `last-modified` differ from run to run; say so
   once, in "How the examples were run".
 
 ## Checked examples

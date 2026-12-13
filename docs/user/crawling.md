@@ -654,7 +654,7 @@ specification AcmeInvoices "The invoices of an Acme customer" {
 The journey is the first function, runs in a browser, has no steps on its last page, and gives its session to the
 crawl's login. Otherwise the check refuses the crawl (`crawl.not-alone`). This text passes the check. Each run, a
 resume too, runs the journey first, so it may need the person again. A journey needs what the operator provides
-([What the operator provides](logins.md#what-the-operator-provides)), and the stand-in has no login page, so no run
+([What the operator provides](journeys.md#what-the-operator-provides)), and the stand-in has no login page, so no run
 is shown.
 
 Not finished: when a journey stands beside the crawl, the check does not reach the crawl's values, queries and
@@ -664,7 +664,7 @@ journey and its login.
 ## How fast a crawl asks
 
 Every request waits for dc's [host limiter](../glossary.md#host-limiter), which all tasks of a server share
-([Limits per host](concepts.md#limits-per-host)). A host of the scope that the text gives no `limits` gets the
+([Limits per host](limits.md)). A host of the scope that the text gives no `limits` gets the
 defaults of a crawl: at most 2 requests at once, and a start at most every half second, as the dry run
 [above](#checking-a-crawl-before-it-runs) showed. A `limits` block for the host replaces both:
 

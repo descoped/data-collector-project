@@ -145,7 +145,7 @@ host: a page on host A whose script is on host B, and a page on B whose script i
 
 A fetch through the browser reports these details. The [manifest](../../../docs/glossary.md#manifest) of a stored
 document keeps them under `fetch-info`, with the fetcher's name, the URL it ended at and the status
-([api 1](../../../docs/language/api.md#fetchers)). [Crawling](../../../docs/user/crawling.md#reading-what-was-collected)
+([api 1](../../../docs/language/api.md#fetchers)). [Crawling](../../../docs/user/crawling.md#what-changes-with-the-browser)
 shows one.
 
 | Detail | What it says |

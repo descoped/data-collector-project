@@ -558,7 +558,7 @@ The form is encoded strictly as `application/x-www-form-urlencoded`, each name a
 The token request, and the request of the metadata, are tried at most 3 times. One is tried again only after a `429`,
 a `5xx` other than `501`, or a failure without an answer, such as a timeout or a refused connection. It waits for the
 `Retry-After` or the host's back-off, and needs the host's retry budget, as every request to a busy host does (see
-[Limits per host](../user/concepts.md#limits-per-host)). Each attempt at the token endpoint signs its own grant or
+[Limits per host](../user/limits.md)). Each attempt at the token endpoint signs its own grant or
 client assertion, with a new `jti` and `iat`. The refresh grant and the code of the authorization code grant are sent
 again only after a `429` or a `503`.
 

@@ -86,7 +86,7 @@ site](crawling.md) is the guide, and [`crawl 1`](../language/crawl.md) has the w
 A [journey](../glossary.md#journey) does steps in order, each on what the step before left. A journey by requests
 sends requests, such as one that starts an export job and one that asks until the job is done. A journey in a browser
 opens pages, types, clicks and waits, for example while a person approves a login. [`journey 1`](../language/journey.md)
-has the words, and [Logins](logins.md#a-login-in-a-browser) shows a login in a browser.
+has the words, and [Logins](journeys.md#a-journey-in-a-browser) shows a login in a browser.
 
 ### connector
 
@@ -406,9 +406,8 @@ The limiter reacts to what a host answers:
   block's cool-down ends.
 
 The tasks of a server share one limiter for each host, so they slow down or stop together.
-[Limits](../language/api.md#limits) in `api 1` has the words, [limits per host](rest-api.md#limits-per-host) shows
-the state of a host, and [the store of host state](operations.md#the-store-of-host-state) tells how several servers
-share it.
+[Being gentle with hosts](limits.md) is the guide, [Limits](../language/api.md#limits) in `api 1` has the words, and
+[limits per host](rest-api.md#limits-per-host) shows the state of a host.
 
 ## Drafts from an API document
 
@@ -455,7 +454,7 @@ writes or the configuration names:
 ## Where to read next
 
 - [Getting started](getting-started.md): start the server and run a first specification.
-- [Writing a specification](specifications.md): a specification for an API, step by step.
+- [Collecting from an API](specifications.md): a specification for an API, step by step.
 - [Crawling a site](crawling.md): a crawl, its scope, `robots.txt`, sitemaps and the browser.
 - [Collecting with a connector](connectors.md): what every connector shares.
 - [Logins](logins.md): logins by requests, OAuth and journeys.

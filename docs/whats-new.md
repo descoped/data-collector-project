@@ -24,7 +24,7 @@ dc 2.x, so you start with new specifications and new topics.
 - **Write a specification as a short text.** A text names the parts of the language it uses on its first line
   (`uses api 1, jq 1`), and dc refuses a word those parts do not have. A text runs no code of its own. It has queries
   in jq, XPath, regular expressions or CSS selectors, values, settings and secrets, and what the plug-ins of your
-  deployment add. [Writing a specification](user/specifications.md) builds one step by step; the
+  deployment add. [Collecting from an API](user/specifications.md) builds one step by step; the
   [specification language](language/README.md) has every rule.
 - **Edit it in VS Code.** An extension colours `.dc` files and the `dc` blocks of Markdown. CI builds it as a file to
   install by hand; it is not on a marketplace yet
@@ -44,7 +44,7 @@ dc 2.x, so you start with new specifications and new topics.
 - **Make the source run a job first.** A journey by requests creates an export job, waits until it is ready
   (`wait for ... every ... up to ...`), and hands its id to the feed that reads it. A run that stops after the job
   was made goes on without making it again
-  ([A journey by requests](user/specifications.md#a-journey-by-requests-for-a-job-the-source-runs-first)).
+  ([A journey by requests](user/journeys.md#a-journey-by-requests)).
 - **Crawl a web site.** A crawl reads sitemaps, follows links to a depth within the part of the site you choose,
   obeys `robots.txt`, and stores each URL once, in an order that does not depend on timing. A recrawl stores only
   what changed, pages that need scripts are rendered in Lightpanda, and a crawl can read a site behind a login that a
@@ -59,7 +59,7 @@ dc 2.x, so you start with new specifications and new topics.
   when the host is busy, and stops when it blocks dc. A text can state a host's quota as a budget of units and what
   each request costs, and dc spends the units evenly. The requests a rendered page makes of its own count too.
   Several servers can share a host's limits and budgets through PostgreSQL. See
-  [Limits per host](user/concepts.md#limits-per-host) and [Running dc](user/operations.md#several-instances-postgres).
+  [Limits per host](user/limits.md) and [Running dc](user/operations.md#several-instances-postgres).
 - **Get every plug-in in the image.** The server image ships the content stores, the query language `css`, the fetcher
   `browser`, the connector `sharepoint 1`, the OData and OpenAPI readers (`odata`, `openapi`), and the store of host
   state `postgres`. Each is used only where you choose it ([Running dc](user/operations.md#adding-plug-ins)).

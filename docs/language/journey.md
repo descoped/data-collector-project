@@ -22,7 +22,7 @@ source step by step: through a web site in a real browser, as a person does, or 
 order, each reading the answer of the one before. It covers the journey and its rules, each step in the browser, a
 journey by requests, the fetcher a journey in a browser runs in, the two logins that use a journey's browser, how dc
 handles a typed secret, what a run of a journey does, and every code. It is for people who write specifications. The
-guide [Logins](../user/logins.md#a-login-in-a-browser) shows how a journey is used to log in, and what the operator
+guide [Logins](../user/journeys.md#a-journey-in-a-browser) shows how a journey is used to log in, and what the operator
 must set up before one can run.
 
 A [journey](../glossary.md#journey) is a function, and it walks in one of two ways.
@@ -337,7 +337,7 @@ ships, opens one with the option `engine = 'chromium'`:
 
 The operator gives the browser: a Chromium of its own (`data.collector.browser.chromium.endpoints`), used once and
 ended with the session, and the egress proxy it goes out through (`data.collector.browser.chromium.egress-proxy`).
-[Logins](../user/logins.md#what-the-operator-provides) lists what a journey needs, and
+[Logins](../user/journeys.md#what-the-operator-provides) lists what a journey needs, and
 [Security](../user/security.md#a-journeys-network) says why the browser's network is closed. What the browser does in
 a session is in [browser 1](../../plugins/fetcher-browser/docs/browser.md#the-browser-session-of-a-journey).
 

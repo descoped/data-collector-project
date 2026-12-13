@@ -675,7 +675,7 @@ data.collector.journey.allowed-origins=http://site
 A journey by requests opens no browser and needs none of this. Its requests go out as a request function's do,
 through the address guard and the bindings above. A `next` of it may not read a name that reads a secret, a setting or
 a call (`journey.secret`), since a journey's values are kept with what it has done.
-[A login in a browser](logins.md#a-login-in-a-browser) tells how a journey is written, and
+[A login in a browser](journeys.md#a-journey-in-a-browser) tells how a journey is written, and
 [Chromium behind an egress proxy](operations.md#chromium-behind-an-egress-proxy-for-journeys) how the browsers are run.
 
 ## What to keep safe

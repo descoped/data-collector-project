@@ -1,7 +1,7 @@
 ---
 title: "Configuration"
 description: "How a key is set, the defaults the image ships, and every key the server reads, grouped by prefix."
-order: 9
+order: 12
 ---
 
 # Configuration
@@ -403,7 +403,7 @@ dc follows each redirect itself and asks the [address guard](../glossary.md#addr
 
 Every request takes a place at its host's gate in the [host limiter](../glossary.md#host-limiter). The text of a
 specification sets the caps of its hosts, and these keys are the operator's.
-[Limits per host](concepts.md#limits-per-host) tells how the limiter works.
+[Limits per host](limits.md) tells how the limiter works.
 
 ### Blocks and budgets (`data.collector.limits.*`)
 

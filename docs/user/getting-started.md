@@ -343,7 +343,7 @@ leave out the headers `Date` and `Connection`. Times, durations, the ids of task
 ## Next
 
 - [Key concepts](concepts.md): the collection modes, and what a specification, a task, a topic and a position are.
-- [Writing a specification](specifications.md): a specification of your own, with paging, a request for each item,
+- [Collecting from an API](specifications.md): a specification of your own, with paging, a request for each item,
   and a dry run of one page.
 - [Crawling a site](crawling.md): collect the pages of a web site instead of an API.
 - [Running dc](operations.md): the image, its storage, the other setups of the stack, health and metrics.

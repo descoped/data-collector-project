@@ -18,7 +18,7 @@ they write. It explains nothing in depth: [Key concepts](concepts.md) is the mod
 dc collects in four modes, which differ in what decides the next request
 ([Collection modes](concepts.md#collection-modes)).
 
-- **api.** The text says each request, how to page and what to store ([Writing a specification](specifications.md)).
+- **api.** The text says each request, how to page and what to store ([Collecting from an API](specifications.md)).
 - **crawl.** dc fetches a web site from a start URL and its sitemaps, and follows links within the scope the text
   declares ([Crawling a site](crawling.md)).
 - **journey.** Steps run in order before there is data, by requests, such as an export job, or in a browser, such as a
@@ -50,7 +50,7 @@ A specification is one text that says what to collect ([A specification](concept
 - **Items and keys.** `items` splits an answer into entries, and `key` reads each entry's position
   ([Items, keys and what is stored](specifications.md#items-keys-and-what-is-stored)).
 - **Stored documents.** `store` keeps an entry or a whole answer under the entry's position, so one position can hold
-  several documents ([What a position stores](specifications.md#what-a-position-stores)).
+  several documents ([What a position stores](concepts.md#topic-position-and-the-content-stream)).
 - **Calls and each.** `call` runs another function with values from the document at hand, and `each` runs steps for
   each element of it ([A request for each item](specifications.md#a-request-for-each-item)).
 - **Large exports.** `json-items` and `xml-items` split a JSON array or an XML document of up to 8 GiB as it streams
@@ -152,13 +152,13 @@ A journey does steps in order, each on what the step before left ([`journey 1`](
 
 - **By requests.** Requests run in order, each reading values for the next from its answer, and `wait for` asks
   again until a job is ready
-  ([A journey by requests](specifications.md#a-journey-by-requests-for-a-job-the-source-runs-first)).
+  ([A journey by requests](journeys.md#a-journey-by-requests)).
 - **A later run.** dc records each answer of a journey by requests before it sends the next request, so a later run
   goes on after the last step ([A later run](../language/journey.md#a-later-run)).
 - **In a browser.** A journey opens pages in Chromium, types, clicks, selects and waits for a URL, a text or an
   element ([The steps in the browser](../language/journey.md#the-steps-in-the-browser)).
 - **Typed secrets.** A journey types a secret only into a field of the top page, only on the origins the secret is
-  bound to, and only for an encrypted topic ([Typed secrets](logins.md#typed-secrets)).
+  bound to, and only for an encrypted topic ([Typed secrets](journeys.md#typed-secrets)).
 - **The browser's network.** The browser of a journey runs behind the operator's egress proxy, and dc opens only the
   origins the operator lists ([A journey's network](security.md#a-journeys-network)).
 
@@ -206,12 +206,12 @@ A login gives requests the credentials a source asks for, in every mode ([Logins
 
 ## Limits per host
 
-Every request waits at the host limiter of its host before it is sent ([Limits per host](concepts.md#limits-per-host)).
+Every request waits at the host limiter of its host before it is sent ([Limits per host](limits.md)).
 
 - **Every request.** The requests of every function, login, retry, redirect and fetcher pass the limiter, with no word
-  in the text ([Limits per host](concepts.md#limits-per-host)).
+  in the text ([Limits per host](limits.md)).
 - **A pace it learns.** The limiter sends more requests at once while a host answers well and fewer when it does not,
-  and spaces them evenly ([Limits per host](concepts.md#limits-per-host)).
+  and spaces them evenly ([Limits per host](limits.md)).
 - **Caps.** `at most n at once` and `at most n per second` cap the source's host, and a `limits for` block caps
   another host ([Limits](../language/api.md#limits)).
 - **Budgets and costs.** `budget 10000 per 24h` counts the units every task spends on a host, and `cost` charges a
@@ -225,9 +225,9 @@ Every request waits at the host limiter of its host before it is sent ([Limits p
 - **Blocks.** A `blocked when` status, a block page, or the third `401` or `403` in a short while fails every request
   to the host until a cool-down of 15 minutes ends ([Retries and blocks](../language/api.md#retries-and-blocks)).
 - **Shared by tasks.** The tasks of a server share one limiter for each host, so a pause or a block from one task holds
-  for all ([Limits per host](concepts.md#limits-per-host)).
+  for all ([Limits per host](limits.md)).
 - **Kept across restarts.** What the limiter learned, and each block, is kept in a store of host state
-  ([The store of host state](operations.md#the-store-of-host-state)).
+  ([The store of host state](limits.md#what-the-limiter-keeps)).
 - **Several servers.** With the `postgres` store, servers share each host's places and budget fairly by leases, and
   each falls to 1 request at once while the store is out of reach
   ([Several instances](operations.md#several-instances-postgres)).

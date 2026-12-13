@@ -94,7 +94,7 @@ A specification is short enough for a person, or an assistant, to write and read
 anything leaves, and a mistake comes back with its line, its column and a code. Every feature of the language is
 published as a JSON document that tools can read. From an OpenAPI or OData description of an API, Data Collector
 drafts a first specification for you to review.
-[Writing a specification](/docs/user/specifications/)
+[Collecting from an API](/docs/user/specifications/)
 
 <!-- label: A text with a mistake, checked by POST /specifications/validate, trimmed -->
 ```json

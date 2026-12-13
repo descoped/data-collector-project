@@ -32,6 +32,8 @@ ALLOWED_HOST = re.compile(
     r"|^10\.\d+\.\d+\.\d+$|^192\.168\.\d+\.\d+$|^172\.(1[6-9]|2\d|3[01])\.\d+\.\d+$"
     # a service of a compose setup, which has no dot, and Docker's name for the machine
     r"|^[a-z][a-z0-9-]*$|^host\.docker\.internal$"
+    # the metadata address, which a page shows refused
+    r"|^169\.254\.169\.254$"
     # dc's own places and the standards an example names (a namespace, a repository)
     r"|^(github\.com|dc\.descoped\.io|maven\.descoped\.io|repo\.maven\.apache\.org|"
     r"token\.actions\.githubusercontent\.com|www\.w3\.org|docs\.oasis-open\.org|www\.sitemaps\.org|json-schema\.org)$",

@@ -1,14 +1,14 @@
 ---
 title: "The REST API"
 description: "Every endpoint of the server: what it does, its request, its answers and status codes, with an example of each."
-order: 8
+order: 13
 ---
 
 # The REST API
 
 This page is the reference of the dc server's HTTP endpoints. For each endpoint it gives what it does, its request,
 its answers with their status codes, and one example. It is for people who call the server from a shell, a script or
-a tool. How to write, check and try a specification is in [Writing a specification](specifications.md), and how to
+a tool. How to write, check and try a specification is in [Collecting from an API](specifications.md), and how to
 run the server is in [Running dc](operations.md).
 
 ## Calling the server
@@ -702,7 +702,7 @@ Each element of an item's `stored` is one content the item would store:
 #### The limits of the host
 
 `limits` tells what the [host limiter](../glossary.md#host-limiter) would do for the request
-([Limits per host](concepts.md#limits-per-host)):
+([Limits per host](limits.md)):
 
 | Field | What it holds |
 |---|---|
@@ -876,7 +876,7 @@ $ curl -s -H "Authorization: Bearer $DC_TOKEN" "$DC/language/jq/2" \
 
 The [host limiter](../glossary.md#host-limiter) decides how many requests go to a host at once and how far apart, and
 pauses or blocks a host from its answers. Every running task shares it.
-[Limits per host](concepts.md#limits-per-host) explains it, and [Limits](../language/api.md#limits) has its words. These
+[Limits per host](limits.md) explains it, and [Limits](../language/api.md#limits) has its words. These
 endpoints show what it holds and end a block. An answer holds host names and numbers only, never a URL, a header or a
 body.
 
@@ -970,7 +970,7 @@ The fields of a budget:
 
 When servers share a store of host state, they share each host's requests at once and its budgets. Each instance
 then spends a budget only from its [allotment](../glossary.md#allotment).
-[Why an instance waits for units](operations.md#why-an-instance-waits-for-units) tells how to read these fields when an
+[Why an instance waits for units](limits.md#why-an-instance-waits-for-units) tells how to read these fields when an
 instance waits. The fields of a host that tell the sharing:
 
 | Field | What it holds |
