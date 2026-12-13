@@ -777,6 +777,11 @@ A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2
   to files, reads it. Every consumer of a topic shared one, so the dump took some of the messages the run read back
   and the run wrote them again (#313). `ContentStream.consumer` gives a consumer of its own on each call, which its
   caller closes; `ContentStream.closeAndRemoveConsumer` is gone.
+- The server's files of a topic (`data.collector.dump.*`) keep every message when a run or an integrity check reads
+  that topic back. The read closed the consumer it shared with the files, and the files missed every message after it
+  until the server restarted (#314); a check of the topic counted no position and ended `CLOSED`.
+- A later run no longer stalls when the server writes its page topic as files. Its read of the page topic waited on
+  the consumer the files had read to the end, and the run sent no request (#315).
 
 ### Security
 
