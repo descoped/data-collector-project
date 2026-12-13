@@ -403,6 +403,11 @@ A character of a position or a part other than a letter, a digit, `.`, `-`, `*` 
 so no name leaves the folder. The setup `acme` writes the topic `acme-orders` this way, or the topic
 `ACME_DUMP_TOPIC` names, and [Getting started](getting-started.md#see-what-dc-stored) reads it.
 
+Not finished: once a run reads the dumped topic back (a later run of the same text does), the dump misses the
+messages after it until dc restarts ([issue 314](https://github.com/descoped/data-collector-project/issues/314)), and
+a dump of a page topic can stall the run that reads it
+([issue 315](https://github.com/descoped/data-collector-project/issues/315)).
+
 ### The store of host state
 
 The host limiter decides how many requests go to each host at once, and how fast. What it learned of a host, a

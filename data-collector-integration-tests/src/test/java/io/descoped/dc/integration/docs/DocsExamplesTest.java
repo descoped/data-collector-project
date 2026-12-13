@@ -79,8 +79,11 @@ class DocsExamplesTest {
     private static final Pattern UNCHECKED = Pattern.compile("^unchecked:\\s*(.+)$");
     private static final Pattern FRAGMENT_IN = Pattern.compile("^fragment:\\s*in\\s+(\\S+)$");
     private static final Pattern FIRST_WORD = Pattern.compile("^([A-Za-z][A-Za-z0-9-]*)");
-    private static final List<String> PAGES = List.of("docs/**/*.md", "plugins/*/docs/*.md", "collectors/*/README.md",
-            "site/content/landing/home.md");
+    // docs/*.md beside docs/**/*.md: a glob's **/ needs a folder
+    private static final List<String> PAGES = List.of("docs/*.md", "docs/**/*.md", "plugins/*/docs/*.md",
+            "collectors/*/README.md", "site/content/landing/home.md");
+    // the texts the examples run, which the guides show and take their output from
+    private static final String EXAMPLES = "examples/compose";
     private static final String SPECIFICATION = "specification";
     // deep enough for every page of docs, and short of a plug-in's or a collector's sources and target
     private static final int DEPTH = 4;
@@ -114,11 +117,16 @@ class DocsExamplesTest {
 
     // a line of each word a block must have (Word#required, Block#atLeastOne), by the block and the word, which the
     // context adds where a fragment lacks it
-    private static final Map<String, String> FILLERS = Map.of(
-            "feed start", "start fragment = 1",
-            "feed next", "next fragment = 2",
-            "crawl within", "within \"/\"",
-            "crawl follow", "follow links to depth 1");
+    private static final Map<String, String> FILLERS = fillers();
+
+    private static Map<String, String> fillers() {
+        Map<String, String> fillers = new LinkedHashMap<>();
+        fillers.put("feed start", "start fragment = 1");
+        fillers.put("feed next", "next fragment = 2");
+        fillers.put("crawl within", "within \"/\"");
+        fillers.put("crawl follow", "follow links to depth 1");
+        return fillers;
+    }
 
     /**
      * Holds every block of the pages, one test each, named by its page, its line and its kind.
@@ -130,6 +138,30 @@ class DocsExamplesTest {
         Path root = root();
         Language language = SpecificationCheck.language();
         return blocks(root).stream().map(block -> DynamicTest.dynamicTest(block.name(), () -> hold(block, language)));
+    }
+
+    /**
+     * Holds every specification of the compose examples as a whole text of a page is held: it reads, passes dc's
+     * check and is in the formatter's layout. The guides show these texts byte for byte and their runs' output.
+     *
+     * @return the tests, one for each file
+     */
+    @TestFactory
+    Stream<DynamicTest> eachSpecificationOfTheExamplesIsHeld() {
+        Path root = root();
+        Language language = SpecificationCheck.language();
+        List<Path> files;
+        try (Stream<Path> found = Files.walk(root.resolve(EXAMPLES), 2)) {
+            files = found.filter(path -> path.toString().endsWith(".dc")).map(root::relativize).sorted().toList();
+        } catch (IOException e) {
+            throw new UncheckedIOException("the examples under " + EXAMPLES + " cannot be listed", e);
+        }
+        assertFalse(files.isEmpty(), "no specification under " + EXAMPLES);
+        return files.stream().map(file -> DynamicTest.dynamicTest(file.toString(), () -> {
+            String name = file.toString().replace('\\', '/');
+            String text = Files.readString(root.resolve(file));
+            holdWhole(block(name, 1, text, List.of()), language);
+        }));
     }
 
     /**
@@ -191,13 +223,14 @@ class DocsExamplesTest {
 
     private static void holdFragment(DocBlock block, Language language) {
         String first = firstWord(block.text());
+        Map<String, List<String>> contexts = contexts(language);
         List<String> places = new ArrayList<>();
         if (block.note() != null) {
             places.add(block.note());
         } else if (first.equals("uses")) {
             places.add(CoreFeature.SPECIFICATION);
         } else {
-            for (String in : contexts(language).keySet()) {
+            for (String in : contexts.keySet()) {
                 if (language.word(in, first) != null) {
                     places.add(in);
                 }
@@ -210,7 +243,7 @@ class DocsExamplesTest {
         }
         StringBuilder failures = new StringBuilder();
         for (String in : places) {
-            List<String> opening = contexts(language).get(in);
+            List<String> opening = contexts.get(in);
             if (opening == null) {
                 failures.append("no context for the block ").append(in).append('\n');
                 continue;

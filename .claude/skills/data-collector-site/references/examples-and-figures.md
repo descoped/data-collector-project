@@ -92,7 +92,8 @@ An example that stops working misleads more than no example. So every ` ```dc ` 
 `docs/`, `plugins/*/docs/`, `collectors/*/README.md` and the landing page is read by a test, `DocsExamplesTest`
 (data-collector-integration-tests, package `io.descoped.dc.integration.docs`), in the language of every feature dc
 has, the plug-ins' and the test providers' among them. Each block is one test, named by its page, the line of its
-fence and its kind, and a failure gives the diagnostics with their lines on the page. Run it with
+fence and its kind, and a failure gives the diagnostics with their lines on the page. It holds every `.dc` file of
+`examples/compose/*/` the same way as a whole text, since the guides show those files and their runs. Run it with
 `./mvnw -B -pl data-collector-integration-tests -am verify -Dtest=DocsExamplesTest -Dsurefire.failIfNoSpecifiedTests=false`.
 A marker is an HTML comment on the line before the block, which the site and GitHub do not show.
 

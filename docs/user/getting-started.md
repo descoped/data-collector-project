@@ -308,7 +308,7 @@ tells how.
 just down acme
 ```
 
-This stops dc, the browser and the stand-in, and removes their containers. The topics stay in
+This stops dc, the stand-in and the browser the stack starts for crawls, and removes their containers. The topics stay in
 `data-collector-server/local/rawdata`, and a task you start after the next `just up acme` goes on from them.
 `just clean acme` stops the containers and removes the topics too, to start again from nothing.
 
