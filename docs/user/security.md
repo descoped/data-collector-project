@@ -200,8 +200,8 @@ origin (an `http` or `https` URL with a host, an optional port, and nothing more
 the message names the key, never its value. dc holds a secret to its binding in two steps:
 
 - **Before the run sends anything**, every `secret '...'` of the specification must be bound to origins. A secret
-  bound to no origin refuses the run, with a message that names the secret and where it is in the text. In the stack,
-  with the secret's file in `local/secrets/specs` and no binding, the run failed with:
+  bound to no origin refuses the run, with a message that names the secret and where it is in the text. On a server
+  whose secret store held the secret, with no binding, the run failed with:
 
   ```text
   The secret 'acme-api-key' in parameters[apiKey] is bound to no origin: the operator binds a secret to the origins of the requests it may go into with data.collector.credentials.acme-api-key.origins

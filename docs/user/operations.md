@@ -297,7 +297,7 @@ file next to `compose.yaml` that changes the stack. Setups are named after `just
 
 | Setup | What it changes |
 |---|---|
-| `acme` | A stand-in for the made-up Acme API at `https://api.example.com`, which the documentation's examples collect from ([`examples/compose/acme`](../../examples/compose/acme/README.md)). |
+| `acme` | A stand-in for Acme's API, web site and issuer at `api.example.com`, `www.example.com` and `login.example.com`, which the examples use ([`examples/compose/acme`](../../examples/compose/acme/README.md)). |
 | `postgres` | The topics in PostgreSQL 18 (database `rawdata`, user and password `dc`), and Adminer on port 8980 to look at them. |
 | `encrypted` | The content of every topic encrypted with the key `local/secrets/content-key`, which `just` makes the first time. |
 | `metrics` | Prometheus on port 9090, which reads dc's metrics with its token, and Grafana on port 3000. |
@@ -322,8 +322,9 @@ Each setup's file names what it needs: `compose.gcs.yaml` reads the key from `lo
   there, read with `data.collector.secrets.provider=mounted` and `data.collector.secrets.mounted.directory=/secrets`
   in `local/conf/application.properties`, and bound to its origins
   ([Secrets in a specification](security.md#secrets-in-a-specification)).
-- **The ports.** Every port is published on 127.0.0.1 only. `DC_PORT`, `DC_JMX_PORT`, `ACME_PORT`, `ADMINER_PORT`,
-  `PROMETHEUS_PORT` and `GRAFANA_PORT` move one that is taken (`DC_PORT=9991 just up`).
+- **The ports.** Every port is published on 127.0.0.1 only. `DC_PORT`, `DC_JMX_PORT`, `ACME_PORT`,
+  `ACME_WWW_PORT`, `ACME_LOGIN_PORT`, `ADMINER_PORT`, `PROMETHEUS_PORT` and `GRAFANA_PORT` move one that is
+  taken (`DC_PORT=9991 just up`).
 - **JMX.** `DC_IMAGE=data-collector:debug just jmx` restarts the server with remote JMX on port 9992, for VisualVM, on
   this machine only. Only the debug image has remote JMX.
 - **Stopping.** `just down` stops the stack and keeps `local/` and the volumes. `just clean` removes the volumes and
@@ -399,8 +400,8 @@ go to `data.collector.dump.directory`, in the image `/var/lib/dc/storage`: a fol
 each position, and a file for each part of the message, with a suffix for the kind of content its bytes show.
 
 A character of a position or a part other than a letter, a digit, `.`, `-`, `*` and `_` is encoded in the file name,
-so no name leaves the folder. The setup `acme` writes the topic `acme-orders` this way, and
-[Getting started](getting-started.md#see-what-dc-stored) reads it.
+so no name leaves the folder. The setup `acme` writes the topic `acme-orders` this way, or the topic
+`ACME_DUMP_TOPIC` names, and [Getting started](getting-started.md#see-what-dc-stored) reads it.
 
 ### The store of host state
 
@@ -648,15 +649,16 @@ needed.
 
 ## Health
 
-The server answers these endpoints:
+The server tells whether it runs, and what it does, at its health endpoints
+([The health report](rest-api.md#the-health-report) has every field):
 
-| Endpoint | Answer | What it says |
-|---|---|---|
-| `/ping` | `200`, no body | The process answers HTTP. |
-| `/health/alive` | `200`, no body | The same. |
-| `/health/ready` | `200` or `503`, no body | `200` while the server runs and no running task has lost its content stream. |
-| `/health` | `200`, JSON | The server's status, its tasks, its modules, the host limiter's hosts and the store of host state. |
-| `/metrics/-/healthy` | `200`, text | The metrics exporter answers. |
+- **A liveness probe**, one that restarts a process that does not answer, asks `/health/alive`.
+- **A readiness probe** asks `/health/ready`, which answers `200` while the server runs and no running task has lost
+  its content stream, and `503` otherwise.
+- **A task's end** is seen in `worker-history` of `GET /health`, newest first, with its `status`. It keeps the 25
+  tasks that ended last, until the server stops.
+- **The store of host state** is seen in the section `host-state-store` of `GET /health`
+  ([When the database is away](#several-instances-postgres)).
 
 Every endpoint requires the token, the health endpoints too. A request without it is answered `401`, so a probe of a
 platform sends the header:
@@ -674,40 +676,7 @@ Content-Length: 0
 ```
 
 `/health/ready` asks no content store, no store of host state and no browser. One that is away does not change its
-answer: the tasks that use it fail, and `/health` and the log say so.
-
-`/health` takes the parameters `config`, `contexts`, `runtime` and `threads`, or `all`, to add the keys of the
-configuration (each value `****`), the endpoints, the runtime and the threads. A server that has run no task yet, with
-the list `modules` left out here:
-
-```json
-{
-  "status" : "UP",
-  "application" : {
-    "status" : "RUNNING",
-    "host" : "0.0.0.0",
-    "port" : 9990,
-    "since" : "2026-12-13T01:50:00.397Z",
-    "now" : "2026-12-13T01:51:07.688Z",
-    "uptime" : "0 days, 0 hours, 1 minutes, 7 seconds, 291 millis"
-  },
-  "worker-history" : [ ],
-  "host-limits" : [ ],
-  "host-state-store" : {
-    "store" : "local",
-    "hosts" : 0,
-    "failures" : 0,
-    "shared" : false,
-    "reachable" : true,
-    "fallback" : 0,
-    "egress" : ""
-  }
-}
-```
-
-A liveness probe asks `/health/alive`, and a readiness probe `/health/ready`. A task's end is seen in
-`worker-history` of `/health`, newest first, with its `status`. It keeps the 25 tasks that ended last, until the
-server stops. [Health](rest-api.md#health) has every field.
+answer: the tasks that use it fail, and `GET /health` and the log say so.
 
 ## Metrics
 
@@ -871,8 +840,8 @@ recoveries since its start in memory; after a restart only their folders are lis
 Not finished: the integrity check and the topic's files ([A topic as files](#a-topic-as-files)) read a topic through
 one reader. A check of the topic the server writes as files counts no position, ends `CLOSED` after
 `data.collector.integrity-check.timeout`, and stops the files until the server restarts. In the setup `acme`, a check
-of `acme-orders` ended with `"checkedPositions" : 0` this way. Check a topic that is not written as files, or turn
-`data.collector.dump.enabled` off.
+of `acme-orders`, the topic it writes as files, ended with `"checkedPositions" : 0` this way. Check a topic that is
+not written as files, or turn `data.collector.dump.enabled` off.
 
 ### Recover a topic
 

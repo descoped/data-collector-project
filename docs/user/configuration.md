@@ -310,7 +310,7 @@ A [journey](../glossary.md#journey) that gives a login its session, or types a s
 ## Tasks
 
 A task's settings (`limit`, `read-ahead`, `debug`, `previous`) are given on `PUT /tasks`
-([Start a task](rest-api.md#start-a-task)). These keys are the defaults of the first three, checked when the server
+([Task settings](rest-api.md#task-settings)). These keys are the defaults of the first three, checked when the server
 starts. `previous` has no default.
 
 ### Task defaults (`data.collector.task.*`)
