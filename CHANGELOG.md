@@ -825,6 +825,9 @@ A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2
 - `FetcherContract` reads the requests of a fetcher's own, and whether each was answered, when its fetch returns,
   not after the fetcher is closed. A fetcher that gave a place back only at its close passed, and held places at the
   hosts of a page's scripts and styles after the page was done.
+- `ContentStoreContract` reads a reopened store through the calls a resumed run makes (the last message of a topic and
+  of its page topic, and the page topic read to a position), where the store keeps its last positions. A store whose
+  `last` or `read` forgot what an earlier store wrote passed, and a restart then published positions again.
 
 ### Security
 
