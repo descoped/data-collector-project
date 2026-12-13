@@ -18,8 +18,8 @@ name: CI
 # VS Code extension builds the editor extension with Node alone, beside them. The job
 # Build (JDK 27) passes when every other job passed: it is the check release.yml asks for.
 # After the build is green, a push to master, or a run by hand on a branch, publishes SNAPSHOTs to maven.descoped.io
-# (job snapshot), never a release. Releases, the images on Docker Hub, are made only by release.yml
-# (docs/releasing.md).
+# (job snapshot), never a release. Releases, the jars on maven.descoped.io/releases/ and the images on Docker Hub, are
+# made only by release.yml (docs/releasing.md).
 on:
   push:
     branches: [master]

@@ -1,35 +1,47 @@
 name: Release
 
-# Publishes a release of dc: the images of the server on Docker Hub (descoped/data-collector) and a release on GitHub
-# with its notes. No jar is released: the libraries are published only as SNAPSHOTs, by CI, to maven.descoped.io. It
-# runs only on the owner's word, from master only, for a version whose tag v<version> exists (release:prepare made it;
-# see docs/releasing.md):
+# Publishes a release of dc, in one run: the Java artifacts on Descoped's AWS CodeArtifact (maven-releases, read
+# publicly at https://maven.descoped.io/releases/), the images of the server on Docker Hub (descoped/data-collector)
+# and a release on GitHub with its notes. Nothing goes to Maven Central. It runs only on the owner's word, from master
+# only, for a version whose tag v<version> exists (release:prepare made it; see docs/releasing.md):
 #
-#   gh workflow run release.yml -f version=4.0.0
+#   gh workflow run release.yml --ref master -f version=4.0.0
 #
-# Everything that can be found wrong is found before anything is pushed (job check): the tag is in master's history
+# The jobs, in order: check, maven-releases, images, github-release. Each starts only when the one before it passed.
+#
+# Everything that can be found wrong is found before anything is published (job check): the tag is in master's history
 # and differs from its parent only in the POMs (release:prepare's commit), CI passed on that parent (on JDK 27; the
 # release builds again, but does not test again: release:prepare ran the tests), the POMs of the tag have the version,
 # CHANGELOG.md has a section for it with its date (## [4.0.0] - 2026-12-01) that fits GitHub's release notes, and no
-# dependency is a SNAPSHOT. Then the job images builds the three images from the tag, each for linux/amd64 and
-# linux/arm64, with an SBOM and the provenance of the build, pushes them and signs them with cosign (keyless, by this
-# workflow's identity on GitHub):
+# dependency is a SNAPSHOT.
+#
+# Then the job maven-releases builds the tag on JDK 27 and deploys every module but the integration tests, the
+# coverage, the collectors and the simulators (maven.deploy.skip) to maven-releases, each jar with its sources jar,
+# with the role of the organisation secret CODEARTIFACT_RELEASES_ROLE_ARN. A version there is permanent: CodeArtifact
+# refuses a changed file, and a version that reads back already is not deployed again.
+#
+# Then the job images builds the three images from the tag, each for linux/amd64 and linux/arm64, with an SBOM and the
+# provenance of the build, pushes them and signs them with cosign (keyless, by this workflow's identity on GitHub):
 #
 #   descoped/data-collector:4.0.0, 4.0, 4, latest                  the regular image, with a shell (busybox)
 #   descoped/data-collector:4.0.0-distroless, ..., distroless      no shell, no program but java
 #   descoped/data-collector:4.0.0-debug, ..., debug                with the tools of the JDK for diagnostics
 #
-# The job images is safe to run again (gh run rerun <run> --failed): it builds the same commit, from the same base
-# images (by digest), with the time of the commit in every jar (project.build.outputTimestamp) and every file and layer
-# of the images (SOURCE_DATE_EPOCH), and moves the tags to the images it pushes and signs. Last, the job github-release
-# checks that the three images are on Docker Hub and publishes the release of the tag with the version's section of
-# CHANGELOG.md as its notes.
+# The jobs maven-releases and images are safe to run again (gh run rerun <run> --failed): they build the same commit,
+# with the time of the commit in every jar (project.build.outputTimestamp) and every file and layer of the images
+# (SOURCE_DATE_EPOCH), from the same base images (by digest); images moves the tags to the images it pushes and signs.
+# Last, the job github-release checks that the version reads back from maven.descoped.io/releases/ and that the three
+# images are on Docker Hub, and publishes the release of the tag with the version's section of CHANGELOG.md as its
+# notes.
 #
-# dry_run runs the checks on master's commit and builds the images at the given version, and pushes and publishes
-# nothing. It does not log in to Docker Hub.
+# dry_run runs the checks on master's commit, builds the jars at the given version and deploys them to a folder of the
+# runner (it assumes no role), and builds the images at that version for both platforms; it pushes and publishes
+# nothing and does not log in to Docker Hub.
 #
-# The jobs that publish run in the environment release, which allows master only. The secrets are the organisation
-# descoped's, given to this repository: DOCKERHUB_USERNAME and DOCKERHUB_TOKEN (a token that may push to
+# The job images runs in the environment release, which allows master only. The job maven-releases runs in none: the
+# role's trust admits a job on refs/heads/master only, and a job in an environment is known to AWS by its environment
+# instead of its branch. The secrets are the organisation descoped's, given to this repository:
+# CODEARTIFACT_RELEASES_ROLE_ARN (job maven-releases), DOCKERHUB_USERNAME and DOCKERHUB_TOKEN (a token that may push to
 # descoped/data-collector; job images).
 on:
   workflow_dispatch:
@@ -39,7 +51,7 @@ on:
         required: true
         type: string
       dry_run:
-        description: Check master and build the images only; push and publish nothing
+        description: Check master and build the jars and the images only; deploy, push and publish nothing
         type: boolean
         default: false
 
@@ -129,10 +141,139 @@ jobs:
           ./mvnw --batch-mode --quiet enforcer:enforce -Denforcer.rules=requireReleaseDeps \
             || { echo "::error::A release has no SNAPSHOT dependency"; exit 1; }
 
-  # Once the checks pass: the images, built from the tag.
+  # Once the checks pass: the Java artifacts, built from the tag, to maven-releases. No environment: see the header.
+  maven-releases:
+    name: maven-releases
+    needs: check
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    permissions:
+      contents: read
+      id-token: write  # the role, by GitHub's OIDC token
+    env:
+      VERSION: ${{ inputs.version }}
+      DRY_RUN: ${{ inputs.dry_run }}
+    steps:
+      # A version is permanent once deployed. One deploy uploads every module at its end (deployAtEnd); the version is
+      # taken as there when the POMs of the API and of the server, the last module of the reactor that is published,
+      # read back. A run again after a deploy that stopped halfway deploys again: the same bytes, since the build is
+      # reproducible.
+      - name: Is it on maven-releases already
+        id: published
+        run: |
+          [ "$DRY_RUN" = true ] && exit 0
+          for artifact in data-collector-api data-collector-server; do
+            pom="https://maven.descoped.io/releases/io/descoped/dc/$artifact/$VERSION/$artifact-$VERSION.pom"
+            curl --silent --fail --head --output /dev/null "$pom" || exit 0
+          done
+          echo "$VERSION is on maven-releases already: nothing to deploy"
+          echo "yes=true" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        if: steps.published.outputs.yes != 'true'
+        with:
+          ref: ${{ inputs.dry_run && github.sha || format('refs/tags/v{0}', inputs.version) }}
+          persist-credentials: false
+
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880  # v6.3.0
+        if: steps.published.outputs.yes != 'true'
+        with:
+          java-version: '27'
+          distribution: temurin
+          # No Maven cache: the role's credentials are in this job, so its plugins and libraries come fresh from Maven
+          # Central, never from a cache another workflow wrote
+
+      # Build-Jdk-Spec records only the major version; the run's summary keeps the exact JDK a rebuild should use
+      - name: The JDK
+        if: steps.published.outputs.yes != 'true'
+        run: |
+          {
+            echo '```'
+            java -version 2>&1
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      # The deploy below, at the version, to a folder of the runner: it shows every file a release publishes, and
+      # takes no credentials.
+      - name: Build the jars (dry run)
+        if: inputs.dry_run
+        run: |
+          ./mvnw --batch-mode --no-transfer-progress versions:set -DnewVersion="$VERSION" -DgenerateBackupPoms=false -DprocessAllModules=true
+          ./mvnw --batch-mode --no-transfer-progress -Dmaven.install.skip=true \
+            -DaltReleaseDeploymentRepository="descoped-releases::file://$RUNNER_TEMP/maven-releases" -DdeployAtEnd=true \
+            -DskipTests -DskipITs source:jar-no-fork deploy
+          {
+            echo "## What a release of $VERSION deploys (dry run, nothing deployed)"
+            echo
+            echo '```'
+            (cd "$RUNNER_TEMP/maven-releases" && find . -type f \( -name '*.jar' -o -name '*.pom' \) | sort)
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      # Last before the deploy, so no other step runs while the role's credentials exist. They are not exported to
+      # the job's environment: only the deploy step gets them, for at most 15 minutes.
+      - id: aws
+        if: steps.published.outputs.yes != 'true' && !inputs.dry_run
+        uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e  # v6.3.2
+        with:
+          role-to-assume: ${{ secrets.CODEARTIFACT_RELEASES_ROLE_ARN }}
+          aws-region: eu-north-1
+          role-duration-seconds: 900
+          mask-aws-account-id: true
+          output-credentials: true
+          output-env-credentials: false
+
+      # The CodeArtifact token lives 15 minutes and only in this step's shell; settings.xml reads it from there. The
+      # account is the role's own and the endpoint is looked up here, so neither is in a public file; both are masked
+      # in the log. The server descoped-releases lists the endpoint's origin in repositoryOrigins, and
+      # credentialScope=strict refuses credentials for any repository they are not bound to, so the token goes there
+      # and nowhere else. The tag was built and tested by release:prepare; nothing tests it again.
+      - name: Deploy
+        if: steps.published.outputs.yes != 'true' && !inputs.dry_run
+        env:
+          AWS_ACCESS_KEY_ID: ${{ steps.aws.outputs.aws-access-key-id }}
+          AWS_SECRET_ACCESS_KEY: ${{ steps.aws.outputs.aws-secret-access-key }}
+          AWS_SESSION_TOKEN: ${{ steps.aws.outputs.aws-session-token }}
+          AWS_REGION: eu-north-1
+        run: |
+          account=$(aws sts get-caller-identity --query Account --output text)
+          echo "::add-mask::$account"
+          token=$(aws codeartifact get-authorization-token --domain descoped \
+            --duration-seconds 900 --query authorizationToken --output text)
+          echo "::add-mask::$token"
+          export CODEARTIFACT_AUTH_TOKEN="$token"
+          url=$(aws codeartifact get-repository-endpoint --domain descoped --repository maven-releases \
+            --format maven --query repositoryEndpoint --output text)
+          origin="${url%%/maven/*}"
+          echo "::add-mask::$url"
+          echo "::add-mask::$origin"
+          export RELEASES_ORIGIN="$origin"
+          mkdir -p ~/.m2
+          cat > ~/.m2/settings.xml <<'XML'
+          <settings>
+            <servers>
+              <server>
+                <id>descoped-releases</id>
+                <username>aws</username>
+                <password>${env.CODEARTIFACT_AUTH_TOKEN}</password>
+                <repositoryOrigins>
+                  <repositoryOrigin>${env.RELEASES_ORIGIN}</repositoryOrigin>
+                </repositoryOrigins>
+              </server>
+            </servers>
+          </settings>
+          XML
+          # The target is named here and applies to release versions only: a SNAPSHOT has no repository and fails.
+          # deployAtEnd uploads nothing unless every module built; -DskipITs keeps integration tests from running while
+          # credentials exist.
+          ./mvnw --batch-mode --no-transfer-progress -Dmaven.repository.credentialScope=strict \
+            -DaltReleaseDeploymentRepository="descoped-releases::$url" -DdeployAtEnd=true \
+            -DskipTests -DskipITs source:jar-no-fork deploy
+
+  # Once the Java artifacts are deployed: the images, built from the tag.
   images:
     name: Docker Hub
-    needs: check
+    needs: maven-releases
     runs-on: ubuntu-latest
     timeout-minutes: 60
     environment: release
@@ -278,7 +419,7 @@ jobs:
   github-release:
     name: GitHub release
     if: ${{ !inputs.dry_run }}
-    needs: images
+    needs: [maven-releases, images]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     environment: release
@@ -289,6 +430,15 @@ jobs:
     steps:
       - name: The tag
         run: echo "TAG=v$VERSION" >> "$GITHUB_ENV"
+
+      # The version the job maven-releases deployed, as a user's build reads it
+      - name: Is the version on maven-releases
+        run: |
+          for artifact in data-collector-api data-collector-server; do
+            pom="https://maven.descoped.io/releases/io/descoped/dc/$artifact/$VERSION/$artifact-$VERSION.pom"
+            curl --silent --fail --head --output /dev/null "$pom" \
+              || { echo "::error::$artifact $VERSION does not read back from maven.descoped.io/releases/: run the job maven-releases again"; exit 1; }
+          done
 
       # The images the job images pushed, each variant under the version's tag
       - name: Are the images on Docker Hub

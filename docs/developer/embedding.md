@@ -101,7 +101,8 @@ The code in the sections below is from `Collect.java`, unless a section says oth
 
 An application imports the BOM, `io.descoped.dc:data-collector-bom`, which manages the versions of the SDK's modules
 and of safe-buffers, the guarded memory they keep secrets in, and depends on the modules it uses. The SDK's modules
-are SNAPSHOTs in Descoped's repository, which [the SDK](sdk.md#depending-on-the-sdk) tells how to add.
+are in Descoped's repositories, released and as SNAPSHOTs, which [the SDK](sdk.md#depending-on-the-sdk) tells how to
+add.
 
 ```xml
 <dependencyManagement>

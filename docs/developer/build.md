@@ -22,7 +22,8 @@ puts together the jars the server image is made of. With `javadoc:javadoc` it al
 
 A build publishes nothing. Three workflows publish. CI publishes the SNAPSHOTs of the modules to Descoped's Maven
 repository, read at <https://maven.descoped.io/> (see [SNAPSHOTs](#snapshots)). A release is published by a workflow
-the owner starts by hand: the images of the server on Docker Hub, and a release on GitHub (see
+the owner starts by hand: the modules on Descoped's repository of releases, read at
+<https://maven.descoped.io/releases/>, the images of the server on Docker Hub, and a release on GitHub (see
 [How a release is made](#how-a-release-is-made)). A third workflow publishes the documentation site to GitHub Pages
 (see [The documentation site](#the-documentation-site)).
 
@@ -59,7 +60,7 @@ service, except the tests tagged `live` (see [Live tests](#live-tests)), which t
 | `.github/workflows/codeql.yml` | Code scanning of the Java, the workflows and the Python. |
 | `.github/workflows/live.yml` | The live tests, weekly. |
 | `.github/workflows/claude.yml` | The review of a pull request by Claude, and its answer to an `@claude` mention. |
-| `.github/workflows/release.yml` | The release: the images on Docker Hub, the release on GitHub. |
+| `.github/workflows/release.yml` | The release: the modules on maven.descoped.io/releases/, the images on Docker Hub, the release on GitHub. |
 | `.github/workflows/pages.yml` | The build of the documentation site and its publication to GitHub Pages. |
 | `.github/renovate.json` | What Renovate moves, what it merges by itself, and what it groups. |
 | `data-collector-server/Dockerfile`, `data-collector-server/docker/` | The image of the server (see [the server](server.md)). |
@@ -71,7 +72,7 @@ service, except the tests tagged `live` (see [Live tests](#live-tests)), which t
 
 The root POM is the parent of every module and lists them in `<modules>` in the order of their dependencies:
 
-| Maven module | JPMS module | The SDK's, in the BOM | Published as a SNAPSHOT |
+| Maven module | JPMS module | The SDK's, in the BOM | Published (SNAPSHOTs and releases) |
 |---|---|---|---|
 | `data-collector-bom` | none (packaging `pom`) | yes, it is the BOM | yes |
 | `data-collector-api` | `io.descoped.dc.api` | yes | yes |
@@ -843,13 +844,17 @@ add one.
 
 ## How a release is made
 
-A release, `X.Y.Z`, is the three images of the server on Docker Hub (`descoped/data-collector`), each for linux/amd64
-and linux/arm64, and a release on GitHub of the tag `vX.Y.Z` with its notes. No jar is released. It is made only on
-the owner's word, from `master`: `release:prepare` sets the version, tags it and tests it, and the workflow
-`.github/workflows/release.yml` checks the tag, pushes and signs the images, and makes the GitHub release. The build
-is reproducible, with the time of the commit in every jar (`project.build.outputTimestamp`) and in every file and
-layer of the images (`SOURCE_DATE_EPOCH`). [Releasing](../releasing.md) has the steps, the checks,
-and what to do when something goes wrong.
+A release, `X.Y.Z`, is the modules [the reactor](#the-reactor) publishes, on Descoped's AWS CodeArtifact repository
+`maven-releases` (read at <https://maven.descoped.io/releases/>, never Maven Central), the three images of the server
+on Docker Hub (`descoped/data-collector`), each for linux/amd64 and linux/arm64, and a release on GitHub of the tag
+`vX.Y.Z` with its notes. It is made only on the owner's word, from `master`: `release:prepare` sets the version, tags
+it and tests it, and the workflow `.github/workflows/release.yml` checks the tag, deploys the modules, pushes and signs
+the images, and makes the GitHub release. The deploy is the one of [SNAPSHOTs](#snapshots) with a role of its own
+(the organisation secret `CODEARTIFACT_RELEASES_ROLE_ARN`) and a target for release versions only
+(`-DaltReleaseDeploymentRepository`), so a SNAPSHOT has no repository there. The build is reproducible, with the time
+of the commit in every jar (`project.build.outputTimestamp`) and in every file and layer of the images
+(`SOURCE_DATE_EPOCH`). [Releasing](../releasing.md) has the steps, the checks, what to do when something goes wrong,
+and how the procedure is tested before the first release.
 
 ## The documentation site
 

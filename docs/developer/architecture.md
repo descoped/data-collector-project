@@ -525,10 +525,10 @@ These are the rules of dc. New and changed code meets them.
   change, with the reason, and nothing is added to the lists ([The build](build.md)).
 - **The latest stable version** of every library, plugin, action, base image and engine, except where a rule holds
   one back. Old code and configuration are removed, not carried along.
-- **A release is the image on Docker Hub.** The image, `descoped/data-collector`, is the only way the server and the
-  plug-ins it ships reach users. No jar is released: the libraries are SNAPSHOTs only, and how released versions of
-  them will be distributed is not decided yet. A release is made only on the owner's word, from `master`, by
-  `release.yml` ([Releasing](../releasing.md)).
+- **A release is the jars on maven.descoped.io and the image on Docker Hub.** The jars of every published module go
+  to `https://maven.descoped.io/releases/` (Descoped's AWS CodeArtifact), never to Maven Central. The image,
+  `descoped/data-collector`, is how the server and the plug-ins it ships are run. A release is made only on the
+  owner's word, from `master`, by `release.yml` ([Releasing](../releasing.md)).
   SNAPSHOTs go to `https://maven.descoped.io/` from CI only, and the POM has no `<distributionManagement>`
   ([The build](build.md#snapshots)).
 - **Nothing from a private code base.** The repository is public; nothing in it names or copies a private one.
