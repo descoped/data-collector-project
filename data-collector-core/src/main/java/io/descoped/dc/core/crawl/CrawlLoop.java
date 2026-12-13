@@ -723,7 +723,7 @@ public final class CrawlLoop implements StartRun {
      * @param finalUrl    the canonical URL it was redirected to, or {@code null} when it was not
      * @param candidates  its links after the first filters, in its order, or {@code null} when they were not read
      * @param directives  what its page says of {@code noindex} and {@code nofollow}, lifted or not
-     * @param unasked     whether no request was sent for it: it rests ({@code revisit after})
+     * @param unasked     whether no request was sent for it: it rests ({@code revisit after}), or robots.txt disallows it
      */
     record Fetch(CrawlRecord crawlRecord, byte[] body, FetchInfo info, String finalUrl,
                  List<LinkFilter.Candidate> candidates, HtmlLinks.Directives directives, boolean unasked) {
@@ -760,12 +760,17 @@ public final class CrawlLoop implements StartRun {
         }
     }
 
-    // fetches an entry and reads what it gave, or takes it as the earlier crawl had it; it writes nothing
+    // fetches an entry and reads what it gave, or takes it as the earlier crawl had it; it writes nothing. An entry that
+    // the robots.txt of this run disallows is not asked for, though an earlier run put it in the frontier: it has a
+    // record of its own, as a redirect to the same URL is refused, and neither counts as a failure nor ends the count
     private Fetch fetch(CrawlEntry entry) {
         EarlierCrawl.Entry before = earlier == null ? null : earlier.get(entry.position());
         boolean reusable = before != null && reusable(before);
         Fetch fetch;
-        if (reusable && rests(entry, before)) {
+        if (robots.check(entry.url()) == RobotsRules.Verdict.DISALLOWED) {
+            fetch = new Fetch(new CrawlRecord(entry, CrawlRecord.Outcome.DISALLOWED, null, null, null), null, null,
+                    null, null, HtmlLinks.Directives.NONE, true);
+        } else if (reusable && rests(entry, before)) {
             fetch = unchanged(entry, before, null, before.kept().finalUrl(), null);
         } else {
             fetch = asked(entry, before, reusable ? conditions(entry, before) : null);
@@ -872,11 +877,16 @@ public final class CrawlLoop implements StartRun {
         return fetch;
     }
 
-    // an entry whose request failed: a redirect refused for a reason of its own, or no answer
+    // an entry whose request failed: a redirect refused for a reason of its own, or no answer. A run's own failure (a
+    // login that failed, a credential not bound to the origin, a fetcher that cannot be opened) is no answer of the
+    // site: the site's failures leave the sender as an IllegalStateException after its attempts
     private Fetch failed(CrawlEntry entry, RuntimeException failure) {
         String code = refusal(failure);
         if (code != null) {
             return new Fetch(new CrawlRecord(entry, CrawlRecord.Outcome.REDIRECT, null, null, code), null);
+        }
+        if (failure instanceof RunFailedException) {
+            throw failure;
         }
         if (LOG.isInfoEnabled()) {
             LOG.info("An entry of the crawl {} failed: {} ({})", id, Masking.url(entry.url()),

@@ -384,7 +384,7 @@ test. One that is removed goes from this list and gets an entry in `CHANGELOG.md
 | Open page read back | A listing that goes on skips on its open page each position the topic holds after its last record, also one another listing wrote since. | `ListingResumeTest` |
 | Ended listing read again | A feed's last page or a list read again skips exactly the positions they released, up to the last past 10,000. | `CommittedPositionsPinsTest` |
 | Listing outside `items` | A listing a feed's page calls outside its `items` step shares one key over the pages, so a later run may write again. | `ListingResumeTest`, `GeneratedCasesTest` |
-| Entry limit | The task's `limit` counts each item and each page after the first: 26 on pages of 10 writes 24 entries. | `StopPinsTest`, `IterationLimitPinsTest`, `ItemsFanOutTest` |
+| Entry limit | The task's `limit` counts each item and each page after the first: 26 on pages of 10 writes 24 entries. An item an earlier run wrote counts nothing. | `StopPinsTest`, `IterationLimitPinsTest`, `ItemsFanOutTest`, `CommittedPositionsPinsTest` |
 | What `store` stores | In `items`, the item with its state; under a call, the response without state; in `each` without a call, the page. | `StorePinsTest` |
 | Wrapped failure | A failure or a stop inside a feed is wrapped in one `CompletionException`; outside a feed it is not. | `ItemsFanOutTest`, `StopPinsTest` |
 | Item streams wait | An item stream waits for its items at each thousand, a split by a query at each `item-batch` when set. | `ConcurrencyPinsTest`, `ItemsFanOutTest` |

@@ -2,6 +2,7 @@ package io.descoped.dc.core.executor;
 
 import io.descoped.dc.api.model.Specification;
 import io.descoped.dc.core.TextModels;
+import io.descoped.dc.core.credential.CredentialStore;
 import io.descoped.dc.core.http.Client;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -11,6 +12,7 @@ import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -88,5 +90,45 @@ class ModelWorkerBuildTest {
 
         assertTrue(worker.services().contains(Client.class));
         assertEquals("topic", worker.topic());
+    }
+
+    // every build() has services of its own: a worker closes the secrets client of its own credentials, and a processor
+    // is made from its own worker's services, never from those of a worker built later from the same builder
+    @Test
+    void twoWorkersOfOneBuilderHaveServicesOfTheirOwn() {
+        Worker.WorkerBuilder builder = Worker.newBuilder().specification(TextModels.read(PAGES));
+
+        Worker first = builder.build();
+        Worker second = builder.build();
+
+        assertNotSame(first.services(), second.services());
+        assertNotSame(first.services().get(CredentialStore.class), second.services().get(CredentialStore.class));
+        assertNotSame(first.services().get(Client.class), second.services().get(Client.class));
+    }
+
+    // the certificate a model names is read for that build alone: the next model the builder is given names its own
+    @Test
+    void theCertificateOfOneModelIsNotKeptForTheNextBuild(@TempDir Path certificates) {
+        Worker.WorkerBuilder builder = Worker.newBuilder().buildCertificateFactory(certificates);
+        Specification secured = TextModels.read("""
+                specification test "secured" {
+                  uses api 1, jq 1
+                  topic "topic"
+                  source "https://localhost" {
+                    certificate "absent"
+                  }
+
+                  get page "https://localhost/" {
+                  }
+                }
+                """);
+
+        UnresolvedNameException refused = assertThrows(UnresolvedNameException.class,
+                () -> builder.specification(secured).build());
+        assertEquals(UnresolvedNameException.UNKNOWN_BUNDLE, refused.code());
+
+        Worker second = builder.specification(TextModels.read(PAGES)).build();
+
+        assertTrue(second.services().contains(Client.class));
     }
 }

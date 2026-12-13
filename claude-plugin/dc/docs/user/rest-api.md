@@ -200,8 +200,8 @@ parameter that is not given keeps the default its text gives.
 The rules of the settings:
 
 - **`limit`** is the [entry limit](../glossary.md#entry-limit). The count starts at -1 and adds one for each `items`
-  step that runs and one for each item started. No item starts once the count has reached the limit, so a limit of 26
-  on pages of 10 writes 24 entries. The page the limit cuts is not kept, and a later run writes the rest of it. A walk
+  step that runs and one for each item started that the run writes, never one an earlier run wrote and this run skips.
+  No item starts once the count has reached the limit, so a limit of 26 on pages of 10 writes 24 entries. The page the limit cuts is not kept, and a later run writes the rest of it. A walk
   of a [connector](connectors.md) ends at the limit without ending its pass.
 - **`read-ahead`** of 0 asks for the next page once a page is complete. A higher value lets pages be fetched while
   items run.

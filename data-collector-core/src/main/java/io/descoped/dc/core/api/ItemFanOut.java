@@ -251,21 +251,24 @@ public final class ItemFanOut {
             if (failed.get()) {
                 throw new NoMoreItems();
             }
+            Slot slot = slots.get(next);
+            // an entry an earlier run wrote makes no request: it is no entry of the limit, which counts what this run
+            // writes (a run under the limit of the run before it goes on past what that one wrote), and it is
+            // released in its place without being written again; the position is taken here, once, as the entry's
+            // store would take it
+            if (skipped.contains(slot.position()) && committed.take(slot.position())) {
+                next++;
+                slot.skipped();
+                group.fork(() -> release(slot));
+                return;
+            }
             if (limit.isReached()) {
                 if (page != null) {
                     page.cut();
                 }
                 throw new NoMoreItems();
             }
-            Slot slot = slots.get(next++);
-            // an entry an earlier run wrote makes no request: it counts as started, and is released in its place
-            // without being written again; the position is taken here, once, as the entry's store would take it
-            if (skipped.contains(slot.position()) && committed.take(slot.position())) {
-                limit.itemStarted();
-                slot.skipped();
-                group.fork(() -> release(slot));
-                return;
-            }
+            next++;
             // the item is written before it starts, as its store will store it
             item.bytes();
             Map<String, Object> variables = variables(item);

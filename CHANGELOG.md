@@ -885,6 +885,24 @@ A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2
   units' window has ended (`StoredHost.keptUntil()`).
 - The fetcher `browser` gives a sub-request's place at the host limiter back when the fetch is interrupted while the
   answer's body is read for its cost line. The place stayed taken, so a host kept one place less for good.
+- A run that a host's block or a spent budget ended fails with a `RunFailedException` among its causes, as the
+  embedding guide says every failure of a run does. The class it failed with, in a package core does not export,
+  extended `RuntimeException`, so an application that looked for `RunFailedException` found none.
+- Each `build()` of a `WorkerBuilder` makes the worker's services anew. Workers built from one builder shared one
+  registry: each closed the secrets client of the last worker built, never necessarily its own, and a second model
+  was built with the certificate bundle the first one named.
+- A crawl whose login fails part way through fails the run with the login's own message. It wrote `failed` for each
+  entry the login failed at, up to the tenth in a row, and a resume kept those records, so their pages never reached
+  the topic.
+- A resumed crawl no longer fetches the entries of its frontier that `robots.txt` now disallows. Each run reads the
+  file anew and held only new links, sitemap entries and redirects to it, so the rest of a crawl was fetched from a
+  site that had since disallowed it. Such an entry is one message with the new outcome `disallowed`, with no request.
+- A crawl beside its browser journey is checked as any crawl is. Its `fetch with` beside its login
+  (`fetch.credentials`), a `follow links in` region that does not compile and a name nothing sets passed the check
+  and the worker, and the run failed at the first page, after the person had logged in.
+- A list or a feed resumed under the task's `limit` counts only the entries it writes. The entries an earlier run
+  wrote, which it skips, counted too, so a run under the limit of the run before it wrote nothing, and so did every
+  run after it.
 
 ### Security
 
