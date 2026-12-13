@@ -5,6 +5,7 @@ import io.descoped.dc.collectors.confluence.simulator.Atlassian;
 import io.descoped.dc.collectors.confluence.simulator.ConfluenceGateway;
 import io.descoped.dc.testkit.SpecificationCase;
 import io.descoped.dc.testkit.StreamGuarantees;
+import io.descoped.dc.testkit.simulator.OAuthIssuer;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.io.TempDir;
@@ -107,7 +108,7 @@ class HarvestGoldenRunTest {
             engineCase.run(Confluence.spec(Confluence.OAUTH)).assertCompleted();
             assertRequests(atlassian.gateway().requests());
             assertEquals(List.of("GET /.well-known/oauth-authorization-server", "POST /oauth/token"),
-                    atlassian.issuer().requests().stream().map(request -> request.line()).toList());
+                    atlassian.issuer().requests().stream().map(OAuthIssuer.Received::line).toList());
             Confluence.assertGolden(Confluence.snapshot(engineCase, Confluence.TOPIC), GOLDEN, "stream.txt");
             Confluence.assertGolden(Confluence.snapshot(engineCase, Confluence.TOPIC + "-pages"), GOLDEN, "pages.txt");
         }

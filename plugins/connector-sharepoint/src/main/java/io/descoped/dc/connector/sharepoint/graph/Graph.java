@@ -211,7 +211,7 @@ public record Graph(WalkContext context) {
             if (code != null && code.matches("[A-Za-z0-9_.-]{1,100}")) {
                 codes.add(code);
             }
-            error = error.get("innerError") != null ? error.get("innerError") : error.get("innererror");
+            error = error.get(error.get("innerError") != null ? "innerError" : "innererror");
         }
         return codes;
     }

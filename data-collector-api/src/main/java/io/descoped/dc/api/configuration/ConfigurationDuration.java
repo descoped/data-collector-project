@@ -1,4 +1,4 @@
-package io.descoped.dc.api.internal;
+package io.descoped.dc.api.configuration;
 
 import java.time.Duration;
 import java.time.format.DateTimeParseException;

@@ -537,7 +537,7 @@ final class ApiJourneyRun implements StartRun {
                 }
             }
             return null;
-        } catch (IOException e) {
+        } catch (IOException _) {
             return null;
         }
     }

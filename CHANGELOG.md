@@ -324,6 +324,9 @@ A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2
 - A content store gives a topic's last message (`last`) and the messages between two message ids (`read`), each
   decrypted, as soon as the publish returns; `discarding` has none. `addPaginationDocument` takes a record dc writes
   under its own key, a page beside it under another, or both in one message ([content stores]).
+- A plug-in reads a duration of its own configuration as dc reads its own, with `ConfigurationDuration` of the
+  plug-in API's `io.descoped.dc.api.configuration`: one ISO-8601 value, a failure naming the key and never the value.
+  The store of host state `postgres` reads `timeout` and `lease` with it.
 - A test kit (`data-collector-testkit`) runs a specification against a scripted source on a host of the case's own
   (`SpecificationCase.open()`), or a simulator the test writes on the kit's `SimulatedSource` and `SourceHost`, and
   there is a contract test for each kind of plug-in, in the kit (`io.descoped.dc.testkit.contract`, and a connector's
@@ -607,6 +610,10 @@ A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2
   names). The provider names `rawdata` and `discarding` and the JPMS module names are unchanged.
 - The configuration key that chooses the content store is `data.collector.content.store`; its value is still the name of the provider
   (`rawdata` or `discarding`), and the log line of the rawdata store reads "Content store: rawdata".
+- `/health` shows a worker's HTTP timeouts as the ISO-8601 durations they are configured with:
+  `http-connect-timeout` and `http-request-timeout` in `request-info` (`"PT20S"`, `"PT15S"`), where it showed
+  `http-client-timeout-seconds` and `http-request-timeout-seconds` in whole seconds. The event of a run's start
+  carries them as durations too (`RunEvent.Settings.connectTimeout()` and `.requestTimeout()`).
 
 **Public names**, fixed before the first release
 

@@ -892,7 +892,7 @@ final class Spending {
         }
         SlidingMax max = reserves.get(charge.line());
         long most = max == null ? 0 : max.max(now - longest());
-        return Math.max(0, Math.min(most, smallest - charge.units()));
+        return Math.clamp(smallest - charge.units(), 0, Math.max(0, most));
     }
 
     // the longest window kept, in milliseconds

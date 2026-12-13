@@ -458,7 +458,7 @@ public final class RunLimits implements AutoCloseable {
         private Gate.Reading reading;
         // the count of the run's passes it is one of
         private final AtomicInteger count;
-        private boolean closed;
+        private boolean given;
 
         GatePass(Gate gate, Gate.Admission admission, Cost line, List<UnitBudget> budgets, AtomicInteger count) {
             this.gate = gate;
@@ -497,10 +497,10 @@ public final class RunLimits implements AutoCloseable {
 
         @Override
         public void close() {
-            if (closed) {
+            if (given) {
                 return;
             }
-            closed = true;
+            given = true;
             count.decrementAndGet();
             List<Gate.Change> tell = new ArrayList<>(1);
             try {

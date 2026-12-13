@@ -8,7 +8,7 @@ import io.descoped.dc.api.content.ContentStream;
 import io.descoped.dc.api.content.ContentStreamBuffer;
 import io.descoped.dc.api.content.ContentStreamConsumer;
 import io.descoped.dc.api.ids.TimeOrderedIds;
-import io.descoped.dc.api.internal.ConfigurationDuration;
+import io.descoped.dc.api.configuration.ConfigurationDuration;
 import io.descoped.dc.server.PrettyJson;
 import io.descoped.dc.server.content.ContentStoreComponent;
 import io.descoped.dc.server.db.SequenceKey;

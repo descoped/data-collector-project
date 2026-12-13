@@ -70,18 +70,21 @@ public final class SharePointConnector implements ConnectorProvider {
                 case "sites" -> sites(line, problems);
                 case "files" -> files(line, problems);
                 case "site-permissions" -> sitePermissions(line, problems);
-                case "links" -> {
-                    if (!reads) {
-                        problems.add(new Problem(line, null, Codes.LINKS_UNUSED, "The line links is given and the"
-                                + " text reads no permissions or role assignments"));
-                    }
-                }
+                case "links" -> links(line, reads, problems);
                 default -> {
                     // drives: names, nothing to check
                 }
             }
         }
         return problems;
+    }
+
+    // the line links matters only to a text that reads permissions or role assignments
+    private static void links(Line line, boolean reads, List<Problem> problems) {
+        if (!reads) {
+            problems.add(new Problem(line, null, Codes.LINKS_UNUSED, "The line links is given and the text reads no"
+                    + " permissions or role assignments"));
+        }
     }
 
     // each listed site an https URL with a host and no query or fragment, and listed once

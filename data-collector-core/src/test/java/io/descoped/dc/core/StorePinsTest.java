@@ -360,4 +360,43 @@ class StorePinsTest {
             assertTrue(page.contents().containsKey(MANIFEST));
         }
     }
+
+    // N5: a list split into entries in a feed; each entry stores its item, not the whole answer. X14: what a store
+    // stores depends on the path to it. A function with items called from an item the text cannot say
+    // (check.nested-items)
+    @Test
+    @Tag("odd")
+    @Timeout(120)
+    void thatAStoreInAFeedStoresTheItem() throws Exception {
+        try (EngineCase engineCase = EngineCase.of()) {
+            engineCase.source().script(request -> "/n5/list".equals(request.path())
+                    ? Answer.json("""
+                    {"items": [{"id": "1001"}, {"id": "1002"}]}""")
+                    : Answer.json(404, """
+                    {"error": "not found"}"""));
+            Ending ending = engineCase.run("""
+                    specification SHAPES "list in a feed" {
+                      uses api 1, jq 1
+                      topic "n5-feed"
+
+                      feed loop "https://source.test/n5/list?page=${fromPage}" {
+                        start fromPage = 0
+                        items jq '.items[]' key jq '.id' {
+                          store entry
+                        }
+                        next fromPage = jq '.next'
+                      }
+                    }
+                    """);
+
+            assertEquals(RunStatus.COMPLETED, ending.status());
+            assertEquals(List.of("GET /n5/list?page=0"), engineCase.source().lines());
+            List<Message> messages = engineCase.messages("n5-feed");
+            assertEquals(List.of("1001", "1002"), messages.stream().map(Message::position).toList());
+            assertEquals(List.of("{\"id\":\"1001\"}", "{\"id\":\"1002\"}"), messages.stream().map(message -> message.text("entry")).toList(),
+                    "each entry is its item");
+            assertTrue(messages.stream().allMatch(message -> message.text(MANIFEST).contains("\"resource-type\":\"entry\"")),
+                    () -> "the manifest names the item as the entry: " + messages.getFirst().text(MANIFEST));
+        }
+    }
 }

@@ -113,8 +113,7 @@ public final class SitePages {
 
     // the pages the state has and the listing did not give: a record of each, and its part removed, in commits of a
     // bounded size; what the last commit would hold is given back, to go in the commit of the pass's part
-    private static PartChanges removeGone(WalkContext context, String siteId, long pass, List<String> gone)
-            throws InterruptedException {
+    private static PartChanges removeGone(WalkContext context, String siteId, long pass, List<String> gone) {
         PartChanges changes = PartChanges.none();
         int removed = 0;
         for (String id : gone) {

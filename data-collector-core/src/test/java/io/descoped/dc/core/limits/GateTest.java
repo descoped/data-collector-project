@@ -20,6 +20,7 @@ import java.util.function.BooleanSupplier;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -327,7 +328,7 @@ class GateTest {
         try (RunLimits limits = run(registry, 1)) {
             RunLimits.Pass page = limits.enter(URL);
             RunLimits.Pass own = limits.enterOwn("https://host.test/app.js", "GET", URL, Duration.ofSeconds(5));
-            assertTrue(own != null, "it does not wait for the place its page holds");
+            assertNotNull(own, "it does not wait for the place its page holds");
             assertEquals(1, state(registry).inFlight(), "it takes no place");
             own.answered(Answer.of(Outcome.OK, "status 200"));
             own.close();

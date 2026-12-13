@@ -3,7 +3,6 @@ package io.descoped.dc.connector.sharepoint.rest;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.descoped.dc.api.connector.Answer;
-import io.descoped.dc.api.connector.PartChanges;
 import io.descoped.dc.api.connector.StreamSlot;
 import io.descoped.dc.api.connector.WalkContext;
 import io.descoped.dc.api.connector.WalkTasks;
@@ -113,7 +112,7 @@ final class ListItems {
 
         ObjectNode bucketAt(long bucket) {
             return buckets.computeIfAbsent(bucket,
-                    at -> SitePermissions.state(context, Parts.restItems(siteId, listId, at)));
+                    number -> SitePermissions.state(context, Parts.restItems(siteId, listId, number)));
         }
 
         String base(String id) {
@@ -132,12 +131,12 @@ final class ListItems {
      * @param at     the list's URL: {@code {site}/_api/web/lists(guid'{id}')}
      * @param keepUrls whether the groups of sharing links are stored as they are
      * @param pass   the pass
-     * @return {@code null} when the scan ended; when the service says the list is not there ({@code 404}, also partway
+     * @return nothing when the scan ended; when the service says the list is not there ({@code 404}, also partway
      *         through), the numbers of the buckets the state has of its items, which the caller deals with
      * @throws InterruptedException when the run was stopped
      */
-    static Set<Long> scan(Rest rest, WalkContext context, RestHeld.ListParts held, String siteId, String listId,
-                          String at, boolean keepUrls, long pass) throws InterruptedException {
+    static Optional<Set<Long>> scan(Rest rest, WalkContext context, RestHeld.ListParts held, String siteId,
+                                    String listId, String at, boolean keepUrls, long pass) throws InterruptedException {
         Scan scan = new Scan(rest, context, siteId, listId, at, keepUrls, pass, new TreeSet<>(held.buckets));
         String part = Parts.restScan(siteId, listId);
         ObjectNode state = SitePermissions.state(context, part);
@@ -146,11 +145,11 @@ final class ListItems {
             String start = at + "/items?$select=Id,HasUniqueRoleAssignments&$top=" + PAGE;
             boolean resumed = here && state.hasNonNull("link");
             if (!enumerate(scan, part, resumed ? state.get("link").asText() : start, resumed ? start : null)) {
-                return scan.held;
+                return Optional.of(scan.held);
             }
         }
         goneItems(scan);
-        return null;
+        return Optional.empty();
     }
 
     // the pages of the items, each a batch

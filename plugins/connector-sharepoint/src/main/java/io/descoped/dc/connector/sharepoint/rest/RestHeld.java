@@ -60,7 +60,7 @@ public final class RestHeld {
         return held;
     }
 
-    // the parts of a list, by its key {siteId}/{listId}
+    // the parts of a list, by its key: the site's id, a slash and the list's id
     private ListParts parts(String siteAndList) {
         int slash = siteAndList.indexOf('/');
         String site = slash < 0 ? siteAndList : siteAndList.substring(0, slash);

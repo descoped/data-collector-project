@@ -1,7 +1,7 @@
 package io.descoped.dc.server;
 
 import io.descoped.config.DynamicConfiguration;
-import io.descoped.dc.api.internal.ConfigurationDuration;
+import io.descoped.dc.api.configuration.ConfigurationDuration;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 

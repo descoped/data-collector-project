@@ -1223,8 +1223,8 @@ Content-Type: application/json
       "ssl-bundle-name": null
     },
     "request-info": {
-      "http-client-timeout-seconds": 3600,
-      "http-request-timeout-seconds": 3600,
+      "http-connect-timeout": "PT20S",
+      "http-request-timeout": "PT15S",
       "request-headers": {
         "accept": [
           "application/json"
@@ -1291,6 +1291,10 @@ $ curl -i -H "$AUTH" $DC/health/ready
 HTTP/1.1 200 OK
 
 ```
+
+A task's `request-info` shows the HTTP timeouts its run is set up with, as the ISO-8601 durations of
+`data.collector.http.connect-timeout` and `data.collector.http.request-timeout` (`http-connect-timeout`,
+`http-request-timeout`), and `null` for each in the moment before its run has started.
 
 Not finished: the health report names fields in two styles (`worker-id` and `specificationId`), and a running task
 has a section `thread-pool`, though a run works on virtual threads.

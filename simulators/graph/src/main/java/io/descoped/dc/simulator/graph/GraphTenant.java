@@ -104,6 +104,8 @@ public final class GraphTenant implements SimulatedSource {
 
     private static final ObjectMapper JSON = new ObjectMapper();
     private static final Instant EPOCH = Instant.parse("2026-01-05T08:00:00Z");
+    // the id a skip token of SharePoint's REST API goes on after
+    private static final Pattern SKIP_ID = Pattern.compile("p_ID=(\\d+)");
     private static final Pattern DELTA = Pattern.compile("/v1\\.0/drives/([^/]+)/root/delta");
     private static final Pattern CONTENT = Pattern.compile("/v1\\.0/drives/([^/]+)/items/([^/]+)/content");
     private static final Pattern PERMISSIONS = Pattern.compile(
@@ -1700,7 +1702,7 @@ public final class GraphTenant implements SimulatedSource {
             }
         }
         if ("items".equals(matcher.group(3)) && item == null) {
-            return restItems(request, site, list);
+            return restItems(request, list);
         }
         Securable object = item != null ? item.access : list != null ? list.access : site.access;
         if (matcher.group(5) != null) {
@@ -1782,12 +1784,13 @@ public final class GraphTenant implements SimulatedSource {
     }
 
     // the items of a list that are not deleted, by id, with whether each has role assignments of its own
-    private Answer restItems(Received request, Site site, SiteList list) {
+    private Answer restItems(Received request, SiteList list) {
         if (list == null) {
             return restError(404, "-2147024809, System.ArgumentException", "The list does not exist.");
         }
         String skip = request.query("$skiptoken");
-        long after = skip == null ? 0 : Long.parseLong(skip.replaceAll(".*p_ID=(\\d+).*", "$1"));
+        Matcher skipped = skip == null ? null : SKIP_ID.matcher(skip);
+        long after = skipped != null && skipped.find() ? Long.parseLong(skipped.group(1)) : 0;
         if (skip != null && after >= deletedDuringScan.getOrDefault(list.key, Long.MAX_VALUE)) {
             return restError(404, "-2147024809, System.ArgumentException", "The list does not exist.");
         }

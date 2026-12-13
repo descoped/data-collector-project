@@ -3,7 +3,6 @@ package io.descoped.dc.core;
 import io.descoped.dc.core.executor.DryRun;
 import io.descoped.dc.testkit.RunStatus;
 import io.descoped.dc.testkit.simulator.OAuthIssuer;
-import io.descoped.dc.testkit.simulator.ScriptedSource;
 import io.descoped.dc.testkit.simulator.ScriptedSource.Answer;
 import io.descoped.dc.testkit.simulator.ScriptedSource.Received;
 import io.descoped.dc.testkit.Ending;

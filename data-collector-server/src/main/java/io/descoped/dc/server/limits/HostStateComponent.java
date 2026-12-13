@@ -1,7 +1,7 @@
 package io.descoped.dc.server.limits;
 
 import io.descoped.config.DynamicConfiguration;
-import io.descoped.dc.api.internal.ConfigurationDuration;
+import io.descoped.dc.api.configuration.ConfigurationDuration;
 import io.descoped.dc.api.limits.HostStateStore;
 import io.descoped.dc.api.limits.HostStateStoreProvider;
 import io.descoped.dc.core.health.HostLimits;

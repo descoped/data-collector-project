@@ -38,6 +38,7 @@ class PluginApiTest {
 
     static final Set<String> STABLE = Set.of(
             "io.descoped.dc.api",
+            "io.descoped.dc.api.configuration",
             "io.descoped.dc.api.connector",
             "io.descoped.dc.api.content",
             "io.descoped.dc.api.draft",
@@ -61,16 +62,14 @@ class PluginApiTest {
 
     static final Module MODULE = Processor.class.getModule();
 
-    // what finds and loads the providers for dc, and reads a duration of its configuration: exported to dc's own
-    // modules and the test kit's base, which loads a plug-in under test as the server does, so no part of the plug-in
-    // API
+    // what finds and loads the providers for dc: exported to dc's own modules and the test kit's base, which loads a
+    // plug-in under test as the server does, so no part of the plug-in API
     static final String INTERNAL = "io.descoped.dc.api.internal";
 
     @Test
     void thatTheModuleExportsTheStablePackagesOnly() {
         ModuleDescriptor descriptor = MODULE.getDescriptor();
-        assertEquals(List.of(INTERNAL + " to [io.descoped.dc.core, io.descoped.dc.server, io.descoped.dc.server.base,"
-                        + " io.descoped.dc.testkit.base]"),
+        assertEquals(List.of(INTERNAL + " to [io.descoped.dc.core, io.descoped.dc.server, io.descoped.dc.testkit.base]"),
                 descriptor.exports()
                 .stream()
                 .filter(ModuleDescriptor.Exports::isQualified)

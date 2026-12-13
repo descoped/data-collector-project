@@ -1,6 +1,6 @@
 package io.descoped.dc.core.engine;
 
-import io.descoped.dc.api.internal.ConfigurationDuration;
+import io.descoped.dc.api.configuration.ConfigurationDuration;
 import io.descoped.dc.core.http.HeaderDefaults;
 import io.descoped.dc.core.limits.LimitSettings;
 import io.descoped.dc.core.security.Masking;

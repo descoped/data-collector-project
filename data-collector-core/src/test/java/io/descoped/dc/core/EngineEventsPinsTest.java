@@ -160,9 +160,9 @@ class EngineEventsPinsTest {
         @Override
         public void runStarted(RunEvent run) {
             RunEvent.Settings settings = run.settings();
-            note("runStarted " + function(run.start()) + " " + run.topic() + "; client timeout "
-                    + settings.clientTimeoutSeconds() + " s, request timeout " + settings.requestTimeoutSeconds()
-                    + " s, headers " + new TreeMap<>(settings.headers()) + ", certificate bundle " + settings.sslBundleName()
+            note("runStarted " + function(run.start()) + " " + run.topic() + "; connect timeout "
+                    + settings.connectTimeout() + ", request timeout " + settings.requestTimeout()
+                    + ", headers " + new TreeMap<>(settings.headers()) + ", certificate bundle " + settings.sslBundleName()
                     + ", pool " + settings.corePoolSize() + " to " + settings.maximumPoolSize());
         }
 

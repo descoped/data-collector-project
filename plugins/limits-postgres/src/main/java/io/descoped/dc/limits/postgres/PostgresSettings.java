@@ -1,9 +1,9 @@
 package io.descoped.dc.limits.postgres;
 
+import io.descoped.dc.api.configuration.ConfigurationDuration;
 import io.descoped.dc.api.limits.HostStateStore;
 
 import java.time.Duration;
-import java.time.format.DateTimeParseException;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Properties;
@@ -95,7 +95,7 @@ record PostgresSettings(String host, int port, String database, String user, Str
         if (!sslMode.equals("verify-full") && !sslMode.equals("verify-ca") && !sslMode.equals("disable")) {
             throw new IllegalArgumentException(SSL_MODE + " is not verify-full, verify-ca or disable");
         }
-        Duration timeout = duration(configuration, TIMEOUT, Duration.ofSeconds(5));
+        Duration timeout = ConfigurationDuration.positive(TIMEOUT, configuration.get(TIMEOUT), Duration.ofSeconds(5));
         String password = value(configuration, PASSWORD);
         Map<String, String> secrets = new LinkedHashMap<>();
         configuration.forEach((key, value) -> {
@@ -109,7 +109,7 @@ record PostgresSettings(String host, int port, String database, String user, Str
         int hostsKept = number(configuration, HOSTS_KEPT, HostStateStore.HOSTS_KEPT, 1, Integer.MAX_VALUE);
         return new PostgresSettings(host, port, database, user, schema, sslMode, value(configuration, ROOT_CERT),
                 timeout, password, Map.copyOf(secrets), hostsKept,
-                duration(configuration, LEASE, Duration.ofSeconds(10)));
+                ConfigurationDuration.positive(LEASE, configuration.get(LEASE), Duration.ofSeconds(10)));
     }
 
     /**
@@ -194,21 +194,5 @@ record PostgresSettings(String host, int port, String database, String user, Str
             // said below
         }
         throw new IllegalArgumentException(key + " is not a whole number from " + least + " to " + most);
-    }
-
-    private static Duration duration(Map<String, String> configuration, String key, Duration otherwise) {
-        String value = value(configuration, key);
-        if (value == null) {
-            return otherwise;
-        }
-        try {
-            Duration duration = Duration.parse(value);
-            if (!duration.isNegative() && !duration.isZero()) {
-                return duration;
-            }
-        } catch (DateTimeParseException _) {
-            // said below
-        }
-        throw new IllegalArgumentException(key + " is not an ISO-8601 duration above zero, such as PT5S");
     }
 }

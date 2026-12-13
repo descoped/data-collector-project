@@ -265,17 +265,17 @@ class LimitsSharesTest {
         client.put("/tasks", task("shares-first")).expect201Created();
 
         // the first request waits: the other instance holds what is not counted
-        JsonNode host = await(each -> each.get("budgets").size() == 1
+        JsonNode shown = await(each -> each.get("budgets").size() == 1
                 && !each.get("budgets").get(0).get("allotment").get("renewedAgoMillis").isNull()
                 && !each.get("budgets").get(0).get("store").isNull(), "the budget is shown with its shares");
         assertEquals(List.of("host", "limit", "inFlight", "waiting", "spacingMillis", "pauseMillis", "block", "tasks",
                 "tasksEnded", "ceiling", "stored", "share", "instances", "fallback", "shared", "egress", "storeRead",
-                "budgets"), names(host));
-        assertTrue(host.get("shared").booleanValue());
-        assertEquals("nat-east", host.get("egress").textValue());
-        assertTrue(host.get("storeRead").booleanValue());
+                "budgets"), names(shown));
+        assertTrue(shown.get("shared").booleanValue());
+        assertEquals("nat-east", shown.get("egress").textValue());
+        assertTrue(shown.get("storeRead").booleanValue());
 
-        JsonNode budget = host.get("budgets").get(0);
+        JsonNode budget = shown.get("budgets").get(0);
         assertEquals("1h", budget.get("window").textValue());
         assertFalse(budget.get("fixed").booleanValue());
         assertEquals(100, budget.get("units").intValue());
@@ -283,7 +283,7 @@ class LimitsSharesTest {
                 "heldForMillis", "allotment", "store"), names(budget));
         JsonNode allotment = budget.get("allotment");
         assertEquals(List.of("granted", "spent", "left", "renewedAgoMillis", "expiresInMillis"), names(allotment));
-        assertEquals(0, allotment.get("granted").intValue(), "nothing is left for this instance: " + host);
+        assertEquals(0, allotment.get("granted").intValue(), "nothing is left for this instance: " + shown);
         assertEquals(0, allotment.get("left").intValue());
         assertTrue(allotment.get("expiresInMillis").longValue() > 0, allotment::toString);
         JsonNode kept = budget.get("store");
@@ -324,8 +324,8 @@ class LimitsSharesTest {
     @Test
     @Timeout(120)
     void thatAStoreThatIsNotSharedShowsTheBudgetWhole() {
-        source.script(request -> "/items".equals(request.path()) ? Answer.json("{\"items\":[{\"id\":1},{\"id\":2}]}")
-                : Answer.json("{}"));
+        source.script(request -> Answer.json("/items".equals(request.path()) ? "{\"items\":[{\"id\":1},{\"id\":2}]}"
+                : "{}"));
         start();
         client.put("/tasks", """
                 specification shares-alone "a host with a budget of one unit an hour" {
@@ -348,12 +348,12 @@ class LimitsSharesTest {
                 }
                 """.formatted(HOST)).expect201Created();
 
-        JsonNode host = await(each -> each.get("budgets").size() == 1
+        JsonNode shown = await(each -> each.get("budgets").size() == 1
                 && each.get("budgets").get(0).get("spent").intValue() == 1, "the first request spent the unit");
-        assertFalse(host.get("shared").booleanValue());
-        assertTrue(host.get("egress").isNull());
-        assertTrue(host.get("storeRead").isNull());
-        JsonNode budget = host.get("budgets").get(0);
+        assertFalse(shown.get("shared").booleanValue());
+        assertTrue(shown.get("egress").isNull());
+        assertTrue(shown.get("storeRead").isNull());
+        JsonNode budget = shown.get("budgets").get(0);
         assertEquals(1, budget.get("units").intValue());
         assertEquals(0, budget.get("left").intValue(), "the next request waits for the window");
         assertTrue(budget.get("allotment").isNull(), "this instance holds the whole budget");

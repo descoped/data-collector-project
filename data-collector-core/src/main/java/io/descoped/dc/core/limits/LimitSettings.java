@@ -1,6 +1,6 @@
 package io.descoped.dc.core.limits;
 
-import io.descoped.dc.api.internal.ConfigurationDuration;
+import io.descoped.dc.api.configuration.ConfigurationDuration;
 
 import java.time.Duration;
 import java.util.Objects;

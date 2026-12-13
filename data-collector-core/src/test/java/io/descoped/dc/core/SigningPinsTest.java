@@ -78,7 +78,7 @@ class SigningPinsTest {
     Path scanDir;
 
     @BeforeAll
-    static void generate() throws Exception {
+    static void generate() {
         material = TestKey.certified("dc-signing-pins");
     }
 

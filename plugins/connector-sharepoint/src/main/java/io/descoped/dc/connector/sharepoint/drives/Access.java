@@ -141,10 +141,8 @@ public final class Access {
      * @param at       the item's path: {@code /drives/{d}/items/{i}}
      * @param position the item's position
      * @param urls     whether the URL of an anonymous link is stored
-     * @throws InterruptedException when the run was stopped
      */
-    static void store(WalkContext context, WalkTasks tasks, Graph graph, String at, String position, boolean urls)
-            throws InterruptedException {
+    static void store(WalkContext context, WalkTasks tasks, Graph graph, String at, String position, boolean urls) {
         StreamSlot slot = context.expect(position + "/" + KEY);
         if (slot.repeated()) {
             slot.done();

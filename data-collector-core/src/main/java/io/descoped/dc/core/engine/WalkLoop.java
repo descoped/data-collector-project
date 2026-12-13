@@ -221,7 +221,7 @@ final class WalkLoop implements StartRun {
         this.parameters = parameters;
         this.configuration = configuration;
         this.masking = masking;
-        this.maxBodyBytes = Math.max(0, Math.min(maxBodyBytes, limits.maxPublishBytes() - MESSAGE_MARGIN));
+        this.maxBodyBytes = Math.clamp(maxBodyBytes, 0, Math.max(0, limits.maxPublishBytes() - MESSAGE_MARGIN));
         this.maxPositionBytes = limits.maxPositionBytes();
         this.settings = WalkSettings.of(configuration);
         this.key = MarkValues.key(KIND, connector.id());

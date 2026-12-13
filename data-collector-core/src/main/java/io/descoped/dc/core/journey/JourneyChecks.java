@@ -131,13 +131,12 @@ public final class JourneyChecks {
                     }
                     input = language.input();
                 }
-                case Reference(var name) -> {
-                    if (hiddenName(name)) {
-                        return true;
-                    }
+                case Reference(var name) when hiddenName(name) -> {
+                    return true;
                 }
                 default -> {
-                    // the response body, an item stream and a literal read no name
+                    // the response body, an item stream and a literal read no name, and this name reads no secret,
+                    // setting or call
                 }
             }
             current = input;

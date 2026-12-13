@@ -8,6 +8,7 @@ import io.descoped.dc.api.observer.RunEvent;
 import io.descoped.dc.api.observer.WorkerEvent;
 import org.junit.jupiter.api.Test;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -26,7 +27,7 @@ class RunContentHealthTest {
     static RunEvent run(UUID worker, String topic) {
         return new RunEvent(new WorkerEvent(worker, "spec", "a specification"), Instant.now(),
                 new FunctionEvent(worker, "Feed", "pages"), topic,
-                new RunEvent.Settings(20, 15, Map.of("Accept", List.of("application/json")), null, 4, 4));
+                new RunEvent.Settings(Duration.ofSeconds(20), Duration.ofSeconds(15), Map.of("Accept", List.of("application/json")), null, 4, 4));
     }
 
     static void write(HealthWorkerMonitor monitor, HealthContentStreamMonitor store, String topic, int entries) {
