@@ -52,7 +52,6 @@ const landing = defineCollection({
     'Keep the raw answer, and decide later what it means',
     'Every entry once, in order, after any stop',
     'Each run brings it up to date',
-    'Collect who may see each document',
     'Checked before a single request is sent',
     'Gentle with every host',
     'Secrets go only where you send them',

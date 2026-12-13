@@ -8,11 +8,11 @@ order: 0
 
 # Data Collector: documentation
 
-Data Collector (dc) collects from APIs, web sites and whole products such as SharePoint Online. You describe a source
-in a [specification](glossary.md#specification), a short text that says where to start, where the entries are and how
-to find the next page. dc checks the text, runs it as a [task](glossary.md#task) on its server, and stores each entry
-as a [position](glossary.md#position) in a [topic](glossary.md#topic), once and in the order of the source. When a run
-stops, the next run of the same specification goes on where it stopped, and a later run can read only what changed.
+Data Collector (dc) collects from APIs and web sites. You describe a source in a
+[specification](glossary.md#specification), a short text that says where to start, where the entries are and how to find
+the next page. dc checks the text, runs it as a [task](glossary.md#task) on its server, and stores each entry as a
+[position](glossary.md#position) in a [topic](glossary.md#topic), once and in the order of the source. When a run stops,
+the next run of the same specification goes on where it stopped, and a later run can read only what changed.
 
 This documentation is in two parts, for two kinds of reader, with the reference of the specification language and
 of the [extension languages](extensions/README.md) that plug-ins add between them, and a [glossary](glossary.md) of
