@@ -448,7 +448,7 @@ request. A query of an item or of an element of `each` reads no answer. `body` r
 | `jq` | `application/json` |
 | `xpath` | `application/xml, text/xml;q=0.9` |
 | `css` | `text/html, application/xhtml+xml;q=0.9` |
-| a plug-in's language | the type the language accepts ([the SDK](../developer/sdk.md#the-media-type-a-query-language-accepts)) |
+| a plug-in's language | the type the language accepts ([the SDK](../developer/plugins.md#the-media-type-it-accepts)) |
 | anything else | `*/*`: nothing reads the answer (it is only stored), more than one of the above does, or `body`, a `process` step, `json-items` or `xml-items` does |
 
 A source that answers `406` to the type dc chose, such as one that gives its JSON only under a media type of its own,

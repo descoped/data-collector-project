@@ -37,7 +37,7 @@ const docs = docsCollection('docs', folder(''), '/docs/:slug/', 'README.md')
 const user = docsCollection('user', folder('user'), '/docs/user/:slug/')
 const language = docsCollection('language', folder('language'), '/docs/language/:slug/', 'README.md')
 const extensionsHome = docsCollection('extensions', folder('extensions'), '/docs/extensions/:slug/', 'README.md')
-const developer = docsCollection('developer', folder('developer'), '/docs/developer/:slug/')
+const developer = docsCollection('developer', folder('developer'), '/docs/developer/:slug/', 'README.md')
 const plugins = Object.fromEntries(
   extensions().map((extension) =>
     [extension.name, docsCollection(extension.name, extension.directory, '/docs/extensions/:slug/')],

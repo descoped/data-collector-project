@@ -47,6 +47,22 @@ golden runs still run against its simulator on every build, so a change to dc th
 follows the source's public documentation where there is one, and the shape of its specifications where there is none,
 so it shows what the specification expects, not what the source does today.
 
+## Simulators of closed sources
+
+A closed source cannot be reached from dc's tests, so a simulator stands in for it, written from the provider's
+public documentation. A simulator that the tests of more than one unit need lives in `simulators/`; one that a single
+collector needs stays in that collector's `simulator` package.
+
+| Simulator | What it answers as | Used by |
+|---|---|---|
+| [`maskinporten`](../simulators/maskinporten) | Digdir's Maskinporten, in its two environments | [altinn3](altinn3/README.md), [freg](freg/README.md), [toll-tvinn](toll-tvinn/README.md), core's tests |
+| [`entra`](../simulators/entra) | a tenant of Microsoft Entra ID's v2.0 endpoints | the `sharepoint` connector, core's tests |
+| [`helseid`](../simulators/helseid) | HelseID | core's tests |
+| [`graph`](../simulators/graph) | SharePoint Online as Microsoft Graph v1.0 shows it | [graph](graph/README.md), the `sharepoint` connector |
+
+Each issuer is built on the test kit's `OAuthIssuer`. [The test kit](../docs/developer/testkit.md) says how a case
+serves a simulated source.
+
 ## Running one against its source
 
 A specification is the body of `PUT /tasks`, as [Getting started](../docs/user/getting-started.md) shows. Each
