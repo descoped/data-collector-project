@@ -31,13 +31,15 @@ public final class PlugInFailure extends RunFailedException {
     }
 
     /**
-     * Whether an exception is one of dc's own, which wrote its message: a class of its modules. Another is the
-     * plug-in's, or a library's, whatever it says.
+     * Whether an exception is one of dc's own, which wrote its message: a class of the API or of core. Another is
+     * the plug-in's, or a library's, whatever it says, also a plug-in of dc's own, whose package is not the
+     * engine's.
      *
      * @param failure the exception
      * @return {@code true} when dc's
      */
     public static boolean dcs(Throwable failure) {
-        return failure.getClass().getName().startsWith("io.descoped.dc.");
+        String name = failure.getClass().getName();
+        return name.startsWith("io.descoped.dc.core.") || name.startsWith("io.descoped.dc.api.");
     }
 }

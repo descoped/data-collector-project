@@ -72,6 +72,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.WeakHashMap;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentSkipListMap;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -184,9 +185,10 @@ public final class WalkLoop implements StartRun {
     private final Set<String> hiddenTexts = ConcurrentHashMap.newKeySet();
     // the first refusal of the walk, or the limit reached: it refuses every call after it, and ends the run
     private final AtomicReference<RuntimeException> stop = new AtomicReference<>();
-    // what dc threw to the walk that is not of its own classes: a failure of a request, a refused call
+    // what dc threw to the walk that is not of its own classes: a failure of a request, a refused call. Weakly held,
+    // so a failure the connector caught and dropped is not kept for the rest of a long walk
     private final Set<Throwable> madeHere = Collections.synchronizedSet(Collections.newSetFromMap(
-            new IdentityHashMap<>()));
+            new WeakHashMap<>()));
     // the groups of work the walk made and did not close yet, and how many it left open
     private final Set<Tasks> openGroups = ConcurrentHashMap.newKeySet();
     private final AtomicLong groupsMade = new AtomicLong();
