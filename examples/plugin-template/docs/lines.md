@@ -20,7 +20,11 @@ description: >-
 plug-in template of dc, and its reference shows what a plug-in's reference holds: the text its author writes, around
 the tables its tests write from the language's own tables.
 
-A text names it on its `uses` line and writes a query as `lines '...'`:
+A text names it on its `uses` line and writes a query as `lines '...'`.
+
+## An example
+
+This specification reads a list of books, a text document with one entry on each line, and stores each book:
 
 ```dc
 specification BOOKS "Every book of the list" {
@@ -37,6 +41,16 @@ specification BOOKS "Every book of the list" {
 
 For the answer `book 1 Dune`, `magazine 7 Byte`, `book 2 Emma`, one line each, the run stores two books, at the
 positions `1 Dune` and `2 Emma`.
+
+## Grammar
+
+A term of a query, in the notation of the grammar of dc's specification language (its `docs/language/core.md`):
+
+```ebnf
+term       = "lines" raw ;
+```
+
+The raw literal is the start of a line. A `'` in it is written `''`, as in every raw literal of the language.
 
 ## What a query reads and gives
 

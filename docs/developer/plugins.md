@@ -322,6 +322,12 @@ A plug-in whose feature has words or options keeps three documents in its module
 `FeatureDocuments.of(Lines.language()).assertWritten()`. How the tables write them, and the rules of each file, are in
 [The documents written from the tables](language.md#the-documents-written-from-the-tables).
 
+The reference has the shape of dc's own: a short opening, then `## An example`, a whole specification that uses the
+feature, then `## Grammar`, the feature's productions, with each word as one alternative, written as its words table
+writes it (`term = "lines" raw ;` in the template's). dc's `GrammarTest` holds that shape for the plug-ins of this
+repository and the template
+([The documents written from the tables](language.md#the-documents-written-from-the-tables)).
+
 The site shows the reference of every plug-in of `plugins/` under [Extension languages](../extensions/README.md), so a
 plug-in added there joins that section with no other change.
 

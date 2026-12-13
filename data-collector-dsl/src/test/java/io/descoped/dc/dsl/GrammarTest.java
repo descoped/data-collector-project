@@ -103,6 +103,7 @@ import io.descoped.dc.dsl.syntax.Value;
 import io.descoped.dc.dsl.syntax.VersionLiteral;
 import org.junit.jupiter.api.Test;
 
+import java.io.IOException;
 import java.lang.reflect.Modifier;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -158,6 +159,10 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  *     <tr><td>journey</td><td>{@link #journey()}</td><td>journey-step</td><td>{@link #journeyStep()}</td></tr>
  *     <tr><td>journey-request</td><td>{@link #journeyRequest()}</td><td></td><td></td></tr>
  * </table>
+ * It also holds the shape of every document of a feature, dc's own, each plug-in's and the plug-in template's: it
+ * opens with {@code ## An example}, a whole text, and then {@code ## Grammar}; and the grammar of a query language, a
+ * fetcher or a connector writes each of its words, and the words it takes, as one alternative, as the generated
+ * tables of its document write them, and no other alternative that starts with a word.
  */
 class GrammarTest {
 
@@ -170,6 +175,16 @@ class GrammarTest {
     static final String CORE = LANGUAGE + "/core.md";
 
     private static final String GRAMMAR = "## Grammar";
+
+    private static final String AN_EXAMPLE = "## An example";
+
+    private static final String GENERATED = "<!-- generated ";
+
+    /** The documents of the plug-in template, from the root of the repository. */
+    private static final String TEMPLATE = "examples/plugin-template/docs";
+
+    /** The kinds of feature whose every word is one alternative of its grammar, written as its table writes it. */
+    private static final Set<String> WORD_KINDS = Set.of("query-language", "fetcher", "connector");
 
     // ---- the productions
 
@@ -1596,6 +1611,153 @@ class GrammarTest {
             }
         }
         return out.toString();
+    }
+
+    // ---- the documents of the features: an example, then the grammar
+
+    @Test
+    void everyDocumentOfAFeatureOpensWithAnExampleAndThenItsGrammar() throws IOException {
+        List<Path> documents = featureDocuments();
+        assertTrue(documents.size() >= 12, () -> "the documents of the features were not found: " + documents);
+        List<String> wrong = new ArrayList<>();
+        for (Path document : documents) {
+            String text = Files.readString(document);
+            List<String> headings = headings(text);
+            Path name = repository().relativize(document);
+            if (headings.size() < 2 || !headings.get(0).equals(AN_EXAMPLE) || !headings.get(1).equals(GRAMMAR)) {
+                wrong.add(name + " opens with " + headings.subList(0, Math.min(2, headings.size())));
+            } else if (!text.split(AN_EXAMPLE + "\n", 2)[1].split(GRAMMAR + "\n", 2)[0].contains("```dc\n")) {
+                wrong.add(name + " has no text under " + AN_EXAMPLE);
+            }
+        }
+        assertTrue(wrong.isEmpty(), () -> "each document of a feature opens with " + AN_EXAMPLE + ", a text that uses "
+                + "the feature, and then its " + GRAMMAR + ": " + wrong);
+    }
+
+    @Test
+    void theGrammarOfAQueryLanguageAFetcherOrAConnectorWritesEachOfItsWords() throws IOException {
+        Pattern kinds = Pattern.compile("(?m)^\\| Kind \\| ([a-z-]+) \\|$");
+        int held = 0;
+        for (Path document : featureDocuments()) {
+            String text = Files.readString(document);
+            Matcher kind = kinds.matcher(text);
+            if (!kind.find() || !WORD_KINDS.contains(kind.group(1))) {
+                continue;
+            }
+            Set<String> written = new TreeSet<>(written(text, "words"));
+            if (text.contains(GENERATED + "takes -->")) {
+                written.addAll(written(text, "takes"));
+            }
+            String block = text.split(GRAMMAR + "\n", 2)[1].split("```", 3)[1];
+            List<String> alternatives = alternatives(block.substring(block.indexOf('\n') + 1));
+            Set<String> missing = new TreeSet<>(written);
+            alternatives.forEach(missing::remove);
+            Set<String> unknown = alternatives.stream()
+                    .filter(alternative -> alternative.startsWith("\"") && !written.contains(alternative))
+                    .collect(Collectors.toCollection(TreeSet::new));
+            Path name = repository().relativize(document);
+            assertTrue(missing.isEmpty(), () -> name + ": words its grammar does not write as its tables do: "
+                    + missing);
+            assertTrue(unknown.isEmpty(), () -> name + ": alternatives that are no word of its tables: " + unknown);
+            held++;
+        }
+        assertTrue(held >= 7, "the grammars of jq, xpath, regex, css, browser, sharepoint and lines were not all read");
+    }
+
+    // every document of a feature, one that holds its generated table "about": dc's own in docs/language, each
+    // plug-in's in the docs of its module, and the plug-in template's
+    private static List<Path> featureDocuments() throws IOException {
+        Path root = repository();
+        List<Path> folders = new ArrayList<>(List.of(root.resolve(LANGUAGE), root.resolve(TEMPLATE)));
+        try (Stream<Path> plugins = Files.list(root.resolve("plugins"))) {
+            plugins.map(plugin -> plugin.resolve("docs")).filter(Files::isDirectory).forEach(folders::add);
+        }
+        List<Path> documents = new ArrayList<>();
+        for (Path folder : folders) {
+            try (Stream<Path> files = Files.list(folder)) {
+                for (Path file : files.filter(file -> file.toString().endsWith(".md")).toList()) {
+                    if (Files.readString(file).contains(GENERATED + "about -->")) {
+                        documents.add(file);
+                    }
+                }
+            }
+        }
+        return documents.stream().sorted().toList();
+    }
+
+    // the headings of the second level of a document, outside its fenced blocks
+    private static List<String> headings(String document) {
+        List<String> headings = new ArrayList<>();
+        boolean fenced = false;
+        for (String line : document.lines().toList()) {
+            if (line.startsWith("```")) {
+                fenced = !fenced;
+            } else if (!fenced && line.startsWith("## ")) {
+                headings.add(line.strip());
+            }
+        }
+        return headings;
+    }
+
+    // the column "Written" of a generated table of a document, each cell in the tokens of the grammar
+    private static List<String> written(String document, String table) {
+        String rows = document.split(GENERATED + table + " -->\n", 2)[1].split("<!-- end generated", 2)[0];
+        List<String> lines = rows.lines().toList();
+        List<String> header = cells(lines.getFirst());
+        int column = header.indexOf("Written");
+        assertTrue(column > 0, () -> "the table " + table + " has no column Written: " + header);
+        List<String> written = new ArrayList<>();
+        for (String row : lines.subList(2, lines.size())) {
+            String cell = cells(row).get(column);
+            written.add(String.join(" ", tokens(cell.substring(1, cell.length() - 1).replace("\\|", "|"))));
+        }
+        return written;
+    }
+
+    // the cells of a row of a table; a | escaped with a backslash stays in its cell
+    private static List<String> cells(String row) {
+        String[] cells = row.split("(?<!\\\\)\\|", -1);
+        return Arrays.stream(cells, 1, cells.length - 1).map(String::strip).toList();
+    }
+
+    // the alternatives of the productions of a grammar, each in its tokens: "name = a | b ;" gives a and b
+    private static List<String> alternatives(String grammar) {
+        List<String> tokens = tokens(grammar);
+        List<String> alternatives = new ArrayList<>();
+        int at = 0;
+        while (at < tokens.size()) {
+            assertEquals("=", tokens.get(at + 1), () -> "a production is a name, = and its alternatives: " + grammar);
+            at += 2;
+            List<String> alternative = new ArrayList<>();
+            int depth = 0;
+            for (; depth > 0 || !tokens.get(at).equals(";"); at++) {
+                String token = tokens.get(at);
+                if (depth == 0 && token.equals("|")) {
+                    alternatives.add(String.join(" ", alternative));
+                    alternative.clear();
+                } else {
+                    depth += switch (token) {
+                        case "(", "[", "{" -> 1;
+                        case ")", "]", "}" -> -1;
+                        default -> 0;
+                    };
+                    alternative.add(token);
+                }
+            }
+            alternatives.add(String.join(" ", alternative));
+            at++;
+        }
+        return alternatives;
+    }
+
+    // the tokens of a text in the notation of the grammar: a word or a sign in quotes, or a run of other characters
+    private static List<String> tokens(String grammar) {
+        Matcher token = Pattern.compile("\"[^\"]*\"|[^\\s\"]+").matcher(grammar);
+        List<String> tokens = new ArrayList<>();
+        while (token.find()) {
+            tokens.add(token.group());
+        }
+        return tokens;
     }
 
     static Path repository() {

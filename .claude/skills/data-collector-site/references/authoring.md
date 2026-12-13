@@ -87,6 +87,10 @@ Within a page, the same rule holds:
 - It follows the product's structure: a feature, then its blocks, then its words, in the order the tables give.
 - It is consulted, not read: every entry has the same shape, and the outline lets a reader find a word in seconds.
 - Long option lists are tables, generated from the code where the code holds them.
+- **A page of a feature of the language** (`docs/language/*.md`, `plugins/*/docs/*.md`) opens, after its short
+  opening, with `## An example` (a whole specification that uses the feature) and then `## Grammar` (its
+  productions). Owner's decision, 2026-12-13; [structure.md](structure.md#a-page-of-a-feature) gives the shape and
+  the test that holds it.
 
 ## Plain, concrete English
 

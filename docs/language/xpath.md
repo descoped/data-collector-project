@@ -25,6 +25,48 @@ A query in `xpath` is an XPath 1.0 expression, as the JDK reads it, on the XML d
 built into dc. A text that writes an XPath query names it on its `uses` line, as in `uses api 1, xpath 1`. How a
 query is used in a pipeline, as a split or as a value, is in [`api 1`](api.md#queries).
 
+## An example
+
+This specification reads the events of the Acme API's orders, an Atom feed. Each entry is an item, keyed by its
+sequence number. The kind of the event is an attribute, stored in the item's state. The next page is the sequence
+number in the feed's link to the next page, which a [regular expression](regex.md) takes out of the URL:
+
+```dc
+specification AcmeEvents "The events of the Acme orders, an Atom feed" {
+  uses api 1, xpath 1, regex 1
+  topic "acme-events"
+
+  source "https://api.example.com" {
+    header accept = "application/atom+xml"
+  }
+
+  feed events "/events?seq=${seq}" {
+    start seq = 1
+    items xpath '/feed/entry' key xpath '/entry/content/event/sequence' {
+      var kind = xpath '/entry/content/event/@kind'
+      store event with {
+        kind = "${kind}"
+      }
+    }
+    next seq = xpath '//link[@rel="next"]/@href' | regex '(?<=[?&]seq=)[^&]*'
+  }
+}
+```
+
+On this page the feed has two items, with the positions `1` and `2` and the kinds `paid` and `shipped`, and its next
+`seq` is `3`:
+
+```xml
+<?xml version="1.0" encoding="UTF-8"?>
+<feed xmlns="http://www.w3.org/2005/Atom">
+  <link rel="next" href="https://api.example.com/events?seq=3&amp;size=2"/>
+  <entry><id>a</id><content><event kind="paid"><sequence>1</sequence></event></content></entry>
+  <entry><id>b</id><content><event kind="shipped"><sequence>2</sequence></event></content></entry>
+</feed>
+```
+
+The [collectors](../../collectors/README.md) read XML feeds of real sources with XPath.
+
 ## Grammar
 
 A term of a query ([api 1](api.md#grammar)):
@@ -106,48 +148,6 @@ The XPath query "/a/b/" does not compile: A location step was expected following
 
 An XPath query after another query in a pipeline is `lower.input-not-taken`, because XPath reads the document at
 hand and takes no input.
-
-## Examples
-
-This specification reads an Atom feed of events. Each entry is an item, keyed by its sequence number. The kind of the
-event is an attribute, stored in the item's state. The next page is the sequence number in the feed's link to the
-next page, which a [regular expression](regex.md) takes out of the URL:
-
-```dc
-specification EVENTS "The events of an Atom feed" {
-  uses api 1, xpath 1, regex 1
-  topic "events"
-
-  source "https://events.example.org" {
-    header accept = "application/atom+xml"
-  }
-
-  feed events "/feed?seq=${seq}" {
-    start seq = 1
-    items xpath '/feed/entry' key xpath '/entry/content/event/sequence' {
-      var kind = xpath '/entry/content/event/@kind'
-      store event with {
-        kind = "${kind}"
-      }
-    }
-    next seq = xpath '//link[@rel="next"]/@href' | regex '(?<=[?&]seq=)[^&]*'
-  }
-}
-```
-
-On this page the feed has two items, with the positions `1` and `2` and the kinds `moved` and `born`, and its next
-`seq` is `3`:
-
-```xml
-<?xml version="1.0" encoding="UTF-8"?>
-<feed xmlns="http://www.w3.org/2005/Atom">
-  <link rel="next" href="https://events.example.org/feed?seq=3&amp;size=2"/>
-  <entry><id>a</id><content><event kind="moved"><sequence>1</sequence></event></content></entry>
-  <entry><id>b</id><content><event kind="born"><sequence>2</sequence></event></content></entry>
-</feed>
-```
-
-The [collectors](../../collectors/README.md) read XML feeds of real sources with XPath.
 
 ## Words
 

@@ -26,6 +26,37 @@ query before it in a pipeline. The language is built into dc. A text that writes
 its `uses` line, as in `uses api 1, regex 1`. How a query is used in a pipeline or as a value is in
 [`api 1`](api.md#queries).
 
+## An example
+
+This specification reads the events of the Acme API's orders, an Atom feed whose link to the next page carries the
+sequence number in its URL. The regular expression takes the value of `seq` out of the link:
+
+```dc
+specification AcmeEvents "The events of the Acme orders, an Atom feed" {
+  uses api 1, xpath 1, regex 1
+  topic "acme-events"
+
+  source "https://api.example.com" {
+    header accept = "application/atom+xml"
+  }
+
+  feed events "/events?seq=${seq}" {
+    start seq = 1
+    items xpath '/feed/entry' key xpath '/entry/content/event/sequence' {
+      var kind = xpath '/entry/content/event/@kind'
+      store event with {
+        kind = "${kind}"
+      }
+    }
+    next seq = xpath '//link[@rel="next"]/@href' | regex '(?<=[?&]seq=)[^&]*'
+  }
+}
+```
+
+For the link `https://api.example.com/events?seq=3&size=2` the next `seq` is `3`. The example of
+[`css 1`](../../plugins/query-css/docs/css.md#an-example) takes a year out of the text of an element of an HTML page
+the same way, with `css 'span.since' | regex '[0-9]{4}'`.
+
 ## Grammar
 
 A term of a query ([api 1](api.md#grammar)), always after a `|`:
@@ -74,69 +105,6 @@ An expression that Java cannot compile is `query.syntax`. The diagnostic points 
 ```
 The regular expression "([0-9]+" does not compile: Unclosed group near index 7
 ```
-
-## Examples
-
-This specification reads an Atom feed whose link to the next page carries the sequence number in its URL. The
-regular expression takes the value of `seq` out of the link:
-
-```dc
-specification EVENTS "The events of an Atom feed" {
-  uses api 1, xpath 1, regex 1
-  topic "events"
-
-  source "https://events.example.org" {
-    header accept = "application/atom+xml"
-  }
-
-  feed events "/feed?seq=${seq}" {
-    start seq = 1
-    items xpath '/feed/entry' key xpath '/entry/content/event/sequence' {
-      var kind = xpath '/entry/content/event/@kind'
-      store event with {
-        kind = "${kind}"
-      }
-    }
-    next seq = xpath '//link[@rel="next"]/@href' | regex '(?<=[?&]seq=)[^&]*'
-  }
-}
-```
-
-For the link `https://events.example.org/feed?seq=3&size=2` the next `seq` is `3`. This one takes the year out of
-the text of an element of an HTML page:
-
-```dc
-specification HTML-LIST "Collect the books of an HTML list" {
-  uses api 1, regex 1, css 1
-  topic "books"
-
-  source "https://books.example.test" {
-    header accept = "text/html"
-
-    limits {
-      at most 2 at once
-      at most 10 per second
-    }
-  }
-
-  feed books "${page}" {
-    start page = "/books?page=1"
-    items css 'ul.books > li.book' key css 'li::attr(data-id)' {
-      var title = css 'h2'
-      var year = css 'span.year' | regex '[0-9]{4}'
-      store book with {
-        title = "${title}"
-        year = "${year}"
-      }
-    }
-    next page = css 'a[rel=next]::attr(href)'
-  }
-}
-```
-
-For `<span class="year">Published 1998</span>` the year is `1998`. The second specification is
-[`html-list-spec.dc`](../../data-collector-core/src/test/specs/html-list-spec.dc), one of the made-up specifications
-whose golden runs hold what dc collects.
 
 ## Words
 

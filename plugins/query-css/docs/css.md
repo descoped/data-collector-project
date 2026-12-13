@@ -28,6 +28,55 @@ ships. A text that writes a CSS query names it on its `uses` line, as in `uses a
 a pipeline, as a split or as a value, is in [`api 1`](../../../docs/language/api.md#queries). A crawl's
 `follow links in css '...'` takes a selector of this language too ([crawl 1](../../../docs/language/crawl.md)).
 
+## An example
+
+This specification reads the products of the Acme web site, page by page. Each `li.product` is an item, keyed by its
+`data-id`. The name is the text of its `h2`, and a [regular expression](../../../docs/language/regex.md) takes the
+year out of the text of `span.since`. The next page is the `href` of the link marked `rel=next`:
+
+```dc
+specification AcmeProducts "The products of the Acme web site" {
+  uses api 1, regex 1, css 1
+  topic "acme-products"
+
+  source "https://www.example.com" {
+    header accept = "text/html"
+
+    limits {
+      at most 2 at once
+      at most 10 per second
+    }
+  }
+
+  feed products "${page}" {
+    start page = "/catalogue?page=1"
+    items css 'ul.products > li.product' key css 'li::attr(data-id)' {
+      var name = css 'h2'
+      var since = css 'span.since' | regex '[0-9]{4}'
+      store product with {
+        name = "${name}"
+        since = "${since}"
+      }
+    }
+    next page = css 'a[rel=next]::attr(href)'
+  }
+}
+```
+
+On this part of a page the first item has the position `p1`, the name `Anvil, 50 kg` and the year `1998`, and the
+next page is `/catalogue?page=2`:
+
+```html
+<ul class="products">
+  <li class="product" data-id="p1"><h2>  Anvil,   50
+  kg </h2><span class="since">Sold since 1998</span></li>
+</ul>
+<a rel="next" href="/catalogue?page=2">Next</a>
+```
+
+[`html-list-spec.dc`](../../../data-collector-core/src/test/specs/html-list-spec.dc) reads a list of books the same
+way. It is one of the made-up specifications whose golden runs hold what dc collects.
+
 ## Grammar
 
 A term of a query ([api 1](../../../docs/language/api.md#grammar)):
@@ -92,55 +141,6 @@ The CSS query "a[href" does not compile: Did not find balanced marker at 'href'
 
 A CSS query after another query in a pipeline is `lower.input-not-taken`, because it reads the document at hand and
 takes no input.
-
-## Examples
-
-This specification reads a list of books, page by page. Each `li.book` is an item, keyed by its `data-id`. The title
-is the text of its `h2`, and a [regular expression](../../../docs/language/regex.md) takes the year out of the text
-of `span.year`. The next page is the `href` of the link marked `rel=next`:
-
-```dc
-specification HTML-LIST "Collect the books of an HTML list" {
-  uses api 1, regex 1, css 1
-  topic "books"
-
-  source "https://books.example.test" {
-    header accept = "text/html"
-
-    limits {
-      at most 2 at once
-      at most 10 per second
-    }
-  }
-
-  feed books "${page}" {
-    start page = "/books?page=1"
-    items css 'ul.books > li.book' key css 'li::attr(data-id)' {
-      var title = css 'h2'
-      var year = css 'span.year' | regex '[0-9]{4}'
-      store book with {
-        title = "${title}"
-        year = "${year}"
-      }
-    }
-    next page = css 'a[rel=next]::attr(href)'
-  }
-}
-```
-
-On this part of a page the first item has the position `b1`, the title `The first book` and the year `1998`, and the
-next page is `/books?page=2`:
-
-```html
-<ul class="books">
-  <li class="book" data-id="b1"><h2>  The   first
-  book </h2><span class="year">Published 1998</span></li>
-</ul>
-<a rel="next" href="/books?page=2">Next</a>
-```
-
-The specification is [`html-list-spec.dc`](../../../data-collector-core/src/test/specs/html-list-spec.dc), one of the
-made-up specifications whose golden runs hold what dc collects.
 
 ## Words
 

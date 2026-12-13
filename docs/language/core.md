@@ -17,8 +17,8 @@ order: 1
 <!-- end generated about -->
 
 This document is the reference of the core of dc's specification language. The core is what every
-[specification](../glossary.md#specification) is, whatever it collects. It covers the characters and tokens of a
-text, its grammar, how statements and blocks are written, the `uses` line and its rules of conformance, parameters
+[specification](../glossary.md#specification) is, whatever it collects. It covers the grammar of a text, its
+characters and tokens, how statements and blocks are written, the `uses` line and its rules of conformance, parameters
 and the topic, values, the functions a deployment adds, the mistakes dc reports, and the one layout of a text. It is
 for people who write specifications and for those who build tools that read them.
 
@@ -27,8 +27,8 @@ with its own document ([The specification language](README.md)). A text never na
 because every text is the core.
 
 - [An example](#an-example)
-- [Lexical rules](#lexical-rules)
 - [Grammar](#grammar)
+- [Lexical rules](#lexical-rules)
 - [Statements and blocks](#statements-and-blocks)
 - [The uses line and conformance](#the-uses-line-and-conformance)
 - [Parameters and the topic](#parameters-and-the-topic)
@@ -69,6 +69,51 @@ specification AcmeOrderChanges "The Acme orders changed since the last run" {
 The core gives the `specification` block, the `uses` line, `topic`, `parameter` and the strings. The words `source`,
 `header`, `feed`, `start`, `items`, `store`, `next` and `carry` belong to [`api 1`](api.md), and `jq '...'` is a query
 of [`jq 1`](jq.md). [Collecting from an API](../user/specifications.md#carried-values-for-the-next-pass) runs it.
+
+## Grammar
+
+The grammar is written in EBNF: `[ ... ]` is optional, `{ ... }` repeats zero or more times, `|` separates
+alternatives, and a word or sign in quotes is written as it stands. `name`, `string`, `raw` and `integer` are the
+tokens that the [lexical rules](#lexical-rules) below define.
+
+```ebnf
+file       = "specification" name string "{" uses { header } function { function } "}" ;
+uses       = "uses" feature-use { "," feature-use } ;
+feature-use
+           = name version ;
+version    = integer [ "." integer ] ;
+header     = "topic" string
+           | "parameter" name "=" value ;
+
+value      = string | integer | "true" | "false" | setting | secret | function-call ;
+setting    = "setting" raw ;
+secret     = "secret" raw ;
+function-call
+           = name "." name "(" [ call-argument { "," call-argument } ] ")" ;
+call-argument
+           = name | raw | integer | "true" | "false" | setting ;
+data-name  = name | string ;
+```
+
+The core defines no `function`, so a text needs a feature that gives one. The features add to this grammar:
+
+- [`api 1`](api.md#grammar) adds `source` to `header` and defines `function`.
+- [`crawl 1`](crawl.md#grammar) and [`journey 1`](journey.md#grammar) each add a kind of `function`.
+- [`auth 1`](auth.md#grammar) adds a login to `header`, and an `auth` line to requests, feeds, crawls, the requests
+  of a journey and the requests of a login.
+- Each query language defines a `term` of a query.
+- Each [connector](README.md#connectors) adds a kind of `function`, read by its tables.
+
+### Names that another system reads
+
+A `data-name` is the name of a header, a claim, a part or an entry of a store's state. dc sends it to another
+system, or that system reads it, so it need not be a name of the language. It is a name or a string, as in
+`header "X-Api.Version" = "1"` and `claim "https://example.org/role" = "reader"`. Such a string is plain text. It
+holds no placeholder (`syntax.placeholder-in-name`; a `$` before `{` is written `\$`), it is not empty, and it holds
+no control character, also none written as an escape (`syntax.invalid-name`).
+
+Every other name, of a function, a parameter, a variable, a login, a paging value, a binding, an argument or a query
+language, follows the rules of [Names and words](#names-and-words), and a string in its place is a mistake.
 
 ## Lexical rules
 
@@ -138,51 +183,6 @@ Where a value is expected, the words `true` and `false` are the booleans.
 The signs are `{`, `}`, `(`, `)`, `=`, `,`, `|`, `+`, `-`, `.`, `..`, `<`, `<=`, `>`, `>=` and `!=`. A `.` stands
 between a provider and its function in a call, as in `sign.hmac(body)`. A character that starts no token, such as
 `#` or a `$` outside a string, is `syntax.unexpected-character`. A run of such characters is reported once.
-
-## Grammar
-
-The grammar is written in EBNF: `[ ... ]` is optional, `{ ... }` repeats zero or more times, `|` separates
-alternatives, and a word or sign in quotes is written as it stands. `name`, `string`, `raw` and `integer` are the
-tokens of the [lexical rules](#lexical-rules).
-
-```ebnf
-file       = "specification" name string "{" uses { header } function { function } "}" ;
-uses       = "uses" feature-use { "," feature-use } ;
-feature-use
-           = name version ;
-version    = integer [ "." integer ] ;
-header     = "topic" string
-           | "parameter" name "=" value ;
-
-value      = string | integer | "true" | "false" | setting | secret | function-call ;
-setting    = "setting" raw ;
-secret     = "secret" raw ;
-function-call
-           = name "." name "(" [ call-argument { "," call-argument } ] ")" ;
-call-argument
-           = name | raw | integer | "true" | "false" | setting ;
-data-name  = name | string ;
-```
-
-The core defines no `function`, so a text needs a feature that gives one. The features add to this grammar:
-
-- [`api 1`](api.md#grammar) adds `source` to `header` and defines `function`.
-- [`crawl 1`](crawl.md#grammar) and [`journey 1`](journey.md#grammar) each add a kind of `function`.
-- [`auth 1`](auth.md#grammar) adds a login to `header`, and an `auth` line to requests, feeds, crawls, the requests
-  of a journey and the requests of a login.
-- Each query language defines a `term` of a query.
-- Each [connector](README.md#connectors) adds a kind of `function`, read by its tables.
-
-### Names that another system reads
-
-A `data-name` is the name of a header, a claim, a part or an entry of a store's state. dc sends it to another
-system, or that system reads it, so it need not be a name of the language. It is a name or a string, as in
-`header "X-Api.Version" = "1"` and `claim "https://example.org/role" = "reader"`. Such a string is plain text. It
-holds no placeholder (`syntax.placeholder-in-name`; a `$` before `{` is written `\$`), it is not empty, and it holds
-no control character, also none written as an escape (`syntax.invalid-name`).
-
-Every other name, of a function, a parameter, a variable, a login, a paging value, a binding, an argument or a query
-language, follows the rules of [Names and words](#names-and-words), and a string in its place is a mistake.
 
 ## Statements and blocks
 

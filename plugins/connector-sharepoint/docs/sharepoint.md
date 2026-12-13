@@ -16,10 +16,10 @@ SharePoint's own REST API, with a second login). It walks each drive and each li
 reads everything and each later run reads what changed since. The connector is a plug-in
 (`data-collector-connector-sharepoint`), which the image ships.
 
-This document is the connector's guide and its reference: what it reads and stores, the specification, Graph's
-limits, how to set it up, and, at the end, its words and codes as its tables give them. What every connector shares,
-how a text names its logins, how a walk is checked and run, its records, its passes and how it resumes, is in
-[Collecting with a connector](../../../docs/user/connectors.md).
+This document is the connector's guide and its reference: an example specification and its grammar, what it reads
+and stores, Graph's limits, how to set it up, and, at the end, its words and codes as its tables give them. What every
+connector shares, how a text names its logins, how a walk is checked and run, its records, its passes and how it
+resumes, is in [Collecting with a connector](../../../docs/user/connectors.md).
 
 <!-- generated about -->
 | | |
@@ -31,6 +31,157 @@ how a text names its logins, how a walk is checked and run, its records, its pas
 | Builds on | `api`, `auth` |
 | JSON document | [`sharepoint-1.json`](sharepoint-1.json) |
 <!-- end generated about -->
+
+## An example
+
+This specification reads every site, document library, file, list and page that the collector app can read in a
+made-up tenant, `contoso` (Microsoft's own example name). It is `plugins/connector-sharepoint/specs/sharepoint.dc`,
+which the module's tests run:
+
+```dc
+specification SHAREPOINT "Every site, library, file, list and page the collector app can read in SharePoint Online" {
+  uses api 1, auth 1, sharepoint 1
+  topic "sharepoint-${tenant}"
+  // the tenant's id, a GUID, which the task gives: PUT /tasks?tenant=...
+  parameter tenant = "00000000-0000-0000-0000-000000000000"
+
+  source "https://graph.microsoft.com/v1.0" {
+    // Microsoft asks a client to name itself: NONISV|company|app/version
+    header User-Agent = "NONISV|Contoso|dc-sharepoint/1"
+    // Microsoft's resource units of SharePoint, per app per tenant, for a tenant of up to 1,000 licences: 1,250 a
+    // minute and 1,200,000 a day, for Graph and SharePoint's REST API together; a download costs 1, a listing and a
+    // delta 2 (Microsoft counts a delta with a token as 1; dc counts every page as 2, which stays under the budget),
+    // and a permission request 5, as Microsoft counts "all permission resource operations" (this text reads none:
+    // permissions none)
+    limits {
+      at most 4 at once
+      budget 1250 per 1m
+      budget 1200000 per 24h
+      cost 1 for get "/v1.0/drives/*/items/*/content"
+      cost 1 for get "/v1.0/drives/*/items/*/versions/*/content"
+      cost 5 for get "/v1.0/drives/*/items/*/permissions"
+      cost 2
+    }
+
+    // To read the role assignments of sites, lists and list items (site-permissions below), the app's budget is shared
+    // with SharePoint's REST API at the tenant's host: write Graph's budget above as 1000 a minute and 1000000 a day,
+    // and uncomment the block here. Microsoft gives REST calls no cost of their own (an average of 2 units a request),
+    // so each counts 2, as a listing of Graph's. The host also serves the downloads Graph redirects to, which Graph's
+    // limits count: they cost 0 here. A path cannot say "at any depth below /_api/": a site is at /sites/{name} or
+    // /teams/{name} and its subsites below it, which the lines go to three segments of.
+    //~ limits for "https://contoso.sharepoint.com" {
+    //~   at most 4 at once
+    //~   budget 250 per 1m
+    //~   budget 200000 per 24h
+    //~   cost 2 for get "/_api/**"
+    //~   cost 2 for get "/sites/*/_api/**"
+    //~   cost 2 for get "/sites/*/*/_api/**"
+    //~   cost 2 for get "/sites/*/*/*/_api/**"
+    //~   cost 2 for get "/teams/*/_api/**"
+    //~   cost 2 for get "/teams/*/*/_api/**"
+    //~   cost 2 for get "/teams/*/*/*/_api/**"
+    //~   cost 0
+    //~ }
+  }
+
+  auth entra oauth {
+    issuer "https://login.microsoftonline.com/${tenant}/v2.0"
+    client id setting 'entra.clientId'
+    client secret "sharepoint-client-secret"
+    grant client credentials
+    scope "https://graph.microsoft.com/.default"
+  }
+
+  // A login the text declares needs its credentials bound by the operator (data.collector.credentials.<name>.issuers)
+  // before a run, whether a line uses it or not: so SharePoint's REST API's login is declared only where it is used.
+  // To read the role assignments of sites, lists and list items, uncomment this login and the limits above, bind the
+  // certificate "sharepoint-certificate" (data.collector.ssl-bundle.*) to the issuer, and write site-permissions below.
+  // SharePoint's REST API takes an app-only token only for an app that proves itself with a certificate (a client
+  // secret gives a token it refuses), and only for the tenant's own host, which the login lists with for: its token
+  // goes nowhere else, Graph's origin included.
+  //~ auth sharepoint-rest oauth {
+  //~   issuer "https://login.microsoftonline.com/${tenant}/v2.0"
+  //~   client id setting 'entra.clientId'
+  //~   client certificate "sharepoint-certificate"
+  //~   audience token endpoint
+  //~   grant client credentials
+  //~   scope "https://contoso.sharepoint.com/.default"
+  //~   for "https://contoso.sharepoint.com"
+  //~ }
+
+  sharepoint contoso {
+    auth entra
+    sites all
+    drives all
+    lists all
+    site-pages all
+    files up to 2048 MB
+    versions latest
+    permissions none
+    // site-permissions items with auth sharepoint-rest
+    site-permissions none
+  }
+}
+```
+
+`//~` marks a line the example keeps commented out: SharePoint's REST API's login, its host's limits and the budget
+Graph gives up for it are written only by a text that reads site role assignments. A login that a text declares needs
+its credentials bound by the operator before a run, whether a line uses it or not, so the example, which reads none,
+does not declare the login of the REST API. To read role assignments, uncomment the login and the limits, give Graph
+the smaller budget, bind the certificate, and write `site-permissions items with auth sharepoint-rest`. The module's
+tests run the example's text so.
+
+The task gives the tenant's id, a GUID (`PUT /tasks?tenant=...`): Entra's metadata names the GUID form as its issuer,
+and dc takes the issuer only as the text writes it.
+
+A run reads the sites, then each site's document libraries, lists and pages, each library and list by its delta link,
+so the first run reads everything and each later run what changed
+([What it reads, and in what order](#what-it-reads-and-in-what-order)). Each line of the block says what is read:
+
+| Line | What it says |
+|---|---|
+| `sites all` | Every site the app can read, with personal sites (OneDrive). `sites all except personal` leaves those out. |
+| `sites "https://contoso.sharepoint.com/sites/hr", ...` | Only the sites listed, each with its subsites. An app granted `Sites.Selected` must list its sites: Graph refuses it `getAllSites` (`sharepoint.sites-all-refused`). A listed site Graph answers `404` fails the run (`sharepoint.site-not-found`). A URL may read the specification's parameters (`"https://contoso.sharepoint.com/sites/${site}"`); one that is no site once filled in fails the run (`sharepoint.not-a-site`), without its value. |
+| `drives all` | Every document library of each site (the default). `drives none` reads none; `drives Documents, "Shared Documents"` reads those by name. |
+| `lists all` | Every list of each site, with its items (the default). `lists none` reads none; `lists Announcements, "Team Tasks"` reads those by display name or name. |
+| `site-pages all` | Each site's pages, with their layout and text (the default). `site-pages none` reads none. |
+| `files up to n MB` | Stores the content of a file of at most `n` MB, 1 to 8192; a larger file gets a record `content-skipped`. Without the line, every file's content is stored. `files none` stores none. A download is held in a temporary file of at most `data.collector.http.max-stream-bytes` (8 GiB), and a file larger than that and not above `files up to` fails the run (`response.too-large`): keep the two in step. |
+| `permissions none` | Stores no permission (the default). `permissions libraries` stores who has access to each library; `permissions files` also to each folder and file in it. [Who has access](#who-has-access) says what each stores and costs. |
+| `links drop-anonymous-urls` | With `permissions` or `site-permissions` (for the share ids in the names of the groups of links): leaves out the URL and `shareId` of a sharing link that needs no sign-in (the default); `links keep-urls` stores them, as credentials. |
+| `site-permissions none` | Stores no role assignment of a site, list or list item (the default). `site-permissions sites\|lists\|items with auth name` stores them, read through SharePoint's REST API with the login `name`, which the text declares with the tenant's SharePoint host as its scope and in its `for`: [Who has access to sites, lists and list items](#who-has-access-to-sites-lists-and-list-items) says what each level stores and costs. |
+| `versions latest` | Stores a file's content as it is now (the default). `versions all` also stores the list of its versions and the bytes of each previous version, each once, by the same rule as a file's content; with `files none` the list only. |
+
+## Grammar
+
+In the notation of [the core's grammar](../../../docs/language/core.md#grammar). `sharepoint 1` adds the block
+`sharepoint` to the `function` of [`api`](../../../docs/language/api.md#grammar), and its lines are read by the
+connector's tables:
+
+```ebnf
+function   = sharepoint ;
+sharepoint = "sharepoint" name "{" sharepoint-block "}" ;
+sharepoint-block
+           = { sharepoint-line } ;
+sharepoint-line
+           = "auth" name
+           | "sites" ( "all" [ "except" "personal" ] | string { "," string } )
+           | "drives" ( "all" | "none" | data-name { "," data-name } )
+           | "lists" ( "all" | "none" | data-name { "," data-name } )
+           | "site-pages" ( "all" | "none" )
+           | "files" ( "none" | "up" "to" number "MB" )
+           | "versions" ( "latest" | "all" )
+           | "permissions" ( "none" | "libraries" | "files" )
+           | "links" ( "drop-anonymous-urls" | "keep-urls" )
+           | "site-permissions" ( "none" | "sites" | "lists" | "items" ) [ "with" "auth" login ] ;
+```
+
+`name`, `string` and `data-name` are the core's, and `number` is a whole number, the core's `integer`. `auth name` is
+the word of [`auth`](../../../docs/language/auth.md#grammar) that the block takes, the login its requests send. `login`
+is the name of a login the specification declares, a slot of `auth`.
+
+The lines stand in the order of the block's sections: the login, then the sites, then the content. Each line stands
+once, and `sites` is required. A connector is the one function of its specification, beside its logins
+([Collecting with a connector](../../../docs/user/connectors.md)).
 
 ## What it reads, and in what order
 
@@ -349,119 +500,6 @@ tests run against, `simulators/graph` with `simulators/entra`, does the same). T
 certificate is bound by the operator to its issuer (`data.collector.credentials.<name>.issuers`), as every client
 credential is, and dc checks that of every `oauth` login a text declares before a run, even when no line names it: a
 text that does not read site role assignments does not declare the login.
-
-## The specification
-
-The example is `plugins/connector-sharepoint/specs/sharepoint.dc`, which the module's tests run:
-
-```dc
-specification SHAREPOINT "Every site, library, file, list and page the collector app can read in SharePoint Online" {
-  uses api 1, auth 1, sharepoint 1
-  topic "sharepoint-${tenant}"
-  // the tenant's id, a GUID, which the task gives: PUT /tasks?tenant=...
-  parameter tenant = "00000000-0000-0000-0000-000000000000"
-
-  source "https://graph.microsoft.com/v1.0" {
-    // Microsoft asks a client to name itself: NONISV|company|app/version
-    header User-Agent = "NONISV|Contoso|dc-sharepoint/1"
-    // Microsoft's resource units of SharePoint, per app per tenant, for a tenant of up to 1,000 licences: 1,250 a
-    // minute and 1,200,000 a day, for Graph and SharePoint's REST API together; a download costs 1, a listing and a
-    // delta 2 (Microsoft counts a delta with a token as 1; dc counts every page as 2, which stays under the budget),
-    // and a permission request 5, as Microsoft counts "all permission resource operations" (this text reads none:
-    // permissions none)
-    limits {
-      at most 4 at once
-      budget 1250 per 1m
-      budget 1200000 per 24h
-      cost 1 for get "/v1.0/drives/*/items/*/content"
-      cost 1 for get "/v1.0/drives/*/items/*/versions/*/content"
-      cost 5 for get "/v1.0/drives/*/items/*/permissions"
-      cost 2
-    }
-
-    // To read the role assignments of sites, lists and list items (site-permissions below), the app's budget is shared
-    // with SharePoint's REST API at the tenant's host: write Graph's budget above as 1000 a minute and 1000000 a day,
-    // and uncomment the block here. Microsoft gives REST calls no cost of their own (an average of 2 units a request),
-    // so each counts 2, as a listing of Graph's. The host also serves the downloads Graph redirects to, which Graph's
-    // limits count: they cost 0 here. A path cannot say "at any depth below /_api/": a site is at /sites/{name} or
-    // /teams/{name} and its subsites below it, which the lines go to three segments of.
-    //~ limits for "https://contoso.sharepoint.com" {
-    //~   at most 4 at once
-    //~   budget 250 per 1m
-    //~   budget 200000 per 24h
-    //~   cost 2 for get "/_api/**"
-    //~   cost 2 for get "/sites/*/_api/**"
-    //~   cost 2 for get "/sites/*/*/_api/**"
-    //~   cost 2 for get "/sites/*/*/*/_api/**"
-    //~   cost 2 for get "/teams/*/_api/**"
-    //~   cost 2 for get "/teams/*/*/_api/**"
-    //~   cost 2 for get "/teams/*/*/*/_api/**"
-    //~   cost 0
-    //~ }
-  }
-
-  auth entra oauth {
-    issuer "https://login.microsoftonline.com/${tenant}/v2.0"
-    client id setting 'entra.clientId'
-    client secret "sharepoint-client-secret"
-    grant client credentials
-    scope "https://graph.microsoft.com/.default"
-  }
-
-  // A login the text declares needs its credentials bound by the operator (data.collector.credentials.<name>.issuers)
-  // before a run, whether a line uses it or not: so SharePoint's REST API's login is declared only where it is used.
-  // To read the role assignments of sites, lists and list items, uncomment this login and the limits above, bind the
-  // certificate "sharepoint-certificate" (data.collector.ssl-bundle.*) to the issuer, and write site-permissions below.
-  // SharePoint's REST API takes an app-only token only for an app that proves itself with a certificate (a client
-  // secret gives a token it refuses), and only for the tenant's own host, which the login lists with for: its token
-  // goes nowhere else, Graph's origin included.
-  //~ auth sharepoint-rest oauth {
-  //~   issuer "https://login.microsoftonline.com/${tenant}/v2.0"
-  //~   client id setting 'entra.clientId'
-  //~   client certificate "sharepoint-certificate"
-  //~   audience token endpoint
-  //~   grant client credentials
-  //~   scope "https://contoso.sharepoint.com/.default"
-  //~   for "https://contoso.sharepoint.com"
-  //~ }
-
-  sharepoint contoso {
-    auth entra
-    sites all
-    drives all
-    lists all
-    site-pages all
-    files up to 2048 MB
-    versions latest
-    permissions none
-    // site-permissions items with auth sharepoint-rest
-    site-permissions none
-  }
-}
-```
-
-`//~` marks a line the example keeps commented out: SharePoint's REST API's login, its host's limits and the budget
-Graph gives up for it are written only by a text that reads site role assignments. A login that a text declares needs
-its credentials bound by the operator before a run, whether a line uses it or not, so the example, which reads none,
-does not declare the login of the REST API. To read role assignments, uncomment the login and the limits, give Graph
-the smaller budget, bind the certificate, and write `site-permissions items with auth sharepoint-rest`. The module's
-tests run the example's text so.
-
-The task gives the tenant's id, a GUID (`PUT /tasks?tenant=...`): Entra's metadata names the GUID form as its issuer,
-and dc takes the issuer only as the text writes it.
-
-| Line | What it says |
-|---|---|
-| `sites all` | Every site the app can read, with personal sites (OneDrive). `sites all except personal` leaves those out. |
-| `sites "https://contoso.sharepoint.com/sites/hr", ...` | Only the sites listed, each with its subsites. An app granted `Sites.Selected` must list its sites: Graph refuses it `getAllSites` (`sharepoint.sites-all-refused`). A listed site Graph answers `404` fails the run (`sharepoint.site-not-found`). A URL may read the specification's parameters (`"https://contoso.sharepoint.com/sites/${site}"`); one that is no site once filled in fails the run (`sharepoint.not-a-site`), without its value. |
-| `drives all` | Every document library of each site (the default). `drives none` reads none; `drives Documents, "Shared Documents"` reads those by name. |
-| `lists all` | Every list of each site, with its items (the default). `lists none` reads none; `lists Announcements, "Team Tasks"` reads those by display name or name. |
-| `site-pages all` | Each site's pages, with their layout and text (the default). `site-pages none` reads none. |
-| `files up to n MB` | Stores the content of a file of at most `n` MB, 1 to 8192; a larger file gets a record `content-skipped`. Without the line, every file's content is stored. `files none` stores none. A download is held in a temporary file of at most `data.collector.http.max-stream-bytes` (8 GiB), and a file larger than that and not above `files up to` fails the run (`response.too-large`): keep the two in step. |
-| `permissions none` | Stores no permission (the default). `permissions libraries` stores who has access to each library; `permissions files` also to each folder and file in it. [Who has access](#who-has-access) says what each stores and costs. |
-| `links drop-anonymous-urls` | With `permissions` or `site-permissions` (for the share ids in the names of the groups of links): leaves out the URL and `shareId` of a sharing link that needs no sign-in (the default); `links keep-urls` stores them, as credentials. |
-| `site-permissions none` | Stores no role assignment of a site, list or list item (the default). `site-permissions sites\|lists\|items with auth name` stores them, read through SharePoint's REST API with the login `name`, which the text declares with the tenant's SharePoint host as its scope and in its `for`: [Who has access to sites, lists and list items](#who-has-access-to-sites-lists-and-list-items) says what each level stores and costs. |
-| `versions latest` | Stores a file's content as it is now (the default). `versions all` also stores the list of its versions and the bytes of each previous version, each once, by the same rule as a file's content; with `files none` the list only. |
 
 ## Graph's limits
 

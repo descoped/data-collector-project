@@ -124,7 +124,8 @@ A marker is an HTML comment on the line before the block, which the site and Git
 - **A block of none of these kinds** fails: a block that is not a whole specification is marked.
 
 `FormatterTest` (core.md's formatting example), `JourneyExampleTest` (journey.md's journey by requests, also run
-against a source) and `GrammarTest` (the `## Grammar` block of every language page) read blocks of the docs too.
+against a source) and `GrammarTest` (the `## Grammar` block of every language page, and the shape of every page of a
+feature, a plug-in's too: [structure.md](structure.md#a-page-of-a-feature)) read blocks of the docs too.
 
 Other examples are checked the same way where they can be: a `console` session is copied from a real run; a JSON
 answer is the answer the server gave, trimmed only where a comment or the text says so.

@@ -25,6 +25,33 @@ set of jq 1.6. It reads the JSON document at hand. The language is built into dc
 it on its `uses` line, as in `uses api 1, jq 1`. How a query is used in a pipeline, as a split or as a value, is in
 [`api 1`](api.md#queries).
 
+## An example
+
+This specification pages through the orders of the Acme API. The split gives each order of a page, the key is its
+`id`, and the next page is the page's `nextPage`:
+
+```dc
+specification AcmeOrders "Collect the orders of the Acme API" {
+  uses api 1, jq 1
+  topic "acme-orders"
+
+  source "https://api.example.com" {
+    header accept = "application/json"
+  }
+
+  feed orders "/orders?page=${page}" {
+    start page = 1
+    items jq '.orders[]' key jq '.id' {
+      store order
+    }
+    next page = jq '.nextPage'
+  }
+}
+```
+
+It is `examples/compose/acme/acme-orders.dc`, which [Getting started](../user/getting-started.md) runs against the
+Acme stand-in. The [collectors](../../collectors/README.md) read real sources with jq.
+
 ## Grammar
 
 A term of a query ([api 1](api.md#grammar)):
@@ -87,44 +114,8 @@ A binding's name is a letter or an underscore, followed by letters, digits and u
 `model.duplicate-binding`. A binding on the split of an `each`, or on a query under it, is refused
 (`query.binding-out-of-scope`), since that query runs without the run's variables.
 
-## A query that does not compile
-
-A query that jq cannot compile is `query.syntax`. The diagnostic points at the character jq names, or at the end of
-the text when the program ends too soon. For `jq '.a |'` the message is:
-
-```
-The jq query ".a |" does not compile: Encountered "<EOF>" at line 1, column 4.
-```
-
-A jq query after another query in a pipeline is `lower.input-not-taken`, because jq reads the document at hand and
-takes no input.
-
-## Examples
-
-This specification pages through the orders of the Acme API. The split gives each order of a page, the key is its
-`id`, and the next page is the page's `nextPage`:
-
-```dc
-specification AcmeOrders "Collect the orders of the Acme API" {
-  uses api 1, jq 1
-  topic "acme-orders"
-
-  source "https://api.example.com" {
-    header accept = "application/json"
-  }
-
-  feed orders "/orders?page=${page}" {
-    start page = 1
-    items jq '.orders[]' key jq '.id' {
-      store order
-    }
-    next page = jq '.nextPage'
-  }
-}
-```
-
-This one finds the id of a folder by its path, which a parameter gives through a binding, and stores the files of
-that folder with their names:
+This specification finds the id of a folder by its path, which a parameter gives through a binding, and stores the
+files of that folder with their names:
 
 ```dc
 specification FOLDERS "The files of one folder" {
@@ -149,8 +140,17 @@ specification FOLDERS "The files of one folder" {
 }
 ```
 
-The first is `examples/compose/acme/acme-orders.dc`, which [Getting started](../user/getting-started.md) runs. The
-[collectors](../../collectors/README.md) read real sources with jq.
+## A query that does not compile
+
+A query that jq cannot compile is `query.syntax`. The diagnostic points at the character jq names, or at the end of
+the text when the program ends too soon. For `jq '.a |'` the message is:
+
+```
+The jq query ".a |" does not compile: Encountered "<EOF>" at line 1, column 4.
+```
+
+A jq query after another query in a pipeline is `lower.input-not-taken`, because jq reads the document at hand and
+takes no input.
 
 ## Words
 
