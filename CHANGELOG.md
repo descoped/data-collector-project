@@ -834,6 +834,9 @@ A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2
 - A crawl beside its browser journey is checked as any crawl is. Its `fetch with` beside its login
   (`fetch.credentials`), a `follow links in` region that does not compile and a name nothing sets passed the check
   and the worker, and the run failed at the first page, after the person had logged in.
+- A list or a feed resumed under the task's `limit` counts only the entries it writes. The entries an earlier run
+  wrote, which it skips, counted too, so a run under the limit of the run before it wrote nothing, and so did every
+  run after it.
 
 ### Security
 
