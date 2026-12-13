@@ -829,6 +829,8 @@ A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2
 - The documents of the units a server gets on a shared store no longer say that a busy server holds most of the budget
   or that `store.unallotted` is what a renewal may grant: the allotments of all servers together are at most two lease
   periods of the budget's rate and a burst.
+- The fetcher `browser` gives a sub-request's place at the host limiter back when the fetch is interrupted while the
+  answer's body is read for its cost line. The place stayed taken, so a host kept one place less for good.
 
 ### Security
 
