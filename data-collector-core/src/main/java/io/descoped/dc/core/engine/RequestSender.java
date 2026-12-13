@@ -516,7 +516,7 @@ public final class RequestSender {
      * @param url   the URL as the walk gave it
      * @return whether it may
      */
-    boolean connectorMayGo(String login, String url) {
+    public boolean connectorMayGo(String login, String url) {
         if (url.startsWith("/")) {
             return source != null && (login == null || credentials.origins().sourceTakes(login));
         }
@@ -540,7 +540,7 @@ public final class RequestSender {
      * @param toFile    whether the body goes to a temporary file, at most {@code data.collector.http.max-stream-bytes}
      * @return the answer
      */
-    Fetched sendForConnector(io.descoped.dc.api.model.api.Request function, Map<String, Object> variables,
+    public Fetched sendForConnector(io.descoped.dc.api.model.api.Request function, Map<String, Object> variables,
                              Set<String> hidden, Set<String> hiddenHeaders, boolean head, RequestBodies.Body body,
                              boolean toFile) {
         Prepared prepared = null;

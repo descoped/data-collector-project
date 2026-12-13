@@ -559,7 +559,7 @@
                 <sonar.issue.ignore.multicriteria.e190.ruleKey>java:S107</sonar.issue.ignore.multicriteria.e190.ruleKey>
                 <sonar.issue.ignore.multicriteria.e190.resourceKey>**/io/descoped/dc/core/engine/PageRecord.java</sonar.issue.ignore.multicriteria.e190.resourceKey>
                 <sonar.issue.ignore.multicriteria.e191.ruleKey>java:S107</sonar.issue.ignore.multicriteria.e191.ruleKey>
-                <sonar.issue.ignore.multicriteria.e191.resourceKey>**/io/descoped/dc/core/engine/WalkLoop.java</sonar.issue.ignore.multicriteria.e191.resourceKey>
+                <sonar.issue.ignore.multicriteria.e191.resourceKey>**/io/descoped/dc/core/connector/WalkLoop.java</sonar.issue.ignore.multicriteria.e191.resourceKey>
                 <!-- A step of SharePoint's walk takes the walk's context and the plain values of what it reads (the site, the list, its URL, the pass, what the text asks for); a holder of them would only carry them from one step to the next -->
                 <sonar.issue.ignore.multicriteria.e192.ruleKey>java:S107</sonar.issue.ignore.multicriteria.e192.ruleKey>
                 <sonar.issue.ignore.multicriteria.e192.resourceKey>**/io/descoped/dc/connector/sharepoint/rest/ListItems.java</sonar.issue.ignore.multicriteria.e192.resourceKey>
@@ -824,7 +824,7 @@
                 <sonar.issue.ignore.multicriteria.e203.ruleKey>java:S6213</sonar.issue.ignore.multicriteria.e203.ruleKey>
                 <sonar.issue.ignore.multicriteria.e203.resourceKey>**/io/descoped/dc/api/connector/StreamSlot.java</sonar.issue.ignore.multicriteria.e203.resourceKey>
                 <sonar.issue.ignore.multicriteria.e204.ruleKey>java:S6213</sonar.issue.ignore.multicriteria.e204.ruleKey>
-                <sonar.issue.ignore.multicriteria.e204.resourceKey>**/io/descoped/dc/core/engine/WalkLoop.java</sonar.issue.ignore.multicriteria.e204.resourceKey>
+                <sonar.issue.ignore.multicriteria.e204.resourceKey>**/io/descoped/dc/core/connector/WalkLoop.java</sonar.issue.ignore.multicriteria.e204.resourceKey>
                 <!-- The gate's wait for a start time does not need the time awaitNanos had left: the loop reads the clock again after every wake and decides anew -->
                 <sonar.issue.ignore.multicriteria.e205.ruleKey>java:S899</sonar.issue.ignore.multicriteria.e205.ruleKey>
                 <sonar.issue.ignore.multicriteria.e205.resourceKey>**/io/descoped/dc/core/limits/Gate.java</sonar.issue.ignore.multicriteria.e205.resourceKey>

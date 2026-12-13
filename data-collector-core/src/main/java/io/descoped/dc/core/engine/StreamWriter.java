@@ -123,7 +123,7 @@ public final class StreamWriter {
      * @return what it gave
      * @throws InterruptedException when the thread is interrupted while it reads
      */
-    <T> T held(Held<T> what) throws InterruptedException {
+    public <T> T held(Held<T> what) throws InterruptedException {
         synchronized (lock) {
             control.check();
             return what.get();
@@ -136,7 +136,7 @@ public final class StreamWriter {
      * @param <T> what it gives
      */
     @FunctionalInterface
-    interface Held<T> {
+    public interface Held<T> {
         /**
          * Does it.
          *
@@ -153,7 +153,7 @@ public final class StreamWriter {
      * @return the id, or {@code null} when the page topic has none
      * @throws InterruptedException when the thread is interrupted while it reads
      */
-    UUID lastRecordId() throws InterruptedException {
+    public UUID lastRecordId() throws InterruptedException {
         UUID[] id = new UUID[1];
         contentStore.last(topic + PageTopic.SUFFIX, message -> id[0] = message.id());
         return id[0];

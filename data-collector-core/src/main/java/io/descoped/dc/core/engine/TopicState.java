@@ -230,7 +230,7 @@ public final class TopicState {
      *
      * @return the id, or {@code null} when the page topic has none
      */
-    UUID lastRecordId() {
+    public UUID lastRecordId() {
         return read.get().lastRecordId();
     }
 
@@ -339,7 +339,7 @@ public final class TopicState {
      *
      * @return the mark, or {@code null} when the page topic has none
      */
-    ObjectNode lastMark() {
+    public ObjectNode lastMark() {
         ObjectNode lastMark = read.get().lastMark();
         return lastMark == null ? null : lastMark.deepCopy();
     }
@@ -390,7 +390,7 @@ public final class TopicState {
      * @return the hashes ({@link #hash})
      * @throws InterruptedException when the thread is interrupted while it reads
      */
-    Set<String> writtenSince(JsonNode since) throws InterruptedException {
+    public Set<String> writtenSince(JsonNode since) throws InterruptedException {
         Set<String> written = new HashSet<>();
         Read now = read.get();
         if (now.lastEntryId() == null || since == null || !since.isObject()) {
@@ -415,7 +415,7 @@ public final class TopicState {
      * @param position the position
      * @return the hash, 22 characters
      */
-    static String hash(String position) {
+    public static String hash(String position) {
         try {
             byte[] digest = MessageDigest.getInstance("SHA-256").digest(position.getBytes(StandardCharsets.UTF_8));
             return Base64.getUrlEncoder().withoutPadding().encodeToString(Arrays.copyOf(digest, HASH_BYTES));

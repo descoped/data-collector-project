@@ -195,7 +195,7 @@ public final class RequestBodies {
      * @param contentType its {@code Content-Type}
      * @return the body
      */
-    static Body raw(byte[] bytes, String contentType) {
+    public static Body raw(byte[] bytes, String contentType) {
         return new Body(new InPlace(bytes), contentType, bytes);
     }
 

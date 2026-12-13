@@ -55,7 +55,7 @@ public final class PageTopic {
     /**
      * The field of a walk's summary that holds where its latest checkpoint starts in the page topic.
      */
-    static final String CHECKPOINT = "checkpoint";
+    public static final String CHECKPOINT = "checkpoint";
 
     /**
      * The field of a journey's summary that says where its record with a document beside it is in the page topic: as
@@ -71,7 +71,7 @@ public final class PageTopic {
     /**
      * The field of a position in the stream that holds the id of the topic's last message at it.
      */
-    static final String AFTER = "after";
+    public static final String AFTER = "after";
 
     /**
      * The field of a position in the stream that holds the messages the run had published at it.

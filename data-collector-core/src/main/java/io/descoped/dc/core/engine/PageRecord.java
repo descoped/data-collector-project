@@ -18,7 +18,7 @@ public final class PageRecord {
     /**
      * Where a record is among the records of a walk's checkpoint ({@link PageTopic}).
      */
-    enum Checkpoint {
+    public enum Checkpoint {
         /**
          * Of no checkpoint.
          */

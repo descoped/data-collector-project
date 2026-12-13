@@ -1,4 +1,4 @@
-package io.descoped.dc.core.engine;
+package io.descoped.dc.core.connector;
 
 import io.descoped.dc.core.util.ConfigurationMap;
 

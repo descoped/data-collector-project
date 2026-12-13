@@ -348,7 +348,7 @@ class ConnectorRunTest {
     void aSettingTheWalkPutsInAUrlOrAHeaderIsMaskedInTheLogsAndTheManifest() throws InterruptedException {
         String value = "tag-7c41e2";
         String text = TEXT.replace("files up to 1 MB", "files up to 1 MB\n    tag(setting 'catalog.tag')");
-        try (CapturedLog log = CapturedLog.open("io.descoped.dc.core.engine");
+        try (CapturedLog log = CapturedLog.open("io.descoped.dc.core.engine", "io.descoped.dc.core.connector");
              ConnectorCase engineCase = ConnectorCase.of()) {
             engineCase.configure("data.collector.settings.catalog.tag", value);
             CatalogSource catalog = catalog();

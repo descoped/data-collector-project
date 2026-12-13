@@ -183,10 +183,11 @@ public abstract class ConnectorContract {
     /**
      * The loggers whose lines are read for a value: every line they log, at every level.
      *
-     * @return the names of the loggers: the package of the provider and dc's engine by default
+     * @return the names of the loggers: the package of the provider, dc's engine and its connectors by default
      */
     protected List<String> loggers() {
-        return List.of(provider().getClass().getPackageName(), "io.descoped.dc.core.engine");
+        return List.of(provider().getClass().getPackageName(), "io.descoped.dc.core.engine",
+                "io.descoped.dc.core.connector");
     }
 
     // the files of the logins' client secrets, which JUnit deletes after each test
