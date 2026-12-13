@@ -238,6 +238,10 @@ public final class SitePermissions {
                 ListItems.goneIn(context, siteId, list, state(context, key), pass);
             }
             commits.remove(key);
+            if (recordItems) {
+                // a bucket's records in a commit with its removal: dc takes at most 10,000 places in a batch
+                commits.flush();
+            }
         }
     }
 
@@ -309,6 +313,8 @@ public final class SitePermissions {
                 String key = Parts.restItems(siteId, listId, bucket);
                 ListItems.goneIn(context, siteId, listId, state(context, key), pass);
                 commits.remove(key);
+                // a bucket's records in a commit with its removal: dc takes at most 10,000 places in a batch
+                commits.flush();
             }
             String scan = Parts.restScan(siteId, listId);
             if (context.state().part(scan).isPresent()) {
