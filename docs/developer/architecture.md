@@ -105,7 +105,7 @@ kit, and `simulators/`), never in another unit.
 The modules form layers. A module requires only modules below it, and the plug-ins and the tests stand beside dc's
 own modules.
 
-![dc's modules in three columns: the server on core on dsl-model on dsl and the API; the plug-ins on the API alone; the tests on the test kit](images/architecture-modules.svg)
+![dc's modules in layers, the plug-ins on the API alone, the tests on the test kit](images/architecture-modules.svg)
 
 - **The API** depends on no dc module. It uses SLF4J and Jackson's databind inside itself, and no type of either is
   in an exported signature (`PluginApiTest`).

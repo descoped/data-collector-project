@@ -38,7 +38,8 @@ The template holds these files:
 To make your own plug-in of it:
 
 1. Copy the folder. Rename the group, the artifact, the module and the package.
-2. Replace `LinesLanguage` with your provider, and its registration with your kind's ([the kinds](#the-kinds-of-plug-in)).
+2. Replace `LinesLanguage` with your provider, and its registration with your kind's ([the
+   kinds](#the-kinds-of-plug-in)).
 3. Replace the contract test with your kind's, and change the name in `LinesPluginTest` and `Lines`.
 4. Write the documents of your feature once with `-Dgolden.update=true`, then write the reference's text around its
    tables.
@@ -224,13 +225,12 @@ module, which reads every module, dc's among them. A plug-in runs with dc's righ
 
 ### The modules of the JDK
 
-The image's Java runtime is made with `jlink`, and promises plug-ins a fixed list of the JDK's modules
-([The modules of the JDK](sdk.md#the-modules-of-the-jdk)), the one list `PluginLoader.JDK_MODULES` that the server's
-`RuntimeModulesTest` holds the image's `jlink` to. `java` resolves every module of the runtime (`--add-modules
-ALL-MODULE-PATH,ALL-SYSTEM` in `java.args`, `check.args` and `draft.args`). A plug-in may require any promised module,
-and one that requires another module of `java.*` or `jdk.*` is refused at the start. A library without a `module-info` that uses a module the
-runtime lacks fails only when it uses it, so list in the plug-in's `module-info.java` the modules of the JDK its
-libraries need.
+The image's Java runtime is made with `jlink`, and promises plug-ins a fixed list of the JDK's modules ([The modules of
+the JDK](sdk.md#the-modules-of-the-jdk)), the one list `PluginLoader.JDK_MODULES` that the server's `RuntimeModulesTest`
+holds the image's `jlink` to. `java` resolves every module of the runtime (`--add-modules ALL-MODULE-PATH,ALL-SYSTEM` in
+`java.args`, `check.args` and `draft.args`). A plug-in may require any promised module, and one that requires another
+module of `java.*` or `jdk.*` is refused at the start. A library without a `module-info` that uses a module the runtime
+lacks fails only when it uses it, so list in the plug-in's `module-info.java` the modules of the JDK its libraries need.
 
 ### Class loaders
 
@@ -1082,7 +1082,8 @@ sees it, is in [Collecting with a connector](../user/connectors.md).
 
 The examples below are from the test connector `catalog 1` (`CatalogConnector` and `CatalogWalk` of
 data-collector-testutils), which walks a made-up catalog of books. dc's own connector `sharepoint 1` is a whole
-connector on the plug-in API and Jackson alone; its words are in [its reference](../../plugins/connector-sharepoint/docs/sharepoint.md).
+connector on the plug-in API and Jackson alone; its words are in [its
+reference](../../plugins/connector-sharepoint/docs/sharepoint.md).
 
 ### The interface
 
@@ -1179,8 +1180,8 @@ source's (`connector.origin`), and an ask that names a login the block does not 
 (`connector.login`). An ask with a login meets every other rule of that login: its session, a `401` that renews that
 login alone, the address guard, the host's limits and the redirects.
 
-A connector with a login slot builds on `auth`, so its texts name `auth` on the `uses` line. The checks a text meets, with the whole specification, are in
-[The connector's logins](../user/connectors.md#the-connectors-logins).
+A connector with a login slot builds on `auth`, so its texts name `auth` on the `uses` line. The checks a text meets,
+with the whole specification, are in [The connector's logins](../user/connectors.md#the-connectors-logins).
 
 ### How dc calls it
 

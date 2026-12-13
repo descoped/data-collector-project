@@ -62,9 +62,9 @@ DSL, the DSL model, the test kit's base, the simulators, the server base, testut
 and the coverage. The integration tests come after every module of dc, so they have each one on their class path, and
 `SdkBoundaryTest` runs there.
 
-Every module is published, as SNAPSHOTs and in releases, except the simulators, the collectors, the integration tests and the
-coverage, which set `maven.deploy.skip`. The collectors have their own parent, `collectors/pom.xml`. It gives them
-their group, `io.descoped.dc.collectors`, and nothing else: each collector declares its own dependencies.
+Every module is published, as SNAPSHOTs and in releases, except the simulators, the collectors, the integration tests
+and the coverage, which set `maven.deploy.skip`. The collectors have their own parent, `collectors/pom.xml`. It gives
+them their group, `io.descoped.dc.collectors`, and nothing else: each collector declares its own dependencies.
 
 Two folders of `examples` are built as someone outside this repository builds against dc, and are not modules of the
 reactor: the plug-in template (`examples/plugin-template`, [Writing a plug-in](plugins.md)) and the embedding example
@@ -539,9 +539,9 @@ and Renovate moves them.
 ### codeql.yml
 
 `.github/workflows/codeql.yml` is GitHub's code scanning, in three jobs: `java-kotlin`, `actions` (the workflows) and
-`python` (the repository's Python scripts). It runs on a push and a pull request to `master`, weekly, and by hand. The Java is
-built by hand (`./mvnw ... test-compile` on JDK 27), because the default setup reads every `module-info.java` at once
-and scans only one of each. GitHub's default setup must stay off, or GitHub refuses the upload.
+`python` (the repository's Python scripts). It runs on a push and a pull request to `master`, weekly, and by hand. The
+Java is built by hand (`./mvnw ... test-compile` on JDK 27), because the default setup reads every `module-info.java` at
+once and scans only one of each. GitHub's default setup must stay off, or GitHub refuses the upload.
 
 ### live.yml
 
