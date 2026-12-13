@@ -7,7 +7,7 @@ site made with [krantho](https://krantho.com) and Next.js; nothing of it runs on
 cd site
 pnpm install
 pnpm dev           # http://localhost:3000, read again when a file changes
-pnpm build         # the whole site, as static files in out/
+pnpm build         # the whole site, as static files in out/, and its search index in out/pagefind/
 pnpm check-links   # after a build: every link and #anchor of out/ leads somewhere
 ```
 
@@ -68,6 +68,29 @@ The `# Title` of the file is the heading of the page.
   without one, and a specification, is "Text"), and holds a button that copies the code (`components/code-copy.tsx`).
 - As the reader scrolls, the address follows the heading in view, and "On this page" marks that heading
   (`components/section-hash.tsx`). The address is replaced, never added, so Back leaves the page.
+
+## Search
+
+The header's search button, Cmd-K or Ctrl-K, and `/` open a search of the documentation (`components/search.tsx`).
+Its index is [Pagefind](https://pagefind.app)'s: `pnpm build` runs `pagefind --site out` after `next build`, which
+writes it to `out/pagefind/`, so the Pages workflow publishes it with the pages. What it indexes:
+
+- The article of each documentation page (`data-pagefind-body` in `components/doc-page.tsx`), its code blocks too, so a
+  word of the language such as `carry` is found. Not the sidebar, the header, the footer, the pager, the label and copy
+  button of a code block, or a heading's `#`. The landing page has no such article and is not indexed.
+- Each page under its sidebar group (Start here, Using dc, The specification language, Extension languages,
+  Collectors, Developing with dc), the filter `group`, which the dialog's select narrows the results by.
+- Each `##` and `###` heading as a section of its page: a result shows the page (its title, its group and an excerpt
+  with the match marked) and its best sections, each leading to its heading's anchor.
+
+The dialog loads Pagefind's script on its first open, from under the site's base path, and only the parts of the
+index a query needs after that. Under `pnpm dev` there is no index, and the dialog says so. To try search, build the
+site and serve `out/` as static files:
+
+```sh
+pnpm build
+python3 -m http.server 4000 --directory out   # http://localhost:4000
+```
 
 ## Look
 
