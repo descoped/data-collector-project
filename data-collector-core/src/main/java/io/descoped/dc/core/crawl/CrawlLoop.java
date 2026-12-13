@@ -872,11 +872,16 @@ public final class CrawlLoop implements StartRun {
         return fetch;
     }
 
-    // an entry whose request failed: a redirect refused for a reason of its own, or no answer
+    // an entry whose request failed: a redirect refused for a reason of its own, or no answer. A run's own failure (a
+    // login that failed, a credential not bound to the origin, a fetcher that cannot be opened) is no answer of the
+    // site: the site's failures leave the sender as an IllegalStateException after its attempts
     private Fetch failed(CrawlEntry entry, RuntimeException failure) {
         String code = refusal(failure);
         if (code != null) {
             return new Fetch(new CrawlRecord(entry, CrawlRecord.Outcome.REDIRECT, null, null, code), null);
+        }
+        if (failure instanceof RunFailedException) {
+            throw failure;
         }
         if (LOG.isInfoEnabled()) {
             LOG.info("An entry of the crawl {} failed: {} ({})", id, Masking.url(entry.url()),

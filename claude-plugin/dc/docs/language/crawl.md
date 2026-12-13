@@ -630,6 +630,8 @@ The run fails, and writes nothing of the entry it was at, when:
 
 - a host blocks it ([A block](../user/limits.md#a-block));
 - a `robots.txt` or a sitemap cannot be read;
+- the crawl's [login](#auth) fails, at a renewal after a `401` too: the message names the login, and a later run goes on
+  from the last commit;
 - the tenth entry in a row fails (`data.collector.crawl.failures-in-a-row`). An entry fails on a 5xx, a 429 or no
   answer.
 

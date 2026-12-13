@@ -825,6 +825,9 @@ A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2
 - Each `build()` of a `WorkerBuilder` makes the worker's services anew. Workers built from one builder shared one
   registry: each closed the secrets client of the last worker built, never necessarily its own, and a second model
   was built with the certificate bundle the first one named.
+- A crawl whose login fails part way through fails the run with the login's own message. It wrote `failed` for each
+  entry the login failed at, up to the tenth in a row, and a resume kept those records, so their pages never reached
+  the topic.
 
 ### Security
 

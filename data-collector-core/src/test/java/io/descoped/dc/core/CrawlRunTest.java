@@ -545,6 +545,52 @@ class CrawlRunTest {
         }
     }
 
+    // a login that fails part way through the crawl is the run's failure, never an entry that failed: the site answered
+    // 401 to /a, the login's renewal is refused, and the run fails naming the login with no `failed` record; a resume
+    // with the login answering again stores the page
+    @Test
+    void aLoginThatFailsMidCrawlFailsTheRunAndNoEntry() throws InterruptedException {
+        site().page(SITE + "/login", Page.of("application/json", "{\"token\":\"one\"}".getBytes(StandardCharsets.UTF_8)),
+                        Page.status(403))
+                .page(SITE + "/", Page.html("<html><body><a href=\"/a\">a</a></body></html>"))
+                .page(SITE + "/a", Page.status(401), Page.html("<html><body>a</body></html>"));
+        String text = """
+                specification S "s" {
+                  uses api 1, crawl 1, auth 1, jq 1
+                  topic "site"
+                  source "https://www.site.test"
+                  auth customer {
+                    post "/login" {
+                      body form "user=reader"
+                      next token = jq '.token'
+                    }
+                    header Authorization = "Bearer ${token}"
+                  }
+                  crawl site "/" {
+                    auth customer
+                    within "/"
+                    follow links to depth 1
+                  }
+                }
+                """;
+        try (EngineCase crawl = crawlCase()) {
+            Ending failed = crawl.run(text);
+
+            assertEquals(RunStatus.FAILED, failed.status(), "a login failed: " + stream(crawl));
+            assertTrue(failed.causes().toString().contains("customer"), failed.causes()::toString);
+            assertFalse(failed.causes().toString().contains("does not answer"), failed.causes()::toString);
+            assertEquals(List.of(), stream(crawl).stream().filter(line -> line.contains(" failed")).toList());
+
+            site().page(SITE + "/login", Page.of("application/json", "{\"token\":\"two\"}"
+                    .getBytes(StandardCharsets.UTF_8)));
+            site().page(SITE + "/a", Page.html("<html><body>a</body></html>"));
+            Ending resumed = crawl.run(text);
+
+            assertEquals(RunStatus.COMPLETED, resumed.status(), resumed.causes()::toString);
+            assertEquals(List.of("/ stored +document", "/a stored +document"), stream(crawl));
+        }
+    }
+
     private static String sitemaps(List<JsonNode> records) {
         List<String> urls = new ArrayList<>();
         records.forEach(crawlRecord -> crawlRecord.path("sitemaps").forEach(report -> urls.add("\""
