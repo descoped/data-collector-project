@@ -1,0 +1,88 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 300" role="img" aria-labelledby="cm-title cm-desc">
+  <title id="cm-title">The four collection modes</title>
+  <desc id="cm-desc">Four columns: api reads, crawl discovers, journey prepares, connector walks. Each shows where a run starts and what decides its next request. All four write to the same topic, one message per position.</desc>
+  <style>
+    .bg { fill: #fbfbf8; }
+    .box { fill: #f1f3f2; stroke: #74818a; stroke-width: 1.2; }
+    .dc { fill: #e4f1f5; stroke: #1f6f8b; stroke-width: 1.6; }
+    .edge { fill: none; stroke: #74818a; stroke-width: 1.5; }
+    .head { fill: #74818a; }
+    text { fill: #1b2228; font-family: -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif; font-size: 13px; }
+    .title { font-size: 14px; font-weight: 600; }
+    @media (prefers-color-scheme: dark) {
+      .bg { fill: #0f1417; }
+      .box { fill: #1b2328; stroke: #64727c; }
+      .dc { fill: #15303a; stroke: #7cc4dc; }
+      .edge { stroke: #8a969f; }
+      .head { fill: #8a969f; }
+      text { fill: #e7ecef; }
+    }
+  </style>
+  <defs>
+    <marker id="cm-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path class="head" d="M0,0 L10,5 L0,10 z"/>
+    </marker>
+  </defs>
+  <rect class="bg" x="0" y="0" width="720" height="300"/>
+
+  <!-- api -->
+  <rect class="dc" x="10" y="10" width="166" height="46" rx="6"/>
+  <text class="title" x="93" y="30" text-anchor="middle">api</text>
+  <text x="93" y="48" text-anchor="middle">reads</text>
+  <path class="edge" d="M93,56 V68" marker-end="url(#cm-arrow)"/>
+  <rect class="box" x="10" y="72" width="166" height="56" rx="6"/>
+  <text x="93" y="95" text-anchor="middle">starts at the text's</text>
+  <text x="93" y="114" text-anchor="middle">first request</text>
+  <path class="edge" d="M93,128 V140" marker-end="url(#cm-arrow)"/>
+  <rect class="box" x="10" y="144" width="166" height="56" rx="6"/>
+  <text x="93" y="167" text-anchor="middle">next: the page the</text>
+  <text x="93" y="186" text-anchor="middle">answer points to</text>
+  <path class="edge" d="M93,200 V232" marker-end="url(#cm-arrow)"/>
+
+  <!-- crawl -->
+  <rect class="dc" x="188" y="10" width="166" height="46" rx="6"/>
+  <text class="title" x="271" y="30" text-anchor="middle">crawl</text>
+  <text x="271" y="48" text-anchor="middle">discovers</text>
+  <path class="edge" d="M271,56 V68" marker-end="url(#cm-arrow)"/>
+  <rect class="box" x="188" y="72" width="166" height="56" rx="6"/>
+  <text x="271" y="95" text-anchor="middle">starts at a URL</text>
+  <text x="271" y="114" text-anchor="middle">and its sitemaps</text>
+  <path class="edge" d="M271,128 V140" marker-end="url(#cm-arrow)"/>
+  <rect class="box" x="188" y="144" width="166" height="56" rx="6"/>
+  <text x="271" y="167" text-anchor="middle">next: links it found,</text>
+  <text x="271" y="186" text-anchor="middle">within the scope</text>
+  <path class="edge" d="M271,200 V232" marker-end="url(#cm-arrow)"/>
+
+  <!-- journey -->
+  <rect class="dc" x="366" y="10" width="166" height="46" rx="6"/>
+  <text class="title" x="449" y="30" text-anchor="middle">journey</text>
+  <text x="449" y="48" text-anchor="middle">prepares</text>
+  <path class="edge" d="M449,56 V68" marker-end="url(#cm-arrow)"/>
+  <rect class="box" x="366" y="72" width="166" height="56" rx="6"/>
+  <text x="449" y="95" text-anchor="middle">starts at its</text>
+  <text x="449" y="114" text-anchor="middle">first step</text>
+  <path class="edge" d="M449,128 V140" marker-end="url(#cm-arrow)"/>
+  <rect class="box" x="366" y="144" width="166" height="56" rx="6"/>
+  <text x="449" y="167" text-anchor="middle">next: the next step,</text>
+  <text x="449" y="186" text-anchor="middle">once this one is done</text>
+  <path class="edge" d="M449,200 V232" marker-end="url(#cm-arrow)"/>
+
+  <!-- connector -->
+  <rect class="dc" x="544" y="10" width="166" height="46" rx="6"/>
+  <text class="title" x="627" y="30" text-anchor="middle">connector</text>
+  <text x="627" y="48" text-anchor="middle">walks</text>
+  <path class="edge" d="M627,56 V68" marker-end="url(#cm-arrow)"/>
+  <rect class="box" x="544" y="72" width="166" height="56" rx="6"/>
+  <text x="627" y="95" text-anchor="middle">starts where the</text>
+  <text x="627" y="114" text-anchor="middle">connector begins</text>
+  <path class="edge" d="M627,128 V140" marker-end="url(#cm-arrow)"/>
+  <rect class="box" x="544" y="144" width="166" height="56" rx="6"/>
+  <text x="627" y="167" text-anchor="middle">next: what the</text>
+  <text x="627" y="186" text-anchor="middle">connector asks for</text>
+  <path class="edge" d="M627,200 V232" marker-end="url(#cm-arrow)"/>
+
+  <!-- the one stream -->
+  <rect class="box" x="10" y="236" width="700" height="54" rx="6"/>
+  <text class="title" x="360" y="258" text-anchor="middle">the topic</text>
+  <text x="360" y="278" text-anchor="middle">one message per position, with the same guarantees in every mode</text>
+</svg>

@@ -558,6 +558,10 @@ A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2
   s3` adds a setup of its own each (PostgreSQL 18 with Adminer, encrypted content, Prometheus and Grafana, buckets);
   `just run`, `just tasks` and `just health` talk to the server, `just check` checks specification files, and
   `just dev` runs the server without Docker ([administration]).
+- `just up acme` starts a stand-in for the made-up Acme API at `https://api.example.com` beside dc
+  (`examples/compose/acme`, nginx serving files), which the documentation's examples run against. [Getting started]
+  runs `examples/compose/acme/acme-orders.dc` there instead of a run against a real register, and Key concepts shows
+  the collection modes first, with figures.
 - The configuration is read once, at startup. `io.descoped.dc` logs at `INFO`.
 
 **Requests**

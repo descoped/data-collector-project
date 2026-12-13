@@ -42,7 +42,7 @@ token:
     [ -s {{ token-file }} ] || (umask 077 && openssl rand -hex 32 > {{ token-file }})
     [ -s {{ local }}/secrets/content-key ] || (umask 077 && openssl rand 32 > {{ local }}/secrets/content-key)
 
-# Start the stack, built from this checkout, and wait until it is ready: just up [postgres] [encrypted] [metrics] [gcs] [s3]
+# Start the stack, built from this checkout, and wait until it is ready: just up [acme] [postgres] [encrypted] [metrics] [gcs] [s3]
 up *setups: build token
     {{ compose }} {{ replace_regex(setups, '(\S+)', '-f ' + server + '/compose.$1.yaml') }} up --build --detach --wait
     @echo "dc answers on http://localhost:{{ port }}; its token is in {{ token-file }}"
@@ -86,7 +86,7 @@ dev: build token
     exec env 'DC_data.collector.server.authentication.secrets.provider=mounted' "DC_data.collector.server.authentication.secrets.mounted.directory=$PWD/local/secrets" \
       'DC_data.collector.server.authentication.bearer.secret=bearer-token' java @target/java.args
 
-# Check specification files as PUT /tasks would, in the stack's image, without a server: just check collectors/brreg/specs/*.dc
+# Check specification files as PUT /tasks would, in the stack's image, without a server: just check examples/compose/acme/*.dc
 check +files: build
     #!/usr/bin/env bash
     set -euo pipefail
@@ -107,7 +107,7 @@ draft file *args: build
     docker run --rm --volume "$PWD/{{ file }}:/document:ro" \
       --entrypoint java "${DC_IMAGE:-data-collector:dev}" @/opt/dc/draft.args /document {{ args }}
 
-# Run a specification as a task: just run collectors/brreg/specs/enhetsregisteret-test-spec.dc limit=499 read-ahead=30
+# Run a specification as a task: just run examples/compose/acme/acme-orders.dc read-ahead=4
 run file *settings:
     curl --silent --show-error --fail-with-body --include --request PUT \
       --header "Authorization: Bearer $(cat {{ token-file }})" --header 'Content-Type: text/plain; charset=utf-8' \

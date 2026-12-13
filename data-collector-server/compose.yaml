@@ -3,6 +3,7 @@
 # that they can be opened where they are. For development only: every port is published on 127.0.0.1.
 #
 #   just up                      build the jars and the image, start, and wait until dc is ready (justfile, the root)
+#   just up acme                 the same with the setup of compose.acme.yaml, the Acme API of the documentation
 #   just up postgres metrics     the same with the setups of compose.postgres.yaml and compose.metrics.yaml
 #   just down                    stop; local/ is kept
 #
@@ -12,10 +13,11 @@
 #   just token                   (or write a token of your own to data-collector-server/local/secrets/bearer-token)
 #   DC_USER="$(id -u):0" docker compose -f data-collector-server/compose.yaml up --build --wait
 #
-# The setups, each a file next to this one that changes it: postgres (the topics in PostgreSQL 18, with adminer),
-# encrypted (the content encrypted with a key of local/secrets), metrics (Prometheus and Grafana), gcs and s3 (the
-# topics in a bucket of Google Cloud Storage or Amazon S3). A port that is taken on this machine is moved with
-# DC_PORT, DC_JMX_PORT, ADMINER_PORT, PROMETHEUS_PORT or GRAFANA_PORT (DC_PORT=9991 just up).
+# The setups, each a file next to this one that changes it: acme (a stand-in for the made-up Acme API at
+# https://api.example.com, which the documentation's examples collect from), postgres (the topics in PostgreSQL 18,
+# with adminer), encrypted (the content encrypted with a key of local/secrets), metrics (Prometheus and Grafana), gcs
+# and s3 (the topics in a bucket of Google Cloud Storage or Amazon S3). A port that is taken on this machine is moved
+# with DC_PORT, DC_JMX_PORT, ACME_PORT, ADMINER_PORT, PROMETHEUS_PORT or GRAFANA_PORT (DC_PORT=9991 just up).
 name: dc
 
 services:

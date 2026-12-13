@@ -2,7 +2,8 @@
 
 Brønnøysundregistrene's Enhetsregisteret, the public register of Norway's legal units: its units page by page, the
 updates of its units since a date, and its whole download as one large JSON array. The register is open: no login, no
-agreement, no setting. It is the first collection [Getting started](../../docs/user/getting-started.md) runs.
+agreement, no setting. Its specifications run as the Acme example of
+[Getting started](../../docs/user/getting-started.md) does.
 
 | Specification | Collects |
 |---|---|

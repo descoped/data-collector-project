@@ -206,7 +206,7 @@ What dc does with an answer is the same for every connector:
   for an item that is gone.
 - A `401` to a request with a login renews that login alone, and the request is sent again.
 - A `429`, a `503` or a status of `busy when` makes dc wait and try again, as for any request
-  ([When a host is busy](concepts.md#when-a-host-is-busy)). Any other answer fails the attempt, which dc tries again
+  ([A busy source](../language/api.md#a-busy-source)). Any other answer fails the attempt, which dc tries again
   up to `data.collector.http.attempts` times before the run fails.
 - dc follows a redirect itself, one hop at a time, and a credential goes only to an origin it is bound to
   ([Redirects and credentials](security.md#redirects-and-credentials)).

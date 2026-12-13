@@ -362,7 +362,7 @@ task gives none, and the server checks them when it starts. `previous` has no de
 | `data.collector.worker.threads` | the processors of the machine and 2 | The places of a task: the most items, entries or pieces of work it works on at once, and so the most of its requests in flight. `-1` is the default too. Another value under 1, or one that is not a number, makes `PUT /tasks` answer `500`. | `20` |
 | `data.collector.worker.item-batch` | `0` | The items of a response that a query splits are started in batches of this many, each batch waited for before the next. `0` starts them without batches. | `100` |
 
-[Concepts](concepts.md#task-settings) tells what the settings do to a run.
+[Start a task](rest-api.md#start-a-task) tells what the settings do to a run.
 
 ### Values a specification reads
 
