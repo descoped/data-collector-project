@@ -33,7 +33,14 @@ released. Every run of CI builds it as the artifact `dc-language-0.0.0.vsix`:
 2. Install it: `code --install-extension dc-language-0.0.0.vsix --force`, or, in VS Code, *Extensions*, the menu
    `...`, *Install from VSIX...*. `--force` replaces a build installed before, which has the same version.
 
-Or build it from a checkout, with Node and pnpm:
+Or build it from a checkout and install it in one step, with Node, pnpm and `just`, from the root of the repository.
+`just vscode-uninstall` removes it again:
+
+```sh
+just vscode-install
+```
+
+Or build it by hand:
 
 ```sh
 cd editors/vscode

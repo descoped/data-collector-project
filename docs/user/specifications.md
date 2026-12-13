@@ -826,12 +826,11 @@ makes it as the file `dc-language-0.0.0.vsix`, and CI runs on `master` every nig
    code --install-extension dc-language-0.0.0.vsix --force
    ```
 
-It needs VS Code 1.100 or later. It can also be built from a checkout, with Node and pnpm:
+It needs VS Code 1.100 or later. It can also be built from a checkout and installed in one step, with Node, pnpm
+and `just`, from the root of the repository. `just vscode-uninstall` removes it again:
 
 ```sh
-cd editors/vscode
-pnpm install
-pnpm build      # dc-language-0.0.0.vsix
+just vscode-install
 ```
 
 A plug-in of another author colours its words with an extension of its own, beside this one
