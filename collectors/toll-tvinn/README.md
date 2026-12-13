@@ -1,9 +1,8 @@
 ---
-title: "Toll Tvinn"
+title: "Toll Tvinn (deprecated)"
 description: >-
   Deprecated: Tolletaten's Tvinn, the clearance feed of customs declarations.
 order: 7
-section: Deprecated
 ---
 
 # Toll Tvinn

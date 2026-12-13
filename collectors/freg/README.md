@@ -1,9 +1,8 @@
 ---
-title: "FREG"
+title: "FREG (deprecated)"
 description: >-
   Deprecated: Skatteetaten's population register, Folkeregisteret: its events, persons and complete extracts.
 order: 5
-section: Deprecated
 ---
 
 # FREG

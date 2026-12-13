@@ -2,7 +2,6 @@
 title: "Logins"
 description: "How a specification logs in to a source: by requests, by OAuth 2.0, or in a real browser on a journey."
 order: 7
-section: Write
 ---
 
 # Logins

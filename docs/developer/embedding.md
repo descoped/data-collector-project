@@ -2,7 +2,6 @@
 title: "Embedding dc"
 description: "Running specifications inside a Java application: reading, checking, running and dry-running them."
 order: 3
-section: Extend
 ---
 
 # Embedding dc

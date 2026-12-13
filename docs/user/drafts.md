@@ -4,7 +4,6 @@ description: >-
   Make a first specification from an API's own document (an OData $metadata or an OpenAPI document): what a draft
   is and is not, the command, and how to read its comments before it runs.
 order: 6
-section: Write
 ---
 
 # Drafting from an API document

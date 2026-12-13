@@ -4,7 +4,6 @@ description: >-
   A first run of dc on your machine: start the server beside a stand-in for the Acme orders API, check a
   specification, collect every order into a topic, read what was stored, and run it again.
 order: 2
-section: Start
 ---
 
 # Getting started

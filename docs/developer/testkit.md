@@ -3,7 +3,6 @@ title: "The test kit"
 description: >-
   How to test a specification or a plug-in against dc itself, with a scripted source or a simulator of its own.
 order: 4
-section: Extend
 ---
 
 # The test kit

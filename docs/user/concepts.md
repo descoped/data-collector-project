@@ -4,7 +4,6 @@ description: >-
   How dc works: the specification, the four collection modes, the task, the topic and what the stream guarantees,
   resume and later runs, logins, limits per host, content stores and plug-ins.
 order: 1
-section: Start
 ---
 
 # Key concepts

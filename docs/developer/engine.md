@@ -2,7 +2,6 @@
 title: "The engine"
 description: "How a run works in data-collector-core, from the compile to the stream, the limiter and the client."
 order: 6
-section: Inside dc
 ---
 
 # The engine

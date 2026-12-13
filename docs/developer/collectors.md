@@ -2,7 +2,6 @@
 title: "Writing a collector"
 description: "How a collector keeps the specifications of one source and their tests on the test kit, and how they run."
 order: 5
-section: Extend
 ---
 
 # Writing a collector

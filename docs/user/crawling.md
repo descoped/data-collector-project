@@ -4,7 +4,6 @@ description: >-
   Write and run a crawl of a web site: scope, robots.txt, sitemaps, links, the browser, logins, limits, resume,
   recrawl and what is stored.
 order: 4
-section: Write
 ---
 
 # Crawling a site

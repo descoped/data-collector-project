@@ -4,7 +4,6 @@ description: >-
   The map of the code: the modules, the path of a specification from text to stream, the server, the ideas that hold
   the code together and the rules a change keeps.
 order: 0
-section: Overview
 ---
 
 # The architecture of Data Collector

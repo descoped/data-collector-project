@@ -1,9 +1,8 @@
 ---
-title: "Sirius"
+title: "Sirius (deprecated)"
 description: >-
   Deprecated: the tax returns Skatteetaten's Sirius shares with a consumer, by their events.
 order: 6
-section: Deprecated
 ---
 
 # Sirius

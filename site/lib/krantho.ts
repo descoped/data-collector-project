@@ -113,8 +113,6 @@ export interface DocLink {
   order: number
   /** What the page is, from its front matter */
   description?: string
-  /** The sidebar's subgroup the page is indented under, from its front matter; none for a page on its own */
-  section?: string
 }
 
 /**
@@ -156,7 +154,6 @@ export async function docLinks(): Promise<DocLink[]> {
         group: groupOf(collection),
         order: orderOf(doc.fields),
         ...(typeof doc.fields.description === 'string' ? { description: doc.fields.description } : {}),
-        ...(typeof doc.fields.section === 'string' ? { section: doc.fields.section } : {}),
       })
     }
   }

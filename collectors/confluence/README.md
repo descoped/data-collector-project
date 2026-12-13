@@ -3,7 +3,6 @@ title: "Confluence"
 description: >-
   Every space, page, blog post, attachment and comment of a Confluence Cloud site, in full and then by what changed.
 order: 4
-section: Active
 ---
 
 # Confluence

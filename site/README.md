@@ -43,7 +43,8 @@ references, by `order`, then title), "Collectors" (`collectors/README.md` and ea
 then title) and "Developing with dc". Every page starts
 with front matter (a plug-in's reference too: the test kit's `FeatureDocuments` fails a reference without it): `title` (the name in the sidebar
 and the browser tab), `description` (the page's description for search engines, `llms.txt` and the sitemap), `order`
-(its place in the sidebar's group) and, in the folders, `section` (the subgroup of the sidebar it is indented under).
+(its place in the sidebar's group). A group is one flat list: the sidebar has no subgroups, so a page's title says
+what it is.
 The `# Title` of the file is the heading of the page.
 
 ## What the site adds to the Markdown

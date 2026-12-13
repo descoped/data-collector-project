@@ -2,7 +2,6 @@
 title: "Writing a plug-in"
 description: "How to write each kind of plug-in of dc, register it, and hold it to the contract of its kind."
 order: 2
-section: Extend
 ---
 
 # Writing a plug-in

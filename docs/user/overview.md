@@ -4,7 +4,6 @@ description: >-
   Every capability of dc, by area: the collection modes, the language, the stream and resume, crawls, journeys,
   connectors, logins, limits per host, security, the server and building on dc, each with a link to its page.
 order: 0
-section: Start
 ---
 
 # What dc can do

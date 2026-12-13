@@ -641,31 +641,6 @@ html:has(.search-dialog[open]) {
   text-decoration: none;
 }
 
-/* A section of a group: its title, then its pages indented under it, on a line that marks where it ends */
-.sidebar-section {
-  margin: var(--space-3) 0 var(--space-2);
-}
-
-.sidebar-section-title {
-  color: var(--color-text-muted);
-  display: block;
-  font-size: var(--text-sm);
-  font-weight: 600;
-  padding: 0.15rem 0;
-}
-
-.sidebar-section > ul {
-  border-left: 1px solid var(--color-border);
-  margin-left: 0.25rem;
-  padding-left: 0.75rem;
-}
-
-.sidebar-section a[aria-current='page'] {
-  border-left: 2px solid var(--color-accent);
-  margin-left: calc(-0.75rem - 1.5px);
-  padding-left: calc(0.75rem - 0.5px);
-}
-
 .sidebar a[aria-current='page'] {
   color: var(--color-accent);
   font-weight: 600;

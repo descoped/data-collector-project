@@ -1,9 +1,8 @@
 ---
-title: "Altinn 3"
+title: "Altinn 3 (deprecated)"
 description: >-
   Deprecated: the instances of an Altinn 3 app and their data, with a Maskinporten token exchanged for Altinn's.
 order: 8
-section: Deprecated
 ---
 
 # Altinn 3
