@@ -827,6 +827,9 @@ A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2
 - The tables of `restart` (feed and journey) and of the `next` of a login's and a journey's request, and so
   `docs/language` and `GET /language`, give the syntax the grammar reads: `restart when status n { , n }` takes one
   status or more, and `next` may add or take a number (`+ n`, `- n`).
+- A draft whose API document has a no-break space, a thin space or another character that does not show in an
+  enumerated value, a name or a path is printed, with the character written as its code (`U+00A0`) in the comments.
+  It failed with `print.note-line` and the draft command ended with status 3 and no text.
 
 ### Security
 

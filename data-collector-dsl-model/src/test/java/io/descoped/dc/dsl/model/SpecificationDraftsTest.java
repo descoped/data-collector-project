@@ -148,6 +148,27 @@ class SpecificationDraftsTest {
         assertPrints(draft);
     }
 
+    // the outline admits a no-break space, a thin space and a private-use character, which a comment cannot show
+    @Test
+    void anOutlineTextThatDoesNotShowIsWrittenAsItsCodeInANote() {
+        ItemShape item = new ItemShape("item", List.of(), List.of(List.of("id")), Found.DECLARED, List.of("v"),
+                Found.DECLARED, null);
+        Resource orders = new Resource("orders", "/orders", List.of(), item,
+                new Paging.Offset("skip", Found.BY_NAME), null,
+                new Changes.NoChanges(), List.of(new ApiOutline.QueryOption("status", false,
+                        List.of("open", "on hold", "thin space", "privateuse"), null)),
+                List.of(), List.of(), List.of());
+        ApiOutline outline = new ApiOutline("t", "OpenAPI 3.1.0", "https://api.example.test/{region}", List.of(
+                new ApiOutline.ServerVariable("region", "eu west", List.of("eu west", "us"))),
+                List.of(orders), List.of(new LoginOption.MutualTls("tls")), List.of());
+
+        Draft draft = SpecificationDrafts.draft(outline, new DraftChoices("NOTES", null));
+
+        assertPrints(draft);
+        PrintResult printed = SpecificationPrinter.print(draft.specification(), BuiltIn.LANGUAGE, draft.notes());
+        assertTrue(printed.text().contains("onU+00A0hold"), printed.text());
+    }
+
     private static void assertPrints(Draft draft) {
         PrintResult printed = SpecificationPrinter.print(draft.specification(), BuiltIn.LANGUAGE, draft.notes());
         assertEquals(List.of(), printed.diagnostics());

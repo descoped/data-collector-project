@@ -592,7 +592,7 @@ public final class SpecificationDrafts {
         private void note(Place place, int indent, String... texts) {
             List<String> lines = notes.computeIfAbsent(place, _ -> new ArrayList<>());
             for (String text : texts) {
-                lines.addAll(wrapped(text, WIDTH - indent));
+                lines.addAll(wrapped(PrintNotes.written(text), WIDTH - indent));
             }
         }
 
