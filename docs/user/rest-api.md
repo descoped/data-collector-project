@@ -230,7 +230,7 @@ a `process` step and a certificate bundle. A task that is refused opens no topic
 | Status | Body | When |
 |---|---|---|
 | `201` | none | The task is started. The answer has no `Location`: `GET /tasks` gives the task's id. |
-| `400` | `{"message": ...}` | A setting has a value it does not take, a name is given twice, `previous` does not fit, or the parameters give no topic name. |
+| `400` | `{"message": ...}` | A setting has a value it does not take, a name is given twice, `previous` does not fit, or the parameters give no topic name: a task's topic has at most 94 characters, since its page topic, six more, is a topic name too. |
 | `400` | `{"diagnostics": [...]}` | The text does not read or does not pass the check, or it names a processor or certificate bundle the server does not have. |
 | `409` | none | A running task, an integrity check or a recovery works on the topic or on its page topic, or on the topic `previous` names. |
 | `413` | `{"message": ...}` | The body is larger than `data.collector.server.max-body-bytes`. |

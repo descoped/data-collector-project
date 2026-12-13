@@ -737,6 +737,8 @@ A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2
 
 ### Fixed
 
+- `PUT /tasks` answers 400 for a topic of 95 to 100 characters: before, it started the task and every run of it failed,
+  because its page topic (the topic and `-pages`) is not a topic name. A task's topic has at most 94 characters.
 - An integrity check that fails ends `FAILED` and its topic can be checked again: before, it ended `CLOSED` with the
   counts of what it had indexed, or stayed `RUNNING` until the server restarted (the index's database full).
 - The integrity check indexes every position a store takes, up to 2000 bytes: before, a topic with a position over 493
