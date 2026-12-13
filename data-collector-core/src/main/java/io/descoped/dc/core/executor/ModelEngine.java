@@ -336,7 +336,7 @@ final class ModelEngine {
                 feed.parameters().forEach(parameter -> variables.put(parameter, arguments.get(parameter)));
                 Frame start = Frame.start(variables, parameters);
                 Object value = arguments.containsKey(name) ? arguments.get(name)
-                        : parts.functions().start(feed, variables, start);
+                        : parts.functions().start(feed, variables, start, false);
                 page = new Page(variables, value, null, rehearsal);
                 parts.functions().page(feed, FeedLoop.pageVariables(feed, variables, value), start, page);
                 if (FeedLoop.isKept(page)) {

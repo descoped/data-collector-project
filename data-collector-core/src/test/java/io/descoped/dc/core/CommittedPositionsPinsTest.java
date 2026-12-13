@@ -3,7 +3,6 @@ package io.descoped.dc.core;
 import io.descoped.dc.api.content.ContentStore;
 import io.descoped.dc.testkit.RunStatus;
 import io.descoped.dc.testkit.simulator.ScriptedSource.Answer;
-import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 
@@ -126,13 +125,12 @@ class CommittedPositionsPinsTest {
         }
     }
 
-    // on the open page, an entry the source puts before the entry mark is taken as committed and never written, though
-    // no run wrote it: a record lost. The first run's limit cuts the feed's page after its first entry, so the page is
-    // open; the next run reads it again with an entry before that one
+    // on the open page, an entry the source puts before the entries a run wrote is written: the page skips only what
+    // the topic holds after the feed's last record. The first run's limit cuts the feed's page after its first entry,
+    // so the page is open; the next run reads it again with an entry before that one
     @Test
-    @Tag("odd")
     @Timeout(60)
-    void thatANewEntryBeforeTheEntryMarkOfTheOpenPageIsNeverWritten() throws Exception {
+    void thatANewEntryBeforeTheWrittenEntriesOfTheOpenPageIsWritten() throws Exception {
         try (EngineCase engineCase = EngineCase.of()) {
             String feed = """
                     specification COMMITTED "an open page" {
@@ -158,7 +156,7 @@ class CommittedPositionsPinsTest {
             engineCase.settings().stopAtNumberOfIterations(null);
             assertEquals(RunStatus.COMPLETED, engineCase.run(feed).status());
 
-            assertEquals(List.of("1", "2"), engineCase.positions(TOPIC));
+            assertEquals(List.of("1", "0", "2"), engineCase.positions(TOPIC));
         }
     }
 

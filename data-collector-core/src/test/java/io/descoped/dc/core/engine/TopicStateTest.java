@@ -119,12 +119,10 @@ class TopicStateTest {
             assertEquals(first.lastEntryId().toString(), state.lastMark().path("streamAt").path("after").asText(),
                     "the id of the topic's last message when the run started");
             assertEquals(first.lastEntryId(), state.lastEntryId());
-            assertEquals("23", first.summary("a").path("open").asText(),
-                    "the key of the last record, in a pass, has the topic's last entry as its open entry");
-            assertEquals("23", state.summary("a").path("open").asText(),
-                    "the open entry stays with its key until the key writes a record");
-            assertTrue(state.summary("b").path("open").isMissingNode(),
-                    "a key whose page the last record does not leave open has no open entry");
+            assertEquals(Set.of(TopicState.hash("23")), state.writtenSince(state.summary("a").get("streamAt")),
+                    "what the topic holds after a key's last record, though another key wrote a record since");
+            assertEquals(Set.of(), state.writtenSince(state.summary("b").get("streamAt")),
+                    "the topic holds nothing after the last record");
         }
     }
 

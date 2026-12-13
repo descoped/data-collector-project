@@ -5,10 +5,12 @@ import io.descoped.dc.testkit.content.RefusingContentStore;
 import io.descoped.dc.testkit.simulator.ScriptedSource.Answer;
 import io.descoped.dc.testkit.simulator.ScriptedSource.Received;
 import io.descoped.dc.testkit.Ending;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 
 import java.util.List;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -19,10 +21,10 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * and F4 of the design of state between runs, closed). Every items step a run reaches is a listing with a key of its
  * own, made from its call path, and resumes by its own records: a list that ended lists again and skips its entries up
  * to its last one, a feed that ended reads its last page again and skips what that page released, the listing the run
- * stopped in goes on and skips the entries of its open page up to the topic's last entry, and a pass with new values
- * (a job the start made again) replaces the one it did not end and skips what that one wrote. Each test is the text of
- * a specification (EngineCase) against a source it scripts; an interrupted run is one whose store refuses the publish
- * of a position (RefusingContentStore), which writes exactly the positions before it.
+ * stopped in goes on and its open page skips what the topic holds after the listing's last record, and a pass with
+ * new values (a job the start made again) replaces the one it did not end and skips what that one wrote. Each test is
+ * the text of a specification (EngineCase) against a source it scripts; an interrupted run is one whose store refuses
+ * the publish of a position (RefusingContentStore), which writes exactly the positions before it.
  */
 class ListingResumeTest {
 
@@ -187,6 +189,23 @@ class ListingResumeTest {
         }
     }
 
+    // two runs stopped in a row, each creating a new job: the third job's pass replaces the second's, which replaced the
+    // first's, and skips what both wrote, c1 and c2 of the first run and c3 and c4 of the second
+    @Test
+    @Timeout(60)
+    void thatAJobReplacedTwiceWritesEachCustomerOnce() throws Exception {
+        try (EngineCase engineCase = EngineCase.of()) {
+            scripted(engineCase);
+            interrupted(engineCase, EXTRACT_JOB, "c3");
+            interrupted(engineCase, EXTRACT_JOB, "c5");
+            assertEquals(List.of("c1", "c2", "c3", "c4"), engineCase.positions(TOPIC));
+
+            completed(engineCase, EXTRACT_JOB);
+
+            assertEquals(List.of("c1", "c2", "c3", "c4", "c5", "c6"), engineCase.positions(TOPIC));
+        }
+    }
+
     // a pass the source gives again with new values after the pass before ended is a new pass, which writes its
     // positions again: that is the rule, as a key with a version makes it the normal case
     @Test
@@ -310,6 +329,181 @@ class ListingResumeTest {
             assertEquals(List.of("f1", "f2", "f3", "f4", "s1", "s2", "s3", "s4"), engineCase.positions(TOPIC));
             assertEquals(List.of("0", "1", "0", "1", "1"), engineCase.pages(TOPIC));
         }
+    }
+
+    // a feed whose page calls a list of the page's details after its items
+    static final String FEED_CALLS_LIST = """
+            specification LISTINGS "a feed that calls a list" {
+              uses api 1, jq 1
+              topic "listings"
+
+              feed pages "https://source.test/pages?page=${page}" {
+                start page = 1
+                items jq '.items[]' key jq '.id' {
+                  store item
+                }
+                call details(p = jq '.page')
+                next page = jq '.next'
+              }
+
+              get details(p) "https://source.test/details/${p}" {
+                items jq '.items[]' key jq '.id' {
+                  store item
+                }
+              }
+            }
+            """;
+
+    // two lists whose items have the same keys; the second's items each fetch their detail
+    static final String TWO_LISTS = """
+            specification LISTINGS "two lists" {
+              uses api 1, jq 1
+              topic "listings"
+
+              get lists "https://source.test/lists" {
+                call first()
+                call second()
+              }
+
+              get first "https://source.test/first" {
+                items jq '.items[]' key jq '.id' {
+                  store item
+                }
+              }
+
+              get second "https://source.test/second" {
+                items jq '.items[]' key jq '.id' {
+                  call detail(id = jq '.id')
+                }
+              }
+
+              get detail(id) "https://source.test/detail/${id}" {
+                store response
+              }
+            }
+            """;
+
+    // a second stop in the same open page of the feed, after a run that listed the accounts again: the third run
+    // skips t3 and t4, which the two runs before it wrote, and writes t5 once
+    @Test
+    @Timeout(60)
+    void thatASecondStopInTheOpenPageOfAFeedAfterAListWritesEachEntryOnce() throws Exception {
+        try (EngineCase engineCase = EngineCase.of()) {
+            engineCase.source().script(request -> switch (request.path()) {
+                case "/accounts" -> Answer.json("{\"items\": [{\"id\": \"a1\"}, {\"id\": \"a2\"}]}");
+                default -> "0".equals(request.query("page"))
+                        ? Answer.json("{\"items\": [{\"id\": \"t1\"}, {\"id\": \"t2\"}], \"next\": 1}")
+                        : Answer.json("{\"items\": [{\"id\": \"t3\"}, {\"id\": \"t4\"}, {\"id\": \"t5\"}]}");
+            });
+            interrupted(engineCase, LIST_THEN_FEED, "t4");
+            interrupted(engineCase, LIST_THEN_FEED, "t5");
+            assertEquals(List.of("a1", "a2", "t1", "t2", "t3", "t4"), engineCase.positions(TOPIC));
+
+            completed(engineCase, LIST_THEN_FEED);
+
+            assertEquals(List.of("a1", "a2", "t1", "t2", "t3", "t4", "t5"), engineCase.positions(TOPIC));
+        }
+    }
+
+    // the run stopped in the list a page of the feed calls, after the page's own entries: the feed resumes at that
+    // page and skips f3 and f4, which the topic holds after the feed's last record, though the list's pass is the
+    // page topic's last record
+    @Test
+    @Timeout(60)
+    void thatAFeedResumedAfterTheListItsPageCallsSkipsThePageItWrote() throws Exception {
+        try (EngineCase engineCase = EngineCase.of()) {
+            engineCase.source().script(request -> {
+                if (request.path().startsWith("/details/")) {
+                    return Answer.json("{\"items\": [{\"id\": \"d" + request.path().substring("/details/".length())
+                            + "\"}]}");
+                }
+                return "1".equals(request.query("page"))
+                        ? Answer.json("{\"page\": 1, \"items\": [{\"id\": \"f1\"}, {\"id\": \"f2\"}], \"next\": 2}")
+                        : Answer.json("{\"page\": 2, \"items\": [{\"id\": \"f3\"}, {\"id\": \"f4\"}]}");
+            });
+            interrupted(engineCase, FEED_CALLS_LIST, "d2");
+            assertEquals(List.of("f1", "f2", "d1", "f3", "f4"), engineCase.positions(TOPIC));
+
+            completed(engineCase, FEED_CALLS_LIST);
+
+            assertEquals(List.of("f1", "f2", "d1", "f3", "f4", "d2"), engineCase.positions(TOPIC));
+        }
+    }
+
+    // the second list's first item fails after the first list wrote 1 and 2: the second list goes on in its pass, and
+    // as it wrote no entry, it writes 1, 2 and 3, though the topic's last entry is the first list's 2
+    @Test
+    @Timeout(60)
+    void thatAListResumedBeforeItsFirstEntryWritesWhatAnotherListWrote() throws Exception {
+        try (EngineCase engineCase = EngineCase.of()) {
+            AtomicBoolean failing = new AtomicBoolean(true);
+            twoLists(engineCase, failing);
+            Ending failed = engineCase.run(TWO_LISTS);
+            assertEquals(RunStatus.FAILED, failed.status(), failed.causes()::toString);
+            assertEquals(List.of("1", "2"), engineCase.positions(TOPIC));
+
+            failing.set(false);
+            completed(engineCase, TWO_LISTS);
+
+            assertEquals(List.of("1", "2", "1", "2", "3"), engineCase.positions(TOPIC));
+        }
+    }
+
+    // as above, with the task's limit ending the run at the first list's last entry
+    @Test
+    @Timeout(60)
+    void thatAListResumedAfterTheLimitWritesWhatAnotherListWrote() throws Exception {
+        try (EngineCase engineCase = EngineCase.of()) {
+            twoLists(engineCase, new AtomicBoolean());
+            engineCase.limit(2);
+            Ending limited = engineCase.run(TWO_LISTS);
+            assertEquals(List.of("1", "2"), engineCase.positions(TOPIC), limited.causes()::toString);
+
+            engineCase.noLimit();
+            completed(engineCase, TWO_LISTS);
+
+            assertEquals(List.of("1", "2", "1", "2", "3"), engineCase.positions(TOPIC));
+        }
+    }
+
+    // the open page skips each position the topic holds after the feed's last record, those of other listings too:
+    // the accounts gain t4 in a run stopped at a3, after the feed's open page wrote t3, so the feed that goes on skips
+    // its own t4 as written, and only the accounts' t4 is in the topic
+    @Test
+    @Tag("odd")
+    @Timeout(60)
+    void thatTheOpenPageSkipsAPositionAnotherListingWroteAfterIt() throws Exception {
+        try (EngineCase engineCase = EngineCase.of()) {
+            AtomicBoolean grown = new AtomicBoolean();
+            engineCase.source().script(request -> switch (request.path()) {
+                case "/accounts" -> Answer.json("{\"items\": [{\"id\": \"a1\"}, {\"id\": \"a2\"}"
+                        + (grown.get() ? ", {\"id\": \"t4\"}, {\"id\": \"a3\"}" : "") + "]}");
+                default -> "0".equals(request.query("page"))
+                        ? Answer.json("{\"items\": [{\"id\": \"t1\"}, {\"id\": \"t2\"}], \"next\": 1}")
+                        : Answer.json("{\"items\": [{\"id\": \"t3\"}, {\"id\": \"t4\"}]}");
+            });
+            interrupted(engineCase, LIST_THEN_FEED, "t4");
+            grown.set(true);
+            interrupted(engineCase, LIST_THEN_FEED, "a3");
+            assertEquals(List.of("a1", "a2", "t1", "t2", "t3", "t4"), engineCase.positions(TOPIC));
+
+            completed(engineCase, LIST_THEN_FEED);
+
+            assertEquals(List.of("a1", "a2", "t1", "t2", "t3", "t4", "a3"), engineCase.positions(TOPIC));
+        }
+    }
+
+    // the source of TWO_LISTS: the first list 1 and 2, the second 1, 2 and 3; the detail of 1 answers 500, each
+    // try of it, while it is failing
+    private static void twoLists(EngineCase engineCase, AtomicBoolean failing) {
+        engineCase.source().script(request -> switch (request.path()) {
+            case "/lists" -> Answer.json("{}");
+            case "/first" -> Answer.json("{\"items\": [{\"id\": \"1\"}, {\"id\": \"2\"}]}");
+            case "/second" -> Answer.json("{\"items\": [{\"id\": \"1\"}, {\"id\": \"2\"}, {\"id\": \"3\"}]}");
+            case "/detail/1" -> failing.get()
+                    ? Answer.json(500, "{}") : Answer.json("{\"id\": \"1\"}");
+            default -> Answer.json("{\"id\": \"" + request.path().substring("/detail/".length()) + "\"}");
+        });
     }
 
     // the records of a list then a feed, in the stream's order: the list's pass and end around its entries, then the

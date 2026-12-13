@@ -12,6 +12,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 
 import java.util.List;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -167,6 +168,59 @@ class RestartTest {
             assertEquals(RunStatus.FAILED, ending.status());
             assertTrue(ending.causes().toString().contains("410"), ending.causes()::toString);
             assertEquals(List.of("start start", "carried t1", "restart start 410"), passes(engineCase));
+        }
+    }
+
+    // a window of changes since a carried parameter, whose cursor its start asks for
+    static final String WINDOW = """
+            specification RESTART "a window that expires" {
+              uses api 1, jq 1
+              topic "restarted"
+              parameter since = "0"
+
+              feed changes "https://source.test/changes?cursor=${cursor}" {
+                start cursor = get "https://source.test/start?since=${since}" jq '.cursor'
+                items jq '.items[]' key jq '.id' {
+                  store item
+                }
+                next cursor = jq '.next'
+                carry since = jq '.until'
+                restart when status 410
+              }
+            }
+            """;
+
+    // the carried window since 10 has expired, which the start of the pass from it is answered 410 for: the feed lists
+    // from its start again, without the carried value, in a new pass; the run after it asks from 10 again
+    @Test
+    @Timeout(60)
+    void thatARefusedStartOfACarriedPassStartsTheFeedOver() throws Exception {
+        try (EngineCase engineCase = EngineCase.of()) {
+            AtomicBoolean expired = new AtomicBoolean();
+            engineCase.source().script(request -> {
+                if ("/start".equals(request.path())) {
+                    String since = request.query("since");
+                    return expired.get() && "10".equals(since) ? Answer.json(410, "{\"error\": \"expired\"}")
+                            : Answer.json("{\"cursor\": \"c" + since + "\"}");
+                }
+                return "c0".equals(request.query("cursor"))
+                        ? Answer.json("{\"items\": [{\"id\": \"w1\"}, {\"id\": \"w2\"}], \"until\": \"10\"}")
+                        : Answer.json("{\"items\": [], \"until\": \"10\"}");
+            });
+            Ending first = engineCase.run(WINDOW);
+            assertEquals(RunStatus.COMPLETED, first.status(), first.causes()::toString);
+            expired.set(true);
+            Ending restarted = engineCase.run(WINDOW);
+            assertEquals(RunStatus.COMPLETED, restarted.status(), restarted.causes()::toString);
+            expired.set(false);
+            Ending after = engineCase.run(WINDOW);
+            assertEquals(RunStatus.COMPLETED, after.status(), after.causes()::toString);
+
+            assertEquals(List.of("w1", "w2", "w1", "w2"), engineCase.positions(TOPIC));
+            assertEquals(List.of("GET /start?since=0", "GET /changes?cursor=c0", "GET /start?since=10",
+                    "GET /start?since=0", "GET /changes?cursor=c0", "GET /start?since=10",
+                    "GET /changes?cursor=c10"), engineCase.source().lines());
+            assertEquals(List.of("start c0", "restart c0 410", "carried c10"), passes(engineCase));
         }
     }
 
