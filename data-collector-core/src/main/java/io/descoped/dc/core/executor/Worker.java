@@ -132,10 +132,12 @@ public class Worker {
      * @param model         the model of the specification
      * @param parameters    the values given for its parameters, as text
      * @param configuration the configuration, whose keys under {@code data.collector.settings.} the settings of the specification read
+     * @param store         the content store whose rule decides what a topic name is, which the topic and its page
+     *                      topic must meet
      * @return the topic, a topic name
      * @throws PlanException      when the check finds an error in the model
      * @throws ParameterException when the default of a parameter cannot be evaluated, or the topic filled in is null
-     *                            somewhere or is not a topic name
+     *                            somewhere or is not a topic name the store takes
      */
     public static String topic(Specification model, Map<String, String> parameters, Map<String, String> configuration,
                                ContentStore store) {
