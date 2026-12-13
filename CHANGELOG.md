@@ -819,6 +819,10 @@ A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2
   same target after a stop, it put every position it had copied there twice.
 - SharePoint's `site-permissions items` commits the records of each bucket of gone items with the bucket. More than
   10,000 gone from one list in a pass failed every run with `connector.batch`.
+- A crawl keeps the `crawl-delay` of a site's robots.txt: the host limiter ignored it and started requests at the
+  crawl's default spacing, or at once.
+- A request a fetcher makes of its own, under its page's place, starts as soon as a renewal of the lease on a host's
+  units ends, a block or a hold is cleared or a share changes. It waited out its whole time and was refused.
 
 ### Security
 

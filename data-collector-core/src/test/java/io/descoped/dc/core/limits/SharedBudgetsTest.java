@@ -12,6 +12,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.SplittableRandom;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.UnaryOperator;
 
 import static io.descoped.dc.core.limits.GateTest.HOST;
@@ -124,6 +125,39 @@ class SharedBudgetsTest {
             east.renewDue();
             assertNull(west.host(HOST).orElseThrow().budgets().getFirst().heldFor(), "cleared at its renewal");
             assertNull(east.host(HOST).orElseThrow().budgets().getFirst().heldFor(), "and not met again");
+        }
+    }
+
+    // a fetcher's own request under its page's place waits in the line inside the gate: the end of a renewal of the
+    // units lease wakes it, so it starts at once and is not let go late, after its whole time
+    @Test
+    void aRequestUnderAPlaceStartsWhenARenewalOfTheUnitsEnds() throws Exception {
+        HostStateKeptTest.Time time = new HostStateKeptTest.Time();
+        MemoryHostStateStore store = new MemoryHostStateStore(100, true);
+        HostLimiters west = instance(time, store, "");
+        try (RunLimits limits = run(west)) {
+            ok(limits.enter(URL));
+            Gate gate = limits.gate(HOST);
+            RunLimits.Pass page = limits.enter(URL);
+            gate.beginUnits();
+            AtomicReference<RunLimits.Pass> own = new AtomicReference<>();
+            long[] waited = new long[1];
+            Thread asking = Thread.ofVirtual().start(() -> {
+                long begin = System.nanoTime();
+                try {
+                    own.set(limits.enterOwn("https://host.test/app.js", "GET", URL, Duration.ofSeconds(5)));
+                } catch (InterruptedException _) {
+                    Thread.currentThread().interrupt();
+                }
+                waited[0] = System.nanoTime() - begin;
+            });
+            GateTest.await(() -> GateTest.state(west).waiting() == 1, "the request waits for the renewal");
+            gate.unitsFailed();
+            asking.join(Duration.ofSeconds(10));
+            assertNotNull(own.get(), "it starts when the renewal ends, not after its whole time");
+            assertTrue(waited[0] < Duration.ofSeconds(3).toNanos(), "it did not wait out its time: " + waited[0]);
+            ok(own.get());
+            page.close();
         }
     }
 

@@ -685,7 +685,7 @@ final class Gate {
             if (!on) {
                 unitsRenewing = false;
             }
-            waiting.forEach(waiter -> waiter.condition.signal());
+            signalAll();
         } finally {
             lock.unlock();
         }
@@ -766,7 +766,7 @@ final class Gate {
             spending.allot(reported, renewed.granted(), renewed.counted(), renewed.holdUntil(), renewed.until(),
                     wall(clocks.now()));
             spendingChanges++;
-            waiting.forEach(waiter -> waiter.condition.signal());
+            signalAll();
         } finally {
             lock.unlock();
         }
@@ -780,7 +780,7 @@ final class Gate {
         lock.lock();
         try {
             unitsRenewing = false;
-            waiting.forEach(waiter -> waiter.condition.signal());
+            signalAll();
         } finally {
             lock.unlock();
         }
@@ -917,11 +917,11 @@ final class Gate {
                 Controller.Cleared cleared = controller.onClear(now);
                 decision = cleared.decision();
                 blockWhy = "";
-                waiting.forEach(waiter -> waiter.condition.signal());
+                signalAll();
             }
             share = granted;
             applyCaps(tell);
-            waiting.forEach(waiter -> waiter.condition.signal());
+            signalAll();
         } finally {
             lock.unlock();
         }
@@ -952,7 +952,7 @@ final class Gate {
             }
             share = Share.fallback(spacing, share.instances());
             applyCaps(tell);
-            waiting.forEach(waiter -> waiter.condition.signal());
+            signalAll();
             return true;
         } finally {
             lock.unlock();
@@ -991,7 +991,7 @@ final class Gate {
             share = granted;
             renewing = false;
             applyCaps(tell);
-            waiting.forEach(waiter -> waiter.condition.signal());
+            signalAll();
         } finally {
             lock.unlock();
         }
@@ -1020,8 +1020,9 @@ final class Gate {
             if (one.atOnce() != null) {
                 atOnce = atOnce == null ? one.atOnce() : Math.min(atOnce, one.atOnce());
             }
-            if (one.minSpacing() != null) {
-                spacing = spacing == null || one.minSpacing().compareTo(spacing) > 0 ? one.minSpacing() : spacing;
+            Duration least = Duration.ofNanos(one.leastSpacingNanos());
+            if (!least.isZero()) {
+                spacing = spacing == null || least.compareTo(spacing) > 0 ? least : spacing;
             }
         }
         long total = places(places);
@@ -1061,7 +1062,7 @@ final class Gate {
                 blockWhy = "";
             }
             if (cleared.cleared() || held) {
-                waiting.forEach(waiter -> waiter.condition.signal());
+                signalAll();
             }
             return cleared.cleared() || held;
         } finally {
@@ -1191,7 +1192,7 @@ final class Gate {
             RunOnHost told = teller == null ? null : runs.get(teller);
             tell.add(new Change.Blocked(blockWhy.isEmpty() ? why : blockWhy, told != null && told.ended()));
             // every attempt waiting looks again: each fails at once, or waits out the block
-            waiting.forEach(waiter -> waiter.condition.signal());
+            signalAll();
         }
     }
 
@@ -1213,6 +1214,13 @@ final class Gate {
     // a time the controller measured, or null for none (-1)
     private static Duration nanos(long nanos) {
         return nanos < 0 ? null : Duration.ofNanos(nanos);
+    }
+
+    // every waiter of both lines looks again: a request under its page's place waits in `inside`, which a start or a
+    // release alone does not reach
+    private void signalAll() {
+        waiting.forEach(waiter -> waiter.condition.signal());
+        inside.forEach(waiter -> waiter.condition.signal());
     }
 
     // the first of each line looks again
