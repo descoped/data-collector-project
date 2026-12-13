@@ -64,7 +64,9 @@ answer, so the docs run against a stand-in:
   without being resolved, so no address needs allowing). The specification keeps the `https` origin, so what the
   reader sees is what they would write. Its specifications are files there, one for each mode and login the guides
   show (`acme-orders.dc`, `acme-orders-customers.dc`, `acme-site-crawl.dc`, `acme-export-journey.dc`,
-  `acme-orders-oauth.dc`), and a page shows them byte for byte. The README has the command and the real output of
+  `acme-orders-oauth.dc`), and a page shows them byte for byte. A page that needs a text of its own (a task slow
+  enough to watch, a fault) adds it to the stand-in's folder as a file, with its run in the README, rather than asking
+  the reader to save a copy. The README has the command and the real output of
   a run of each.
 - **Getting started runs against it,** and so does every guide that shows an answer. A reader can repeat each step on
   their own machine. When a guide needs more of Acme than the stand-in answers, add it to the stand-in first, then
@@ -104,7 +106,8 @@ answer is the answer the server gave, trimmed only where a comment or the text s
 ## Code blocks
 
 - **A line fits the block at 1280 px:** about 78 characters. A longer line wraps in the middle of a word, which
-  reads as a broken command. Break a command with `\` before an option or a pipe, and indent what follows by four
+  reads as a broken command. The site wraps a code block's lines rather than scrolling it, so on a phone a long
+  command breaks mid-token anyway: one more reason to keep it short. Break a command with `\` before an option or a pipe, and indent what follows by four
   spaces. A specification is in the formatter's layout and keeps its lines short; a long description string is made
   shorter, not wrapped.
 - **Output stays as it was printed,** even when a line is long: a reader compares it with their own.
