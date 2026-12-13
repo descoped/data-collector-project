@@ -1,0 +1,70 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 250" role="img" aria-labelledby="cl-title cl-desc">
+  <title id="cl-title">How a crawl goes through its URLs</title>
+  <desc id="cl-desc">The start URL and the entries of the sitemaps fill the frontier. dc fetches the frontier in batches of 16 URLs and writes a message for each URL to the topic, then a commit record of the batch to topic-pages. It reads the links of each HTML page and checks each link against the scope, robots.txt, the URLs already seen and the depth. A link that passes is followed: it joins the frontier.</desc>
+  <style>
+    .bg { fill: #fbfbf8; }
+    .box { fill: #f1f3f2; stroke: #74818a; stroke-width: 1.2; }
+    .dc { fill: #e4f1f5; stroke: #1f6f8b; stroke-width: 1.6; }
+    .edge { fill: none; stroke: #74818a; stroke-width: 1.5; }
+    .head { fill: #74818a; }
+    text { fill: #1b2228; font-family: -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif; font-size: 13px; }
+    .title { font-size: 14px; font-weight: 600; }
+    @media (prefers-color-scheme: dark) {
+      .bg { fill: #0f1417; }
+      .box { fill: #1b2328; stroke: #64727c; }
+      .dc { fill: #15303a; stroke: #7cc4dc; }
+      .edge { stroke: #8a969f; }
+      .head { fill: #8a969f; }
+      text { fill: #e7ecef; }
+    }
+  </style>
+  <defs>
+    <marker id="cl-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path class="head" d="M0,0 L10,5 L0,10 z"/>
+    </marker>
+  </defs>
+  <rect class="bg" x="0" y="0" width="720" height="250"/>
+
+  <!-- top row: start, frontier, fetch, topic -->
+  <rect class="box" x="10" y="30" width="150" height="54" rx="6"/>
+  <text class="title" x="85" y="53" text-anchor="middle">start URL</text>
+  <text x="85" y="72" text-anchor="middle">and sitemap entries</text>
+  <path class="edge" d="M160,57 H190" marker-end="url(#cl-arrow)"/>
+
+  <rect class="dc" x="194" y="30" width="150" height="54" rx="6"/>
+  <text class="title" x="269" y="53" text-anchor="middle">frontier</text>
+  <text x="269" y="72" text-anchor="middle">URLs in found order</text>
+  <path class="edge" d="M344,57 H374" marker-end="url(#cl-arrow)"/>
+
+  <rect class="dc" x="378" y="30" width="150" height="54" rx="6"/>
+  <text class="title" x="453" y="53" text-anchor="middle">fetch a batch</text>
+  <text x="453" y="72" text-anchor="middle">16 URLs at a time</text>
+  <path class="edge" d="M528,57 H558" marker-end="url(#cl-arrow)"/>
+
+  <rect class="box" x="562" y="30" width="148" height="54" rx="6"/>
+  <text class="title" x="636" y="53" text-anchor="middle">topic</text>
+  <text x="636" y="72" text-anchor="middle">a message per URL</text>
+
+  <!-- the commit record -->
+  <path class="edge" d="M636,84 V160" marker-end="url(#cl-arrow)"/>
+  <rect class="box" x="562" y="164" width="148" height="54" rx="6"/>
+  <text class="title" x="636" y="187" text-anchor="middle">topic-pages</text>
+  <text x="636" y="206" text-anchor="middle">a commit per batch</text>
+
+  <!-- bottom row: links, checks, back to the frontier -->
+  <path class="edge" d="M453,84 V160" marker-end="url(#cl-arrow)"/>
+  <rect class="dc" x="378" y="164" width="150" height="54" rx="6"/>
+  <text class="title" x="453" y="187" text-anchor="middle">read the links</text>
+  <text x="453" y="206" text-anchor="middle">of each HTML page</text>
+  <path class="edge" d="M378,191 H348" marker-end="url(#cl-arrow)"/>
+
+  <rect class="dc" x="194" y="164" width="150" height="54" rx="6"/>
+  <text class="title" x="269" y="187" text-anchor="middle">check each link</text>
+  <text x="269" y="206" text-anchor="middle">scope, robots, depth</text>
+  <path class="edge" d="M269,164 V88" marker-end="url(#cl-arrow)"/>
+  <text x="277" y="130">followed</text>
+
+  <path class="edge" d="M194,191 H164" marker-end="url(#cl-arrow)"/>
+  <text x="85" y="187" text-anchor="middle">any other fate:</text>
+  <text x="85" y="206" text-anchor="middle">in the page's record</text>
+</svg>
