@@ -379,7 +379,7 @@ public final class DryRun {
         String topic;
         try {
             values = Worker.parameterValues(model, read, parameters);
-            topic = Worker.filledTopic(model, read, values);
+            topic = Worker.requireTopicName(store, Worker.filledTopic(model, read, values));
         } catch (ParameterException e) {
             throw new DryRunRefusedException(e.getMessage() + ": give the parameter a value in the dry run");
         }

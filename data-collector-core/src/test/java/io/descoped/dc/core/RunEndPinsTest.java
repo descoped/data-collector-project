@@ -105,7 +105,10 @@ class RunEndPinsTest {
             return invoke(method, stream, args);
         });
         return proxy(ContentStore.class, (proxy, method, args) -> {
-            storeCallers.add(Thread.currentThread());
+            // what a topic may be called is asked of the store by whoever builds the worker, and is no use of it by the run
+            if (!"isTopic".equals(method.getName()) && !"requireTopic".equals(method.getName())) {
+                storeCallers.add(Thread.currentThread());
+            }
             switch (method.getName()) {
                 case "contentStream" -> {
                     return recordingStream;

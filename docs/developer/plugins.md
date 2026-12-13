@@ -1368,7 +1368,7 @@ provider that key names, for all its tasks. A caller cannot tell two stores apar
 `-` and the purpose after it. By default it is `initialize`.
 
 A store extends `BufferingContentStore`, which does what every store does the same way. It buffers the documents of a
-position until it is published, checks topic names (`ContentTopics`) and the limits of a publish
+position until it is published, checks topic names (by the store's own `isTopic`) and the limits of a publish
 (`ContentStoreLimits`), counts what it is given for the health monitor, reads a topic back, and hands a published
 position to the content stream. A provider gives the stream, a `ContentStream` with a producer per topic and a new
 consumer on each call, its caller's own, so two readers of a topic never take messages from each other. One that
@@ -1385,6 +1385,12 @@ public class DiscardingContentStore extends BufferingContentStore {
         this.contentStream = new DiscardingContentStream(limits);
     }
 
+    // the names its backend takes, which are the rawdata client's: the rule of a topic name is the store's own
+    @Override
+    public boolean isTopic(String topic) {
+        return RawdataTopics.isValid(topic);
+    }
+
     @Override
     public ContentStream contentStream() {
         return contentStream;
@@ -1392,12 +1398,13 @@ public class DiscardingContentStore extends BufferingContentStore {
 }
 ```
 
-and its provider reads the limits from the configuration and requires nothing:
+and its provider reads the limits from the configuration, with the rawdata client's keys and defaults, and requires
+nothing:
 
 ```java
 @Override
 public ContentStore initialize(Map<String, String> configuration) {
-    return new DiscardingContentStore(ContentStoreLimits.of(configuration));
+    return new DiscardingContentStore(limits(RawdataLimits.of(configuration)));
 }
 ```
 
@@ -1430,7 +1437,7 @@ resource type `record` in its manifest. The rules of each call are in the Javado
 
 ### Failures
 
-Every provider refuses the same way. A topic name `ContentTopics` does not take, and a publish that breaks the limits,
+Every provider refuses the same way. A topic name the store does not take (`isTopic`), and a publish that breaks the limits,
 throw `IllegalArgumentException`. A missing part throws `NullPointerException`, and every call after `close()` a
 `ClosedContentStreamException`. A store whose configuration is wrong throws from `initialize`. A store that encrypts
 fails closed: when a `data.collector.content.rawdata.encryption.*` key is set and a key or its secret is missing,

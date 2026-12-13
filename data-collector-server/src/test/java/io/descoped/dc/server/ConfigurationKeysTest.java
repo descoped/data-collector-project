@@ -40,8 +40,8 @@ class ConfigurationKeysTest {
     private static final String DC = "data.collector.";
 
     /**
-     * The libraries' keys, which dc gives them as they are: rawdata-client and its providers (dc's
-     * {@code ContentStoreLimits} reads {@code rawdata.limits.*} by the same rule), and the secrets client and guarded
+     * The libraries' keys, which dc gives them as they are: rawdata-client and its providers (the
+     * content stores read {@code rawdata.limits.*} through the client by the same rule), and the secrets client and guarded
      * memory, whose {@code secrets.*} and {@code safe.*} dc's own keys hold under a prefix of dc's and hand on without
      * it.
      */

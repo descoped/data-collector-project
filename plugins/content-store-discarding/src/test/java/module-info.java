@@ -5,4 +5,6 @@
 open module io.descoped.dc.content.discarding.tests {
 
     requires io.descoped.dc.testkit.base;
+    // the store keeps the rawdata client's rules, which the contract test names
+    requires io.descoped.rawdata.api;
 }

@@ -7,7 +7,6 @@ import io.descoped.dc.api.content.ContentStream;
 import io.descoped.dc.api.content.ContentStreamBuffer;
 import io.descoped.dc.api.content.ContentStreamConsumer;
 import io.descoped.dc.api.content.ContentStreamProducer;
-import io.descoped.dc.api.content.ContentTopics;
 import io.descoped.dc.api.ids.TimeOrderedIds;
 import io.descoped.dc.server.content.ContentStoreComponent;
 import io.descoped.dc.server.db.LmdbEnvironment;
@@ -66,8 +65,9 @@ public class RecoveryWorker {
      * @throws IllegalStateException when the source topic's integrity check index has no duplicate position
      */
     public void recover(String sourceTopic, String targetTopic) {
-        ContentTopics.requireValid(sourceTopic);
-        ContentTopics.requireValid(targetTopic);
+        // each store takes the topics of its own backend
+        contentStore.requireTopic(sourceTopic);
+        recoveryContentStore.requireTopic(targetTopic);
         LOG.info("Copy from {} to {}", sourceTopic, targetTopic);
         monitor.setStarted();
         Path dbLocation = getSequenceDatabaseLocation(configuration);

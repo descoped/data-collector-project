@@ -133,6 +133,16 @@ public final class ObservedContentStore implements ContentStore {
     }
 
     @Override
+    public boolean isTopic(String topic) {
+        return delegate.isTopic(topic);
+    }
+
+    @Override
+    public String requireTopic(String topic) {
+        return delegate.requireTopic(topic);
+    }
+
+    @Override
     public ContentStoreLimits limits() {
         return delegate.limits();
     }

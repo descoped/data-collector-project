@@ -213,7 +213,7 @@ public class WorkerService implements Service {
     private String createOrReject(Specification specification, TaskSettings settings) {
         // the topic, filled in with the values of the parameters and a topic name, is found without a worker, so a
         // task that is refused builds nothing: no HTTP client and no certificate factory
-        String topic = Worker.topic(specification, settings.parameters(), configuration.asMap());
+        String topic = Worker.topic(specification, settings.parameters(), configuration.asMap(), contentStore);
         // the topic claims are the one owner of which job works on a topic, as an integrity check and a recovery claim
         // theirs: a task on a topic one of them holds would be a second writer of a recovery's target, and a recrawl
         // that reads a topic closes the consumer a check reads it with

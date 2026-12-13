@@ -2,133 +2,33 @@ package io.descoped.dc.api.content;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
-import java.util.Objects;
 import java.util.function.ToLongFunction;
 
 /**
- * The limits of a publish, the same in every content store: the longest position and the most one write carries.
- * A store reports its limits with {@link ContentStore#limits()} and checks them itself when it publishes, before
- * anything of that write is stored. The keys, the defaults and the way a size is counted are those of rawdata-client,
- * so one configuration means one thing in every store.
- * <ul>
- *     <li>{@value #MAX_POSITION_BYTES}: the longest position, in UTF-8 bytes (default
- *     {@value #DEFAULT_MAX_POSITION_BYTES}).</li>
- *     <li>{@value #MAX_PUBLISH_BYTES}: the most one write carries, in bytes (default
- *     {@value #DEFAULT_MAX_PUBLISH_BYTES}, 256 MiB). A publish of many positions goes in as many writes as it needs,
- *     in order ({@link #calls}); one position that no write can hold is refused.</li>
- * </ul>
+ * The limits of a publish, the same shape in every content store: the longest position and the most one write
+ * carries. A store reports its limits with {@link ContentStore#limits()} and checks them itself when it publishes,
+ * before anything of that write is stored. The numbers, how a store is configured for them and what a position counts
+ * toward a write (its framing) belong to the store's backend, so a store for another backend brings its own; this
+ * holds what every store does with them, which is splitting a publish into writes ({@link #calls}) and refusing what no
+ * write can hold ({@link #requirePublishable}).
  *
  * @param maxPositionBytes the longest position, in UTF-8 bytes
- * @param maxPublishBytes  the most one write carries, in bytes
+ * @param maxPublishBytes  the most one write carries, in the unit a store counts a position in
  */
 public record ContentStoreLimits(int maxPositionBytes, int maxPublishBytes) {
-
-    /**
-     * The configuration key of the longest position.
-     */
-    public static final String MAX_POSITION_BYTES = "rawdata.limits.max-position-bytes";
-
-    /**
-     * The configuration key of the most one write carries.
-     */
-    public static final String MAX_PUBLISH_BYTES = "rawdata.limits.max-publish-bytes";
-
-    /**
-     * The longest position by default, in UTF-8 bytes.
-     */
-    public static final int DEFAULT_MAX_POSITION_BYTES = 2000;
-
-    /**
-     * The most one write carries by default: 256 MiB.
-     */
-    public static final int DEFAULT_MAX_PUBLISH_BYTES = 256 * 1024 * 1024;
-
-    /**
-     * The highest publish limit that can be configured: 512 MiB.
-     */
-    public static final int MAX_PUBLISH_BYTES_CEILING = 512 * 1024 * 1024;
-
-    /**
-     * What a position counts beyond its own bytes and its content: its id, its sequence number and the framing a
-     * store adds.
-     */
-    public static final int MESSAGE_OVERHEAD_BYTES = 32;
-
-    /**
-     * What each content key counts beyond its name and its content: the framing a store adds.
-     */
-    public static final int CONTENT_OVERHEAD_BYTES = 10;
-
-    /**
-     * The limits when none are configured.
-     */
-    public static final ContentStoreLimits DEFAULT = new ContentStoreLimits(DEFAULT_MAX_POSITION_BYTES, DEFAULT_MAX_PUBLISH_BYTES);
 
     /**
      * Checks the limits.
      *
      * @param maxPositionBytes the longest position, in UTF-8 bytes
-     * @param maxPublishBytes  the most one write carries, in bytes
-     * @throws IllegalArgumentException if the position limit is below 1, the publish limit cannot hold the longest
-     *                                  position ({@value #MESSAGE_OVERHEAD_BYTES} bytes more), or the publish limit is
-     *                                  above {@value #MAX_PUBLISH_BYTES_CEILING}
+     * @param maxPublishBytes  the most one write carries
+     * @throws IllegalArgumentException if either is below 1, or a write carries less than a position may be long
      */
     public ContentStoreLimits {
-        if (maxPublishBytes > MAX_PUBLISH_BYTES_CEILING) {
-            throw new IllegalArgumentException("Configuration '" + MAX_PUBLISH_BYTES + "' must be at most "
-                    + MAX_PUBLISH_BYTES_CEILING + ": " + maxPublishBytes);
+        if (maxPositionBytes < 1 || maxPublishBytes < maxPositionBytes) {
+            throw new IllegalArgumentException("The longest position must be at least 1 and the most one write carries"
+                    + " at least as much: " + maxPositionBytes + ", " + maxPublishBytes);
         }
-        if (maxPositionBytes < 1 || (long) maxPositionBytes + MESSAGE_OVERHEAD_BYTES > maxPublishBytes) {
-            throw new IllegalArgumentException("Configuration '" + MAX_POSITION_BYTES + "' must be at least 1, and '"
-                    + MAX_PUBLISH_BYTES + "' (" + maxPublishBytes + ") must hold the longest position, "
-                    + MESSAGE_OVERHEAD_BYTES + " bytes more: " + maxPositionBytes);
-        }
-    }
-
-    /**
-     * Reads the limits from a store's configuration; a missing key gives its default.
-     *
-     * @param configuration the configuration
-     * @return the limits
-     * @throws NullPointerException     if the configuration is null
-     * @throws IllegalArgumentException if a value is not a whole number or out of range; the message names the key
-     */
-    public static ContentStoreLimits of(Map<String, String> configuration) {
-        Objects.requireNonNull(configuration, "configuration");
-        return new ContentStoreLimits(number(configuration, MAX_POSITION_BYTES, DEFAULT_MAX_POSITION_BYTES),
-                number(configuration, MAX_PUBLISH_BYTES, DEFAULT_MAX_PUBLISH_BYTES));
-    }
-
-    private static int number(Map<String, String> configuration, String key, int defaultValue) {
-        String value = configuration.get(key);
-        if (value == null) {
-            return defaultValue;
-        }
-        try {
-            return Integer.parseInt(value);
-        } catch (NumberFormatException e) {
-            throw new IllegalArgumentException("Configuration '" + key + "' must be a whole number: '" + value + "'", e);
-        }
-    }
-
-    /**
-     * What a position counts toward {@link #maxPublishBytes()}: the UTF-8 bytes of the position and of its content
-     * keys, the stored length of each content, {@value #MESSAGE_OVERHEAD_BYTES} bytes for the position and
-     * {@value #CONTENT_OVERHEAD_BYTES} bytes for each content key. The manifest is one of the contents. The stored
-     * length is what the store writes: with encryption on it is more than the content's own length.
-     *
-     * @param position       the position
-     * @param storedLengths the stored length of each content, by content key
-     * @return the size, in bytes
-     * @throws NullPointerException if the lengths are null
-     */
-    public static long size(String position, Map<String, Integer> storedLengths) {
-        long size = MESSAGE_OVERHEAD_BYTES + utf8Length(position);
-        for (Map.Entry<String, Integer> content : storedLengths.entrySet()) {
-            size += CONTENT_OVERHEAD_BYTES + utf8Length(content.getKey()) + content.getValue();
-        }
-        return size;
     }
 
     /**
@@ -137,7 +37,7 @@ public record ContentStoreLimits(int maxPositionBytes, int maxPublishBytes) {
      * {@link #requirePublishable} then refuses.
      *
      * @param positions what is published, in order
-     * @param size      the {@link #size size} of one of them
+     * @param size      what one of them counts toward a write, as the store counts it
      * @param <T>       what the store holds for a position
      * @return the writes, in order; none if nothing is published
      */
@@ -165,19 +65,18 @@ public record ContentStoreLimits(int maxPositionBytes, int maxPublishBytes) {
      * stores any of them.
      *
      * @param position the position
-     * @param size     its {@link #size size}
+     * @param size     what it counts toward a write, as the store counts it
      * @throws IllegalArgumentException if the position is longer than {@link #maxPositionBytes()}, or its size is more
      *                                  than {@link #maxPublishBytes()}
      */
     public void requirePublishable(String position, long size) {
         long positionBytes = utf8Length(position);
         if (positionBytes > maxPositionBytes) {
-            throw new IllegalArgumentException("A position is at most " + maxPositionBytes + " bytes in UTF-8 ('"
-                    + MAX_POSITION_BYTES + "'): " + positionBytes);
+            throw new IllegalArgumentException("A position is at most " + maxPositionBytes + " bytes in UTF-8: "
+                    + positionBytes);
         }
         if (size > maxPublishBytes) {
-            throw new IllegalArgumentException("A position carries at most " + maxPublishBytes + " bytes ('"
-                    + MAX_PUBLISH_BYTES + "'): " + size);
+            throw new IllegalArgumentException("A position carries at most " + maxPublishBytes + " bytes: " + size);
         }
     }
 

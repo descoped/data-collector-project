@@ -1,12 +1,12 @@
 package io.descoped.dc.content.discarding;
 
 import io.descoped.dc.api.content.ClosedContentStreamException;
-import io.descoped.dc.api.content.ContentStoreLimits;
 import io.descoped.dc.api.content.ContentStream;
 import io.descoped.dc.api.content.ContentStreamBuffer;
 import io.descoped.dc.api.content.ContentStreamConsumer;
 import io.descoped.dc.api.content.ContentStreamProducer;
-import io.descoped.dc.api.content.ContentTopics;
+import io.descoped.rawdata.api.RawdataTopics;
+import io.descoped.rawdata.api.spi.RawdataLimits;
 
 import java.util.List;
 import java.util.Map;
@@ -21,7 +21,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
  */
 public class DiscardingContentStream implements ContentStream {
 
-    private final ContentStoreLimits limits;
+    private final RawdataLimits limits;
     private final Map<String, String> lastPositions = new ConcurrentHashMap<>();
     private final Map<String, DiscardingContentStreamProducer> producerMap = new ConcurrentHashMap<>();
     // the consumers open, each its caller's own, as the rawdata store gives them
@@ -32,7 +32,7 @@ public class DiscardingContentStream implements ContentStream {
      * Creates a stream with the default limits.
      */
     public DiscardingContentStream() {
-        this(ContentStoreLimits.DEFAULT);
+        this(RawdataLimits.DEFAULT);
     }
 
     /**
@@ -40,7 +40,7 @@ public class DiscardingContentStream implements ContentStream {
      *
      * @param limits the limits
      */
-    public DiscardingContentStream(ContentStoreLimits limits) {
+    public DiscardingContentStream(RawdataLimits limits) {
         this.limits = Objects.requireNonNull(limits, "limits");
     }
 
@@ -49,7 +49,7 @@ public class DiscardingContentStream implements ContentStream {
         if (isClosed()) {
             throw new ClosedContentStreamException();
         }
-        return lastPositions.get(ContentTopics.requireValid(topic));
+        return lastPositions.get(RawdataTopics.requireValid(topic));
     }
 
     /**
@@ -62,7 +62,7 @@ public class DiscardingContentStream implements ContentStream {
         if (isClosed()) {
             throw new ClosedContentStreamException();
         }
-        ContentTopics.requireValid(topic);
+        RawdataTopics.requireValid(topic);
         return null;
     }
 
@@ -71,7 +71,7 @@ public class DiscardingContentStream implements ContentStream {
         if (isClosed()) {
             throw new ClosedContentStreamException();
         }
-        ContentTopics.requireValid(topic);
+        RawdataTopics.requireValid(topic);
         return producerMap.computeIfAbsent(topic, t -> new DiscardingContentStreamProducer(t, lastPositions::put, this::closeAndRemoveProducer, limits));
     }
 
@@ -80,7 +80,7 @@ public class DiscardingContentStream implements ContentStream {
         if (isClosed()) {
             throw new ClosedContentStreamException();
         }
-        ContentTopics.requireValid(topic);
+        RawdataTopics.requireValid(topic);
         DiscardingContentStreamConsumer consumer = new DiscardingContentStreamConsumer(topic, consumers::remove);
         consumers.add(consumer);
         if (isClosed()) {

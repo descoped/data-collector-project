@@ -1,7 +1,7 @@
 package io.descoped.dc.server.recovery;
 
-import io.descoped.dc.api.content.ContentTopics;
 import io.descoped.dc.core.util.CommonUtils;
+import io.descoped.dc.server.db.SequenceDbHelper;
 import io.descoped.dc.server.PrettyJson;
 import io.descoped.dc.server.base.controller.PathDispatcher;
 import io.descoped.dc.server.base.controller.PathHandler;
@@ -105,7 +105,7 @@ public class RecoveryController implements Controller {
     // PUT /recovery/{topic}?toTopic=TARGET_TOPIC
     private int createWorker(PathHandler handler) {
         String fromTopic = handler.parameters().get(TOPIC);
-        if (!ContentTopics.isValid(fromTopic)) {
+        if (!SequenceDbHelper.isDirectoryName(fromTopic)) {
             return StatusCodes.BAD_REQUEST;
         }
         if (isRunning(fromTopic)) {
@@ -115,7 +115,7 @@ public class RecoveryController implements Controller {
             return StatusCodes.BAD_REQUEST;
         }
         String toTopic = handler.exchange().getQueryParameters().get("toTopic").getFirst();
-        if (!ContentTopics.isValid(toTopic) || toTopic.equals(fromTopic)) {
+        if (!SequenceDbHelper.isDirectoryName(toTopic) || toTopic.equals(fromTopic)) {
             return StatusCodes.BAD_REQUEST;
         }
         // another request may have started a recovery of the topic since the check above
@@ -134,7 +134,7 @@ public class RecoveryController implements Controller {
     // GET /recovery/{topic}: the summary of the topic's recovery
     private int getWorkerSummary(PathHandler handler) {
         String fromTopic = handler.parameters().get(TOPIC);
-        if (!ContentTopics.isValid(fromTopic)) {
+        if (!SequenceDbHelper.isDirectoryName(fromTopic)) {
             return StatusCodes.BAD_REQUEST;
         }
         RecoveryWorker recoveryWorker = service.jobs.get(fromTopic);
@@ -151,7 +151,7 @@ public class RecoveryController implements Controller {
     // DELETE /recovery/{topic}: cancels the topic's recovery
     private int cancelWorker(PathHandler handler) {
         String fromTopic = handler.parameters().get(TOPIC);
-        if (!ContentTopics.isValid(fromTopic)) {
+        if (!SequenceDbHelper.isDirectoryName(fromTopic)) {
             return StatusCodes.BAD_REQUEST;
         }
         if (!isRunning(fromTopic)) {
