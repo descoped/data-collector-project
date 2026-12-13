@@ -737,6 +737,14 @@ A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2
 
 ### Fixed
 
+- An integrity check that fails ends `FAILED` and its topic can be checked again: before, it ended `CLOSED` with the
+  counts of what it had indexed, or stayed `RUNNING` until the server restarted (the index's database full).
+- The integrity check indexes every position a store takes, up to 2000 bytes: before, a topic with a position over 493
+  bytes could not be checked.
+- The summaries of an integrity check, a recovery and a worker's `/health` no longer fail under a language that writes
+  a decimal comma (`nb_NO`, `de_DE`), which failed every check with a `NumberFormatException`.
+- The operations guide no longer tells an operator to recover a connector's topic: a connector may write a position
+  again in a later pass, and recovery would cut the topic at the first repeat.
 - A task is refused (409) on a topic that an integrity check or a recovery holds, and a check or a recovery on a topic
   that a running task writes or compares with: before, the task could write to a recovery's target beside it, or a
   recrawl could close the consumer a check reads the topic with.

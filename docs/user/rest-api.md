@@ -1267,7 +1267,7 @@ until the server restarts.
 
 | Status | Body | When |
 |---|---|---|
-| `200` | a JSON array | Always. Each check has its `topic` and its `status`, `RUNNING` or `CLOSED`. |
+| `200` | a JSON array | Always. Each check has its `topic` and its `status`, `RUNNING`, `CLOSED` or `FAILED`. |
 
 ```console
 $ curl -si -H "Authorization: Bearer $DC_TOKEN" "$DC/check-integrity"
@@ -1319,7 +1319,7 @@ The fields of the summary:
 | Field | What it holds |
 |---|---|
 | `topic` | The topic. |
-| `status` | `RUNNING` or `CLOSED`. |
+| `status` | `RUNNING`, `CLOSED`, or `FAILED` when the check ended before it indexed the topic's last message or could not write its report: its counts are of what it indexed, and the topic can be checked again. |
 | `started` | When the check started. |
 | `ended` | When it ended. |
 | `since` | The time it ran, to its end or to now. |
