@@ -9,6 +9,7 @@ import io.descoped.dc.core.health.HealthWorkerHistoryResource;
 import io.descoped.dc.server.SpecificationTexts;
 import io.descoped.dc.server.base.health.HealthResourceFactory;
 import io.descoped.dc.server.content.ContentStoreComponent;
+import io.descoped.dc.server.integrity.IntegrityCheckService;
 import io.descoped.dc.test.server.TestServer;
 import io.descoped.dc.test.server.TestServerExtension;
 import io.descoped.dc.test.source.Sites;
@@ -28,12 +29,14 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.locks.LockSupport;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -229,6 +232,57 @@ class SharedTopicPinsTest {
             assertTrue(awaitEnd(workerService, CRAWL));
         } finally {
             answer.countDown();
+            workerService.stop();
+        }
+    }
+
+    // an integrity check or a recovery claims the topics it works on (server-tasks-1): a task on one of them, on its page
+    // topic, or a recrawl that compares with one, would be a second writer of a recovery's target or would close the
+    // consumer a check reads with
+    @Test
+    @Timeout(60)
+    void thatATaskOnATopicThatACheckOrARecoveryHoldsIsRefused() throws Exception {
+        ContentStoreComponent store = ContentStoreComponent.create(testServer.getConfiguration());
+        WorkerService workerService = new WorkerService(testServer.getConfiguration(), HealthResourceFactory.create(), null, store);
+        try {
+            assertTrue(store.topicClaims().claim(Set.of(TOPIC)), "a check or a recovery holds the topic");
+            assertNull(workerService.createOrRejectTask(quick(), TaskSettings.DEFAULTS), "a task on the topic it holds");
+            assertNull(workerService.createOrRejectTask(named(), new TaskSettings(null, null, null,
+                    Map.of("name", "k2-recrawl"), TOPIC)), "and a recrawl that compares with it");
+            assertTrue(workerService.list().isEmpty(), "no task runs");
+
+            store.topicClaims().release(Set.of(TOPIC));
+            assertNotNull(workerService.createOrRejectTask(quick(), TaskSettings.DEFAULTS), "the topic is free again");
+            assertTrue(awaitEnd(workerService, QUICK), "the task ends");
+            assertTrue(store.topicClaims().claim(Set.of(TOPIC)), "and the task gives its topics back");
+        } finally {
+            store.topicClaims().release(Set.of(TOPIC));
+            workerService.stop();
+        }
+    }
+
+    // a running task holds its topic and its page topic against checks and recoveries
+    @Test
+    @Timeout(60)
+    void thatACheckOrARecoveryOnATopicThatARunningTaskWritesIsRefused() throws Exception {
+        ScriptedSource.Hold hold = recording.hold("GET", "/doc");
+        ContentStoreComponent store = ContentStoreComponent.create(testServer.getConfiguration());
+        WorkerService workerService = new WorkerService(testServer.getConfiguration(), HealthResourceFactory.create(), null, store);
+        IntegrityCheckService checks = new IntegrityCheckService(testServer.getConfiguration(), store);
+        try {
+            assertNotNull(workerService.createOrRejectTask(slow(), TaskSettings.DEFAULTS));
+            assertTrue(hold.awaitArrived(20, TimeUnit.SECONDS), "the task waits for its document");
+
+            assertFalse(checks.createJob(TOPIC), "no integrity check of the topic the task writes");
+            assertFalse(store.topicClaims().claim(Set.of("other", TOPIC)), "no recovery into it");
+            assertFalse(store.topicClaims().claim(Set.of(TOPIC + "-pages")), "nor into its page topic");
+            hold.release();
+            assertTrue(awaitEnd(workerService, SLOW), "the task ends");
+            assertTrue(store.topicClaims().claim(Set.of("other", TOPIC, TOPIC + "-pages")), "and gives its topics back");
+        } finally {
+            hold.release();
+            checks.stop();
+            store.topicClaims().release(Set.of("other", TOPIC, TOPIC + "-pages"));
             workerService.stop();
         }
     }

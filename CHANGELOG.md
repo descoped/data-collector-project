@@ -737,6 +737,9 @@ A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2
 
 ### Fixed
 
+- A task is refused (409) on a topic that an integrity check or a recovery holds, and a check or a recovery on a topic
+  that a running task writes or compares with: before, the task could write to a recovery's target beside it, or a
+  recrawl could close the consumer a check reads the topic with.
 - The test kit's simulated sources answer at once on Linux: an answer's head and body went out as two small
   writes, and the second waited for the client's delayed ACK, 40 ms, which the host limiter took for a slow host.
 - A feed that a list calls after its items, read ahead, no longer fails the run when its first page is complete while

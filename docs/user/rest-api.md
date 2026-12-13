@@ -232,7 +232,7 @@ a `process` step and a certificate bundle. A task that is refused opens no topic
 | `201` | none | The task is started. The answer has no `Location`: `GET /tasks` gives the task's id. |
 | `400` | `{"message": ...}` | A setting has a value it does not take, a name is given twice, `previous` does not fit, or the parameters give no topic name. |
 | `400` | `{"diagnostics": [...]}` | The text does not read or does not pass the check, or it names a processor or certificate bundle the server does not have. |
-| `409` | none | A running task writes to the topic or compares with it, or holds the topic `previous` names. |
+| `409` | none | A running task, an integrity check or a recovery works on the topic or on its page topic, or on the topic `previous` names. |
 | `413` | `{"message": ...}` | The body is larger than `data.collector.server.max-body-bytes`. |
 
 A task that starts can still fail at the start of its run, for example for a credential the operator has not bound.
@@ -1248,7 +1248,7 @@ default).
 |---|---|---|
 | `201` | none | The check starts. |
 | `400` | none | The name is not a topic name. |
-| `409` | none | A check of the topic runs, or a recovery holds the topic. |
+| `409` | none | A check of the topic runs, or a recovery or a task holds the topic. |
 
 ```console
 $ curl -si -X PUT -H "Authorization: Bearer $DC_TOKEN" \
@@ -1400,7 +1400,7 @@ written through the content store that `data.collector.content.store` names, as 
 |---|---|---|
 | `201` | none | The recovery starts. |
 | `400` | none | `toTopic` is missing, a name is not a topic name, or `toTopic` is the topic itself. |
-| `409` | none | A recovery of the topic runs, a check or another recovery holds one of the two topics, or the target topic holds messages: a recovery copies to a new topic, so run one that was stopped again to another target. |
+| `409` | none | A recovery of the topic runs, a check, a task or another recovery holds one of the two topics, or the target topic holds messages: a recovery copies to a new topic, so run one that was stopped again to another target. |
 
 ```console
 $ curl -si -X PUT -H "Authorization: Bearer $DC_TOKEN" \

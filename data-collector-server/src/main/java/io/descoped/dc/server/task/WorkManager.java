@@ -50,21 +50,21 @@ public class WorkManager {
         lock.unlock();
     }
 
-    // whether a running worker holds one of the topics: it writes to it, or it is a recrawl that reads it
-    boolean isHeld(Set<String> topics) {
-        return workerFutures.keySet().stream().anyMatch(jobId -> jobId.topics.stream().anyMatch(topics::contains));
-    }
-
     // a topic and its page topic, none for no topic
-    static Set<String> topics(String topic) {
+    private static Set<String> topics(String topic) {
         return topic == null ? Set.of() : Set.of(topic, topic + "-pages");
     }
 
-    // runs a worker, which holds its topic while it runs, and the earlier topic when it is a recrawl: a task that
-    // wrote to that one would change it while it is read
-    JobId run(Worker worker, String previous) {
-        Set<String> held = Stream.concat(topics(worker.topic()).stream(), topics(previous).stream())
+    // the topics a task holds while it runs: its own with their page topics, and the earlier topic when it is a
+    // recrawl, which a task that wrote to it would change while it is read
+    static Set<String> held(String topic, String previous) {
+        return Stream.concat(topics(topic).stream(), topics(previous).stream())
                 .collect(Collectors.toUnmodifiableSet());
+    }
+
+    // runs a worker, which holds the topics held(topic, previous) names while it runs
+    JobId run(Worker worker, String previous) {
+        Set<String> held = held(worker.topic(), previous);
         JobId jobId = new JobId(worker.getWorkerId(), worker.getSpecificationId(), worker.getSpecificationName(), worker, held);
 
         CompletableFuture<Void> future = worker
