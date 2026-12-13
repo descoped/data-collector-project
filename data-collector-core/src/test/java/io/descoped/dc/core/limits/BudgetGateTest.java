@@ -172,6 +172,31 @@ class BudgetGateTest {
         }
     }
 
+    // a short forget time forgets what a host learned, never the units it spent while their window lasts: a daily
+    // budget spent before an idle gap longer than twice the forget time is still spent after it
+    @Test
+    void whatWasSpentOutlivesAShortForgetTimeWithinItsWindow() throws Exception {
+        MemoryHostStateStore store = new MemoryHostStateStore();
+        HostStateKeptTest.Time time = new HostStateKeptTest.Time();
+        LimitSettings settings = SHORT_WAIT;
+        UnitBudget daily = new UnitBudget(1, Duration.ofDays(1), true, null, null);
+        HostLimiters before = new HostLimiters(time.clocks, store);
+        before.useStore(store, Duration.ofHours(1));
+        try (RunLimits limits = run(before, List.of(daily), List.of(), settings, HostEvents.NONE)) {
+            ok(limits.enter(URL));
+        }
+        assertEquals(List.of(1L), store.load(HOST).orElseThrow().spent().getFirst().units());
+
+        // the idle gap is three hours, more than twice the forget time, within the day
+        time.advance(Duration.ofHours(3));
+        HostLimiters after = new HostLimiters(time.clocks, store);
+        after.useStore(store, Duration.ofHours(1));
+        try (RunLimits limits = run(after, List.of(daily), List.of(), settings, HostEvents.NONE)) {
+            assertThrows(HostBudgetSpentException.class, () -> limits.enter(URL),
+                    "the unit spent three hours ago still counts");
+        }
+    }
+
     // a hold is written at once, and holds after a restart until its time
     @Test
     void aHoldOutlivesARestart() throws Exception {

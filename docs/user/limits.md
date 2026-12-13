@@ -421,7 +421,8 @@ limit and the ceiling the block had left (the other fields left out):
 ```
 
 The store is written at once on a block and on its clear, and otherwise at most once a minute for a host whose state
-changed. A host not written for twice `data.collector.limits.forget`, with no block in force, is forgotten. The store
+changed. A host not written for twice `data.collector.limits.forget`, with no block, no hold of its budgets and no units
+spent in a budget's window that has not ended, is forgotten. The store
 keeps at most `data.collector.limits.hosts-kept` hosts (10,000). The server's own store is `local`, a database beside
 its indexes: [The store of host state](limits.md#what-the-limiter-keeps) tells where it is and what to do when it
 is damaged.

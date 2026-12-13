@@ -122,7 +122,7 @@ public abstract class HostStateStoreContract {
         return new StoredHost(2, null, null, null, null, 0, null, written, List.of(
                 new Spent(Duration.ofHours(1), false, written.minus(Duration.ofMinutes(30)), Duration.ofMinutes(1),
                         List.of(12L, 0L, 40L), 310L, written, written.plus(Duration.ofMinutes(30))),
-                new Spent(Duration.ofDays(1), true, written.minus(Duration.ofHours(3)), Duration.ofDays(1),
+                new Spent(Duration.ofHours(1), true, written.minus(Duration.ofHours(3)), Duration.ofHours(1),
                         List.of(900L), null, null, null)), written.plus(Duration.ofHours(1)));
     }
 
@@ -168,6 +168,28 @@ public abstract class HostStateStoreContract {
             assertEquals(List.of("quota.test"), store.hosts(), "a hold in force is kept");
             assertEquals(1, store.deleteStale(T0.plusSeconds(1), T0.plus(Duration.ofHours(2))));
             assertEquals(List.of(), store.hosts(), "and forgotten once it ended");
+        }
+    }
+
+    // the units spent in a window that has not ended keep a state that is old: a store forgets it once the window has
+    // ended, never before, with no block and no hold
+    @Test
+    void thatSpentUnitsKeepAStateUntilTheirWindowEnds() {
+        try (HostStateStore store = store(10)) {
+            StoredHost daily = new StoredHost(2, null, null, null, null, 0, null, T0, List.of(
+                    new Spent(Duration.ofDays(1), true, T0, Duration.ofDays(1), List.of(90_000L), null, null, null)),
+                    null);
+            store.save("daily.test", daily);
+            store.save("none.test", new StoredHost(2, null, null, null, null, 0, null, T0, List.of(
+                    new Spent(Duration.ofDays(1), true, T0, Duration.ofDays(1), List.of(0L), null, null, null)),
+                    null));
+            assertEquals(1, store.deleteStale(T0.plusSeconds(1), T0.plus(Duration.ofHours(3))),
+                    "the state with nothing spent goes, the one with units that count stays");
+            assertEquals(List.of("daily.test"), store.hosts());
+            assertEquals(0, store.deleteStale(T0.plusSeconds(1), T0.plus(Duration.ofHours(23))));
+            assertEquals(1, store.deleteStale(T0.plusSeconds(1), T0.plus(Duration.ofHours(25))), "and goes when the"
+                    + " window has ended");
+            assertEquals(List.of(), store.hosts());
         }
     }
 

@@ -94,7 +94,6 @@ public final class HostStateForm {
     private static final String SOURCE_ENDS = "sourceEndsMillis";
     private static final String HOLD_UNTIL = "holdUntilMillis";
     // the longest a hold keeps a state past when it was written
-    private static final Duration HOLD_KEPT = Duration.ofDays(1);
     private static final String ALLOTMENTS = "allotments";
     private static final String GRANTED = "granted";
     private static final String COUNTED = "countedMillis";
@@ -189,22 +188,28 @@ public final class HostStateForm {
             return Optional.empty();
         }
         try {
-            JsonNode blockNode = node.get(BLOCK);
-            StoredHost.Block block = blockNode == null || blockNode.isNull() ? null
-                    : new StoredHost.Block(Instant.ofEpochMilli(required(blockNode, UNTIL).asLong()),
-                    required(blockNode, WHY).asText(), required(blockNode, REASON).asText(),
-                    required(blockNode, COUNT).asInt());
-            return Optional.of(new StoredHost(required(node, LIMIT).asInt(), integer(node, SSTHRESH),
-                    integer(node, CEILING), node.hasNonNull(BASELINE) ? Duration.ofNanos(node.get(BASELINE).asLong())
-                    : null, block, node.path(BLOCKS).asInt(0), node.hasNonNull(LAST_BLOCK) ? Instant.ofEpochMilli(node.get(LAST_BLOCK).asLong())
-                    : null, Instant.ofEpochMilli(required(node, WRITTEN).asLong()), spent(node),
-                    node.hasNonNull(HOLD_UNTIL) ? Instant.ofEpochMilli(node.get(HOLD_UNTIL).asLong()) : null));
+            return Optional.of(stored(node));
         } catch (IllegalArgumentException | DateTimeException _) {
             if (once(host)) {
                 LOG.warn("The kept state of the host {} cannot be read: it is ignored", host);
             }
             return Optional.empty();
         }
+    }
+
+    // the state of a form of this dc's version
+    private static StoredHost stored(JsonNode node) {
+        JsonNode blockNode = node.get(BLOCK);
+        StoredHost.Block block = blockNode == null || blockNode.isNull() ? null
+                : new StoredHost.Block(Instant.ofEpochMilli(required(blockNode, UNTIL).asLong()),
+                required(blockNode, WHY).asText(), required(blockNode, REASON).asText(),
+                required(blockNode, COUNT).asInt());
+        return new StoredHost(required(node, LIMIT).asInt(), integer(node, SSTHRESH), integer(node, CEILING),
+                node.hasNonNull(BASELINE) ? Duration.ofNanos(node.get(BASELINE).asLong()) : null, block,
+                node.path(BLOCKS).asInt(0),
+                node.hasNonNull(LAST_BLOCK) ? Instant.ofEpochMilli(node.get(LAST_BLOCK).asLong()) : null,
+                Instant.ofEpochMilli(required(node, WRITTEN).asLong()), spent(node),
+                node.hasNonNull(HOLD_UNTIL) ? Instant.ofEpochMilli(node.get(HOLD_UNTIL).asLong()) : null);
     }
 
     // the units spent of each budget a form keeps; none when it keeps none
@@ -253,32 +258,23 @@ public final class HostStateForm {
     }
 
     /**
-     * Until when a form is kept whatever its age: the later of when its block ends and when the hold of its budgets
-     * ends; nothing is logged.
+     * Until when a form is kept whatever its age: {@link StoredHost#keptUntil()} of the state it holds (its block, the
+     * hold of its budgets and the units it keeps while they count); nothing is logged.
      *
      * @param form the form
-     * @return the time, or empty when the form holds neither, is not one of this dc's version, or cannot be parsed
+     * @return the time, or empty when the form holds nothing that matters when old, is not one of this dc's version,
+     *         or cannot be read
      */
     public static Optional<Instant> keptUntil(byte[] form) {
         JsonNode node = parse(form);
         if (node == null || node.path(VERSION_FIELD).asInt(-1) != VERSION) {
             return Optional.empty();
         }
-        Instant until = null;
-        if (node.path(BLOCK).path(UNTIL).canConvertToLong()) {
-            until = Instant.ofEpochMilli(node.get(BLOCK).get(UNTIL).asLong());
+        try {
+            return stored(node).keptUntil();
+        } catch (IllegalArgumentException | DateTimeException _) {
+            return Optional.empty();
         }
-        if (node.path(HOLD_UNTIL).canConvertToLong()) {
-            Instant hold = Instant.ofEpochMilli(node.get(HOLD_UNTIL).asLong());
-            if (node.path(WRITTEN).canConvertToLong()) {
-                // a hold keeps a state at most a day past when it was written
-                Instant written = Instant.ofEpochMilli(node.get(WRITTEN).asLong());
-                Instant most = written.plus(HOLD_KEPT);
-                hold = hold.isAfter(most) ? most : hold;
-            }
-            until = until == null || hold.isAfter(until) ? hold : until;
-        }
-        return Optional.ofNullable(until);
     }
 
     /**
