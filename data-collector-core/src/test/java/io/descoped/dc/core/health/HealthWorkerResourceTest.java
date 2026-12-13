@@ -12,6 +12,7 @@ import org.junit.jupiter.api.Test;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 
@@ -46,6 +47,29 @@ class HealthWorkerResourceTest {
 
         workerResource.getMonitor().runStarted(runEvent(workerId));
         assertTrue(workerResource.isUp().orElseThrow());
+    }
+
+    // the rate was written in the JVM's language and read back as a float: a decimal comma (nb_NO, de_DE) failed the
+    // worker's health with a NumberFormatException (server-stores-3)
+    @Test
+    void thatTheHealthIsBuiltUnderADecimalCommaLocale() {
+        Locale before = Locale.getDefault();
+        try {
+            Locale.setDefault(Locale.of("nb", "NO"));
+            UUID workerId = UUID.randomUUID();
+            HealthWorkerMonitor monitor = new HealthWorkerResource(workerId, null).getMonitor();
+            RunEvent run = runEvent(workerId);
+            // 10 requests over 3 whole seconds
+            monitor.runStarted(new RunEvent(run.worker(), Instant.now().minusMillis(3_500), run.start(), run.topic(), run.settings()));
+            FunctionEvent get = new FunctionEvent(workerId, "Get", "page");
+            for (int i = 0; i < 10; i++) {
+                monitor.requestCompleted(get, Duration.ofMillis(5));
+            }
+
+            assertEquals(3.34f, monitor.build().requestInfo.averageRequestPerSecond);
+        } finally {
+            Locale.setDefault(before);
+        }
     }
 
     @Test
