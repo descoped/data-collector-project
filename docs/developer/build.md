@@ -53,7 +53,7 @@ service, except the tests tagged `live` (see [Live tests](#live-tests)), which t
 | `examples/embedding` | An application that embeds dc, built as an outsider builds one, on the published core, dsl-model, content store `rawdata`, test kit and BOM; no module of the reactor ([CI](#ciyml), job `Embedding`). |
 | `mvnw`, `mvnw.cmd`, `.mvn/wrapper/maven-wrapper.properties` | The Maven wrapper: which Maven is used, and the checksum of its download. |
 | `.mvn/maven.config` | The options of every Maven build: `-T 1C`, the modules in parallel, one thread for each core. |
-| `justfile` | Recipes for a developer's machine: `just verify` (as CI: `verify javadoc:javadoc`), `just test <module>`, `just build`, `just image`, the stack, `just site`. |
+| `justfile` | Recipes for a developer's machine: `just verify` (as CI: `verify javadoc:javadoc`), `just test <module>`, `just build`, `just image`, the stack, `just site`, `just vscode-install` and `just vscode-uninstall` (the language's VS Code extension). |
 | `.github/workflows/ci.yml` | The build in GitHub Actions: compile once, tests in parallel jobs, Javadoc, the outside builds, the images built and started, SonarCloud, and the publication of the SNAPSHOTs. |
 | `.github/actions/restore-build` | The local action every job of `ci.yml` after `Compile` starts with. |
 | `.github/workflows/codeql.yml` | Code scanning of the Java, the workflows and the Python. |
