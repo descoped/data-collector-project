@@ -69,13 +69,14 @@ version, so a plug-in or an application is built against one version of dc, and 
 version.
 
 The SDK's released versions are on <https://maven.descoped.io/releases/>, Descoped's repository of releases, and its
-SNAPSHOTs, from CI, on <https://maven.descoped.io/> ([The build](build.md#snapshots)); a build reads each as a
-repository of its own (below). They are not on Maven Central. The SDK is the BOM and the dc artifacts it manages: `data-collector-api`, `data-collector-dsl`,
-`data-collector-dsl-model`, `data-collector-core`, `data-collector-content-store-rawdata` (the content store the
-test kit runs a case with), `data-collector-testkit` and `data-collector-testkit-base`, with the parent POM
-`data-collector-project` that their POMs name. The BOM also pins safe-buffers, which is not part of the SDK. The
-server and the plug-ins it ships (every plug-in of `plugins/`) are in the image, `descoped/data-collector` on Docker
-Hub ([Running dc](../user/operations.md#the-image)). How a release is made is in [Releasing](../releasing.md).
+SNAPSHOTs, from CI, on <https://maven.descoped.io/> ([The build](build.md#snapshots)). A build reads each as a
+repository of its own ([Depending on the SDK](#depending-on-the-sdk)). They are not on Maven Central. The SDK is the BOM
+and the dc artifacts it manages: `data-collector-api`, `data-collector-dsl`, `data-collector-dsl-model`,
+`data-collector-core`, `data-collector-content-store-rawdata` (the content store the test kit runs a case with),
+`data-collector-testkit` and `data-collector-testkit-base`, with the parent POM `data-collector-project` that their POMs
+name. The BOM also pins safe-buffers, which is not part of the SDK. The server and the plug-ins it ships (every plug-in
+of `plugins/`) are in the image, `descoped/data-collector` on Docker Hub
+([Running dc](../user/operations.md#the-image)). How a release is made is in [Releasing](../releasing.md).
 
 | Artifact | For | What is stable in it |
 |---|---|---|

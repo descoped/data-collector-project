@@ -8,9 +8,9 @@ order: 3
 
 # Releasing
 
-Releases are made only by the owner, or on the owner's explicit word. A release of dc is one procedure: `release:prepare`
-on a checkout of `master`, then one run of the workflow `Release` (`.github/workflows/release.yml`), which publishes
-three things, in this order:
+Releases are made only by the owner, or on the owner's explicit word. A release of dc is one procedure:
+`release:prepare` on a checkout of `master`, then one run of the workflow `Release` (`.github/workflows/release.yml`),
+which publishes three things, in this order:
 
 1. **The Java artifacts** on Descoped's AWS CodeArtifact repository `maven-releases`, read publicly at
    <https://maven.descoped.io/releases/>: every module but the integration tests, the coverage, the collectors and the
@@ -106,20 +106,27 @@ gh run watch
 The run has four jobs. Each starts only when the one before it passed, so nothing is published when a check fails, and
 no image is pushed before the Java artifacts are on `maven-releases`.
 
-| Job | What it does |
-|---|---|
-| `check` | Checks that the version is three numbers and the run is on `master`, that the tag is in master's history and changes only the POMs of its parent, that CI passed on that parent, that the POMs of the tag have the version, that `CHANGELOG.md` has the dated section and that it fits GitHub's release notes, and that no dependency is a SNAPSHOT. It publishes nothing. |
-| `maven-releases` | Builds the tag on JDK 27 without tests and deploys it to `maven-releases` with sources jars. It takes the role of `CODEARTIFACT_RELEASES_ROLE_ARN` by GitHub's OIDC token for at most 15 minutes, looks up the endpoint, and binds the CodeArtifact token to that endpoint alone; the account and the endpoint are masked in the log. A version whose POMs already read back is not deployed again. |
-| `images` | Builds the three images from the tag, pushes them with their tags, an SBOM and the provenance, and signs each by its digest with cosign (keyless, by the workflow's identity on GitHub). |
-| `github-release` | Checks that the version reads back from <https://maven.descoped.io/releases/> and that the three images are on Docker Hub, then publishes the GitHub release `v$version`, titled `Data Collector $version`, with the section `## [$version] - <date>` of `CHANGELOG.md` as its notes, as the latest release. |
+1. **`check`** checks that the version is three numbers and the run is on `master`, that the tag is in master's
+   history and changes only the POMs of its parent, that CI passed on that parent, that the POMs of the tag have the
+   version, that `CHANGELOG.md` has the dated section and that it fits GitHub's release notes, and that no dependency
+   is a SNAPSHOT. It publishes nothing.
+2. **`maven-releases`** builds the tag on JDK 27 without tests and deploys it to `maven-releases` with sources jars.
+   It takes the role of `CODEARTIFACT_RELEASES_ROLE_ARN` by GitHub's OIDC token for at most 15 minutes, looks up the
+   endpoint, and binds the CodeArtifact token to that endpoint alone; the account and the endpoint are masked in the
+   log. A version whose POMs already read back is not deployed again.
+3. **`images`** builds the three images from the tag, pushes them with their tags, an SBOM and the provenance, and
+   signs each by its digest with cosign (keyless, by the workflow's identity on GitHub).
+4. **`github-release`** checks that the version reads back from <https://maven.descoped.io/releases/> and that the
+   three images are on Docker Hub, then publishes the GitHub release `v$version`, titled `Data Collector $version`,
+   with the section `## [$version] - <date>` of `CHANGELOG.md` as its notes, as the latest release.
 
 The tags of the images:
 
-| Tags | Image |
+| Image | Tags |
 |---|---|
-| `X.Y.Z`, `X.Y`, `X`, `latest` | regular |
-| `X.Y.Z-distroless`, `X.Y-distroless`, `X-distroless`, `distroless` | distroless |
-| `X.Y.Z-debug`, `X.Y-debug`, `X-debug`, `debug` | debug |
+| regular | `X.Y.Z`, `X.Y`, `X`, `latest` |
+| distroless | `X.Y.Z-distroless`, `X.Y-distroless`, `X-distroless`, `distroless` |
+| debug | `X.Y.Z-debug`, `X.Y-debug`, `X-debug`, `debug` |
 
 The tags `X.Y`, `X` and `latest` move to every release, so a release of an older line moves them backwards.
 
@@ -211,13 +218,21 @@ What the dry run proves:
 - **The three images** for `linux/amd64` and `linux/arm64`, built by the job `images` at the version, in the same run
   and after `maven-releases`, as in a release.
 
-What the dry run cannot prove, and how each is covered:
+What the dry run cannot prove, and how each is covered before the first release:
 
-| Part | How it is covered before the first release |
-|---|---|
-| The role assumed | Not tested. A dry run assumes no role. CI's job `snapshot` takes another role the same way on every push to `master`, so the OIDC token, the action and the account's lookup are tested, but not this role's own trust and rights. |
-| The deploy to `maven-releases` | Not tested against CodeArtifact. The deploy step is the one CI's job `snapshot` runs against `maven-snapshots` on every push to `master` (the token, the endpoint's lookup, `repositoryOrigins` and `credentialScope=strict`), with another repository and a release target. A local deploy of a release version to a folder shows what is deployed, and the same deploy at a SNAPSHOT version fails with "repository element was not specified", so a SNAPSHOT can never reach `maven-releases`. |
-| The login and push to Docker Hub | Not tested. A dry run does not log in. The first release is the first push of the token. |
-| The signatures by cosign | Not tested. cosign signs an image that is pushed, so the signature is checked after the first release (step 3). |
-| The GitHub release | Not tested. The dry run's `check` extracts the notes and checks their length; creating the release is checked after the first release (step 3). |
-| The read-back checks of `github-release` | Not tested. They read a version that is on `maven-releases` and Docker Hub, so they first run in the first release. |
+- **The role.** Not tested: a dry run assumes no role. CI's job `snapshot` takes another role the same way on every
+  push to `master`, so the OIDC token, the action and the account's lookup are tested, but not this role's own trust
+  and rights.
+- **The deploy to `maven-releases`.** Not tested against CodeArtifact. The deploy step is the one CI's job `snapshot`
+  runs against `maven-snapshots` on every push to `master` (the token, the endpoint's lookup, `repositoryOrigins` and
+  `credentialScope=strict`), with another repository and a release target. On a machine of your own, the same deploy
+  of a release version to a folder shows what is deployed, and at a SNAPSHOT version it fails with "repository element
+  was not specified", so a SNAPSHOT can never reach `maven-releases`.
+- **The login and the push to Docker Hub.** Not tested: a dry run does not log in. The first release is the token's
+  first push.
+- **The signatures.** Not tested: cosign signs an image that is pushed, so the signatures are checked after the first
+  release ([step 3](#3-check-what-was-published)).
+- **The GitHub release.** Not tested. The dry run's `check` takes the notes from `CHANGELOG.md` and checks their
+  length; the release itself is checked after the first release ([step 3](#3-check-what-was-published)).
+- **The read-back checks of `github-release`.** Not tested: they read a version that is on `maven-releases` and
+  Docker Hub, so they first run in the first release.
