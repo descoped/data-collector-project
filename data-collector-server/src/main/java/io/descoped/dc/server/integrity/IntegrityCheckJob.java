@@ -92,8 +92,7 @@ public class IntegrityCheckJob {
                 ? buffer -> lastMessage.id().equals(buffer.id())
                 // a store without a last message (discarding): the last position, as in 2.x
                 : buffer -> lastPosition != null && lastPosition.equals(buffer.position());
-        try {
-            ContentStreamConsumer consumer = contentStream.consumer(topic);
+        try (ContentStreamConsumer consumer = contentStream.consumer(topic)) {
             ContentStreamBuffer buffer;
             ContentStreamBuffer peekBuffer = null;
             boolean test = true;
@@ -131,8 +130,6 @@ public class IntegrityCheckJob {
                 summary.setEnded();
 
                 generateSummary(summary.build());
-
-                consumer.close();
             }
 
         } catch (InterruptedException e) {

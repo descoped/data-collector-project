@@ -98,7 +98,8 @@ summary of every key, so the last record alone tells a later run where each list
 topic's last message (`ContentStore.last`). A record of another layout, a topic with messages and no record, or a mark
 that is no JSON (an encrypted topic read without its key, `TopicState.unreadable`) fails the run before anything is
 sent. A key's summary holds its last record's `streamAt`: a listing that goes on in its pass reads back what the topic
-holds after it (`TopicState.writtenSince`), and its open page skips those positions.
+holds after it (`TopicState.writtenSince`), and its open page skips those positions. The read goes to the end of the
+topic and keeps a hash for each position, so its cost grows with what other listings wrote after that record.
 
 ## A request function and its items
 
