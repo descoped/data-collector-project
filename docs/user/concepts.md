@@ -495,7 +495,7 @@ nothing, and the `rawdata` store's `memory` provider keeps a topic only while th
 A run collects in one of four [collection modes](../glossary.md#collection-mode): api, crawl, journey and connector.
 They differ in how the run decides its next request. One test tells them apart. Ask, in this order:
 
-1. Is the source one product that a connector of the deployment knows, such as SharePoint Online? Then a **connector**
+1. Is the source one product that a connector of the deployment knows? Then a **connector**
    walks it. The text says what to collect; the connector knows how.
 2. Does the run find what to fetch in the links and sitemaps of what it fetched, within a scope? Then it is a
    **crawl**. A crawl discovers.

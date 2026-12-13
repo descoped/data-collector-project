@@ -1,14 +1,13 @@
 ---
 title: "Data Collector"
 description: >-
-  Data Collector gathers the data an AI works from: it reads APIs, web sites and products such as SharePoint as a
-  short specification describes, and stores every entry once, in order, with where it came from. Open source under
-  the Apache License 2.0.
+  Data Collector collects data from APIs and web sites, as a short specification describes, and stores each entry
+  once and in order. Open source under the Apache License 2.0.
 eyebrow: "Open source, Apache License 2.0"
-headline: "Gather the data your AI works from, complete and current"
+headline: "Collect data from APIs and web sites"
 subline: >-
-  Data Collector reads APIs, web sites and products such as SharePoint as a short specification describes. It stores
-  every entry once, in order, with where it came from, and each run picks up what changed.
+  Describe an API or a web site in a short specification. Data Collector reads it, stores each entry once and in
+  order, and picks up what changed on each run.
 primary-label: "Get started"
 primary-href: "/docs/user/getting-started/"
 secondary-label: "Read the concepts"
@@ -53,10 +52,9 @@ XPath, regular expressions or CSS selectors, and ask for more about each one whe
 Crawl from sitemaps and links within the part of a site you choose, as robots.txt allows. Pages that need a browser
 to show their content are rendered in one.
 
-### Products and logins
+### Behind a login
 
-Walk the sites, files, lists and pages of SharePoint Online through a connector. Log in with OAuth, or in a real
-browser when a person must sign in.
+Log in with OAuth, with a series of requests, or in a real browser when a person must sign in.
 
 ## Keep the raw answer, and decide later what it means
 
@@ -86,16 +84,9 @@ entry is stored once, whatever stopped the run.
 
 ## Each run brings it up to date
 
-A later run collects what changed since the one before. It follows a source's own record of changes, such as the
-delta links of SharePoint. A feed can carry the time its last pass started into the next one, and a recrawl stores
-again only the pages that changed since the crawl it names.
-
-## Collect who may see each document
-
-An assistant that answers from your files must answer each person only from what that person may open. From
-SharePoint, Data Collector can collect who has access to each site, library, folder, file, list and item beside the
-content, and reads the changes again on later runs. What you build on the data can then apply the same rights.
-[The SharePoint connector](/docs/extensions/sharepoint/)
+A later run collects what changed since the one before. It follows a source's own record of changes, such as a
+delta link. A feed can carry the time its last pass started into the next one, and a recrawl stores again only the
+pages that changed since the crawl it names.
 
 ## Checked before a single request is sent
 
@@ -170,11 +161,11 @@ curl -X PUT 'localhost:9990/tasks?limit=40' \
 
 ## When it fits
 
-Data Collector fits when an assistant, a search index or an analysis needs the full contents of APIs, web sites or
-SharePoint, kept current from run to run, with where each entry came from.
+Data Collector fits when an assistant, a search index or an analysis needs the full contents of APIs or web sites, kept
+current from run to run, with where each entry came from.
 
 ## When it does not
 
 Data Collector stores what a source gives and converts nothing, so splitting, cleaning and embedding the data is the
-next step, and yours. Its first release is still to come, its SharePoint connector has run against a simulated tenant
-only, and embedding it or writing a plug-in takes JDK 27.
+next step, and yours. Its first release is still to come, and embedding it or writing a plug-in takes JDK
+27.

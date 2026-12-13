@@ -49,10 +49,9 @@ dc 2.x, so you start with new specifications and new topics.
   obeys `robots.txt`, and stores each URL once, in an order that does not depend on timing. A recrawl stores only
   what changed, pages that need scripts are rendered in Lightpanda, and a crawl can read a site behind a login that a
   browser journey makes. See [Crawling a site](user/crawling.md).
-- **Collect a whole product with a connector.** The connector `sharepoint 1` reads SharePoint Online through Microsoft
-  Graph: sites, document libraries, files and their versions, lists and their items, pages, and who has access to
-  them. A later run writes only what changed since. A connector is a plug-in, so others can be added. See
-  [Collecting with a connector](user/connectors.md).
+- **Collect a product with a connector.** A connector is a plug-in that walks one product's API in that product's
+  words, and a later run writes only what changed since. The image has one, `sharepoint 1`, written from Microsoft's
+  public documentation and not yet run against a real tenant. See [Collecting with a connector](user/connectors.md).
 - **Log in.** By requests the text writes, with OAuth 2.0 (client credentials, JWT bearer as Maskinporten uses,
   refresh token, authorization code), with DPoP or certificate-bound tokens and the FAPI 2.0 profile, or in a real
   browser when a person must sign in. See [Logins](user/logins.md).

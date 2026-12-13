@@ -18,7 +18,7 @@ The guide shows how. The rules of each word are in the documents of the language
 rule: [the core](../language/core.md), [`api`](../language/api.md), [`journey`](../language/journey.md) and the
 query languages [`jq`](../language/jq.md), [`xpath`](../language/xpath.md), [`regex`](../language/regex.md) and
 [`css`](../../plugins/query-css/docs/css.md). A crawl of a web site is told in [Crawling](crawling.md), a login in
-[Logins](logins.md), and a product that a connector of a plug-in walks, such as SharePoint, in
+[Logins](logins.md), and a product that a connector of a plug-in walks in
 [Collecting with a connector](connectors.md). A specification can also start as a draft that dc writes from an API
 document ([Drafting from an API document](drafts.md)).
 
