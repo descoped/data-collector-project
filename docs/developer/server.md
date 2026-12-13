@@ -1,7 +1,7 @@
 ---
 title: "The server"
 description: "The Undertow application, the parts of the server, its plug-in layers and the build of its image."
-order: 7
+order: 8
 section: Inside dc
 ---
 
@@ -13,7 +13,8 @@ their arguments, routes a request, authenticates it, answers CORS, and serves he
 `data-collector-server` is the server itself: the main class and the order it starts in, the components, services and
 controllers that run [tasks](../glossary.md#task), check and dry-run specifications, list the language, show the host
 limiter, keep the [store of host state](../glossary.md#store-of-host-state), load [plug-ins](../glossary.md#plug-in),
-check and recover topics, and stop. It ends with how to add a part, and how the image is built. It is for developers
+check and recover topics, and stop, and the image's two other commands, the check of specification files and the draft
+from an API document. It ends with how to add a part, and how the image is built. It is for developers
 who change or extend the server. The endpoints as an operator calls them are in [the REST API](../user/rest-api.md),
 the image as an operator runs it in [operations](../user/operations.md), and every configuration key in
 [configuration](../user/configuration.md).
@@ -33,33 +34,38 @@ the image as an operator runs it in [operations](../user/operations.md), and eve
 
 `data-collector-server` (JPMS module `io.descoped.dc.server`) adds what dc does over HTTP. It requires
 `io.descoped.dc.core` for the engine, `io.descoped.dc.dsl` and `io.descoped.dc.dsl.model` for the text of a
-specification, and the application. Through its runtime dependencies it puts on the module path the content store
-`rawdata`, the query language `css`, the fetcher `browser`, the providers of rawdata-client (`filesystem`,
-`gcs`, `postgres`, `s3`) and the secrets providers (`safe-configuration`, `mounted`, `google-secret-manager`,
-`aws-secrets-manager`). None of them is `requires`d: the API modules declare `uses`, so they resolve.
+specification, and the application. Through its runtime dependencies it puts on the module path every plug-in of
+`plugins/`: the content stores `rawdata` and `discarding`, the query language `css`, the fetcher `browser`, the
+connector `sharepoint`, the store of host state `postgres` and the readers of API documents `odata` and `openapi`.
+It also puts there the providers of rawdata-client (`filesystem`, `gcs`, `postgres`, `s3`) and the secrets providers
+(`safe-configuration`, `mounted`, `google-secret-manager`, `aws-secrets-manager`). None of them is `requires`d: the
+API modules declare `uses`, so they resolve. A plug-in of `plugins/` that no setting or specification names does
+nothing.
 
 ## Where things are
 
 | Path | What it holds |
 |---|---|
-| `data-collector-server-base/.../application/server/UndertowApplication.java` | Makes the components, services and controllers, the handler chain and the Undertow server; starts and stops them. |
-| `data-collector-server-base/.../application/server/Configurations.java` | The configuration sources: properties resources, environment variables, system properties, fixed values. |
-| `data-collector-server-base/.../application/server/ServiceProviderDiscovery.java` | Finds the classes named in `META-INF/services` files, with ClassGraph. |
-| `data-collector-server-base/.../application/server/InjectionParameters.java` | What a constructor may be given, by type, and the making of an instance with it. |
-| `data-collector-server-base/.../application/spi/` | `Component`, `Service`, `Controller`, `Authenticator`, `HttpMethod`. |
-| `data-collector-server-base/.../application/controller/` | `DispatchController`, `PingController`, `HealthController`, `MetricsController`, `CORSHandler`, and `PathDispatcher` with its helpers. |
-| `data-collector-server-base/.../application/security/` | `AuthenticationHandler`, `BearerTokenAuthenticator`. |
-| `data-collector-server-base/.../application/health/` | `HealthResourceFactory` and the health sections of the application. |
-| `data-collector-server-base/.../application/metrics/MetricsApplicationResource.java` | The gauges `dc_application_since` and `dc_application_uptime`. |
+| `data-collector-server-base/src/main/java/io/descoped/dc/server/base/UndertowApplication.java` | Makes the components, services and controllers, the handler chain and the Undertow server; starts and stops them. |
+| `data-collector-server-base/.../server/base/Configurations.java` | The configuration sources: properties resources, environment variables, system properties, fixed values. |
+| `data-collector-server-base/.../server/base/ServiceProviderDiscovery.java` | Finds the classes named in `META-INF/services` files, with ClassGraph. |
+| `data-collector-server-base/.../server/base/InjectionParameters.java` | What a constructor may be given, by type, and the making of an instance with it. |
+| `data-collector-server-base/.../server/base/spi/` | `Component`, `Service`, `Controller`, `Authenticator`, `HttpMethod`. |
+| `data-collector-server-base/.../server/base/controller/` | `DispatchController`, `PingController`, `HealthController`, `MetricsController`, `CORSHandler` with `CorsPolicy`, and `PathDispatcher` with its helpers. |
+| `data-collector-server-base/.../server/base/security/` | `AuthenticationHandler`, `BearerTokenAuthenticator`. |
+| `data-collector-server-base/.../server/base/health/` | `HealthResourceFactory` and the health sections of the application. |
+| `data-collector-server-base/.../server/base/metrics/MetricsApplicationResource.java` | The gauges `dc_application_since` and `dc_application_uptime`. |
+| `data-collector-server-base/src/main/resources/META-INF/services/` | The base's two controllers and its authenticator. |
 | `data-collector-server/src/main/java/io/descoped/dc/server/Server.java` | The main class. |
 | `data-collector-server/.../server/ServerStop.java` | How long a service waits for its work when the server stops. |
+| `data-collector-server/.../server/PrettyJson.java` | The JSON of the server's answers, with two spaces. |
 | `data-collector-server/.../server/CheckSpecifications.java` | The image's second command, the check of specification files. |
 | `data-collector-server/.../server/DraftSpecification.java` | The image's third command, the draft of a specification from an API document. |
 | `data-collector-server/.../server/task/` | `TaskController`, `TaskSettings`, `WorkerService`, `WorkManager`. |
 | `data-collector-server/.../server/specification/` | `SpecificationController`, `SpecificationBody`, `DryRunBody`, the answers and `DiagnosticPlaces`. |
 | `data-collector-server/.../server/language/LanguageController.java` | `/language`. |
 | `data-collector-server/.../server/limits/` | `LimitsController`, `HostStateComponent`, `LmdbHostStateStore`. |
-| `data-collector-server/.../server/plugins/` | `Plugins`, the folder of plug-ins; the API's `PluginLoader` loads each. |
+| `data-collector-server/.../server/plugins/` | `Plugins`, the folder of plug-ins; the API's `PluginLoader` loads each. The one package the module does not export. |
 | `data-collector-server/.../server/content/` | `ContentStoreComponent`, `TopicClaims`, `TopicDumpService`. |
 | `data-collector-server/.../server/integrity/`, `.../server/recovery/` | The integrity check and the recovery of topics. |
 | `data-collector-server/.../server/db/` | `LmdbEnvironment` and the helpers of the LMDB indexes. |
@@ -67,7 +73,7 @@ specification, and the application. Through its runtime dependencies it puts on 
 | `data-collector-server/src/main/resources/application-defaults.properties` | The server's defaults. |
 | `data-collector-server/src/main/resources/META-INF/services/` | The server's components, services and controllers. |
 | `data-collector-server/src/main/resources/log4j2.xml`, `log4j2-logstash.xml`, `log4j2-check.xml` | The logging of the server, of the image's JSON logs, and of the check. |
-| `data-collector-server/Dockerfile`, `docker/` | The image and the files it adds. |
+| `data-collector-server/Dockerfile`, `docker/` | The image and the files it adds: `java.args`, `check.args`, `draft.args`, the image's defaults and `SplitModulePath.java`. |
 | `data-collector-server/compose.yaml`, `compose.*.yaml`, `compose/` | The stack for a developer's machine and its setups, which the root's `justfile` starts ([operations](../user/operations.md#the-stack)). |
 
 ## How the server starts and stops
@@ -77,9 +83,9 @@ specification, and the application. Through its runtime dependencies it puts on 
 1. When the environment variable `LOGBACK_CONFIGURATION_FILE` is set, it sets the system property
    `log4j.configurationFile` to its value. It installs the bridge from `java.util.logging` to SLF4J.
 2. It builds the configuration (`Server.configuration()`, see [The configuration](#the-configuration)).
-3. It loads and installs the plug-ins (`Plugins.load(configuration).install()`, see [The plug-ins](#the-plug-ins)).
-   This comes before anything looks a provider up. A plug-in that cannot be installed throws `PluginException`, and
-   the server does not start.
+3. It loads and installs the plug-ins of the folder of plug-ins (`Plugins.load(configuration).install()`, see
+   [The plug-ins](#the-plug-ins)). This comes before anything looks a provider up. A plug-in that cannot be installed
+   throws `PluginException`, and the server does not start.
 4. It calls `UndertowApplication.initializeUndertowApplication(configuration)`, which makes every part (see
    [How the application is made](#how-the-application-is-made)). It opens no port.
 5. It adds a shutdown hook, which logs `ShutdownHook triggered..` and calls `application.stop()`.
@@ -94,24 +100,27 @@ interrupt is kept and set again after the stop.
 found, closes each component in the order it was made, sets the status `SHUTDOWN` and logs `Leaving.. Bye!`. The
 services wait for their work. `WorkerService.stop()` asks every running task to end and waits for all of them, and
 `IntegrityCheckService` and `RecoveryService` do the same with their jobs. Each waits at most
-`data.collector.worker.stop-timeout` (`PT30S` when it is not set), which `ServerStop.timeout` reads when the
-service is made, so a value that is not an ISO-8601 duration fails the start. The content stores and the store of
-host state are components, so they are closed after the work that writes to them has ended.
+`data.collector.worker.stop-timeout` (`PT30S` when it is not set), which `ServerStop.timeout` reads with
+`ConfigurationDuration` when the service is made, so a value that is not an ISO-8601 duration, or is below zero,
+fails the start. The content stores and the store of host state are components, so they are closed after the work
+that writes to them has ended.
 
 When the container is stopped, the signal reaches `java`, the process of the container, and the hook runs. Seen with
-the image `data-collector:dev` and `docker stop`, the last lines of the log are these, and the process ends with 143:
+the image `data-collector:docs` (the debug variant) and `docker stop`, the last lines of the log are these, and the
+process ends with 143:
 
 ```
-22:49:41.301 [Thread-0] WARN  Server - ShutdownHook triggered..
-22:49:41.302 [Thread-0] INFO  undertow - stopping server: Undertow - 2.4.4.Final
+01:51:57.137 [Thread-0] WARN  Server - ShutdownHook triggered..
+01:51:57.138 [Thread-0] INFO  undertow - stopping server: Undertow - 2.4.4.Final
 ```
 
 `Leaving.. Bye!` is not among them. log4j2 has a shutdown hook of its own, which runs at the same time as the
 server's and stops the logging.
 
-This is the start of the same image, with the bearer token given (see [Authentication](#authentication)). Each
-line starts with the time, the thread `[main]` and `INFO`, which are left out here with the colour codes; a line of
-another thread keeps its name. `io.descoped.dc.` is left out of the class names:
+This is the start of the same image, with the bearer token given as a file through the secrets provider `mounted`
+(see [Authentication](#authentication)) and no plug-in in the folder of plug-ins. Each line starts with the time, the
+thread `[main]` and `INFO`, which are left out here with the colour codes; a line of another thread keeps its name.
+`io.descoped.dc.` is left out of the class names:
 
 ```
 UndertowApplication - Initializing Data Collector server ...
@@ -129,14 +138,15 @@ UndertowApplication - Registered component: server.limits.HostStateComponent
 UndertowApplication - Registered service: server.task.WorkerService
 UndertowApplication - Registered service: server.integrity.IntegrityCheckService
 UndertowApplication - Registered service: server.recovery.RecoveryService
-UndertowApplication - Registered controller: /health ->  server.base.controller.HealthController
-UndertowApplication - Registered controller: /metrics ->  server.base.controller.MetricsController
 UndertowApplication - Registered controller: /tasks ->  server.task.TaskController
 UndertowApplication - Registered controller: /check-integrity ->  server.integrity.IntegrityCheckController
 UndertowApplication - Registered controller: /recovery ->  server.recovery.RecoveryController
 UndertowApplication - Registered controller: /specifications ->  server.specification.SpecificationController
 UndertowApplication - Registered controller: /language ->  server.language.LanguageController
 UndertowApplication - Registered controller: /limits ->  server.limits.LimitsController
+UndertowApplication - Registered controller: /health ->  server.base.controller.HealthController
+UndertowApplication - Registered controller: /metrics ->  server.base.controller.MetricsController
+Capability - OpenSSL 3.5.10: available [RANDOM, SHA_256, AES_256_GCM, PBKDF2, ARGON2ID, RSA, EC_P256, ...]
 UndertowApplication - Authentication provider: bearer
 undertow - starting server: Undertow - 2.4.4.Final
 xnio - XNIO version 3.8.16.Final
@@ -146,11 +156,14 @@ UndertowApplication - Starting: server.integrity.IntegrityCheckService
 UndertowApplication - Starting: server.recovery.RecoveryService
 UndertowApplication - Started Data Collector. PID 1
 UndertowApplication - Listening on 0.0.0.0:9990
-Server - Server started in 1292ms..
+Server - Server started in 1935ms..
 ```
 
-The `rawdata` content store logs twice, once for each content store component. The authenticator is chosen after the
-controllers are made, so a server without its token has opened its stores before it fails.
+The `rawdata` content store logs twice, once for each content store component. The line of `Capability` is the
+guarded memory of the secrets client, which reads the token; its list of what OpenSSL offers is cut short here. The
+authenticator is chosen after the controllers are made, so a server without its token has opened its stores before it
+fails. A plug-in in the folder of plug-ins adds one line before all of these, `Plugins - Plug-in <folder>: <what it
+gives>`.
 
 ## The configuration
 
@@ -178,10 +191,10 @@ own with `DynamicConfiguration.builder()` and `Configurations.values(map)`.
 
 ## How the application is made
 
-`UndertowApplication.initializeUndertowApplication(configuration)` reads the port from `data.collector.server.port`, which must be set
-(the server's defaults set 9990). The overload `initializeUndertowApplication(configuration, port)` takes the port
-itself; port `0` gives a free port, which `getPort()` reports once the server is started. The method does this, in
-this order:
+`UndertowApplication.initializeUndertowApplication(configuration)` reads the port from `data.collector.server.port`,
+which must be set (the server's defaults set 9990). The overload `initializeUndertowApplication(configuration, port)`
+takes the port itself; port `0` gives a free port, which `getPort()` reports once the server is started. The method does
+this, in this order:
 
 1. It registers the JVM and process metrics with Prometheus's default registry, unless
    `data.collector.metrics.jvm.disabled` is `true`, and sets `dc_application_since` to now.
@@ -192,9 +205,9 @@ this order:
    started, and no constructor is given it.
 5. It finds the controllers and makes each one, keyed by its `contextPath()`, and adds each to the health section
    `contexts`.
-6. It chooses and initializes the authenticator, builds the handler chain and the Undertow server with one HTTP
-   listener on `data.collector.server.host` (`localhost` when it is not set; the server's defaults set `0.0.0.0`) and the port. The
-   status is `INITIALIZED`.
+6. It chooses and initializes the authenticator, builds the handler chain and the Undertow server with one HTTP listener
+   on `data.collector.server.host` (`localhost` when it is not set; the server's defaults set `0.0.0.0`) and the port.
+   The status is `INITIALIZED`.
 
 A part that fails to be made stops the start with its exception. What was made before it is not closed, because the
 process ends.
@@ -222,16 +235,17 @@ without parameters or a `provider()` method, and these parts take constructor ar
 the files itself, so the module system never sees them. The classes of a plug-in layer are not scanned: a plug-in
 cannot add a component, a service or a controller.
 
-The order of the files is the order ClassGraph gives. In the server it is the order of the lines in
-`data-collector-server/src/main/resources/META-INF/services/`, after the two controllers of
-`data-collector-server-base`. The order matters for components, because a component can be given only the
-components made before it.
+The order of the files is the order ClassGraph finds them in, and within a file the order of its lines. The base has
+files for components and services too, and they are empty. The order matters for components, because a component can
+be given only the components made before it, and all of them are the server's. Within a file the order is fixed by
+its lines; the order of the base's and the server's files of controllers is ClassGraph's, and in the image the
+server's come first, as the log above shows. Controllers are kept by their path, so their order changes nothing.
 
 | File | Classes, in order |
 |---|---|
 | `io.descoped.dc.server.base.spi.Component` | `BusinessSSLResourceComponent`, `ContentStoreComponent`, `RecoveryContentStoreComponent`, `HostStateComponent` |
 | `io.descoped.dc.server.base.spi.Service` | `WorkerService`, `TopicDumpService`, `IntegrityCheckService`, `RecoveryService` |
-| `io.descoped.dc.server.base.spi.Controller` | `HealthController`, `MetricsController` (in the base), then `TaskController`, `IntegrityCheckController`, `RecoveryController`, `SpecificationController`, `LanguageController`, `LimitsController` |
+| `io.descoped.dc.server.base.spi.Controller` | `TaskController`, `IntegrityCheckController`, `RecoveryController`, `SpecificationController`, `LanguageController`, `LimitsController`, and in the base `HealthController`, `MetricsController` |
 | `io.descoped.dc.server.base.spi.Authenticator` | `BearerTokenAuthenticator` (in the base) |
 
 `TopicDumpService` is enabled only when `data.collector.dump.enabled` is `true`, which is why the log
@@ -323,35 +337,38 @@ body does the same.
 
 ### Authentication
 
-Every endpoint requires authentication, `/ping`, `/health` and `/metrics` among them. `UndertowApplication` loads
-the providers of `Authenticator` with `ServiceLoader`, from its own class loader, and uses the one whose `name()` is
-`data.collector.server.authentication.provider` (`bearer` when it is not set). No provider of that name, or two of them, stops the
-start (`AuthenticatorSelectionTest`). The chosen provider's `initialize(configuration)` throws
+Every endpoint requires authentication, `/ping`, `/health` and `/metrics` among them. `UndertowApplication` loads the
+providers of `Authenticator` with `ServiceLoader`, from its own class loader, and uses the one whose `name()` is
+`data.collector.server.authentication.provider` (`bearer` when it is not set). No provider of that name, or two of them,
+stops the start (`AuthenticatorSelectionTest`). The chosen provider's `initialize(configuration)` throws
 `IllegalStateException` when its configuration is incomplete, so the server never runs without authentication.
 
 `BearerTokenAuthenticator` (`bearer`) accepts a request whose `Authorization` header is `Bearer <token>` with the
-server's token. The token is a secret. `data.collector.server.authentication.bearer.secret` names it, and it is read with the secrets
-client of the provider `data.collector.server.authentication.secrets.provider` names, configured by the keys under
-`data.collector.server.authentication.secrets.` (and its guarded memory by `data.collector.server.authentication.safe.`). One final line break is left
-out. A token shorter than 32 bytes stops the start. Only the SHA-256 digest of the token is kept, made in guarded
-memory, and the secret is closed at once. A request's token is hashed and compared with `MessageDigest.isEqual`, in
-constant time. A refused request gets 401 with `WWW-Authenticate: Bearer realm="data-collector"`. No message names
-the token. The operator's side of the token is in [security](../user/security.md).
+server's token, the word `Bearer` in any case and the token without the spaces around it. The token is a secret.
+`data.collector.server.authentication.bearer.secret` names it, and it is read with the secrets client of the provider
+`data.collector.server.authentication.secrets.provider` names, configured by the keys under
+`data.collector.server.authentication.secrets.` (and its guarded memory by
+`data.collector.server.authentication.safe.`). One final line break is left out. A token shorter than 32 bytes stops the
+start. Only the SHA-256 digest of the token is kept, made in guarded memory, and the secret is closed at once. A
+request's token is hashed and compared with `MessageDigest.isEqual`, in constant time. A refused request gets 401 with
+`WWW-Authenticate: Bearer realm="data-collector"`. No message names the token. The operator's side of the token is in
+[security](../user/security.md).
 
 The test server of `data-collector-testutils` (`TestServer`) uses a second provider, `TestAuthenticator` (`test`),
 with a token of its own, and gives it to its `TestClient`.
 
 ### CORS
 
-CORS is off unless `data.collector.server.cors.allow.origin` is set. Its value is a comma-separated list of regular expressions,
-each matched against the whole `Origin` header. `CORSHandler` then wraps the authentication handler, so a preflight
-is answered before authentication. It follows the resource processing model of the W3C CORS document:
+CORS is off unless `data.collector.server.cors.allow.origin` is set. Its value is a comma-separated list of regular
+expressions, each matched against the whole `Origin` header. `CORSHandler` then wraps the authentication handler, so a
+preflight is answered before authentication. It follows the resource processing model of the W3C CORS document:
 
 - A request without an `Origin` header goes on unchanged.
 - An `OPTIONS` request is a preflight. When its origin matches, its `Access-Control-Request-Method` is in
-  `data.collector.server.cors.allow.methods` (default `POST,GET,PUT,DELETE,HEAD`) and each of its `Access-Control-Request-Headers` is
-  in `data.collector.server.cors.allow.headers` (default `Content-Type,Authorization`), it is answered 204 with the allowed origin,
-  methods and headers and `Access-Control-Max-Age` from `data.collector.server.cors.allow.max-age` (default `PT15M`, sent in whole seconds).
+  `data.collector.server.cors.allow.methods` (default `POST,GET,PUT,DELETE,HEAD`) and each of its
+  `Access-Control-Request-Headers` is in `data.collector.server.cors.allow.headers` (default
+  `Content-Type,Authorization`), it is answered 204 with the allowed origin, methods and headers and
+  `Access-Control-Max-Age` from `data.collector.server.cors.allow.max-age` (default `PT15M`, sent in whole seconds).
 - Any other request with a matching origin gets `Access-Control-Allow-Origin` with its origin, `Vary: Origin` and
   `Access-Control-Expose-Headers`, and goes on to authentication.
 - `data.collector.server.cors.allow.credentials` set to `true` adds `Access-Control-Allow-Credentials: true`.
@@ -390,7 +407,8 @@ sections hold is in [operations](../user/operations.md).
 
 `MetricsController` serves `GET /metrics` in the Prometheus text format, from `PrometheusRegistry.defaultRegistry`
 (Prometheus's Java client 1.x). With one or more `name[]` query parameters it gives only the metrics of those names.
-`GET /metrics/-/healthy` answers `Exporter is Healthy.`. Any other request is 400.
+`GET /metrics/-/healthy` answers `Exporter is Healthy.`. Any other `GET` under `/metrics` gives the metrics too, and
+any other method is 400.
 
 The application registers `dc_application_since` (the start time in milliseconds) and `dc_application_uptime` (read at
 each scrape) and the JVM and process metrics of the client's `JvmMetrics`, unless
@@ -406,7 +424,7 @@ once in the JVM, so a second application in a JVM (tests) adds none.
 | `ContentStoreComponent` | component | The content store the tasks write to, opened with `ContentStoreProvider.open(data.collector.content.store, configuration)`. Also holds the `TopicClaims` of the integrity check and recovery. |
 | `RecoveryContentStoreComponent` | component | A second content store with the same keys, which a recovery writes to, opened with `ContentStoreProvider.openBeside(name, "recovery", configuration)`: the provider keeps apart what two of its stores may not share (`rawdata` buffers in `local-temp-folder` with `-recovery` after it). |
 | `HostStateComponent` | component | The store of host state, given to the host limiter the tasks share. |
-| `WorkerService` | service | Runs tasks. |
+| `WorkerService` | service | Runs tasks. When it is made it checks the task settings' defaults (`data.collector.task.*`) and the headers dc adds (`HeaderDefaults`), so a wrong value stops the start of the server. |
 | `TopicDumpService` | service | When `data.collector.dump.enabled` is `true`, writes the messages of the topic `data.collector.dump.topic` to files under `data.collector.dump.directory`. |
 | `IntegrityCheckService` | service | Runs integrity checks of topics, one job per topic. |
 | `RecoveryService` | service | Copies a checked topic to another, one message per position. |
@@ -429,8 +447,8 @@ recrawl). Every other name is a value for a parameter of the specification, as t
 The message names the setting or the parameter, never a value. A setting not given is `null`, and the worker takes
 its default from `data.collector.task.limit`, `data.collector.task.read-ahead` and `data.collector.task.debug`.
 
-The body is received with `SpecificationBody.receive`: at most `data.collector.server.max-body-bytes` (16 MiB when it is not set; a
-larger body is 413 and the connection is closed), always read as UTF-8, and handed on off the I/O thread.
+The body is received with `SpecificationBody.receive`: at most `data.collector.server.max-body-bytes` (16 MiB when it is
+not set; a larger body is 413 and the connection is closed), always read as UTF-8, and handed on off the I/O thread.
 `SpecificationBody.check(file, text, parameters)` reads and checks it, each step only when the one before found no
 error:
 
@@ -452,7 +470,9 @@ configuration, the content store, the task's settings and parameters, and `share
 presses a host together with the others through the JVM's host limiters. A specification that names a certificate
 bundle gets the bundle supplier of `BusinessSSLResourceComponent`, or a certificate factory of the directory
 `data.collector.certs.directory`; with neither it is refused. `WorkManager.run` starts the worker with `runAsync()`,
-which runs it on a thread of its own, and keeps it with the topics it holds. The answer is 201.
+which runs it on a thread of its own, and keeps it with the topics it holds. The answer is 201. With
+`data.collector.print-specification` set to `true` the worker logs the specification it runs when it is built, as the
+model's text with the values of secrets masked.
 
 A `PlanException` or an `UnresolvedNameException` while the worker is built becomes a
 `RefusedSpecificationException` and a 400 with its diagnostics. A `ParameterException` (a default that cannot be
@@ -476,7 +496,7 @@ has errors, because the request was understood.
 
 `POST /specifications/dry-run?function=<id>` reads a JSON body (`DryRunBody`: the specification's text, a saved
 response, the values of its parameters and the arguments of the function), checks the specification, and calls
-`DryRun.run`, which tries the one request function against the saved response on the engine's own steps. A
+`DryRun.run`, which tries the function the query names against the saved response on the engine's own steps. A
 [dry run](../glossary.md#dry-run) sees none of the server's configuration, so no configuration value reaches its
 answer. The controller gives it only four keys: the server's secret headers (`Masking.SECRET_HEADERS_KEY`), and the
 `User-Agent`, contact and `Accept-Language` keys of `HeaderDefaults`.
@@ -484,17 +504,17 @@ answer. The controller gives it only four keys: the server's secret headers (`Ma
 ### The language and the limits
 
 `LanguageController` serves `GET /language`, the features of the language this server has
-(`LanguageFeatures.installed()`: the core, the built-in features, and each query language and provider of functions,
-signers or fetchers, plug-ins among them), each with its version and the path of its document. `GET
-/language/<feature>/<version>` gives the JSON document of the version the server has when it reads a text written for
-the one asked for (`LanguageFeatures.reading`), written by `FeatureDocument`. A feature or version it does not have is
-404 with the list.
+(`LanguageFeatures.installed()`: the core, the built-in features, and each query language, provider of functions,
+signers or fetchers, and connector, plug-ins among them), each with its version, kind, title and the path of its
+document. `GET /language/<feature>/<version>` gives the JSON document of the version the server has when it reads a text
+written for the one asked for (`LanguageFeatures.reading`), written by `FeatureDocument`. A feature or version it does
+not have is 404 with the list.
 
-`LimitsController` serves `GET /limits`, `GET /limits/<host>` and `DELETE /limits/<host>`: the state of the host
-limiter the tasks share, the hosts its store keeps, and the end of a block in force. Its answers hold host names and
-numbers only. On a shared store, each host with a budget in force also shows how the budgets are divided: this
-instance's allotment from its memory, and what the store keeps of the budget's window (`HostStateStore.read`, one read of
-the host's units key for the whole host, which renews, grants and counts nothing); a read that fails is shown as
+`LimitsController` serves `GET /limits`, `GET /limits/<host>` and `DELETE /limits/<host>`: the state of the host limiter
+the tasks share, the hosts its store keeps, and the end of a block or a hold of a budget in force. Its answers hold host
+names and numbers only. On a shared store, each host with a budget in force also shows how the budgets are divided: this
+instance's allotment from its memory, and what the store keeps of the budget's window (`HostStateStore.read`, one read
+of the host's units key for the whole host, which renews, grants and counts nothing); a read that fails is shown as
 `"storeRead": false` and counted as any failure of the store is. The health section `host-limits` never reads the store
 for it (`HostLimits.hosts()`; the controller asks `HostLimits.hosts(true)`). The host limiter itself is in
 [the engine](engine.md).
@@ -515,28 +535,31 @@ limiter with `HostLimits.useStore(store, forget, egress, lease)`:
 - `data.collector.limits.forget` is read as a run reads it.
 
 A store that cannot be opened, a name no provider gives, a name two providers give, a provider that cannot be made
-(named by its class) or a setting not of its form stops the start. At the stop, the component releases the store from
-the limiter, which writes what it learned since it last wrote, and closes it. It is the last component, so this
-happens after the tasks have ended.
+(named by its class) or a setting not of its form stops the start. An LMDB database the store cannot read, as a
+damaged disk leaves it, stops the start with a message that names `_host-limits` under `data.collector.lmdb.directory`
+and says that removing it starts the server without what the limiter learned and without the blocks in force; the
+store is never made anew by itself. At the stop, the component releases the store from the limiter, which writes what
+it learned since it last wrote, and closes it. It is the last component, so this happens after the tasks have ended.
 
 `LmdbHostStateStore` is one LMDB environment in the directory `_host-limits` under the directory of the integrity
-check's indexes (`data.collector.lmdb.directory`, `/var/lib/dc/lmdb` in the image). No topic can
-be named `_host-limits`, so no integrity check removes it. It has two databases: `host-limits`, keyed by the host
-name, each value in the versioned form `HostStateForm`, and `host-leases`. Every write is one write transaction,
-committed before it returns. It keeps at most `data.collector.limits.hosts-kept` hosts (10 000), and drops the one
-written longest ago first. LMDB ties a transaction to its thread, and a virtual thread may move between carriers, so
-every read and write runs on one platform thread of the store's own, `dc-host-limits-store`. One process opens a
-directory once: a second server in the JVM on the same directory shares the store, with the settings of the first.
-`LmdbHostStateStoreContractTest` and `HostStateRestartTest` hold it, and it passes `HostStateStoreContract` like every store of
-host state ([plug-ins](plugins.md)). How an operator deploys a shared store is in [operations](../user/operations.md).
+check's indexes (`data.collector.lmdb.directory`, `/var/lib/dc/lmdb` in the image). No topic can be named
+`_host-limits`, so no integrity check removes it. It has two databases: `host-limits`, keyed by the host name, each
+value in the versioned form `HostStateForm`, and `host-leases`. Every write is one write transaction, committed before
+it returns. It keeps at most `data.collector.limits.hosts-kept` hosts (10 000), and drops the one written longest ago
+first. LMDB ties a transaction to its thread, and a virtual thread may move between carriers, so every read and write
+runs on one platform thread of the store's own, `dc-host-limits-store`. One process opens a directory once: a second
+server in the JVM on the same directory shares the store, with the settings of the first.
+`LmdbHostStateStoreContractTest` and `HostStateRestartTest` hold it, and it passes `HostStateStoreContract` like every
+store of host state ([plug-ins](plugins.md)). How an operator deploys a shared store is in
+[operations](../user/operations.md).
 
 ### The plug-ins
 
-`Plugins` loads the plug-ins of the folder `data.collector.plugins.directory` names (`/opt/dc/plugins` in the image, which
-holds only the plug-ins of others: the plug-ins of this repository are on the server's module path). None
-are loaded when the key is not set, blank, or names a folder that is not there. Each folder in it is one plug-in, its
-jar and the libraries it brings, directly in the folder. Hidden entries are skipped and the folders are taken in the
-order of their names.
+`Plugins` loads the plug-ins of the folder `data.collector.plugins.directory` names (`/opt/dc/plugins` in the image,
+which holds only the plug-ins of others: the plug-ins of this repository are on the server's module path). None are
+loaded when the key is not set, blank, or names a folder that is not there; a value that is no path, or names a file,
+stops the start. Each folder in it is one plug-in, its jar and the libraries it brings, directly in the folder: a folder
+inside a plug-in's folder is refused. Hidden entries are skipped and the folders are taken in the order of their names.
 
 `Plugins.load` makes everything before anything is installed, so dc starts with every plug-in or with none. It reads
 the folders and hands each plug-in's jars to `PluginLoader` (`io.descoped.dc.api.internal`, which the API exports to
@@ -552,10 +575,11 @@ with, so a plug-in's own test fails where the server would refuse it:
    loader, whose parent is the platform class loader. So a plug-in sees the modules it reads and never dc's class
    path, and two plug-ins can bring two versions of one library.
 5. Every provider of every kind in the layer is made and asked its name: query languages, providers of functions and
-   signers, fetchers, content stores, stores of host state, processors and engine observers. A name must be unique
-   among dc's own and the other plug-ins' providers of its namespace (the features of the language, content stores,
-   stores of host state, processors); `local` is dc's store of host state. A processor's class must be public and its
-   package exported or open to core. A plug-in that gives no provider is refused.
+   signers, fetchers, connectors, content stores, stores of host state, processors, readers of API documents and
+   engine observers. A name must be unique among dc's own and the other plug-ins' providers of its namespace (the
+   features of the language, content stores, stores of host state, processors, readers of API documents); `local` is
+   dc's store of host state. A processor's class must be public and its package exported or open to core. A plug-in
+   that gives no provider is refused.
 6. `LanguageFeatures.check`, which the server gives the loader, checks the providers of the language's features
    together, by core's rules. `PluginCheck` gives a check of its own that needs no engine: the features stand beside
    the built-in ones as one language, none has the name of a feature every server has, and each one's document can be
@@ -572,13 +596,14 @@ in [the SDK](sdk.md), and installing one in [operations](../user/operations.md).
 ### Integrity check and recovery
 
 An integrity check reads every message of a topic and indexes its positions in an LMDB environment of the topic's own
-under `data.collector.lmdb.directory` (`LmdbEnvironment`, map size
-`data.collector.lmdb.max-bytes`, in bytes, 50 MiB when it is not set), then writes a summary of the duplicate
-positions. A recovery reads that index and copies the topic to another, one message per position, through
+under `data.collector.lmdb.directory` (`LmdbEnvironment`, map size `data.collector.lmdb.max-bytes`, in bytes, at least 1
+MiB, 50 MiB when it is not set, which the local store of host state takes too), then writes a summary of the duplicate
+positions. It ends when no next message comes within `data.collector.integrity-check.timeout` (`PT15S` when it is not
+set). A recovery reads that index and copies the topic to another, one message per position, through
 `RecoveryContentStoreComponent`. Both are services with one job per topic, and the controllers start, list, show and
-cancel them. A job claims its topics in `TopicClaims` before it starts, and a job whose topic is claimed is refused,
-so a check and a recovery never work on one topic at once. The endpoints are in [the REST API](../user/rest-api.md)
-and their use in [operations](../user/operations.md).
+cancel them. A job claims its topics in `TopicClaims` before it starts, and a job whose topic is claimed is refused, so
+a check and a recovery never work on one topic at once. The endpoints are in [the REST API](../user/rest-api.md) and
+their use in [operations](../user/operations.md).
 
 ### The check of specification files
 
@@ -594,7 +619,8 @@ holds the result. It starts no server and opens no port, topic or connection. `C
 `DraftSpecification` is a third main class, run in the image with `/opt/dc/draft.args` and from `just draft`
 ([Drafting from an API document](../user/drafts.md)). It installs the plug-ins as the check does, reads the one file
 named (at most `ApiDocument.MOST_BYTES`, 64 MiB), and chooses the reader (`ApiDocumentReader`, found with
-`Providers`) that knows the document by its first 4,096 bytes, or the one `--reader` names. Without `--resource` it
+`Providers`) that knows the document by its first 4,096 bytes, or the one `--reader` names. Its other options are
+`--service <url>`, `--resource <path>` (more than once), `--id <ID>` and `--topic <topic>`. Without `--resource` it
 prints the reader's `resources`. With them it reads the outline (`read`), drafts with
 `SpecificationDrafts.draft`, prints with the draft's notes (`SpecificationPrinter.print(model, language, notes)`), and
 checks the text with `SpecificationBody.check`, as the check of a file does. The text goes to standard output alone;
@@ -608,8 +634,8 @@ each image, nothing mounted (`--reader openapi` for the OpenAPI document, and a 
 ## Extending the server
 
 A new endpoint is a controller, a new long-lived resource is a component, and new background work is a service.
-Each is a public class in an exported package of `io.descoped.dc.server` (the module exports every package it has),
-with one public constructor whose parameters are the types the table in
+Each is a public class in an exported package of `io.descoped.dc.server` (the module exports every package but
+`plugins`), with one public constructor whose parameters are the types the table in
 [What a constructor is given](#what-a-constructor-is-given) allows, and one line in the file of its kind under
 `data-collector-server/src/main/resources/META-INF/services/`. Nothing goes in `module-info.java`.
 
@@ -701,6 +727,10 @@ What a new part keeps:
 - A component that needs another lists it as a constructor parameter, and its line comes after that component's line.
   A component that holds work's output (a store) is closed after the services, so its work has stopped.
 - A service waits for its work at its stop with `ServerStop.await(futures, ServerStop.timeout(configuration))`.
+- A configuration key it reads is under `data.collector.`, in lower case words joined by `-`, and a duration is read
+  with `ConfigurationDuration` as one ISO-8601 value. `ConfigurationKeysTest` finds each key the code reads and holds
+  its form ([configuration](../user/configuration.md#the-form-of-a-key)), and the key gets its line in that
+  document.
 - A health section is a `HealthResource` in a package under `io.descoped.dc`, annotated `@HealthRenderPriority`, with
   a constructor without parameters. A metric is registered once, in a static field, with Prometheus's default
   registry.
@@ -722,7 +752,8 @@ docker build --tag data-collector:debug --target debug data-collector-server
 
 The regular image is the last stage, built when no target is named (`docker build -t data-collector
 data-collector-server`); `--target distroless` and `--target debug` build the other two. Building and pushing the
-release images is in [Releasing](../releasing.md), and running them in [operations](../user/operations.md).
+release images is in [Releasing](../releasing.md), and running them in [operations](../user/operations.md). CI's job
+`Images` builds and checks the three on every build ([the build](build.md#ciyml)).
 
 ### What Maven prepares
 
@@ -774,7 +805,9 @@ with `pipefail` so that a failure stops the build:
 3. It adds the JDK modules that the descriptors of the module path require (methanol requires `jdk.httpserver`), and
    the JDK modules a plug-in may need whether dc uses them or not: `java.logging`, `java.management`, `java.naming`,
    `java.net.http`, `java.security.jgss`, `java.security.sasl`, `java.sql`, `java.transaction.xa`, `java.xml`,
-   `java.xml.crypto`, `jdk.crypto.cryptoki`, `jdk.crypto.ec`, `jdk.unsupported`.
+   `java.xml.crypto`, `jdk.crypto.cryptoki`, `jdk.crypto.ec`, `jdk.unsupported`. This list and the API's
+   `PluginLoader.JDK_MODULES`, with `java.base`, are one list, which `RuntimeModulesTest` holds; the test kit's
+   `PluginCheck` holds a plug-in to it.
 4. `jlink` links `/jre` with these and `jdk.charsets` and `jdk.localedata`, with `--strip-debug --no-man-pages
    --no-header-files --generate-cds-archive`, and keeps only the class data sharing archive of the JVM's default
    settings. `java -Xshare:on --list-modules` checks it.
@@ -787,8 +820,8 @@ The same stage adds the user `dc` (10001, home `/var/lib/dc`, no login shell) to
 `/rawdata`, `/conf`, `/certs` and `/var/lib/dc` owned by `10001:0`, the first and the last writable by the group, so
 any `--user` in group 0 can run the server. Everything under `/opt/dc` is root's, directories 755 and files 644.
 
-The `app` stage puts in `/opt/dc` the jars (`lib`, `classpath`), `java.args`, `check.args`, `draft.args`, the empty folder `plugins`,
-`log4j2-logstash.xml` and `docker/application-defaults.properties`, the image's defaults:
+The `app` stage puts in `/opt/dc` the jars (`lib`, `classpath`), `java.args`, `check.args`, `draft.args`, the empty
+folder `plugins`, `log4j2-logstash.xml` and `docker/application-defaults.properties`, the image's defaults:
 
 ```properties
 data.collector.plugins.directory=/opt/dc/plugins
@@ -801,7 +834,7 @@ Each image sets `JAVA_HOME=/opt/java`, `DC_HOME=/opt/dc`, `HOME=/var/lib/dc` and
 exposes 9990 and 9992, and runs `java @/opt/dc/java.args`. `java` is the process of the container, so the signal that
 stops the container reaches it. No remote access (JMX, a debugger) is on in any image; `JAVA_TOOL_OPTIONS` turns it on.
 
-### java.args and check.args
+### java.args, check.args and draft.args
 
 `docker/java.args` holds the arguments of the server's `java`:
 
@@ -818,12 +851,15 @@ stops the container reaches it. No remote access (JMX, a debugger) is on in any 
 | `--module io.descoped.dc.server/io.descoped.dc.server.Server` | The main class. |
 
 `docker/check.args` has `--enable-preview`, `--enable-native-access=io.descoped.safe`, the same modules, module path
-and class path, and `--module io.descoped.dc.server/io.descoped.dc.server.CheckSpecifications`. It leaves out what only
-the server's run needs: what lmdbjava is allowed, core's access to the class path, and the attach listener. It is
-called with `java`, so it works in the distroless image, which has no shell:
+and class path, and `--module io.descoped.dc.server/io.descoped.dc.server.CheckSpecifications`. `docker/draft.args` is
+the same with `io.descoped.dc.server.DraftSpecification`. They leave out what only the server's run needs: what
+lmdbjava is allowed, core's access to the class path, and the attach listener. They are called with `java`, so they
+work in the distroless image, which has no shell:
 
 ```sh
 docker run --rm --volume "$PWD/spec.dc:/spec.dc:ro" --entrypoint java data-collector @/opt/dc/check.args /spec.dc
+docker run --rm --volume "$PWD/metadata.xml:/document:ro" --entrypoint java data-collector \
+    @/opt/dc/draft.args /document --resource /users --id USERS
 ```
 
 ### On a developer's machine
@@ -839,7 +875,8 @@ provider `mounted`, made the first time by `just token` (readable by this machin
 0, so what it writes to `local/` is that user's, its ports published on 127.0.0.1 only, the token as a compose secret
 in `/run/secrets`, and `local/certs` mounted on `/certs` as the directory of certificate bundles
 (`data.collector.certs.directory=/certs`). `just jmx` starts its server again with JMX remote on 9992, without
-authentication or TLS.
+authentication or TLS. `just check <files>` and `just draft <file> <options>` build the stack's image,
+`data-collector:dev` (or the one `DC_IMAGE` names), and run its check or its draft command on files of the checkout.
 
 ## Tests
 
@@ -856,13 +893,15 @@ package:
 
 | Package | Tests |
 |---|---|
-| `server` | `RoutingTest` (the first segment, UTF-8 bodies), `CheckSpecificationsTest`, `TopicValidationTest`, `DockerServerTest` |
+| `server` | `RoutingTest` (the first segment, UTF-8 bodies), `CheckSpecificationsTest`, `DraftSpecificationTest`, `ConfigurationKeysTest` (every key of dc under `data.collector.`, in one form), `TopicValidationTest`, `DockerServerTest` |
 | `task` | `TaskControllerTest`, `TaskSettingsTest`, `WorkerServiceTest`, `WorkerServiceLifecycleTest`, `WorkManagerTest`, `WorkerHealthResourcesTest`, `SharedTopicPinsTest` |
 | `specification` | `SpecificationAnswerTest`, `DryRunEndpointTest`, `BodyLimitTest`, `DiagnosticPlacesTest` |
-| `language`, `limits` | `LanguageControllerTest`, `LimitsControllerTest`, `LmdbHostStateStoreContractTest`, `HostStateRestartTest` |
-| `plugins` | `PluginsTest`, `PluginServerTest` |
-| `content` | `CrashResumeTest`, `StopDuringPublishTest`, `InterruptedThreadTest`, `WorkerClosesWhatItOpenedTest`, `TopicClaimsTest`, `TopicDumpServiceTest` and others |
-| `integrity`, `recovery` | `IntegrityCheckTest`, `IntegrityCheckServiceTest`, `IntegrityCheckJobsTest`, `RecoveryTest`, `RecoveryServiceTest` |
+| `language` | `LanguageControllerTest`, `DcFeaturesTest` (the features every server has beside the built-in ones are the test kit's `FeatureDocuments.dcFeatures()`) |
+| `limits` | `LimitsControllerTest`, `LimitsSharesTest` (the shares of a budget in `GET /limits`), `LmdbHostStateStoreContractTest`, `HostStateRestartTest` |
+| `plugins` | `PluginsTest`, `PluginServerTest`, `RuntimeModulesTest` (the image's JDK modules for plug-ins) |
+| `content` | `CrashResumeTest`, `StopDuringPublishTest`, `InterruptedThreadTest`, `WorkerClosesWhatItOpenedTest`, `DisagreeingMarksPinsTest`, `TopicClaimsTest`, `TopicDumpServiceTest`, `TopicDumpFileNameTest` |
+| `db` | `LmdbEnvironmentTest`, `SequenceKeyTest`, `DirectByteBufferPoolTest` |
+| `integrity`, `recovery` | `IntegrityCheckTest`, `IntegrityCheckServiceTest`, `IntegrityCheckJobsTest`, `IntegrityCheckJobSummaryTest`, `RecoveryTest`, `RecoveryServiceTest` |
 
 The test servers keep their LMDB under `target/test-server`, and the first of them in a JVM removes `_host-limits`
 there, so a build starts with no host state. The module's Surefire `argLine` adds what the tests need beyond the
@@ -874,15 +913,16 @@ server's arguments: what lmdbjava reaches, `java.net.http` for the test client, 
 - Every endpoint requires authentication. A new controller is behind `AuthenticationHandler` by being a controller;
   nothing is added in front of it.
 - CORS is off unless `data.collector.server.cors.allow.origin` is set, and no image turns on JMX or a debugger.
-- Configuration is read through `Configurations`, and values are literal.
+- Configuration is read through `Configurations`, and values are literal. Every key of dc is under `data.collector.`,
+  in one form (`ConfigurationKeysTest`).
 - Components, services and controllers are listed in `META-INF/services` only. A provider of the plug-in API is
   looked up through `Providers` only.
 - The plug-ins are installed before anything looks a provider up, all or none.
 - An answer, a log line or an exception message never holds a secret, a configuration value, the text of a
   specification or a request's body. The configuration in `/health` is masked.
 - The image runs on JDK 27 with preview features and native access for `io.descoped.safe`, in `java.args`,
-`check.args` and the `justfile`'s recipe `dev` alike. `/opt/dc` is root's and not writable by the server, and what it
-writes goes to `/var/lib/dc` or `/rawdata`.
+  `check.args`, `draft.args` and the `justfile`'s recipe `dev` alike. `/opt/dc` is root's and not writable by the
+  server, and what it writes goes to `/var/lib/dc` or `/rawdata`.
 
 ## What is not finished or known to be wrong
 

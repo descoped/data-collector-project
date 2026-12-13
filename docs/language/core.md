@@ -164,8 +164,10 @@ data-name  = name | string ;
 
 The features add to this grammar. [`api 1`](api.md#grammar) adds `source` to `header` and defines `function`.
 [`crawl 1`](crawl.md#grammar) and [`journey 1`](journey.md#grammar) each add a kind of `function`.
-[`auth 1`](auth.md#grammar) adds a login to `header` and an `auth` line to requests, feeds and crawls. Each query
-language defines a `term` of a query. The core defines no `function`, so a text needs a feature that gives one.
+[`auth 1`](auth.md#grammar) adds a login to `header` and an `auth` line to requests, feeds, crawls, the requests
+of a journey and the requests of a login. Each query language defines a `term` of a query, and each
+[connector](README.md#connectors) a kind of `function` read by its tables. The core defines no `function`, so a
+text needs a feature that gives one.
 
 ### Names that another system reads
 
@@ -190,7 +192,8 @@ follows it. The parser reads the same tables and checks these rules:
 
 - **Order.** A block's lines stand in sections, in the order the block gives. A specification has its `uses` line
   first, then its headers, then its functions. A line of a later section before a line of an earlier one is
-  `syntax.out-of-order`. It is reported and read all the same.
+  `syntax.out-of-order`, an error like every mistake of the parser. The parser reads the line all the same and goes
+  on, so the mistakes after it are reported too.
 - **Required.** A block without a line it must have is `syntax.missing`, reported at the block. A specification
   without its `uses` line or its `topic` is one. A block that must have at least one word of a group and has none is
   the same mistake, such as a specification without a function.
@@ -228,26 +231,26 @@ Conformance is strict, because dc collects data and a guess is worse than a refu
 - A text whose first line is not its `uses` line is `spec.missing-uses`. A feature named twice is
   `spec.duplicate-feature`. The core named on the line is `spec.core-named`.
 - A text uses a feature only when its `uses` line names it. A word of `api` needs `api`, a crawl needs `crawl`, a
-  journey needs `journey`, a login needs `auth`, a query in `xpath` needs `xpath`, a call `sign.hmac(...)` needs
-  `sign`, a signer `signed by hmac.sha256(...)` needs `hmac`, and a fetcher `fetch with browser(...)` needs
-  `browser`. A word or a query of a feature the line does not name is `spec.not-in-uses`, reported at the word, once
-  for each feature.
+  journey needs `journey`, a login needs `auth`, a query in `xpath` needs `xpath`, a call `sign.hmac(...)` needs `sign`,
+  a signer `signed by hmac.sha256(...)` needs `hmac`, a fetcher `fetch with browser(...)` needs `browser`, and a
+  function `sharepoint contoso { ... }` needs the connector `sharepoint`. A word or a query of a feature the line does
+  not name is `spec.not-in-uses`, reported at the word, once for each feature.
 - A word that a feature takes from one it builds on stays its owner's. The block of a login by requests in `auth`
   takes the request words of `api` (`post`, `header`, `body`, `next` and others), so a text with such a login names
   `api` as well as `auth` ([Words a feature takes](README.md#words-a-feature-takes)).
 - When dc checks a specification, each feature on the line must be one the server has (`spec.unknown-feature`, whose
   message names the features it has), in a version it reads (`spec.unknown-version`). `api` must always be named,
-  `crawl` when the text has a crawl, `journey` when it has a journey, and `auth` when it has a login or a function
-  that names one. A specification that fails here is checked no further. The parser reads the words of `api`,
-  `crawl`, `journey` and `auth` by their tables, so it refuses a version of one of them it does not read at the
-  `uses` line, before anything else is checked.
+  `crawl` when the text has a crawl, `journey` when it has a journey, and `auth` when it has a login or a function that
+  names one, also in a connector's block. A specification that fails here is checked no further. The parser reads the
+  words of `api`, `crawl`, `journey` and `auth` by their tables, so it refuses a version of one of them it does not read
+  at the `uses` line, before anything else is checked.
 - A word of a later minor of its feature than the line names is `spec.later-word`, at the word: a text that names
   `api 1.1` and writes a word that came in `api 1.3` is not written for `api 1.1`
   ([Versions](README.md#versions)).
-- No feature takes a word of the core or of another feature. dc refuses a query language, a provider of functions,
-  a provider of signers or a fetcher whose name is a word of a built-in feature (`core`, `api`, `crawl`, `journey`,
-  `auth`), a reserved word, or the name of a built-in feature. A fetcher may not be named `http`, the name of dc's
-  own fetcher. Two providers that give the same name are refused too, also when they are of different kinds.
+- No feature takes a word of the core or of another feature. dc refuses a query language, a provider of functions, a
+  provider of signers, a fetcher or a connector whose name is a word of a built-in feature (`core`, `api`, `crawl`,
+  `journey`, `auth`), a reserved word, or the name of a built-in feature. A fetcher may not be named `http`, the name of
+  dc's own fetcher. Two providers that give the same name are refused too, also when they are of different kinds.
 
 A version is a major and a minor: `1` is `1.0`, and `1.2` is major 1, minor 2. dc reads a text written for a version
 of the same major and the same or an earlier minor. If the server has `jq 1.2`, it reads `uses jq 1` and
@@ -297,7 +300,7 @@ Content-Type: application/json
       "range": null,
       "line": 2,
       "column": 21,
-      "message": "The feature yaml is not one dc has: it has api 1, crawl 1, journey 1, auth 1, css 1, jq 1, regex 1, xpath 1, browser 1"
+      "message": "The feature yaml is not one dc has: it has api 1, crawl 1, journey 1, auth 1, css 1, jq 1, regex 1, xpath 1, browser 1, sharepoint 1"
     }
   ]
 }
@@ -372,10 +375,10 @@ A value is one of the kinds below, and nothing in it runs as code.
 - **A string**, `"..."`, is text with names and calls in it. `${name}` is the text of the value of the name, and
   `${provider.function(argument, ...)}` the text of what the function gives. The text around them is kept as it is.
 - **A whole number**, `true` or `false`, is itself: a whole number or a boolean, as in `parameter pageSize = 20`.
-- **`setting 'name'`** is the value of the configuration key `data.collector.settings.name` of the server, as text, or nothing when the
-  key is not set. No other key of the configuration can be read. A setting is for what is not secret, such as a
-  region or an id. [Values a specification reads](../user/configuration.md#values-a-specification-reads) tells how
-  an operator sets one.
+- **`setting 'name'`** is the value of the configuration key `data.collector.settings.name` of the server, as text, or
+  nothing when the key is not set. No other key of the configuration can be read. A setting is for what is not secret,
+  such as a region or an id. [Values a specification reads](../user/configuration.md#values-a-specification-reads) tells
+  how an operator sets one.
 - **`secret 'name'`** is the text of the secret of that name in the server's secrets provider, read as UTF-8. It is
   described under [Secrets](#secrets).
 - **A call**, `provider.function(argument, ...)`, is what a function of a deployment gives for its arguments
@@ -445,10 +448,10 @@ A secret is a whole value. A call reads one only through a name.
 
 ## Functions of a deployment
 
-A deployment may add features of its own as [plug-ins](../glossary.md#plug-in): providers of functions, providers of
-signers and fetchers. Each is a feature with a name and a version, and the `uses` line names it, as in
-`uses api 1, sign 1`. `GET /language` lists the ones a server has, and `GET /language/<name>/<version>` gives the
-JSON document of one ([The language](../user/rest-api.md#the-language)). [Plug-ins](../developer/plugins.md) tells
+A deployment may add features of its own as [plug-ins](../glossary.md#plug-in): query languages, providers of functions,
+providers of signers, fetchers and connectors. Each is a feature with a name and a version, and the `uses` line names
+it, as in `uses api 1, sign 1`. `GET /language` lists the ones a server has, and `GET /language/<name>/<version>` gives
+the JSON document of one ([The language](../user/rest-api.md#the-language)). [Plug-ins](../developer/plugins.md) tells
 how to write one.
 
 A provider of functions gives functions that a value calls, as in `"${sign.hmac(body, 'key-id')}"`. dc checks
@@ -473,6 +476,10 @@ a call's arguments, and its codes are `signer.unknown` and `signer.arguments`.
 A fetcher is a feature too, as in `uses api 1, browser 1`. It fetches the requests of `api` that name it, as in
 `fetch with browser(wait = 'load')`, and [api 1](api.md#fetchers) tells how. Its options follow the rules of a
 call's arguments, and its codes are `fetch.unknown`, `fetch.options` and `fetch.credentials`.
+
+A connector is a feature in the same way, as in `uses api 1, auth 1, sharepoint 1`. It gives a function of its own
+words, which dc reads by its tables, and [Connectors](README.md#connectors) tells how. Its codes are `connector.*` and
+the connector's own.
 
 ## Mistakes
 

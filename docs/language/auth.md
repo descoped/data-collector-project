@@ -36,72 +36,50 @@ with the line `auth name`. There are three kinds of login.
 
 `auth` builds on `api`, `crawl` and `journey`. The block of a login by requests takes `api`'s request words (`get`,
 `post`, `put`, `delete`, `header`, `signed by`, `body`, `part`, `retry`, `accept`, `next`), which stay `api`'s, so a
-text with such a login names `api` too. `auth` adds its line `auth name` to the block of a request, a feed, a crawl and
-a request of a journey by requests. A text
-with a login names the feature on its [`uses` line](../glossary.md#uses-line): `uses api 1, auth 1, ...`.
+text with such a login names `api` too. `auth` adds its line `auth name` to the block of a request, a feed, a crawl
+and a request of a journey by requests, and a connector may take it into its block. A text with a login names the
+feature on its [`uses` line](../glossary.md#uses-line): `uses api 1, auth 1, ...`.
 
 ## An example
 
-The Altinn 3 collector's specification,
-[`altinn3-test-spec.dc`](../../collectors/altinn3/specs/altinn3-test-spec.dc). Maskinporten gives a token by the JWT
-bearer grant, Altinn exchanges it for a token of its own, and every request to Altinn carries that one.
+An archive whose platform takes a token of its own. Maskinporten gives a token by the JWT bearer grant, the platform
+exchanges it for a token of its own, and every request to the platform carries that one.
 
 ```dc
-specification ALTINN-TEST "Altinn 3" {
-  uses api 1, auth 1, jq 1, regex 1
-  topic "altinn-test"
-  parameter appId = setting 'ssb.altinn.appId'
+specification ARCHIVE "The instances of an archive behind Maskinporten" {
+  uses api 1, auth 1, jq 1
+  topic "archive"
 
-  source "https://platform.tt02.altinn.no"
+  source "https://platform.example.no"
 
   auth maskinporten oauth {
     issuer "https://test.maskinporten.no/"
     client id setting 'maskinporten.clientId'
-    client certificate "ssb-test-certs"
+    client certificate "example-certs"
     grant jwt bearer
-    scope "altinn:serviceowner/instances.read altinn:serviceowner/instances.write"
-    resource "https://tt02.altinn.no/maskinporten-api/"
+    scope "example:instances.read"
+    resource "https://platform.example.no/"
   }
 
-  auth altinn {
-    get "/authentication/api/v1/exchange/maskinporten" {
+  auth platform {
+    get "/authentication/exchange/maskinporten" {
       auth maskinporten
-      header Content-Type = "plain/text"
-      next altinnToken = body
+      next platformToken = body
     }
-    header Authorization = "Bearer ${altinnToken}"
+    header Authorization = "Bearer ${platformToken}"
   }
 
-  get page "/storage/api/v1/instances?org=ssb&appId=${appId}" {
-    auth altinn
-    items jq '.instances[]' key jq '.id' | regex '([^\/]+$)' {
-      var ownerPartyId = jq '.instanceOwner.partyId'
-      store entry with {
-        ownerPartyId = "${ownerPartyId}"
-        instanceGuid = "${key}"
-        ackURL = "https://platform.tt02.altinn.no/storage/api/v1/sbl/instances/${ownerPartyId}/${key}"
-      }
-      each jq '.data[]' {
-        call download(
-          ownerPartyId,
-          instanceGuid = jq '.instanceGuid',
-          dataId = jq '.id'
-        )
-      }
+  get instances "/storage/instances" {
+    auth platform
+    items jq '.instances[]' key jq '.id' {
+      store instance
     }
-  }
-
-  get download(ownerPartyId, instanceGuid, dataId) "/storage/api/v1/instances/${ownerPartyId}/${instanceGuid}/data/${dataId}" {
-    auth altinn
-    header Accept = "application/xml"
-    accept 200, 404, 500
-    store "file-${dataId}"
   }
 }
 ```
 
-The request of `altinn` names `auth maskinporten`, so `maskinporten` runs first and its token goes with the exchange.
-Both requests of the specification name `auth altinn`.
+The request of `platform` names `auth maskinporten`, so `maskinporten` runs first and its token goes with the exchange.
+The request `instances` names `auth platform`.
 
 ## Grammar
 
@@ -132,7 +110,7 @@ oauth-line = "issuer" value
            | "resource" value
            | "claim" data-name "=" value
            | "bind" ( "dpop" | "tls" )
-           | "profile" "fapi" number
+           | "profile" "fapi" integer
            | "for" value ;
 ```
 
@@ -146,7 +124,8 @@ login it uses. A request of a login has no `fetch with`. After `from` stands the
 - **The order of the lines.** In a login by requests the requests come first, then the headers, then the `for` lines,
   and in each request its lines come before its `next` and `expires` lines. In an `oauth` login `issuer` and the
   `client` lines come first, then `grant` and `audience`, in either order, then `redirect`, `scope`, `level`, `resource`
-  and `claim`, then `bind` and `profile`, then `for`. A line out of order is reported as `syntax.out-of-order`, and the reading goes on.
+  and `claim`, then `bind` and `profile`, then `for`. A line out of order is reported as `syntax.out-of-order`, and
+  the reading goes on.
 - **A login by requests** has at least one request and at least one `header` (`syntax.missing`). A request of a login
   has at most one `auth` and at most one `expires`.
 - **An `oauth` login** has one `issuer` and one `grant` (`syntax.missing`, `syntax.repeated`), one `client id`
@@ -158,9 +137,11 @@ login it uses. A request of a login has no `fetch with`. After `from` stands the
   (`auth.claim-not-here`). Only a login whose client signs, `client certificate` or `client key`, has `audience token
   endpoint` (`auth.audience-unsigned`), and not under `profile fapi 2` (`auth.audience-fapi`).
 - **The version of FAPI** after `profile fapi` is `2`. Another number is `syntax.expected`.
-- **Naming a login.** A request, a feed, a crawl and a request of a login name at most one login, with `auth name`. In
-  a crawl it is the first line of the block. The name is a login of the specification (`check.unknown-auth`). A
-  function that a request calls uses a login only when it names one itself.
+- **Naming a login.** A request, a feed, a crawl, a request of a journey by requests and a request of a login name at
+  most one login, with `auth name`. In a crawl it is the first line of the block, and elsewhere it is one of the
+  request's lines. The name is a login of the specification (`check.unknown-auth`). A function that a request calls
+  uses a login only when it names one itself. A connector names its logins as
+  [Logins of a connector](#logins-of-a-connector) says.
 - **Method words in a login.** In a login by requests, a method word followed by a value starts a request of the
   login, which has no name: `post "/token" {`.
 - **Conformance.** A word of `auth` needs `auth 1` on the `uses` line, and a login by requests needs `api` there too
@@ -352,10 +333,11 @@ writes, and passes.
 
 The operator binds each credential, by the name the text gives it, to the issuers it may go to:
 `data.collector.credentials.<name>.issuers`, the issuers separated by commas or spaces, each written as the login
-writes it. At the start of a run, before anything is sent, the credential of every `oauth` login, and its refresh
-token, must be bound to the login's issuer. A login whose issuer is not among those of its credential, or whose
-credential has no binding, fails the run with a message that names the login and the credential, never the issuer. A
-text therefore cannot send a bundle, a key or a secret to an issuer the operator did not name.
+writes it. At the start of a run, before anything is sent, the credential of every `oauth` login the text declares,
+and its refresh token, must be bound to the login's issuer, whether a line names the login or not. A login whose
+issuer is not among those of its credential, or whose credential has no binding, fails the run with a message that
+names the login and the credential, never the issuer. A text therefore cannot send a bundle, a key or a secret to an
+issuer the operator did not name.
 
 ```properties
 data.collector.credentials.example-signing-key.issuers=https://login.example.org/tenant
@@ -394,7 +376,7 @@ The token request is a form of `grant_type=urn:ietf:params:oauth:grant-type:jwt-
 The grant is the client's proof, and the request carries no other client authentication. The grant is signed, so the
 client line is `client certificate` or `client key` (`auth.client-proof`).
 
-```text
+```dc
   auth maskinporten oauth {
     issuer "https://test.maskinporten.no/"
     client id setting 'maskinporten.clientId'
@@ -543,7 +525,7 @@ a client signs, and dc signs so by default. RFC 7523 as first published let the 
 some issuers still read that one alone: their documentation names the token endpoint as the `aud` of a client
 assertion. No field of the metadata says which one an issuer reads, so the text says it:
 
-```text
+```dc
   auth tenant oauth {
     issuer "https://login.example.org/tenant/v2.0"
     client id setting 'tenant.clientId'
@@ -693,12 +675,40 @@ is optional and holds only `for` lines. [A login from a journey](journey.md#a-lo
 runs once, is never run again in the run, needs an encrypted topic, and fails the run with `journey.no-session` when the
 browser holds no cookie for its origins.
 
+## Logins of a connector
+
+A connector is a feature a plug-in gives, such as
+[`sharepoint 1`](../../plugins/connector-sharepoint/docs/sharepoint.md), whose function walks one product.
+[Connectors](../user/connectors.md) tells how a text uses one. A connector takes the line `auth name` into its block,
+as a crawl does: the login of the block, whose session goes to the origin of the source's URL and to the origins the
+login lists with `for`. A word of a connector may also have a slot of the kind `login` ([Slots](#slots)), which names
+another login, such as `sharepoint-rest` in SharePoint's line `site-permissions items with auth sharepoint-rest`. A
+connector with such a slot builds on `auth`, so its text names `auth 1` on its uses line.
+
+```dc
+  sharepoint contoso {
+    auth entra
+    sites all
+    site-permissions items with auth sharepoint-rest
+  }
+```
+
+- **The block's login** is a login of the specification (`check.unknown-auth`, at the field `login` of the
+  connector's address).
+- **A login in a slot** is a login of the specification (`connector.unknown-login`). A login in a slot other than the
+  block's own lists its origins with `for` (`connector.login-origins`): it goes only to those origins, never to the
+  source's, whose credential is the block's login.
+- **In a run** each request of the connector goes with the login it names, and only to the origins that login may go
+  to (`connector.origin`). A `401` runs that login again, and no other. A request that names a login the block names
+  neither in its `auth` line nor in a slot fails the run (`connector.login`).
+
 ## A login that uses another
 
 A request of a login may name another login with `auth`. It is then sent with that login's session, and that login runs
-first. In [the example](#an-example), the exchange of `altinn` sends Maskinporten's token to Altinn. A login may use
-another, never one that uses it: logins that use each other in a ring, a login that uses itself among them, are refused
-with `auth.cycle`, at the first of them. [Logins](../user/logins.md#a-login-that-uses-another) shows the diagnostic.
+first. In [the example](#an-example), the exchange of `platform` sends Maskinporten's token to the platform. A login
+may use another, never one that uses it: logins that use each other in a ring, a login that uses itself among them,
+are refused with `auth.cycle`, at the first of them. [Logins](../user/logins.md#a-login-that-uses-another) shows the
+diagnostic.
 
 ## When a login runs, and renewal
 
@@ -780,13 +790,13 @@ session only to the login's origins ([Security](../user/security.md#redirects-an
 dc checks the logins of a text with the checks of [`api`](api.md), which check a request of a login as a request
 function's, and these:
 
-- a request, a feed, a crawl or a request of a login that names a login the specification does not have
-  (`check.unknown-auth`), or whose URL, as its text writes it, goes to an origin its login is not for
-  (`check.not-for-host`);
+- a request, a feed, a crawl, a request of a journey by requests, a request of a login or a connector that names a
+  login the specification does not have (`check.unknown-auth`), or whose URL, as its text writes it, goes to an
+  origin its login is not for (`check.not-for-host`);
 - a `for` line written whole that is not an origin (`check.not-an-origin`);
 - logins that use each other in a ring (`auth.cycle`, at the first of them);
-- a login from or through a name that is not a journey of the specification (`auth.not-a-journey`), and a journey that
-  a login of the authorization code grant goes through and that another login goes through or is from
+- a login from or through a name that is not a journey in a browser of the specification (`auth.not-a-journey`), and
+  a journey that a login of the authorization code grant goes through and that another login goes through or is from
   (`auth.journey-taken`);
 - a redirect URI written whole that dc cannot catch (`auth.not-a-redirect`), and one whose query names `state`,
   `code`, `iss` or `error`, which the issuer's answer adds (`auth.redirect-query`);
@@ -798,7 +808,9 @@ function's, and these:
 - `audience token endpoint` in a login whose client line is `client secret` or `client tls`, which signs nothing
   (`auth.audience-unsigned`);
 - under `profile fapi 2`, a grant FAPI 2.0 does not take (`auth.fapi-grant`), a client secret
-  (`auth.fapi-client-proof`), no `bind` (`auth.fapi-unbound`), or `audience token endpoint` (`auth.audience-fapi`).
+  (`auth.fapi-client-proof`), no `bind` (`auth.fapi-unbound`), or `audience token endpoint` (`auth.audience-fapi`);
+- a login in a slot of a connector that the specification does not have (`connector.unknown-login`), or that is not
+  the block's own and lists no origin with `for` (`connector.login-origins`).
 
 The reading of the text reports what the model cannot hold, before these checks: `auth.missing-line`,
 `auth.client-proof` for no proof or two, `auth.duplicate-claim` and `auth.not-for-grant`.

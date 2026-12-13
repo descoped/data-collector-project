@@ -1,28 +1,33 @@
 ---
 title: "Running dc"
-description: "The image, the stack, plug-ins, browsers, the store of host state, health, metrics and logs."
-order: 8
+description: >-
+  The image, the stack, plug-ins, browsers, the store of host state, health, metrics, logs, a topic as files, checks
+  and the draft command.
+order: 10
 section: Operate
 ---
 
 # Running Data Collector
 
 This document is about running Data Collector (dc): the parts of a running dc, the container image and what is where
-in it, the stack of the repository, starting and stopping, adding plug-ins, the browsers that crawls and
-journeys use, the store of host state, health, metrics, logs, the integrity check and recovery, and the check of a
-specification file in the image. It is for people who run dc, for themselves or for others. The configuration keys it
-names are described in [Configuration](configuration.md), and what dc protects and how in [Security](security.md).
+in it, the stack of the repository and the compose setups of `examples/`, starting and stopping, the plug-ins the
+image ships and adding others, the browsers that crawls and journeys use, the store of host state, health, metrics,
+logs, the integrity check and recovery, and the image's two commands that run no server: the check of a specification
+file and the draft from an API document. It is for people who run dc, for themselves or for others. The configuration
+keys it names are described in [Configuration](configuration.md), and what dc protects and how in
+[Security](security.md).
 
 ## About what is shown
 
-- The commands were run against the debug image, built from the repository as `data-collector:dev`, on a port of its
-  own. The addresses are written with the default port, 9990; nothing else differs.
+- The commands were run against the debug image built from the repository, tagged here `data-collector:dev`, on a
+  port of its own and with a container name of its own. The addresses are written with the default port, 9990, and the
+  container is called `dc`; nothing else differs.
 - A line of the log is shown with its time, its thread, its level, its logger and its message, as the image's log
   configuration writes it. A line longer than this page allows is broken here, and the rest is indented.
 - An answer of the server is shown with its status line, the headers that matter and its body.
 - The runs with a shared store of host state used PostgreSQL 18.
-- The tasks of the runs used the specification `collectors/brreg/specs/enhetsregisteret-test-spec.dc`, which reads the public
-  API of Enhetsregisteret, with a small `limit`.
+- The tasks of the runs used the specification `collectors/brreg/specs/enhetsregisteret-test-spec.dc`, which reads the
+  public API of Enhetsregisteret, with a small `limit`.
 
 ## The parts of a running dc
 
@@ -35,9 +40,9 @@ the parts the configuration chooses:
 | The [content store](../glossary.md#content-store) | Where the topics are written. | In the image: `rawdata`, the default, which writes through a provider of its own to memory, files, PostgreSQL, Google Cloud Storage or Amazon S3; and `discarding`, which drops the content. |
 | The [store of host state](../glossary.md#store-of-host-state) | What the [host limiter](../glossary.md#host-limiter) learned of each host, a [block](../glossary.md#block) in force, and what was spent of each budget of a host. | `local`, a database in the server's data directory, by default; `postgres`, for several instances. |
 | The integrity check indexes | One index of each topic that was checked. | The server's data directory. |
-| A secret store | Where the server's bearer token, the content encryption keys, certificate bundles and the secrets of specifications are read. | Mounted files, Google Secret Manager or AWS Secrets Manager. |
-| The browsers | Lightpanda, which renders pages for the fetcher `browser`; Chromium behind an egress proxy, for [journeys](../glossary.md#journey). | Containers of their own, never in dc's image. |
-| [Plug-ins](../glossary.md#plug-in) | Query languages, functions, signers, fetchers, connectors, content stores, stores of host state and readers of API documents of your own or of others; the image ships those of this repository. | A folder of the image, `/opt/dc/plugins`. |
+| A secret store | Where the server's bearer token, the content encryption keys, certificate bundles, the password of the store of host state `postgres` and the secrets of specifications are read. | Mounted files, Google Secret Manager or AWS Secrets Manager; a local file for development. |
+| The browsers | [Lightpanda](../glossary.md#lightpanda), which renders pages for the fetcher `browser`; Chromium behind an [egress proxy](../glossary.md#egress-proxy), for [journeys](../glossary.md#journey). | Containers of their own, never in dc's image. |
+| [Plug-ins](../glossary.md#plug-in) | Query languages, functions, signers, fetchers, connectors, content stores, stores of host state and readers of API documents. | Those of this repository in the image, beside dc's own jars. Those of others in a folder of the image, `/opt/dc/plugins`. |
 
 ```mermaid
 flowchart LR
@@ -81,8 +86,8 @@ docker build -t data-collector:debug --target debug data-collector-server
 `just image distroless` the others). [The stack](#the-stack) builds its own, `data-collector:dev`.
 
 A release publishes the three variants on Docker Hub as `descoped/data-collector`, each for amd64 and arm64, with an
-SBOM and the provenance of its build, and signed with cosign ([Releasing](../releasing.md)). dc is not released yet:
-4.0.0 is to be the first release, and until then you build the image yourself, as above.
+SBOM and the provenance of its build, and signed with cosign ([Releasing](../releasing.md)). dc is not released yet,
+and until then you build the image yourself, as above.
 
 | Tags | Variant |
 |---|---|
@@ -94,8 +99,8 @@ The tags `X.Y`, `X` and `latest` move to every release. Each image is signed by 
 identity of the release workflow on GitHub, so every tag of it carries the signature. To check one:
 
 ```sh
-cosign verify descoped/data-collector:X.Y.Z \
-  --certificate-identity-regexp '^https://github.com/descoped/data-collector-project/.github/workflows/release.yml@refs/heads/master$' \
+identity='^https://github.com/descoped/data-collector-project/.github/workflows/release.yml@refs/heads/master$'
+cosign verify descoped/data-collector:X.Y.Z --certificate-identity-regexp "$identity" \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
 ```
 
@@ -106,33 +111,44 @@ What is in each image:
 - The C library glibc, OpenSSL 3, CA certificates and time zones, from Google's distroless images of Debian 13, and
   in the regular and the debug image busybox in `/busybox`. No package manager. Every image the build starts from is
   named by its digest.
-- dc in `/opt/dc` with every plug-in of the repository: the content store `rawdata` with its providers `memory`,
-  `filesystem`, `postgres`, `gcs` and `s3`, and the content store `discarding`; the query language `css`; the fetcher
-  `browser`; the connector `sharepoint`; the store of host state `postgres`; the readers of API documents `odata` and
-  `openapi`; and the secret store providers `mounted`, `safe-configuration`, `google-secret-manager` and
-  `aws-secrets-manager`. `rawdata` is the content store unless `data.collector.content.store` names another, and the store of host
-  state is `local` unless `data.collector.limits.store` names another: the plug-ins that are not named do nothing.
+- dc in `/opt/dc` with every plug-in of the repository, each a jar beside dc's own in `/opt/dc/lib`:
+  - the content store `rawdata`, with its providers `memory`, `filesystem`, `postgres`, `gcs` and `s3`, and the
+    content store `discarding`;
+  - the query language `css`;
+  - the fetcher `browser`, which drives Lightpanda and Chromium ([The browsers](#the-browsers));
+  - the connector `sharepoint 1` ([Connectors](connectors.md));
+  - the store of host state `postgres` ([Several instances](#several-instances-postgres));
+  - the readers of API documents `odata` and `openapi`, which the draft command uses
+    ([Drafting from an API document](#drafting-from-an-api-document)).
+- The secret store providers `mounted`, `safe-configuration`, `google-secret-manager` and `aws-secrets-manager`.
 - No script. `java` is the process of the container, so the signal that stops the container reaches it.
+
+The plug-ins the image ships are used only where they are chosen. `rawdata` is the content store unless
+`data.collector.content.store` names another, and the store of host state is `local` unless
+`data.collector.limits.store` names another. A query language, the fetcher and the connector are used by the
+specifications whose `uses` line names them, and a reader of API documents only by the draft command. `GET /language`
+lists the features of the language the server has, those of every plug-in among them
+([Adding plug-ins](#adding-plug-ins) shows it).
 
 ### What is where
 
 | Path | What it holds | Who can write it |
 |---|---|---|
-| `/opt/dc` | The working directory: the jars (`lib`, `classpath`), the arguments of `java` for the server (`java.args`), for the check of specification files (`check.args`) and for the draft from an API document (`draft.args`), the image's defaults (`application-defaults.properties`) and a log configuration that writes JSON (`log4j2-logstash.xml`). | root only |
+| `/opt/dc` | The working directory: the jars (`lib`, the modules of dc, of its plug-ins and of the libraries that are modules; `classpath`, the libraries that are not), the arguments of `java` for the server (`java.args`), for the check of specification files (`check.args`) and for the draft from an API document (`draft.args`), the image's defaults (`application-defaults.properties`) and a log configuration that writes JSON (`log4j2-logstash.xml`). | root only |
 | `/opt/dc/plugins` | The folder of the plug-ins of others, empty. See [Adding plug-ins](#adding-plug-ins). | root only |
 | `/conf` | The configuration files, a declared volume. | the user `dc` |
-| `/certs` | Certificate bundles, a declared volume. | the user `dc` |
-| `/var/lib/dc` | The server's data directory and home: the log file `application.log`, the integrity check indexes and the local store of host state in `lmdb`, and the files of the dump of a topic in `storage`. | the user `dc` and the group root |
+| `/certs` | Certificate bundles, a declared volume. The server reads them only when `data.collector.certs.directory` is `/certs`. | the user `dc` |
+| `/var/lib/dc` | The server's data directory and home: the log file `application.log`, the integrity check indexes and the local store of host state in `lmdb`, and the files of a topic in `storage` ([A topic as files](#a-topic-as-files)). | the user `dc` and the group root |
 | `/rawdata` | A directory for the files of a content store. No key points at it by default. | the user `dc` and the group root |
 
 The image's defaults, in `/opt/dc/application-defaults.properties`, name the folder of the plug-ins
 (`data.collector.plugins.directory`), the directory of the indexes (`data.collector.lmdb.directory`) and
-the directory of the dump (`data.collector.dump.directory`).
+the directory of a topic's files (`data.collector.dump.directory`).
 
 This is the image as it ran:
 
 ```console
-$ docker exec dc-ops-doc sh -c 'id; pwd; ls /opt/dc; ls /var/lib/dc /var/lib/dc/lmdb'
+$ docker exec dc sh -c 'id; pwd; ls /opt/dc; ls /var/lib/dc /var/lib/dc/lmdb'
 uid=10001(dc) gid=10001(dc) groups=10001(dc)
 /opt/dc
 application-defaults.properties
@@ -149,7 +165,7 @@ lmdb
 
 /var/lib/dc/lmdb:
 _host-limits
-$ docker exec dc-ops-doc touch /opt/dc/x
+$ docker exec dc touch /opt/dc/x
 touch: /opt/dc/x: Permission denied
 ```
 
@@ -161,7 +177,8 @@ touch: /opt/dc/x: Permission denied
   644. A file named by a relative path is a file under `/opt/dc` and cannot be written. Give a heap dump or a flight
   recording a path under `/var/lib/dc` or `/tmp`.
 - It listens on port 9990 (`data.collector.server.port`). Port 9992 is declared for JMX, which is off.
-- The image declares no health check. Whoever runs it asks the [health endpoints](#health).
+- The image declares no health check. Whoever runs it asks the [health endpoints](#health), with the bearer token,
+  as the stack does ([The stack](#the-stack)).
 - Nothing in `/var/lib/dc` is a declared volume. Mount a volume there to keep the store of host state and the
   integrity check indexes when the container is replaced.
 
@@ -172,8 +189,8 @@ The server reads its configuration from these sources, a later one winning for a
 1. `application-defaults.properties` in the server, then the image's file of the same name in `/opt/dc`.
 2. `/conf/application-defaults.properties`, `/conf/application.properties` and `/conf/application-override.properties`,
    each when it is there.
-3. Every environment variable whose name starts with `DC_`, as the key after the prefix: `DC_data.collector.server.port` sets
-   `data.collector.server.port`.
+3. Every environment variable whose name starts with `DC_`, as the key after the prefix:
+   `DC_data.collector.server.port` sets `data.collector.server.port`.
 4. Every system property, given with `-D` in `JAVA_TOOL_OPTIONS`.
 
 Values are taken as they are written. [Configuration](configuration.md) has the rules and every key.
@@ -184,22 +201,23 @@ The image reads these environment variables besides the `DC_` ones:
 |---|---|---|
 | `JAVA_TOOL_OPTIONS` | no | Options of the JVM and system properties, such as `-Xmx2g` or `-Dlog4j2.configurationFile=/conf/log4j2.xml`. Every `java` of the image reads it, the tools of the debug image too. |
 | `JDK_JAVA_OPTIONS` | no | Options of the JVM that only the `java` that starts dc reads. Use it for options that open a port. |
-| `LOG4J_LEVEL` | no | The level of the log of dc and of everything else: `INFO` when it is not set. The system property `log4j2.level` wins over it. |
+| `LOG4J_LEVEL` | no | The level of the log of dc and of the libraries: `INFO` when it is not set. The rawdata client logs at `INFO` whatever it says. The system property `log4j2.level` wins over it. |
 | `LOG4J_FILE` | `/var/lib/dc/application.log` | The file the default log configuration writes besides the console. |
 | `JAVA_HOME`, `DC_HOME`, `HOME` | `/opt/java`, `/opt/dc`, `/var/lib/dc` | Where Java, dc and the server's home are. |
 
 The secrets client keeps secret values in memory that it locks. A container whose limit of locked memory is too small
 for it fails with `Cannot lock`. Raise the limit (`docker run --ulimit memlock=8388608`, or `ulimits: memlock` in
 compose, as the stack's setup `encrypted` does), or let the guarded memory be swapped with the value `preferred` of the
-key `safe.memory.lock` of the secret store in question, such as `data.collector.content.rawdata.encryption.safe.memory.lock`
-([Configuration](configuration.md)).
+key `safe.memory.lock` of the secret store in question, such as
+`data.collector.content.rawdata.encryption.safe.memory.lock` ([Security](security.md#secret-stores) lists the
+prefixes).
 
 ### Diagnostics with the debug image
 
 The tools of the JDK run in the container and attach to the server, the process with the number 1:
 
 ```console
-$ docker exec dc-ops-doc jcmd 1 VM.version
+$ docker exec dc jcmd 1 VM.version
 1:
 OpenJDK 64-Bit Server VM version 27.0.1.1+4
 JDK 27.0.1.1
@@ -256,21 +274,22 @@ The server does this when it starts, in this order:
 1. It reads the configuration. The configuration is read once; a change needs a new start.
 2. It loads the plug-ins of `/opt/dc/plugins`. One that cannot be loaded stops the start.
 3. It opens the content store, the second content store that recovery writes with, and the store of host state.
-4. It makes its services (tasks, integrity checks, recovery) and its endpoints.
+4. It makes its services (tasks, integrity checks, recovery, and the files of a topic when they are asked for) and its
+   endpoints.
 5. It reads the bearer token, and opens its port. Until then no request is answered.
 
 The server has started when the log says `Server started`. These are lines of a start of the image as it comes:
 
 ```
-22:47:36.011 [main] INFO  UndertowApplication - Initializing Data Collector server ...
-22:47:36.886 [main] INFO  RawdataContentStoreProvider - Content store: rawdata
-22:47:36.886 [main] INFO  RawdataContentStoreProvider - Rawdata client provider: memory
-22:47:36.887 [main] INFO  RawdataContentStoreProvider - Rawdata encryption enabled: false
-22:47:36.896 [dc-host-limits-store] INFO  LmdbEnvironment - Create Lmdb database with numberOfDbs: 3, size: 52428800
-22:47:37.069 [main] INFO  UndertowApplication - Authentication provider: bearer
-22:47:37.098 [main] INFO  UndertowApplication - Started Data Collector. PID 1
-22:47:37.098 [main] INFO  UndertowApplication - Listening on 0.0.0.0:9990
-22:47:37.098 [main] INFO  Server - Server started in 1159ms..
+01:38:30.690 [main] INFO  UndertowApplication - Initializing Data Collector server ...
+01:38:32.080 [main] INFO  RawdataContentStoreProvider - Content store: rawdata
+01:38:32.080 [main] INFO  RawdataContentStoreProvider - Rawdata client provider: memory
+01:38:32.080 [main] INFO  RawdataContentStoreProvider - Rawdata encryption enabled: false
+01:38:32.096 [dc-host-limits-store] INFO  LmdbEnvironment - Create Lmdb database with numberOfDbs: 3, size: 52428800
+01:38:32.749 [main] INFO  UndertowApplication - Authentication provider: bearer
+01:38:32.785 [main] INFO  UndertowApplication - Started Data Collector. PID 1
+01:38:32.785 [main] INFO  UndertowApplication - Listening on 0.0.0.0:9990
+01:38:32.786 [main] INFO  Server - Server started in 2164ms..
 ```
 
 A start that fails ends the process with exit code 1, and the log ends with the reason. A plug-in folder that held
@@ -296,8 +315,9 @@ A message of a start that fails names the key, never its value.
 1. It closes its port. A request after this gets no answer.
 2. It cancels every running task and waits for them, at most `data.collector.worker.stop-timeout` (`PT30S`
    by default) in all.
-3. It stops the integrity checks and waits as long for them, and then the recoveries, as long again.
-4. It closes the content stores, and the store of host state, which writes what the host limiter learned since it
+3. It stops writing the files of a topic, when it writes them, and waits at most a second for that.
+4. It stops the integrity checks and waits as long as for the tasks, and then the recoveries, as long again.
+5. It closes the content stores, and the store of host state, which writes what the host limiter learned since it
    last wrote.
 
 The container then ends with exit code 143. The three waits add up to three times the key, 90 seconds by default.
@@ -311,12 +331,13 @@ specification on the same topic [resumes](../glossary.md#resume) after the last 
 last commit record. [Concepts](concepts.md) tells what a resume keeps. The server does not start the tasks of an
 earlier run again by itself; whoever runs dc submits them again.
 
-In a run a task was submitted and the container was stopped a second later. It stopped within half a second, with
-exit code 143.
+In a run a task was submitted and the container was stopped a second later. `docker stop` returned after 0.64
+seconds, and the container ended with exit code 143.
 
-Not finished: the log of a stop ends with `stopping server`. The logging library stops itself when the process is
-told to stop, at the same time as the server, so what the server does after that line, such as `Cancel worker` and
-`Leaving.. Bye!`, is not written to the console or to the file.
+Not finished: the log of a stop ends with `ShutdownHook triggered..` and Undertow's `stopping server`. The logging
+library stops itself when the process is told to stop, at the same time as the server, so what the server does after
+those lines, such as cancelling its tasks and `Leaving.. Bye!`, is not written to the console or to the file. The
+console then shows `Unable to register Log4j shutdown hook because JVM is shutting down`.
 
 **A full disk.** A task whose content store cannot write fails, and says why. No restart is needed: once there is
 room, a new task on the topic goes on. Its first write uploads what the failed task left on the disk, in order, and the
@@ -350,6 +371,9 @@ opened. A setup is a file next to `compose.yaml` that changes it, named after `j
 | `s3` | `compose.s3.yaml` | The topics in a bucket of Amazon S3: `S3_BUCKET=<bucket> S3_REGION=<region> just up s3`, from a shell with AWS credentials in `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` and `AWS_SESSION_TOKEN`, which the file passes on by name. |
 
 - **The image.** `just up` builds the jars and the image, `data-collector:dev` (the regular variant), each time.
+  `DC_IMAGE` names another image to run.
+- **Ready.** The server's container has a health check that asks `/health/ready` with the token, and `just up` waits
+  until it passes. The browser's has one too, and the server starts once the browser is healthy.
 - **The user.** The server runs as the user who starts it, in group 0 (`DC_USER`, which `just` sets), so what it
   writes in `local/` is that user's.
 - **The token.** `just` makes the bearer token once, as the file `data-collector-server/local/secrets/bearer-token`,
@@ -363,23 +387,29 @@ opened. A setup is a file next to `compose.yaml` that changes it, named after `j
 - **Secrets of the specifications.** `local/secrets/specs` is mounted as `/secrets`, read-only, apart from the
   server's token and content key: a `secret '...'` of a
   specification is a file there named by the secret, read with `data.collector.secrets.provider=mounted` and
-  `data.collector.secrets.mounted.directory=/secrets` in `local/conf/application.properties`.
+  `data.collector.secrets.mounted.directory=/secrets` in `local/conf/application.properties`. Each secret also needs
+  the origins it may go to, `data.collector.credentials.<name>.origins`, or a run that reads it is refused
+  ([Security](security.md#secrets-in-a-specification)).
 - **The ports.** Every port is published on 127.0.0.1 only, so dc and the services beside it are not reached from
   other machines. `DC_PORT`, `DC_JMX_PORT`, `ADMINER_PORT`, `PROMETHEUS_PORT` and `GRAFANA_PORT` move one that is taken
   (`DC_PORT=9991 just up`).
 - **JMX.** `just jmx` restarts the server with remote JMX on port 9992, for VisualVM: no authentication and no TLS, on
-  this machine only.
+  this machine only. Only the debug image has remote JMX, and on any other the server stops as it starts: build it
+  ([The image](#the-image)) and run `DC_IMAGE=data-collector:debug just jmx`.
 - **Stopping.** `just down` stops the stack and keeps `local/` and the volumes; `just clean` removes the volumes and
   `local/rawdata` too.
 
-`just` with no recipe lists every recipe.
+Other recipes work with the stack: `just logs` follows the server's log, `just check <files>` and `just draft <file>`
+run the image's commands on the stack's image ([Checking a specification file](#checking-a-specification-file),
+[Drafting from an API document](#drafting-from-an-api-document)), and `just dev` runs the server from the build
+without Docker, as the image runs it. `just` with no recipe lists every recipe.
 
 ### A crawl through a browser
 
 `examples/compose/crawl` runs dc built from the repository, two Lightpanda browsers of 5 pages each and a small site,
 and a container that runs once: it submits `crawl.dc`, waits until its task has ended and lists what was collected.
 The configuration in `conf/application.properties` writes the topics as Avro files in the volume `rawdata`, names the
-two browsers, and writes the messages of the topic `demo-site` as files too (`data.collector.dump.*`).
+two browsers, and writes the messages of the topic `demo-site` as files too ([A topic as files](#a-topic-as-files)).
 
 ```sh
 ./mvnw -pl data-collector-server -am clean package -DskipTests
@@ -398,32 +428,41 @@ dc is published on `127.0.0.1:9990` (`DC_PORT` moves it), and no browser publish
 `examples/compose/journey` runs dc built from the repository, a Chromium on a network of its own, the egress proxy
 Squid that is the browser's only way out, a small site to log in to, a container that makes the content key and the
 typed password once, and a container that runs `journey.dc` once and says how it ended. It is started the same way,
-in `examples/compose/journey`. The network `browser` is internal: the browser reaches nothing but the proxy, and only
-dc and the proxy are on it besides the browser. [Logins](logins.md) tells how a journey is written.
+in `examples/compose/journey`. The network `browser` is internal: the browser reaches nothing but the proxy. Besides
+the browser, only dc, the proxy and the container that runs `journey.dc` are on it. Its configuration encrypts the
+topic, binds the typed password to the site's origin and lists that origin in
+`data.collector.journey.allowed-origins`. [Logins](logins.md) tells how a journey is written.
 
 ## Adding plug-ins
 
 The image ships the plug-ins of this repository (`rawdata`, `discarding`, `css`, `browser`, `sharepoint`, `postgres`,
-`odata` and `openapi`), so they need nothing added. A plug-in of your own, or of another, adds a query language, a
-provider of functions or signers, a fetcher, a connector, a content store, a store of host state, a processor, an
-engine observer or a reader of API documents. The server loads the plug-ins of the folder `data.collector.plugins.directory`,
-in the image `/opt/dc/plugins`, when it starts. [Configuration](configuration.md) has the key.
+`odata` and `openapi`, see [What is in each image](#the-image)), so they need nothing added. A plug-in of your own, or
+of another, adds a query language, a provider of functions or signers, a fetcher, a connector, a content store, a
+store of host state, a processor, an engine observer or a reader of API documents. The server loads the plug-ins of the
+folder `data.collector.plugins.directory`, in the image `/opt/dc/plugins`, when it starts.
+[Configuration](configuration.md) has the key.
 
-- Each plug-in is a folder of its own in that folder, with its jar and the libraries it brings. The name of the folder
-  is the plug-in's name in the log.
-- A jar directly in the folder of the plug-ins, a folder with no jar, or a plug-in that cannot be loaded stops the
-  start, naming the plug-in. dc starts with all its plug-ins or not at all.
+- Each plug-in is a folder of its own in that folder, with its jar and the libraries it brings, directly in it. The
+  name of the folder is the plug-in's name in the log. A file or folder whose name starts with `.` is passed over.
+- A jar directly in the folder of the plug-ins, a plug-in's folder with no jar, a folder inside a plug-in's folder, or
+  a plug-in that cannot be loaded stops the start, naming the plug-in. dc starts with all its plug-ins or not at all.
+- When the key is not set, or names a folder that is not there, no plug-in is loaded and the start goes on. A key that
+  names a file stops the start.
 - Two plug-ins cannot give the same name, and no plug-in can take a name dc has, one the image ships included.
-- The check of specification files loads the plug-ins the same way, so a specification that uses a plug-in's feature
-  is checked as the server checks it.
+- A plug-in requires no module of dc but its plug-in API, and of Java only the modules the image's runtime holds
+  ([The SDK](../developer/sdk.md#the-modules-of-the-jdk) lists them). One that requires another does not load.
+- The check of specification files and the draft command load the plug-ins the same way, so a specification that uses
+  a plug-in's feature is checked as the server checks it.
 
 A plug-in is code that runs with the server's rights. Install only plug-ins you trust.
 
-Mount the plug-ins on the folder. A plug-in whose libraries dc does not have gets them in its folder beside its jar:
+Mount the plug-ins on the folder. A plug-in whose libraries dc does not have gets them in its folder beside its jar.
+Here the plug-in is the query language `lines` of the repository's plug-in template (`examples/plugin-template`),
+whose jar is `dc-lines-<version>.jar`:
 
 ```sh
 mkdir -p dc-plugins/lines
-cp lines-plugin-*.jar dc-plugins/lines/
+cp dc-lines-*.jar dc-plugins/lines/
 docker run -d --name dc -p 127.0.0.1:9990:9990 -v "$PWD/dc-plugins:/opt/dc/plugins:ro" ... data-collector:dev
 ```
 
@@ -431,13 +470,32 @@ or build an image of your own that holds them:
 
 ```dockerfile
 FROM descoped/data-collector
-COPY lines-plugin-*.jar /opt/dc/plugins/lines/
+COPY dc-lines-*.jar /opt/dc/plugins/lines/
 ```
 
 A plug-in that is loaded from the folder is one line of the log, with what it gives:
 
 ```
-22:48:59.854 [main] INFO  Plugins - Plug-in lines: query language lines
+01:49:59.038 [main] INFO  Plugins - Plug-in lines: query language lines
+```
+
+`GET /language` then lists its feature beside those of dc and of the plug-ins the image ships:
+
+```console
+$ curl -s -H "Authorization: Bearer $TOKEN" http://localhost:9990/language \
+    | jq -r '.features[] | "\(.feature) \(.version) \(.kind)"'
+core 1 core
+api 1 domain
+crawl 1 domain
+journey 1 domain
+auth 1 domain
+css 1 query-language
+jq 1 query-language
+lines 1 query-language
+regex 1 query-language
+xpath 1 query-language
+browser 1 fetcher
+sharepoint 1 connector
 ```
 
 A jar directly in the folder:
@@ -462,7 +520,8 @@ the image; a deployment adds the browsers and two keys. [Crawling](crawling.md) 
 browser.
 
 ```sh
-docker run -d --name lightpanda -e LIGHTPANDA_DISABLE_TELEMETRY=true \
+docker network create crawl
+docker run -d --name lightpanda --network crawl -e LIGHTPANDA_DISABLE_TELEMETRY=true \
   lightpanda/browser:1.0.7@sha256:7572ed0f6b9e40082bccdc9b7a5d70958f2fb4ab84741419271e1d45919fbc28 \
   /bin/lightpanda serve --host 0.0.0.0 --port 9222 --cdp-max-connections 5 --block-private-networks \
   --advertise-host lightpanda
@@ -471,6 +530,9 @@ docker run -d --name lightpanda -e LIGHTPANDA_DISABLE_TELEMETRY=true \
 - `--advertise-host` is the name dc reaches the browser by, the host of its URL in `data.collector.browser.endpoints`.
   Lightpanda refuses a connection under another name. So each browser is a service of its own, with a name of its own,
   and replicas behind one name do not work.
+- `--network crawl` puts the browser on a network made with `docker network create`, where containers reach each
+  other by name. Put dc's container there too (`docker network connect crawl dc`). On Docker's default network a
+  name does not resolve.
 - `--block-private-networks` keeps the pages from private addresses. dc checks the address of each request of a page
   with its [address guard](../glossary.md#address-guard), and Lightpanda checks again the address it connects to. A
   site on a private network that dc may reach is let through with `--block-cidrs -<address>/32`, as
@@ -480,8 +542,11 @@ docker run -d --name lightpanda -e LIGHTPANDA_DISABLE_TELEMETRY=true \
 - `LIGHTPANDA_DISABLE_TELEMETRY=true` stops Lightpanda from sending usage data.
 
 The keys: `data.collector.browser.endpoints` lists the browsers (`ws://lightpanda:9222/`),
-`data.collector.browser.slots-per-endpoint` the pages of each, and `data.collector.browser.page-requests` the most
-requests a page may make. [Configuration](configuration.md) has them.
+`data.collector.browser.slots-per-endpoint` the pages of each (5 by default), and
+`data.collector.browser.page-requests` the most requests a page may make besides its document (100 by default).
+[Configuration](configuration.md) has them. Each request a page makes waits for dc's host limiter as dc's own requests
+do, and counts against the limits of its host
+([Crawling](crawling.md#pages-made-by-scripts-the-browser)).
 
 ### Chromium behind an egress proxy, for journeys
 
@@ -497,7 +562,8 @@ docker run -d --name chromium --network browser --restart always \
 
 - **Restart.** Run each browser with `restart: always` in compose, or as a Deployment. Docker waits longer before each
   restart of a container that ran less than ten seconds, so journeys in quick succession wait for the browser. More
-  browsers, each an endpoint of `data.collector.browser.chromium.endpoints`, take more sessions at once.
+  browsers, each an endpoint of `data.collector.browser.chromium.endpoints` (its `http://` URL with host and port,
+  such as `http://chromium:9222`), take more sessions at once.
 - **The network.** Put the browser on a network of its own that reaches nothing but the egress proxy (in compose,
   `internal: true`), and publish its port nowhere.
 - **The egress proxy.** It is the session's only way out. dc sets it on each session
@@ -509,13 +575,15 @@ docker run -d --name chromium --network browser --restart always \
 - **The origins.** List the origins of each journey in `data.collector.journey.allowed-origins`, as the proxy lists
   their hosts. dc refuses a journey that opens or waits for another origin before a browser opens.
 - **Encryption.** A journey that gives a login its session runs only to an encrypted topic, so the content store needs
-  its keys (`data.collector.content.rawdata.encryption.keys`). [Security](security.md) tells how the keys and a typed secret are given.
+  its keys (`data.collector.content.rawdata.encryption.keys`). [Security](security.md#encryption-of-content) tells how
+  the keys are given, and [Logins](logins.md#typed-secrets) how a secret the journey types is.
 
 ## The store of host state
 
 The host limiter of the server decides how many requests go to each host at once, and how fast. What it learned of a
-host, and a block of the host, are kept in the store of host state, so they outlive a restart of the server. A block
-still in force after a start holds. [Concepts](concepts.md) tells what the limiter does as a user meets it.
+host, a block of the host, and what was spent of each [budget](../language/api.md#budgets-and-costs) of the host's
+units are kept in the store of host state, so they outlive a restart of the server. A block still in force after a
+start holds. [Concepts](concepts.md) tells what the limiter does as a user meets it.
 
 ### One instance: `local`
 
@@ -545,8 +613,8 @@ check of its topic ([Integrity check and recovery](#integrity-check-and-recovery
 this message: a volume dc may not write, a full disk or a read-only file system stops the start with LMDB's own error,
 and the store is whole once that is mended.
 
-`data.collector.limits.hosts-kept` is the most hosts it keeps; a host whose budget instances share now is never dropped
-for it.
+`data.collector.limits.hosts-kept` is the most hosts it keeps (10000 by default), the one written longest ago dropped
+first; a host whose budget instances share now is never dropped for it.
 
 ### Several instances: `postgres`
 
@@ -573,9 +641,15 @@ data.collector.limits.postgres.secrets.mounted.directory=/secrets
 `data.collector.limits.postgres.ssl-mode` says otherwise. [Configuration](configuration.md) has every key of the store.
 
 At its first start on a database the store makes its tables, `dc_host_budgets`, `dc_host_leases` and
-`dc_host_limits_version`. The user needs `CREATE` on the schema the first time, and `SELECT`, `INSERT`, `UPDATE` and
-`DELETE` on the tables after. A database whose tables are of another version stops the start. The plug-in with a
-setting left out stops the start too, naming the keys:
+`dc_host_limits_version`, in `data.collector.limits.postgres.schema` or the user's search path. The user needs
+`CREATE` on the schema and `SELECT`, `INSERT`, `UPDATE` and `DELETE` on the tables. A database whose tables are of
+another version stops the start.
+
+Not finished: the store asks to make its tables at every start, so the user needs `CREATE` on the schema at every
+start, also when the tables are there. A user without it stops the start with `The store of host state postgres
+failed (SQL state 42501)`.
+
+The plug-in with a setting left out stops the start too, naming the keys:
 
 ```
 Exception in thread "main" java.lang.IllegalArgumentException: Provider 'postgres' is missing configuration:
@@ -585,14 +659,14 @@ Exception in thread "main" java.lang.IllegalArgumentException: Provider 'postgre
 A start with the store opened:
 
 ```
-22:49:27.353 [main] INFO  PostgresHostStateStore - The store of host state postgres is open, its tables of version 2
+01:43:39.306 [main] INFO  PostgresHostStateStore - The store of host state postgres is open, its tables of version 2
 ```
 
 How the instances share:
 
 - **The budget** of a host is the strictest of the ceiling a block left and the `at most n at once` of the tasks of
-  every instance on the host. While neither is set, nothing is divided, and each instance learns the host from its own
-  answers.
+  every instance on the host, and its spacing the longest that their `at most n per second` or a `crawl-delay` asks.
+  While none of them is set, nothing is divided, and each instance learns the host from its own answers.
 - **Shares.** The budget is divided among the instances that hold a lease, by what each used. An idle instance gives
   its part to the busy ones. The shares never add up to more than the budget.
 - **An instance that stops** gives its leases back. The leases of one that crashes expire three lease periods after
@@ -607,7 +681,7 @@ How the instances share:
 - **Several addresses.** The budget is per host. Instances that send from different addresses each set
   `data.collector.limits.egress` to the name of theirs, so each address has a budget of its own.
 - **The units of a host** (its [budgets](../language/api.md#budgets-and-costs) of units) are one count for each host,
-  whatever `data.collector.limits.egress` says: a quota is the account's, not the address's. Each instance spends
+  whatever `data.collector.limits.egress` says, since a quota belongs to the account. Each instance spends
   only from its [allotment](../glossary.md#allotment) of each budget, which it renews with its lease. An allotment is
   at most what the budget allows on average in two lease periods, and a sixtieth of the budget at once, or more when
   one request costs more. The allotments and what was spent never add up to more than the budget, and what is left
@@ -617,63 +691,91 @@ How the instances share:
   or has been idle, can send its first requests at once, without waiting a lease period for a busy instance to give
   units back. An idle instance keeps its floor until it is dropped after `data.collector.limits.idle` (10 minutes by
   default), so with many instances on one host the busy ones hold less: with k idle instances a busy one holds about the
-  units left less k + 1 floors (600 units a minute and 20 instances, 19 of them idle: floors of 10, and 10 of the 210 a
-  busy instance could hold alone). That costs more renewals, and so more writes to the store, for the busy instance. A
-  budget too small for a floor for each instance goes to the instances that renew first. What an instance spent reaches
-  the store at its renewal. A request whose allotment is spent waits for a renewal, which comes about a second after the
-  last, and for the units within `data.collector.limits.budget-wait`.
+  units left less k + 1 floors. With 600 units a minute and 20 instances, 19 of them idle, each floor is 10 units, and
+  the busy instance has about 400 of the 600. That costs more renewals, and so more writes to the store, for the busy
+  instance. A budget too small for a floor for each instance goes to the instances that renew first. What an instance
+  spent reaches the store at its renewal. A request whose allotment is spent waits for a renewal, which comes about a
+  second after the last, and for the units within `data.collector.limits.budget-wait`.
 - **An instance that crashes** may have spent its allotment: when its lease expires, its allotment counts as spent
   in its window.
-- **When the store cannot be reached**, an instance spends only what is left of its allotment, until its lease would
-  have expired, and then nothing until the store answers again.
-- **What the source says** is left lowers the count for every instance, at the renewal of the instance that read it.
+- **Units while the store cannot be reached.** An instance spends only what is left of its allotment, until its
+  lease would have expired, and then nothing until the store answers again.
+- **What the source says** is left raises the count, once, to the budget less that, for every instance, at the
+  renewal of the instance that read it.
   What another instance spent before the source answered is in what it says, and counts once.
   A hold (a long `Retry-After`) is written to the store at once, the others take it within one lease period, and
   `DELETE /limits/<host>` on any instance ends it for all.
 
-In a run two instances shared one PostgreSQL. The database was stopped while a task ran, and started again 20 seconds
-later. The log of one instance:
+In a run an instance used a store in PostgreSQL 18. A task ran, and then the database was stopped for 20 seconds and
+started again. The log of the instance:
 
 ```
-22:50:00.410 [dc-host-leases] WARN  HostLimiters - The shared store of host state postgres cannot be reached: each
-  host of this instance holds the safe share, one at once, until its lease is renewed (IllegalStateException)
-22:50:30.585 [dc-host-leases] INFO  HostLimiters - The shared store of host state postgres is reached again: the
+01:44:24.200 [dc-host-leases] WARN  HostLimiters - The shared store of host state postgres cannot be reached: each
+  host of this instance holds the safe share, one at once, and spends what is left of its allotments of units, until
+  its lease is renewed (IllegalStateException)
+01:44:50.413 [XNIO-1 task-2] WARN  HostLimiters - The hosts of the store postgres cannot be listed:
+  IllegalStateException
+01:44:54.459 [XNIO-1 task-2] WARN  HostLimiters - The hosts of the store postgres cannot be counted:
+  IllegalStateException
+01:45:10.539 [dc-host-leases] INFO  HostLimiters - The shared store of host state postgres is reached again: the
   leases are renewed
 ```
 
-While the database was away, the task ended `COMPLETED`, `/health/ready` answered `200`, and the section
-`host-state-store` of `/health` said so:
+The two lines in between came from a request to `/health` while the database was away: it could neither list nor
+count the hosts the store keeps. `/health/ready` answered `200`, and the section `host-state-store` of `/health` said
+so:
 
 ```json
 {
-  "store": "postgres",
-  "hosts": -1,
-  "failures": 4,
-  "shared": true,
-  "reachable": false,
-  "fallback": 1,
-  "egress": ""
+  "store" : "postgres",
+  "hosts" : -1,
+  "failures" : 5,
+  "shared" : true,
+  "reachable" : false,
+  "fallback" : 1,
+  "egress" : ""
 }
 ```
 
 `fallback` is the number of hosts in their safe share, and `hosts` is `-1` when the store cannot count them.
-`GET /limits` shows each host's `share`, `instances` and `fallback` ([REST API](rest-api.md)).
+`GET /limits` shows each host's `share`, `instances` and `fallback` ([REST API](rest-api.md#read-the-limits)).
 
 ### Why an instance waits for units
 
 `GET /limits/<host>` on the waiting instance tells how the store shares a host's budgets. The host says
-`"shared": true` and its `egress` when one is set. For each `budgets` entry, `allotment` is what this instance may
-spend now, and `store` is what the store keeps of the budget, read once for the whole host without changing it:
+`"shared" : true` and its `egress` when one is set. For each `budgets` entry, `allotment` is what this instance may
+spend now, and `store` is what the store keeps of the budget, read once for the whole host without changing it
+(`storeRead` says whether that read worked). This is the list `budgets` of one instance on a store in PostgreSQL,
+while a task ran against Enhetsregisteret with `budget 60 per 1m` in its `limits` block:
 
 ```json
-"budgets": [
-  {
-    "window": "1m", "units": 600, "spent": 410, "left": 190,
-    "allotment": { "granted": 10, "spent": 10, "left": 0, "renewedAgoMillis": 640, "expiresInMillis": 29360 },
-    "store": { "counted": 400, "ended": 0, "others": 1, "othersGranted": 190, "unallotted": 0 }
+"budgets" : [ {
+  "window" : "1m",
+  "fixed" : false,
+  "units" : 60,
+  "spent" : 6,
+  "left" : 54,
+  "renewsInMillis" : 29715,
+  "sourceLeft" : null,
+  "heldForMillis" : null,
+  "allotment" : {
+    "granted" : 20,
+    "spent" : 3,
+    "left" : 17,
+    "renewedAgoMillis" : 15584,
+    "expiresInMillis" : 12917
+  },
+  "store" : {
+    "counted" : 3,
+    "ended" : 0,
+    "others" : 0,
+    "othersGranted" : 0,
+    "unallotted" : 37
   }
-]
+} ]
 ```
+
+[REST API](rest-api.md#a-budget-on-a-shared-store) has every field.
 
 Read it in this order:
 
@@ -683,7 +785,8 @@ Read it in this order:
    say why, and they differ. `storeRead` is `false` when the store could not be read for this answer. If `fallback`
    is also `true`, the instance cannot renew its lease and spends only what is left of its allotment. A `false`
    `storeRead` with `fallback` `false` is a read that failed alone (the renewals still work). Look at the store,
-   `/health` section `host-state-store`, and the `WARN` of `HostLimiters`.
+   `/health` section `host-state-store`, and the host limiter's warnings in the log, such as "The shared store of host
+   state ... cannot be reached".
 3. **`allotment.left` is 0 and the lease is live:** the instance spent what it was granted, or was granted none. Every
    live instance is owed a floor of each budget (a sixtieth of it, or an equal part among the instances and one more, if
    that is less), and the others leave it free, so an instance that is granted none, or is granted less than its floor,
@@ -719,21 +822,22 @@ HTTP/1.1 401 Unauthorized
 Connection: keep-alive
 WWW-Authenticate: Bearer realm="data-collector"
 Content-Length: 0
-Date: Tue, 08 Dec 2026 22:47:48 GMT
+Date: Sun, 13 Dec 2026 01:38:39 GMT
 
 $ curl -s -i -H "Authorization: Bearer $(cat secrets/bearer-token)" http://localhost:9990/health/ready
 HTTP/1.1 200 OK
 Connection: keep-alive
 Content-Length: 0
-Date: Tue, 08 Dec 2026 22:47:48 GMT
+Date: Sun, 13 Dec 2026 01:38:39 GMT
 ```
 
 `/health/ready` asks no content store, no store of host state and no browser. A content store or a database that is
 away does not change its answer; the tasks that use it fail, and `/health` and the log say so.
 
 `/health` takes the parameters `config`, `contexts`, `runtime` and `threads`, or `all` for every one, to add the keys
-of the configuration (every value shown as `****`), the endpoints, the runtime and the threads. A start of the image
-as it comes, with the list `modules` cut short here:
+of the configuration (every value shown as `****`), the endpoints, the runtime and the threads. A server that has run
+no task yet, with the list `modules` left out here (one entry for each module of dc, of the plug-ins the image ships
+and of the Descoped libraries, with its version):
 
 ```http
 HTTP/1.1 200 OK
@@ -745,17 +849,11 @@ Content-Type: application/json
     "status" : "RUNNING",
     "host" : "0.0.0.0",
     "port" : 9990,
-    "since" : "2026-12-08T22:47:37.097Z",
-    "now" : "2026-12-08T22:47:52.797Z",
-    "uptime" : "0 days, 0 hours, 0 minutes, 15 seconds, 700 millis"
+    "since" : "2026-12-13T01:50:00.397Z",
+    "now" : "2026-12-13T01:51:07.688Z",
+    "uptime" : "0 days, 0 hours, 1 minutes, 7 seconds, 291 millis"
   },
   "worker-history" : [ ],
-  "modules" : [ {
-    "moduleName" : "io.descoped.dc.api",
-    "groupId" : "io.descoped.dc",
-    "artifactId" : "data-collector-api",
-    "version" : "4.0.0-SNAPSHOT"
-  } ],
   "host-limits" : [ ],
   "host-state-store" : {
     "store" : "local",
@@ -774,7 +872,7 @@ Content-Type: application/json
 - A liveness probe, one that restarts a process that does not answer, asks `/health/alive`.
 - A readiness probe asks `/health/ready`.
 - A task's end is seen in `worker-history` of `/health`, newest first, with its `status`, as the script of
-  `examples/compose/crawl` reads it.
+  `examples/compose/crawl` reads it. It keeps the 25 tasks that ended last, until the server stops.
 
 ## Metrics
 
@@ -786,7 +884,7 @@ does: give Prometheus the token in a file, as the stack's setup `metrics` does w
 |---|---|---|
 | `dc_application_since`, `dc_application_uptime` | | When the server started, in epoch milliseconds, and for how long it has run, in milliseconds. |
 | `dc_worker_started_total`, `dc_worker_finished_total` | `specification`, and `status` | Tasks started, and tasks ended by how they ended. |
-| `dc_client_request_started_total`, `dc_client_request_completed_total`, `dc_client_request_failure_total`, `dc_client_request_retry_total` | `location`, and `statusCode` and `emptyResponse` | Requests to sources: started, answered, failed, tried again. `location` is the scheme, host and port of the URL. |
+| `dc_client_request_started_total`, `dc_client_request_completed_total`, `dc_client_request_failure_total`, `dc_client_request_retry_total` | `location`; `statusCode` and `emptyResponse` on the answered ones | Requests to sources: started, answered, failed, tried again. `location` is the scheme, host and port of the URL. |
 | `dc_client_request_duration` | `location` | A histogram of how long a request took, in seconds. |
 | `dc_pagination_page_total` | `node` | Pages a feed completed, by the feed's name. |
 | `dc_parallel_entry_total` | | Items whose steps started. |
@@ -798,14 +896,18 @@ does: give Prometheus the token in a file, as the stack's setup `metrics` does w
 | `dc_host_budget_wait_total`, `dc_host_budget_ended_total` | `host` | Requests that waited for the units of a budget, and tasks whose work on a host a budget ended (`data.collector.limits.budget-wait`). |
 
 The metrics of tasks and hosts appear once a task has run. The metrics of the JVM and the process (`jvm_*`,
-`process_*`) are there too, unless `data.collector.metrics.jvm.disabled=true`. After a task of 5 entries:
+`process_*`) are there too, unless `data.collector.metrics.jvm.disabled=true`. After a task of 5 entries, some of
+dc's lines:
 
 ```
 dc_client_request_completed_total{emptyResponse="false",location="https://data.brreg.no",statusCode="200"} 1.0
 dc_client_request_started_total{location="https://data.brreg.no"} 1.0
+dc_content_stream_buffer_pagination_entry_count_total{topic="enhetsregister"} 5.0
 dc_content_stream_pagination_entry_publish_position_count_total{topic="enhetsregister"} 5.0
+dc_content_stream_pagination_page_publish_count_total{topic="enhetsregister"} 1.0
 dc_host_in_flight{host="data.brreg.no"} 0.0
-dc_host_limit{host="data.brreg.no"} 14.0
+dc_host_limit{host="data.brreg.no"} 26.0
+dc_host_spacing_seconds{host="data.brreg.no"} 0.0
 dc_pagination_page_total{node="enheter"} 1.0
 dc_parallel_entry_total 5.0
 dc_worker_finished_total{specification="Enhetsregisteret",status="COMPLETED"} 1.0
@@ -818,7 +920,8 @@ No label holds a URL's path, a query or a header.
 
 The server writes its log to the console and to the file `LOG4J_FILE`, in the image `/var/lib/dc/application.log`,
 each line with its time, its thread, its level, its logger and its message. The level is `INFO`, which `LOG4J_LEVEL`
-or the system property `log4j2.level` changes. The file grows for as long as the container lives; it is not rotated.
+or the system property `log4j2.level` changes for every logger but the rawdata client's. The file grows for as long as
+the container lives; it is not rotated.
 
 The image also holds a configuration that writes every event to the console as one line of JSON, with the time in
 milliseconds and a field `timeZone` of `UTC`, and no file:
@@ -831,9 +934,21 @@ A configuration of your own is mounted in `/conf` and named the same way.
 
 What never appears in the log: a secret, a value of the configuration, the value of an `Authorization` header or of
 another secret header, and what a login gives. A URL is logged with what a secret, a setting or a call wrote in it
-masked. [Security](security.md) has the whole list. The task setting `debug=true` writes each response a task fetches
-to the log at `INFO`, its document included, with its URL and its secret values masked. A document may hold what the
-source holds about people, so use `debug` with data you may keep in a log.
+masked. [Security](security.md#what-never-reaches-a-log-or-an-answer) has the whole list. The task setting
+`debug=true` writes each response a task fetches to the log at `INFO`, its document included, with its URL and its
+secret values masked, and `LOG4J_LEVEL=DEBUG` writes the body of each failed answer. A document may hold what the
+source holds about people, so use `debug` and the level `DEBUG` with data you may keep in a log.
+
+## A topic as files
+
+The server can write each message of one topic as files as well, for reading what was collected without a rawdata
+client. It does so when `data.collector.dump.enabled=true` and `data.collector.dump.topic` names the topic. The files
+go to `data.collector.dump.directory`, in the image `/var/lib/dc/storage`: a folder for the topic, in it a folder for
+each position, and in that a file for each part of the message, named by the part and given a suffix for the kind of
+content its bytes show. A character of a position or a part other than a letter, a digit, `.`, `-`, `*` and `_` is
+encoded in the file name, so no name leaves the folder. The setup `examples/compose/crawl` writes the topic
+`demo-site` this way ([A crawl through a browser](#a-crawl-through-a-browser)). [Configuration](configuration.md) has
+the keys.
 
 ## Integrity check and recovery
 
@@ -847,7 +962,8 @@ store from its first message, keeping each position and message id in an index i
 `data.collector.lmdb.directory`, in the image `/var/lib/dc/lmdb/<topic>`. It ends at the topic's
 last message, when no message comes for `data.collector.integrity-check.timeout` (`PT15S` by default), or
 when it is stopped with `DELETE /check-integrity/<topic>`. Its report is written in `report` under the index. One check
-of a topic runs at a time. A check of a topic of 5 entries:
+of a topic runs at a time, and a check and a recovery do not work on the same topic at once: the one asked for second
+is answered `409 Conflict`. A check of a topic of 5 entries:
 
 ```console
 $ curl -s -i -X PUT -H "Authorization: Bearer $TOKEN" http://localhost:9990/check-integrity/enhetsregister | head -1
@@ -856,18 +972,18 @@ $ curl -s -H "Authorization: Bearer $TOKEN" http://localhost:9990/check-integrit
 {
   "topic" : "enhetsregister",
   "status" : "CLOSED",
-  "started" : "2026-12-08T22:51:07.773Z",
-  "ended" : "2026-12-08T22:51:07.781Z",
-  "since" : "0 days, 0 hours, 0 minutes, 0 seconds, 8 millis",
+  "started" : "2026-12-13T01:41:45.786Z",
+  "ended" : "2026-12-13T01:41:45.792Z",
+  "since" : "0 days, 0 hours, 0 minutes, 0 seconds, 6 millis",
   "firstPosition" : "916627939",
   "lastPosition" : "989061593",
   "currentPosition" : "989061593",
   "checkedPositions" : 5,
-  "averageCheckedPositionsPerSecond" : 625.0,
+  "averageCheckedPositionsPerSecond" : 833.34,
   "duplicatePositions" : 0,
   "affectedPositions" : 0
 }
-$ docker exec dc-ops-doc ls -R /var/lib/dc/lmdb
+$ docker exec dc ls -R /var/lib/dc/lmdb
 /var/lib/dc/lmdb:
 _host-limits
 enhetsregister
@@ -882,7 +998,7 @@ lock.mdb
 report
 
 /var/lib/dc/lmdb/enhetsregister/report:
-01a257da-8281-7efb-a676-c9f4fb92ed3f.json
+01a26d10-2abd-7a48-a12f-4071cd8b1988.json
 summary.json
 ```
 
@@ -897,15 +1013,20 @@ Use the integrity check when a topic must be known to hold each position once: a
 content store, or before a system that requires each position once reads the topic. Use recovery when the check found
 a duplicate.
 
+Not finished: the integrity check and the topic's files ([A topic as files](#a-topic-as-files)) read a topic through
+one reader. A check of the topic the server writes as files counts no position, ends `CLOSED` after
+`data.collector.integrity-check.timeout`, and stops the files until the server restarts. Check a topic while the files
+are written of another one, or with `data.collector.dump.enabled` off.
+
 The indexes and reports stay in `/var/lib/dc/lmdb` until the next check of the same topic removes them. The server
 keeps the checks and recoveries since its start in memory; after a restart only their directories are listed.
 
 ## Checking a specification file
 
-The image has a second command, which checks specification files as `PUT /tasks` would and runs nothing: no server, no
-port, no topic, no connection and no bearer token. It is `java` with the arguments in `/opt/dc/check.args`, so it works
-in the distroless image too, which has no shell. The file `broken.dc` of this run held a specification with no
-function:
+The image has a second command, which checks specification files as `POST /specifications/validate` checks a
+specification, and runs nothing: no server, no port, no topic, no connection and no bearer token. It is `java` with the
+arguments in `/opt/dc/check.args`, so it works in the distroless image too, which has no shell. The file `broken.dc`
+of this run held a specification with no function:
 
 ```dc
 specification broken "x" {
@@ -919,7 +1040,7 @@ $ docker run --rm -v "$PWD/enhetsregisteret-test-spec.dc:/spec.dc:ro" -v "$PWD/b
     --entrypoint java data-collector:dev @/opt/dc/check.args /spec.dc /broken.dc; echo "exit $?"
 /spec.dc: valid
 /broken.dc: ERROR syntax.missing (specification) [0-13] at /broken.dc:1:1: the specification has no function (get,
-  post, put, delete, feed, crawl, journey), which it must have
+  post, put, delete, feed, crawl, journey, sharepoint), which it must have
 exit 1
 ```
 
@@ -939,7 +1060,39 @@ $ docker run --rm --entrypoint java data-collector:dev @/opt/dc/check.args /noth
 exit 2
 ```
 
-The check loads the plug-ins the image ships and those of `/opt/dc/plugins`, so mount the others there as for the server. It reads the configuration
-for the folder of the plug-ins alone. Its log has warnings and errors only, on standard error, whatever log
-configuration `JAVA_TOOL_OPTIONS` names. `POST /specifications/validate` checks a specification the same way on a
-running server ([REST API](rest-api.md)).
+The check loads the plug-ins the image ships and those of `/opt/dc/plugins`, so mount the others there as for the
+server. It reads the configuration for the folder of the plug-ins alone, so it does not see whether the server has a
+setting a specification reads. Its log has warnings and errors only, on standard error, whatever log configuration
+`JAVA_TOOL_OPTIONS` names. `POST /specifications/validate` checks a specification the same way on a running server
+([REST API](rest-api.md#check-a-specification)). From a checkout, `just check <files>` runs the check in the stack's
+image.
+
+Not finished: the command writes its output in the container's character set, which is ASCII, so a letter outside ASCII
+that a line quotes from the text is written as `?`. Give the encoding before the arguments,
+`java -Dstdout.encoding=UTF-8 -Dstderr.encoding=UTF-8 @/opt/dc/check.args ...`, to keep it. The draft command has the
+same fault ([Drafting from an API document](drafts.md#the-command)).
+
+## Drafting from an API document
+
+The image has a third command, which reads an API document, such as an OData service's `$metadata` or an OpenAPI
+document, and writes a first specification from it for a person to review. It runs nothing either. It is `java` with
+the arguments in `/opt/dc/draft.args`, and it reads the document with the readers `odata` and `openapi` the image ships
+and with any reader among the plug-ins of `/opt/dc/plugins`. Without `--resource` it lists what the document has, here
+the made-up help desk of the `openapi` reader's tests
+(`plugins/draft-openapi/src/test/resources/documents/helpdesk.yaml`):
+
+```console
+$ docker run --rm -v "$PWD/helpdesk.yaml:/document:ro" \
+    --entrypoint java data-collector:dev @/opt/dc/draft.args /document; echo "exit $?"
+/tickets
+/tickets/{ticket}/comments
+/agents
+/groups
+/events
+/macros
+/views
+/ticket-fields
+exit 0
+```
+
+[Drafting from an API document](drafts.md#the-command) tells its options, its exit status and how to read a draft.

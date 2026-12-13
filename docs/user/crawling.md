@@ -1,8 +1,8 @@
 ---
 title: "Crawling a site"
 description: >-
-  Write and run a crawl of a web site: scope, robots.txt, sitemaps, links, the browser, limits, resume, recrawl and
-  what is stored.
+  Write and run a crawl of a web site: scope, robots.txt, sitemaps, links, the browser, logins, limits, resume,
+  recrawl and what is stored.
 order: 4
 section: Write
 ---
@@ -10,9 +10,10 @@ section: Write
 # Crawling a site
 
 This guide tells how to crawl a web site with Data Collector (dc): when a crawl is the right tool, how to try one, how
-to write one, what dc obeys and what an operator can override, how to render pages in a browser, how fast dc asks, how
-a crawl runs, stops and resumes, how a later crawl stores only what changed, how to read what was collected, and how
-to crawl a site on a private network. It is for people who write crawls and run them on a dc server.
+to write one, what dc obeys and what an operator can override, how to render pages in a browser, how to crawl a site
+behind a login, how fast dc asks, how a crawl runs, stops and resumes, how a later crawl stores only what changed, how
+to read what was collected, and how to crawl a site on a private network. It is for people who write crawls and run
+them on a dc server.
 
 A [crawl](../glossary.md#crawl) is a function of a [specification](../glossary.md#specification) that starts at a URL,
 takes more URLs from sitemaps and from the links of its pages, and stores each document of its
@@ -21,10 +22,11 @@ shows how to use them and what to expect.
 
 ## About what is shown
 
-- The commands were run against the image `data-collector:dev`, built from the repository, on a port of its own.
+- The commands were run against the debug variant of the image, built from the repository, on a port of its own.
   The addresses are written with the default port, 9990; nothing else differs.
 - The site is the demo site of `examples/compose/crawl`, served by nginx on a Docker network of its own under the
-  name `site`, with one Lightpanda browser beside it, started as that compose file starts them.
+  name `site`, with one Lightpanda browser beside it, started as that compose file starts them. dc has the address
+  ending in `.3` on that network, and the browser the one ending in `.2`.
 - `$DC_TOKEN` holds the server's bearer token ([Security](security.md)).
 - A JSON answer is shown pretty-printed, with its fields in the order dc sent them. A record of a crawl is one line
   of JSON in the topic, and is shown pretty-printed here too.
@@ -41,8 +43,9 @@ Write a specification for an API instead ([Writing a specification](specificatio
 a URL that answers JSON or XML, pages that follow each other by a value in the answer, and items you pick out with a
 query. A feed of an API knows the order of its pages and where it ends. A crawl knows only the links it has seen.
 
-A crawl is the only function of its specification. A specification cannot crawl a site and read an API at once; two
-specifications can.
+A crawl is the only function of its specification (`crawl.not-alone`). A specification cannot crawl a site and read
+an API at once; two specifications can. The one function that may stand beside a crawl is a journey in a browser that
+logs the crawl in ([A site behind a login](#a-site-behind-a-login)).
 
 ## Trying it
 
@@ -73,7 +76,7 @@ specification demo-site "Crawl the demo site through a browser" {
 
 The site has a front page whose script adds two links to news pages, an about page, a PDF, a page that is not
 there, a folder its `robots.txt` closes, a link to another site, and a sitemap that lists one page no page links
-to. The run took under two seconds and stored seven messages, one for each URL:
+to. A run of it took under two seconds and stored seven messages, one for each URL:
 
 | URL | How it was found | Outcome |
 |---|---|---|
@@ -115,12 +118,12 @@ headers and its `limits` are `api`'s. A value that starts with `/` is the source
 `http://site/`. The topic takes a parameter, `run`, so that each crawl of the site can have a
 [topic](../glossary.md#topic) of its own ([Recrawling](#recrawling-storing-only-what-changed) shows why).
 
-The lines of a `crawl` block stand in this order. A text with a line before one that belongs before it is refused
-(`syntax.out-of-order`):
+The lines of a `crawl` block stand in this order, `sitemaps` and `follow` in either. A text with a line before one
+that belongs before it is refused (`syntax.out-of-order`):
 
 | Line | What it does |
 |---|---|
-| `auth shop` | Sends the login `shop` with the crawl's requests ([Logins](logins.md)). Not together with `fetch with`. |
+| `auth shop` | Sends the login `shop` with the crawl's requests ([A site behind a login](#a-site-behind-a-login)). Not together with `fetch with`. |
 | `fetch with browser(...)` | Renders the HTML pages in a browser ([Pages made by scripts](#pages-made-by-scripts-the-browser)). |
 | `within "/docs/" except "/docs/old/"` | Declares what may be fetched. It repeats, one line for each folder or host. |
 | `sitemaps from robots, "/extra.xml"` | Takes the URLs of the sitemaps that `robots.txt` lists, and of the ones named. |
@@ -162,9 +165,10 @@ scope is known before the run starts, so dc reads each one's `robots.txt` first.
 sitemap: a site whose `robots.txt` lists none needs `sitemaps from "/sitemap.xml"`.
 
 A sitemap may be XML, a sitemap index, or a plain list of URLs, each compressed with gzip or not, with at most 50 000
-entries and 50 MiB. dc reads the sitemaps of an index too, two levels down. It takes an entry only when its host is the
-sitemap's host and it is in the scope. A sitemap answered `404`, `410` or another `4xx` is skipped. One answered `5xx`
-or `429`, or not answered, fails the run.
+entries and 50 MiB. dc reads the sitemaps of an index too, two levels down, and at most 1000 sitemaps a run. It reads
+a sitemap only of an origin of the scope, and takes an entry only when its host is the sitemap's host, it is in the
+scope and `robots.txt` allows it. A sitemap answered `404`, `410` or another `4xx` is skipped. One answered `5xx` or
+`429`, or not answered, fails the run. [crawl 1](../language/crawl.md#sitemaps-from) has every rule.
 
 ### Links and depth
 
@@ -202,12 +206,13 @@ nothing.
 
 `pages at most n` is the most URLs the crawl fetches. Without it, the bound is the operator's,
 `data.collector.crawl.max-pages`, 10 000 by default, and a text that says more fails at the start of its run. Start
-small, and raise the bound when the scope is right.
+small, and raise the bound when the scope is right. The key is in [Configuration](configuration.md#crawls), with the
+other keys of a crawl.
 
 ## Checking a crawl before it runs
 
 `POST /specifications/validate` checks the text and answers with its [diagnostics](../glossary.md#diagnostic)
-([REST API](rest-api.md)). Here is a crawl whose scope leaves out its own start:
+([REST API](rest-api.md#check-a-specification)). Here is a crawl whose scope leaves out its own start:
 
 ```dc
 specification demo-site "Crawl the demo site" {
@@ -254,8 +259,8 @@ A kind in `keep` that dc does not know is `crawl.unknown-kind`, and its message 
 `examples/compose/crawl/crawl.dc` answered `"valid": true` with no diagnostics.
 
 A [dry run](../glossary.md#dry-run) tries one URL of the crawl against a saved response, and sends and stores nothing:
-`POST /specifications/dry-run?function=site`, with the text and the saved page in one JSON body
-([REST API](rest-api.md)). Its answer has the record and the document a run would store, and under `crawl` the
+`POST /specifications/dry-run?function=site`, with the text and the saved page in one JSON body ([REST
+API](rest-api.md#try-one-page)). Its answer has the record and the document a run would store, and under `crawl` the
 outcome, the kind and each link with its fate. With the demo site's front page saved, the links were these:
 
 ```json
@@ -285,7 +290,9 @@ outcome, the kind and each link with its fate. With the demo site's front page s
 
 A dry run reads no `robots.txt`, so the closed folder shows as `followed`, and the answer says so under
 `crawl.robots`. It reads no sitemap and follows no redirect, and with `fetch with` it calls no browser: the saved
-response stands for the rendered page. Its `limits` show what the host limiter would do with the host.
+response stands for the rendered page. So the two links the page's script adds in a browser are not in this list. Its
+`limits` show what the host limiter would do with the host ([How fast a crawl asks](#how-fast-a-crawl-asks)). The
+argument `url` tries another URL of the scope, at the depth of the argument `depth`.
 
 ## robots.txt, noindex and nofollow
 
@@ -300,8 +307,10 @@ Disallow: /private/
 Sitemap: http://site/sitemap.xml
 ```
 
-What counts is the answer at the end of the redirects. A `4xx` allows everything. A `robots.txt` answered `5xx` or
-`429`, or not answered, fails the run before anything is written, because dc cannot tell what the site allows.
+dc follows at least five redirects of a `robots.txt`, to any origin the address guard allows, and what counts is the
+answer at the end of them. A `2xx` is read, at most 500 KiB of it. A `4xx` other than `429` allows everything. A
+`robots.txt` answered `5xx` or `429`, or not answered, fails the run before anything is written, because dc cannot
+tell what the site allows.
 
 A `crawl-delay` in `robots.txt` sets the least time between two requests to its host. One longer than
 `data.collector.crawl.max-crawl-delay`, 30 seconds by default, fails the run at its start.
@@ -312,8 +321,10 @@ document: the outcome is `noindex`, and the page's links are still read. `nofoll
 `none` is both. A link with `rel="nofollow"` is not followed.
 
 dc says who it is in every request: `User-Agent: data-collector/<version>`. It never poses as a browser. Set
-`data.collector.http.contact` to an address or a web page where a site's owner can reach you, and dc adds it to the
-`User-Agent` ([Configuration](configuration.md)).
+`data.collector.http.contact` to a web page (`https://...`) or an address (`mailto:...`) where a site's owner can reach
+you, and dc adds it to the `User-Agent`, as `data-collector/<version> (+https://www.example.no/crawler)`
+([Configuration](configuration.md#the-http-client)). The groups of `robots.txt` dc obeys are those of
+`data-collector`, whatever the `User-Agent` says.
 
 ## The override for a site of your own
 
@@ -366,17 +377,18 @@ With `site` in the list, the crawl fetched the closed page, and its record says 
 
 Under the prefix of a `robots allow`, a page's `noindex` and `nofollow` and a link's `rel="nofollow"` do not hold
 either. A `robots allow` of an origin's root (`robots allow "/"`) bypasses that origin's `robots.txt`: one that cannot
-be read does not fail the run. The override never lifts a `crawl-delay` of a `robots.txt` that can be read, nor the
-limits of the host.
+be read does not fail the run, and the sitemaps the crawl names are read whatever it says. The override never lifts a
+`crawl-delay` of a `robots.txt` that can be read, nor the limits of the host.
 
 ## Pages made by scripts: the browser
 
 dc's own fetcher, `http`, gets what the server sends. Some sites make their text or their links with scripts, which
 only a browser runs. For those, the crawl names the [fetcher](../glossary.md#fetcher) `browser`
 ([`browser 1`](../../plugins/fetcher-browser/docs/browser.md)), which renders each
-HTML page in Lightpanda, a headless browser that runs in containers of its own:
+HTML page in [Lightpanda](../glossary.md#lightpanda), a headless browser that runs in containers of its own. The
+fetcher is in the image; the text names it on its `uses` line and in the crawl:
 
-```text
+```dc
   uses api 1, crawl 1, browser 1
   ...
   crawl site "/" {
@@ -390,33 +402,37 @@ HTML page in Lightpanda, a headless browser that runs in containers of its own:
 page has been open for half a second. `selector` is a CSS selector the page must also match before it is taken. Both
 wait within the time of one attempt, and a page that does not get there fails the attempt.
 
+Leave out the option `engine`. Its default, `lightpanda`, renders pages. `engine = 'chromium'` opens the browser
+session of a [journey](#a-site-behind-a-login), and a crawl that names it passes the check but fails every page.
+
 Use the browser only when it is needed. Look at what the server sends (`curl` the page): if what you want is in it,
 leave the browser out. A rendered page costs more requests to the site and more time.
 
-With `fetch with`, dc asks for each URL with a `HEAD` through `http` first. An answer of HTML by its `Content-Type`,
-or a `405` or `501` from a site that does not answer `HEAD`, is fetched through the browser. Any other answer is
-fetched through `http`, as `robots.txt` and the sitemaps always are. The demo site's log of the crawl above shows it,
-the address of dc first (`.3`) and then the browser's (`.2`):
+With `fetch with`, dc asks for each URL with a `HEAD` through `http` first. A `2xx` answer of HTML by its
+`Content-Type`, or a `405` or `501` from a site that does not answer `HEAD`, is fetched through the browser. Any other
+answer is fetched through `http`, as `robots.txt` and the sitemaps always are. The demo site's log of the crawl above
+shows it, dc's requests from `.3` and the browser's from `.2`. Requests of one batch run at once, so their order in the
+log can differ from run to run:
 
 ```text
-10.231.88.3 "GET /robots.txt 200
-10.231.88.3 "GET /sitemap.xml 200
-10.231.88.3 "HEAD / 200
-10.231.88.3 "HEAD /archive.html 200
-10.231.88.2 "GET / 200
-10.231.88.2 "GET /archive.html 200
-10.231.88.2 "GET /news.js 200
-10.231.88.2 "GET /news.json 200
-10.231.88.3 "HEAD /gone.html 404
-10.231.88.3 "HEAD /files/guide.pdf 200
-10.231.88.3 "HEAD /about.html 200
-10.231.88.3 "HEAD /news/first.html 200
-10.231.88.3 "HEAD /news/second.html 200
-10.231.88.3 "GET /gone.html 404
-10.231.88.3 "GET /files/guide.pdf 200
-10.231.88.2 "GET /about.html 200
-10.231.88.2 "GET /news/first.html 200
-10.231.88.2 "GET /news/second.html 200
+10.231.91.3 "GET /robots.txt 200
+10.231.91.3 "GET /sitemap.xml 200
+10.231.91.3 "HEAD /archive.html 200
+10.231.91.3 "HEAD / 200
+10.231.91.2 "GET /archive.html 200
+10.231.91.2 "GET / 200
+10.231.91.2 "GET /news.js 200
+10.231.91.2 "GET /news.json 200
+10.231.91.3 "HEAD /about.html 200
+10.231.91.3 "HEAD /news/first.html 200
+10.231.91.3 "HEAD /files/guide.pdf 200
+10.231.91.3 "HEAD /news/second.html 200
+10.231.91.3 "HEAD /gone.html 404
+10.231.91.3 "GET /files/guide.pdf 200
+10.231.91.2 "GET /news/first.html 200
+10.231.91.2 "GET /about.html 200
+10.231.91.2 "GET /news/second.html 200
+10.231.91.3 "GET /gone.html 404
 ```
 
 What changes with the browser:
@@ -429,49 +445,114 @@ What changes with the browser:
   before it runs (`fetch.credentials`).
 - The scripts, styles and data a page asks for go only to the page's own origin and to addresses dc's guard allows,
   at most `data.collector.browser.page-requests` of them a page (100 by default). They carry dc's `User-Agent` and
-  none of the request's headers. Each waits for the host limiter of its host, as dc's own requests do: the spacing,
-  the budgets, a pause and a block hold for it. One to the page's own host runs under the place the page holds: it
-  is not counted against `at most n at once`, so `at most 1 at once` still renders a page, whose scripts may then be
-  at the host at once (the rate caps, the budgets, a pause and a block still hold). One to another host takes a place
-  there. One the limiter refuses is
-  failed in the browser and counted in `requests-refused`, and the page renders without it.
+  none of the request's headers. They are not held to the scope or to `robots.txt`, and are not in the topic.
+- Each request a page makes of its own waits for the [host limiter](../glossary.md#host-limiter) of its host, as dc's
+  own requests do, and counts against its caps, its budgets, a pause and a block. A refused one is failed in the
+  browser, and the page renders without it
+  ([browser 1](../../plugins/fetcher-browser/docs/browser.md#a-pages-requests-and-the-host-limiter)).
 - A page cannot lead the crawl away. The browser follows no redirect of the document; dc follows it, hop by hop, under
-  the scope and `robots.txt`. A script or a `meta refresh` that moves to another page is stopped, and frames and new
-  windows are never loaded.
+  the scope and `robots.txt`. A script or a `meta refresh` that moves to another page is stopped, and the page is
+  taken as it stands, with `navigation: blocked` in its `fetch-info`. Frames and new windows are never loaded.
 - The manifest of a rendered page has `fetch-info` in place of `http-info`
   ([Reading what was collected](#reading-what-was-collected)).
 
 The server needs the addresses of the browsers, `data.collector.browser.endpoints`, and how many pages each renders
 at once, `data.collector.browser.slots-per-endpoint` (5 by default; the browser's `--cdp-max-connections`)
-([Configuration](configuration.md)). [Operations](operations.md) tells how to run Lightpanda beside dc.
+([Configuration](configuration.md#the-browser-fetcher-and-chromium)).
+[Operations](operations.md#lightpanda-for-the-fetcher-browser) tells how to run Lightpanda beside dc.
+
+## A site behind a login
+
+`auth name`, the first line of a crawl, names a [login](../glossary.md#login) of the specification. Its session goes
+with every request of the crawl to the origin of the source's URL and to the origins the login lists with `for`,
+`robots.txt` and the sitemaps too. A request to another origin of the scope goes without it. A crawl with a login
+fetches everything through `http`: a crawl with both `auth` and `fetch with` is refused (`fetch.credentials`), since a
+browser makes requests of its own, which dc does not give the session. [Logins](logins.md) tells how to write each kind
+of login, and [crawl 1](../language/crawl.md#auth) has an example of a login by requests.
+
+A site whose login needs a browser, perhaps with a person who approves it in an app, is crawled with a
+[journey](../glossary.md#journey) beside the crawl. The journey is the one other function a crawl may have:
+
+```dc
+specification bank "Statements of a bank" {
+  uses api 1, crawl 1, journey 1, auth 1, css 1, browser 1
+  topic "bank-${run}"
+  parameter run = "1"
+
+  source "https://www.example-bank.no"
+  auth bank from login
+
+  journey login "/logg-inn" {
+    fetch with browser(engine = 'chromium')
+    click css 'button[type=submit]'
+    wait for url "/oversikt" up to 2m
+  }
+
+  crawl statements "/kontoutskrifter/" {
+    auth bank
+    within "/kontoutskrifter/"
+    follow links to depth 1
+    keep html, pdf
+  }
+}
+```
+
+The server checked this text with `POST /specifications/validate` and found it valid. The journey may stand beside the
+crawl only when it is the specification's first function, runs in a browser, has no steps on the page it ends on
+(no `items`, no `store`, no `call`), and gives its session to the login the crawl names (`auth bank from login`, and
+`auth bank` in the crawl). Otherwise the check refuses the crawl. The same text without the crawl's `auth bank`
+answered `"valid": false` with one diagnostic:
+
+| Code | Address | Line | Message |
+|---|---|---|---|
+| `crawl.not-alone` | `statements` | 15, column 3 | The crawl statements is not the only function of its specification: a crawl owns the order of its topic, so a specification with a crawl has no other function but a journey, its start, that only gives the crawl's login its session |
+
+A run first runs the journey, which logs in and writes nothing, and then the crawl, with the cookies the browser held
+when the journey's steps ended. The crawl writes the topic as any crawl does. What a journey needs holds here too: a
+Chromium behind the operator's egress proxy, the origins the operator allows a journey, and an encrypted topic
+([What the operator provides](logins.md#what-the-operator-provides)). A login from a journey is never run again within
+a run. When the session ends, a request fails with `login.expired`, and so does the run. Every run runs the journey
+again, a resume too and a run after the crawl has ended, so it may need the person again. The name of the crawl's login
+is part of what a resume compares ([Resume](#resume)). A run of this crawl is not shown here, since it needs a
+Chromium and an egress proxy, as `examples/compose/journey` sets them up.
+
+Not finished: when a journey stands beside the crawl, dc does not check the values, queries and fetcher of the crawl,
+neither in `POST /specifications/validate` nor in `PUT /tasks`. A query with a mistake, such as
+`follow links in css 'a[[['`, passes. A crawl with `fetch with` beside `auth` passes too, and its task runs. The pages
+it fetches through the fetcher go without the login. Check the crawl first in a text of its own, without the journey
+and its login.
 
 ## How fast a crawl asks
 
 Every request to a host passes dc's [host limiter](../glossary.md#host-limiter), which all tasks of a server share
-([Concepts](concepts.md)). It slows down when a host is slow or answers `429` or `503`, waits as `Retry-After` says,
-and stops asking a host that blocks the crawl.
+([Limits per host](concepts.md#limits-per-host)). It slows down when a host is slow or answers `429` or `503`, waits as
+`Retry-After` says, and stops asking a host that blocks the crawl.
 
 A host of the scope that the text gives no `limits` gets defaults: at most 2 requests at once
 (`data.collector.limits.crawl-default.at-once`), a new one at most every half second
-(`data.collector.limits.crawl-default.spacing`), starting with one at once. A dry run of the demo crawl, which has no
-`limits`, showed them:
+(`data.collector.limits.crawl-default.spacing`), starting with one at once. A dry run of the smallest crawl above, which
+has no `limits`, on a server that had not met the host yet, showed them:
 
 ```json
 {
   "host": "site",
   "atOnce": 2,
   "spacingMillis": 500,
-  "start": null,
+  "start": 1,
   "busyWhen": [],
   "blockedWhen": [],
-  "blockedUnderBytes": null
+  "blockedUnderBytes": null,
+  "cost": null,
+  "state": null
 }
 ```
+
+`state` is what the limiter holds of the host now, `null` here because it holds nothing yet.
 
 A `limits` block for the host replaces both defaults, so say all you want in it. The signals of a block tell the
 limiter what a site's refusal looks like:
 
-```text
+```dc
   source "https://www.example.no" {
     limits {
       at most 2 at once
@@ -481,9 +562,13 @@ limiter what a site's refusal looks like:
   }
 ```
 
-`blocked when body under` reads the size of each document, never of `robots.txt` or a sitemap.
-[api 1](../language/api.md) has every word of a `limits` block. `GET /limits` and `GET /limits/<host>` show what the
-limiter does with a host now. During a crawl with `at most 1 at once` and `at most 1 per second`:
+`blocked when body under` reads the size of each document, never of `robots.txt`, a sitemap, a `HEAD` or a request a
+page makes of its own. A site with a quota gets a `budget` and `cost` lines in the same block, and dc then spends the
+quota evenly over its window ([Budgets and costs](../language/api.md#budgets-and-costs)).
+[api 1](../language/api.md#limits) has every word of a `limits` block.
+
+`GET /limits` and `GET /limits/<host>` show what the limiter does with a host now
+([Read the limits](rest-api.md#read-the-limits)). During a crawl with `at most 1 at once` and `at most 1 per second`:
 
 ```http
 HTTP/1.1 200 OK
@@ -503,7 +588,11 @@ Content-Type: application/json
   "stored": false,
   "share": null,
   "instances": 1,
-  "fallback": false
+  "fallback": false,
+  "shared": false,
+  "egress": null,
+  "storeRead": null,
+  "budgets": []
 }
 ```
 
@@ -516,16 +605,18 @@ dc follows each redirect itself, one hop at a time, at most `data.collector.http
 Each hop must stay in the scope and go where its origin's `robots.txt` allows, and dc checks it before it sends it. A
 hop that does not is not followed, and the URL's outcome is `redirect`, with a code: `crawl.left-scope`,
 `crawl.disallowed`, `redirect.loop`, `redirect.too-many`, `redirect.https-to-http`, `redirect.bad-location` or
-`address.refused`.
+`address.refused` (the [address guard](../glossary.md#address-guard) refused the hop's address).
 
 The URL a redirect ends at is seen at once: a later link to it has the fate `seen`, and it is not fetched again. The
-manifest of a stored document gives its final URL. `robots.txt` is read through at least five redirects, to any
-origin.
+manifest of a stored document gives its final URL. A crawl keeps the final URL whole, since it is the document's
+identity, also when it is at another origin than the request's.
 
 ## Running, stopping and resuming
 
-A crawl runs as a [task](../glossary.md#task), with `PUT /tasks` ([REST API](rest-api.md)). The query parameters give
-the values of the specification's parameters and the [task settings](../glossary.md#task-settings):
+A crawl runs as a [task](../glossary.md#task), with `PUT /tasks` ([Start a task](rest-api.md#start-a-task)). The
+query parameters give the values of the specification's parameters and the
+[task settings](../glossary.md#task-settings). A crawl reads `limit`, the most URLs the run starts, `debug` and
+`previous` ([Recrawling](#recrawling-storing-only-what-changed)), and not `read-ahead`:
 
 ```console
 $ curl -s -i -X PUT -H "Authorization: Bearer $DC_TOKEN" -H 'content-type: text/plain; charset=utf-8' \
@@ -533,13 +624,13 @@ $ curl -s -i -X PUT -H "Authorization: Bearer $DC_TOKEN" -H 'content-type: text/
 HTTP/1.1 201 Created
 Content-Length: 0
 ```
+`GET /tasks` lists the tasks that run, `GET /health` has each running task's status and numbers as `worker-<task id>`
+and those that ended under `worker-history`, and `debug=true` logs each answer. A second task on a topic that a task
+writes now is answered `409 Conflict`. A crawl stores into the content store `rawdata`, which keeps what it reads back
+to resume and to recrawl ([Operations](operations.md)).
 
-`GET /tasks` lists the tasks that run, `GET /health` has each task's status and numbers under `worker-history`, and
-`debug=true` logs each response. A second task on a topic that a task writes now is answered `409 Conflict`. A crawl
-stores into the content store `rawdata`, which keeps what it reads back to resume and to recrawl
-([Operations](operations.md)).
-
-`DELETE /tasks/<task-id>` stops a task, with the id `GET /tasks` gives:
+`DELETE /tasks/<task-id>` stops a task, with the id `GET /tasks` gives. Here the crawl with `at most 1 per second`
+of [How fast a crawl asks](#how-fast-a-crawl-asks), which runs long enough to be stopped:
 
 ```console
 $ curl -s -i -H "Authorization: Bearer $DC_TOKEN" localhost:9990/tasks
@@ -551,16 +642,16 @@ Content-Type: application/json
 
 [
   {
-    "task-id": "01a257d9-593d-7332-806c-657785fdc5c2",
-    "specification-id": "site",
-    "description": "The demo site"
+    "task-id": "01a26d13-4542-77e8-8dff-87652cf9374b",
+    "specification-id": "slow",
+    "description": "The demo site, slowly"
   }
 ]
 ```
 
 ```console
 $ curl -s -i -X DELETE -H "Authorization: Bearer $DC_TOKEN" \
-    localhost:9990/tasks/01a257d9-593d-7332-806c-657785fdc5c2
+    localhost:9990/tasks/01a26d13-4542-77e8-8dff-87652cf9374b
 HTTP/1.1 200 OK
 ```
 
@@ -591,17 +682,21 @@ the about page. The limit cut the second batch, so it did not commit. The same t
 and the site's log of that second run shows it read `robots.txt` again, fetched the about page again, and went on:
 
 ```text
-10.231.88.3 "GET /robots.txt 200
-10.231.88.3 "GET /about.html 200
-10.231.88.3 "GET /files/guide.pdf 200
-10.231.88.3 "GET /gone.html 404
+10.231.91.3 "GET /robots.txt 200
+10.231.91.3 "GET /about.html 200
+10.231.91.3 "GET /files/guide.pdf 200
+10.231.91.3 "GET /gone.html 404
 ```
 
-The sitemap was not read again, because the seeding had committed. A third run of the same text sent nothing to the
-site and ended `COMPLETED` at once: a crawl that has ended does nothing more on its topic.
+The first run wrote three messages and the second two, the about page once. The sitemap was not read again, because
+the seeding had committed. A third run of the same text sent nothing to the site and ended `COMPLETED` at once: a
+crawl that has ended does nothing more on its topic.
 
-To crawl the site again, or after a change to the crawl's URL, `within`, `sitemaps`, `follow`, `keep`, `pages`,
-`revisit after`, `robots allow` or `fetch with`, give it a new topic, here with `?run=...`. A changed crawl on an old
+A run resumes only the same crawl, by its [fingerprint](../glossary.md#fingerprint): its id, URL, `within` and
+`except` lines, `sitemaps`, `follow`, `keep`, its bound, `robots allow`, `fetch with`, the name of its login,
+`revisit after`, and of a recrawl `previous`, each as the parameters filled it in. The bound of a crawl without
+`pages at most` is the operator's `data.collector.crawl.max-pages`, so a change of that key changes the crawl too. To
+crawl the site again, or after such a change, give it a new topic, here with `?run=...`. A changed crawl on an old
 topic fails before it sends anything, and the log says:
 
 ```text
@@ -610,11 +705,12 @@ The topic holds another crawl than site, or this crawl with other values: give t
 
 ### When a run fails
 
-A run fails when a host blocks it (the signals of its `limits`), when a `robots.txt` or a sitemap cannot be read, and
-at the tenth URL in a row that failed (`data.collector.crawl.failures-in-a-row`). A URL fails on a `5xx`, a `429` or no
-answer, after the attempts the host's retry budget allows. Fewer failed URLs than that do not fail the run: they are
-stored with the outcome `failed`. So look at the outcomes of a run that ended well, too. With the browser, a browser
-that cannot be reached shows this way.
+A run fails when a host blocks it (the signals of its `limits`), when the units of a host's budget do not come free
+within `data.collector.limits.budget-wait`, when a `robots.txt` or a sitemap cannot be read, and at the tenth URL in a
+row that failed (`data.collector.crawl.failures-in-a-row`). Nothing of the URL it was at is written. A URL fails on a
+`5xx`, a `429` or no answer, after the attempts the host's retry budget allows. Fewer failed URLs than that do not fail
+the run: they are stored with the outcome `failed`. So look at the outcomes of a run that ended well, too. With the
+browser, a browser that cannot be reached shows this way.
 
 The count of failures in a row goes on across a resume, so a site that is still down fails the resume about where the
 run before it would have gone on failing. A failure names a host or a key, never a path or a query.
@@ -632,6 +728,10 @@ HTTP/1.1 201 Created
 Content-Length: 0
 ```
 
+`previous` on a specification without a crawl, or equal to the run's own topic, is answered `400 Bad Request` with
+a message, such as `The setting previous is the run's own topic: a recrawl writes a new topic`. An earlier topic that
+holds no ended crawl of the same name fails the run before it sends anything.
+
 The recrawl builds its frontier from the text and the site as they are now, and writes a message for each URL as a
 crawl does. A URL whose document the earlier crawl has gets the outcome `unchanged`, without the document, in three
 cases:
@@ -647,16 +747,17 @@ nginx gives `ETag` and `Last-Modified`, so the recrawl of the demo site was answ
 stored none again. Its log on the site:
 
 ```text
-10.231.88.3 "GET /robots.txt 200
-10.231.88.3 "GET /sitemap.xml 200
-10.231.88.3 "GET / 304
-10.231.88.3 "GET /archive.html 304
-10.231.88.3 "GET /about.html 304
-10.231.88.3 "GET /files/guide.pdf 304
-10.231.88.3 "GET /gone.html 404
+10.231.91.3 "GET /robots.txt 200
+10.231.91.3 "GET /sitemap.xml 200
+10.231.91.3 "GET /archive.html 304
+10.231.91.3 "GET / 304
+10.231.91.3 "GET /about.html 304
+10.231.91.3 "GET /gone.html 404
+10.231.91.3 "GET /files/guide.pdf 304
 ```
 
-The record of an unchanged URL names the topic and position that hold its document:
+The message of an unchanged URL holds its record alone. The record names the topic and position that hold the
+document, and the `etag`, `last-modified` and `sha-256` the next recrawl compares with:
 
 ```json
 {
@@ -672,8 +773,8 @@ The record of an unchanged URL names the topic and position that hold its docume
     "topic": "site-2026-12-08",
     "position": "2068f89386fd7baec96e5ac1983f0615"
   },
-  "etag": "\"6b1886f1-259\"",
-  "last-modified": "Tue, 08 Dec 2026 22:38:41 GMT",
+  "etag": "\"6b1df70d-259\"",
+  "last-modified": "Sun, 13 Dec 2026 01:38:21 GMT",
   "sha-256": "71d4f2010144e98c89ae7437938210d74f3b2a0d82ab83efa4ac9b20d8a25793"
 }
 ```
@@ -682,9 +783,9 @@ Through a chain of recrawls the record names the topic of the crawl that stored 
 topics as long as a later one points to them. The links of an unchanged page are those its earlier record lists, each
 given this crawl's own fate.
 
-A page is asked for in full, with no condition, when the earlier crawl had other values (URL, scope, sitemaps,
-`follow`, `keep`, bound, override or fetcher), when the page has more links than its record lists (4096), or when the
-URL it was redirected to is now outside the scope or closed. Only what changed is stored then too.
+A page is asked for in full, with no condition, when the earlier crawl had other values (URL, scope, sitemaps, `follow`,
+`keep`, bound, override, fetcher or login), when the page has more links than its record lists (4096), or when the URL
+it was redirected to is now outside the scope or closed. Only what changed is stored then too.
 
 With `fetch with`, an HTML page is rendered again every time and compared by the bytes of the rendering. A `304`
 would say only that the server's HTML is the same, and nothing of what its scripts show. A rendering that differs in
@@ -700,7 +801,7 @@ The topic has one message for each URL, in the frontier's order. A message holds
 
 | Content key | What it is |
 |---|---|
-| `crawl` | dc's record of the URL: `rule` (the rule of the canonical form it was written by), `url`, `found` (`start`, `sitemap` or `link`), `depth`, `from` (the position of the page that linked to it), `outcome`, `status`, `kind`, `robots` when the override let it through, `links` with their fates, and for `unchanged`, `document` with the topic and position that hold it |
+| `crawl` | dc's record of the URL, its fields in this order: `rule` (the rule of the [canonical form](../glossary.md#canonical-url) it was written by), `url`, `found` (`start`, `sitemap` or `link`), `depth`, `lastmod` when its sitemap gave one, `from` (the position of the page that linked to it), `outcome`, `status`, `kind`, `code` of a redirect not followed or a body refused, `robots` when the override let it past `robots.txt` or lifted a `noindex` or `nofollow`, for `unchanged` the `document` with the topic and position that hold it and the `etag`, `last-modified`, `sha-256` and `final-url` a recrawl compares with, `requested` in a crawl with `revisit after`, and `links` with their fates |
 | `document` | the document as it was got, when the outcome is `stored` |
 | `manifest.json` | what the message holds: the record, with the resource type `record`, and the document's URL, content type, kind, size and SHA-256, the `etag` and `last-modified` the site gave, and `http-info` (the request and answer headers) or, for a rendered page, `fetch-info` |
 
@@ -713,7 +814,7 @@ The outcomes:
 | `not-kept` | A document of another kind: fetched and not stored. |
 | `noindex` | A document whose page or `X-Robots-Tag` says `noindex`: fetched and not stored. |
 | `gone` | `404` or `410`. |
-| `refused` | Another `4xx`, a `1xx`, a `3xx` dc does not follow, or an answer dc cannot decode. |
+| `refused` | Another `4xx` (a `401` after the login was renewed too), a `1xx`, a `3xx` dc does not follow, or an answer dc cannot decode. |
 | `failed` | A `5xx`, a `429` or no answer, after the attempts. |
 | `too-large` | A body over the most a body may be. |
 | `redirect` | A redirect dc did not follow, with its code ([Redirects](#redirects)). |
@@ -737,28 +838,32 @@ itself, and Lightpanda gives a Chrome version:
 }
 ```
 
-`requests` is the two requests the page made of its own, for `news.js` and `news.json`.
+`requests` is the two requests the page made of its own, for `news.js` and `news.json`. `requests-refused` counts
+those dc failed in the browser, and `navigation` is there, as `blocked`, when the page tried to move away. The
+`metadata` beside it has the `content-type` of the rendering, `text/html; charset=utf-8`, and the `etag` and
+`last-modified` the site gave.
 
 The topic `<topic>-pages` holds the crawl's commit records, which a later run reads. Read the topics with
 [rawdata-client](https://github.com/descoped/rawdata-client-project) and the provider settings of the server. For a
 look without it, the server can also write one topic as files, `/<location>/<topic>/<position>/<content key>`, as the
 compose example does with `data.collector.dump.enabled`, `.topic` and `.directory`
-([Configuration](configuration.md)). The demo site's front page was there as `crawl.json`, `document.html` and
-`manifest.json`.
+([Configuration](configuration.md#the-servers-databases-the-integrity-check-recovery-and-the-dump)). The demo site's
+front page was there as `crawl.json`, `document.html` and `manifest.json`. An `unchanged` URL of a recrawl is there
+as `crawl.json` and `manifest.json` alone.
 
 ## A site on a private network
 
-dc keeps away from loopback, private, link-local, shared and metadata addresses, so that a link, a redirect or a
-script cannot reach into your network. The [address guard](../glossary.md#address-guard) checks each request after
-the name is resolved ([Security](security.md)). A host the text writes is the author's choice and passes, except a
-metadata address, which never does. The demo site has a private address, and the crawl reached it because the text
-writes the host `site`.
+dc keeps away from loopback, private, link-local, shared and metadata addresses, so that a link, a redirect or a script
+cannot reach into your network. The [address guard](../glossary.md#address-guard) checks each request after the name is
+resolved ([The address guard](security.md#the-address-guard)). A host the text writes is the author's choice and passes,
+except a metadata address, which never does. The demo site has a private address, and the crawl reached it because the
+text writes the host `site`.
 
 A site of your own on such an address needs this:
 
 | Who | What to set |
 |---|---|
-| dc | Write the host in the text itself (the `source`, the crawl's URL or a `within`), not through a parameter. A private host that the text does not write, such as one a rendered page's script asks for, goes in `data.collector.http.allowed-addresses`: addresses, CIDRs and host names, separated by commas or spaces ([Configuration](configuration.md)). |
+| dc | Write the host in the text itself (the `source`, a `limits for` block, the crawl's URL or a `within`); a parameter that fills it in counts as written. A private host that the text does not write, such as one a rendered page's script asks for, goes in `data.collector.http.allowed-addresses`: addresses, CIDRs and host names, separated by commas or spaces ([Configuration](configuration.md#redirects-and-the-address-guard)). |
 | The browser | Keep Lightpanda's `--block-private-networks`, and let the one address through with `--block-cidrs -10.1.2.3/32`. |
 
 A link to a loopback, private or metadata address that is outside every `within` has the fate `out-of-scope`, as any

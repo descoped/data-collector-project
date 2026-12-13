@@ -2,7 +2,7 @@ import { defineKranthoConfig } from '@krantho/config'
 import { extensions } from './extensions'
 
 const description =
-  'A server that runs specifications, short texts that say how to page through an API or crawl a web site, and stores each entry it collects in a topic, in the order of the source and once.'
+  'Gathers the data an AI works from: reads APIs, web sites and products such as SharePoint as a short specification describes, and stores every entry once, in order, with where it came from.'
 
 /**
  * The site of Data Collector: a landing page and the documentation. The documentation pages are the markdown files in

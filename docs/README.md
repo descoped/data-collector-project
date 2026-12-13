@@ -8,23 +8,23 @@ order: 0
 
 # Data Collector: documentation
 
-Data Collector (dc) collects from APIs and web sites. You describe a source in a
-[specification](glossary.md#specification), a short text that says where to start, where the entries are and how to
-find the next page. dc checks the text, runs it as a [task](glossary.md#task) on its server, and stores each entry as a
-[position](glossary.md#position) in a [topic](glossary.md#topic), once and in the order of the source. When a run
-stops, the next run of the same specification goes on where it stopped.
+Data Collector (dc) collects from APIs, web sites and whole products such as SharePoint Online. You describe a source
+in a [specification](glossary.md#specification), a short text that says where to start, where the entries are and how
+to find the next page. dc checks the text, runs it as a [task](glossary.md#task) on its server, and stores each entry
+as a [position](glossary.md#position) in a [topic](glossary.md#topic), once and in the order of the source. When a run
+stops, the next run of the same specification goes on where it stopped, and a later run can read only what changed.
 
 This documentation is in two parts, for two kinds of reader, with the reference of the specification language and
 of the [extension languages](extensions/README.md) that plug-ins add between them, and a [glossary](glossary.md) of
-the terms all of them use. Every document is written from the code as
-it is. What is unfinished is said where a reader meets it, in a paragraph that starts with "Not finished:". dc is not
-released yet; [What's new](whats-new.md) says what its first release gives.
+the terms all of them use. Every document is written from the code as it is. What is unfinished is said where a
+reader meets it, in a paragraph that starts with "Not finished:". dc is not released yet;
+[What's new](whats-new.md) says what its first release gives.
 
 | Document | What it is |
 |---|---|
-| [What's new](whats-new.md) | What the coming release gives you, and what to do when moving to it. |
-| [Roadmap](roadmap.md) | What dc is to do next, and what is being considered. |
-| [Releasing](releasing.md) | How a release is made: the image on Docker Hub, the GitHub release, and the SNAPSHOTs of the libraries. |
+| [What's new](whats-new.md) | What the coming release gives those who run dc, write specifications and build on it. |
+| [Roadmap](roadmap.md) | What dc is to do next and later, and what is to be evaluated: the first release, keys in guarded memory, work in processes of its own, runs on a schedule, and the questions only a real source answers. |
+| [Releasing](releasing.md) | How a release of dc is made: the server image on Docker Hub and the GitHub release, from CI, and the SNAPSHOTs of the libraries between releases. |
 | [Glossary](glossary.md) | The terms of this documentation, each with one meaning. |
 
 ## For those who use dc
@@ -33,16 +33,17 @@ You run the server, write specifications and run them. You do not need to read t
 
 | Document | What it is |
 |---|---|
-| [Getting started](user/getting-started.md) | From nothing to a first topic: build and start the server, check and run a specification against a public API, follow the task, read what was stored. |
-| [Concepts](user/concepts.md) | The ideas: specification and its features, functions and steps, task, topic and position, pages and resume, the collection modes, logins, limits per host, content stores, plug-ins. |
-| [Writing a specification](user/specifications.md) | A specification for an API, step by step: requests, paging, items, queries, values, settings and secrets; then check it, try one page and run it. |
-| [Crawling a site](user/crawling.md) | A crawl: its scope, sitemaps and links, `robots.txt`, the browser, the limits, resume and recrawl, and what it stores. |
-| [Drafting from an API document](user/drafts.md) | A first specification from an OData `$metadata` or an OpenAPI document, for a person to review: the command, and how to read its comments. |
-| [Logins](user/logins.md) | Logins by requests, OAuth 2.0 with its grants and bound tokens, and a login in a real browser. |
-| [The REST API](user/rest-api.md) | Every endpoint of the server, with its parameters, bodies, answers and status codes. |
-| [Configuration](user/configuration.md) | How a key is set, and every key with its default and meaning. |
-| [Running dc](user/operations.md) | The image and its variants, the compose setups, plug-ins, the browsers, the store of host state, health, metrics, logs, integrity check and recovery. |
-| [Security](user/security.md) | What dc protects and what you set: the server's token, secrets and where they may go, the address guard, encryption, client certificates. |
+| [Getting started](user/getting-started.md) | From nothing to a first topic: build the image, start the server with its token, check and run a specification against Enhetsregisteret, follow the task, read what was stored, stop. |
+| [Concepts](user/concepts.md) | The ideas dc is built on: specification, features, functions and steps, values, task, topic and position, the stream and its guarantees, pages and resume, the collection modes and drafts, logins, limits per host with budgets, content stores, plug-ins. |
+| [Writing a specification](user/specifications.md) | How to write a specification for an API step by step, check it, try one page and run it as a task. |
+| [Crawling a site](user/crawling.md) | Write and run a crawl of a web site: scope, `robots.txt`, sitemaps, links, the browser, logins, limits, resume, recrawl and what is stored. |
+| [Collecting with a connector](user/connectors.md) | Collect one product through a connector, a plug-in's feature: how a text names it and its logins, how to check and run it, what a walk stores, and how it stops, resumes and reads what changed. |
+| [Drafting from an API document](user/drafts.md) | Make a first specification from an API's own document (an OData `$metadata` or an OpenAPI document): what a draft is and is not, the command, and how to read its comments before it runs. |
+| [Logins](user/logins.md) | How a specification logs in to a source: by requests, by OAuth 2.0, or in a real browser on a journey. |
+| [The REST API](user/rest-api.md) | Every endpoint of the server: its method, parameters, body, answers and status codes. |
+| [Configuration](user/configuration.md) | How a key is set, the files the image ships, and every key with its default and meaning. |
+| [Running dc](user/operations.md) | The image, the stack, plug-ins, browsers, the store of host state, health, metrics, logs, a topic as files, checks and the draft command. |
+| [Security](user/security.md) | What dc protects and what the operator sets: the token, secrets, credentials, the address guard. |
 
 ## The specification language
 
@@ -51,13 +52,15 @@ reference of its own, with the JSON document of each feature that tools read.
 
 | Document | What it is |
 |---|---|
-| [The specification language](language/README.md) | How the language is made of a core and features, and how they are versioned. |
-| [core 1](language/core.md) | What every text is: its form, names, values, comments, and the grammar. |
-| [api 1](language/api.md) | Collecting from an API: sources, requests, feeds, items, storing, limits. |
-| [crawl 1](language/crawl.md) | Crawling a web site. |
-| [journey 1](language/journey.md) | Steps in a real browser. |
-| [auth 1](language/auth.md) | Logins. |
-| [jq 1](language/jq.md), [xpath 1](language/xpath.md), [regex 1](language/regex.md) | The query languages. |
+| [The specification language](language/README.md) | How the language is made of a core and versioned features, and its documents for people and tools. |
+| [core 1](language/core.md) | What every specification is: tokens, blocks, the uses line, parameters, values, mistakes, layout. |
+| [api 1](language/api.md) | The source, requests and feeds, the steps that split an answer into items and store them, and the queries that read it. |
+| [crawl 1](language/crawl.md) | The feature that crawls a web site. |
+| [journey 1](language/journey.md) | A path through a web site in a browser or an API by requests, its steps and logins. |
+| [auth 1](language/auth.md) | Logins by requests, OAuth 2.0 logins and logins from a journey, word by word. |
+| [jq 1](language/jq.md) | Queries in jq on JSON documents: what a query reads and gives, its bindings and its codes. |
+| [xpath 1](language/xpath.md) | Queries in XPath 1.0 on XML documents: what a query reads and gives, its bindings and its codes. |
+| [regex 1](language/regex.md) | Java regular expressions on the text of the query before them in a pipeline. |
 
 ## Extension languages
 
@@ -66,25 +69,29 @@ reference of its own that the plug-in keeps in its module.
 
 | Document | What it is |
 |---|---|
-| [Extension languages](extensions/README.md) | What an extension language is, and the reference of each plug-in this repository ships, among them the query language `css`, the fetcher `browser` and the connector `sharepoint`. |
+| [Extension languages](extensions/README.md) | The languages that plug-ins add to the specification language, each a versioned feature with its own reference, kept in the plug-in's module. |
+| [css 1](../plugins/query-css/docs/css.md) | The query language `css`: CSS selectors on the HTML of a page, as a split or as a value, and an attribute read with `::attr(name)`. |
+| [browser 1](../plugins/fetcher-browser/docs/browser.md) | The fetcher `browser`: a page rendered in a headless browser before its steps read it, its options, the page's own requests under dc's guard and host limiter, and the browser session of a journey. |
+| [sharepoint 1](../plugins/connector-sharepoint/docs/sharepoint.md) | The connector `sharepoint`: the sites, document libraries, files, lists and pages of SharePoint Online through Microsoft Graph, who has access to them, how to set it up, and its words. |
 
 ## For those who build on dc or change it
 
-You write a plug-in, run dc inside your own application, or change dc's code. Start with
+You write a plug-in or a collector, run dc inside your own application, or change dc's code. Start with
 [the architecture](developer/architecture.md): the modules, the path of a specification from text to topic, and the
 rules a change keeps.
 
 | Document | What it is |
 |---|---|
-| [Architecture](developer/architecture.md) | The map of the code: the modules, the path of a specification, the server, the rules a change keeps. |
-| [The SDK](developer/sdk.md) | The artifacts, the plug-in API and its stable packages, and what a plug-in must know when the server loads it. |
-| [Writing a plug-in](developer/plugins.md) | Each kind of plug-in, how dc calls it, how it is registered, and the contract its tests extend. |
-| [Embedding dc](developer/embedding.md) | Running specifications inside your own Java application. |
-| [The test kit](developer/testkit.md) | Testing a specification or a plug-in against a scripted or recorded source. |
-| [The engine](developer/engine.md) | How a run works: the compile, feeds and resume, logins, the crawl, the host limiter, the HTTP client. |
-| [The language in code](developer/language.md) | The parser, the tables of the features, the model, and the documents written from the tables. |
-| [The server](developer/server.md) | The application, its parts, extending it, and how the image is built. |
-| [The build](developer/build.md) | The reactor, the rules of the build, the tests, CI, Renovate, releases and this site. |
+| [Architecture](developer/architecture.md) | The map of the code: the modules, the path of a specification from text to stream, the server, the ideas that hold the code together and the rules a change keeps. |
+| [The SDK](developer/sdk.md) | The plug-in API, the embedding API, the test kit and the contracts, and how to build on them. |
+| [Writing a plug-in](developer/plugins.md) | How to write each kind of plug-in of dc, register it, and hold it to the contract of its kind. |
+| [Embedding dc](developer/embedding.md) | Running specifications inside a Java application: reading, checking, running and dry-running them. |
+| [The test kit](developer/testkit.md) | How to test a specification or a plug-in against dc itself, with a scripted source or a simulator of its own. |
+| [Writing a collector](developer/collectors.md) | How a collector keeps the specifications of one source and their tests on the test kit, and how they run. |
+| [The engine](developer/engine.md) | How a run works in data-collector-core, from the compile to the stream, the limiter and the client. |
+| [The language in code](developer/language.md) | How the code reads, formats and prints a specification, the tables of the language, and how it changes. |
+| [The server](developer/server.md) | The Undertow application, the parts of the server, its plug-in layers and the build of its image. |
+| [The build](developer/build.md) | The reactor, the rules of the build, the test tiers, CI, Renovate, SNAPSHOTs, releases, the site and the VS Code extension. |
 
-See also the [examples](../examples/README.md), the [changelog](../CHANGELOG.md) and the
-[project README](../README.md).
+See also the [examples](../examples/README.md), the [collectors](../collectors/README.md), the
+[changelog](../CHANGELOG.md) and the [project README](../README.md).

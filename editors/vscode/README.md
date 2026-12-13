@@ -17,9 +17,9 @@ themselves.
 
 It only colours. A TextMate grammar reads a line by patterns, not by the grammar of the language, so a name that is
 also a word may now and then be coloured as the word, and a mistake is not shown. To check a specification, use
-`just check <file>` in this repository, which checks it in the server's image as `PUT /tasks` would, or the server's
-`POST /specifications/validate`, which gives each mistake with its code, line and column
-([REST API](../../docs/user/rest-api.md)).
+`just check <file>` in this repository, which checks it in the server's image as the server's
+`POST /specifications/validate` does, or that endpoint itself, which gives each mistake with its code, line and column
+([REST API](../../docs/user/rest-api.md#check-a-specification)).
 
 ## Install it
 
@@ -28,7 +28,8 @@ released. Every run of CI builds it as the artifact `dc-language-0.0.0.vsix`:
 
 1. Open a run of the workflow [CI](https://github.com/descoped/data-collector-project/actions/workflows/ci.yml) on
    `master`, and download the artifact `dc-language-0.0.0.vsix` at the bottom of its page. It is the file itself, not
-   zipped. CI keeps it for 7 days, and runs on `master` every night.
+   zipped. CI keeps it for 7 days, and runs on `master` every night. `gh run download` unpacks an artifact into a
+   folder of its name, so take the file from the page.
 2. Install it: `code --install-extension dc-language-0.0.0.vsix --force`, or, in VS Code, *Extensions*, the menu
    `...`, *Install from VSIX...*. `--force` replaces a build installed before, which has the same version.
 

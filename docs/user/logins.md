@@ -1,7 +1,7 @@
 ---
 title: "Logins"
 description: "How a specification logs in to a source: by requests, by OAuth 2.0, or in a real browser on a journey."
-order: 5
+order: 7
 section: Write
 ---
 
@@ -9,21 +9,31 @@ section: Write
 
 This document tells how a specification logs in to a source that asks for credentials. It covers what a login is and
 when dc runs it, a login by requests, a login that uses another, an `oauth` login with its grants, client proofs and
-bound tokens, the FAPI 2.0 profile, Maskinporten as a worked example, a login in a real browser on a journey, and what
-the operator must configure for each. It is for people who write and run specifications. The rules of every word are
-in [auth 1](../language/auth.md) and [journey 1](../language/journey.md); this document shows how the words are used.
-What the operator sets is named here and described in [Security](security.md) (the bindings of credentials) and
-[Configuration](configuration.md) (every key).
+bound tokens, the FAPI 2.0 profile, Maskinporten as a worked example, a login in a real browser on a journey, a crawl
+behind such a login, the logins of a connector, and what the operator must configure for each. It is for people who
+write and run specifications. The rules of every word are in [auth 1](../language/auth.md) and
+[journey 1](../language/journey.md); this document shows how the words are used. What the operator sets is named here
+and described in [Security](security.md) (the bindings of credentials) and [Configuration](configuration.md) (every
+key).
 
-The examples were checked with `POST /specifications/validate` against the image `data-collector:dev`. The hosts
-under `example.org` and `example-bank.no` stand for sources of your own.
+Each complete example passes `POST /specifications/validate`, and the journey of `examples/compose/journey` was run
+end to end. The hosts under `example.org` and `example-bank.no` stand for sources of your own.
 
 ## What a login is
 
 A [login](../glossary.md#login) gives a request the credentials its source asks for. A specification declares each
-login once, by a name, with `auth name`. A request, a feed or a crawl that needs it names it with one line, `auth name`,
-and carries no token of its own. A text with a login names the feature `auth` on its
-[`uses` line](../glossary.md#uses-line): `uses api 1, auth 1, ...`.
+login once, by a name, with `auth name`. What needs it names it with one line, `auth name`, and carries no token of its
+own. That line stands in:
+
+- a request function and a feed;
+- a crawl, as the first line of its block ([A crawl behind a login in a browser](#a-crawl-behind-a-login-in-a-browser));
+- a request of a login, which then uses that login ([A login that uses another](#a-login-that-uses-another));
+- a request of a journey by requests ([journey 1](../language/journey.md#a-journey-by-requests));
+- the block of a connector, and a connector's own lines that take a login
+  ([A login of a connector](#a-login-of-a-connector)).
+
+A function that another calls does not take the caller's login. It uses a login only when it names one itself. A text
+with a login names the feature `auth` on its [`uses` line](../glossary.md#uses-line): `uses api 1, auth 1, ...`.
 
 There are three kinds of login.
 
@@ -49,9 +59,10 @@ its session.
   is left than a tenth of it or 30 seconds, whichever is less. A token of an hour is renewed after 59 minutes 30
   seconds, and a token of 3 seconds after 2.7 seconds. A session without an end holds for the run.
 - **Again on a 401.** A request that uses a login and is answered `401`, which neither its `accept` nor its
-  `retry while` takes, runs the login again and is sent once more with the new session. That is not one of its
-  attempts. The requests that got a `401` with the same session wait for the one new login. A second `401` fails the
-  request at once.
+  `retry while` takes and which asks for no DPoP nonce ([Bound tokens](#bound-tokens)), runs the login again and is
+  sent once more with the new session. That is not one of its attempts. The requests that got a `401` with the same
+  session wait for the one new login. A second `401` fails the request at once. In a crawl the second `401` is the
+  answer of that page.
 - **A failure ends the run.** A login that fails fails the request that needed it, and the run, with the message
   `The login 'name' failed` and the cause. The request is not sent. Every later request that needs the login fails
   with the same cause, without running it again.
@@ -65,8 +76,8 @@ A login from a journey, and a person's login through a journey, run once and nev
 ## A login by requests
 
 A login by requests is for a source that has no standard grant. Its block holds the requests that get a token, then
-the headers that the token gives, then any origins besides the source's that the headers may go to. The MOVEit
-collector's specification, `collectors/moveit/specs/moveit-test-spec.dc`, posts a user name and a password and gets
+the headers that the token gives, then any origins besides the source's that the headers may go to. The specification
+of the MOVEit collector, `collectors/moveit/specs/moveit-test-spec.dc`, posts a user name and a password and gets
 a token. These are its first lines, its login and the first request that names it:
 
 ```dc
@@ -98,7 +109,8 @@ Its feed `files` and its request `download` name `auth moveit` too.
 
 - **Its requests** run in order. Each is sent as a request function's is, with its own attempts and its `accept`. A
   request of a login carries its own lines only (its headers, its body, its `signed by`) and the session of a login it
-  names. It never carries the source's headers or the source's signer.
+  names. It never carries the source's headers or the source's signer. An answer of more than 1 MiB, decoded, fails
+  the login (`response.too-large`).
 - **Its `next` values** are read from the answer of each request. The later requests of the login and its headers see
   them. No function of the specification sees them.
 - **Its headers** are filled from the `next` values and the specification's parameters when the login has run. They
@@ -118,16 +130,19 @@ secrets provider. The operator binds it to the origins it may be sent to, or the
 data.collector.credentials.moveIt.server.password.origins=https://moveitapitest.ssb.no
 ```
 
-The user name is a [setting](../glossary.md#setting), read from the key `data.collector.settings.moveIt.server.username`. Both are
-described in [Security](security.md) and [Configuration](configuration.md).
+The user name is a [setting](../glossary.md#setting), read from the key
+`data.collector.settings.moveIt.server.username`. [Secrets in a specification](security.md#secrets-in-a-specification)
+describes the binding, and [Values a specification reads](configuration.md#values-a-specification-reads) the
+settings.
 
 ## A login that uses another
 
 A request of a login may name another login with `auth`. It is then sent with that login's session, and that login
-runs first. The Altinn 3 collector's `collectors/altinn3/specs/altinn3-test-spec.dc` gets a token from Maskinporten and exchanges it for a token of
-Altinn's own:
+runs first. The specification `collectors/altinn3/specs/altinn3-test-spec.dc` gets a token from Maskinporten and
+exchanges it for a token of Altinn's own. Its collector is deprecated: it is kept for reference and has not been run
+against Altinn ([Collectors](../../collectors/README.md)).
 
-```text
+```dc
   auth maskinporten oauth {
     issuer "https://test.maskinporten.no/"
     client id setting 'maskinporten.clientId'
@@ -221,16 +236,17 @@ and the grant. dc makes the requests the standards describe, and the session is 
 | `client certificate`, `client key`, `client secret` or `client tls` | How the client proves itself. Exactly one. |
 | `grant ...` | How the token is got: `client credentials`, `jwt bearer`, `refresh token "name"` or `authorization code through journey`. Required. |
 | `audience token endpoint` | What dc signs has the token endpoint as its audience, not the issuer, for an issuer that reads that one alone. |
+| `redirect value`, `level value` | The redirect URI and the level of a person's login, of the authorization code grant only. |
 | `scope value` | The scope the token is asked for, its values separated by spaces. |
 | `resource value` | A resource the token is for (RFC 8707). Any number. |
 | `claim name = value` | A further claim of a JWT bearer grant, such as `consumer_org`. |
-| `redirect value`, `level value` | The redirect URI and the level of a person's login, of the authorization code grant only. |
 | `bind dpop` or `bind tls` | Binds the token to dc, so that a token that leaks is of no use to others. |
 | `profile fapi 2` | Holds the login to the FAPI 2.0 Security Profile. |
 | `for value` | An origin besides the source's that the session may go to. |
 
-The lines stand in that order, `audience` before or after `grant`. The full rules are in
-[auth 1](../language/auth.md).
+The lines stand in five groups, in this order: `issuer` and the `client` lines; `grant` and `audience`; `redirect`,
+`scope`, `level`, `resource` and `claim`; `bind` and `profile`; then `for`. Within a group the order is free. A line
+out of that order is `syntax.out-of-order`. The full rules are in [auth 1](../language/auth.md).
 
 ### The issuer's metadata
 
@@ -244,7 +260,8 @@ redirect of an issuer.
 The `issuer` of the metadata must be the text's exactly, a trailing `/` included, or the login fails. From the
 metadata dc takes the `token_endpoint`, which must be `https` and may be on another host than the issuer. The text
 never names the token endpoint. A token endpoint on a private or loopback address is refused by the
-[address guard](../glossary.md#address-guard) unless the operator allows its address (see [Security](security.md)).
+[address guard](../glossary.md#address-guard) unless the operator allows its address
+([The address guard](security.md#the-address-guard)).
 The session never goes to the token endpoint's origin unless the login lists it with `for`.
 
 ### The client's proof
@@ -271,29 +288,32 @@ the metadata, and a client assertion is of `typ` `JWT`. A login with a client se
 cannot say it, nor can a login under `profile fapi 2`.
 
 The operator binds each credential, by its name, to the issuers it may go to. At the start of a run, before anything
-is sent, a login whose credential is not bound to its issuer refuses the run:
+is sent, a login whose credential is not bound to its issuer refuses the run. That holds for every `oauth` login the
+text declares, whether a request uses it or not:
 
 ```properties
 data.collector.credentials.example-signing-key.issuers=https://login.example.org/tenant
 ```
 
-The issuer is written as the login writes it. So a text cannot send a key, a secret or a certificate to an issuer the
-operator did not name. A credential bound to issuers only cannot be read with `secret '...'`. [Security](security.md)
+The issuer is written as the login writes it, with the values of the task's parameters filled in. So a text cannot send
+a key, a secret or a certificate to an issuer the operator did not name. A credential bound to issuers only cannot be
+read with `secret '...'`. [A login's credentials and their issuers](security.md#a-logins-credentials-and-their-issuers)
 describes the bindings and the secrets provider.
 
 ### Attempts and refusals
 
 dc's own requests of an `oauth` login, to the metadata and to the token endpoint, are tried at most 3 times. One is
 tried again only after a `429`, a `5xx` other than `501`, or a failure without an answer. It waits for the
-`Retry-After` or the back-off of the host, and needs the host's retry budget, as every request does (see
-[Concepts](concepts.md) on limits per host). Each attempt signs its grant or client assertion anew.
+`Retry-After` or the back-off of the host, and needs the host's retry budget, as every request does
+([Limits per host](concepts.md#limits-per-host)). Each attempt signs its grant or client assertion anew.
 
-Any other answer is final. A redirect fails the login. A `4xx` fails it with its status and its OAuth `error` code, such
-as `refused it: 400 invalid_grant`. dc logs the status, the code and the `error_description`, with every value the
+Any other answer is final. A redirect fails the login, and so does an answer of more than 1 MiB, decoded
+(`response.too-large`). A `4xx` fails it with its status and its OAuth `error` code, such as
+`refused it: 400 invalid_grant`. dc logs the status, the code and the `error_description`, with every value the
 request sent masked as `****`. The description never reaches the run's failure.
 
-When the `Date` of an issuer's answer is more than 10 seconds off dc's clock, dc logs a warning once a run, since an
-issuer may refuse what dc signs when the clocks differ. The login goes on.
+When the `Date` of an issuer's answer is more than 10 seconds off dc's clock, dc logs a warning, once for each login in
+a run, since an issuer may refuse what dc signs when the clocks differ. The login goes on.
 
 ## The grants
 
@@ -343,7 +363,7 @@ host. With a client secret, the login works as any other. With a certificate, Mi
 credentials asks for the certificate's `x5t#S256` in the header, `typ` `JWT`, and the token endpoint as `aud`, so the
 login says `audience token endpoint`:
 
-```text
+```dc
   auth entra oauth {
     issuer "https://login.microsoftonline.com/${tenant}/v2.0"
     client id setting 'entra.clientId'
@@ -408,8 +428,8 @@ because of that.
   unchanged, to prove that the provider can write it. A provider that cannot, such as `mounted`, refuses the run before
   anything is sent. The role dc runs under needs the right to add a version of the secret.
 - **Sent again only when it was not taken.** A refresh grant is tried again only after a `429` or a `503`, and waits at
-  most 15 seconds between attempts. No answer, or another `5xx`, fails the login at once, since the issuer may have
-  used the token.
+  most 15 seconds between attempts. A `Retry-After` that asks for longer fails the login. No answer, or another `5xx`,
+  fails the login at once, since the issuer may have used the token.
 - **Held by one task.** A run holds its refresh tokens for as long as it runs. A task whose refresh token another
   running task of the server uses is refused at its start. Several instances of dc that share a
   [store of host state](../glossary.md#store-of-host-state) take a lock in it before each renewal. The lock's lease
@@ -438,15 +458,16 @@ and keeps it for the run. The key is never exported, written or logged. Every re
 every token request, carries a new proof in the `DPoP` header, signed with `ES256`. A request sent again, after a
 `503` or a `401`, gets a new proof too. When the token endpoint or the resource asks for a nonce (`use_dpop_nonce`),
 dc keeps the nonce for that origin and sends the request once more with it. That is neither a renewal of the login nor
-an attempt. The token's type must be `DPoP`. A `Bearer` token in the answer fails the login, since the issuer did not
-bind it.
+an attempt. When the issuer's metadata lists `dpop_signing_alg_values_supported` without `ES256`, the login fails
+before the token request. The token's type must be `DPoP`. A `Bearer` token in the answer fails the login, since the
+issuer did not bind it.
 
 **`bind tls`** binds the token to the client's certificate (RFC 8705). The login's proof is `client tls "bundle"`, and
 the source offers the same bundle with `certificate`, so that the resource server sees the certificate the token is
 bound to. The issuer's metadata must say `tls_client_certificate_bound_access_tokens` is `true`, or the login fails
 before the token request.
 
-```text
+```dc
 specification LEDGER "A ledger behind certificate-bound tokens" {
   uses api 1, auth 1, jq 1
   topic "ledger"
@@ -558,11 +579,12 @@ the issuer.
 ## Maskinporten, a worked example
 
 Maskinporten, Digdir's issuer for machine-to-machine access to Norwegian public APIs, takes the JWT bearer grant signed
-with an enterprise certificate. The FREG collector's `collectors/freg/specs/ske-freg-brsv-konsument-test-spec.dc`
-reads the events of the Svalbard register in the National Population Register (FREG) with a token from Maskinporten's
-test environment:
+with an enterprise certificate. The specification `collectors/freg/specs/ske-freg-brsv-konsument-test-spec.dc` reads
+the events of the Svalbard register in the National Population Register (FREG) with a token from Maskinporten's test
+environment. Its collector is deprecated: it is kept for reference, and its tests run it against a simulator of FREG
+and Maskinporten only ([Collectors](../../collectors/README.md)).
 
-```text
+```dc
 specification SKE-FREG-BRSV-KONSUMENT "Collect FREG Svalbard" {
   uses api 1, auth 1, xpath 1, regex 1
   topic "freg-brsv-konsument-test"
@@ -600,7 +622,7 @@ specification SKE-FREG-BRSV-KONSUMENT "Collect FREG Svalbard" {
 The operator gives the server three things:
 
 - the certificate bundle `ssb-test-certs`, the enterprise certificate and its key, which the server loads from its
-  secrets (see [Security](security.md));
+  folder of bundles or from a secret store (see [Client certificates](security.md#client-certificates));
 - the client id, a setting under `data.collector.settings.`: `data.collector.settings.ssb.ske.freg.clientId`;
 - the binding of the bundle to Maskinporten's test issuer, written as the login writes it, trailing `/` included.
 
@@ -640,7 +662,8 @@ such as BankID. A [journey](../glossary.md#journey) is a function that walks suc
 `auth name from journey`, takes the cookies the browser holds when the journey's steps in the browser end, and gives
 them to the requests that name it.
 
-The example `examples/compose/journey` runs one against a small demo site:
+The example `examples/compose/journey` runs one against a small demo site.
+[The examples](../../examples/README.md#a-journey-through-a-browser) tell how to start it.
 
 ```dc
 specification demo-bank "Log in to the demo site through a browser" {
@@ -673,7 +696,10 @@ specification demo-bank "Log in to the demo site through a browser" {
 
 A journey is the first function of its specification, and a specification has one journey at most. The journey's
 fetcher is the `browser` fetcher with `engine = 'chromium'`. Lightpanda, the fetcher's default engine, renders pages
-for crawls and opens no session. The rules of each step are in [journey 1](../language/journey.md).
+for crawls and opens no session. Write the option. Without it, `fetch with browser()` passes
+`POST /specifications/validate`, and the run fails when it opens the session. The browser sends its own `User-Agent`
+with dc's after it, so a site sees that dc drives it. The rules of each step are in
+[journey 1](../language/journey.md).
 
 ### What the operator provides
 
@@ -688,23 +714,11 @@ browser opens.
 | Encrypted content | `data.collector.content.rawdata.encryption.keys` | A journey that gives a login its session, or types a secret, stores only to an encrypted [topic](../glossary.md#topic) (`journey.not-encrypted`). |
 
 The browser follows its own redirects, as a login through BankID or OpenID Connect needs. dc checks every URL it opens
-itself against its address guard, and the egress proxy holds what the browser reaches on its own. The configuration of
-`examples/compose/journey` is a complete setup:
-
-```properties
-data.collector.browser.chromium.endpoints=http://chromium:9222
-data.collector.browser.chromium.egress-proxy=http://egress:3128
-data.collector.content.rawdata.encryption.secrets.provider=mounted
-data.collector.content.rawdata.encryption.secrets.mounted.directory=/secrets
-data.collector.content.rawdata.encryption.keys=content-key
-data.collector.secrets.provider=mounted
-data.collector.secrets.mounted.directory=/secrets
-data.collector.credentials.demo.password.origins=http://site
-data.collector.journey.allowed-origins=http://site
-```
-
-[Operations](operations.md) tells how to run Chromium and the proxy, and [Security](security.md) why the browser's
-network is closed.
+itself against its address guard, and the [egress proxy](../glossary.md#egress-proxy) holds what the browser reaches
+on its own. `examples/compose/journey/conf/application.properties` is a complete setup, and
+[A journey's network](security.md#a-journeys-network) shows its keys and tells why the browser's network is closed.
+[Chromium behind an egress proxy](operations.md#chromium-behind-an-egress-proxy-for-journeys) tells how to run the
+browser and the proxy.
 
 ### Typed secrets
 
@@ -713,22 +727,17 @@ secrets provider into guarded memory and handed to the browser without a copy on
 the origins of the pages it may be typed into, with `data.collector.credentials.<name>.origins`; a secret bound to none
 refuses the run.
 
-- Before it types, the browser focuses the field and dc checks that the origin of the page is one the secret is bound
-  to. It types nothing when it is not.
-- Only a field of the top document is typed into, never a field in a frame.
-- After it types, dc checks that the document, its origin and the focused field are the ones it checked. When one is
-  not, the step and the run fail. This check finds a change; it cannot take the secret back.
-- What was typed is never read back. dc reads neither the page nor the cookies until the browser is on another
-  document, as it is when a login form is sent.
-- Nothing of a journey is recorded: no screenshot, no page dump and no traffic of the browser in a log or a message.
+[Secrets](../language/journey.md#secrets) in journey 1 tells how dc checks the page before and after it types, and
+what it never reads back or records.
 
 ### A login from a journey
 
 `auth name from journey` reads the browser's cookies for the origin of the source and the origins it lists with `for`,
-once, when the steps in the browser end. The session is closed after that. A login whose session also goes to an API
-on another host lists that host:
+once, when the steps in the browser end. The session is closed after that. The journey must be a journey in a browser;
+one by requests is refused (`auth.not-a-journey`). A login whose session also goes to an API on another host lists
+that host:
 
-```text
+```dc
 specification BANK "Accounts of a bank" {
   uses api 1, journey 1, auth 1, css 1, jq 1, browser 1
   topic "bank"
@@ -771,6 +780,15 @@ from the pages committed before.
 
 A [dry run](../glossary.md#dry-run) of a journey is refused, as it would open a browser.
 
+### A crawl behind a login in a browser
+
+A crawl is the only function of its specification, with one exception: a browser journey that logs in for it. The
+journey is the specification's start, has no steps on its page, and gives its session to the login the crawl names
+(`auth site from signin`, and `auth site` as the crawl's first line). Each run, a resume too, runs the journey first,
+and the crawl's requests then carry the session's cookies, to the login's origins only.
+[A site behind a login](crawling.md#a-site-behind-a-login) shows such a text, what a run does and what the check does
+not see, and [crawl 1](../language/crawl.md#the-rules-of-a-text) has the rules.
+
 ## A person's login through a journey
 
 `grant authorization code through journey` is an `oauth` login in which a person logs in at the issuer in the
@@ -812,7 +830,9 @@ specification PERSON "Records a person logs in to" {
 ```
 
 The journey has no URL. Its last step in the browser is `wait for redirect`, and its steps on the page are calls
-without arguments. A run goes as the figure shows.
+without arguments. It must be a journey in a browser; a journey by requests is refused (`auth.not-a-journey`). The
+browser of the journey ends at the issuer's redirect, so no other login goes through the same journey or is from it
+(`auth.journey-taken`). A run goes as the figure shows.
 
 ```mermaid
 sequenceDiagram
@@ -843,6 +863,25 @@ sequenceDiagram
   answered `401`. Without one, the login fails with `login.expired` when its token ends, and a later run resumes from
   the pages this run committed.
 
+## A login of a connector
+
+A [connector](connectors.md) is a plug-in's feature that walks one product, such as SharePoint Online with
+[`sharepoint 1`](../../plugins/connector-sharepoint/docs/sharepoint.md). Its block names the login of its requests
+with an `auth` line, as a request does, and a word of the connector may name a second login in a place it keeps for
+one:
+
+```dc
+  sharepoint contoso {
+    auth entra
+    sites all
+    site-permissions items with auth sharepoint-rest
+  }
+```
+
+Both are logins the text declares, here two `oauth` logins at Microsoft Entra ID. The second lists with `for` the
+origins it goes to, and goes nowhere else, the source's origin included. A `401` renews the login of that request
+alone. [The connector's logins](connectors.md#the-connectors-logins) gives the rules and their codes.
+
 ## What a login keeps secret
 
 What a login gives, and what it sends to get it, never reaches a log, an exception message, the health output, a
@@ -852,19 +891,39 @@ the client secret, the refresh token, the DPoP key and its proofs, and the token
 value is masked as `****` wherever a run shows a header. A login writes nothing to the stream.
 
 In a dry run no login runs. A request that uses one is shown with each header of its login as `****`, and names its
-login.
+login. A dry run of the feed `records` of [The client credentials grant](#the-client-credentials-grant), with
+`bind dpop`, answers with this `request`, its `defaultHeaders` left out here:
+
+```json
+{
+  "method": "GET",
+  "url": "https://api.example.org/records?page=1",
+  "headers": {
+    "Authorization": [
+      "****"
+    ],
+    "DPoP": [
+      "****"
+    ]
+  },
+  "auth": "api"
+}
+```
+
+[Try one page](rest-api.md#try-one-page) describes the dry run.
 
 ## What the operator sets
 
 | Key | For | Described in |
 |---|---|---|
-| `data.collector.credentials.<name>.issuers` | The issuers a client's certificate bundle, key, client secret or refresh token may go to. | [Security](security.md) |
-| `data.collector.credentials.<name>.origins` | The origins a `secret '...'` may be sent to or typed into. | [Security](security.md) |
+| `data.collector.credentials.<name>.issuers` | The issuers a client's certificate bundle, key, client secret or refresh token may go to, for every `oauth` login the text declares. | [Security](security.md#a-logins-credentials-and-their-issuers) |
+| `data.collector.credentials.<name>.origins` | The origins a `secret '...'` may be sent to or typed into. | [Security](security.md#secrets-in-a-specification) |
 | `data.collector.secrets.*` | The secrets provider of keys, client secrets, refresh tokens and typed secrets. | [Security](security.md) |
-| `data.collector.ssl-bundle.*` | The certificate bundles of `client certificate`, `client tls` and a source's `certificate`. | [Security](security.md) |
+| `data.collector.certs.directory` | The folder of the certificate bundles of `client certificate`, `client tls` and a source's `certificate`, when no secret store holds them. | [Security](security.md#from-a-folder) |
+| `data.collector.ssl-bundle.*` | The secret store of those certificate bundles, when they are not in a folder. | [Security](security.md#client-certificates) |
 | `data.collector.settings.<name>` | A `setting '<name>'` of a specification, such as a client id. | [Configuration](configuration.md) |
 | `data.collector.http.allowed-addresses` | Private addresses dc may reach, such as an issuer inside the deployment's network. | [Security](security.md) |
-| `data.collector.journey.allowed-origins` | The origins a journey's browser may open. | [Configuration](configuration.md) |
+| `data.collector.journey.allowed-origins` | The origins a journey's browser may open, separated by commas. | [Security](security.md#a-journeys-network) |
 | `data.collector.browser.chromium.endpoints` | The Chromium of a journey. | [Operations](operations.md) |
 | `data.collector.browser.chromium.egress-proxy` | The egress proxy of a journey's browser. | [Operations](operations.md) |
 | `data.collector.content.rawdata.encryption.keys` | The content key that a journey's topic needs. | [Security](security.md) |

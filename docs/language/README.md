@@ -26,15 +26,15 @@ document for people, listed below, and a JSON document for tools, written from t
 | [core](core.md) | 1 | What every text is: the characters and tokens, the file, statements and blocks, values, parameters, the topic, the `uses` line, conformance, mistakes and the layout | [`core-1.json`](core-1.json) |
 | [api](api.md) | 1 | Collecting from an API: the source, requests and feeds, the steps that split a response into items and store them, the terms of a query, the checks, the content stream | [`api-1.json`](api-1.json) |
 | [crawl](crawl.md) | 1 | Crawling a web site: a function that starts at a URL and the sitemaps it names, follows the links of its pages to a depth, keeps to a declared scope, obeys `robots.txt` and a page's directives, and stores the kinds of document it keeps. Builds on `api` | [`crawl-1.json`](crawl-1.json) |
-| [journey](journey.md) | 1 | Steps in a browser: a function that opens a browser session at a URL through a fetcher that offers sessions, goes to pages, types a secret, clicks, selects and waits, then takes `api`'s steps on the rendered page. Builds on `api` | [`journey-1.json`](journey-1.json) |
-| [auth](auth.md) | 1 | Logins: by requests the text writes, `oauth`, a standard OAuth 2.0 login (the client credentials, JWT bearer, refresh token and authorization code grants), or the session a journey ends with (`auth name from journey`); the `auth` line of a request, a feed and a crawl. Builds on `api` and `crawl` | [`auth-1.json`](auth-1.json) |
+| [journey](journey.md) | 1 | What prepares what `api` reads: steps in a browser (a session opened at a URL through a fetcher that offers sessions, which goes to pages, types a secret, clicks, selects and waits), or requests sent one after the other, each reading values from its answer (a journey by requests); then `api`'s steps on the page or the answer it ends on. Builds on `api` | [`journey-1.json`](journey-1.json) |
+| [auth](auth.md) | 1 | Logins: by requests the text writes, `oauth`, a standard OAuth 2.0 login (the client credentials, JWT bearer, refresh token and authorization code grants), or the session a journey ends with (`auth name from journey`); the `auth` line of a request, a feed, a crawl, a journey's request and a login's request. Builds on `api`, `crawl` and `journey` | [`auth-1.json`](auth-1.json) |
 | [jq](jq.md) | 1 | Queries in jq, on JSON | [`jq-1.json`](jq-1.json) |
 | [xpath](xpath.md) | 1 | Queries in XPath, on XML | [`xpath-1.json`](xpath-1.json) |
 | [regex](regex.md) | 1 | Regular expressions, on the text of the query before | [`regex-1.json`](regex-1.json) |
 | a provider of functions | its own | The functions a deployment adds, called as `name.function(...)` ([core](core.md#functions-of-a-deployment)) | from the server, `GET /language/<name>/<version>` |
 | a provider of signers | its own | The signers a deployment adds, named as `signed by name.signer(...)` ([api](api.md#signers)) | from the server, `GET /language/<name>/<version>` |
 | a fetcher | its own | A way to fetch a request that a deployment adds, named as `fetch with name(...)` ([api](api.md#fetchers)) | from the server, `GET /language/<name>/<version>` |
-| a connector | its own | The words of one product's API that a deployment adds: a function `name id { ... }` whose lines are words of its own ([Connectors](#connectors)). Builds on `api` | from the server, `GET /language/<name>/<version>` |
+| a connector | its own | The words of one product's API that a deployment adds: a function `name id { ... }` whose lines are words of its own ([Connectors](#connectors)). Builds on `api`, and on `auth` when its block takes `auth`'s login line or a word of it names a login | from the server, `GET /language/<name>/<version>` |
 
 A plug-in that adds a feature keeps the feature's documents in its own module, in its `docs` folder, written from its
 own tables as dc's are: its reference, its JSON document, and its TextMate grammar, `<name>.tmLanguage.json`, which an
@@ -57,11 +57,12 @@ The language is governed as a set of specifications, as a standard is. These rul
 The core knows no HTTP, no feed and no query language. Every other word belongs to a feature. `api`, `crawl` and
 `journey` are the three [collection modes](../glossary.md#collection-mode), which differ in how a run decides its
 next request: `api` reads (the text writes each request and how it pages), `crawl` discovers (dc follows the links and
-sitemaps of a web site within a scope) and `journey` prepares (steps in a browser, one after the other, before `api`'s
-steps read the page they end on). `auth` is logging in, which is not a mode: it says how a request is allowed, not how
-it is chosen. Each query language is a feature of its own, and so is each provider of functions, of signers or of a
-fetcher that a deployment adds, and so is each connector. A crawl is never part of `api`. `crawl` builds on `api`,
-whose source, headers and limits it uses, and has words of its own.
+sitemaps of a web site within a scope) and `journey` prepares (steps in a browser, or requests, one after the other,
+before `api`'s steps read the page or the answer they end on). `auth` is logging in, which is not a mode: it says how
+a request is allowed, not how it is chosen. Each query language is a feature of its own, and so is each provider of
+functions, of signers or of a fetcher that a deployment adds, and so is each connector, which reads one product in
+its own words. A crawl is never part of `api`. `crawl` builds on `api`, whose source, headers and limits it uses, and
+has words of its own.
 
 ### Every word has one owner
 
@@ -80,11 +81,12 @@ connector's word means nothing.
 A feature may build on another and let its own blocks take words of that one, as they are. The words stay their
 owner's. A text that writes such a word names the owner on its `uses` line too.
 
-`auth` builds on `api`. The block of a login by requests takes `api`'s request words (`get`, `post`, `header`,
-`body`, `next` and the others), so a text with a login by requests names both, as in `uses api 1, auth 1`. A text
-that does not is refused at the first such word (`spec.not-in-uses`). A taken word means in the block that takes it
-what it means in its owner's block, and a new version of the owner reaches it there too. A feature's document lists
-the words it takes, each where it stands, and its JSON document has them as `buildsOn` and `takes`.
+`auth` builds on `api`, `crawl` and `journey`. The block of a login by requests takes `api`'s request words (`get`,
+`post`, `header`, `body`, `next` and the others), so a text with a login by requests names both, as in
+`uses api 1, auth 1`. A text that does not is refused at the first such word (`spec.not-in-uses`). A taken word means
+in the block that takes it what it means in its owner's block, and a new version of the owner reaches it there too. A
+feature's document lists the words it takes, each where it stands, and its JSON document has them as `buildsOn` and
+`takes`.
 
 ### Versions
 
@@ -103,72 +105,112 @@ is refused at the word (`spec.later-word`): it is not written for the version it
 `api 1.1` would not read it. The text names the version it is written for, `uses api 1.3`.
 
 Not finished: dc is not released yet. Until it is, no text has been written against a published version, so the
-built-in features stay at their first version (`core 1`, `api 1`, `crawl 1`, `journey 1`, `auth 1`, `jq 1`,
-`xpath 1`, `regex 1` and `css 1`) and change in place. Each change comes with its documents. From the first release
-on, the rules above hold without exception.
+built-in features (`core 1`, `api 1`, `crawl 1`, `journey 1`, `auth 1`, `jq 1`, `xpath 1` and `regex 1`) and the
+features of this repository's plug-ins (`css 1`, `browser 1` and `sharepoint 1`) stay at their first version and
+change in place. Each change comes with its documents. From the first release on, the rules above hold without
+exception.
 
 ### Connectors
 
-A connector is a feature a plug-in brings to read one product's API, in that product's words, which dc reads by the
-connector's tables: one grammar reads every connector, and a connector brings no code that parses. Its name is the
-word of its function, which stands where the other functions do:
+A connector is a feature a plug-in brings to read one product's API in that product's words. Its name is the word of
+its function, which stands where the other functions do, and the lines of its block are words of its own. The server
+image ships the connector `sharepoint 1`, which reads SharePoint Online through Microsoft Graph
+([sharepoint 1](../../plugins/connector-sharepoint/docs/sharepoint.md)).
+[Collecting with a connector](../user/connectors.md) shows how an operator runs one.
 
 ```dc
-specification CATALOG "Collect a catalog" {
-  uses api 1, auth 1, catalog 1
-  topic "catalog"
+specification SHAREPOINT "The sites of a tenant" {
+  uses api 1, auth 1, sharepoint 1
+  topic "sharepoint-${tenant}"
+  parameter tenant = "00000000-0000-0000-0000-000000000000"
 
-  catalog books {
-    auth library
-    shelves "fiction", "history" {
-      books "Dune"
-    }
+  source "https://graph.microsoft.com/v1.0"
+
+  auth graph oauth {
+    issuer "https://login.microsoftonline.com/${tenant}/v2.0"
+    client id setting 'entra.clientId'
+    client secret "sharepoint-client-secret"
+    grant client credentials
+    scope "https://graph.microsoft.com/.default"
+  }
+
+  auth rest oauth {
+    issuer "https://login.microsoftonline.com/${tenant}/v2.0"
+    client id setting 'entra.clientId'
+    client certificate "sharepoint-certificate"
+    audience token endpoint
+    grant client credentials
+    scope "https://contoso.sharepoint.com/.default"
+    for "https://contoso.sharepoint.com"
+  }
+
+  sharepoint contoso {
+    auth graph
+    sites all except personal
+    drives all
     files up to 100 MB
+    site-permissions sites with auth rest
   }
 }
 ```
 
-Here `catalog` is the connector's function word and `books` the function's id. `shelves`, `books` and `files` are the
-connector's own words, in its own blocks. Its function's block may take the `auth` line of `auth`, which the uses line
-then names too. A word of the connector may also name another login, for what the word says it is for, in a slot of
-the kind `login` of `auth`: the catalog's `pages with auth reader at "https://pages.test"` reads the pages of the
-books with the login `reader`, at an origin that login lists with `for`, and everything else with `library`. A login
-beside the block's own goes only to the origins it lists, never to the source's, so it lists at least one. A connector with such a slot builds on `auth`, and a text that writes one
-names `auth` on its uses line. A text that does not name the connector reads as if the server did not have it: its name is no word
+Here `sharepoint` is the connector's function word and `contoso` the function's id. `sites`, `drives`, `files` and
+`site-permissions` are the connector's own words, in its own block. The block takes the `auth` line of `auth`, so the
+uses line names `auth` too. A word of a connector may also name another login, in a slot of the kind `login` of
+`auth`: `site-permissions sites with auth rest` reads the role assignments of the sites with the login `rest`, and
+everything else goes with `graph`, the block's own login. A login beside the block's own goes only to the origins it
+lists with `for`, never to the source's, so it lists at least one. A connector whose block takes the `auth` line, or
+with such a slot, builds on `auth`.
+
+A text that does not name the connector on its uses line reads as if the server did not have it: its name is no word
 there, and a line that starts with it is refused (`spec.not-in-uses`). A text that names a connector the server does
 not have is refused at the uses line when dc checks it, and its function is refused at its first line
-(`spec.unknown-feature`); one that names a version of it the server does not read is refused at the uses line
+(`spec.unknown-feature`). A version of it the server does not read is refused at the uses line
 (`spec.unknown-version`).
 
-What a connector's words may be is held so that one grammar reads them by the next token alone: a keyword, a sign
-(`=`, `(` or `)`), or a slot of the kind `name`, `data-name`, `string`, `number`, `duration`, `value` or `login`,
-each slot with a name; an option starts with a keyword or a sign, the alternatives of a choice with a keyword each or one with a
-slot, a repeat with a keyword or a slot, holds only keywords, signs and slots, one slot at least, and is separated by
-`,`, and the block a word opens is its last part. The keywords and signs that a word's options and alternatives start
-with are different, so what a text wrote is told by them alone. Its
-blocks are named after it, `<name>` for its function's and `<name>-<block>` for the others, and its codes are
+One grammar reads every connector by the connector's tables, so a connector brings no code that parses. Its words are
+held to rules, most of which let that grammar read them by the next token alone:
+
+- A word is followed by keywords, signs (`=`, `(` or `)`) and slots. A slot is of the kind `name`, `data-name`,
+  `string`, `number`, `duration`, `value` or `login`, and has a name.
+- An option starts with a keyword or a sign. A choice has two alternatives at least, each starts with a keyword, and
+  at most one starts with a slot or with a repeat that starts with a slot instead. A repeat starts with a keyword or a
+  slot, holds only keywords, signs and slots, one slot at least, and is separated by `,`.
+- The block a word opens is its last part, and is one of the connector's own blocks, never its function's. No block
+  opens itself again through the blocks it opens.
+- A block holds words, never entries. A connector keeps no word for later, and takes no word of another feature but
+  `auth`'s login line, in its function's block.
+- The keywords and signs that a word's options and alternatives start with are all different, so what a text wrote
+  is told by them alone.
+
+Its blocks are named after it, `<name>` for its function's and `<name>-<block>` for the others, and its codes are
 `<name>.<words>`.
 
-dc finds a connector among the plug-ins as it finds a fetcher (a `ConnectorProvider`), reads its text into the
-model (a `Connector`, whose lines are a tree of values) and prints it back. It checks what dc keeps for itself in a
-connector's block: no value reads a `secret '...'`, directly or through a parameter (`connector.secret`), since a
-connector's credentials are its login's, and a value reads a `setting '...'` or a call only in a slot the connector
-keeps hidden (`connector.hidden-value`). It checks every line, whatever made the model: a line of a model built in
-code whose word is not one of its block (`connector.unknown-word`), a field that is no slot of its word
-(`connector.unknown-slot`), and lines under a word that opens no block (`connector.no-block`) are refused, and the
-values of every line are checked all the same. A slot of the kind `login` names a login the specification declares
-(`connector.unknown-login`), which lists the origins it goes to with `for` unless it is the block's own
-(`connector.login-origins`), and a login stands in no other slot (`connector.login-slot`). Then the connector checks the block itself, and dc gives each problem it
-finds at its line, with one of the connector's own codes; a check that throws or gives no list is refused at the
-function (`connector.check-failed`), with the class of the failure alone. A dry run refuses a connector.
+dc finds a connector among the plug-ins as it finds a fetcher, reads its text into the model and prints it back. It
+checks what dc keeps for itself in a connector's block, in every line, whatever made the model:
 
-A connector is the one function of its specification, beside its logins (`connector.not-alone`), and its
-specification has a source (`connector.no-source`): the connector's requests go to the source's origin, or to one
-their login lists with `for`. A request goes with the block's login, or with another login of the block when the
-connector sends it with that one, and then only to an origin that login lists, never to the source's, whose
-credential is the block's login: another login's origins are not its own, so no login's session goes where it is not
-for. dc runs it as a walk of the source, which writes each entry once, also after a run that
-stopped, and whose later passes write what the source changed.
+- No value reads a `secret '...'`, directly or through a parameter (`connector.secret`). A connector's credentials
+  are its login's.
+- A value reads a `setting '...'` or a call only in a slot the connector keeps hidden (`connector.hidden-value`).
+- A line whose word is not one of its block (`connector.unknown-word`), a field that is no slot of its word
+  (`connector.unknown-slot`), and lines under a word that opens no block (`connector.no-block`) are refused. A text
+  cannot write these; a model built in code can.
+- A slot of the kind `login` names a login the specification declares (`connector.unknown-login`). That login lists
+  the origins it goes to with `for` unless it is the block's own (`connector.login-origins`), and a login stands in no
+  other slot (`connector.login-slot`).
+- A connector is the one function of its specification, beside its logins (`connector.not-alone`), and its
+  specification has a source (`connector.no-source`).
+
+Then the connector checks the block itself, and dc gives each problem it finds at its line, with one of the
+connector's own codes. A problem whose code the connector's words do not declare (`connector.unknown-code`), or at
+a line that is not one of the block it was given (`connector.unknown-line`), is refused. A check that throws or gives
+no list is refused at the function (`connector.check-failed`), with the class of the failure alone.
+
+A connector's requests go to the source's origin, or to an origin their login lists with `for`. A request goes with the
+block's login, or with another login of the block when the connector sends it with that one, and then only to an origin
+that login lists. So no login's session goes where it is not for. dc runs the connector as a [walk](../glossary.md#walk)
+of the source, which writes each entry once, also after a run that stopped, and whose later
+[passes](../glossary.md#pass) write what the source changed. A dry run refuses a connector.
 
 ### New features
 
@@ -290,10 +332,7 @@ line by patterns, not by the grammar of the language, so it colours a word by wh
 statement is coloured at the start of a line. The name of a query language is coloured before its query. A name that
 is also a word may now and then be coloured as the word.
 
-An extension of VS Code colours a specification with this grammar and the grammars of the plug-ins this repository
-ships: [`editors/vscode`](../../editors/vscode/README.md). It colours files that end in `.dc` and Markdown code blocks
-named `dc` or `dcl`, and checks nothing; `POST /specifications/validate` checks a text. It is built, not published,
-until dc 4.0.0 is released: every run of CI keeps it as the artifact `dc-language-0.0.0.vsix`, a file to install with
-`code --install-extension dc-language-0.0.0.vsix --force`, or in VS Code with *Install from VSIX...* of the
-*Extensions* view. A plug-in of another author colours its words with an extension of its own that injects its
-grammar into `source.dc`.
+A plug-in's grammar, `<name>.tmLanguage.json`, is injected into `source.dc`, the scope of this grammar, so a
+highlighter that has both colours the plug-in's words too. dc's extension of VS Code colours `.dc` files and Markdown
+blocks named `dc` or `dcl` with this grammar and those of the plug-ins this repository ships
+([Editing in VS Code](../user/specifications.md#editing-in-vs-code)).

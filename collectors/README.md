@@ -15,6 +15,8 @@ a module of tests alone on dc's test kit, read in its one folder: its README, it
 recordings or simulator (package `simulator`) and its golden files. It takes of dc the test kit, the simulators of
 `simulators/` and, in its tests, dc's plug-ins, and holds that with the kit's `PluginBoundary`; each test makes its own
 simulated sources, which its case serves.
+[Writing a collector](../docs/developer/collectors.md) is the developer's guide to a collector's folder, its tests
+and how to add one.
 
 | Collector | Source | Status |
 |---|---|---|

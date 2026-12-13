@@ -1,20 +1,21 @@
 ---
 title: "Configuration"
 description: "How a key is set, the files the image ships, and every key with its default and meaning."
-order: 7
+order: 9
 section: Reference
 ---
 
 # Configuration
 
 This document tells how the Data Collector (dc) server is configured and lists every key it reads: what the key
-means, its default and an example. It also shows the files the image ships, the profiles of the examples, and what
-happens when the server is given a value that is wrong. It is for people who run dc.
+means, its default and an example. It also shows the files the image ships, the compose setups of the repository,
+and what happens when the server is given a value that is wrong. It is for people who run dc.
 
 [Getting started](getting-started.md) shows how to build the image and start it. The commands in this document start
-the image `data-collector:dev`, built on the machine as [Operations](operations.md) tells, and publish its port 9990
-on another port of the machine. A key that protects something, such as the server's token or a credential's binding,
-gets one line here and a link to [Security](security.md), which tells what the key protects and how to set it up.
+the debug image built from the repository, here tagged `data-collector:dev` as [Operations](operations.md#the-image)
+tells, and publish its port 9990 on another port of the machine. A key that protects something, such as the server's
+token or a credential's binding, gets one line here and a link to [Security](security.md), which tells what the key
+protects and how to set it up.
 
 ## How a key is set
 
@@ -23,10 +24,16 @@ starts. A change is seen at the next start. Many keys are read again by each [ta
 configuration the server started with, so a wrong value of such a key is found only when a task runs
 ([When a value is wrong](#when-a-value-is-wrong)).
 
-Every key of dc starts with `data.collector.`. The keys of the rawdata client and its providers (`rawdata.client.provider`,
-`filesystem.*`, `local-temp-folder`, `avro-file.*`, `listing.*`, `postgres.*`, `rawdata.postgres.*`, `gcs.*`, `s3.*`) and
-the limits of a topic (`rawdata.limits.*`) are the library's, and keep its names. A key that no one reads is not refused:
-a misspelt key is left out without a word, so check the name against this document.
+Every key of dc starts with `data.collector.`. The keys of the rawdata client and its providers
+(`rawdata.client.provider`, `filesystem.*`, `local-temp-folder`, `avro-file.*`, `listing.*`, `postgres.*`,
+`rawdata.postgres.*`, `gcs.*`, `s3.*`) and the limits of a topic (`rawdata.limits.*`) are the library's, and keep its
+names. A key that no one reads is not refused: a misspelt key is left out without a word, so check the name against
+this document.
+
+The check of specification files ([Operations](operations.md#checking-a-specification-file)) and the draft command
+([Drafting from an API document](drafts.md#the-command)) of the image read the same sources, for the plug-ins' folder
+alone. A dry run on the server (`POST /specifications/dry-run`) reads only the keys of the headers dc adds and
+`data.collector.secret-headers` ([REST API](rest-api.md#try-one-page)).
 
 ### The sources and their order
 
@@ -76,9 +83,9 @@ reads. In this run the server got `DC_HTTP_PORT=8080` and kept listening on 9990
 three variables of the server's token ([In the image](#in-the-image)):
 
 ```console
-$ docker run -d --name dc-config-doc -p 127.0.0.1:19911:9990 -v "$PWD/secrets:/dc-secrets:ro" \
+$ docker run -d --name dc-config -p 127.0.0.1:19935:9990 -v "$PWD/secrets:/dc-secrets:ro" \
     --env-file token.env -e DC_HTTP_PORT=8080 -e DC_data.collector.task.limit=100 data-collector:dev
-$ docker logs dc-config-doc 2>&1 | grep -o 'Listening on .*'
+$ docker logs dc-config 2>&1 | grep -o 'Listening on .*'
 Listening on 0.0.0.0:9990
 ```
 
@@ -96,7 +103,7 @@ run the variable gave the contact a valid value, the system property gave it a w
 won:
 
 ```console
-$ docker run --rm --name dc-config-doc -v "$PWD/secrets:/dc-secrets:ro" --env-file token.env \
+$ docker run --rm --name dc-config -v "$PWD/secrets:/dc-secrets:ro" --env-file token.env \
     -e DC_data.collector.http.contact=mailto:ops@example.no \
     -e JAVA_TOOL_OPTIONS=-Ddata.collector.http.contact=ops@example.no data-collector:dev
 Picked up JAVA_TOOL_OPTIONS: -Ddata.collector.http.contact=ops@example.no
@@ -115,7 +122,7 @@ is evaluated. A value that holds `${` keeps it. One key cannot be defined from a
 
 ### The form of a key
 
-Every key of dc has one form, and `ConfigurationKeysTest` holds it for every key the server and its plug-ins read:
+Every key of dc has one form. dc's build checks the first two rules for every key the server and its plug-ins read:
 
 - It starts with `data.collector.`, and its parts between the dots are lower case words joined by `-`:
   `data.collector.limits.blocks-per-run`, never `blocksPerRun` or `blocks_per_run`.
@@ -167,8 +174,8 @@ docker run -d --name dc -p 127.0.0.1:9990:9990 \
   data-collector:dev
 ```
 
-Keep `data.collector.server.port` at 9990 in the image, or publish the port it is given instead. [Operations](operations.md) tells
-more about the image and its folders.
+Keep `data.collector.server.port` at 9990 in the image, or publish the port it is given instead.
+[Operations](operations.md#the-configuration-of-a-container) tells more about the image and its folders.
 
 ### See which keys the server has
 
@@ -178,19 +185,20 @@ the keys. In the run above, with `DC_HTTP_PORT=8080`:
 
 ```console
 $ export TOKEN=$(cat secrets/bearer-token)
-$ curl -s -H "Authorization: Bearer $TOKEN" 'http://127.0.0.1:19911/health?config' \
-    | jq '.configuration | with_entries(select(.key | test("^(HTTP_PORT|data.collector.server.port|data.collector.task.limit)$")))'
+$ curl -s -H "Authorization: Bearer $TOKEN" 'http://127.0.0.1:19935/health?config' \
+    | jq '.configuration | {"data.collector.server.port", "data.collector.task.limit", HTTP_PORT, HOME}'
 ```
 
 ```json
 {
   "data.collector.server.port": "****",
+  "data.collector.task.limit": "****",
   "HTTP_PORT": "****",
-  "data.collector.task.limit": "****"
+  "HOME": "****"
 }
 ```
 
-The image sets the variable `DC_HOME=/opt/dc` for itself, so the list also has a key `HOME`, which nothing reads.
+The image sets the variable `DC_HOME=/opt/dc` for itself, so the list also has the key `HOME`, which nothing reads.
 
 ## The files the image ships
 
@@ -214,7 +222,7 @@ everything in `/conf`, the variables and the system properties:
 
 | Key | Value | What it does |
 |---|---|---|
-| `data.collector.plugins.directory` | `/opt/dc/plugins` | The folder of the [plug-ins](../glossary.md#plug-in). It is empty in the image. |
+| `data.collector.plugins.directory` | `/opt/dc/plugins` | The folder of the [plug-ins](../glossary.md#plug-in) of others. It is empty in the image, which has dc's own plug-ins beside the server. |
 | `data.collector.lmdb.directory` | `/var/lib/dc/lmdb` | The folder of the server's LMDB databases: the indexes of the integrity check and the local store of host state. |
 | `data.collector.dump.directory` | `/var/lib/dc/storage` | Where a dump of a topic to files goes, when one is turned on. |
 
@@ -222,9 +230,10 @@ everything in `/conf`, the variables and the system properties:
 `/rawdata`. A server started from the build, outside the image, has no such file in its working directory: it loads
 no plug-ins, and keeps its indexes in `lmdb` under the working directory.
 
-The image also holds the logging configurations (`log4j2.xml` inside the server, and `/opt/dc/log4j2-logstash.xml`)
-and the arguments of `java` (`/opt/dc/java.args`, and `/opt/dc/check.args` for the check of specification files).
-They are not configuration keys. [Operations](operations.md) tells how logging is chosen and how the check is run.
+The image also holds the logging configurations (`log4j2.xml` and `log4j2-check.xml` inside the server, and
+`/opt/dc/log4j2-logstash.xml`) and the arguments of `java` (`/opt/dc/java.args` for the server, `/opt/dc/check.args`
+for the check of specification files and `/opt/dc/draft.args` for the draft command). They are not configuration
+keys. [Operations](operations.md#logs) tells how logging is chosen and how the check is run.
 
 ### The stack of the repository
 
@@ -233,9 +242,11 @@ The stack of `data-collector-server/compose.yaml` ([Operations](operations.md#th
 `filesystem` provider of rawdata-client under `/rawdata`, the certificate folder `/certs` and the browser. Each of its
 setups (`compose.postgres.yaml`, `compose.encrypted.yaml`, `compose.gcs.yaml`, `compose.s3.yaml`) sets the keys of its
 provider or of the encryption the same way. It mounts `data-collector-server/local/conf` on `/conf`, so keys of your
-own go in `local/conf/application.properties`; a `DC_` variable of the compose file wins over the file. The examples
-of `examples/compose` (a crawl and a journey) have a `conf/application.properties` of their own, with the keys of the
-browsers.
+own go in `local/conf/application.properties`; a `DC_` variable of the compose file wins over the file. It mounts
+`local/secrets/specs` on `/secrets` for the secrets of specifications, and sets no secret store for them: a stack
+whose specifications read a secret names one in that file, such as `data.collector.secrets.provider=mounted` and
+`data.collector.secrets.mounted.directory=/secrets`. The examples of `examples/compose` (a crawl and a journey) have a
+`conf/application.properties` of their own, with the keys of the browsers.
 
 [Security](security.md) shows a client certificate bundle from Google Secret Manager and a `secret` bound to its
 origins.
@@ -243,7 +254,8 @@ origins.
 ## The keys
 
 These are the keys the server and its parts read, by what they are for. "Default" is the value the key has when it
-is not set, or is set and empty. "None" means the key has no value and what it turns on is off.
+is not set, and for most keys also when it is set and empty. "None" means the key has no value and what it turns on
+is off.
 
 ### The server
 
@@ -252,7 +264,7 @@ is not set, or is set and empty. "None" means the key has no value and what it t
 | `data.collector.server.host` | `0.0.0.0` (built-in defaults) | The address the server listens on. | `127.0.0.1` |
 | `data.collector.server.port` | `9990` (built-in defaults) | The port the server listens on. The server does not start without it. | `8080` |
 | `data.collector.server.max-body-bytes` | `16777216` (16 MiB) | The largest body of `PUT /tasks`, `POST /specifications/validate` and `POST /specifications/dry-run`, in bytes. A larger body is answered `413` and is not read. | `1048576` |
-| `data.collector.worker.stop-timeout` | `PT30S` | When the server stops, it cancels the running tasks and waits this long for them to end. | `PT1M` |
+| `data.collector.worker.stop-timeout` | `PT30S` | When the server stops, it cancels the running tasks, recoveries and integrity checks and waits this long for them to end. | `PT1M` |
 | `data.collector.print-specification` | `false` | `true` logs the model of each specification a task runs. Any value but `true`, in any case, is `false`. | `true` |
 | `data.collector.metrics.jvm.disabled` | `false` | `true` leaves the metrics of the JVM and the process out of `/metrics`. Any value but `true`, in any case, is `false`. | `true` |
 
@@ -271,43 +283,49 @@ to keep it.
 
 ### CORS
 
-CORS is off until `data.collector.server.cors.allow.origin` is set. [Security](security.md#cors-and-jmx) tells when to turn it on.
+CORS is off until `data.collector.server.cors.allow.origin` is set. [Security](security.md#cors-and-jmx) tells when to
+turn it on.
 
 | Key | Default | Meaning | Example |
 |---|---|---|---|
-| `data.collector.server.cors.allow.origin` | none | The web pages that may call the server from a browser: regular expressions, separated by commas. An `Origin` that one of them matches as a whole gets the CORS headers. | `https://app\.example\.no` |
+| `data.collector.server.cors.allow.origin` | none | The web pages that may call the server from a browser: regular expressions, separated by commas without spaces. An `Origin` that one of them matches as a whole gets the CORS headers. | `https://app\.example\.no` |
 | `data.collector.server.cors.allow.methods` | `POST,GET,PUT,DELETE,HEAD` | The methods a browser may ask for, separated by commas without spaces. | `GET,PUT` |
 | `data.collector.server.cors.allow.headers` | `Content-Type,Authorization` | The request headers a browser may ask for, separated by commas without spaces. | `Content-Type,Authorization,X-Request-Id` |
 | `data.collector.server.cors.allow.credentials` | `false` | `true` adds `Access-Control-Allow-Credentials: true`. Any value but `true`, in any case, is `false`. | `true` |
 | `data.collector.server.cors.allow.max-age` | `PT15M` | How long a browser may keep the answer to a preflight, sent in whole seconds. | `PT1M` |
 
-In a properties file a backslash in `data.collector.server.cors.allow.origin` is written twice: `https://app\\.example\\.no`.
+In a properties file a backslash in `data.collector.server.cors.allow.origin` is written twice:
+`https://app\\.example\\.no`.
 
 ### Plug-ins
 
 | Key | Default | Meaning | Example |
 |---|---|---|---|
-| `data.collector.plugins.directory` | `/opt/dc/plugins` in the image; none outside it | The folder of the plug-ins. Each folder in it is one plug-in, its jar and its libraries. No plug-in is loaded when the key is not set or the folder is not there. A jar directly in the folder, or a plug-in that cannot be loaded, stops the start. | `/opt/dc/plugins` |
+| `data.collector.plugins.directory` | `/opt/dc/plugins` in the image; none outside it | The folder of the plug-ins of others. Each folder in it is one plug-in, its jar and its libraries. No plug-in is loaded from it when the key is not set or the folder is not there. A jar directly in the folder, or a plug-in that cannot be loaded, stops the start. | `/opt/dc/plugins` |
 
-[Operations](operations.md) tells how to add a plug-in. The check of specification files in the image reads this key
-too, so it checks a specification with the plug-ins the server has.
+The image has dc's own plug-ins beside the server, and they need no key: the content stores `rawdata` and
+`discarding`, the store of host state `postgres`, the query language `css`, the fetcher `browser`, the connector
+`sharepoint` and the readers of API documents `odata` and `openapi`.
+[Operations](operations.md#adding-plug-ins) tells how to add a plug-in. The check of specification files and the draft
+command of the image read this key too, so they work with the plug-ins the server has. A plug-in may read keys of its
+own, which its documentation names.
 
 ### The content store
 
 | Key | Default | Meaning | Example |
 |---|---|---|---|
-| `data.collector.content.store` | `rawdata` (built-in defaults) | The content store the topics are written to. The image has `rawdata`. A plug-in may add another. | `rawdata` |
+| `data.collector.content.store` | `rawdata` (built-in defaults) | The content store the topics are written to. The image has `rawdata`, and `discarding`, which takes every write and keeps nothing. A plug-in may add another. A name the server does not have stops the start. | `rawdata` |
 | `rawdata.client.provider` | `memory` (built-in defaults) | Where rawdata-client keeps the topics: `memory`, `discard`, `filesystem`, `postgres`, `gcs` or `s3`. | `filesystem` |
 | `rawdata.limits.max-position-bytes` | `2000` | The longest [position](../glossary.md#position), in UTF-8 bytes. | `4000` |
 | `rawdata.limits.max-publish-bytes` | `268435456` (256 MiB) | The most bytes one write to the store carries, at most `536870912` (512 MiB). It must hold the longest position and 32 bytes more. | `134217728` |
 
-The keys of each rawdata-client provider are rawdata-client's, and the server gives it every key it has. The profiles
-use these:
+The keys of each rawdata-client provider are rawdata-client's, and the server gives it every key it has. The compose
+setups use these:
 
-| Provider | Keys in the profiles |
+| Provider | Keys in the compose setups |
 |---|---|
 | `filesystem` | `filesystem.storage-folder` (where the topics are kept), `local-temp-folder` (where writes are buffered before they are uploaded), `avro-file.max.seconds`, `avro-file.max.bytes`, `avro-file.sync.interval`, `listing.min-interval-seconds` |
-| `postgres` | `postgres.driver.host`, `.port`, `.user`, `.password`, `.database`, `rawdata.postgres.consumer.prefetch-size`, `rawdata.postgres.consumer.prefetch-poll-interval-when-empty` |
+| `postgres` | `postgres.driver.host`, `.port`, `.user`, `.password`, `.database` (the `rawdata.postgres.consumer.*` keys come from the [built-in defaults](#the-built-in-defaults)) |
 | `gcs` | `gcs.bucket-name`, `gcs.service-account.key-file`, `gcs.listing.min-interval-seconds`, `local-temp-folder`, the `avro-file.*` keys |
 | `s3` | `s3.bucket-name`, `s3.region`, `s3.prefix`, `s3.listing.min-interval-seconds`, `local-temp-folder`, the `avro-file.*` keys |
 
@@ -316,9 +334,9 @@ second store with the same keys, which the rawdata store gives `local-temp-folde
 
 ### Encryption of content
 
-The topics are encrypted when any key that starts with `data.collector.content.rawdata.encryption.` is set. Then the content store is not
-made, and the server does not start, unless every part is right. [Security](security.md#encryption-of-content) tells
-how to make the keys and change them.
+The topics are encrypted when any key that starts with `data.collector.content.rawdata.encryption.` is set. Then the
+content store is not made, and the server does not start, unless every part is right.
+[Security](security.md#encryption-of-content) tells how to make the keys and change them.
 
 | Key | Default | Meaning |
 |---|---|---|
@@ -332,15 +350,16 @@ A [journey](../glossary.md#journey) that gives a login its session, or types a s
 
 ### Tasks
 
-A task's settings (`limit`, `read-ahead`, `debug`) are given on `PUT /tasks` ([REST API](rest-api.md)). These keys are
-their defaults when a task gives none. The server checks them when it starts.
+A task's settings (`limit`, `read-ahead`, `debug`, `previous`) are given on `PUT /tasks`
+([REST API](rest-api.md#start-a-task)). The first three keys below are the defaults of the first three settings when a
+task gives none, and the server checks them when it starts. `previous` has no default.
 
 | Key | Default | Meaning | Example |
 |---|---|---|---|
-| `data.collector.task.limit` | none: no limit | The entry limit of a task, a whole number from 1. The count adds one for each page and each entry, and the stream ends once it reaches the limit. | `1000` |
+| `data.collector.task.limit` | none: no limit | The [entry limit](../glossary.md#entry-limit) of a task, a whole number from 1. The stream ends once the count reaches it. | `1000` |
 | `data.collector.task.read-ahead` | `0` | How many positions a feed may have counted and not yet released before it asks for its next page, a whole number from 0. `0` asks for the next page once a page is complete. | `5` |
 | `data.collector.task.debug` | `false` | `true` makes each task log every response it fetches: its status, its URL, the values with secret ones masked, and the body. | `true` |
-| `data.collector.worker.threads` | the processors of the machine and 2 | The most items a task works on at once. `-1` is the default too. Another value under 1, or one that is not a number, makes `PUT /tasks` answer `500`. | `20` |
+| `data.collector.worker.threads` | the processors of the machine and 2 | The places of a task: the most items, entries or pieces of work it works on at once, and so the most of its requests in flight. `-1` is the default too. Another value under 1, or one that is not a number, makes `PUT /tasks` answer `500`. | `20` |
 | `data.collector.worker.item-batch` | `0` | The items of a response that a query splits are started in batches of this many, each batch waited for before the next. `0` starts them without batches. | `100` |
 
 [Concepts](concepts.md#task-settings) tells what the settings do to a run.
@@ -349,7 +368,7 @@ their defaults when a task gives none. The server checks them when it starts.
 
 | Key | Default | Meaning | Example |
 |---|---|---|---|
-| `data.collector.settings.<name>` | none | The value of `setting '<name>'` in a specification. A setting reads only keys that start with `data.collector.settings.`. A setting that is not set gives nothing, and a step that needs it fails. | `data.collector.settings.maskinporten.clientId=my-client` |
+| `data.collector.settings.<name>` | none | The value of `setting '<name>'` in a specification. A setting reads only keys that start with `data.collector.settings.`. A setting that is not set gives nothing, and a step that needs it fails. | `data.collector.settings.api.client-id=my-client` |
 
 A setting is secret wherever it is used, so its value is masked in logs and answers. A password or a token is never a
 setting: it is a `secret '<name>'`, read from a secret store ([Credentials and secrets](#credentials-and-secrets)).
@@ -364,16 +383,16 @@ These keys are read by each task, when it is made or when it starts.
 | `data.collector.http.request-timeout` | `PT15S` | How long an attempt waits for its answer. A journey's steps have deadlines made from it too. | `PT1M` |
 | `data.collector.http.attempts` | `3` | How many attempts a request has. | `5` |
 | `data.collector.http.retry-wait` | `PT0.15S` | The wait after a failed attempt. | `PT0.5S` |
-| `data.collector.http.retry-after.max` | `PT5M` | The longest wait a `Retry-After` of a `429` or `503` may ask for. A longer one fails the request. A host is paused at most this long. | `PT1M` |
-| `data.collector.http.backoff.first` | `PT1S` | The most a request waits after its first `429` or `503` without `Retry-After`. The wait doubles after each one, with full jitter. | `PT2S` |
-| `data.collector.http.backoff.max` | `PT1M` | The most a request waits after a `429` or `503` without `Retry-After`. Not shorter than `backoff.first`. | `PT5M` |
+| `data.collector.http.retry-after.max` | `PT5M` | The longest wait a `Retry-After` of a `429`, a `503` or a status of `busy when status` may ask for. A longer one fails the request, except at a host with a budget: there the budget is held until that time, and the next attempt waits for units within `data.collector.limits.budget-wait`. A host is paused at most this long. | `PT1M` |
+| `data.collector.http.backoff.first` | `PT1S` | The most a request waits after its first `429`, `503` or status of `busy when status` without `Retry-After`. The wait doubles after each one, with full jitter. | `PT2S` |
+| `data.collector.http.backoff.max` | `PT1M` | The most a request waits after a `429`, `503` or status of `busy when status` without `Retry-After`. Not shorter than `backoff.first`. | `PT5M` |
 | `data.collector.http.version` | `HTTP_2` | The HTTP version dc asks for: `HTTP_2` or `HTTP_1_1`, in any case. | `HTTP_1_1` |
 | `data.collector.http.max-body-bytes` | `268435456` (256 MiB) | The most decoded bytes of a body dc holds or stores whole, from 1 to `2147483639`. A larger body fails with `response.too-large`. | `67108864` |
 | `data.collector.http.max-stream-bytes` | `8589934592` (8 GiB) | The most decoded bytes of a body that an item stream is read from, in its file. | `1073741824` |
 | `data.collector.http.user-agent` | none | A `User-Agent` that replaces dc's whole value. | `example-collector/1.0` |
 | `data.collector.http.contact` | none | How to reach whoever runs dc: an `http` or `https` URL, or a `mailto:` address. dc's `User-Agent` becomes `data-collector/<version> (+<contact>)`. Checked at the start. | `mailto:ops@example.no` |
 | `data.collector.http.accept-language` | none: no header | The `Accept-Language` dc sends, a list of language ranges. Checked at the start. | `nb-NO, nb;q=0.9, en;q=0.8` |
-| `data.collector.secret-headers` | none | More header names whose values are masked in logs and manifests, separated by commas. `Authorization`, `Cookie` and names with `key`, `token`, `secret`, `signature` or `password` are masked without it. | `X-Api-Ident` |
+| `data.collector.secret-headers` | none | More header names whose values are masked in logs and manifests, separated by commas. `Authorization`, `Proxy-Authorization`, `Cookie`, `Set-Cookie` and names with `key`, `token`, `secret`, `signature` or `password`, in any case, are masked without it. | `X-Api-Ident` |
 | `data.collector.http.host-mapping` | none | Sends the requests for an origin to another base URL: `origin=baseURL` pairs separated by `;`. The manifest and a failure keep the URL the specification asked for. For tests against a recorded source; the server logs a warning when it is set. | `https://data.brreg.no=http://localhost:9999/recorded/brreg` |
 
 A header line of a source, a login or a request takes the place of the `User-Agent` and the `Accept-Language` above.
@@ -419,9 +438,10 @@ server starts. [Operations](operations.md) tells how to run several servers on o
 
 Servers that share a store need clocks in step.
 
-The store `postgres` is a plug-in that the image ships, and it is used only when `data.collector.limits.store` names it
-([Operations](operations.md)). It keeps its tables in PostgreSQL 18 and reads these keys, with `data.collector.limits.hosts-kept` and
-`data.collector.limits.lease` above. A key it requires that is missing, or a value it refuses, stops the start:
+The store `postgres` is a plug-in that the image ships, and it is used only when `data.collector.limits.store` names
+it ([Operations](operations.md#several-instances-postgres)). It keeps its tables in PostgreSQL 18 and reads these keys,
+with `data.collector.limits.hosts-kept` and `data.collector.limits.lease` above. A key it requires that is missing,
+or a value it refuses, stops the start:
 
 | Key | Default | Meaning | Example |
 |---|---|---|---|
@@ -453,13 +473,15 @@ they work in a crawl.
 
 ### Connectors
 
-These keys are read by each run of a [connector](../language/README.md#connectors), when it starts.
+These keys are read by each run of a connector, when it starts. A [connector](../glossary.md#connector) is a plug-in's
+feature that walks one product, such as `sharepoint 1`. [Collecting with a connector](connectors.md#what-a-walk-stores)
+tells what a walk stores, and [Checkpoints](connectors.md#checkpoints) how a later run reads them.
 
 | Key | Default | Meaning | Example |
 |---|---|---|---|
-| `data.collector.walk.checkpoint-records` | `256` | The records of a walk's commits after which its state is written whole to the page topic, so a later run reads no further back. One is also written when the commits since the last wrote as much as the whole state, and at the end of each pass. At least 1. | `1000` |
-| `data.collector.walk.checkpoint-bytes` | `1048576` | The most bytes of one record of such a checkpoint: a larger state takes more records. At least 1. | `4194304` |
-| `data.collector.connector.<name>.*` | none | The keys of the connector `<name>`'s own, which it reads with `.<name>.` and before taken off; it reads no other key. Its documentation names them. | `data.collector.connector.catalog.page-size=50` |
+| `data.collector.walk.checkpoint-records` | `256` | The records of a walk's commits after which its state is written whole to the page topic, so a later run reads no further back. One is also written when the commits since the last wrote as much as the whole state, and at the end of each pass. A whole number from 1. | `1000` |
+| `data.collector.walk.checkpoint-bytes` | `1048576` (1 MiB) | The most bytes of one record of such a checkpoint: a larger state takes more records. A whole number from 1. | `4194304` |
+| `data.collector.connector.<name>.<key>` | none | A key of the connector `<name>`'s own. The connector asks for `<key>` alone and is given no other key. Its documentation names its keys; `sharepoint` has none. | `data.collector.connector.<name>.page-size=50` |
 
 ### The browser fetcher and Chromium
 
@@ -472,9 +494,9 @@ The fetcher `browser` reads these keys when a run first uses it. At least one of
 | `data.collector.browser.endpoints` | none | The DevTools endpoints of the Lightpanda browsers, each a `ws` or `wss` URL, separated by commas or spaces. | `ws://browser-1:9222/,ws://browser-2:9222/` |
 | `data.collector.browser.slots-per-endpoint` | `5` | The pages each Lightpanda renders at once, 1 or more. Start Lightpanda with `--cdp-max-connections` of the same number. | `3` |
 | `data.collector.browser.page-requests` | `100` | The most requests a page may make besides its document. `0` lets a page make none. | `50` |
-| `data.collector.browser.chromium.endpoints` | none | The DevTools servers of the Chromium browsers that open a journey's session, each an `http` URL with a host and a port and nothing more. One session at a time each. | `http://chromium:9222` |
+| `data.collector.browser.chromium.endpoints` | none | The DevTools servers of the Chromium browsers that open a journey's session, each an `http` URL with a host and a port and nothing more, separated by commas or spaces. One session at a time each. | `http://chromium:9222` |
 | `data.collector.browser.chromium.egress-proxy` | none: no session opens | The `http` URL of the egress proxy a session goes out through, as the browser reaches it. One line here; [Security](security.md#a-journeys-network) tells what the proxy must refuse. | `http://egress:3128` |
-| `data.collector.journey.allowed-origins` | none: every journey is refused | The origins a journey's browser may open, the sites and their identity providers, separated by commas. One line here; [Security](security.md#a-journeys-network) tells why. | `https://login.example.no,https://www.example.no` |
+| `data.collector.journey.allowed-origins` | none: every journey in a browser is refused | The origins a journey's browser may open, the sites and their identity providers, separated by commas (not by spaces alone). A journey by requests does not read it. One line here; [Security](security.md#a-journeys-network) tells why. | `https://login.example.no,https://www.example.no` |
 
 ### Credentials and secrets
 
@@ -485,7 +507,7 @@ credential goes only where the operator binds it. One line each here; [Security]
 | Key | Default | Meaning | Example |
 |---|---|---|---|
 | `data.collector.secrets.provider` | none: a run that reads a secret fails | The secret store of the runs' secrets ([Security](security.md#secret-stores)). | `mounted` |
-| `data.collector.secrets.*` | none | The store's own keys, with `data.collector.` taken off. | `data.collector.secrets.mounted.directory=/secrets/dc` |
+| `data.collector.secrets.*` | none | The store's own keys, given to it with `data.collector.` taken off, such as `data.collector.secrets.mounted.directory` for `mounted`. | `data.collector.secrets.mounted.directory=/secrets/dc` |
 | `data.collector.safe.*` | none | The guarded memory of the runs' secrets. | `data.collector.safe.memory.lock=preferred` |
 | `data.collector.credentials.<name>.origins` | none: the secret is refused | The origins a `secret '<name>'` may go to, and the origins a signer's key `<name>` may sign for, separated by commas or spaces ([Security](security.md#secrets-in-a-specification)). | `data.collector.credentials.api.password.origins=https://api.example.no` |
 | `data.collector.credentials.<name>.issuers` | none: the credential goes to no issuer | The issuers an `oauth` login's credential `<name>` (a key, a client secret, a refresh token or a certificate bundle) may go to, separated by commas or spaces ([Security](security.md#a-logins-credentials-and-their-issuers)). | `data.collector.credentials.client-certs.issuers=https://test.maskinporten.no/` |
@@ -523,11 +545,13 @@ A specification that names a bundle when neither `data.collector.certs.directory
 | `data.collector.integrity-check.timeout` | `PT15S` | How long the check waits for the next message of a topic before it ends. | `PT1M` |
 | `data.collector.dump.enabled` | `false` | `true` writes the messages of one topic to files as they are stored. Any value but `true`, in any case, is `false`. | `true` |
 | `data.collector.dump.topic` | none | The topic to write to files. Without a valid topic name nothing is written, and a warning is logged. | `demo-site` |
-| `data.collector.dump.directory` | `/var/lib/dc/storage` in the image | The folder the files go to, one folder for the topic. Empty is `storage` in the working directory. | `/rawdata/files` |
+| `data.collector.dump.directory` | `/var/lib/dc/storage` in the image; none outside it | The folder the files go to, one folder for the topic. Empty is `storage` in the working directory. When it is not set, nothing is written, and a warning is logged. | `/rawdata/files` |
 
 ## When a value is wrong
 
-A wrong value is found in one of three places. A message names the key and what it takes, and never shows the value.
+A wrong value is found in one of three places. A message names the key and what it takes, and does not show the
+value, with the exceptions in the last paragraphs of [At the start](#at-the-start) and
+[When a task starts](#when-a-task-starts).
 
 ### At the start
 
@@ -536,10 +560,11 @@ The server checks these when it starts, and does not start with a wrong one: the
 `data.collector.integrity-check.timeout`, the three task defaults, `data.collector.http.contact`,
 `data.collector.http.accept-language`, the plug-ins' folder, the content store and its encryption, the store of host
 state with `data.collector.limits.forget`, `.egress`, `.lease` and `.hosts-kept` (and `data.collector.lmdb.max-bytes`
-for the store `local`), and the CORS keys when CORS is on. The JVM then ends with exit code 1. The message is the last `Caused by` of the log:
+for the store `local`, or the keys of `postgres`), and the CORS keys when CORS is on. The JVM then ends with exit
+code 1. The message is the last `Caused by` of the log:
 
 ```console
-$ docker run --rm --name dc-config-doc -v "$PWD/secrets:/dc-secrets:ro" --env-file token.env \
+$ docker run --rm --name dc-config -v "$PWD/secrets:/dc-secrets:ro" --env-file token.env \
     -e DC_data.collector.task.limit=abc data-collector:dev
 ...
 Caused by: java.lang.IllegalArgumentException: The configuration key data.collector.task.limit takes a whole
@@ -557,24 +582,30 @@ Caused by: java.lang.IllegalArgumentException: data.collector.http.contact is no
 A store of host state the server does not have stops the start too. The image has `local` and `postgres`:
 
 ```console
-$ docker run --rm --name dc-config-doc -v "$PWD/secrets:/dc-secrets:ro" --env-file token.env \
+$ docker run --rm --name dc-config -v "$PWD/secrets:/dc-secrets:ro" --env-file token.env \
     -e DC_data.collector.limits.store=redis data-collector:dev
 ...
 Exception in thread "main" java.lang.IllegalArgumentException: data.collector.limits.store names no store of
   host state this server has; it has local and postgres
 ```
 
+Not finished: two keys checked at the start show a wrong value and do not name the key. A value of
+`data.collector.server.port` that is not a whole number fails with `NumberFormatException: For input string: "..."`.
+A regular expression in `data.collector.server.cors.allow.origin` that does not compile fails with a
+`PatternSyntaxException`, whose message quotes the expression.
+
 ### When a task is made
 
 Some keys are read when `PUT /tasks` makes a task: `data.collector.http.allowed-addresses`,
 `data.collector.credentials.<name>.origins`, `data.collector.http.version`, `data.collector.http.host-mapping`,
-`data.collector.http.connect-timeout` and `data.collector.worker.threads`. A wrong value makes `PUT /tasks`
+`data.collector.http.connect-timeout`, `data.collector.worker.threads`, and the client certificates
+(`data.collector.certs.directory` or the `data.collector.ssl-bundle.*` keys). A wrong value makes `PUT /tasks`
 answer `500` with no body, and the log names the key. In these runs `brreg.dc` is the example
 `collectors/brreg/specs/enhetsregisteret-test-spec.dc`. With `DC_data.collector.http.allowed-addresses=10.0.0.0/33`:
 
 ```console
 $ curl -s -X PUT -H "Authorization: Bearer $(cat secrets/bearer-token)" --data-binary @brreg.dc \
-    'http://127.0.0.1:19911/tasks?limit=5' -w '\n%{http_code}\n'
+    'http://127.0.0.1:19936/tasks?limit=5' -w '\n%{http_code}\n'
 
 500
 ```
@@ -587,27 +618,40 @@ java.lang.IllegalArgumentException: data.collector.http.allowed-addresses: entry
 
 ### When a task starts
 
-The other keys of a task are read when its run starts: the HTTP client's timeouts, attempts, back-off and body
-limits, the redirects, the limiter's keys, the crawl's keys, a journey's origins and the browser's keys. Then
-`PUT /tasks` answers `201`, and the task fails at once. The log says why. With
+The other keys of a task are read when its run starts: the HTTP client's request timeout, attempts, back-off and body
+limits, the headers dc adds, the redirects, the limiter's keys, the crawl's keys, the walk's keys, a journey's origins
+and the browser's keys. Then `PUT /tasks` answers `201`, and the task fails at once. The log says why. With
 `DC_data.collector.http.redirects.max=-1`:
 
 ```console
 $ T=$(cat secrets/bearer-token)
-$ curl -s -X PUT -H "Authorization: Bearer $T" --data-binary @brreg.dc 'http://127.0.0.1:19911/tasks?limit=5' \
+$ curl -s -X PUT -H "Authorization: Bearer $T" --data-binary @brreg.dc 'http://127.0.0.1:19936/tasks?limit=5' \
     -w '\n%{http_code}\n'
 
 201
 ```
 
 ```
-ERROR WorkerService - Completed worker: [FAILED] 01a257d9-6d28-74a9-8183-ac25630e833d
+ERROR WorkerService - Completed worker: [FAILED] 01a26d10-c46f-7e9e-99a7-5a37df605de5
 ERROR WorkManager - Worker failed: java.util.concurrent.CompletionException:
   java.lang.IllegalArgumentException: data.collector.http.redirects.max is under 0
 ```
 
 Not finished: a wrong value of a key that is read when a task is made or starts does not stop the server's start, so
 it is found only by the first task. Check a new configuration with a short task, such as one with `limit=1`.
+
+Not finished: a few keys show a wrong value in the log and do not name the key. A value that is not a whole number of
+`data.collector.http.attempts`, `data.collector.http.redirects.max`, `data.collector.worker.threads`,
+`data.collector.worker.item-batch` or `data.collector.limits.blocks-per-run` fails with
+`NumberFormatException: For input string: "..."`, and so does a value that is set and empty. A value of
+`data.collector.http.version` that is not a version fails with `No enum constant ...` and the value. A wrong
+`rawdata.limits.max-position-bytes` or `rawdata.limits.max-publish-bytes` is shown in the message that names it. With
+`DC_data.collector.http.attempts=three`:
+
+```
+ERROR WorkManager - Worker failed: java.util.concurrent.CompletionException:
+  java.lang.NumberFormatException: For input string: "three"
+```
 
 ### A key that is spelled wrong
 

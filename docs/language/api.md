@@ -28,10 +28,12 @@ specifications. [Writing a specification](../user/specifications.md) builds one 
 `api` stands on [the core](core.md), whose words, values and rules it uses. A specification that collects from an API
 names it in its [uses line](../glossary.md#uses-line), with the query languages it reads answers with:
 `uses api 1, jq 1`. Each [query language](../glossary.md#query-language) is a feature of its own, with a document of
-its own: [`jq`](jq.md), [`xpath`](xpath.md), [`regex`](regex.md) and [`css`](../../plugins/query-css/docs/css.md). Logins are the feature
-[`auth`](auth.md), which adds the line `auth name` to a request and a feed. A crawl of a web site is a function of the
-feature [`crawl`](crawl.md), and a login in a browser a function of [`journey`](journey.md). Both build on `api` and
-take its source, the source's headers and its limits.
+its own: [`jq`](jq.md), [`xpath`](xpath.md), [`regex`](regex.md) and
+[`css`](../../plugins/query-css/docs/css.md). Logins are the feature [`auth`](auth.md), which adds the line
+`auth name` to a request and a feed. A crawl of a web site is a function of the feature [`crawl`](crawl.md), and a
+journey, in a browser or by requests, a function of [`journey`](journey.md). A [connector](README.md#connectors), the
+feature of a plug-in that reads one product, gives a function of its own words. All of them build on `api` and take
+its source, the source's headers and its limits.
 
 ## An example
 
@@ -117,7 +119,9 @@ request-line
 codes      = code { "," code } ;
 code       = integer [ ".." integer ] ;
 
-feed       = "feed" name [ parameters ] value "{" { request-line } start { step } next [ stop ] "}" ;
+feed       = "feed" name [ parameters ] value "{" { request-line } start { step } next [ stop ]
+             { "carry" name "=" ( query | "started" [ "minus" duration ] [ "as" string ] [ "in" string ] ) }
+             [ "restart" "when" "status" integer { "," integer } ] "}" ;
 start      = "start" name "=" ( value | "get" value query ) ;
 stop       = "stop" "when" query comparison query ;
 comparison = "=" | "!=" | "<" | "<=" | ">" | ">=" ;
@@ -146,6 +150,7 @@ Other features add to these productions:
 - A provider of a [fetcher](../glossary.md#fetcher) adds its name after `fetch with` ([Fetchers](#fetchers)).
 - [`auth`](auth.md#grammar) adds a login to `header` and the line `auth name` to `request-line`.
 - [`crawl`](crawl.md#grammar) adds `crawl` to `function`, and [`journey`](journey.md#grammar) adds `journey`.
+- A [connector](README.md#connectors) adds its own word to `function`, with the lines its tables give.
 
 `call-argument`, `value`, `data-name`, `string`, `integer` and `duration` are the core's.
 
@@ -157,13 +162,14 @@ The parser and the reader of the model hold these rules. Each broken rule is a
 **Order.** The order of the grammar is a rule. Headers stand before functions. In a source, the `header` lines come
 first, then `signed by`, then `certificate`, and the `limits` blocks last. In a request, the request lines come
 before the steps. In an items block, the `var` lines come before the steps. In a feed, the request lines come first,
-then `start`, then the steps, then `next`, and `stop` last. A line out of its place is an error,
-`syntax.out-of-order`, and the parser goes on reading the text after it. A login takes `api`'s request words in its
-own blocks, with the order [`auth`](auth.md#grammar) gives.
+then `start`, then the steps, then `next`, then `stop`, then the `carry` lines, and the `restart` line last. A line
+out of its place is an error, `syntax.out-of-order`, and the parser goes on reading the text after it. A login takes
+`api`'s request words in its own blocks, with the order [`auth`](auth.md#grammar) gives.
 
 **What a block must have, and what stands once.**
 
-- A feed has one `start` and one `next`, and at most one `stop`.
+- A feed has one `start` and one `next`, at most one `stop`, and any number of `carry` lines, each of another
+  name. One `restart` line names every status it starts over on.
 - A source has at most one `certificate` and at most one `signed by`. It has at most one `limits` block without `for`
   (`model.duplicate-limits`) and one `limits for` block for each other host (`limits.duplicate-host`).
 - A block of limits has at most one `at most n at once`, one `at most n per second` or `per minute`, one
@@ -176,6 +182,9 @@ own blocks, with the order [`auth`](auth.md#grammar) gives.
 
 The [table of words](#words) gives the rule of each word.
 
+Not finished: a second `restart` line in a feed is not refused, and dc reads only the first. Write every status on
+one line.
+
 **Values and names in a statement.** In a `store`, `true` and `false` are values: `store true` stores under the key
 `true`. A name followed by `.` starts a call of a function wherever a value is expected. So `sign.hmac(x)` after
 `body text`, and `get.first()` after `start name =`, are calls and not requests. The `+ n` or `- n` of a `next` is a
@@ -185,7 +194,8 @@ belongs and is refused.
 **Function words in a `with` block.** An entry of a `with` block starts its line with its name, and that name may be
 `get`, `post`, `put`, `delete` or `feed`. Such a word first on its line starts a function only when no `=` follows it,
 and then closes the blocks before it that miss their `}`. So `get = "1"` in a `with` block is an entry. In a feed, a
-`next` or a `stop` first on its line closes the items or each block before it that misses its `}`. No other block has
+`next`, `stop`, `carry` or `restart` first on its line, with no `=` after it, closes the items or each block before it
+that misses its `}`. No other block has
 a line that starts with a name.
 
 **Nesting.** Items and each blocks nest in one another at most 64 deep (`syntax.too-deep`).
@@ -225,11 +235,11 @@ built.
 
 dc's [host limiter](../glossary.md#host-limiter) decides when each attempt of each request is sent. Every attempt to a
 host waits for its place at the [gate](../glossary.md#gate) of that host first: the attempts of every function, page,
-item, login and feed `start`, and every retry. The limiter needs no word of the text to work. It is on for every
-source. It learns how much a host takes, sends more while the host answers well, and sends less before the host blocks
-dc. A text says only what is true of its source: what the owner allows, and how the source says "slow down" or
-"blocked". How the limiter learns is dc's, and only the operator changes it
-([Limits per host](../user/configuration.md#limits-per-host)).
+item, login and feed `start`, every retry, and the requests a [fetcher](#fetchers) makes of its own for a page, such as
+a browser's scripts and images. The limiter needs no word of the text to work. It is on for every source. It learns how
+much a host takes, sends more while the host answers well, and sends less before the host blocks dc. A text says only
+what is true of its source: what the owner allows, and how the source says "slow down" or "blocked". How the limiter
+learns is dc's, and only the operator changes it ([Limits per host](../user/configuration.md#limits-per-host)).
 [Concepts](../user/concepts.md#limits-per-host) explains the limiter as a user meets it.
 
 ```dc
@@ -309,9 +319,9 @@ limits {
     renews from header "x-ratelimit-reset" as epoch seconds
   }
   budget 100000 per 24h fixed
-  cost 1 plus 1 per item jq '.results[]'
   cost 0 or jq '.data.rateLimit.cost' for post "/graphql"
   cost 5 for get "/v1/search/**"
+  cost 1 plus 1 per item jq '.results[]'
 }
 ```
 
@@ -321,14 +331,16 @@ limits {
   minutes from `1m` to `24h` (`limits.budget-window`), and a block has one budget for each window
   (`limits.duplicate-budget`). A block may have several, and each holds.
 - A request costs 1 unit unless a `cost` line says otherwise, so a budget without cost lines counts requests. Every
-  attempt spends: a retry, a redirect hop to the host and a login's request too.
-- `cost n` is spent before the attempt starts. With `plus m per item query`, `m` more for each item the query splits
-  the answer into are spent when the answer is in. With `or header "name"` or `or query`, the whole number the answer
-  gives replaces `n` once the answer is in; `n` is what dc holds back until then. With `for`, the line holds only for
-  an attempt of that method (any without one) whose path matches: `*` is any characters within one segment, `**` the
-  rest of the path, and the query of a URL is never matched (`limits.cost-path`). The first line that holds, in the
-  order written, gives the cost. A login's answer is never read for its cost. A cost line needs a budget
-  (`limits.cost-without-budget`), and no cost is above the smallest budget (`limits.cost-above-budget`).
+  attempt spends: a retry, a redirect hop to the host, a login's request, and a request a fetcher makes of its own
+  for a page.
+- `cost n` is spent before the attempt starts. With `plus m per item query`, `m` more for each item the query splits the
+  answer into are spent when the answer is in. With `or header "name"` or `or query`, the whole number the answer gives
+  replaces `n` once the answer is in; `n` is what dc holds back until then. With `for`, the line holds only for an
+  attempt of that method (any without one) whose path matches: `*` is any characters within one segment, `**` the rest
+  of the path, and the query of a URL is never matched (`limits.cost-path`). The first line that holds, in the order
+  written, gives the cost, so a line without `for` stands after those with one, as in the example. A login's answer is
+  never read for its cost. A cost line needs a budget (`limits.cost-without-budget`), and no cost is above the smallest
+  budget (`limits.cost-above-budget`).
 - `left from header "name"` reads what the source says is left of the budget, a whole number. `renews from header
   "name" as seconds` (or `epoch seconds`, or `date`, ISO 8601 or an HTTP date) reads when it renews. A header may be
   a structured list (RFC 9651): `header "RateLimit" item "default" key "r"` reads the parameter `r` of the item
@@ -583,7 +595,8 @@ feed enheter "/enheter/?page=${page}&size=${pageSize}" {
 
 **A feed ends** at the first of these, and only there:
 
-1. a page's `next` gives `null`, which it also does when the query finds nothing;
+1. a page's `next` gives `null`, which a `jq` or `css` query also gives when it finds nothing (an `xpath` query that
+   finds nothing fails the step, [xpath](xpath.md#what-a-query-reads-and-gives));
 2. a page has no items, because its `items` step finds none (a feed without an `items` step goes on until 1 or 3);
 3. its `stop when` holds on a page.
 
@@ -686,6 +699,9 @@ pass started from is gone.
 - A second refusal in a run fails it: the new pass's first request is not tried again.
 - A feed with a restart line keeps the paging value its pass started at in every record of the pass (`start`), so a
   pass that goes on knows where to start over.
+
+A journey by requests takes the same line, once in its block, and starts over at its first request
+([A journey by requests](journey.md#a-journey-by-requests)).
 
 **A feed gives nothing back** to its caller. The call gives it its parameters: the arguments are read once from the
 caller's document, and they are the same on every page. A feed that is the start function takes no parameters
@@ -1165,6 +1181,14 @@ specification RENDERED "Pages a browser renders" {
   sub-request to another. It follows no redirect: it gives the redirect as its answer, and dc follows it with the same
   fetcher, as for `http` ([Redirects](#redirects)). A fetch that ends at another URL than the request's is checked as
   a hop of a redirect is, against the address guard, before its answer is read.
+- **Its own requests.** A request a fetcher makes of its own for a page, such as a script or an image a browser asks
+  for, goes only where the [address guard](../user/security.md#the-address-guard) lets it, and waits for its place at
+  the [host limiter](#limits) as dc's own requests do. To the page's host it runs under the place the page holds there,
+  and to another host it takes a place of its own. It counts against the host's spacing
+  (`at most n per second` or `per minute`) and its [budgets](#budgets-and-costs), by the cost line of its method and
+  path. It waits for a pause of the host, and its answer is read for a busy source and a block. It is never tried
+  again. A request the limiter refuses (a block, a spent budget, or a start later than the time left of the attempt)
+  is not sent, and the page goes on without it.
 - **Around the fetch nothing changes.** The headers and where they go, the limits of the host, the attempts and their
   waits, a busy source, `accept` and `retry while` are dc's, and act on what any fetcher gives. A fetcher is given
   each attempt with the request's method, URL, own headers and body, and the values of its options. An attempt that
@@ -1473,6 +1497,8 @@ A step that fails ends the page, as in a run, and the dry run tells the failure 
 
 What a dry run does not do:
 
+- **A journey or a connector** is refused. A journey's page is the one it ends on, and a connector's walk is the
+  connector's code.
 - **A `process` step** in the function is refused, since a processor is code dc does not see into, which could send
   or store. What a `process` step of another function gives reaches the function as an argument of its call, so give
   it as an argument of the dry run.
@@ -1525,13 +1551,13 @@ become one message. A position that stands twice, in a page or across pages, is 
 ### Page documents
 
 Each complete page of a feed is published to `<topic>-pages` as a `page` record, when every item of it, and of every
-page before it, is published: the page under the content key `page`, and its page mark under the content key `mark`.
-The feed's pass has a `pass` record before its first page and an `end` record after its last, as the items of a
-request function have before and after their entries. The `end` record holds the values the pass carries
-(`"carry":{"link":"..."}`), and, when the pass ended at a page without items, that page under the content key `page`,
-as the source sent it. A `pass` record says where the pass is from (`"from"`: `start`, `end`, `carried`, `replaces`,
-`restart` with the refused `"status"`) and the values carried into it (`"carried"`). The
-record's position names it and holds no value ([pages, page marks and resume](../user/concepts.md#pages-page-marks-and-resume)):
+page before it, is published: the page under the content key `page`, and its page mark under the content key `mark`. The
+feed's pass has a `pass` record before its first page and an `end` record after its last, as the items of a request
+function have before and after their entries. The `end` record holds the values the pass carries
+(`"carry":{"link":"..."}`), and, when the pass ended at a page without items, that page under the content key `page`, as
+the source sent it. A `pass` record says where the pass is from (`"from"`: `start`, `end`, `carried`, `replaces`,
+`restart` with the refused `"status"`) and the values carried into it (`"carried"`). The record's position names it and
+holds no value ([pages, page marks and resume](../user/concepts.md#pages-page-marks-and-resume)):
 `{"layout":1,"n":7,"kind":"page","key":"3f2a9c41d07e5b18"}`. The page mark is a JSON object; of the feed it holds:
 
 ```
@@ -1561,11 +1587,12 @@ encrypts its content encrypts them.
 
 ### Resuming
 
-Where a run [resumes](../glossary.md#resume) is dc's, and a specification says nothing about it. When a run starts,
-dc reads the last record of `<topic>-pages`, whose mark holds the last page mark of every feed, and the last position
-of the topic. A feed whose values are those of its last page mark starts from the mark's `next`, or from the page
-itself when the feed ended at that page. A feed with other values, or with no page mark, starts from its `start`. So a feed resumes from the page after the last one it completed, and a feed that ended
-asks for its last page again to see whether the source has grown.
+Where a run [resumes](../glossary.md#resume) is dc's, and a specification says nothing about it. When a run starts, dc
+reads the last record of `<topic>-pages`, whose mark holds the last page mark of every feed, and the last position of
+the topic. A feed whose values are those of its last page mark starts from the mark's `next`, or from the page itself
+when the feed ended at that page. A feed with other values, or with no page mark, starts from its `start`. So a feed
+resumes from the page after the last one it completed, and a feed that ended asks for its last page again to see whether
+the source has grown.
 
 A position that a run committed is never written again. Every `items` step a run reaches is a
 [listing](../glossary.md#listing), with a key of its call path, and resumes by its own records, whatever comes before
@@ -1582,9 +1609,9 @@ or after it in the text:
   topic's last position are not written again.
 - A feed whose values are new while its pass was not ended (a start that creates a job again, with a new id) starts a
   new pass that replaces the one not ended: it skips every position written to the topic since that pass started,
+  read back from the topic, those of other listings in that window too.
 - A feed whose pass ended with carried values starts a new pass from them ([Carried values](#carried-values)), and
   reads no page of the pass before again.
-  read back from the topic, those of other listings in that window too.
 
 A pass that starts after the pass before ended, with other values, is a new pass and writes its positions again: a
 position a source gives again in a new pass is written again, which a key with a version makes the normal case.
@@ -1633,7 +1660,8 @@ collect from made-up sources; the tests of dc read, check and run every one.
 | [`changed-records-spec.dc`](../../data-collector-core/src/test/specs/changed-records-spec.dc) | the records changed since the pass before started, with an overlap of ten minutes (`carry since = started minus 10m ...`), whose positions the next pass skips |
 
 The [collectors](../../collectors/README.md) hold the specifications of one source each, run by their own golden
-runs against recordings or a simulator of their source:
+runs against recordings or a simulator of their source. `altinn3`, `freg`, `sirius` and `toll-tvinn` are deprecated
+and kept for reference; their golden runs run on every build.
 
 | File | Shows |
 |---|---|
@@ -1643,16 +1671,21 @@ runs against recordings or a simulator of their source:
 | [`drive-delta-spec.dc`](../../collectors/graph/specs/drive-delta-spec.dc) | the changes of a drive by its delta, as Microsoft Graph gives them: pages linked by a full URL, and the delta link the last page gives, which the feed carries (`carry link = ...`), so the next pass asks only what changed; a delta link that expired is answered `410`, and the feed lists the drive again (`restart when status 410`) |
 | [`altinn3-test-spec.dc`](../../collectors/altinn3/specs/altinn3-test-spec.dc) | an `oauth` login to Maskinporten (`grant jwt bearer`), whose token a login by requests exchanges for an Altinn token (`auth` in a login's request, `body`); `each`, the state of a `store` |
 | [`confluence-spec.dc`](../../collectors/confluence/specs/confluence-spec.dc) | an `oauth` login by the client credentials grant with a client secret; feeds paged by a next link the body gives (`next link = jq '._links.next'`), whose items are cut by a time each listing carries from its run before (`select(...) with { since }`, `carry since = started minus 10m ...`), six listings in one topic, each resuming by its own records; a detail request and a download called from each item into its message; a download whose `302` leads to another host, which the login's token never reaches; an `each` that downloads only a file of the size a body may have; the scoped token as a source header in `confluence-token-spec.dc` |
-| [`moveit-test-spec.dc`](../../collectors/moveit/specs/moveit-test-spec.dc) | a login whose token expires (`auth`, `expires after`), a text body built from parameters that read settings, a `stop when` that compares two numbers, a binding |
+| [`moveit-test-spec.dc`](../../collectors/moveit/specs/moveit-test-spec.dc) | a login whose token expires (`auth`, `expires after`), a text body built from parameters that read a setting and a secret, a `stop when` that compares two numbers, a binding |
 | [`ske-freg-konsument-test-spec.dc`](../../collectors/freg/specs/ske-freg-konsument-test-spec.dc) | an XML feed with a business certificate (`certificate`), several documents for each position; a parameter, `base`, for the source's URL |
 | [`ske-freg-bulk-uttrekk-spec.dc`](../../collectors/freg/specs/ske-freg-bulk-uttrekk-spec.dc) | `retry while` |
 | [`ske-sirius-person-spec.dc`](../../collectors/sirius/specs/ske-sirius-person-spec.dc) | one text for two events: a parameter (`event`, `utkast` by default, `fastsatt` given by the task) in the topic and the source; `accept ... when` |
 | [`toll-tvinn-test-spec.dc`](../../collectors/toll-tvinn/specs/toll-tvinn-test-spec.dc) | an `oauth` login to Maskinporten and an XML feed |
 
+The connector `sharepoint 1` keeps its example beside its code:
+[`sharepoint.dc`](../../plugins/connector-sharepoint/specs/sharepoint.dc) has the budgets and costs of Microsoft
+Graph (`budget 1250 per 1m`, `cost 5 for get "/v1.0/drives/*/items/*/permissions"`, `cost 2` last), and an `oauth`
+login by client secret.
+
 [`page-test.dc`](../../data-collector-server/src/test/resources/page-test.dc) is the specification the server's tests
-run against the test server. It pages through an XML feed, stores each entry and the event document it calls under the entry's
-position, and keeps the pages. The default of its parameter `base`, the source's URL, holds the placeholder `PORT`,
-which a test of the image replaces before it sends the file to `PUT /tasks`. A task gives another URL with
+run against the test server. It pages through an XML feed, stores each entry and the event document it calls under the
+entry's position, and keeps the pages. The default of its parameter `base`, the source's URL, holds the placeholder
+`PORT`, which a test of the image replaces before it sends the file to `PUT /tasks`. A task gives another URL with
 `PUT /tasks?base=...`.
 
 ## Blocks, slots and words
