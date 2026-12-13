@@ -1,7 +1,9 @@
 package io.descoped.dc.limits.postgres;
 
+import io.descoped.dc.api.limits.Budget;
 import io.descoped.dc.api.limits.HostStateStore;
 import io.descoped.dc.api.limits.HostStateStoreProvider;
+import io.descoped.dc.api.limits.Lease;
 import io.descoped.dc.api.limits.StoredHost;
 import io.descoped.dc.testkit.contract.HostStateStoreContract;
 import org.junit.jupiter.api.AfterEach;
@@ -18,6 +20,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.sql.Connection;
 import java.sql.DriverManager;
+import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
 import java.time.Duration;
@@ -28,8 +31,11 @@ import java.util.List;
 import java.util.Map;
 import java.util.Properties;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.UnaryOperator;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -154,6 +160,75 @@ class PostgresHostStateStoreContractTest extends HostStateStoreContract {
         IllegalStateException refused = assertThrows(IllegalStateException.class, () -> store(10));
         assertEquals("The tables of the store of host state postgres are of version [1], which this dc does not read"
                 + " (2)", refused.getMessage());
+    }
+
+    // an instance that waits for a key's row lock while another gives the key back (the row deleted when nothing is left
+    // under it) must find the key empty and go on, not fail: the second statement of its update found no row (SQL state
+    // 24000) and a run waiting for a refresh token's renewal lock failed (stores-1)
+    @Test
+    void thatAnUpdateThatWaitsForAKeyThatIsGivenBackGoesOn() throws Exception {
+        String key = "refresh-token DrF2Q9TpJhFjeDpCCFnJLH0hL6liQQahK1EK--wmYSA";
+        Lease lock = new Lease("one", 0, 0, 0, null, null, null, Instant.now().plusSeconds(120), List.of());
+        try (HostStateStore giver = store(10); HostStateStore waiter = store(10)) {
+            giver.update(key, budget -> new Budget(null, List.of(lock)));
+            CountDownLatch inChange = new CountDownLatch(1);
+            CountDownLatch release = new CountDownLatch(1);
+            Thread giving = Thread.ofVirtual().start(() -> giver.update(key, budget -> {
+                inChange.countDown();
+                try {
+                    release.await(30, TimeUnit.SECONDS);
+                } catch (InterruptedException _) {
+                    Thread.currentThread().interrupt();
+                }
+                return new Budget(null, List.of());
+            }));
+            try {
+                assertTrue(inChange.await(20, TimeUnit.SECONDS), "the first update holds the key's row");
+
+                AtomicReference<Budget> seen = new AtomicReference<>();
+                AtomicReference<Throwable> failure = new AtomicReference<>();
+                Thread waiting = Thread.ofVirtual().start(() -> {
+                    try {
+                        waiter.update(key, budget -> {
+                            seen.set(budget);
+                            return budget;
+                        });
+                    } catch (Throwable e) {
+                        failure.set(e);
+                    }
+                });
+                try {
+                    assertTrue(awaitWaitingForARowLock(), "the second update waits for the row's lock");
+                } finally {
+                    release.countDown();
+                }
+                waiting.join(Duration.ofSeconds(20));
+                giving.join(Duration.ofSeconds(20));
+
+                assertEquals(null, failure.get(), () -> String.valueOf(failure.get()));
+                assertEquals(Budget.EMPTY, seen.get(), "it found the key given back");
+            } finally {
+                release.countDown();
+            }
+        }
+    }
+
+    // whether a statement on the budgets table waits for a lock, within 20 seconds
+    private boolean awaitWaitingForARowLock() throws Exception {
+        long deadline = System.nanoTime() + Duration.ofSeconds(20).toNanos();
+        try (Connection connection = connect(); Statement statement = connection.createStatement()) {
+            while (System.nanoTime() < deadline) {
+                try (ResultSet rows = statement.executeQuery("SELECT count(*) FROM pg_stat_activity"
+                        + " WHERE wait_event_type = 'Lock' AND query LIKE '%dc_host_budgets%'")) {
+                    rows.next();
+                    if (rows.getInt(1) > 0) {
+                        return true;
+                    }
+                }
+                Thread.sleep(20);
+            }
+        }
+        return false;
     }
 
     // a setting that is missing or not of its form is refused by its key, never its value

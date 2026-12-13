@@ -737,6 +737,10 @@ A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2
 
 ### Fixed
 
+- The store of host state `postgres` no longer fails an update (SQL state 24000) when another instance deletes the key's
+  row while it waits for the row's lock: a run waiting for a refresh token's renewal lock failed with "cannot renew its
+  token" when the holder gave the lock back at that moment, and a host fell to the safe share after an operator's
+  `DELETE /limits/<host>`.
 - A document stored under the content key `manifest.json` is refused (a `store` whose key is that, an item named so)
   and fails the run: before, the manifest dc writes under that key replaced the document in both content stores, and
   the position was published without it and with no error.
