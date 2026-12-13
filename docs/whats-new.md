@@ -15,8 +15,9 @@ others describe dc as it is.
 4.0.0 is the first release built from this repository. It collects from an API, a web site or a product as a
 [specification](glossary.md#specification) says, and keeps each entry once and in the source's order. It is not
 released yet. Until it is, you build the image yourself, as [Getting started](user/getting-started.md) shows. From
-4.0.0 on, the server image is on Docker Hub as `descoped/data-collector` ([Releasing](releasing.md)). The SDK's jars
-are SNAPSHOTs under `io.descoped.dc` on maven.descoped.io. 4.0.0 reads no specification, topic or configuration of
+4.0.0 on, the server image is on Docker Hub as `descoped/data-collector`, and the SDK's jars, under `io.descoped.dc`,
+are on <https://maven.descoped.io/releases/> ([Releasing](releasing.md)); until then they are SNAPSHOTs on
+maven.descoped.io. 4.0.0 reads no specification, topic or configuration of
 dc 2.x, so you start with new specifications and new topics.
 
 ### What you can do

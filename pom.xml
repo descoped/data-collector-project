@@ -4,8 +4,8 @@
     <modelVersion>4.0.0</modelVersion>
 
     <!-- Parent and aggregator of every module. All modules share this version and are released together. A release
-         is the server's image on Docker Hub; the modules are published only as SNAPSHOTs, by CI, to
-         maven.descoped.io (docs/releasing.md). -->
+         is the modules on maven.descoped.io/releases/ and the server's image on Docker Hub; between releases CI
+         publishes SNAPSHOTs to maven.descoped.io (docs/releasing.md). -->
     <groupId>io.descoped.dc</groupId>
     <artifactId>data-collector-project</artifactId>
     <version>4.0.0-SNAPSHOT</version>
@@ -196,10 +196,12 @@
         </repository>
     </repositories>
 
-    <!-- No <distributionManagement>, here or in a profile: CI's job snapshot names maven.descoped.io on its command
-         line (altSnapshotDeploymentRepository), which applies to SNAPSHOTs only, so a release version has no
-         repository to deploy to. The integration tests, the collectors and the simulators are not published
-         (maven.deploy.skip). -->
+    <!-- No <distributionManagement>, here or in a profile: each workflow names its target on its command line, CI's
+         job snapshot maven-snapshots (altSnapshotDeploymentRepository, SNAPSHOTs only) and release.yml's job
+         maven-releases maven-releases (altReleaseDeploymentRepository, release versions only), so a version has no
+         repository but its own. The integration tests, the coverage, the collectors and the simulators are not
+         published (maven.deploy.skip). dc depends on no library released there, so it reads no repository of
+         releases. -->
 
     <profiles>
         <!-- The tests tagged "live", against real public APIs, and only those: ./mvnw verify -P live. A module

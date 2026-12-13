@@ -68,14 +68,15 @@ Every artifact of the SDK has the group `io.descoped.dc`. Every module of the re
 version, so a plug-in or an application is built against one version of dc, and all the artifacts it uses have that
 version.
 
-The SDK's artifacts are published as SNAPSHOTs, by CI, to <https://maven.descoped.io/>, which a build reads as a
-repository of its own ([The build](build.md#snapshots)); how released versions of them will be distributed is not
-decided yet. The SDK is the BOM and the dc artifacts it manages: `data-collector-api`, `data-collector-dsl`,
-`data-collector-dsl-model`, `data-collector-core`, `data-collector-content-store-rawdata` (the content store the
-test kit runs a case with), `data-collector-testkit` and `data-collector-testkit-base`, with the parent POM
-`data-collector-project` that their POMs name. The BOM also pins safe-buffers, which is not part of the SDK. The
-server and the plug-ins it ships (every plug-in of `plugins/`) are in the image, `descoped/data-collector` on Docker
-Hub ([Running dc](../user/operations.md#the-image)). How a release is made is in [Releasing](../releasing.md).
+The SDK's released versions are on <https://maven.descoped.io/releases/>, Descoped's repository of releases, and its
+SNAPSHOTs, from CI, on <https://maven.descoped.io/> ([The build](build.md#snapshots)). A build reads each as a
+repository of its own ([Depending on the SDK](#depending-on-the-sdk)). They are not on Maven Central. The SDK is the BOM
+and the dc artifacts it manages: `data-collector-api`, `data-collector-dsl`, `data-collector-dsl-model`,
+`data-collector-core`, `data-collector-content-store-rawdata` (the content store the test kit runs a case with),
+`data-collector-testkit` and `data-collector-testkit-base`, with the parent POM `data-collector-project` that their POMs
+name. The BOM also pins safe-buffers, which is not part of the SDK. The server and the plug-ins it ships (every plug-in
+of `plugins/`) are in the image, `descoped/data-collector` on Docker Hub
+([Running dc](../user/operations.md#the-image)). How a release is made is in [Releasing](../releasing.md).
 
 | Artifact | For | What is stable in it |
 |---|---|---|
@@ -87,9 +88,9 @@ Hub ([Running dc](../user/operations.md#the-image)). How a release is made is in
 | `data-collector-testkit` | the tests of a specification, of a plug-in a specification uses, of a connector and of a reader of API documents | the packages `io.descoped.dc.testkit` (`SpecificationCase`, `Run`, `Ending` with `RunStatus`, `BuiltWorker`, `TriedPage`, `Message`, `StreamGuarantees`, `SpecificationTexts`; no type of core in a signature), `io.descoped.dc.testkit.connector` (`ConnectorGrammarContract`, `ConnectorContract`) and `io.descoped.dc.testkit.draft` (`ApiDocumentReaderContract`, `Drafts`), held by `TestKitApiTest` |
 | `data-collector-testkit-base` | the tests of a plug-in: the simulated sources and their host, the contracts, the documents of its feature, its boundary and its load as the server loads it, test keys, golden files, the captured log and the heap canary | the packages `io.descoped.dc.testkit.simulator`, `.contract`, `.language`, `.plugin`, `.key`, `.golden`, `.stream`, `.content`, `.log` and `.heap`, held by `TestKitBaseApiTest` |
 | `data-collector-content-store-rawdata` | the content store `rawdata`, which the test kit runs a case with and an application may write with | it exports nothing and is found as a provider; its provider name and configuration keys ([Configuration](../user/configuration.md)) |
-| `data-collector-content-store-discarding` | the content store `discarding`, the default of a `Worker` built without a content store setting; a SNAPSHOT, which the BOM does not manage | it exports nothing; it is found as a provider |
-| `data-collector-query-css`, `data-collector-fetcher-browser`, `data-collector-limits-postgres`, `data-collector-connector-sharepoint`, `data-collector-apidoc-odata`, `data-collector-apidoc-openapi` | the query language `css`, the fetcher `browser`, the store of host state `postgres`, the connector `sharepoint` and the OData and OpenAPI readers of API documents (`odata`, `openapi`); SNAPSHOTs, which the BOM does not manage (all are in the image) | they export nothing; they are found as providers |
-| `data-collector-server` | the server; in the image only | no part of the SDK |
+| `data-collector-content-store-discarding` | the content store `discarding`, the default of a `Worker` built without a content store setting; published, but not managed by the BOM | it exports nothing; it is found as a provider |
+| `data-collector-query-css`, `data-collector-fetcher-browser`, `data-collector-limits-postgres`, `data-collector-connector-sharepoint`, `data-collector-apidoc-odata`, `data-collector-apidoc-openapi` | the query language `css`, the fetcher `browser`, the store of host state `postgres`, the connector `sharepoint` and the OData and OpenAPI readers of API documents (`odata`, `openapi`); published, but not managed by the BOM (all are in the image) | they export nothing; they are found as providers |
+| `data-collector-server` | the server, which runs from the image; its jar is published with the others | no part of the SDK |
 
 The text a reader of `data-collector-dsl-model` or the parser of `data-collector-dsl` accepts follows the features of
 the language and their versions ([The specification language](../language/README.md)).
@@ -102,22 +103,34 @@ stable, as the table says, but for `io.descoped.dc.testkit.draft`, whose Javadoc
 
 ## Depending on the SDK
 
-A project that builds on dc imports the BOM and then names each artifact without a version. No jar of dc is released: CI
-publishes SNAPSHOTs of every module but the integration tests, the coverage, the collectors and the simulators to
-Descoped's Maven repository, which anyone can read without credentials at <https://maven.descoped.io/>. It publishes
-`X.Y.Z-SNAPSHOT` on every push to `master`, and `X.Y.Z-<branch>-SNAPSHOT` on a run started by hand on another branch
-([The build](build.md#snapshots)). How released versions will be distributed is not decided yet. A project adds the
-repository. dc's own POM reads it under the id `descoped-snapshots-public`; use the same id, never `descoped-snapshots`,
-which in CI holds the publishing token, so that Maven sends the repository no credentials that a `settings.xml` keeps
-for another id.
+A project that builds on dc imports the BOM and then names each artifact without a version. Every module but the
+integration tests, the coverage, the collectors and the simulators is published to Descoped's Maven repositories,
+which anyone can read without credentials:
+
+- **Releases**, `X.Y.Z`, at <https://maven.descoped.io/releases/>, published by the release
+  ([Releasing](../releasing.md)). A version there never changes.
+- **SNAPSHOTs** at <https://maven.descoped.io/>: `X.Y.Z-SNAPSHOT` on every push to `master`, and
+  `X.Y.Z-<branch>-SNAPSHOT` on a run started by hand on another branch ([The build](build.md#snapshots)).
+
+dc is not on Maven Central, so a project adds the repository it reads, or both. Use the ids below, never
+`descoped-releases` or `descoped-snapshots`, which in CI hold the publishing tokens, so that Maven sends the
+repositories no credentials that a `settings.xml` keeps for another id.
 
 ```xml
 <properties>
-    <!-- the version of dc to build against: a SNAPSHOT from maven.descoped.io -->
+    <!-- the version of dc to build against: a release, or a SNAPSHOT -->
     <dc.version>...</dc.version>
 </properties>
 
 <repositories>
+    <repository>
+        <id>descoped-releases-public</id>
+        <url>https://maven.descoped.io/releases/</url>
+        <snapshots>
+            <enabled>false</enabled>
+        </snapshots>
+    </repository>
+    <!-- only to build against a SNAPSHOT -->
     <repository>
         <id>descoped-snapshots-public</id>
         <url>https://maven.descoped.io/</url>

@@ -24,7 +24,7 @@ reader meets it, in a paragraph that starts with "Not finished:". dc is not rele
 |---|---|
 | [What's new](whats-new.md) | What the coming release gives those who run dc, write specifications and build on it. |
 | [Roadmap](roadmap.md) | What dc is to do next and later, and what is to be evaluated: the first release, keys in guarded memory, work in processes of its own, runs on a schedule, and the questions only a real source answers. |
-| [Releasing](releasing.md) | How a release of dc is made: the server image on Docker Hub and the GitHub release, from CI, and the SNAPSHOTs of the libraries between releases. |
+| [Releasing](releasing.md) | How a release of dc is made, in one procedure from CI: the Java artifacts on maven.descoped.io/releases/, the server image on Docker Hub and the GitHub release, how each is checked afterwards, and the SNAPSHOTs between releases. |
 | [Glossary](glossary.md) | The terms of this documentation, each with one meaning. |
 
 ## For those who use dc
