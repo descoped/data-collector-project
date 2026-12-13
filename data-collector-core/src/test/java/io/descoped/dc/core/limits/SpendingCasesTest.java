@@ -465,7 +465,7 @@ class SpendingCasesTest {
                 return one.budget();
             });
             Allotments.Renewed one = renewed.get();
-            spending.allot(units, one.granted(), one.counted(), one.holdUntil(), one.until(), now);
+            spending.allot(units, one.granted(), one.counted(), one.inForce(), one.holdUntil(), one.until(), now);
             events.add(new Renewed(i, now, one.holdUntil()));
         }
 

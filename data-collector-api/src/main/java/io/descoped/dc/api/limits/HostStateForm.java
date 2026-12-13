@@ -41,7 +41,7 @@ import java.util.concurrent.ConcurrentHashMap;
  * <pre>
  * {"version":1,"leases":[{"instance":"0193a1b2-...","share":2,"parts":4,"used":2,"wants":null,"atOnce":4,
  *  "spacingNanos":null,"expiresMillis":1765000030000,
- *  "allotments":[{"windowMillis":3600000,"fixed":true,"granted":360,"spent":212,"wants":null}]}]}
+ *  "allotments":[{"windowMillis":3600000,"fixed":true,"declared":600,"granted":360,"spent":212,"wants":null}]}]}
  * </pre>
  * {@code allotments} are there only on a lease of a host's units key; read as none when they are missing. An
  * allotment's {@code countedMillis} and {@code counts} are there only when a word of the source counted what its
@@ -93,8 +93,8 @@ public final class HostStateForm {
     private static final String SOURCE_AT = "sourceAtMillis";
     private static final String SOURCE_ENDS = "sourceEndsMillis";
     private static final String HOLD_UNTIL = "holdUntilMillis";
-    // the longest a hold keeps a state past when it was written
     private static final String ALLOTMENTS = "allotments";
+    private static final String DECLARED = "declared";
     private static final String GRANTED = "granted";
     private static final String COUNTED = "countedMillis";
     private static final String COUNTS = "counts";
@@ -419,6 +419,7 @@ public final class HostStateForm {
             ObjectNode one = array.addObject();
             one.put(WINDOW, allotment.window().toMillis());
             one.put(FIXED, allotment.fixed());
+            one.put(DECLARED, allotment.units());
             one.put(GRANTED, allotment.granted());
             one.put(SPENT, allotment.spent());
             if (allotment.wants() == null) {
@@ -441,7 +442,8 @@ public final class HostStateForm {
         List<Allotment> allotments = new ArrayList<>();
         for (JsonNode one : array) {
             allotments.add(new Allotment(Duration.ofMillis(required(one, WINDOW).asLong()), required(one, FIXED)
-                    .asBoolean(), required(one, GRANTED).asLong(), required(one, SPENT).asLong(),
+                    .asBoolean(), required(one, DECLARED).asLong(), required(one, GRANTED).asLong(),
+                    required(one, SPENT).asLong(),
                     one.hasNonNull(WANTS) ? one.get(WANTS).asLong() : null,
                     one.hasNonNull(COUNTED) ? Instant.ofEpochMilli(one.get(COUNTED).asLong()) : null,
                     one.hasNonNull(COUNTED) ? one.path(COUNTS).asLong() : 0));

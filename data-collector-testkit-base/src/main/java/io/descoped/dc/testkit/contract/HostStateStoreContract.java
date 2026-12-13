@@ -510,8 +510,8 @@ public abstract class HostStateStoreContract {
 
     private static Lease allotted(String instance, long granted, long spent, Long wants, Instant expires) {
         return new Lease(instance, 0, 0, 0, null, null, null, expires, List.of(
-                new Allotment(Duration.ofHours(1), true, granted, spent, wants, null, 0),
-                new Allotment(Duration.ofMinutes(1), false, granted / 60, spent / 60, null,
+                new Allotment(Duration.ofHours(1), true, 600, granted, spent, wants, null, 0),
+                new Allotment(Duration.ofMinutes(1), false, 10, granted / 60, spent / 60, null,
                         Instant.ofEpochMilli(1_700_000_000_123L), 7)));
     }
 
@@ -613,7 +613,7 @@ public abstract class HostStateStoreContract {
                                     List<Lease> leases = new ArrayList<>(budget.leases().stream()
                                             .filter(other -> !other.instance().equals(instance)).toList());
                                     leases.add(new Lease(instance, 0, 0, 0, null, null, null, T0, List.of(
-                                            new Allotment(Duration.ofHours(1), true, 10, reported + spentEach,
+                                            new Allotment(Duration.ofHours(1), true, 100, 10, reported + spentEach,
                                                     null, null, 0))));
                                     return new Budget(new StoredHost(1, null, null, null, null, 0, null, T0,
                                             List.of(new Spent(Duration.ofHours(1), true, T0, Duration.ofHours(1),

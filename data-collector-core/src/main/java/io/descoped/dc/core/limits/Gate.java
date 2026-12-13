@@ -763,8 +763,8 @@ final class Gate {
         try {
             unitsRenewing = false;
             unitsLeased = true;
-            spending.allot(reported, renewed.granted(), renewed.counted(), renewed.holdUntil(), renewed.until(),
-                    wall(clocks.now()));
+            spending.allot(reported, renewed.granted(), renewed.counted(), renewed.inForce(), renewed.holdUntil(),
+                    renewed.until(), wall(clocks.now()));
             spendingChanges++;
             signalAll();
         } finally {

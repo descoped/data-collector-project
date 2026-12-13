@@ -443,7 +443,10 @@ Each server holds a lease on each host it sends to, and renews it every `data.co
   nothing is divided, and each server learns the host from its own answers.
 - **Units.** A host's budgets are one count for each host, since a quota belongs to the account. Each server spends
   only from its [allotment](../glossary.md#allotment) of each budget, which it renews with its lease. The allotments
-  and what was spent never add up to more than the budget.
+  and what was spent never add up to more than the budget. A budget that the tasks of one server declare holds for
+  the tasks of every server that holds a lease on the host's units: of two texts that declare the same window, the
+  lower budget holds for both, and a window only one of them declares holds for both. A server whose tasks declare no
+  budget on a host holds no lease on its units, and the budgets of the others do not hold it.
 - **A block** one server meets is written to the store at once, and the others take it within one lease period.
   `DELETE /limits/<host>` on any server clears it for all. A hold of a budget is shared the same way.
 - **A server that stops** gives its leases back. The leases of one that crashes end three lease periods after their

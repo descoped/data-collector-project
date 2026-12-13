@@ -829,6 +829,10 @@ A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2
 - The documents of the units a server gets on a shared store no longer say that a busy server holds most of the budget
   or that `store.unallotted` is what a renewal may grant: the allotments of all servers together are at most two lease
   periods of the budget's rate and a burst.
+- A budget one server's text declares now holds for the tasks of the other servers on the same shared store: of two
+  texts that declare the same window, the lower budget holds for both, and a window only one of them declares holds for
+  both. Each took only its own budget, so the host received the highest one. `Allotment` has a new component `units`,
+  which the form and the contract keep.
 - A host's spent budget units are no longer forgotten while their window lasts. With `data.collector.limits.forget`
   under 12 hours, a host idle for twice that time started the next run with nothing spent, and a daily budget could be
   spent again in the same window. A store keeps a state until the later of its block, its hold and its last spent
