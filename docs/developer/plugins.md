@@ -515,6 +515,7 @@ public CompiledQuery compile(String text) {
 A specification uses it as any other language. This is the text of the template's `LinesSpecificationTest`, with the
 test's own host:
 
+<!-- unchecked: lines 1 is the plug-in template's, held by its LinesSpecificationTest -->
 ```dc
 specification BOOKS "Every book of the list" {
   uses api 1, lines 1

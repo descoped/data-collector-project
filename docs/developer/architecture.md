@@ -201,6 +201,7 @@ flowchart TB
 Steps 1 to 3 run on their own in the image's check command, with no server and no topic. This text reads a name its
 URL does not have:
 
+<!-- mistake: variable.unset -->
 ```dc
 specification AcmeOrders "Acme's orders, with a mistake" {
   uses api 1, jq 1
