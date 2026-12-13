@@ -1,0 +1,14 @@
+specification AcmeOrdersPage "Collect the first page of the Acme orders" {
+  uses api 1, jq 1
+  topic "acme-orders-page"
+
+  source "https://api.example.com" {
+    header accept = "application/json"
+  }
+
+  get orders "/orders?page=1" {
+    items jq '.orders[]' key jq '.id' {
+      store order
+    }
+  }
+}
