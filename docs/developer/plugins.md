@@ -324,8 +324,8 @@ A plug-in whose feature has words or options keeps three documents in its module
 
 The reference has the shape of dc's own: a short opening, then `## An example`, a whole specification that uses the
 feature, then `## Grammar`, the feature's productions, with each word as one alternative, written as its words table
-writes it (`term = "lines" raw ;` in the template's). dc's `GrammarTest` holds that shape for the plug-ins of this
-repository and the template
+writes it (`term = "lines" raw ;` in the template's). The kit's `FeatureDocuments.assertWritten`, which the plug-in's
+documents test calls, holds that shape in the plug-in's own build
 ([The documents written from the tables](language.md#the-documents-written-from-the-tables)).
 
 The site shows the reference of every plug-in of `plugins/` under [Extension languages](../extensions/README.md), so a
@@ -1369,9 +1369,10 @@ provider that key names, for all its tasks. A caller cannot tell two stores apar
 A store extends `BufferingContentStore`, which does what every store does the same way. It buffers the documents of a
 position until it is published, checks topic names (`ContentTopics`) and the limits of a publish
 (`ContentStoreLimits`), counts what it is given for the health monitor, reads a topic back, and hands a published
-position to the content stream. A provider gives the stream, a `ContentStream` with a producer and a consumer per
-topic. One that changes the content on the way overrides `stored(topic, position, contentKey, content)` and its
-inverse `given(...)`. The `discarding` store is the whole pattern:
+position to the content stream. A provider gives the stream, a `ContentStream` with a producer per topic and a new
+consumer on each call, its caller's own, so two readers of a topic never take messages from each other. One that
+changes the content on the way overrides `stored(topic, position, contentKey, content)` and its inverse `given(...)`.
+The `discarding` store is the whole pattern:
 
 ```java
 public class DiscardingContentStore extends BufferingContentStore {

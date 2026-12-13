@@ -230,12 +230,8 @@ With the line, the same refusal starts the journey over. These are the lines the
 
 The first request after the hand-over was answered `404`, one of the statuses of `restart when status`. dc took it as
 an answer, not a failure, and started a new pass at the journey's first request: a new job, then its file. The
-listing of `orders` replaces the pass the stopped run did not end, and is meant to skip the orders that pass wrote.
-
-Not finished: in this run one order that the stopped pass wrote, A-1002, was written a second time, so the run
-published 8 orders where 7 is right. It is a defect of dc, tracked in
-[issue 313](https://github.com/descoped/data-collector-project/issues/313); until it is fixed, a journey restarted
-after its hand-over may repeat an order.
+listing of `orders` replaces the pass the stopped run did not end. It skips the orders that pass wrote, `A-1001` to
+`A-1005`, and stores the seven after them, `A-1006` to `A-1012`, so the topic holds each order of the pass once.
 
 `restart when status` holds for the first request a run sends after what an earlier run left: the next request of the
 journey, or, after the hand-over, the first request the steps send. A second refusal in the same run fails it. The

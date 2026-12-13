@@ -173,8 +173,9 @@ public class SequenceDbHelper {
                     duplicatePositionAndIdSet.get(sequenceKey.position()).add(sequenceKey.id());
                 }
 
-                // fire event on duplicates when prev is not equal to curr
-                if (duplicatePositionAndIdSet.size() > 0 && !prevSequenceKey.get().position().equals(sequenceKey.position())) {
+                // fire event on duplicates when prev is not equal to curr, or at the last key, which ends its group
+                if (duplicatePositionAndIdSet.size() > 0
+                        && (!prevSequenceKey.get().position().equals(sequenceKey.position()) || !it.hasNext())) {
                     SortedSet<UUID> idSet = duplicatePositionAndIdSet.get(prevSequenceKey.get().position());
                     try {
                         if (!visit.test(new DuplicateEvent(prevSequenceKey.get(), idSet, it.hasNext()))) {

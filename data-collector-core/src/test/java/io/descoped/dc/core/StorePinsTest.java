@@ -361,6 +361,36 @@ class StorePinsTest {
         }
     }
 
+    // json-items gives each object of an array: an element that is no object fails the step, by its index and its kind
+    // alone, so the list does not end at it as if the array did, and its end is not written
+    @Test
+    @Timeout(120)
+    void thatJsonItemsFailsAtAnElementThatIsNoObject() throws Exception {
+        try (EngineCase engineCase = EngineCase.of().configure("data.collector.worker.threads", "4")) {
+            engineCase.source().script(request -> Answer.json("""
+                    [{"id": "1"}, null, {"id": "2"}]"""));
+            Ending ending = engineCase.run("""
+                    specification STORE "json-items" {
+                      uses api 1, jq 1
+                      topic "store"
+
+                      get items "https://source.test/items" {
+                        items json-items key jq '.id' {
+                          store item
+                        }
+                      }
+                    }
+                    """);
+
+            assertEquals(RunStatus.FAILED, ending.status(), ending.causes()::toString);
+            assertEquals(List.of("QueryException: json-items gives each object of a JSON array: the element at index 1"
+                    + " is a null"), ending.causes());
+            assertTrue(engineCase.messages(PAGES_TOPIC).stream()
+                    .noneMatch(message -> RecordPosition.END.equals(RecordPosition.parse(message.position()).kind())),
+                    "the list has no end");
+        }
+    }
+
     // N5: a list split into entries in a feed; each entry stores its item, not the whole answer. X14: what a store
     // stores depends on the path to it. A function with items called from an item the text cannot say
     // (check.nested-items)

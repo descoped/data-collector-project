@@ -277,7 +277,7 @@ public abstract class BufferingContentStore implements ContentStore {
         ContentTopics.requireValid(topic);
         Objects.requireNonNull(position, POSITION);
         Objects.requireNonNull(each, "each");
-        // one read of a topic at a time: a stream gives one consumer of a topic, which two reads would share
+        // one read of a topic at a time, and no publish to it meanwhile: the read sees the topic as it was closed
         Lock lock = topicLock(topic);
         lock.lockInterruptibly();
         try {

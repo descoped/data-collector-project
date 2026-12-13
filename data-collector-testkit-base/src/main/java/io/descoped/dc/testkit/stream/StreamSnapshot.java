@@ -36,7 +36,8 @@ import static org.junit.jupiter.api.Assertions.fail;
  * a page topic ({@code mark}) is shown as its JSON, when it is not encrypted.
  * Values that differ between runs are masked: correlation ids, request durations, the {@code date} response header,
  * the version in dc's own {@code User-Agent} ({@code data-collector/*}), and in a mark where the stream was when its
- * record was written ({@code streamAt}, and the {@code since} of each key of its state), which a run that resumes
+ * record was written ({@code streamAt}, and the {@code streamAt}, {@code since}, {@code passAt} and {@code overlap}
+ * of each key of its state), which a run that resumes
  * counts from its own start, with the length of the mark in its manifest entry. Message ids are not printed.
  */
 public final class StreamSnapshot {
@@ -202,8 +203,10 @@ public final class StreamSnapshot {
         maskPlace(object.get("streamAt"));
         if (object.get("state") instanceof ObjectNode state) {
             state.forEach(summary -> {
+                maskPlace(summary.get("streamAt"));
                 maskPlace(summary.get("since"));
                 maskPlace(summary.get("passAt"));
+                maskPlace(summary.get("overlap"));
             });
         }
         return Optional.of(object.toString());

@@ -1399,8 +1399,8 @@ written through the content store that `data.collector.content.store` names, as 
 | Status | Body | When |
 |---|---|---|
 | `201` | none | The recovery starts. |
-| `400` | none | `toTopic` is missing, or a name is not a topic name. |
-| `409` | none | A recovery of the topic runs, or a check or another recovery holds one of the two topics. |
+| `400` | none | `toTopic` is missing, a name is not a topic name, or `toTopic` is the topic itself. |
+| `409` | none | A recovery of the topic runs, a check or another recovery holds one of the two topics, or the target topic holds messages: a recovery copies to a new topic, so run one that was stopped again to another target. |
 
 ```console
 $ curl -si -X PUT -H "Authorization: Bearer $DC_TOKEN" \

@@ -6,6 +6,50 @@ description: >-
 
 # catalog 1: The catalog
 
+## An example
+
+```dc
+specification CATALOG "Collect a catalog" {
+  uses api 1, auth 1, catalog 1
+  topic "catalog"
+  source "https://source.test"
+
+  auth library oauth {
+    issuer "https://login.test/library"
+    client id "dc-library"
+    client secret "library-secret"
+    grant client credentials
+  }
+
+  catalog books {
+    auth library
+    shelves all {
+      books all
+      pages
+    }
+    files up to 1 MB
+  }
+}
+```
+
+The function reads every shelf of the made-up catalog with the login `library`, each book and its pages, and stores
+each file up to 1 MB.
+
+## Grammar
+
+```ebnf
+catalog-function   = "catalog" name "{" catalog-block "}" ;
+catalog-block      = { catalog-line } ;
+catalog-line       = "auth" name
+                   | "shelves" ( "all" | string { "," string } ) "{" catalog-shelf-block "}"
+                   | "files" ( "none" | "up" "to" number "MB" )
+                   | "every" duration [ "from" name ]
+                   | "tag" "(" value ")" ;
+catalog-shelf-block = { catalog-shelf-line } ;
+catalog-shelf-line = "books" ( "all" | data-name { "," data-name } )
+                   | "pages" [ "with" "auth" login "at" string ] ;
+```
+
 <!-- generated about -->
 | | |
 |---|---|

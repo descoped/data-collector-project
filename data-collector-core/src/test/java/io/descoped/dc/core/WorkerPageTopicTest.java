@@ -17,10 +17,10 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 /**
- * The worker opens the producer of the page topic ({@code <topic>-pages}) before the run when the start function
- * reaches a feed, which keeps its pages, and closes it when the run ends: also for a feed behind a call, and for one
- * reached through an {@code each}, which the worker's traversal skipped before (A4). Each test is the text of a
- * specification (EngineCase) on the case's store, wrapped to record the producers opened and the topics closed.
+ * The worker opens the producer of the page topic ({@code <topic>-pages}) before every run, where each listing keeps
+ * its records, and closes it when the run ends: for a feed behind a call, for one reached through an {@code each}, and
+ * for a run without a feed, whose lists keep records too. Each test is the text of a specification (EngineCase) on the
+ * case's store, wrapped to record the producers opened and the topics closed.
  */
 class WorkerPageTopicTest {
 
@@ -84,8 +84,8 @@ class WorkerPageTopicTest {
 
     @Test
     @Timeout(120)
-    void thatNoPageTopicIsOpenedWithoutAFeed() throws Exception {
-        assertEquals(List.of(PRODUCER + TOPIC, CLOSE_TOPIC + TOPIC),
+    void thatThePageTopicIsOpenedWithoutAFeed() throws Exception {
+        assertEquals(List.of(PRODUCER + TOPIC, PRODUCER + TOPIC + "-pages", CLOSE_TOPIC + TOPIC, CLOSE_TOPIC + TOPIC + "-pages"),
                 topicsOpenedAndClosed("""
                         each jq '.[]' {
                             call page(fromPosition = jq '.id')

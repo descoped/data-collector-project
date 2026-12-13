@@ -97,7 +97,9 @@ summary of every key, so the last record alone tells a later run where each list
 **Reading it back.** `TopicState` holds what the worker read at its start: the page topic's last record and the
 topic's last message (`ContentStore.last`). A record of another layout, a topic with messages and no record, or a mark
 that is no JSON (an encrypted topic read without its key, `TopicState.unreadable`) fails the run before anything is
-sent. The key of the last record, when it left its page open, gets the topic's last message as its `open` entry.
+sent. A key's summary holds its last record's `streamAt`: a listing that goes on in its pass reads back what the topic
+holds after it (`TopicState.writtenSince`), and its open page skips those positions. The read goes to the end of the
+topic and keeps a hash for each position, so its cost grows with what other listings wrote after that record.
 
 ## A request function and its items
 
@@ -207,11 +209,14 @@ the first page.
 **A carried time.** A feed that carries `started` gives its pass the time of the worker's clock (`Listing.starts`), and
 the pass keeps it while it goes on. `PageTopic` writes `passAt` in the summary of such a pass: where it started in the
 page topic. A pass from a carried time with an overlap reads the page topic back from there
-(`TopicState.releasedSince`) and skips each position that key's `page` records released, once (`Listing.overlaps`).
+(`TopicState.releasedSince`), to the key's next `pass` record, and skips each position that key's `page` records
+released, once (`Listing.overlaps`). The pass keeps that place in every record but its end (`overlap`), so it reads
+them back the same way when it goes on in a later run, and so does a pass that starts over from its start.
 `FunctionShape` checks the pattern and the zone.
 
-**Starting over.** A feed with a `restart when status` line marks the first page of a pass from an earlier pass
-restartable (`Listing.fromEarlierPass`). `Functions` sends it accepting the restart statuses and throws `Restarted` on
+**Starting over.** A feed with a `restart when status` line marks the first request of a pass from an earlier pass
+restartable (`Listing.fromEarlierPass`): its start's, when it asks for its first page (a pass from a carried
+parameter), else its first page's. `Functions` sends it accepting the restart statuses and throws `Restarted` on
 one of them, before the page's steps. `FeedLoop` makes the new pass (`Listing.restart`, its `pass` record with the
 `status`): from the pass's start (`Listing.passStart`) with its carried values, or from the feed's start. It skips what
 the refused pass wrote, and its first page is not restartable, so a second refusal fails the run.
@@ -461,10 +466,8 @@ feature.
 `Worker.run()` runs on the calling thread, and `runAsync()` on a platform thread of its own, `dc-worker-<id>`. A run:
 
 1. Tells the observers it starts.
-2. Opens the producer of the topic, and of `<topic>-pages` when the run reaches a feed or a crawl
-   (`ModelEngineRun.keepsPages`). The producers come first, so the store's last message is exact, also after a crash.
-   A list, a journey by requests and a walk write records too, but the worker opens no producer of the page topic
-   for them first, so for them the guarantee holds for the topic alone.
+2. Opens the producers of the topic and of `<topic>-pages`, where every listing, crawl, walk and journey keeps its
+   records. The producers come first, so the store's last message of each is exact, also after a crash.
 3. Reads what earlier runs committed (`TopicState.read`).
 4. Runs the engine, which returns when nothing of the run runs.
 5. Sets the `WorkerStatus` (`COMPLETED`, `CANCELED` on a `TerminationException`, else `FAILED`), tells the observers,

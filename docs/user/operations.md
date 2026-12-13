@@ -403,11 +403,6 @@ A character of a position or a part other than a letter, a digit, `.`, `-`, `*` 
 so no name leaves the folder. The setup `acme` writes the topic `acme-orders` this way, or the topic
 `ACME_DUMP_TOPIC` names, and [Getting started](getting-started.md#see-what-dc-stored) reads it.
 
-Not finished: once a run reads the dumped topic back (a later run of the same text does), the dump misses the
-messages after it until dc restarts ([issue 314](https://github.com/descoped/data-collector-project/issues/314)), and
-a dump of a page topic can stall the run that reads it
-([issue 315](https://github.com/descoped/data-collector-project/issues/315)).
-
 ### The store of host state
 
 The host limiter decides how many requests go to each host at once, and how fast. What it learned of a host, a
@@ -841,12 +836,6 @@ summary.json
 
 The indexes and reports stay until the next check of the same topic removes them. The server keeps the checks and
 recoveries since its start in memory; after a restart only their folders are listed.
-
-Not finished: the integrity check and the topic's files ([A topic as files](#a-topic-as-files)) read a topic through
-one reader. A check of the topic the server writes as files counts no position, ends `CLOSED` after
-`data.collector.integrity-check.timeout`, and stops the files until the server restarts. In the setup `acme`, a check
-of `acme-orders`, the topic it writes as files, ended with `"checkedPositions" : 0` this way. Check a topic that is
-not written as files, or turn `data.collector.dump.enabled` off.
 
 ### Recover a topic
 

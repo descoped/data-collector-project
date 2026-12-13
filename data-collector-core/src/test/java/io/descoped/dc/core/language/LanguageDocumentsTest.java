@@ -77,6 +77,13 @@ class LanguageDocumentsTest {
     }
 
     @Test
+    void everyReferenceOfAFeatureOfDcOpensWithAnExampleAndThenItsGrammar() {
+        for (String feature : FEATURES) {
+            FeatureDocuments.assertPage(directory().resolve(feature + ".md"));
+        }
+    }
+
+    @Test
     void everyFeatureOfDcHasItsJsonDocument() {
         assertEquals(FEATURES, features().stream().map(Feature::name).toList());
         for (Feature feature : features()) {

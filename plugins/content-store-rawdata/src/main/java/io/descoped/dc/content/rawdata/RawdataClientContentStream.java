@@ -13,6 +13,7 @@ import io.descoped.rawdata.api.spi.RawdataLimits;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
 
@@ -29,7 +30,8 @@ public class RawdataClientContentStream implements ContentStream {
     // topic's producer closes, so the answer never goes back to what the client could see before an upload
     private final Map<String, String> lastPositions = new ConcurrentHashMap<>();
     private final Map<String, RawdataClientContentStreamProducer> producerMap = new ConcurrentHashMap<>();
-    private final Map<String, RawdataClientContentStreamConsumer> consumerMap = new ConcurrentHashMap<>();
+    // the consumers open, each its caller's own: two readers of a topic never share one
+    private final Set<RawdataClientContentStreamConsumer> consumers = ConcurrentHashMap.newKeySet();
     private final AtomicBoolean closed = new AtomicBoolean(false);
 
     /**
@@ -117,7 +119,15 @@ public class RawdataClientContentStream implements ContentStream {
         if (isClosed()) {
             throw new ClosedContentStreamException();
         }
-        return consumerMap.computeIfAbsent(topic, c -> new RawdataClientContentStreamConsumer(client.consumer(topic), this::closeAndRemoveConsumer));
+        RawdataClientContentStreamConsumer consumer = new RawdataClientContentStreamConsumer(client.consumer(topic),
+                consumers::remove);
+        consumers.add(consumer);
+        if (isClosed()) {
+            // the stream closed meanwhile, after it closed the consumers it had
+            consumer.close();
+            throw new ClosedContentStreamException();
+        }
+        return consumer;
     }
 
     @Override
@@ -125,14 +135,6 @@ public class RawdataClientContentStream implements ContentStream {
         RawdataClientContentStreamProducer producer = producerMap.remove(topic);
         if (producer != null) {
             producer.close();
-        }
-    }
-
-    @Override
-    public void closeAndRemoveConsumer(String topic) {
-        RawdataClientContentStreamConsumer consumer = consumerMap.remove(topic);
-        if (consumer != null) {
-            consumer.close();
         }
     }
 
@@ -154,11 +156,11 @@ public class RawdataClientContentStream implements ContentStream {
             for (RawdataClientContentStreamProducer producer : List.copyOf(producerMap.values())) {
                 failure = closed(producer::close, failure);
             }
-            for (RawdataClientContentStreamConsumer consumer : List.copyOf(consumerMap.values())) {
+            for (RawdataClientContentStreamConsumer consumer : List.copyOf(consumers)) {
                 failure = closed(consumer::close, failure);
             }
             producerMap.clear();
-            consumerMap.clear();
+            consumers.clear();
             failure = closed(client::close, failure);
             if (failure != null) {
                 throw failure;

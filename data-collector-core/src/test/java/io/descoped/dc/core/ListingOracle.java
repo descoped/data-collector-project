@@ -17,7 +17,8 @@ import java.util.List;
  * <li>Every run writes the listings in the order the text calls them, each listing's entries in the source's
  * order.</li>
  * <li>The run with the fault writes the stream up to the position its store refuses, and fails there; without a
- * fault it writes the whole stream.</li>
+ * fault it writes the whole stream. A case with a second fault runs once more with it, later in the same listing, and
+ * that run writes the stream up to it.</li>
  * <li>The run after it completes the stream: after it, the topic holds every entry once, in order, as one run without
  * a fault writes it (but a job created again after a run without a fault, which is a new pass). That holds across
  * every hand-over: a list or a feed that ended is not written again, the listing the run stopped in goes on, and a
@@ -119,6 +120,16 @@ final class ListingOracle {
                     + first.status() + " " + first.causes());
             check(broken, first(listingCase).equals(engineCase.positions(topic)), "the run with the fault writes "
                     + first(listingCase) + ": " + engineCase.positions(topic));
+
+            if (listingCase.again() >= 0) {
+                Ending again = engineCase.run(text, RefusingContentStore.refusingFrom(engineCase.store(), topic,
+                        whole.get(listingCase.again())));
+                check(broken, again.status() == RunStatus.FAILED, "the run with the second fault fails: "
+                        + again.status() + " " + again.causes());
+                List<String> twice = whole.subList(0, listingCase.again());
+                check(broken, twice.equals(engineCase.positions(topic)), "the run with the second fault writes "
+                        + twice + ": " + engineCase.positions(topic));
+            }
 
             Ending resumed = engineCase.run(text);
             check(broken, resumed.status() == RunStatus.COMPLETED, "the resume completes: " + resumed.status()

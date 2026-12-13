@@ -120,6 +120,50 @@ class CrashResumeTest {
         }
     }
 
+    // a list of the event feed's first entries, count of them, each entry stored: its records are a pass and an end
+    static Specification list(SourceHost feed, int count) {
+        return SpecificationTexts.read("""
+                specification crash "a list" {
+                  uses api 1, xpath 1
+                  topic "crash"
+                  source "%s" {
+                    header accept = "application/xml"
+                  }
+
+                  get list "%s?position=1&pageSize=%d&stopAt=-1" {
+                    items xpath '/feed/entry' key xpath '/entry/id' {
+                      store entry
+                    }
+                  }
+                }
+                """.formatted(EventFeed.root(feed), EventFeed.url(feed, "/api/events"), count));
+    }
+
+    // a list's records are as durable as a feed's: the next process reads the list's end, though the crash left it in
+    // the page topic's window, lists again and writes only what the list gained
+    @Test
+    void thatAListResumedAfterACrashWritesEveryPositionOnce() throws Exception {
+        Path root = Path.of("target", "crash-resume-test", UUID.randomUUID().toString()).toAbsolutePath();
+        Path store = Files.createDirectories(root.resolve("store"));
+        Path temp = Files.createDirectories(root.resolve("temp"));
+        Path tempAfterCrash = root.resolve("temp-after-crash");
+
+        Map<String, String> before = configuration(store, temp);
+        ContentStore crashed = ContentStoreProvider.open("rawdata", before);
+        run(crashed, before, list(feed, 30));
+        copy(temp, tempAfterCrash);
+
+        Map<String, String> after = configuration(store, tempAfterCrash);
+        try (ContentStore resumed = ContentStoreProvider.open("rawdata", after)) {
+            run(resumed, after, list(feed, 50));
+        }
+
+        Map<String, String> reading = configuration(store, Files.createDirectories(root.resolve("temp-reader")));
+        try (ContentStore reader = ContentStoreProvider.open("rawdata", reading)) {
+            assertEquals(LongStream.rangeClosed(1, 50).boxed().toList(), positions(reader, "crash"), "every entry once, in order");
+        }
+    }
+
     static void copy(Path from, Path to) throws IOException {
         try (Stream<Path> paths = Files.walk(from)) {
             for (Path path : paths.toList()) {

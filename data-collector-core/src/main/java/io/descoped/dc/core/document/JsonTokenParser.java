@@ -66,10 +66,17 @@ public class JsonTokenParser implements DocumentParserFeature {
                         throw new IllegalStateException("Array node NOT found!");
                     }
 
-                    // read array tokens
-                    while (parser.nextToken() == com.fasterxml.jackson.core.JsonToken.START_OBJECT) {
+                    // read array tokens: each element an object, to the array's end
+                    long index = 0;
+                    com.fasterxml.jackson.core.JsonToken token;
+                    while ((token = parser.nextToken()) == com.fasterxml.jackson.core.JsonToken.START_OBJECT) {
                         JsonNode jsonNode = JSON.readValue(parser, JsonNode.class);
                         entryCallback.accept(jsonNode);
+                        index++;
+                    }
+                    if (token != com.fasterxml.jackson.core.JsonToken.END_ARRAY) {
+                        throw new QueryException("json-items gives each object of a JSON array: the element at index "
+                                + index + " is " + kind(token));
                     }
                 }
             }
@@ -77,5 +84,20 @@ public class JsonTokenParser implements DocumentParserFeature {
             // Jackson's message shows a token of the document: its class and place, not the cause
             throw new QueryException("Error reading the JSON tokens: " + ParseFailure.of(e));
         }
+    }
+
+    // the kind of JSON value a token starts, never its value
+    private static String kind(com.fasterxml.jackson.core.JsonToken token) {
+        if (token == null) {
+            return "missing: the array is cut short";
+        }
+        return switch (token) {
+            case VALUE_NULL -> "a null";
+            case VALUE_TRUE, VALUE_FALSE -> "a boolean";
+            case VALUE_NUMBER_INT, VALUE_NUMBER_FLOAT -> "a number";
+            case VALUE_STRING -> "a string";
+            case START_ARRAY -> "an array";
+            default -> "no value";
+        };
     }
 }

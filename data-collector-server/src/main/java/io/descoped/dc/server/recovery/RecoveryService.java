@@ -1,6 +1,7 @@
 package io.descoped.dc.server.recovery;
 
 import io.descoped.config.DynamicConfiguration;
+import io.descoped.dc.api.content.ContentStore;
 import io.descoped.dc.core.util.CommonUtils;
 import io.descoped.dc.core.util.OwnThread;
 import io.descoped.dc.server.ServerStop;
@@ -91,9 +92,13 @@ public class RecoveryService implements Service {
         return active.contains(fromTopic);
     }
 
-    // false when a recovery of the topic is starting or running, or an integrity check or another recovery has one of
-    // the two topics
+    // false when a recovery of the topic is starting or running, an integrity check or another recovery has one of the
+    // two topics, or the target holds messages: a recovery copies to a new topic, so a run again after one that was
+    // stopped writes nothing twice
     boolean createRecoveryWorker(String fromTopic, String toTopic) {
+        if (fromTopic.equals(toTopic)) {
+            throw new IllegalArgumentException("A recovery copies a topic to another topic");
+        }
         Path dbLocation = getSequenceDatabaseLocation(configuration);
         LOG.trace("Database path: {}", dbLocation);
         if (!dbLocation.toFile().exists()) {
@@ -110,6 +115,10 @@ public class RecoveryService implements Service {
         }
         boolean started = false;
         try {
+            ContentStore target = recoveryContentStoreComponent.getDelegate();
+            if (target.contentStream().lastMessage(toTopic) != null) {
+                return false;
+            }
             jobFutures.put(fromTopic, startRecovery(fromTopic, toTopic, topics));
             started = true;
         } finally {

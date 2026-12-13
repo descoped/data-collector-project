@@ -10,23 +10,24 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
 
 /**
- * A consumer of a rawdata-client topic.
+ * A consumer of a rawdata-client topic, on a rawdata consumer of its own.
  */
 public class RawdataClientContentStreamConsumer implements ContentStreamConsumer {
 
     private final RawdataConsumer consumer;
-    private final Consumer<String> closeAndRemoveConsumer;
+    private final Consumer<RawdataClientContentStreamConsumer> left;
     private final AtomicBoolean closed = new AtomicBoolean(false);
 
     /**
      * Creates the consumer.
      *
-     * @param consumer               the rawdata consumer
-     * @param closeAndRemoveConsumer called with the topic when the consumer is closed
+     * @param consumer the rawdata consumer, this consumer's own
+     * @param left     called with this consumer when it is closed
      */
-    public RawdataClientContentStreamConsumer(RawdataConsumer consumer, Consumer<String> closeAndRemoveConsumer) {
+    public RawdataClientContentStreamConsumer(RawdataConsumer consumer,
+                                              Consumer<RawdataClientContentStreamConsumer> left) {
         this.consumer = consumer;
-        this.closeAndRemoveConsumer = closeAndRemoveConsumer;
+        this.left = left;
     }
 
     @Override
@@ -58,7 +59,7 @@ public class RawdataClientContentStreamConsumer implements ContentStreamConsumer
     @Override
     public void close() {
         if (closed.compareAndSet(false, true)) {
-            closeAndRemoveConsumer.accept(consumer.topic());
+            left.accept(this);
             consumer.close();
         }
     }

@@ -329,6 +329,33 @@ class CarryTest {
         }
     }
 
+    // a pass from a carried time with an overlap that a run stopped in goes on in the next run, and still skips what
+    // the pass before it listed: b, which the first pass wrote, is not written again when the pass of 08:07, stopped
+    // at d, goes on at 08:08
+    @Test
+    @Timeout(60)
+    void thatAResumedOverlappingPassSkipsWhatThePassBeforeListed() throws Exception {
+        try (EngineCase engineCase = EngineCase.of()) {
+            Times times = new Times();
+            engineCase.source().script(times::answer);
+            assertEquals(RunStatus.COMPLETED, at(engineCase, times, EIGHT).status());
+            Instant seven = EIGHT.plus(Duration.ofMinutes(7));
+            times.now = seven;
+            engineCase.settings().clock(Clock.fixed(seven, ZoneOffset.UTC));
+            Ending refused = engineCase.run(STARTED, RefusingContentStore.refusingFrom(engineCase.store(), TOPIC,
+                    "d"));
+            assertEquals(RunStatus.FAILED, refused.status(), refused.causes()::toString);
+            assertEquals(List.of("a", "b", "c"), engineCase.positions(TOPIC));
+
+            Ending ending = at(engineCase, times, EIGHT.plus(Duration.ofMinutes(8)));
+            assertEquals(RunStatus.COMPLETED, ending.status(), ending.causes()::toString);
+
+            assertEquals(List.of("a", "b", "c", "d"), engineCase.positions(TOPIC));
+            assertEquals(List.of("GET /times?since=2026-01-01T00:00&page=0", "GET /times?since=2026-12-10T07:50&page=0",
+                    "GET /times?since=2026-12-10T07:50&page=0"), engineCase.source().lines());
+        }
+    }
+
     // a pass that goes on in a later run keeps the time it started at: the run at 08:30 ends the pass of 08:00, which
     // carries 07:50
     @Test

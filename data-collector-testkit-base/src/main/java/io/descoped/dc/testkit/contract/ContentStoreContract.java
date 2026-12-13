@@ -30,6 +30,7 @@ import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -710,6 +711,47 @@ public abstract class ContentStoreContract {
                     assertEquals(8, manifest.get(2).get("metadata").get("size").asInt());
                     assertEquals("82a605fd692064ce853c222f838bf8b7e5843dea6e50878a12bfcc2858228c21",
                             manifest.get(2).get("metadata").get("sha-256").asText());
+                }
+            }
+        }
+    }
+
+    /**
+     * Each consumer of a topic is its caller's own: two consumers both receive the topic from its first message, what
+     * one receives the other still receives, a read of the topic reads every message while another reader is part of
+     * the way through it, and closing a consumer, or that read, leaves the other consumer open. So a reader of a
+     * topic, such as a dump of it to files, never takes a message from a run that reads the topic back. A store that
+     * keeps no content gives each consumer of its own too, which receives nothing.
+     *
+     * @throws InterruptedException if the topic cannot be read
+     */
+    @Test
+    public void thatEachConsumerOfATopicIsItsCallersOwn() throws InterruptedException {
+        try (ContentStore store = store()) {
+            for (String position : List.of("1", "2", "3")) {
+                store.bufferDocument(TOPIC, position, DOCUMENT, bytes(position), request());
+            }
+            store.publish(TOPIC, "1", "2", "3");
+            store.closeTopic(TOPIC);
+            ContentStream stream = store.contentStream();
+            try (ContentStreamConsumer dump = stream.consumer(TOPIC)) {
+                ContentStreamConsumer other = stream.consumer(TOPIC);
+                assertNotSame(dump, other, "a consumer of its own");
+                if (keepsContent()) {
+                    assertEquals("1", dump.receive(5, TimeUnit.SECONDS).position());
+                    assertEquals("1", other.receive(5, TimeUnit.SECONDS).position(), "from the topic's start");
+                    assertEquals("2", other.receive(5, TimeUnit.SECONDS).position());
+                }
+                other.close();
+                assertTrue(other.isClosed());
+                assertFalse(dump.isClosed(), "closing a consumer leaves the others open");
+                if (keepsContent()) {
+                    List<String> read = new ArrayList<>();
+                    store.read(TOPIC, null, stream.lastMessage(TOPIC).id(), message -> read.add(message.position()));
+                    assertEquals(List.of("1", "2", "3"), read, "a read takes nothing another reader has taken");
+                    assertFalse(dump.isClosed(), "a read leaves the others open");
+                    assertEquals("2", dump.receive(5, TimeUnit.SECONDS).position(), "nor takes from them");
+                    assertEquals("3", dump.receive(5, TimeUnit.SECONDS).position());
                 }
             }
         }

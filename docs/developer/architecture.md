@@ -381,7 +381,7 @@ test. One that is removed goes from this list and gets an entry in `CHANGELOG.md
 | Behaviour | What the engine does | Held by |
 |---|---|---|
 | Position twice | A position that comes twice, in a page or on a later page, is published twice, each with its own item. | `EngineEdgePinsTest`, `StorePinsTest` |
-| Entry before the mark | On the open page, an entry the source puts before the last committed entry is never written. | `CommittedPositionsPinsTest` |
+| Open page read back | A listing that goes on skips on its open page each position the topic holds after its last record, also one another listing wrote since. | `ListingResumeTest` |
 | Ended listing read again | A feed's last page or a list read again skips exactly the positions they released, up to the last past 10,000. | `CommittedPositionsPinsTest` |
 | Listing outside `items` | A listing a feed's page calls outside its `items` step shares one key over the pages, so a later run may write again. | `ListingResumeTest`, `GeneratedCasesTest` |
 | Entry limit | The task's `limit` counts each item and each page after the first: 26 on pages of 10 writes 24 entries. | `StopPinsTest`, `IterationLimitPinsTest`, `ItemsFanOutTest` |
