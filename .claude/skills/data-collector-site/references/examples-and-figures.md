@@ -97,10 +97,14 @@ and the landing page is read by a test, the way `SpecificationTexts` holds a col
   line before the block, which the site and GitHub do not show. The test only checks that it parses as lines of a
   specification. A fragment never leaves something out with `...`. It shows whole lines, and a comment says what is
   left out (`// the source and the login as above`).
-- **A block that shows a mistake on purpose** (for a diagnostic) is marked `<!-- mistake: <code> -->`. The test checks
-  that reading it gives that code.
-- **Not finished:** the test does not exist yet. Today only `FormatterTest` (core.md's formatting example) and
-  `JourneyExampleTest` (journey.md's journey by requests) read blocks of the docs. The test comes with the upgrade, in
+- **A block that shows a mistake on purpose** (for a diagnostic) is marked `<!-- mistake: <code> -->`, or
+  `<!-- mistake: <code>, <code> -->` when it gives more than one on purpose. The test checks that reading it gives
+  those codes.
+- **A text out of layout on purpose** (the "before" of a formatting example) is marked `<!-- layout: before -->`; the
+  test checks only that it reads.
+- **Not finished:** the test does not exist yet. Today only `FormatterTest` (core.md's formatting example),
+  `JourneyExampleTest` (journey.md's journey by requests) and `GrammarTest` (the `## Grammar` block of every language
+  page) read blocks of the docs. The test comes with the upgrade, in
   data-collector-core, next to `LanguageDocumentsTest`. Until then, check each block by hand: the server's check
   command (`CheckSpecifications`, as `just check` runs it) for whether it reads and passes, and the formatter
   (`SpecificationFormatter` of data-collector-dsl) for its layout, since the check command does not look at layout. A

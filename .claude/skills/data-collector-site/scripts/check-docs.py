@@ -134,6 +134,7 @@ def check_markdown(name, text):
         if stripped.startswith("<!-- generated"):
             generated = True
         if stripped.startswith("<!-- /generated") or stripped.startswith("<!-- end generated"):
+            flush_table()  # the generated table ends here, before the flag is cleared
             generated = False
         opener = re.match(r"^(`{3,}|~{3,})\s*([\w+-]*)", stripped)
         if opener and not in_code:
@@ -216,7 +217,8 @@ def check_markdown(name, text):
                     if host and not ALLOWED_HOST.match(host) and "${" not in netloc:
                         problems.append(("error", number, f"a real host in an example: {host}"))
             m = REAL_NAMES.search(prose)
-            if m:
+            # the one sentence allowed: it links to the collector that meets the source
+            if m and not re.search(r"\]\([^)]*collectors/[\w-]+/README\.md", line):
                 problems.append(("warning", number, f"a real source named: {m.group(0)} (one sentence and a link at most)"))
     flush_paragraph(); flush_table()
     if words > 4000 and not REFERENCE.search(name):
