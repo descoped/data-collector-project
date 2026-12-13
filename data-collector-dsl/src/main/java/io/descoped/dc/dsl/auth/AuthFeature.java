@@ -437,7 +437,8 @@ public final class AuthFeature {
         taken.addAll(ApiFeature.loginRequestLines(LOGIN_REQUEST));
         taken.add(word("next", LOGIN_REQUEST, LOGIN_LINE, 1)
                 .follows(slot(NAME_SLOT, "the name of the value"), sign("="), slot(QUERY_SLOT, "the value, read"
-                        + " from the response"))
+                        + " from the response"), option(choice(List.of(sign("+")), List.of(sign("-"))),
+                        slot("number", "a whole number of 0 or more")))
                 .means("A value of the login, read from the response of its request; the requests after it and"
                         + " the login's headers see it.")
                 .codes("model.duplicate-next").build());

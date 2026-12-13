@@ -437,7 +437,22 @@
       "follows": [
         {"slot": "name", "role": "the name of the value"},
         {"sign": "="},
-        {"slot": "query", "role": "the value, read from the answer"}
+        {"slot": "query", "role": "the value, read from the answer"},
+        {
+          "option": [
+            {
+              "choice": [
+                [
+                  {"sign": "+"}
+                ],
+                [
+                  {"sign": "-"}
+                ]
+              ]
+            },
+            {"slot": "number", "role": "a whole number of 0 or more"}
+          ]
+        }
       ],
       "required": false,
       "repeats": true,
@@ -455,11 +470,9 @@
       "follows": [
         {"keyword": "when"},
         {"keyword": "status"},
-        {"slot": "number", "role": "a status, a 4xx or a 5xx"},
         {
           "repeat": [
-            {"sign": ","},
-            {"slot": "number", "role": "another status"}
+            {"slot": "number", "role": "a status, a 4xx or a 5xx"}
           ],
           "separator": ","
         }

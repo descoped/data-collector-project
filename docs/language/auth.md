@@ -927,7 +927,7 @@ Besides [the core's](core.md#slots) and [api's](api.md#slots):
 | `part` | `api` | `auth-request`, the request lines | `"part" data-name [ "file" value ] "=" value [ "charset" string ]` | not with `body` | A part of a multipart body; the parts of a request make one body. |
 | `retry` | `api` | `auth-request`, the request lines | `"retry" "while" number "every" duration` | once | Sends a get again after the wait while its answer has the status, with no limit; a fetch without a status is not sent again by it. |
 | `accept` | `api` | `auth-request`, the request lines | `"accept" code { "," code } [ "when" query "is" string { "," string } ]` | without it: `200` | The answers that pass: the status codes, whatever the body, or, with when, those whose body gives one of the values; a fetch without a status passes. |
-| `next` | `api` | `auth-request`, the next and expires lines | `"next" name "=" query` |  | A value of the login, read from the response of its request; the requests after it and the login's headers see it. |
+| `next` | `api` | `auth-request`, the next and expires lines | `"next" name "=" query [ ( "+" \| "-" ) number ]` |  | A value of the login, read from the response of its request; the requests after it and the login's headers see it. |
 <!-- end generated takes -->
 
 ## Codes

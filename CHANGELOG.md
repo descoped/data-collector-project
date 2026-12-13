@@ -822,6 +822,11 @@ A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2
 - A string that writes an escaped `${` before a `{` (`"\${{ x }}"`), or a quoted argument of a call or a signer that
   holds `${{`, is refused with `model.escaped-placeholder` or `model.not-plain-text` at its place. It threw, so
   `POST /specifications/validate` and `PUT /tasks` answered 500 and the check command stopped with no place.
+- A second `restart` line in a feed is refused with `syntax.repeated`. It read without a diagnostic and dropped its
+  statuses, so a pass the source refused with one of them was not started over.
+- The tables of `restart` (feed and journey) and of the `next` of a login's and a journey's request, and so
+  `docs/language` and `GET /language`, give the syntax the grammar reads: `restart when status n { , n }` takes one
+  status or more, and `next` may add or take a number (`+ n`, `- n`).
 
 ### Security
 
