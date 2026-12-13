@@ -1,3 +1,12 @@
+---
+title: "Brreg"
+description: >-
+  Norway's public register of legal units, Enhetsregisteret: its units page by page, their updates since a date, and
+  the whole download.
+order: 1
+section: Active
+---
+
 # Brreg
 
 Brønnøysundregistrene's Enhetsregisteret, the public register of Norway's legal units: its units page by page, the

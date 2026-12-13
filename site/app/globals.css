@@ -287,12 +287,12 @@ a {
   white-space: pre-wrap;
 }
 
-/* The code of a row, one block under the other */
-.row-side .code-block {
+/* The code and the figures of a row, one under the other */
+.row-side :is(.code-block, .diagram) {
   margin: 0 0 var(--space-4);
 }
 
-.row-side .code-block:last-child {
+.row-side :is(.code-block, .diagram):last-child {
   margin-bottom: 0;
 }
 
@@ -764,8 +764,9 @@ html:has(.figure-dialog[open]) {
   padding: 0 var(--space-4);
 }
 
-/* A table fits the text's width: its code wraps where it must. One that cannot fit scrolls, and a shadow at an edge
-   shows that more is there (the shadows scroll with the table, the covers that hide them at its ends do not). */
+/* A table fits the text's width: its code wraps where it must, except in its key column (below). One that cannot fit
+   scrolls, and a shadow at an edge shows that more is there (the shadows scroll with the table, the covers that hide
+   them at its ends do not). */
 .prose table {
   background:
     linear-gradient(to right, var(--color-bg) 30%, transparent) left / 2rem 100% no-repeat local,
@@ -796,6 +797,18 @@ html:has(.figure-dialog[open]) {
 .prose th code {
   overflow-wrap: anywhere;
   white-space: normal;
+}
+
+/* A table's first column is its key: its code never breaks, and a key (a short first cell, or one of code alone,
+   marked `key` by lib/html.ts) stays on one line, so the column is as wide as its longest key. A first cell of a
+   longer sentence still wraps between its words. A table that is then too wide scrolls in its own box. */
+.prose td:first-child code {
+  overflow-wrap: normal;
+  white-space: nowrap;
+}
+
+.prose td.key {
+  white-space: nowrap;
 }
 
 .prose td {
@@ -833,9 +846,10 @@ html:has(.figure-dialog[open]) {
   }
 }
 
+/* The classes a figure draws with, which its own <style> colours the same, for GitHub; `dc` is dc's own box */
 .diagram .bg { fill: var(--diagram-bg); }
 .diagram .box { fill: var(--diagram-box); stroke: var(--diagram-line); stroke-width: 1.2; }
-.diagram .lds { fill: var(--diagram-accent-bg); stroke: var(--diagram-accent); stroke-width: 1.6; }
+.diagram .dc { fill: var(--diagram-accent-bg); stroke: var(--diagram-accent); stroke-width: 1.6; }
 .diagram .part { fill: var(--diagram-bg); stroke: var(--diagram-accent); stroke-width: 1; }
 .diagram .api { fill: var(--diagram-box); stroke: var(--diagram-accent); stroke-width: 1.6; }
 .diagram .frame { fill: none; stroke: var(--diagram-line); stroke-width: 1.2; stroke-dasharray: 6 4; }
