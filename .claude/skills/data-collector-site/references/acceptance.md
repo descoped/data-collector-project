@@ -122,5 +122,5 @@ you have looked at it in the browser. The owner reviews it once it is published.
 | Figures: title, description, role (16) | `scripts/check-docs.py` (reads each SVG of `docs/*/images`) |
 | Links and anchors (17) | `check-md.py`, `pnpm check-links` |
 | Generated tables (reference) | `LanguageDocumentsTest` and the plug-ins' documents tests |
-| A page of a feature: an example, then the grammar | `GrammarTest` (data-collector-dsl) |
+| A page of a feature: an example, then the grammar | `FeatureDocuments.assertPage` (test kit): core's `LanguageDocumentsTest`, each plug-in's documents test |
 | Truth, order, one kind, no duplication (1 to 5, 14) | a reviewer, with the audit and the homes table |

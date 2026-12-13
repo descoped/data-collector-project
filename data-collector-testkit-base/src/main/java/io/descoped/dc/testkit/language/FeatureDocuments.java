@@ -214,8 +214,8 @@ public final class FeatureDocuments {
     /**
      * Checks that the reference starts with its front matter, a {@code title} and a {@code description}, which the
      * documentation site reads, and holds every table the feature has, each as the feature gives it, and no other, or
-     * writes its tables; a feature with no reference yet gets one with its front matter and every table in its place,
-     * and the test fails once.
+     * writes its tables, and then has the shape {@link #assertPage(Path)} checks; a feature with no reference yet gets
+     * one with its front matter and every table in its place, and the test fails once.
      */
     public void assertMarkdown() {
         Language language = language();
@@ -234,6 +234,19 @@ public final class FeatureDocuments {
         } catch (IllegalArgumentException e) {
             fail(file + ": " + e.getMessage());
         }
+        assertPage(file);
+    }
+
+    /**
+     * Checks the shape of a feature's reference: it opens with {@code ## An example}, a text in a {@code dc} block
+     * that uses the feature, and then its {@code ## Grammar}; the grammar of a query language, a fetcher or a
+     * connector writes each word of the reference's generated tables as their column Written does, and no word they do
+     * not have. {@link #assertMarkdown()} checks it after the tables; dc checks its own references with it too.
+     *
+     * @param file the reference
+     */
+    public static void assertPage(Path file) {
+        FeaturePage.assertShape(file.toString(), Golden.read(file));
     }
 
     private static boolean hasFrontMatter(String document) {

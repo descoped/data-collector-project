@@ -84,11 +84,11 @@ language dcl must have example of use, and grammar must be documented. Consisten
 4. **Then the page's other sections:** its rules, what it does when a text runs, its mistakes, and at the end its
    generated tables of words and codes.
 
-`GrammarTest` (data-collector-dsl) holds the shape of every page that has a generated `about` table, in
-`docs/language`, in `plugins/*/docs` and in the template's `docs`: the first two `##` headings are `An example`, with
-a `dc` block, and `Grammar`. For a query language, a fetcher or a connector it also holds the grammar to the words
-table: a word the tables change fails the test until the grammar is changed with it. `DocsExamplesTest` checks the
-example as every `dc` block is checked.
+The test kit's `FeatureDocuments.assertPage` holds the shape of every page of a feature (core's `LanguageDocumentsTest`
+for `docs/language`, each plug-in's documents test for its `docs`, the template's too): the first two `##` headings are
+`An example`, with a `dc` block, and `Grammar`. For a query language, a fetcher or a connector it also holds the grammar
+to the words table: a word the tables change fails the test until the grammar is changed with it. `DocsExamplesTest`
+checks the example as every `dc` block is checked.
 
 ### Collectors (`collectors/README.md` and `collectors/<name>/README.md`)
 

@@ -30,7 +30,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class FeatureDocumentsTest {
 
     @Test
-    void aNewFeatureGetsEveryDocumentInOneRun(@TempDir Path docs) {
+    void aNewFeatureGetsEveryDocumentInOneRun(@TempDir Path docs) throws Exception {
         FeatureDocuments documents = FeatureDocuments.of(new Language("lines")).in(docs);
 
         MultipleFailuresError failed = assertThrows(MultipleFailuresError.class, documents::assertWritten);
@@ -48,6 +48,27 @@ class FeatureDocumentsTest {
 
                 # lines 1: lines query
                 """), reference);
+
+        MultipleFailuresError shape = assertThrows(MultipleFailuresError.class, documents::assertWritten);
+        assertTrue(shape.getMessage().contains("opens with ## An example"), shape.getMessage());
+
+        Files.writeString(docs.resolve("lines.md"), reference.replace("# lines 1: lines query\n", """
+                # lines 1: lines query
+
+                ## An example
+
+                ```dc
+                specification Lines "lines" {
+                  uses api 1, lines 1
+                }
+                ```
+
+                ## Grammar
+
+                ```ebnf
+                term = "lines" raw ;
+                ```
+                """), StandardCharsets.UTF_8);
         documents.assertWritten();
     }
 

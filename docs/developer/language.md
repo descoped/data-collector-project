@@ -552,12 +552,13 @@ Every golden test reads that property, so name the test. Then read the differenc
 `docs/language`. It requires a test method named for each production in camel case (`feature-use` is
 `featureUse()`), and asserts the count of productions, 53. A new production needs its test and the new count.
 
-It also holds the shape of every document of a feature, in `docs/language`, in the `docs` of each plug-in of
-`plugins/` and in the plug-in template's: after its opening, `## An example`, with a whole `dc` text, and then
-`## Grammar`. The grammar of a query language, a fetcher or a connector is one production for each word: `GrammarTest`
-requires each word, and each word of another feature it takes, to be one alternative of it, token for token as the
-"Written" column of its generated table writes it, and no alternative that starts with a word to be missing from the
-table. A word the tables change therefore changes the grammar in the same pull request.
+The test kit's `FeatureDocuments.assertPage` holds the shape of every document of a feature: after its opening,
+`## An example`, with a whole `dc` text, and then `## Grammar`. The grammar of a query language, a fetcher or a
+connector is one production for each word: each word, and each word of another feature it takes, is one alternative
+of it, token for token as the "Written" column of its generated table writes it, and no alternative that starts with a
+word is missing from the table. A word the tables change therefore changes the grammar in the same pull request.
+`LanguageDocumentsTest` (core) checks dc's own documents with it, and every plug-in's `FeatureDocuments.assertWritten`
+checks the plug-in's, in its own build.
 
 ## The tests
 
