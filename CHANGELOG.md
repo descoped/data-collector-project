@@ -737,6 +737,9 @@ A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2
 
 ### Fixed
 
+- A worker with a certificate bundle, and an `oauth` login that proves its client by `tls_client_auth`, offer TLS 1.3
+  as well as TLS 1.2; the bundle's context offered TLS 1.2 only, so a source or issuer that takes TLS 1.3 only failed
+  every handshake.
 - The address guard refuses the IPv6 metadata addresses of Google Cloud (`fd20:ce::254`) and Oracle Cloud
   (`fd00:c1::a9fe:a9fe`) for a host the text writes too, as it refuses `169.254.169.254`.
 - The test kit's simulated sources answer at once on Linux: an answer's head and body went out as two small

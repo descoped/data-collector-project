@@ -2,7 +2,6 @@ package io.descoped.dc.core.security;
 
 import java.nio.file.Path;
 import java.util.Arrays;
-import java.util.Objects;
 import java.util.Optional;
 
 class CertificateBundle {
@@ -11,7 +10,6 @@ class CertificateBundle {
     final char[] privateKey;  // base64 pem certificate
     final char[] publicCert;  // base64 pem certificate
     final char[] trustCertificates; // the bundle's trust anchors, PEM CA certificates, or null
-    static final String PROTOCOL = "TLSv1.2";
 
     private CertificateBundle(Path secretPropertiesPath, char[] passphrase, char[] privateKey, char[] publicCert, char[] trustCertificates) {
         this.secretPropertiesPath = secretPropertiesPath;
@@ -52,8 +50,7 @@ class CertificateBundle {
 
     @Override
     public int hashCode() {
-        int result = Objects.hash(PROTOCOL);
-        result = 31 * result + Arrays.hashCode(passphrase);
+        int result = Arrays.hashCode(passphrase);
         result = 31 * result + Arrays.hashCode(privateKey);
         result = 31 * result + Arrays.hashCode(publicCert);
         result = 31 * result + Arrays.hashCode(trustCertificates);

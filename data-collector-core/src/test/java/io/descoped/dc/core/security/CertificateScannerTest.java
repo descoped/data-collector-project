@@ -113,6 +113,18 @@ class CertificateScannerTest {
         assertThrows(IllegalArgumentException.class, () -> factory.getCertificateContext("no-such-bundle"));
     }
 
+    // the context of a bundle offers TLS 1.3 as a worker without a bundle does, and TLS 1.2
+    @Test
+    void thatTheContextOfABundleOffersTls13(@TempDir Path scanDir) {
+        pemBundle(scanDir, "pem-bundle");
+
+        CertificateContext context = CertificateFactory.scanAndCreate(scanDir).getCertificateContext("pem-bundle");
+
+        List<String> protocols = List.of(context.sslContext().getDefaultSSLParameters().getProtocols());
+        assertTrue(protocols.contains("TLSv1.3"), protocols.toString());
+        assertTrue(protocols.contains("TLSv1.2"), protocols.toString());
+    }
+
     // the four encodings SslPEMKeyStore reads a private key in
     static String privateKeyPem(String encoding) throws Exception {
         StringWriter writer = new StringWriter();
