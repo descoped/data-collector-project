@@ -42,32 +42,33 @@ because every text is the core.
 
 ## An example
 
-This specification pages through Enhetsregisteret, the public register of Norwegian legal entities, and stores
-each unit it lists:
+This specification collects the orders of the Acme API that changed since a time, page by page, and stores each
+order:
 
 ```dc
-specification Enhetsregisteret "Collect enhetsregisteret" {
+specification AcmeOrderChanges "The Acme orders changed since the last run" {
   uses api 1, jq 1
-  topic "enhetsregister"
-  parameter pageSize = 20
+  topic "acme-order-changes"
+  parameter since = "2026-11-01T00:00:00Z"
 
-  source "https://data.brreg.no/enhetsregisteret/api" {
+  source "https://api.example.com" {
     header accept = "application/json"
   }
 
-  feed enheter "/enheter/?page=${page}&size=${pageSize}" {
-    start page = 0
-    items jq '._embedded.enheter[]' key jq '.organisasjonsnummer' {
-      store enhet
+  feed orders "/orders?page=${page}&updatedSince=${since}" {
+    start page = 1
+    items jq '.orders[]' key jq '.id + "@" + .updatedAt' {
+      store order
     }
-    next page = jq '.page.number' + 1
+    next page = jq '.nextPage'
+    carry since = started minus 10m as "uuuu-MM-dd'T'HH:mm:ss'Z'" in "UTC"
   }
 }
 ```
 
-The core gives the `specification` block, the `uses` line, `topic`, `parameter` and the values `20` and the strings.
-The words `source`, `feed`, `start`, `items`, `store` and `next` belong to [`api 1`](api.md), and `jq '...'` is a
-query of [`jq 1`](jq.md).
+The core gives the `specification` block, the `uses` line, `topic`, `parameter` and the strings. The words `source`,
+`header`, `feed`, `start`, `items`, `store`, `next` and `carry` belong to [`api 1`](api.md), and `jq '...'` is a query
+of [`jq 1`](jq.md). [Collecting from an API](../user/specifications.md#carried-values-for-the-next-pass) runs it.
 
 ## Lexical rules
 
@@ -83,7 +84,7 @@ and starts no comment. The language has no comment of several lines. The formatt
 ### Names and words
 
 A name starts with an ASCII letter or `_`, followed by ASCII letters, digits, `_` and `-`. Examples are
-`loop-pages-until-done`, `SKE-FREG-PLAYGROUND` and `Content-Type`. A name may end with `-`, and `a-1` is one name.
+`loop-pages-until-done`, `ACME-ORDERS` and `Content-Type`. A name may end with `-`, and `a-1` is one name.
 
 Words are contextual. Every word of the language can also be a name, as in `store file`, `header accept` or a
 function named `items`. A word is a keyword only where the grammar expects it.
@@ -99,6 +100,7 @@ it ends at the line end, so the next line is read as it is.
 A placeholder is `${name}` or `${provider.function(argument, ...)}`. It is read on the line of its string and holds
 one name, or one call of a function, and its `}`. An argument of such a call is a name, a raw literal, a whole
 number, `true`, `false` or `setting '...'`. Spaces may stand only after a `,` and between `setting` and its quote.
+
 Anything else after `${` is the mistake `syntax.placeholder`, reported at the `${`, and the rest of the string is
 read as text. A `"` inside a raw literal of a placeholder belongs to the raw literal.
 
@@ -162,12 +164,14 @@ call-argument
 data-name  = name | string ;
 ```
 
-The features add to this grammar. [`api 1`](api.md#grammar) adds `source` to `header` and defines `function`.
-[`crawl 1`](crawl.md#grammar) and [`journey 1`](journey.md#grammar) each add a kind of `function`.
-[`auth 1`](auth.md#grammar) adds a login to `header` and an `auth` line to requests, feeds, crawls, the requests
-of a journey and the requests of a login. Each query language defines a `term` of a query, and each
-[connector](README.md#connectors) a kind of `function` read by its tables. The core defines no `function`, so a
-text needs a feature that gives one.
+The core defines no `function`, so a text needs a feature that gives one. The features add to this grammar:
+
+- [`api 1`](api.md#grammar) adds `source` to `header` and defines `function`.
+- [`crawl 1`](crawl.md#grammar) and [`journey 1`](journey.md#grammar) each add a kind of `function`.
+- [`auth 1`](auth.md#grammar) adds a login to `header`, and an `auth` line to requests, feeds, crawls, the requests
+  of a journey and the requests of a login.
+- Each query language defines a `term` of a query.
+- Each [connector](README.md#connectors) adds a kind of `function`, read by its tables.
 
 ### Names that another system reads
 
@@ -220,10 +224,10 @@ names like any other word.
 The first line of every specification is its `uses` line. It names each feature the text uses, with its
 [version](README.md#versions):
 
+<!-- fragment -->
 ```dc
-specification Enhetsregisteret "Collect enhetsregisteret" {
-  uses api 1, jq 1
-  topic "enhetsregister"
+uses api 1, jq 1
+topic "acme-orders"
 ```
 
 Conformance is strict, because dc collects data and a guess is worse than a refusal. These are the rules:
@@ -233,7 +237,7 @@ Conformance is strict, because dc collects data and a guess is worse than a refu
 - A text uses a feature only when its `uses` line names it. A word of `api` needs `api`, a crawl needs `crawl`, a
   journey needs `journey`, a login needs `auth`, a query in `xpath` needs `xpath`, a call `sign.hmac(...)` needs `sign`,
   a signer `signed by hmac.sha256(...)` needs `hmac`, a fetcher `fetch with browser(...)` needs `browser`, and a
-  function `sharepoint contoso { ... }` needs the connector `sharepoint`. A word or a query of a feature the line does
+  function `catalog books { ... }` needs the connector `catalog`. A word or a query of a feature the line does
   not name is `spec.not-in-uses`, reported at the word, once for each feature.
 - A word that a feature takes from one it builds on stays its owner's. The block of a login by requests in `auth`
   takes the request words of `api` (`post`, `header`, `body`, `next` and others), so a text with such a login names
@@ -259,6 +263,7 @@ of the same major and the same or an earlier minor. If the server has `jq 1.2`, 
 `POST /specifications/validate` reports these mistakes with their places. Here the text asks for a version of `jq`
 the server does not have and a feature it does not have at all:
 
+<!-- mistake: spec.unknown-version -->
 ```dc
 specification Example "A feature dc does not have" {
   uses api 1, jq 2, yaml 1
@@ -311,15 +316,18 @@ as in the [REST API](../user/rest-api.md). The list of features in the message i
 
 ## Parameters and the topic
 
+A specification's parameters are the values a task may give it, and its topic is where its run publishes.
+
 ### Parameters
 
 A line `parameter name = value` declares a value that a [task](../glossary.md#task) may give, with its default.
 Every function sees the parameters, and so do the topic, the source's URL and the source's headers.
 
 The defaults are read once, when the run is made and before anything is sent, in the order they are written. Each
-default is a [value](#values). A string is its text, filled in. A whole number is a whole number, and `true` or
-`false` a boolean. A setting is its text, or nothing when it is not set. A call is what its function gives. A
-default may read the parameters written before it. A name that is not one of them refuses the specification
+default is a [value](#values): a string is its text, filled in, a whole number is a whole number, `true` or `false` a
+boolean, a setting is its text or nothing when it is not set, and a call is what its function gives.
+
+A default may read the parameters written before it. A name that is not one of them refuses the specification
 (`variable.unset`).
 
 A parameter is never named `key`, the key of an item, nor `limit`, `read-ahead`, `debug` or `previous`, the names of
@@ -365,7 +373,7 @@ its text, or calls a function that fails. The message names the parameter and sh
 ### The topic
 
 `topic` is the [topic](../glossary.md#topic) the run publishes to. It is a template, and the parameters fill it in
-when the run is made, as in `topic "sirius-person-${event}"`. One text therefore collects to one topic for each value
+when the run is made, as in `topic "acme-${kind}"`. One text therefore collects to one topic for each value
 a task gives.
 
 ## Values
@@ -457,12 +465,12 @@ how to write one.
 A provider of functions gives functions that a value calls, as in `"${sign.hmac(body, 'key-id')}"`. dc checks
 every call before the run:
 
-| Mistake | Code |
+| Code | Mistake |
 |---|---|
-| The `uses` line names a provider the server does not have | `spec.unknown-feature` |
-| A call names a provider that the `uses` line does not name | `spec.not-in-uses` |
-| A call names a function that its provider does not give | `function.unknown` |
-| A call gives another number of arguments than the function takes | `function.arguments` |
+| `spec.unknown-feature` | The `uses` line names a provider the server does not have. |
+| `spec.not-in-uses` | A call names a provider that the `uses` line does not name. |
+| `function.unknown` | A call names a function that its provider does not give. |
+| `function.arguments` | A call gives another number of arguments than the function takes. |
 
 Each call that does not fit is one diagnostic, at the value that holds it. Its message names the call and the
 functions of the provider. `PUT /tasks` refuses such a specification with its diagnostics, and
@@ -477,7 +485,7 @@ A fetcher is a feature too, as in `uses api 1, browser 1`. It fetches the reques
 `fetch with browser(wait = 'load')`, and [api 1](api.md#fetchers) tells how. Its options follow the rules of a
 call's arguments, and its codes are `fetch.unknown`, `fetch.options` and `fetch.credentials`.
 
-A connector is a feature in the same way, as in `uses api 1, auth 1, sharepoint 1`. It gives a function of its own
+A connector is a feature in the same way, as in `uses api 1, catalog 1`. It gives a function of its own
 words, which dc reads by its tables, and [Connectors](README.md#connectors) tells how. Its codes are `connector.*` and
 the connector's own.
 
@@ -502,6 +510,7 @@ This is where the parser reports a mistake:
 A message says what was expected, with the words that fit, and what was found. In this text `store` is misspelt
 on line 7, and the `}` of the `items` block is missing:
 
+<!-- mistake: syntax.expected -->
 ```dc
 specification Example "Two mistakes" {
   uses api 1, jq 1
@@ -606,11 +615,12 @@ Before and after (rules 1, 2, 3, 4, 6, 9, 11 and 12):
 specification EXAMPLE "Example" { uses api 1, jq 1 topic "example"
 parameter pageSize = 20 // per page
 parameter sort="name"
-source "https://example.org/api" { header accept="application/json" }
+source "https://api.example.com" { header accept="application/json" }
     feed page "/items?page=${page}&size=${pageSize}&sort=${sort}" { start page = 1 items jq '.items[]' key jq '.id' {
   call item(id=jq '.id', name = jq '.name') }
 next page = // the next page
-  jq '.next' } }
+  jq '.next' }
+get item(id,name) "/items/${id}?name=${name}" {store item} }
 ```
 
 ```dc
@@ -619,7 +629,7 @@ specification EXAMPLE "Example" {
   topic "example"
   parameter pageSize = 20 // per page
   parameter sort     = "name"
-  source "https://example.org/api" {
+  source "https://api.example.com" {
     header accept = "application/json"
   }
 
@@ -633,6 +643,10 @@ specification EXAMPLE "Example" {
     }
     // the next page
     next page = jq '.next'
+  }
+
+  get item(id, name) "/items/${id}?name=${name}" {
+    store item
   }
 }
 ```

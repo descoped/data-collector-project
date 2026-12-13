@@ -89,20 +89,20 @@ specification EVENTS "The events of an Atom feed" {
     header accept = "application/atom+xml"
   }
 
-  feed events "/feed?seq=${sequence}" {
-    start sequence = 1
+  feed events "/feed?seq=${seq}" {
+    start seq = 1
     items xpath '/feed/entry' key xpath '/entry/content/event/sequence' {
       var kind = xpath '/entry/content/event/@kind'
       store event with {
         kind = "${kind}"
       }
     }
-    next sequence = xpath '/feed/link[@rel="next"]/@href' | regex '(?<=[?&]seq=)[^&]*'
+    next seq = xpath '//link[@rel="next"]/@href' | regex '(?<=[?&]seq=)[^&]*'
   }
 }
 ```
 
-For the link `https://events.example.org/feed?seq=3&size=2` the next sequence is `3`. This one takes the year out of
+For the link `https://events.example.org/feed?seq=3&size=2` the next `seq` is `3`. This one takes the year out of
 the text of an element of an HTML page:
 
 ```dc
@@ -136,9 +136,7 @@ specification HTML-LIST "Collect the books of an HTML list" {
 
 For `<span class="year">Published 1998</span>` the year is `1998`. The second specification is
 [`html-list-spec.dc`](../../data-collector-core/src/test/specs/html-list-spec.dc), one of the made-up specifications
-whose golden runs hold what dc collects, and
-[`ske-freg-konsument-test-spec.dc`](../../collectors/freg/specs/ske-freg-konsument-test-spec.dc), of the FREG
-collector, which is deprecated and kept for reference, takes a sequence number out of a link as the first does.
+whose golden runs hold what dc collects.
 
 ## Words
 
