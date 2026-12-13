@@ -113,7 +113,7 @@ you have looked at it in the browser. The owner reviews it once it is published.
 |---|---|
 | Real sources in examples (9) | `scripts/check-docs.py` (hosts and names outside the allowed ones) |
 | No run stamp (8) | `scripts/check-docs.py` |
-| `dc` blocks checked (6) | the test of the docs' `dc` blocks; until it exists, `check-docs.py` counts the blocks that are not marked |
+| `dc` blocks checked (6) | `DocsExamplesTest` (data-collector-integration-tests); `check-docs.py` warns of a block that is not marked |
 | Hype words and TED-talk habits (11) | `scripts/check-docs.py` (a list of words), then a reviewer reads |
 | Heading levels, paragraph and page length (12, 13) | `scripts/check-docs.py` |
 | Table shape: rows, columns, key length, cell words (15) | `scripts/check-docs.py` |

@@ -1186,7 +1186,7 @@ A setting is never a finding, nor is the provider or the function of a call, sin
 names the name and where it is read, and says what a function sees, never a value or a text. This feed reads a name
 that nothing sets in its start, and its URL does not read its paging value:
 
-<!-- mistake: variable.paging-unread -->
+<!-- mistake: variable.paging-unread, variable.unset -->
 ```dc
 specification LOOP "A feed with two mistakes" {
   uses api 1, jq 1
@@ -1246,7 +1246,7 @@ A split that does not compile is a `query.syntax` error only, and each query is 
 lists the codes it gives in its document. In this specification the split writes a template and the key has a stray
 `]`:
 
-<!-- mistake: query.template -->
+<!-- mistake: query.template, query.syntax -->
 ```dc
 specification FILES "Files of a folder" {
   uses api 1, jq 1
@@ -1340,7 +1340,7 @@ bounded: a cycle is not followed, and past their limits they stop with `check.to
 
 This source claims statuses that dc reads itself, and starts above its cap:
 
-<!-- mistake: limits.built-in-busy -->
+<!-- mistake: limits.built-in-busy, limits.reserved-status, limits.start-above-cap -->
 ```dc
 specification RULES "Limits a text cannot claim" {
   uses api 1, jq 1

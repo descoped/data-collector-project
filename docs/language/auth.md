@@ -820,7 +820,7 @@ The reading of the text reports what the model cannot hold, before these checks:
 This text signs a JWT bearer grant with a client secret, sets the claim `iss` itself, and sends its login to a host
 that is not the source's:
 
-<!-- mistake: check.not-for-host -->
+<!-- mistake: check.not-for-host, auth.reserved-claim, auth.client-proof -->
 ```dc
 specification AcmeWrong "Mistakes of an oauth login" {
   uses api 1, auth 1, jq 1
