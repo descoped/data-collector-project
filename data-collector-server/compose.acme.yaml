@@ -1,17 +1,28 @@
-# The setup acme: a stand-in for the Acme API that the documentation's examples collect from, the made-up
-# https://api.example.com. nginx serves its orders and customers from the files of examples/compose/acme, on
-# http://localhost:9980 too (ACME_PORT), and the topic acme-orders is also written as files to local/rawdata/dump.
-# With compose.yaml: just up acme. Getting started (docs/user/getting-started.md) runs against it.
+# The setup acme: a stand-in for Acme, the made-up company the documentation's examples collect from. nginx serves the
+# files of examples/compose/acme as three made-up origins: its API https://api.example.com (orders, customers, an
+# export job, and orders behind a login), its web site https://www.example.com (for a crawl) and its OAuth issuer
+# https://login.example.com. They answer on http://localhost:9980, :9981 and :9982 too (ACME_PORT, ACME_WWW_PORT,
+# ACME_LOGIN_PORT). One topic is also written as files to local/rawdata/dump: acme-orders, or the one ACME_DUMP_TOPIC
+# names. With compose.yaml: just up acme. Getting started (docs/user/getting-started.md) runs against it.
 services:
 
   dc:
     environment:
-      # every request for https://api.example.com goes to the stand-in; the manifest keeps the URL the text asked for
-      DC_data.collector.http.host-mapping: https://api.example.com=http://acme
-      # each message of the topic acme-orders as files: a folder for each position
+      # every request for the three origins goes to the stand-in; the manifest keeps the URL the text asked for
+      DC_data.collector.http.host-mapping: >-
+        https://api.example.com=http://acme;https://www.example.com=http://acme:8081;https://login.example.com=http://acme:8082
+      # each message of one topic as files: a folder for each position
       DC_data.collector.dump.enabled: "true"
-      DC_data.collector.dump.topic: acme-orders
+      DC_data.collector.dump.topic: ${ACME_DUMP_TOPIC:-acme-orders}
       DC_data.collector.dump.directory: /rawdata/dump
+      # the secrets of the runs: the client secret of the login of acme-orders-oauth.dc, a made-up one that the
+      # stand-in's token endpoint takes, which may go to the issuer https://login.example.com only
+      DC_data.collector.secrets.provider: mounted
+      DC_data.collector.secrets.mounted.directory: /run/secrets/acme
+      DC_data.collector.credentials.acme-client-secret.issuers: https://login.example.com
+    secrets:
+      - source: acme-client-secret
+        target: /run/secrets/acme/acme-client-secret
     depends_on:
       acme:
         condition: service_healthy
@@ -19,10 +30,15 @@ services:
   acme:
     image: nginx:1.30.8-alpine@sha256:8eb04fe3b385090e9aa02961f77398ad09b6bf33ab07f6669a5bb7acce22c0d3
     volumes:
-      - ../examples/compose/acme/api:/usr/share/nginx/html:ro
-      - ../examples/compose/acme/nginx.conf:/etc/nginx/conf.d/default.conf:ro
+      - ../examples/compose/acme/api:/srv/acme/api:ro
+      - ../examples/compose/acme/www:/srv/acme/www:ro
+      - ../examples/compose/acme/login:/srv/acme/login:ro
+      - ../examples/compose/acme/exports.js:/etc/nginx/acme/exports.js:ro
+      - ../examples/compose/acme/nginx.conf:/etc/nginx/nginx.conf:ro
     ports:
       - "127.0.0.1:${ACME_PORT:-9980}:80"
+      - "127.0.0.1:${ACME_WWW_PORT:-9981}:8081"
+      - "127.0.0.1:${ACME_LOGIN_PORT:-9982}:8082"
     healthcheck:
       test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1/orders?page=1"]
       start_period: 30s
@@ -30,3 +46,7 @@ services:
       interval: 10s
       timeout: 5s
       retries: 5
+
+secrets:
+  acme-client-secret:
+    file: ../examples/compose/acme/acme-client-secret

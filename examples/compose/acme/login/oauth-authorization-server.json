@@ -1,0 +1,13 @@
+{
+  "issuer": "https://login.example.com",
+  "token_endpoint": "https://login.example.com/oauth/token",
+  "grant_types_supported": [
+    "client_credentials"
+  ],
+  "token_endpoint_auth_methods_supported": [
+    "client_secret_basic"
+  ],
+  "scopes_supported": [
+    "orders:read"
+  ]
+}

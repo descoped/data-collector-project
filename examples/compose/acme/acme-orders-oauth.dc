@@ -1,0 +1,25 @@
+specification AcmeOrdersOAuth "Collect the orders of the Acme API behind its login" {
+  uses api 1, auth 1, jq 1
+  topic "acme-orders-oauth"
+
+  source "https://api.example.com" {
+    header accept = "application/json"
+  }
+
+  auth acme oauth {
+    issuer "https://login.example.com"
+    client id "dc-collector"
+    client secret "acme-client-secret"
+    grant client credentials
+    scope "orders:read"
+  }
+
+  feed orders "/v2/orders?page=${page}" {
+    auth acme
+    start page = 1
+    items jq '.orders[]' key jq '.id' {
+      store order
+    }
+    next page = jq '.nextPage'
+  }
+}
