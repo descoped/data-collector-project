@@ -10,6 +10,7 @@ import io.descoped.dc.api.model.FeatureVersion;
 import io.descoped.dc.api.query.QueryLanguage;
 import io.descoped.dc.api.signing.ProvidedSigner;
 import io.descoped.dc.api.signing.SignerProvider;
+import io.descoped.dc.dsl.api.ApiFeature;
 import io.descoped.dc.dsl.language.DiagnosticCode;
 import io.descoped.dc.dsl.language.Feature;
 import io.descoped.dc.dsl.language.FeatureFunction;
@@ -146,8 +147,13 @@ public final class ProvidedFeatures {
      * @param meaning what the fetcher is for
      * @param options the options a fetch with it takes
      * @return the feature
+     * @throws IllegalStateException if the name is {@code http}, dc's own fetcher, which no provider may take
      */
     public static Feature fetcher(String name, FeatureVersion version, String meaning, List<FetcherOption> options) {
+        if (ApiFeature.HTTP.equals(name)) {
+            throw new IllegalStateException("A fetcher provider's name is " + name + ", dc's own fetcher, which no"
+                    + " provider may take");
+        }
         List<DiagnosticCode> codes = List.of(
                 new DiagnosticCode("fetch.options", "A fetch with that misses an option the fetcher requires, gives"
                         + " one it does not take or a value of another type, or gives options the fetcher's own"

@@ -819,6 +819,9 @@ A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2
   same target after a stop, it put every position it had copied there twice.
 - SharePoint's `site-permissions items` commits the records of each bucket of gone items with the bucket. More than
   10,000 gone from one list in a pass failed every run with `connector.batch`.
+- A fetcher named `http`, which is dc's own, is refused where the kit builds its feature (`PluginCheck.assertLoads`,
+  `FeatureDocuments`) as the server refuses it at start. A plug-in's tests passed it before, and the server would not
+  start.
 
 ### Security
 
