@@ -119,6 +119,9 @@ public class IntegrityCheckJob {
                 }
 
                 LOG.info("Exited stream consumer for topic: {}", topic);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                failure = e;
             } catch (Exception e) {
                 failure = e;
             }
@@ -142,6 +145,19 @@ public class IntegrityCheckJob {
     // it failed, so that a check that fails ends FAILED and never stays RUNNING; returns the first failure, the later
     // ones added to it as suppressed
     private Exception end(Exception failure) {
+        // the thread's interrupt flag is held back while this runs, as an interruptible write would fail at once with
+        // it set, and given back after: the check ended by an interrupt still ends its index, report and summary
+        boolean interrupted = Thread.interrupted();
+        try {
+            return ended(failure);
+        } finally {
+            if (interrupted) {
+                Thread.currentThread().interrupt();
+            }
+        }
+    }
+
+    private Exception ended(Exception failure) {
         Exception first = failure;
         try {
             index.commitQueue();

@@ -1,5 +1,6 @@
 package io.descoped.dc.server.integrity;
 
+import io.descoped.dc.server.db.LmdbEnvironment;
 import io.descoped.dc.server.db.SequenceDbHelper;
 import io.descoped.dc.api.content.ContentStore;
 import java.nio.file.Path;
@@ -19,6 +20,8 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.concurrent.locks.LockSupport;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -181,6 +184,49 @@ class IntegrityCheckServiceTest {
             awaitEnd(service, "full-map-topic");
         } finally {
             service.stop();
+            contentStoreComponent.close();
+        }
+    }
+
+    // a check that an interrupt stops still ends its summary (it ends FAILED, never RUNNING) and leaves the thread
+    // interrupted for whoever stopped it
+    @Test
+    void thatAnInterruptedCheckEndsItsSummaryAndKeepsTheInterrupt(@TempDir Path folder) throws Exception {
+        DynamicConfiguration configuration = DynamicConfiguration.builder()
+                .value("data.collector.content.store", "rawdata")
+                .value("rawdata.client.provider", "memory")
+                // an empty topic: the check waits this long for a first message, until it is interrupted
+                .value("data.collector.integrity-check.timeout", "PT30S")
+                .value("data.collector.lmdb.max-bytes", "10485760")
+                .build();
+        ContentStoreComponent contentStoreComponent = ContentStoreComponent.create(configuration);
+        try (LmdbEnvironment lmdb = new LmdbEnvironment(configuration, folder, "interrupted-topic");
+             IntegrityCheckIndex index = new IntegrityCheckIndex(lmdb)) {
+            IntegrityCheckJobSummary summary = new IntegrityCheckJobSummary();
+            IntegrityCheckJob job = new IntegrityCheckJob(configuration, contentStoreComponent, index, summary);
+            AtomicReference<Throwable> thrown = new AtomicReference<>();
+            AtomicBoolean interrupted = new AtomicBoolean();
+            Thread thread = Thread.ofPlatform().start(() -> {
+                try {
+                    job.consume("interrupted-topic");
+                } catch (RuntimeException e) {
+                    thrown.set(e);
+                }
+                interrupted.set(Thread.currentThread().isInterrupted());
+            });
+            long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(20);
+            while (summary.build().status.equals("CLOSED") && System.nanoTime() < deadline) {
+                LockSupport.parkNanos(TimeUnit.MILLISECONDS.toNanos(20));
+            }
+            // the check has started and waits for a message
+            thread.interrupt();
+            thread.join(TimeUnit.SECONDS.toMillis(20));
+
+            assertFalse(thread.isAlive(), "the interrupted check ends");
+            assertTrue(thrown.get().getCause() instanceof InterruptedException, "the interrupt ends the check");
+            assertTrue(interrupted.get(), "the thread is left interrupted");
+            assertEquals("FAILED", summary.build().status);
+        } finally {
             contentStoreComponent.close();
         }
     }
