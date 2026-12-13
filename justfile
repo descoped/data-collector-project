@@ -129,5 +129,16 @@ health *sections:
 site:
     cd site && pnpm install --frozen-lockfile && pnpm dev
 
+# Build the VS Code extension of the language from this checkout and install it, over the build installed before
+vscode-install:
+    cd {{ vscode }} && pnpm install --frozen-lockfile && pnpm build
+    code --install-extension "{{ vscode }}/$(node -p "{{ vscode-manifest }}; p.name + '-' + p.version + '.vsix'")" --force
+
+# Remove the VS Code extension of the language from VS Code
+vscode-uninstall:
+    code --uninstall-extension "$(node -p "{{ vscode-manifest }}; p.publisher + '.' + p.name")"
+
+vscode := "editors/vscode"
+vscode-manifest := "const p = require('./" + vscode + "/package.json')"
 compose := "docker compose --project-directory " + server + " -f " + server / "compose.yaml"
 api := "curl --silent --show-error --fail-with-body --header \"Authorization: Bearer $(cat " + token-file + ")\""

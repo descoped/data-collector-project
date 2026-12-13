@@ -147,7 +147,8 @@ A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2
   so editors and the documentation site colour a specification (a Markdown code block names it `dc` or `dcl`).
 - An extension of VS Code, `editors/vscode`, colours `.dc` files and Markdown code blocks named `dc` or `dcl` with that
   grammar and the grammars of the plug-ins dc ships. CI builds it on every run as the artifact
-  `dc-language-0.0.0.vsix`, to install by hand; it is not published until 4.0.0 is released.
+  `dc-language-0.0.0.vsix`, to install by hand, and `just vscode-install` builds and installs it from a checkout
+  (`just vscode-uninstall` removes it); it is not published until 4.0.0 is released.
 
 **Trying a specification before it runs**
 
