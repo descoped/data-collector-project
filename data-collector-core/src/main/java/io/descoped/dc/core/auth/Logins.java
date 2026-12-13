@@ -266,7 +266,7 @@ public final class Logins implements LoginSessions {
      * @throws RuntimeException the failure of the login
      */
     @Override
-    public Session session(String id, RequestSender sender) {
+    public LoginSessions.Session session(String id, RequestSender sender) {
         if (dry) {
             return masked(logins.get(id));
         }
@@ -288,7 +288,7 @@ public final class Logins implements LoginSessions {
      * @throws RuntimeException the failure of the login
      */
     @Override
-    public Session renew(String id, LoginSessions.Session stale, RequestSender sender) {
+    public LoginSessions.Session renew(String id, LoginSessions.Session stale, RequestSender sender) {
         return run(id, sender, (Session) stale);
     }
 

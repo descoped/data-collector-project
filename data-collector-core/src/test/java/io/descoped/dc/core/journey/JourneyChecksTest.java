@@ -1,38 +1,20 @@
 package io.descoped.dc.core.journey;
 
-import io.descoped.dc.api.fetch.FetchRequest;
-import io.descoped.dc.api.fetch.Fetched;
-import io.descoped.dc.api.fetch.Fetcher;
-import io.descoped.dc.api.fetch.FetcherContext;
-import io.descoped.dc.api.fetch.FetcherOption;
-import io.descoped.dc.api.fetch.FetcherProvider;
-import io.descoped.dc.api.model.FeatureVersion;
 import io.descoped.dc.api.model.Specification;
-import io.descoped.dc.api.model.api.Fetch;
 import io.descoped.dc.api.plan.AuthCodes;
 import io.descoped.dc.api.plan.Diagnostic;
 import io.descoped.dc.api.plan.ModelChecks;
-import io.descoped.dc.api.plan.StepAddress;
 import io.descoped.dc.core.TextModels;
-import io.descoped.dc.core.compile.TextTable;
 import io.descoped.dc.core.compile.VariableCodes;
 import io.descoped.dc.core.executor.DryRun;
 import io.descoped.dc.core.executor.DryRunRefusedException;
 import io.descoped.dc.core.executor.SpecificationCheck;
-import io.descoped.dc.core.fetch.FetchCodes;
-import io.descoped.dc.core.fetch.FetcherProviders;
-import io.descoped.dc.core.language.TestFeatures;
-import io.descoped.dc.core.query.QueryLanguages;
-import io.descoped.dc.core.signing.SignerProviders;
-import io.descoped.dc.core.value.FunctionProviders;
 import io.descoped.dc.dsl.language.SpecCodes;
 import org.junit.jupiter.api.Test;
 
-import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -199,26 +181,6 @@ class JourneyChecksTest {
                 .toList();
     }
 
-    // a journey through a fetcher without sessions is refused; one with sessions passes; http is never named
-    @Test
-    void theFetcherOfAJourneyOffersSessions() {
-        QueryLanguages languages = QueryLanguages.installed();
-        FunctionProviders functions = FunctionProviders.of(List.of());
-        TextTable table = new TextTable(languages, functions, SignerProviders.of(List.of()),
-                FetcherProviders.of(List.of(new Provider("plain", false), new Provider("sessions", true))),
-                Set.of("api", "journey", "plain", "sessions"), TestFeatures.of(languages, functions));
-        StepAddress at = StepAddress.of("login");
-        table.session(at, new Fetch("sessions", Map.of()), false);
-        assertEquals(List.of(), table.diagnostics());
-        table.session(at, new Fetch("plain", Map.of()), false);
-        table.session(at, new Fetch("http", Map.of()), false);
-        table.session(at, new Fetch("other", Map.of()), false);
-        assertEquals(List.of(JourneyCodes.NO_SESSIONS + " login fetch", FetchCodes.UNKNOWN + " login fetch",
-                        SpecCodes.NOT_IN_USES + " login fetch"),
-                table.diagnostics().stream().map(diagnostic -> diagnostic.code() + " " + diagnostic.address() + " "
-                        + diagnostic.field()).toList());
-    }
-
     // the whole check stops at the fetcher, which this module does not have; a dry run of a journey is refused before
     @Test
     void aWholeCheckEndsAtTheFetcherAndADryRunIsRefused() {
@@ -332,33 +294,5 @@ class JourneyChecksTest {
         DryRunRefusedException refused = assertThrows(DryRunRefusedException.class, () -> DryRun.run(
                 model, "extract", page, none, none, none));
         assertTrue(refused.getMessage().contains("journey"), refused.getMessage());
-    }
-
-    private record Provider(String name, boolean sessions) implements FetcherProvider {
-
-        @Override
-        public FeatureVersion version() {
-            return FeatureVersion.of(1);
-        }
-
-        @Override
-        public String meaning() {
-            return "A fetcher of the test.";
-        }
-
-        @Override
-        public List<FetcherOption> options() {
-            return List.of();
-        }
-
-        @Override
-        public Fetcher open(FetcherContext context) {
-            return new Fetcher() {
-                @Override
-                public Fetched fetch(FetchRequest request) throws IOException {
-                    throw new IOException("the test fetches nothing");
-                }
-            };
-        }
     }
 }

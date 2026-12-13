@@ -83,11 +83,11 @@ import java.util.stream.Stream;
  * Sends one request of a function: the headers (the source's, filled in from the specification's parameters, or else
  * the worker's as given, then those of the request's login ({@link LoginSessions}), then the request's own, filled
  * in), the URL filled in, and, when it then starts with {@code /}, after the source's URL, the body made once. An
- * attempt that fails (no answer in time, a refused connection, an answer {@code accept} does not take) is tried again after a nap,
- * up to the configured count; then the request fails with "No response received", the last failure its cause. With
- * {@code retry while}, the request is sent again after the rule's wait while its answer has the rule's status, with no
- * limit. A request whose answer does not come in time is cancelled. Every wait ends when the thread is interrupted,
- * and an interrupted attempt is not tried again.
+ * attempt that fails (no answer in time, a refused connection, an answer {@code accept} does not take) is tried again
+ * after a nap, up to the configured count; then the request fails with "No response received", the last failure its
+ * cause. With {@code retry while}, the request is sent again after the rule's wait while its answer has the rule's
+ * status, with no limit. A request whose answer does not come in time is cancelled. Every wait ends when the thread is
+ * interrupted, and an interrupted attempt is not tried again.
  * <p>
  * The credentials of the source go only to the origins they are for ({@link Origins}): the source's headers (or the
  * worker's in their place) and its signer only to the origin of the source's URL; a login's headers to that origin and

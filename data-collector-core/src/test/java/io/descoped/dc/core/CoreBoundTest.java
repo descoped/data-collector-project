@@ -26,7 +26,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  *   <li>A feature package takes from no other feature but those its code builds on: a journey by requests runs api's
  *   steps, and a journey in a browser gives the logins their session.</li>
  *   <li>{@code ModelEngine}, in {@code executor}, puts a run together from them all, and the compile calls each
- *   feature's checks.</li>
+ *   feature's checks, which take nothing from the compile.</li>
  * </ul>
  */
 class CoreBoundTest {
@@ -71,6 +71,22 @@ class CoreBoundTest {
                     if (!named.equals(feature.getKey()) && !feature.getValue().contains(named)) {
                         breaks.add(feature.getKey() + " takes from " + named + ": " + file.getFileName());
                     }
+                }
+            }
+        }
+        assertEquals(List.of(), breaks);
+    }
+
+    // the compile calls each feature's checks, which take what they share from value, never from the compile
+    @Test
+    void thatNoFeatureAndNotValueNamesTheCompile() throws IOException {
+        List<String> breaks = new ArrayList<>();
+        List<String> packages = new ArrayList<>(TAKES_FROM.keySet());
+        packages.add("value");
+        for (String name : packages) {
+            for (Path file : sources(name)) {
+                if (Files.readString(file).contains("io.descoped.dc.core.compile.")) {
+                    breaks.add(name + " takes from compile: " + file.getFileName());
                 }
             }
         }
