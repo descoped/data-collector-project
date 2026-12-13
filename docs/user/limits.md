@@ -487,10 +487,10 @@ comes about a second after the last, and for the units within `data.collector.li
 
 ### When the store cannot be reached
 
-Each host of a server then falls to a safe share, one request at once, and spends only what is left of its
-allotments, until its lease would have ended, and then nothing. An outage never makes dc press harder. The store
-refuses its calls at once for one lease period after it could not reach its database, so no request waits for a
-timeout.
+Each host of a server then falls to a safe share, one request at once (none, when its share was nothing: more servers
+than the cap's parts), and spends only what is left of its allotments, until its lease would have ended, and then
+nothing. An outage never makes dc press harder. The store refuses its calls at once for one lease period after it
+could not reach its database, so no request waits for a timeout.
 
 The database of the two servers above was stopped for 20 seconds. The first server's log:
 

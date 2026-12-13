@@ -950,7 +950,7 @@ final class Gate {
                     spacing = Duration.ofNanos(least);
                 }
             }
-            share = Share.fallback(spacing, share.instances());
+            share = Share.fallback(spacing, share.instances(), share);
             applyCaps(tell);
             signalAll();
             return true;

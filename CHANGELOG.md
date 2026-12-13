@@ -823,6 +823,9 @@ A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2
   crawl's default spacing, or at once.
 - A request a fetcher makes of its own, under its page's place, starts as soon as a renewal of the lease on a host's
   units ends, a block or a hold is cleared or a share changes. It waited out its whole time and was refused.
+- An outage of a shared store of host state no longer raises a server whose share of a host was nothing to one request
+  at once. With more servers than a host's `at most n at once`, the servers together sent more than the cap while the
+  store could not be reached.
 
 ### Security
 
