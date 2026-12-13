@@ -263,28 +263,39 @@ dc writes of its own has no request and the resource type `record`. The
   where a rule above or in `renovate.json` holds one back. Pre-releases only on request. Old and outdated code and
   configuration is removed, not carried along.
 - **Publishing.** Releases only on the owner's word ("release X.Y.Z" approves every step), from `master` only, by the
-  `Release` workflow (`release.yml`), from a tag `vX.Y.Z` that `release:prepare` makes; SNAPSHOTs only from CI to
-  maven.descoped.io. Never add `<distributionManagement>`, and no AWS account ID or CodeArtifact endpoint in any public
-  file (POM, workflow, deployed POM, CI log). How: [releasing](../docs/releasing.md).
-- **A release is the server image on Docker Hub, and nothing goes to Maven Central** (owner's decision, 2026-12-09,
-  which replaces "the SDK on Maven Central" of 2026-12-08). The image, `descoped/data-collector`, is the only way the
-  server and the plug-ins it ships reach users. No jar is released: the libraries (the SDK's modules, the other
-  plug-ins, the test harness) are published only as SNAPSHOTs, by CI, to maven.descoped.io; how released versions of
-  them will be distributed is the owner's decision, not made yet. `release.yml`, started by the owner, checks (job
-  `check`) that the tag is release:prepare's commit on a commit CI passed on, the version, the dated `CHANGELOG.md`
-  section, that the section fits GitHub's release notes, and that no dependency is a SNAPSHOT; then pushes the three
-  variants (regular, distroless, debug; amd64 and arm64; SBOM, provenance, cosign; job `images`, in the environment
-  `release`, master only, no approval) and makes the GitHub release once they are on Docker Hub (job
-  `github-release`). A dry run (`dry_run=true`) runs the checks on master with the version set, builds the images and
-  pushes and publishes nothing. The image follows LDS's scheme: one `Dockerfile`, a `jlink` runtime of Temurin 27 on
+  `Release` workflow (`release.yml`), from a tag `vX.Y.Z` that `release:prepare` makes, to Descoped's CodeArtifact
+  (maven.descoped.io/releases/) and Docker Hub, never to Maven Central; SNAPSHOTs only from CI to maven.descoped.io.
+  Never add `<distributionManagement>`, and no AWS account ID or CodeArtifact endpoint in any public file (POM,
+  workflow, deployed POM, CI log). How: [releasing](../docs/releasing.md).
+- **A release is the jars on Descoped's CodeArtifact and the server image on Docker Hub, and nothing goes to Maven
+  Central** (owner's decision, 2026-12-13, which replaces "no jar is released" of 2026-12-09 and "the SDK on Maven
+  Central" of 2026-12-08). The jars of every module but the integration tests, the coverage, the collectors and the
+  simulators (the set CI publishes as SNAPSHOTs, `maven.deploy.skip` the one list) go to the CodeArtifact repository
+  `maven-releases`, read publicly at `https://maven.descoped.io/releases/`, where a version is permanent. The image,
+  `descoped/data-collector`, is how the server and the plug-ins it ships are run. dc depends on no library released
+  to CodeArtifact, so its POM reads no repository of releases; a user of dc adds `descoped-releases-public`
+  (`docs/developer/sdk.md`), never the id `descoped-releases`, which in CI holds the publishing token. `release.yml`,
+  started by the owner, is one procedure in four jobs, each after the one before: `check` (that the tag is
+  release:prepare's commit on a commit CI passed on, the version, the dated `CHANGELOG.md` section, that the section
+  fits GitHub's release notes, and that no dependency is a SNAPSHOT), `maven-releases` (the tag built on JDK 27 and
+  deployed with sources jars, with the role of the organization secret `CODEARTIFACT_RELEASES_ROLE_ARN`, the target
+  named on the command line, `-DaltReleaseDeploymentRepository`, which applies to release versions only; no
+  environment, since the role's trust admits a job of `refs/heads/master` only and a job in an environment is another
+  subject; a version that reads back is not deployed again), `images` (the three variants: regular, distroless,
+  debug; amd64 and arm64; SBOM, provenance, cosign; in the environment `release`, master only, no approval) and
+  `github-release` (once the version reads back from maven.descoped.io/releases/ and the images are on Docker Hub). A
+  dry run (`dry_run=true`) runs the checks on master with the version set, deploys the jars to a folder of the runner
+  without a role, builds the images, and deploys, pushes and publishes nothing. The image follows LDS's scheme: one `Dockerfile`, a `jlink` runtime of Temurin 27 on
   distroless Debian 13 with OpenSSL 3 (the `base` images, not `base-nossl`: the Google and AWS secret stores need
   `libssl.so.3`), every base pinned by digest, `java` as the container's process (it resolves `ALL-SYSTEM`; the runtime holds the JDK modules `docs/developer/sdk.md` lists for plug-ins), everything under `/opt/dc` root's and not writable by the server (what it writes goes to `/var/lib/dc` or `/rawdata`; CI checks), `/opt/dc/plugins` there and empty, no remote access on in any
   variant (`JAVA_TOOL_OPTIONS` turns it on). CI builds and starts the three images on every build.
-- **SNAPSHOTs go to Descoped's AWS CodeArtifact repository** only (read publicly at `https://maven.descoped.io/`),
+- **SNAPSHOTs go to Descoped's AWS CodeArtifact repository `maven-snapshots`** only (read publicly at
+  `https://maven.descoped.io/`),
   from CI's job `snapshot`: on a push to `master`, and on a run by hand on a branch under `X.Y.Z-<branch>-SNAPSHOT`;
   a release version is skipped, with no credentials taken. The job names the target on its command line (`-DaltSnapshotDeploymentRepository`, which applies to SNAPSHOTs
-  only). **The POM has no `<distributionManagement>`**, in no profile: that is what makes a release version fail to
-  deploy instead of reaching maven.descoped.io. Never add one. The AWS account and the publishing endpoint never go
+  only), as `release.yml` names `maven-releases` (`-DaltReleaseDeploymentRepository`, release versions only).
+  **The POM has no `<distributionManagement>`**, in no profile: that is what makes a release version fail to deploy
+  to `maven-snapshots` and a SNAPSHOT fail to deploy to `maven-releases`. Never add one. The AWS account and the publishing endpoint never go
   into the repository: CI takes the role from the organization secret `CODEARTIFACT_SNAPSHOTS_ROLE_ARN` and looks the
   endpoint up. The POM reads maven.descoped.io under the id `descoped-snapshots-public`, never `descoped-snapshots`,
   so the publishing token is not sent there.

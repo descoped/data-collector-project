@@ -552,9 +552,12 @@ A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2
 - The secrets client and the content store lock memory, so a container may need a higher limit
   (`--ulimit memlock=...`), or `safe.memory.lock=preferred` under the prefix of the secrets
   (`data.collector.content.rawdata.encryption.safe.memory.lock`, for example).
-- A release is the image on Docker Hub. The server and its plug-ins are in the image only. The tag is `v4.0.0`.
-  The SDK's jars, `io.descoped.dc` (the BOM `data-collector-bom`, the plug-in API, the language and its model, the
-  engine, the test kit and what they need, [sdk]), are SNAPSHOTs at `https://maven.descoped.io/`.
+- A release is the image on Docker Hub and the jars on `https://maven.descoped.io/releases/`, never on Maven Central.
+  The tag is `v4.0.0`. The jars, `io.descoped.dc` (the BOM `data-collector-bom`, the plug-in API, the language and its
+  model, the engine, the test kit, the plug-ins, the server and what they need, [sdk]), are released there with their
+  sources, so a build that depends on dc adds that repository; between releases they are SNAPSHOTs at
+  `https://maven.descoped.io/`. One run of the release workflow deploys the jars, then pushes and signs the images,
+  then makes the GitHub release ([releasing]).
 - All modules are in one repository with one version.
 - A `justfile` at the root replaces the `Makefile` and the scripts of the server and the examples: `just up` builds the
   image from the checkout and starts it with a browser for crawls, the topics written as Avro files to
@@ -827,6 +830,7 @@ A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2
 [REST API]: https://github.com/descoped/data-collector-project/blob/v4.0.0/docs/user/rest-api.md
 [administration]: https://github.com/descoped/data-collector-project/blob/v4.0.0/docs/user/operations.md
 [sdk]: https://github.com/descoped/data-collector-project/blob/v4.0.0/docs/developer/sdk.md#the-artifacts
+[releasing]: https://github.com/descoped/data-collector-project/blob/v4.0.0/docs/releasing.md
 [test kit]: https://github.com/descoped/data-collector-project/blob/v4.0.0/docs/developer/testkit.md
 [check]: https://github.com/descoped/data-collector-project/blob/v4.0.0/docs/user/operations.md#checking-a-specification-file
 [instances]: https://github.com/descoped/data-collector-project/blob/v4.0.0/docs/user/operations.md#several-instances-postgres

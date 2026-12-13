@@ -18,8 +18,9 @@ You can use dc in two ways:
   duplicate positions (the integrity check), and copies an indexed topic to a new topic (recovery). It ships as a
   Docker image, `descoped/data-collector` on Docker Hub.
 - **As a library:** you read the text of a specification into its model and run it with a `Worker` in your own
-  application. The SDK's jars (the plug-in API, the language, the engine and the test kit) are published as SNAPSHOTs
-  under `io.descoped.dc` to <https://maven.descoped.io/>; how released versions are distributed is not decided yet.
+  application. The SDK's jars (the plug-in API, the language, the engine and the test kit) are published under
+  `io.descoped.dc` to Descoped's Maven repository: releases at <https://maven.descoped.io/releases/>, SNAPSHOTs at
+  <https://maven.descoped.io/>.
 
 ## Quick start
 
@@ -53,9 +54,23 @@ plug-in template and the embedding example, and [the changelog](CHANGELOG.md) wh
 
 ## Modules
 
-Every module has one version, under the Maven group `io.descoped.dc`. A release is the server image on Docker Hub; the
-SDK's jars are SNAPSHOTs on maven.descoped.io ([The SDK: the artifacts](docs/developer/sdk.md#the-artifacts)), and the
-server and its plug-ins are in the image only. Import `data-collector-bom` to align their versions:
+Every module has one version, under the Maven group `io.descoped.dc`. A release is the jars on
+<https://maven.descoped.io/releases/> ([The SDK: the artifacts](docs/developer/sdk.md#the-artifacts)) and the server
+image on Docker Hub, which holds the server and its plug-ins. dc is not on Maven Central, so a build adds the
+repository of releases:
+
+```xml
+<repository>
+    <id>descoped-releases-public</id>
+    <url>https://maven.descoped.io/releases/</url>
+    <snapshots>
+        <enabled>false</enabled>
+    </snapshots>
+</repository>
+```
+
+Import `data-collector-bom` to align the versions of dc's modules. 4.0.0, the first release, is not out yet: until it
+is, the version is `4.0.0-SNAPSHOT`, from the repository of SNAPSHOTs below.
 
 ```xml
 <dependency>
@@ -67,9 +82,10 @@ server and its plug-ins are in the image only. Import `data-collector-bom` to al
 </dependency>
 ```
 
-No jar of dc is released: the SNAPSHOTs are at `https://maven.descoped.io/`, `X.Y.Z-SNAPSHOT` from `master` (see
-[SNAPSHOTs](docs/developer/build.md#snapshots)), and how released versions of the libraries will be distributed is not
-decided yet. Releases of the image are made as [Releasing](docs/releasing.md) says.
+SNAPSHOTs, `X.Y.Z-SNAPSHOT` from `master`, are at `https://maven.descoped.io/` (see
+[SNAPSHOTs](docs/developer/build.md#snapshots); the repository to add is in
+[Depending on the SDK](docs/developer/sdk.md#depending-on-the-sdk)). Releases are made as
+[Releasing](docs/releasing.md) says.
 
 | Module | JPMS module | Role |
 |---|---|---|

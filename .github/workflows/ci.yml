@@ -18,8 +18,8 @@ name: CI
 # VS Code extension builds the editor extension with Node alone, beside them. The job
 # Build (JDK 27) passes when every other job passed: it is the check release.yml asks for.
 # After the build is green, a push to master, or a run by hand on a branch, publishes SNAPSHOTs to maven.descoped.io
-# (job snapshot), never a release. Releases, the images on Docker Hub, are made only by release.yml
-# (docs/releasing.md).
+# (job snapshot), never a release. Releases, the jars on maven.descoped.io/releases/ and the images on Docker Hub, are
+# made only by release.yml (docs/releasing.md).
 on:
   push:
     branches: [master]
@@ -899,6 +899,9 @@ jobs:
           echo "::add-mask::$url"
           echo "::add-mask::$origin"
           export SNAPSHOTS_ORIGIN="$origin"
+          # The role's keys were needed for the token and the endpoint only: the build that follows runs every
+          # plugin, so it gets the token alone, which lives 15 minutes and goes to one origin
+          unset AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY AWS_SESSION_TOKEN
           mkdir -p ~/.m2
           cat > ~/.m2/settings.xml <<'XML'
           <settings>
