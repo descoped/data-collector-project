@@ -54,7 +54,7 @@ public record CrawlPlan(Crawl crawl, String url, Scope scope, List<SitemapSeed.S
      *                            the operator's, or its override is on a host the operator does not list
      */
     public static CrawlPlan of(Crawl crawl, String source, Values values, Map<String, Object> parameters,
-                        CrawlSettings settings, String previous) {
+                               CrawlSettings settings, String previous) {
         Filler fill = new Filler(crawl.id(), source, values, parameters);
         String of = " of the crawl " + crawl.id();
         List<Scope.Line> lines = new ArrayList<>();

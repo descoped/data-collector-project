@@ -70,8 +70,8 @@ public final class PageRecord {
      * @param info        the request of a page, or {@code null} for a record of no request
      * @throws NullPointerException if the kind, the key, the fields or the summary is {@code null}
      */
-    public PageRecord(String kind, String key, ObjectNode fields, ObjectNode summary, String documentKey, byte[] document,
-               FetchInfo info) {
+    public PageRecord(String kind, String key, ObjectNode fields, ObjectNode summary, String documentKey,
+                      byte[] document, FetchInfo info) {
         this(kind, key, fields, summary, documentKey, document, info, Checkpoint.NONE);
     }
 
@@ -88,8 +88,8 @@ public final class PageRecord {
      * @param checkpoint  where it is among the records of a checkpoint
      * @throws NullPointerException if the kind, the key, the fields, the summary or the checkpoint is {@code null}
      */
-    public PageRecord(String kind, String key, ObjectNode fields, ObjectNode summary, String documentKey, byte[] document,
-               FetchInfo info, Checkpoint checkpoint) {
+    public PageRecord(String kind, String key, ObjectNode fields, ObjectNode summary, String documentKey,
+                      byte[] document, FetchInfo info, Checkpoint checkpoint) {
         this.checkpoint = Objects.requireNonNull(checkpoint, "checkpoint");
         this.kind = Objects.requireNonNull(kind, "kind");
         this.key = Objects.requireNonNull(key, "key");

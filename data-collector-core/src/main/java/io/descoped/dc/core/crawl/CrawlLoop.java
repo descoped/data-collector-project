@@ -222,9 +222,9 @@ public final class CrawlLoop implements StartRun {
      * @param queries   what reads the region of a page's links
      * @param clock     what a crawl with {@code revisit after} reads the time of its start from
      */
-    public CrawlLoop(CrawlPlan plan, RequestSender sender, StreamWriter writer, TopicState committed,
-              RunLimits limits, EntryLimit limit, EngineEvents events, RunControl control, int threads, boolean debug,
-              Predicate<String> loginGoes, QueryRunner queries, Clock clock) {
+    public CrawlLoop(CrawlPlan plan, RequestSender sender, StreamWriter writer, TopicState committed, RunLimits limits,
+                     EntryLimit limit, EngineEvents events, RunControl control, int threads, boolean debug,
+                     Predicate<String> loginGoes, QueryRunner queries, Clock clock) {
         this.plan = plan;
         this.sender = sender;
         this.writer = writer;

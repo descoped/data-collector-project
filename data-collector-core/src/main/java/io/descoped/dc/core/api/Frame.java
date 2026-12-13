@@ -28,8 +28,8 @@ import java.util.Map;
  *                   each call on the way, the index of its step and the function it calls ({@link #called}); the
  *                   key of the function's listing is made from it ({@link Listing})
  */
-public record Frame(Map<String, Object> variables, Map<String, Object> parameters, Doc document, Fetched response, Slot slot,
-             boolean isItem, Retry retry, String path) {
+public record Frame(Map<String, Object> variables, Map<String, Object> parameters, Doc document, Fetched response,
+                    Slot slot, boolean isItem, Retry retry, String path) {
 
     /**
      * The frame of a run's start, before any request: its variables are the parameters.

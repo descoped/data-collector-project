@@ -74,8 +74,8 @@ public final class Origins {
      * @param written    the hosts the URLs of the requests write in full ({@link #written}), in lower case
      * @param ownOnly    the logins whose session goes only to the origins they list ({@link #ofItsOwnOnly})
      */
-    public Origins(String source, List<Login> logins, Values values, Map<String, Object> parameters, Set<String> limited,
-            Set<String> written, Set<String> ownOnly) {
+    public Origins(String source, List<Login> logins, Values values, Map<String, Object> parameters,
+                   Set<String> limited, Set<String> written, Set<String> ownOnly) {
         this.source = Origin.of(source);
         logins.forEach(login -> this.logins.put(login.id(), login));
         this.values = values;

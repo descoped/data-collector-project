@@ -81,10 +81,9 @@ import java.util.stream.Stream;
 
 /**
  * Sends one request of a function: the headers (the source's, filled in from the specification's parameters, or else
- * the worker's as given, then those
- * of the request's login ({@link LoginSessions}), then the request's own, filled in), the URL filled in, and, when it then
- * starts with {@code /}, after the source's URL, the body made once. An attempt that
- * fails (no answer in time, a refused connection, an answer {@code accept} does not take) is tried again after a nap,
+ * the worker's as given, then those of the request's login ({@link LoginSessions}), then the request's own, filled
+ * in), the URL filled in, and, when it then starts with {@code /}, after the source's URL, the body made once. An
+ * attempt that fails (no answer in time, a refused connection, an answer {@code accept} does not take) is tried again after a nap,
  * up to the configured count; then the request fails with "No response received", the last failure its cause. With
  * {@code retry while}, the request is sent again after the rule's wait while its answer has the rule's status, with no
  * limit. A request whose answer does not come in time is cancelled. Every wait ends when the thread is interrupted,
@@ -282,10 +281,10 @@ public final class RequestSender {
     }
 
     public RequestSender(Client client, Settings settings, String source, Map<String, List<Value>> sourceHeaders,
-                  Map<String, Object> parameters, Map<String, List<String>> workerHeaders, Values values,
-                  RequestBodies bodies, QueryRunner queries, LoginSessions logins, Credentials credentials,
-                  EngineEvents events, Shown shown, RunLimits limits, RunFetchers fetchers, AddressGuard guard,
-                  Secrets secrets) {
+                         Map<String, Object> parameters, Map<String, List<String>> workerHeaders, Values values,
+                         RequestBodies bodies, QueryRunner queries, LoginSessions logins, Credentials credentials,
+                         EngineEvents events, Shown shown, RunLimits limits, RunFetchers fetchers, AddressGuard guard,
+                         Secrets secrets) {
         this.client = client;
         this.settings = settings;
         this.source = source;
@@ -316,8 +315,8 @@ public final class RequestSender {
      * @param toFile    whether the body goes to a temporary file, for an item stream
      * @return the answer, accepted
      */
-    public Fetched send(io.descoped.dc.api.model.api.Request function, String accept, Map<String, Object> variables, Retry retry,
-                 boolean toFile) {
+    public Fetched send(io.descoped.dc.api.model.api.Request function, String accept, Map<String, Object> variables,
+                        Retry retry, boolean toFile) {
         return send(function, accept, variables, retry, toFile, null);
     }
 
@@ -333,7 +332,7 @@ public final class RequestSender {
      * @return the answer, accepted, its body in memory
      */
     public Fetched sendForJourney(io.descoped.dc.api.model.api.Request function, String accept,
-                           Map<String, Object> variables, Retry retry) {
+                                  Map<String, Object> variables, Retry retry) {
         return send(function, accept, variables, retry, false, null);
     }
 
@@ -348,8 +347,8 @@ public final class RequestSender {
      * @param cookies   the cookies of the login, so far
      * @return the answer, accepted
      */
-    public Fetched sendForLogin(io.descoped.dc.api.model.api.Request function, String accept, Map<String, Object> variables,
-                         Retry retry, LoginSessions.Cookies cookies) {
+    public Fetched sendForLogin(io.descoped.dc.api.model.api.Request function, String accept,
+                                Map<String, Object> variables, Retry retry, LoginSessions.Cookies cookies) {
         return send(function, accept, variables, retry, false, cookies);
     }
 
@@ -367,7 +366,7 @@ public final class RequestSender {
      * @throws RefusedAnswerException when it is answered with a status that is not tried again
      */
     public Fetched sendForOAuth(io.descoped.dc.api.model.api.Request function, Supplier<OAuthAttempt> attempts,
-                         Client via, Refreshing refreshing) {
+                                Client via, Refreshing refreshing) {
         OAuthAttempt attempt = attempts.get();
         Prepared prepared = prepare(function, AcceptDefaults.JSON, attempt.variables(), true, attempt.form());
         prepared.via = via;
@@ -490,8 +489,8 @@ public final class RequestSender {
      * @param toFile    whether the body goes to a temporary file
      * @return the answer
      */
-    public Fetched sendForCrawl(io.descoped.dc.api.model.api.Request function, Map<String, Object> variables, String accept,
-                         Crawling crawling, boolean toFile) {
+    public Fetched sendForCrawl(io.descoped.dc.api.model.api.Request function, Map<String, Object> variables,
+                                String accept, Crawling crawling, boolean toFile) {
         Prepared prepared = null;
         try {
             prepared = prepare(function, accept, variables, false);
@@ -541,8 +540,8 @@ public final class RequestSender {
      * @return the answer
      */
     public Fetched sendForConnector(io.descoped.dc.api.model.api.Request function, Map<String, Object> variables,
-                             Set<String> hidden, Set<String> hiddenHeaders, boolean head, RequestBodies.Body body,
-                             boolean toFile) {
+                                    Set<String> hidden, Set<String> hiddenHeaders, boolean head,
+                                    RequestBodies.Body body, boolean toFile) {
         Prepared prepared = null;
         try {
             prepared = prepare(function, AcceptDefaults.ANY, variables, false, body);
@@ -681,7 +680,8 @@ public final class RequestSender {
      * @param variables its variables
      * @return the request
      */
-    public Request request(io.descoped.dc.api.model.api.Request function, String accept, Map<String, Object> variables) {
+    public Request request(io.descoped.dc.api.model.api.Request function, String accept,
+                           Map<String, Object> variables) {
         Prepared prepared = prepare(function, accept, variables, false);
         return first(prepared, function.login() == null ? null : logins.session(function.login(), this));
     }

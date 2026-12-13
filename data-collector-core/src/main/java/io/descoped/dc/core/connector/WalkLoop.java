@@ -218,9 +218,9 @@ public final class WalkLoop implements StartRun {
      * @param limits        the store's limits
      */
     public WalkLoop(Connector connector, ConnectorProvider provider, Set<String> codes, StreamWriter writer,
-             TopicState state, EntryLimit limit, RunControl control, int places, Values values,
-             Map<String, Object> parameters, ConfigurationMap configuration, Masking masking, long maxBodyBytes,
-             ContentStoreLimits limits) {
+                    TopicState state, EntryLimit limit, RunControl control, int places, Values values,
+                    Map<String, Object> parameters, ConfigurationMap configuration, Masking masking, long maxBodyBytes,
+                    ContentStoreLimits limits) {
         this.connector = connector;
         this.provider = provider;
         this.codes = Set.copyOf(codes);

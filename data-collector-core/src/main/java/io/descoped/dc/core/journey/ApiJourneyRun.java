@@ -201,9 +201,9 @@ public final class ApiJourneyRun implements StartRun {
      * @param masking    the masking in the journey, which tells a secret name
      * @return the run
      */
-    public static ApiJourneyRun of(Journey journey, List<String> accepts, QueryRunner queries, Map<String, Object> parameters,
-                            RunControl control, StreamWriter writer, TopicState committed, EntryLimit limit,
-                            Masking masking) {
+    public static ApiJourneyRun of(Journey journey, List<String> accepts, QueryRunner queries,
+                                   Map<String, Object> parameters, RunControl control, StreamWriter writer,
+                                   TopicState committed, EntryLimit limit, Masking masking) {
         if (!(journey.walk() instanceof ByRequests walk)) {
             throw new IllegalArgumentException("The journey " + journey.id() + " walks in a browser");
         }

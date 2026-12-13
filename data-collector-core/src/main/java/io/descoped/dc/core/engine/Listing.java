@@ -306,8 +306,8 @@ public final class Listing {
      * @param masking    what tells a secret name
      * @return the hash ({@link MarkValues#hash})
      */
-    public static String values(List<String> parameters, Map<String, List<Value>> headers, Map<String, Object> variables,
-                         Masking masking) {
+    public static String values(List<String> parameters, Map<String, List<Value>> headers,
+                                Map<String, Object> variables, Masking masking) {
         Set<String> underASecret = new HashSet<>();
         headers.forEach((header, headerValues) -> {
             if (masking.isSecret(header)) {
@@ -415,7 +415,8 @@ public final class Listing {
      * @return the new pass's listing
      * @throws InterruptedException when the thread is interrupted while the replaced pass is read back
      */
-    public Listing restart(int refused, TopicState state, boolean fromPassStart, Instant now) throws InterruptedException {
+    public Listing restart(int refused, TopicState state, boolean fromPassStart,
+                           Instant now) throws InterruptedException {
         Listing restarted = new Listing(kind, key, function, values, null, From.RESTART);
         restarted.status = refused;
         restarted.keepsStart = keepsStart;

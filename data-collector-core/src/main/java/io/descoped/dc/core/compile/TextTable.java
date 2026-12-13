@@ -86,7 +86,7 @@ public final class TextTable {
      * @param features  the features dc has, which say what a name of the wrong kind is
      */
     public TextTable(QueryLanguages languages, FunctionProviders functions, SignerProviders signers,
-              FetcherProviders fetchers, Set<String> uses, LanguageFeatures features) {
+                     FetcherProviders fetchers, Set<String> uses, LanguageFeatures features) {
         this.languages = languages;
         this.functions = functions;
         this.signers = signers;

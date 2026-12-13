@@ -3,8 +3,8 @@
  * its specification, which the engine calls through {@link io.descoped.dc.core.engine.StartRun}), filled in and
  * checked before anything is sent ({@link io.descoped.dc.core.crawl.CrawlPlan}, with the operator's
  * {@link io.descoped.dc.core.crawl.CrawlSettings}), its frontier, records and commits, and its checks
- * ({@link io.descoped.dc.core.crawl.CrawlChecks}, with the codes of {@link io.descoped.dc.core.crawl.CrawlCodes}), which
- * the compile calls.
+ * ({@link io.descoped.dc.core.crawl.CrawlChecks}, with the codes of
+ * {@link io.descoped.dc.core.crawl.CrawlCodes}), which the compile calls.
  * <p>
  * And what a crawl stands on: the readers of the two standards a crawl starts from, {@code robots.txt} ({@link
  * io.descoped.dc.core.crawl.RobotsTxt}, RFC 9309) and sitemaps ({@link io.descoped.dc.core.crawl.SitemapReader},

@@ -130,8 +130,8 @@ import java.util.regex.Pattern;
  * every later request that needs it fails with the same cause, without running it again.
  * <p>
  * Its values are secret: the {@code next} values of a login are held here only, never in a function's variables, and
- * the names of its headers are masked wherever a run masks a secret header ({@link Secrets#headerNames}). In a dry run no
- * login runs: a request is made with each header of its login as {@link Masking#MASK}.
+ * the names of its headers are masked wherever a run masks a secret header ({@code Secrets.headerNames}). In a dry run
+ * no login runs: a request is made with each header of its login as {@link Masking#MASK}.
  * <p>
  * What is on the heap, and for how long ({@code docs/developer/architecture.md}, Secrets in memory): a client secret and a
  * refresh token are opened into guarded memory and closed when the login ends; each token request is made as bytes,
@@ -217,9 +217,9 @@ public final class Logins implements LoginSessions {
      * @param origins     whether a URL goes to an origin of a login, by the login's id: its cookies go there only
      * @param dry         whether the run is a dry run, which runs no login
      */
-    public Logins(List<Login> logins, QueryRunner queries, Values values, GrantSigner signer, CredentialStore credentials,
-           Function<String, Client> tlsClients, Renewals renewals, BiPredicate<String, String> origins,
-           boolean dry) {
+    public Logins(List<Login> logins, QueryRunner queries, Values values, GrantSigner signer,
+                  CredentialStore credentials, Function<String, Client> tlsClients, Renewals renewals,
+                  BiPredicate<String, String> origins, boolean dry) {
         AcceptDefaults defaults = new AcceptDefaults(queries.compiled());
         logins.forEach(login -> {
             this.logins.put(login.id(), login);

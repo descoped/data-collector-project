@@ -54,7 +54,7 @@ public final class RunFetchers implements AutoCloseable {
      * @param queries       the queries of the run, with which a cost line reads the answer to such a request
      */
     public RunFetchers(FetcherProviders providers, ConfigurationMap configuration, Settings settings,
-                Predicate<URI> reachable, QueryRunner queries) {
+                       Predicate<URI> reachable, QueryRunner queries) {
         this.providers = providers;
         this.configuration = configuration;
         this.settings = settings;

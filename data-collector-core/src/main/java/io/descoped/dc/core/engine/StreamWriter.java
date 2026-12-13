@@ -55,7 +55,7 @@ public final class StreamWriter {
     private long published;
 
     public StreamWriter(ContentStore contentStore, String topic, TopicState committed, EngineEvents events,
-                 RunControl control) {
+                        RunControl control) {
         this.contentStore = contentStore;
         this.topic = topic;
         this.committed = committed;
@@ -367,7 +367,8 @@ public final class StreamWriter {
      * @throws InterruptedException  when the thread is interrupted while it waits for a record
      * @throws IllegalStateException when the page topic cannot be read to the position
      */
-    public void readPages(String position, BiConsumer<String, Function<String, byte[]>> each) throws InterruptedException {
+    public void readPages(String position,
+                          BiConsumer<String, Function<String, byte[]>> each) throws InterruptedException {
         contentStore.read(topic + PageTopic.SUFFIX, position, each);
     }
 

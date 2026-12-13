@@ -80,7 +80,7 @@ public final class ItemFanOut {
      *                  no wait ({@code data.collector.worker.item-batch})
      */
     public ItemFanOut(QueryRunner queries, StreamWriter writer, TopicState committed, EntryLimit limit, Places places,
-               EngineEvents events, int batch) {
+                      EngineEvents events, int batch) {
         this.queries = queries;
         this.writer = writer;
         this.committed = committed;
