@@ -1,5 +1,8 @@
 package io.descoped.dc.dsl;
 
+import io.descoped.dc.dsl.api.ApiFeature;
+import io.descoped.dc.dsl.auth.AuthFeature;
+import io.descoped.dc.dsl.journey.JourneyFeature;
 import io.descoped.dc.dsl.language.Feature;
 import io.descoped.dc.dsl.language.FeatureOption;
 import io.descoped.dc.dsl.language.FeatureTables;
@@ -59,6 +62,21 @@ class FeatureTablesTest {
         String filled = FeatureTables.fill(stale, CATALOG, LANGUAGE);
         assertTrue(filled.endsWith("\nWhat the author wrote.\n"), filled);
         assertEquals(FeatureTables.skeleton(CATALOG, LANGUAGE) + "\nWhat the author wrote.\n", filled);
+    }
+
+    // the tables of the built-in words are held to what the grammar reads: one status or more, and a next that may
+    // add or take a number
+    @Test
+    void theRestartAndNextRowsGiveTheSyntaxTheGrammarReads() {
+        String restart = "`\"restart\" \"when\" \"status\" number { \",\" number }`";
+        String next = "`\"next\" name \"=\" query [ ( \"+\" \\| \"-\" ) number ]`";
+        String api = FeatureTables.section("words", ApiFeature.FEATURE, BuiltIn.LANGUAGE);
+        assertTrue(api.contains(restart), api);
+        String journey = FeatureTables.section("takes", JourneyFeature.FEATURE, BuiltIn.LANGUAGE);
+        assertTrue(journey.contains(restart), journey);
+        assertTrue(journey.contains(next), journey);
+        String auth = FeatureTables.section("takes", AuthFeature.FEATURE, BuiltIn.LANGUAGE);
+        assertTrue(auth.contains(next), auth);
     }
 
     @Test

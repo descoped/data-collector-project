@@ -1,0 +1,15 @@
+specification MISTAKE "Mistakes" {
+  uses api 1, jq 1
+  topic "mistakes"
+  parameter baseURL = "https://example.org/api"
+
+  feed page "${baseURL}/items?page=${fromPage}" {
+    start fromPage = 1
+    items jq '.items[]' key jq '.id' {
+      store entry
+    }
+    next fromPage = jq '.page' + 1
+    restart when status 410
+    restart when status 404
+  }
+}

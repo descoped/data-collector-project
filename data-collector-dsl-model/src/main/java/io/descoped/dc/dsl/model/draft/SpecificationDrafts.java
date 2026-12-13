@@ -125,6 +125,11 @@ public final class SpecificationDrafts {
         private final ApiOutline outline;
         private final DraftChoices choices;
         private final Map<String, Value> parameters = new LinkedHashMap<>();
+        // the names a parameter of the draft never takes: the key of an item and the settings of a task, which the
+        // checks of the model reserve, and the paging values of the feeds drafted so far, which no parameter may
+        // shadow
+        private final Set<String> notParameters = new HashSet<>(List.of("key", "limit", "read-ahead", "debug",
+                "previous"));
         private final Map<String, List<Value>> sourceHeaders = new LinkedHashMap<>();
         private final List<Login> logins = new ArrayList<>();
         private final Map<String, Function> functions = new LinkedHashMap<>();
@@ -324,7 +329,14 @@ public final class SpecificationDrafts {
 
         // a parameter that reads a secret of its name
         private String secretParameter(String scheme) {
-            String parameter = unique(name(scheme, "the login " + scheme), parameters.keySet());
+            String named = name(scheme, "the login " + scheme);
+            String parameter = unique(named, takenByParameters());
+            if (!parameter.equals(named)) {
+                note(Place.specification(), 0, "The secret of the login " + scheme + " would be named " + named
+                        + ", which the draft or a task already uses: the draft names it " + parameter + ".");
+                warn(DraftCodes.RENAMED, null, "parameters", "the secret of the login " + scheme + " is named "
+                        + parameter);
+            }
             parameters.put(parameter, new Secret(parameter));
             return parameter;
         }
@@ -443,10 +455,10 @@ public final class SpecificationDrafts {
                 return made;
             }
             String named = name(parameter, "the parameter " + parameter);
-            String name = unique(named, parameters.keySet());
+            String name = unique(named, takenByParameters());
             if (!name.equals(named)) {
                 note(Place.specification(), 0, "The parameter " + parameter + " of the path of " + resource.name()
-                        + " would be " + named + ", which the draft names already: the draft names it " + name
+                        + " would be " + named + ", which the draft or a task already uses: the draft names it " + name
                         + ".");
                 warn(DraftCodes.RENAMED, null, "parameters", "the parameter " + parameter + " of the path of "
                         + resource.name() + " is named " + name);
@@ -492,6 +504,7 @@ public final class SpecificationDrafts {
             StepAddress at = listing.at();
             List<String> lines = listing.lines();
             String link = unique("link", parameters.keySet());
+            notParameters.add(link);
             Map<String, List<Value>> headers = new LinkedHashMap<>();
             List<Carry> carry = List.of();
             Restart restart = null;
@@ -523,6 +536,7 @@ public final class SpecificationDrafts {
             Resource resource = listing.resource();
             listing.lines().add(paging);
             String name = unique(value, parameters.keySet());
+            notParameters.add(name);
             String url = start + (start.contains("?") ? "&" : "?") + parameter + "=${" + name + "}";
             if (resource.pageSize() != null && !resource.pageSize().parameter().equals(parameter)) {
                 url = url + "&" + resource.pageSize().parameter() + "=" + resource.pageSize().most();
@@ -592,7 +606,7 @@ public final class SpecificationDrafts {
         private void note(Place place, int indent, String... texts) {
             List<String> lines = notes.computeIfAbsent(place, _ -> new ArrayList<>());
             for (String text : texts) {
-                lines.addAll(wrapped(text, WIDTH - indent));
+                lines.addAll(wrapped(PrintNotes.written(text), WIDTH - indent));
             }
         }
 
@@ -613,6 +627,13 @@ public final class SpecificationDrafts {
                     + ".");
             warn(DraftCodes.RENAMED, null, null, what + " is named " + written);
             return written;
+        }
+
+        // the names a new parameter of the draft may not take
+        private Set<String> takenByParameters() {
+            Set<String> taken = new HashSet<>(parameters.keySet());
+            taken.addAll(notParameters);
+            return taken;
         }
 
         private static String unique(String name, Collection<String> taken) {

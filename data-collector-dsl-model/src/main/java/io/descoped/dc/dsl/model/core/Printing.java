@@ -145,7 +145,7 @@ public final class Printing {
     private static boolean commentable(String line) {
         for (int i = 0; i < line.length(); i += Character.charCount(line.codePointAt(i))) {
             int codePoint = line.codePointAt(i);
-            if (!shows(codePoint) && codePoint != ' ') {
+            if (!PrintNotes.shows(codePoint) && codePoint != ' ') {
                 return false;
             }
         }
@@ -277,7 +277,7 @@ public final class Printing {
                 return shown.append("...").toString();
             }
             int codePoint = text.codePointAt(i);
-            if (shows(codePoint)) {
+            if (PrintNotes.shows(codePoint)) {
                 shown.appendCodePoint(codePoint);
             } else {
                 shown.append(String.format("U+%04X", codePoint));
@@ -285,16 +285,5 @@ public final class Printing {
             count++;
         }
         return shown.toString();
-    }
-
-    // a control, a format character, a lone surrogate, a character with no meaning, and a space or a line separator
-    // other than the plain space do not show
-    private static boolean shows(int codePoint) {
-        return switch (Character.getType(codePoint)) {
-            case Character.CONTROL, Character.FORMAT, Character.SURROGATE, Character.UNASSIGNED,
-                 Character.PRIVATE_USE, Character.LINE_SEPARATOR, Character.PARAGRAPH_SEPARATOR -> false;
-            case Character.SPACE_SEPARATOR -> codePoint == ' ';
-            default -> true;
-        };
     }
 }

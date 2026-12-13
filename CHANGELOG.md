@@ -834,6 +834,25 @@ A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2
 - `FetcherContract` holds `FetcherContext.maxBodyBytes()` (`thatABodyOverTheMostIsRefused`): a fetcher that reads a body
   over the most must throw a `BodyTooLargeException`. A fetcher that read the body whole passed, and held an answer of
   any size in the server's heap before dc refused it. The test fetchers `files` and `scripted` stop at the most.
+- A string that writes an escaped `${` before a `{` (`"\${{ x }}"`), or a quoted argument of a call or a signer that
+  holds `${{`, is refused with `model.escaped-placeholder` or `model.not-plain-text` at its place. It threw, so
+  `POST /specifications/validate` and `PUT /tasks` answered 500 and the check command stopped with no place.
+- A second `restart` line in a feed is refused with `syntax.repeated`. It read without a diagnostic and dropped its
+  statuses, so a pass the source refused with one of them was not started over.
+- The tables of `restart` (feed and journey) and of the `next` of a login's and a journey's request, and so
+  `docs/language` and `GET /language`, give the syntax the grammar reads: `restart when status n { , n }` takes one
+  status or more, and `next` may add or take a number (`+ n`, `- n`).
+- A draft whose API document has a no-break space, a thin space or another character that does not show in an
+  enumerated value, a name or a path is printed, with the character written as its code (`U+00A0`) in the comments.
+  It failed with `print.note-line` and the draft command ended with status 3 and no text.
+- A draft no longer names a parameter `key`, `limit`, `read-ahead`, `debug` or `previous`, nor after the paging value
+  (`link`, `page`, `offset`) of a feed it drafted: a path parameter such as `{key}`, or a security scheme named `key`,
+  is renamed with a `draft.renamed` warning. The draft failed its own check with `check.reserved-name` or
+  `check.name-taken`.
+- The `odata` reader lists no entity set whose name does not show (a line break, an escape sequence in an XML 1.1
+  document, a direction mark), as the `openapi` reader lists no such path. The draft command printed such a name to the
+  terminal as it was, and a line break in it listed a resource the document does not have. The contract of a reader of
+  API documents holds the list of resources to the same rule as the outline.
 
 ### Security
 

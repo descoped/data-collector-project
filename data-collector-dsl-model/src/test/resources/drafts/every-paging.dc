@@ -1,3 +1,4 @@
+// The secret of the login key would be named key, which the draft or a task already uses: the draft names it key-2.
 // A draft by dc from OpenAPI 3.1.0 document (example.api), for /cursored, /offset, /numbered, /linked, /once/{id}. It
 // is for a person to review before it runs. Each comment says what the document does not: act on it, then delete it.
 specification EVERY-PAGING "Draft: cursored, offset, numbered, linked, once of example.api" {
@@ -10,22 +11,22 @@ specification EVERY-PAGING "Draft: cursored, offset, numbered, linked, once of e
   parameter service = "https://service.invalid"
   // A variable of the service's URL, one of eu, us.
   parameter region = "eu"
-  parameter key    = secret 'key'
+  parameter key-2  = secret 'key-2'
   parameter basic  = secret 'basic'
   // A parameter of the path of once: a task gives it (PUT /tasks?id=...).
   parameter id = "id"
 
   // Security scheme person: OAuth 2.0 by authorization code, where a person signs in. dc runs it only as a journey
   // (journey.md), and never the password grant (OAuth 2.1 has none). This draft does not write it.
-  // Security scheme key: the key in the header X-Key, from the secret key. Bind it to the source's origin
-  // (data.collector.credentials.key.origins).
+  // Security scheme key: the key in the header X-Key, from the secret key-2. Bind it to the source's origin
+  // (data.collector.credentials.key-2.origins).
   // Security scheme basic: HTTP basic, from the secret basic, which holds the user and password as Basic encodes them.
   // Bind it to the source's origin (data.collector.credentials.basic.origins).
   // Security scheme tls: a client certificate. Name the certificate bundle (data.collector.ssl-bundle.*) on the
   // source's certificate line.
   // The document says nothing of limits or costs: write the source's (api.md, Limits).
   source "${service}" {
-    header X-Key = "${key}"
+    header X-Key = "${key-2}"
     header Authorization = "Basic ${basic}"
     certificate "tls"
   }

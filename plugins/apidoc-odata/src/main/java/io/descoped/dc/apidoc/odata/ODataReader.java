@@ -58,12 +58,23 @@ public final class ODataReader implements ApiDocumentReader {
         Csdl csdl = Csdl.of(XmlTree.read(document.bytes()));
         Set<String> resources = new LinkedHashSet<>();
         for (Csdl.EntitySet set : csdl.sets.values()) {
+            if (!shows(set.name())) {
+                // a name with a line break or an escape would reach a terminal as it is, as a resource of its own
+                continue;
+            }
             resources.add("/" + set.name());
             if (Outlines.delta(csdl, set.type(), true) != null) {
                 resources.add("/" + set.name() + "/delta");
             }
         }
         return new ArrayList<>(resources);
+    }
+
+    // the rule of the API's outline, and of the other readers: a control, a line or paragraph separator and a format
+    // character (a direction mark) do not show
+    private static boolean shows(String text) {
+        return text.chars().noneMatch(c -> Character.isISOControl(c) || Character.getType(c) == Character.LINE_SEPARATOR
+                || Character.getType(c) == Character.PARAGRAPH_SEPARATOR || Character.getType(c) == Character.FORMAT);
     }
 
     @Override

@@ -252,14 +252,14 @@ public final class JourneyFeature {
         }
         taken.add(new Feature.Taken(ApiFeature.NAME, word("next", JOURNEY_REQUEST, "next line", 1)
                 .follows(slot("name", "the name of the value"), sign("="), slot(QUERY, "the value, read from the"
-                        + " answer"))
+                        + " answer"), option(choice(List.of(sign("+")), List.of(sign("-"))),
+                        slot("number", "a whole number of 0 or more")))
                 .means("A value of the journey, read from the answer of its request once its wait, if any, holds;"
                         + " the requests after it and the steps of the journey see it. It is kept with what the"
                         + " journey has done, so it reads the answer only, never a secret, a setting or a call.")
                 .codes("model.duplicate-next", "check.name-taken", "check.reserved-name", SECRET).build()));
         taken.add(new Feature.Taken(ApiFeature.NAME, word("restart", JOURNEY, "restart line", 2).once()
-                .follows(keyword("when"), keyword("status"), slot("number", "a status, a 4xx or a 5xx"),
-                        repeat(sign(","), slot("number", "another status")))
+                .follows(keyword("when"), keyword("status"), repeat(slot("number", "a status, a 4xx or a 5xx")))
                 .means("The statuses with which the source refuses the first request a journey by requests sends"
                         + " after what an earlier run of it left, such as a job that expired. Such an answer starts"
                         + " the journey over at its first request, in a new pass. A second refusal in a run fails"
