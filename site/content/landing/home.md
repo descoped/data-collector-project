@@ -3,7 +3,7 @@ title: "Data Collector"
 description: >-
   Data Collector collects data from APIs and web sites, as a short specification describes, and stores each entry
   once and in order. Open source under the Apache License 2.0.
-eyebrow: "Open source, Apache License 2.0"
+eyebrow: "Checked before it runs, resumed after it stops"
 headline: "Collect data from APIs and web sites"
 subline: >-
   Describe an API or a web site in a short specification. Data Collector reads it, stores each entry once and in
