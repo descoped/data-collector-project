@@ -199,6 +199,6 @@ class DraftedPagesTest {
 
     // the reader openapi, as dc finds it among the providers
     private static ApiDocumentReader openapi() {
-        return PluginCheck.provider(ApiDocumentReader.class, "io.descoped.dc.draft.openapi");
+        return PluginCheck.provider(ApiDocumentReader.class, "io.descoped.dc.apidoc.openapi");
     }
 }

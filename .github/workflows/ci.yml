@@ -595,9 +595,9 @@ jobs:
             "$probe/module-info.java" "$probe/ci/probe/Probe.java"
           jar --create --file image-plugins/probe/probe.jar -C plugin-classes .
           chmod -R a+rX image-plugins
-          graph=plugins/draft-odata/src/test/resources/documents/graph-v1.0-cut.xml
-          shaped=plugins/draft-openapi/src/test/resources/documents/confluence-shaped.json
-          helpdesk=plugins/draft-openapi/src/test/resources/documents/helpdesk.yaml
+          graph=plugins/apidoc-odata/src/test/resources/documents/graph-v1.0-cut.xml
+          shaped=plugins/apidoc-openapi/src/test/resources/documents/confluence-shaped.json
+          helpdesk=plugins/apidoc-openapi/src/test/resources/documents/helpdesk.yaml
           for target in regular distroless debug; do
             docker build --quiet --target "$target" --tag "data-collector:$target" data-collector-server
             container="$(docker create "data-collector:$target")"

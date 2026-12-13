@@ -79,6 +79,6 @@ class DraftedDriveDeltaTest {
 
     // the reader odata, as dc finds it among the providers
     private static ApiDocumentReader odata() {
-        return PluginCheck.provider(ApiDocumentReader.class, "io.descoped.dc.draft.odata");
+        return PluginCheck.provider(ApiDocumentReader.class, "io.descoped.dc.apidoc.odata");
     }
 }

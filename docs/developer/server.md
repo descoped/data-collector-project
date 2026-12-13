@@ -36,11 +36,11 @@ the image as an operator runs it in [operations](../user/operations.md), and eve
 `io.descoped.dc.core` for the engine, `io.descoped.dc.dsl` and `io.descoped.dc.dsl.model` for the text of a
 specification, and the application. Through its runtime dependencies it puts on the module path every plug-in of
 `plugins/`: the content stores `rawdata` and `discarding`, the query language `css`, the fetcher `browser`, the
-connector `sharepoint`, the store of host state `postgres` and the readers of API documents `odata` and `openapi`.
-It also puts there the providers of rawdata-client (`filesystem`, `gcs`, `postgres`, `s3`) and the secrets providers
-(`safe-configuration`, `mounted`, `google-secret-manager`, `aws-secrets-manager`). None of them is `requires`d: the
-API modules declare `uses`, so they resolve. A plug-in of `plugins/` that no setting or specification names does
-nothing.
+connector `sharepoint`, the store of host state `postgres` and the OData and OpenAPI readers of API documents (`odata`,
+`openapi`). It also puts there the providers of rawdata-client (`filesystem`, `gcs`, `postgres`, `s3`) and the secrets
+providers (`safe-configuration`, `mounted`, `google-secret-manager`, `aws-secrets-manager`). None of them is
+`requires`d: the API modules declare `uses`, so they resolve. A plug-in of `plugins/` that no setting or specification
+names does nothing.
 
 ## Where things are
 
@@ -616,20 +616,20 @@ holds the result. It starts no server and opens no port, topic or connection. `C
 
 ### The draft from an API document
 
-`DraftSpecification` is a third main class, run in the image with `/opt/dc/draft.args` and from `just draft`
-([Drafting from an API document](../user/drafts.md)). It installs the plug-ins as the check does, reads the one file
-named (at most `ApiDocument.MOST_BYTES`, 64 MiB), and chooses the reader (`ApiDocumentReader`, found with
-`Providers`) that knows the document by its first 4,096 bytes, or the one `--reader` names. Its other options are
-`--service <url>`, `--resource <path>` (more than once), `--id <ID>` and `--topic <topic>`. Without `--resource` it
-prints the reader's `resources`. With them it reads the outline (`read`), drafts with
-`SpecificationDrafts.draft`, prints with the draft's notes (`SpecificationPrinter.print(model, language, notes)`), and
-checks the text with `SpecificationBody.check`, as the check of a file does. The text goes to standard output alone;
-the draft's warnings and the check's diagnostics to standard error. Its exit status is the check's: 0, 1 when the check
-finds an error or the reader refuses the document (`ApiDocumentException`, whose message it prints), 2 for a wrong
-call, 3 when the draft failed, with the class of the failure alone, since a message may hold text of the document.
-`DraftSpecificationTest` holds it with a reader of its own and with the readers `odata` and `openapi`, which the image
-ships as runtime dependencies of the server; the readers are held by their plug-ins' tests, and CI drafts with each in
-each image, nothing mounted (`--reader openapi` for the OpenAPI document, and a YAML document).
+`DraftSpecification` is a third main class, run in the image with `/opt/dc/draft.args` and from `just draft` ([Drafting
+from an API document](../user/drafts.md)). It installs the plug-ins as the check does, reads the one file named (at most
+`ApiDocument.MOST_BYTES`, 64 MiB), and chooses the reader (`ApiDocumentReader`, found with `Providers`) that knows the
+document by its first 4,096 bytes, or the one `--reader` names. Its other options are `--service <url>`, `--resource
+<path>` (more than once), `--id <ID>` and `--topic <topic>`. Without `--resource` it prints the reader's `resources`.
+With them it reads the outline (`read`), drafts with `SpecificationDrafts.draft`, prints with the draft's notes
+(`SpecificationPrinter.print(model, language, notes)`), and checks the text with `SpecificationBody.check`, as the check
+of a file does. The text goes to standard output alone; the draft's warnings and the check's diagnostics to standard
+error. Its exit status is the check's: 0, 1 when the check finds an error or the reader refuses the document
+(`ApiDocumentException`, whose message it prints), 2 for a wrong call, 3 when the draft failed, with the class of the
+failure alone, since a message may hold text of the document. `DraftSpecificationTest` holds it with a reader of its own
+and with the OData and OpenAPI readers (`odata`, `openapi`), which the image ships as runtime dependencies of the
+server; the readers are held by their plug-ins' tests, and CI drafts with each in each image, nothing mounted (`--reader
+openapi` for the OpenAPI document, and a YAML document).
 
 ## Extending the server
 

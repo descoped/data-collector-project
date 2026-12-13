@@ -60,9 +60,9 @@ dc 2.x, so you start with new specifications and new topics.
   each request costs, and dc spends the units evenly. The requests a rendered page makes of its own count too.
   Several servers can share a host's limits and budgets through PostgreSQL. See
   [Limits per host](user/concepts.md#limits-per-host) and [Running dc](user/operations.md#several-instances-postgres).
-- **Get every plug-in in the image.** The server image ships the content stores, the query language `css`, the
-  fetcher `browser`, the connector `sharepoint 1`, the readers `odata` and `openapi`, and the store of host state
-  `postgres`. Each is used only where you choose it ([Running dc](user/operations.md#adding-plug-ins)).
+- **Get every plug-in in the image.** The server image ships the content stores, the query language `css`, the fetcher
+  `browser`, the connector `sharepoint 1`, the OData and OpenAPI readers (`odata`, `openapi`), and the store of host
+  state `postgres`. Each is used only where you choose it ([Running dc](user/operations.md#adding-plug-ins)).
 - **Add what your sources need as a plug-in**, without building dc: a query language, a fetcher, a function, a
   request signer, a connector, a reader of API documents, a processor, a content store, a store of host state or an
   engine observer. A Java application can run dc without the server, and a test kit runs a specification against a

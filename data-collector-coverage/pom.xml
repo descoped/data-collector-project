@@ -93,13 +93,13 @@
         </dependency>
         <dependency>
             <groupId>io.descoped.dc</groupId>
-            <artifactId>data-collector-draft-odata</artifactId>
+            <artifactId>data-collector-apidoc-odata</artifactId>
             <version>${project.version}</version>
             <scope>provided</scope>
         </dependency>
         <dependency>
             <groupId>io.descoped.dc</groupId>
-            <artifactId>data-collector-draft-openapi</artifactId>
+            <artifactId>data-collector-apidoc-openapi</artifactId>
             <version>${project.version}</version>
             <scope>provided</scope>
         </dependency>

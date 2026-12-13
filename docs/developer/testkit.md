@@ -744,7 +744,7 @@ hook is an `OAuthIssuer` the case serves.
 `Drafts` (`io.descoped.dc.testkit.draft`) drafts a specification from an API document as the image's `draft` command
 does: the reader reads the outline of the resources, dc drafts the model with its notes and warnings, prints it, reads
 the text back to the same model and checks it as the server checks a body. `Drafts.assertGolden` holds the text and
-its codes as golden files. The reader `odata`'s `ODataDraftsTest` holds its drafts of Microsoft Graph's metadata so
+its codes as golden files. The OData reader's `ODataDraftsTest` holds its drafts of Microsoft Graph's metadata so
 (`OData` is a helper of its tests that gives the reader, a document and the folder of golden files):
 
 ```java

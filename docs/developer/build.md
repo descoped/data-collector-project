@@ -44,7 +44,7 @@ service, except the tests tagged `live` (see [Live tests](#live-tests)), which t
 |---|---|
 | `pom.xml` (root) | Parent and aggregator, `io.descoped.dc:data-collector-project`. The list of modules, the JDK, the version of every dependency (properties), the versions and settings of the plugins (`pluginManagement`), the profiles, the repository of SNAPSHOTs it reads, the counts of the test tiers, and the enforcer plugin. |
 | `data-collector-bom/pom.xml` | The BOM. It manages the versions of the SDK's modules and of safe-buffers, and nothing else. |
-| `plugins/<kind>-<name>` | The plug-ins of this repository (`content-store-discarding`, `content-store-rawdata`, `query-css`, `limits-postgres`, `fetcher-browser`, `connector-sharepoint`, `draft-odata`, `draft-openapi`), modules of the reactor like the others, artifacts `data-collector-<kind>-<name>`, each with its documents in its `docs` when it has a feature of the language. Their parent is the root POM, two folders up (`relativePath`). |
+| `plugins/<kind>-<name>` | The plug-ins of this repository (`content-store-discarding`, `content-store-rawdata`, `query-css`, `limits-postgres`, `fetcher-browser`, `connector-sharepoint`, `apidoc-odata`, `apidoc-openapi`), modules of the reactor like the others, artifacts `data-collector-<kind>-<name>`, each with its documents in its `docs` when it has a feature of the language. Their parent is the root POM, two folders up (`relativePath`). |
 | `collectors/<name>` | The collectors, one module each of tests alone on the test kit, artifacts `data-collector-collectors-<name>` ([the collectors](collectors.md)). Their parent is `collectors/pom.xml`, which holds only their group and settings. |
 | `simulators/<provider>` | The simulators of closed sources (`maskinporten`, `entra`, `helseid`, `graph`), framework of the tests on the kit's base alone, artifacts `data-collector-simulator-<provider>`. Their parent is the root POM, two folders up. |
 | `<module>/pom.xml` | The dependencies of the module, its `lint.exclusions`, and the `argLine` of its tests where it needs one. |
@@ -89,8 +89,8 @@ The root POM is the parent of every module and lists them in `<modules>` in the 
 | `data-collector-core` | `io.descoped.dc.core` | yes | yes |
 | `data-collector-testkit` | `io.descoped.dc.testkit` | yes | yes |
 | `data-collector-connector-sharepoint` | `io.descoped.dc.connector.sharepoint` | no | yes |
-| `data-collector-draft-odata` | `io.descoped.dc.draft.odata` | no | yes |
-| `data-collector-draft-openapi` | `io.descoped.dc.draft.openapi` | no | yes |
+| `data-collector-apidoc-odata` | `io.descoped.dc.apidoc.odata` | no | yes |
+| `data-collector-apidoc-openapi` | `io.descoped.dc.apidoc.openapi` | no | yes |
 | `data-collector-server` | `io.descoped.dc.server` | no | yes |
 | `collectors` | each collector's tests a module of their own, `io.descoped.dc.collectors.<name>.tests` | no | no |
 | `data-collector-integration-tests` | none (class path) | no | no |
@@ -395,22 +395,22 @@ module and run on the module path, patched into it. testutils and the integratio
 tests run on the class path.
 
 The tests of a plug-in that need nothing but what the plug-in gives dc (the query language `css`, the content store
-`discarding`, the connector `sharepoint`, the readers `odata` and `openapi`, and the template) are a module of their
-own instead, as each collector's tests are: `src/test/java/module-info.java` names a module `<plug-in>.tests` that
-requires the test kit, Surefire puts every module on the module path, and the tests reach the plug-in through its
-`provides`, as dc does (`PluginCheck.provider`). A class of dc's engine is then not readable, so a test that imports one
-does not compile; the kit's signatures name no type of core, and its module does not read core transitively. The host
-of the kit's sources is the kit's own HTTP/1.1 server, so neither Undertow nor any other HTTP server is on that path,
-and the `argLine` is the root's. The other plug-ins test their package-private code (`rawdata`'s keys, `browser`'s
-DevTools frames, `postgres`'s forms and schema versions) and stay in patch mode, with the root's `argLine` too:
-Surefire puts the kit on the class path there and, in the file of arguments it writes, exports to the class path every
-package a module of the module path exports by name, the API's loader among them, so the kit's `PluginCheck` reaches
-it with no flag of the POM's. There reflection reaches every member of the kit, so the kit's jars hold no class that
-gives out a type of core, whatever its visibility (`TestKitApiTest`): what dc's own tests reach of a case's worker
-(`CaseEngine`) is in `data-collector-testkit/src/engine/java`, which core and the integration tests compile into their
-tests. `PluginBoundary` refuses an `argLine` or a compiler's argument that changes a module of dc. Core opens one
-package to every module, `io.descoped.dc.core`, for its tests; `OpenPackagesTest` holds it to the tests' anchor class
-alone. Every plug-in has a test that loads it as the server loads it (`PluginCheck.assertLoads`).
+`discarding`, the connector `sharepoint`, the OData and OpenAPI readers (`odata`, `openapi`), and the template) are a
+module of their own instead, as each collector's tests are: `src/test/java/module-info.java` names a module
+`<plug-in>.tests` that requires the test kit, Surefire puts every module on the module path, and the tests reach the
+plug-in through its `provides`, as dc does (`PluginCheck.provider`). A class of dc's engine is then not readable, so a
+test that imports one does not compile; the kit's signatures name no type of core, and its module does not read core
+transitively. The host of the kit's sources is the kit's own HTTP/1.1 server, so neither Undertow nor any other HTTP
+server is on that path, and the `argLine` is the root's. The other plug-ins test their package-private code (`rawdata`'s
+keys, `browser`'s DevTools frames, `postgres`'s forms and schema versions) and stay in patch mode, with the root's
+`argLine` too: Surefire puts the kit on the class path there and, in the file of arguments it writes, exports to the
+class path every package a module of the module path exports by name, the API's loader among them, so the kit's
+`PluginCheck` reaches it with no flag of the POM's. There reflection reaches every member of the kit, so the kit's jars
+hold no class that gives out a type of core, whatever its visibility (`TestKitApiTest`): what dc's own tests reach of a
+case's worker (`CaseEngine`) is in `data-collector-testkit/src/engine/java`, which core and the integration tests
+compile into their tests. `PluginBoundary` refuses an `argLine` or a compiler's argument that changes a module of dc.
+Core opens one package to every module, `io.descoped.dc.core`, for its tests; `OpenPackagesTest` holds it to the tests'
+anchor class alone. Every plug-in has a test that loads it as the server loads it (`PluginCheck.assertLoads`).
 
 The root POM gives every test a timeout of 5 minutes (`junit.jupiter.execution.timeout.default`, from
 `test.timeout`) and a thread dump when it runs out, so a hung test fails with its name and its threads. A test JVM that

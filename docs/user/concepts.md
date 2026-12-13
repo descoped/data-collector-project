@@ -655,7 +655,8 @@ a connector. [Connectors](connectors.md) is the guide, and the connector's
 
 An API that publishes a document of itself, an OData `$metadata` or an OpenAPI document, says much of what a
 specification needs: its collections, the key of each entry, its paging and its logins. The image has a command that
-reads such a document with a reader of its format (`odata`, `openapi`, both plug-ins) and prints a draft: a
+reads such a document with a reader of its format (the OData reader `odata` or the OpenAPI reader `openapi`, both
+plug-ins) and prints a draft: a
 specification with a comment at each place the document is silent on what a collection needs. A draft is for a person
 to read, change and check. dc never runs a document in place of the text, and fetches nothing the document names.
 [Drafting from an API document](drafts.md) is the guide.
@@ -843,13 +844,13 @@ names:
 | Reader of API documents | A draft of a specification from an API's document of one format, such as `odata` and `openapi`. | The document's first bytes, or the draft command's `--reader`. |
 
 The image ships every plug-in of this repository: the content stores `rawdata` and `discarding`, the query language
-`css`, the fetcher `browser`, the connector `sharepoint`, the store of host state `postgres` and the readers of API
-documents `odata` and `openapi`, besides `jq`, `xpath` and `regex`, which are part of dc. `discarding`, `postgres` and
-`sharepoint` do nothing until the configuration or a specification names them. An operator installs a plug-in of
-another as a folder in the plug-ins' folder (`data.collector.plugins.directory`, `/opt/dc/plugins` in the image, empty
-there), and the server starts with all of its plug-ins or not at all. Every plug-in of a kind passes the same tests,
-so a run sees no difference between two of them.
-[Operations](operations.md) tells how to add one, and [the plug-ins](../developer/plugins.md) how to write one.
+`css`, the fetcher `browser`, the connector `sharepoint`, the store of host state `postgres` and the OData and OpenAPI
+readers of API documents (`odata`, `openapi`), besides `jq`, `xpath` and `regex`, which are part of dc. `discarding`,
+`postgres` and `sharepoint` do nothing until the configuration or a specification names them. An operator installs a
+plug-in of another as a folder in the plug-ins' folder (`data.collector.plugins.directory`, `/opt/dc/plugins` in the
+image, empty there), and the server starts with all of its plug-ins or not at all. Every plug-in of a kind passes the
+same tests, so a run sees no difference between two of them. [Operations](operations.md) tells how to add one, and [the
+plug-ins](../developer/plugins.md) how to write one.
 
 ## From a specification to a topic
 

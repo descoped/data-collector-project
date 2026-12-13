@@ -79,7 +79,7 @@ by a name a specification gives.
 | Store of host state | `limits.HostStateStoreProvider` | by its name, `data.collector.limits.store` | `HostStateStoreContract` | `postgres` (data-collector-limits-postgres) |
 | Engine observer | `observer.EngineObserver` | every one found is called | `EngineObserverContract` | `PrometheusEngineObserver` (data-collector-core) |
 | Processor | `ProcessorProvider` and `Processor` | by its name, in a `process` step | `ProcessorContract` | the pair [below](#a-processor) |
-| Reader of API documents | `draft.ApiDocumentReader` | by the first bytes of a document, or its name, when a person drafts | `ApiDocumentReaderContract` (data-collector-testkit) | `odata` (data-collector-draft-odata), `openapi` (data-collector-draft-openapi) |
+| Reader of API documents | `draft.ApiDocumentReader` | by the first bytes of a document, or its name, when a person drafts | `ApiDocumentReaderContract` (data-collector-testkit) | the OData reader `odata` (data-collector-apidoc-odata), the OpenAPI reader `openapi` (data-collector-apidoc-openapi) |
 
 The first five are [features](../glossary.md#feature) of the specification language: a
 [specification](../glossary.md#specification) names each one it uses, with its version, on its
@@ -1742,16 +1742,16 @@ version) is refused with no cause and without the marker in the message; that a 
 refused; that a document that names a URL (`referencing(url)`) is read or refused with no request to it; and that
 `ApiDocument` refuses a document over 64 MiB, so no reader is given one. `Drafts.draft` in the same package drafts,
 prints, reads back and checks a resource as the command does, and `Drafts.assertGolden` keeps the text and its codes as
-golden files, so a reader's tests hold the drafts of its documents. The reader `odata` (data-collector-draft-odata)
-passes the contract, keeps golden drafts of a cut of Microsoft Graph's `$metadata` and of a made-up shop, and runs the
-shop's draft on dc's engine against a scripted service. The reader `openapi` (data-collector-draft-openapi) passes it
-too, keeps golden drafts of a document made up in the shape of Confluence's REST API v2 and of a made-up help desk that
-pages in each way and declares each kind of login, holds its refusals of hostile documents (`OpenApiHardeningTest`), and
-runs the help desk's draft, paged by a cursor with an OpenID Connect login, on dc's engine; the Confluence collector
-runs the first draft against its simulator (`DraftedPagesTest`). Its YAML library, Jackson's YAML module with SnakeYAML,
-is its own: no other module of dc requires it, so the server brings it onto its module path with the plug-in, as a
-runtime dependency. A plug-in of yours that needs a library dc does not have holds it in its folder beside its jar
-([adding plug-ins](../user/operations.md#adding-plug-ins)).
+golden files, so a reader's tests hold the drafts of its documents. The OData reader `odata`
+(data-collector-apidoc-odata) passes the contract, keeps golden drafts of a cut of Microsoft Graph's `$metadata` and of
+a made-up shop, and runs the shop's draft on dc's engine against a scripted service. The OpenAPI reader `openapi`
+(data-collector-apidoc-openapi) passes it too, keeps golden drafts of a document made up in the shape of Confluence's
+REST API v2 and of a made-up help desk that pages in each way and declares each kind of login, holds its refusals of
+hostile documents (`OpenApiHardeningTest`), and runs the help desk's draft, paged by a cursor with an OpenID Connect
+login, on dc's engine; the Confluence collector runs the first draft against its simulator (`DraftedPagesTest`). Its
+YAML library, Jackson's YAML module with SnakeYAML, is its own: no other module of dc requires it, so the server brings
+it onto its module path with the plug-in, as a runtime dependency. A plug-in of yours that needs a library dc does not
+have holds it in its folder beside its jar ([adding plug-ins](../user/operations.md#adding-plug-ins)).
 
 A reader has no feature of the language, so it has none of the documents of
 [a plug-in's feature](#the-documents-of-a-plug-ins-feature) and no `docs` folder: the documentation site lists every

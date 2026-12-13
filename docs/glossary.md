@@ -479,10 +479,10 @@ nothing the document names. See [Drafting from an API document](user/drafts.md).
 ### Reader of API documents
 
 A plug-in that reads the API documents of one format into an outline of resources, paging, keys, changes and logins,
-which a [draft](#draft) is made from. The image ships `odata` (OData CSDL XML 4.0 and 4.01, a `$metadata`) and
-`openapi` (OpenAPI 3.0 and 3.1, JSON or YAML). The command takes the reader that knows the document by its first
-bytes, or the one `--reader` names. A reader fetches nothing a document names, refuses a DOCTYPE or an external
-entity, and takes no part in a run. Code: `ApiDocumentReader`, `ApiOutline`.
+which a [draft](#draft) is made from. The image ships the OData reader, `odata` (OData CSDL XML 4.0 and 4.01, a
+`$metadata`), and the OpenAPI reader, `openapi` (OpenAPI 3.0 and 3.1, JSON or YAML). The command takes the reader that
+knows the document by its first bytes, or the one `--reader` names. A reader fetches nothing a document names, refuses a
+DOCTYPE or an external entity, and takes no part in a run. Code: `ApiDocumentReader`, `ApiOutline`.
 
 ## Logins and credentials
 

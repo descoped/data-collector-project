@@ -118,7 +118,7 @@ What is in each image:
   - the fetcher `browser`, which drives Lightpanda and Chromium ([The browsers](#the-browsers));
   - the connector `sharepoint 1` ([Connectors](connectors.md));
   - the store of host state `postgres` ([Several instances](#several-instances-postgres));
-  - the readers of API documents `odata` and `openapi`, which the draft command uses
+  - the OData and OpenAPI readers of API documents (`odata`, `openapi`), which the draft command uses
     ([Drafting from an API document](#drafting-from-an-api-document)).
 - The secret store providers `mounted`, `safe-configuration`, `google-secret-manager` and `aws-secrets-manager`.
 - No script. `java` is the process of the container, so the signal that stops the container reaches it.
@@ -1075,11 +1075,11 @@ same fault ([Drafting from an API document](drafts.md#the-command)).
 ## Drafting from an API document
 
 The image has a third command, which reads an API document, such as an OData service's `$metadata` or an OpenAPI
-document, and writes a first specification from it for a person to review. It runs nothing either. It is `java` with
-the arguments in `/opt/dc/draft.args`, and it reads the document with the readers `odata` and `openapi` the image ships
-and with any reader among the plug-ins of `/opt/dc/plugins`. Without `--resource` it lists what the document has, here
-the made-up help desk of the `openapi` reader's tests
-(`plugins/draft-openapi/src/test/resources/documents/helpdesk.yaml`):
+document, and writes a first specification from it for a person to review. It runs nothing either. It is `java` with the
+arguments in `/opt/dc/draft.args`, and it reads the document with the OData and OpenAPI readers (`odata`, `openapi`) the
+image ships and with any reader among the plug-ins of `/opt/dc/plugins`. Without `--resource` it lists what the document
+has, here the made-up help desk of the OpenAPI reader's tests
+(`plugins/apidoc-openapi/src/test/resources/documents/helpdesk.yaml`):
 
 ```console
 $ docker run --rm -v "$PWD/helpdesk.yaml:/document:ro" \

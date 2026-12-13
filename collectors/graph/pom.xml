@@ -48,7 +48,7 @@
         <!-- the reader of OData documents, which drafts from Graph's metadata -->
         <dependency>
             <groupId>io.descoped.dc</groupId>
-            <artifactId>data-collector-draft-odata</artifactId>
+            <artifactId>data-collector-apidoc-odata</artifactId>
             <version>${project.version}</version>
             <scope>test</scope>
         </dependency>

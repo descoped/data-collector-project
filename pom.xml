@@ -45,8 +45,8 @@
         <module>data-collector-core</module>
         <module>data-collector-testkit</module>
         <module>plugins/connector-sharepoint</module>
-        <module>plugins/draft-odata</module>
-        <module>plugins/draft-openapi</module>
+        <module>plugins/apidoc-odata</module>
+        <module>plugins/apidoc-openapi</module>
         <module>data-collector-server</module>
         <!-- the collectors, the specifications of one domain each with the simulators of their sources and their
              tests, no part of dc; before the integration tests, whose SdkBoundaryTest reads their built tests -->

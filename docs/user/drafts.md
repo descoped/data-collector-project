@@ -29,6 +29,9 @@ what it chose. Read every comment, act on it, and delete it. The text you end wi
 is not read again. [Concepts](concepts.md#drafts-from-an-api-document) tells where a draft stands among the ideas of
 dc.
 
+A draft here is dc's first version of a specification. It has nothing to do with the draft records of SAP's
+draft-enabled OData services (`IsActiveEntity`), which the OData reader does not treat apart from other entities.
+
 dc reads only the file you give it. It fetches nothing the document names: no other document, schema, vocabulary,
 `$ref` to another file or URL, DTD or `edmx:Reference`. It sends no request to the service and runs nothing.
 
@@ -239,8 +242,9 @@ draft.
 
 ## Drafting from an OData document
 
-A `$metadata` describes the entity model, and OData's own rules say how its collections page. So the reader `odata`
-takes most of what a draft needs as the document declares it, and names in its comments what it chose by a name.
+A `$metadata` describes the entity model, and OData's own rules say how its collections page. So the OData reader
+(`odata`) takes most of what a draft needs as the document declares it, and names in its comments what it chose by a
+name.
 
 | What | How the reader knows it |
 |---|---|
@@ -278,7 +282,7 @@ exit 1
 ## Drafting from an OpenAPI document
 
 OpenAPI describes each operation, and says nothing of paging, identity or change: no word of it says that a field is
-the next page's link or an entry's key. So the reader `openapi` takes what a vendor extension declares, as the
+the next page's link or an entry's key. So the OpenAPI reader (`openapi`) takes what a vendor extension declares, as the
 document declaring it, and otherwise what names suggest, and the draft says which in each comment ("chosen by its
 name"). It reads the bytes it is given and nothing else.
 
