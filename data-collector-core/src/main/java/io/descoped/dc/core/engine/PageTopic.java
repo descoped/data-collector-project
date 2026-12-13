@@ -32,12 +32,12 @@ import java.util.UUID;
  * The stream writer calls it under its lock, once every entry before the record is published
  * ({@link StreamWriter}); a refused write leaves the state as it was.
  */
-final class PageTopic {
+public final class PageTopic {
 
     /**
      * The content key of a record's mark.
      */
-    static final String MARK = "mark";
+    public static final String MARK = "mark";
 
     /**
      * The field of a summary that holds where its pass started in the stream: the {@code streamAt} of its
@@ -55,23 +55,23 @@ final class PageTopic {
     /**
      * The field of a walk's summary that holds where its latest checkpoint starts in the page topic.
      */
-    static final String CHECKPOINT = "checkpoint";
+    public static final String CHECKPOINT = "checkpoint";
 
     /**
      * The field of a journey's summary that says where its record with a document beside it is in the page topic: as
      * {@value #PASS_AT} says it, so the document is read back from there.
      */
-    static final String RECORD_AT = "recordAt";
+    public static final String RECORD_AT = "recordAt";
 
     /**
      * What the page topic's name has after the topic's: the name of the topic that holds the stream's records.
      */
-    static final String SUFFIX = "-pages";
+    public static final String SUFFIX = "-pages";
 
     /**
      * The field of a position in the stream that holds the id of the topic's last message at it.
      */
-    static final String AFTER = "after";
+    public static final String AFTER = "after";
 
     /**
      * The field of a position in the stream that holds the messages the run had published at it.

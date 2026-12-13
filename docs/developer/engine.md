@@ -41,23 +41,27 @@ flowchart LR
 
 All of it is in `data-collector-core`, under `io.descoped.dc.core`. Only `executor` and `certificate` are exported to
 every module; `health`, `http`, `language`, `observer`, `security` and `util` are exported to the server only; the
-rest is not exported.
+rest is not exported. The run's code is split by the features of the language: each feature's run, checks and codes
+are in a package of its own, `engine` holds what they share and names none of them, and `ModelEngine` puts a run
+together from them all (`CoreBoundTest`).
 
 | Package | Responsible for |
 |---|---|
-| `compile` | The compile of a model: `CompiledModel` and its five steps (`ModelFeatures`, the checks, `ModelLimits`, `ModelTexts` with `TextTable`, `ModelVariables`), `CrawlChecks`, `HiddenValues` (what a crawl's and a journey's checks share) and the code classes (`LimitCodes`, `VariableCodes`, `CrawlCodes`, `FunctionCodes`, `SignerCodes`, `FetchCodes`). |
-| `executor` | What an application uses: `Worker` and `WorkerBuilder`, `SpecificationCheck`, `DryRun`, `DestinationCheck`; and the run's glue: `ModelEngineRun`, `EngineObserverEvents`, `Services`, `ObjectCreator`, `ProcessorRegistry`, `MaskedModel`. |
-| `engine` | The engine: `ModelEngine`, `TaskGroup`, `RunControl`, `Places`, `Functions`, `FeedLoop`, `Page`, `Listing`, `TopicState`, `PageTopic`, `PageRecord`, `RecordPosition`, `MarkValues`, `ItemFanOut`, `EntryLimit`, `StreamWriter`, `Slot`, `RecordSlot`, `RequestSender`, `RequestBodies`, `Acceptance`, `AcceptDefaults`, `Origins`, `Secrets`, `Logins`, `GrantSigner`, `Dpop`, `IdTokens`, `LoginCookies`, `RunFetchers`, `CrawlLoop`, `CrawlPlan`, `WalkLoop`, `WalkSettings`, `StartRun`, `Rehearsal`, `EngineEvents`, `Settings`. |
-| `journey` | The journey: `JourneyRun`, which `ModelEngine` makes and `Functions` calls through `engine.StartRun`, `JourneyChecks` and `JourneyCodes`. It takes from `engine` and `compile`; the engine names it only in `ModelEngine`. |
-| `connector` | The connectors: `ConnectorProviders` (a connector's feature is `ProvidedFeatures.connector`, data-collector-dsl-model), `ConnectorChecks`, `ConnectorValues`, `ConnectorCodes`, and `ConnectorRefusedException`, the rules a walk's calls are held to. |
-| `crawl` | What a crawl needs of the web: `CanonicalUrl`, `Scope`, `Frontier`, `CommitRecord`, `CrawlMark`, `CrawlReplay`, `EarlierCrawl`, `LinkFilter`, `HtmlLinks`, `RobotsTxt`, `RobotsRules`, `SitemapReader`, `SitemapSeed`. |
+| `executor` | What an application uses: `Worker` and `WorkerBuilder`, `SpecificationCheck`, `DryRun`, `DestinationCheck`; and the run's glue: `ModelEngine` (package-private), which puts a run together from the engine's shared parts and each feature's and runs or dry-runs it, `ModelEngineRun`, `EngineObserverEvents`, `Services`, `ObjectCreator`, `ProcessorRegistry`, `MaskedModel`. `ModelEngine` names every feature, so it sits above them, and no feature names it. |
+| `compile` | The compile of a model: `CompiledModel` and its five steps (`ModelFeatures`, the checks, `ModelLimits`, `ModelTexts` with `TextTable`, `ModelVariables`), and the codes of its own checks (`LimitCodes`, `VariableCodes`). The checks of a feature are in the feature's package, which the compile calls. |
+| `engine` | What every feature's run shares: `TaskGroup` (the one class that names `StructuredTaskScope`), `RunControl`, `StartRun` (the run of a crawl, a journey or a connector's walk, the start of its specification, which `Functions` calls), `JourneyRestarted` (a `StartRun`'s restart), `StreamWriter`, `Slot`, `RecordSlot`, `Page`, `Listing`, `TopicState`, `PageTopic`, `PageRecord`, `RecordPosition`, `MarkValues`, `EntryLimit`, `Places`, `RequestSender`, `RequestBodies`, `Acceptance`, `AcceptDefaults`, `BudgetReading`, `FetcherAdmission`, `RunFetchers`, `Origins`, `Secrets`, `LoginSessions` (what the request sender asks of the logins, which `auth` implements), `QueryRunner`, `Doc`, `Fetched`, `Rehearsal`, `EngineEvents`, `Settings`. It names no class of a feature. |
+| `api` | The run of the language's `api` feature, which the others build on: `Functions` (the functions of a specification and their steps), `FeedLoop`, `ItemFanOut`, `Frame`, `Processes`, `Stops`, `Restarted`, and `CarryChecks`, the check of what a feed carries. |
+| `crawl` | The crawl: its run, `CrawlLoop`, with `CrawlPlan` and `CrawlSettings`, its checks `CrawlChecks` with `CrawlCodes`, and what a crawl needs of the web: `CanonicalUrl`, `Scope`, `Frontier`, `CommitRecord`, `CrawlMark`, `CrawlReplay`, `EarlierCrawl`, `LinkFilter`, `HtmlLinks`, `RobotsTxt`, `RobotsRules`, `SitemapReader`, `SitemapSeed`. |
+| `journey` | The journey: `JourneyRun` (in a browser) and `ApiJourneyRun` (by requests), each a `StartRun`, `JourneyChecks` and `JourneyCodes`. It takes from `engine`, `api` and `auth`. |
+| `auth` | The logins: `Logins` (a `LoginSessions`), `GrantSigner`, `Dpop`, `IdTokens`, `LoginCookies`, `FormEncoding`. |
+| `connector` | The connectors: `ConnectorProviders` (a connector's feature is `ProvidedFeatures.connector`, data-collector-dsl-model), `ConnectorChecks`, `ConnectorValues`, `ConnectorCodes`, the walk, `WalkLoop` (a `StartRun`) with `WalkSettings`, and `ConnectorRefusedException`, the rules a walk's calls are held to. |
 | `limits` | The host limiter: `HostLimiters`, `Gate`, `Controller`, `Decision`, `Caps`, `Outcome`, `Outcomes`, `Signals`, `HostRules`, `RunLimits`, `Spending`, `UnitWindow`, `BudgetHeaders`, `Leases`, `Allotments`, `Share`, `Sharing`, `Renewals`, `MemoryHostStateStore`, `Defaults`, `LimitSettings`. |
 | `http` | The client: `Client`, `Request`, `Response`, the delegates of `java.net.http`, `HostMappingClient`, `ObservedClient`, `AddressGuard`, `HeaderDefaults`, `HttpStatus`. |
 | `document` | Bodies and documents: `DecodingBodyHandler`, `MemoryBodyHandler`, `FileBodyHandler`, `TempFileBodyHandler`, `ResponseRefusedException`, `DocumentKind`, `XmlParsers`, the token parsers of item streams. |
-| `value` | Values: `Values`, `SecretText`, `WipedText`, `ValueText`, `FunctionProviders`. |
+| `value` | Values: `Values`, `SecretText`, `WipedText`, `ValueText`, `HiddenValues` (whether a value reads a secret, a setting or a call, which a crawl's and a journey's checks ask), `FunctionProviders` and `FunctionCodes`. |
 | `credential` | Credentials: `CredentialStore`, `SecretPlaces`, `SigningKeys`, `HeldToken`, `TypedSecret`. |
 | `query` | The query languages `jq`, `xpath` and `regex`, `QueryLanguages`, `CompiledQueries`, `QueryBindings`, `QueryCodes`. |
-| `signing`, `fetch` | `SignerProviders`, `RequestSigning`; `FetcherProviders`. |
+| `signing`, `fetch` | `SignerProviders`, `RequestSigning`, `SignerCodes`; `FetcherProviders`, `FetchCodes`. |
 | `language` | `LanguageFeatures`: the features dc has, and the one language of them all that a text is read in. |
 | `util` | `OwnThread`, `ConfigurationMap`, `CommonUtils`. |
 
@@ -100,8 +104,8 @@ does not hold is compiled when asked for and counted (`misses()`). Every engine 
 that the count is 0 (`CompiledRun`), so a query the compile does not reach is a defect of the compile.
 
 Tests: `executor/SpecificationCheckTest` (the order of the steps, an error that stops the check),
-`compile/ModelFeaturesTest`, `compile/ModelLimitsTest`, `compile/ModelVariablesTest`, `compile/CrawlChecksTest`,
-`compile/JourneyChecksTest`, `compile/TextTableTest`, `query/CompiledQueriesTest`.
+`compile/ModelFeaturesTest`, `compile/ModelLimitsTest`, `compile/ModelVariablesTest`, `crawl/CrawlChecksTest`,
+`journey/JourneyChecksTest`, `compile/TextTableTest`, `query/CompiledQueriesTest`.
 
 ## The worker
 
@@ -408,7 +412,8 @@ Tests: `value/ValuesTest`, `value/WipedTextTest`, `TemplateNullTest`, `SecretOri
 In a dry run no login runs: a request is made with each header of its login as `****`.
 
 Tests: `LoginTest`, `OAuthClientTest`, `OAuthBoundTest` (refresh tokens, DPoP, certificate-bound tokens, FAPI 2),
-`JwtGrantPinsTest`, `engine/GrantSignerTest`, `engine/DpopTest`, `engine/LoginCookiesTest`, `limits/RenewalsTest`.
+`JwtGrantPinsTest`, `auth/GrantSignerTest`, `auth/DpopTest`, `auth/LoginCookiesTest`, `auth/FormEncodingTest`,
+`limits/RenewalsTest`.
 
 ## One request
 
@@ -752,7 +757,7 @@ the steps (a request function's, a feed's page or its start) takes them once; su
 `StartRun.restart(sender, status)` (the same record, the requests from the first) and runs the steps again on the new
 hand-over.
 
-Tests: `compile/JourneyChecksTest`; `ApiJourneyTest` (a journey by requests against the scripted source);
+Tests: `journey/JourneyChecksTest`; `ApiJourneyTest` (a journey by requests against the scripted source);
 `ApiJourneyResumeTest` (a stop at each request and after the hand-over, a new pass, other values, a restart, a job
 that expired after the hand-over, the kept answer's manifest, no secret or URL at another origin kept whole);
 `JourneyRunTest` in data-collector-integration-tests (`engine`), against the scripted Chromium of the test harness;

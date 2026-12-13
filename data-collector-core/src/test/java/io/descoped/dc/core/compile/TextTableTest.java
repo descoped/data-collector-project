@@ -1,5 +1,11 @@
 package io.descoped.dc.core.compile;
 
+import io.descoped.dc.api.fetch.FetchRequest;
+import io.descoped.dc.api.fetch.Fetched;
+import io.descoped.dc.api.fetch.Fetcher;
+import io.descoped.dc.api.fetch.FetcherContext;
+import io.descoped.dc.api.fetch.FetcherOption;
+import io.descoped.dc.api.fetch.FetcherProvider;
 import io.descoped.dc.api.function.ArgumentType;
 import io.descoped.dc.api.function.FunctionProvider;
 import io.descoped.dc.api.function.ProvidedFunction;
@@ -7,19 +13,24 @@ import io.descoped.dc.api.model.FeatureVersion;
 import io.descoped.dc.api.model.FunctionCall;
 import io.descoped.dc.api.model.Reference;
 import io.descoped.dc.api.model.Template;
+import io.descoped.dc.api.model.api.Fetch;
 import io.descoped.dc.api.model.api.LanguageQuery;
 import io.descoped.dc.api.plan.Diagnostic;
 import io.descoped.dc.api.plan.StepAddress;
 import io.descoped.dc.api.query.CompiledQuery;
 import io.descoped.dc.api.query.QueryLanguage;
+import io.descoped.dc.core.fetch.FetchCodes;
 import io.descoped.dc.core.fetch.FetcherProviders;
+import io.descoped.dc.core.journey.JourneyCodes;
 import io.descoped.dc.core.language.TestFeatures;
 import io.descoped.dc.core.query.QueryLanguages;
 import io.descoped.dc.core.signing.SignerProviders;
+import io.descoped.dc.core.value.FunctionCodes;
 import io.descoped.dc.core.value.FunctionProviders;
 import io.descoped.dc.dsl.language.SpecCodes;
 import org.junit.jupiter.api.Test;
 
+import java.io.IOException;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -211,5 +222,53 @@ class TextTableTest {
         assertEquals(List.of(SpecCodes.NOT_IN_USES), diagnostics.stream().map(Diagnostic::code).toList());
         assertEquals("The call sign.hmac: sign is a provider of functions the uses of the specification does not"
                 + " name: name it with its version, sign 1.2", diagnostics.getFirst().message());
+    }
+
+    // a journey through a fetcher without sessions is refused; one with sessions passes; http is never named
+    @Test
+    void theFetcherOfAJourneyOffersSessions() {
+        QueryLanguages languages = QueryLanguages.installed();
+        FunctionProviders functions = FunctionProviders.of(List.of());
+        TextTable table = new TextTable(languages, functions, SignerProviders.of(List.of()),
+                FetcherProviders.of(List.of(new Provider("plain", false), new Provider("sessions", true))),
+                Set.of("api", "journey", "plain", "sessions"), TestFeatures.of(languages, functions));
+        StepAddress at = StepAddress.of("login");
+        table.session(at, new Fetch("sessions", Map.of()), false);
+        assertEquals(List.of(), table.diagnostics());
+        table.session(at, new Fetch("plain", Map.of()), false);
+        table.session(at, new Fetch("http", Map.of()), false);
+        table.session(at, new Fetch("other", Map.of()), false);
+        assertEquals(List.of(JourneyCodes.NO_SESSIONS + " login fetch", FetchCodes.UNKNOWN + " login fetch",
+                        SpecCodes.NOT_IN_USES + " login fetch"),
+                table.diagnostics().stream().map(diagnostic -> diagnostic.code() + " " + diagnostic.address() + " "
+                        + diagnostic.field()).toList());
+    }
+
+    private record Provider(String name, boolean sessions) implements FetcherProvider {
+
+        @Override
+        public FeatureVersion version() {
+            return FeatureVersion.of(1);
+        }
+
+        @Override
+        public String meaning() {
+            return "A fetcher of the test.";
+        }
+
+        @Override
+        public List<FetcherOption> options() {
+            return List.of();
+        }
+
+        @Override
+        public Fetcher open(FetcherContext context) {
+            return new Fetcher() {
+                @Override
+                public Fetched fetch(FetchRequest request) throws IOException {
+                    throw new IOException("the test fetches nothing");
+                }
+            };
+        }
     }
 }

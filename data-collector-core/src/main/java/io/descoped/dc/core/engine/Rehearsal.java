@@ -1,7 +1,6 @@
 package io.descoped.dc.core.engine;
 
 import io.descoped.dc.api.model.api.Call;
-import io.descoped.dc.core.crawl.CrawlRecord;
 import io.descoped.dc.core.http.Request;
 import io.descoped.dc.core.limits.HostRules;
 
@@ -14,7 +13,7 @@ import java.util.Map;
 import java.util.concurrent.atomic.AtomicReference;
 
 /**
- * What a dry run of one page records of the engine ({@link ModelEngine#rehearse(String, Map)}): the positions of the
+ * What a dry run of one page records of the engine ({@code ModelEngine.rehearse} of the executor): the positions of the
  * page's items, in the page's order (of a crawl, its one entry's), what became of a crawl's entry, each call a step makes, which is told here in place of running the called function,
  * the URL of each request made, as a dry run shows it, the headers dc would add to it, and what the text says of each
  * host as the run filled it in.
@@ -36,14 +35,32 @@ public final class Rehearsal implements Page.Listener {
     }
 
     /**
-     * What became of the one entry of a crawl's dry run: its record, as a run writes it, and what its page says.
+     * What became of the one entry of a crawl's dry run, as the record a run writes says it, and what its page says.
      *
-     * @param crawlRecord the entry's record, its links with their fates among them; a dry run reads no robots.txt,
-     *                    so no link is disallowed
-     * @param noindex     whether the page says {@code noindex}, in a robots meta element or an {@code X-Robots-Tag}
-     * @param nofollow    whether the page says {@code nofollow}
+     * @param url        the canonical URL of the entry
+     * @param depth      its depth
+     * @param outcome    the label of what became of it
+     * @param status     the status of the saved response, or {@code null} when it was not read as an answer
+     * @param kind       the kind of its document, or {@code null} when none was read
+     * @param code       the code of a redirect not followed or a body refused, or {@code null}
+     * @param noindex    whether the page says {@code noindex}, in a robots meta element or an {@code X-Robots-Tag}
+     * @param nofollow   whether the page says {@code nofollow}
+     * @param overridden whether the override lifted a directive of its page
+     * @param links      how many links its page has, or {@code null} when they were not read
+     * @param listed     the links its record lists, each with the label of its fate; a dry run reads no robots.txt,
+     *                   so no link is disallowed
      */
-    public record Crawled(CrawlRecord crawlRecord, boolean noindex, boolean nofollow) {
+    public record Crawled(String url, int depth, String outcome, Integer status, String kind, String code,
+                          boolean noindex, boolean nofollow, boolean overridden, Integer links, List<Link> listed) {
+
+        /**
+         * A link of the page and its fate.
+         *
+         * @param url  its canonical URL, or {@code null} when it is no URL of a crawl
+         * @param fate the label of its fate
+         */
+        public record Link(String url, String fate) {
+        }
     }
 
     /**
@@ -96,12 +113,12 @@ public final class Rehearsal implements Page.Listener {
     private record HostLimitsGiven(Map<String, HostRules> rules, String refused) {
     }
 
-    Rehearsal() {
+    public Rehearsal() {
         // filled as the steps run
     }
 
     // a call a step made, told in place of running it
-    void called(Call call, Map<String, Object> variables, Request request, Slot slot) {
+    public void called(Call call, Map<String, Object> variables, Request request, Slot slot) {
         Map<String, Object> arguments = new LinkedHashMap<>();
         call.arguments().keySet().forEach(name -> arguments.put(name, variables.get(name)));
         calls.add(new Called(slot == null ? null : slot.position(), call.target(), arguments, request));
@@ -119,17 +136,17 @@ public final class Rehearsal implements Page.Listener {
     }
 
     // what became of a crawl's entry
-    void crawled(Crawled entry) {
+    public void crawled(Crawled entry) {
         crawled.set(entry);
     }
 
     // what the text says of each host, as the engine filled it in, or why it could not
-    void hostRules(Map<String, HostRules> rules, String why) {
+    public void hostRules(Map<String, HostRules> rules, String why) {
         limits.set(new HostLimitsGiven(Map.copyOf(rules), why));
     }
 
     // what the steps did, once they have ended
-    Outcome outcome(Page page, Boolean ends, String keptPage, RuntimeException failure) {
+    public Outcome outcome(Page page, Boolean ends, String keptPage, RuntimeException failure) {
         Object next = page == null ? null : page.next();
         boolean endOfStream = page != null && page.isEndOfStream();
         Map<Request, String> shown;

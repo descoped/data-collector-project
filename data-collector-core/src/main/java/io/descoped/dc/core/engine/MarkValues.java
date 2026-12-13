@@ -64,7 +64,7 @@ public final class MarkValues {
      * @param value the value, or {@code null}
      * @return the JSON
      */
-    static JsonNode json(Object value) {
+    public static JsonNode json(Object value) {
         JsonNodeFactory nodes = JsonNodeFactory.instance;
         return switch (value) {
             case null -> nodes.nullNode();
@@ -84,7 +84,7 @@ public final class MarkValues {
      * @param node the JSON, or {@code null}
      * @return the value, or {@code null}
      */
-    static Object value(JsonNode node) {
+    public static Object value(JsonNode node) {
         if (node == null || node.isNull() || node.isMissingNode()) {
             return null;
         }

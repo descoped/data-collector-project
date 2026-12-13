@@ -53,8 +53,8 @@ public final class RunFetchers implements AutoCloseable {
      * @param reachable     whether a request a fetcher makes of its own may go to a URL: dc's guard
      * @param queries       the queries of the run, with which a cost line reads the answer to such a request
      */
-    RunFetchers(FetcherProviders providers, ConfigurationMap configuration, Settings settings,
-                Predicate<URI> reachable, QueryRunner queries) {
+    public RunFetchers(FetcherProviders providers, ConfigurationMap configuration, Settings settings,
+                       Predicate<URI> reachable, QueryRunner queries) {
         this.providers = providers;
         this.configuration = configuration;
         this.settings = settings;
@@ -68,7 +68,7 @@ public final class RunFetchers implements AutoCloseable {
      *
      * @param limits the limits of the run
      */
-    void limitedBy(RunLimits limits) {
+    public void limitedBy(RunLimits limits) {
         this.limits.set(limits);
     }
 

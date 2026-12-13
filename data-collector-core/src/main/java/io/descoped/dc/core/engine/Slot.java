@@ -5,12 +5,12 @@ package io.descoped.dc.core.engine;
  * earlier run's entry, and whether it is done. A record dc writes to the page topic has a place in the same order
  * ({@link RecordSlot}).
  */
-sealed class Slot permits RecordSlot {
+public sealed class Slot permits RecordSlot {
 
     /**
      * What a slot's owner is told when the writer has released slots of it.
      */
-    interface Owner {
+    public interface Owner {
         /**
          * The writer released slots of this owner.
          *
@@ -30,7 +30,7 @@ sealed class Slot permits RecordSlot {
         this.owner = owner;
     }
 
-    String position() {
+    public String position() {
         return position;
     }
 
@@ -48,7 +48,7 @@ sealed class Slot permits RecordSlot {
     }
 
     // the item did not run: an earlier run wrote its entry, which is released without being written again
-    void skipped() {
+    public void skipped() {
         skipped = true;
     }
 

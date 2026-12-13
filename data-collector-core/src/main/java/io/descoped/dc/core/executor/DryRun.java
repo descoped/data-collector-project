@@ -19,11 +19,8 @@ import io.descoped.dc.api.model.crawl.Crawl;
 import io.descoped.dc.api.model.journey.Journey;
 import io.descoped.dc.api.plan.PlanException;
 import io.descoped.dc.core.compile.CompiledModel;
-import io.descoped.dc.core.crawl.CrawlRecord;
-import io.descoped.dc.core.crawl.Links;
 import io.descoped.dc.core.credential.CredentialStore;
 import io.descoped.dc.core.engine.EngineEvents;
-import io.descoped.dc.core.engine.ModelEngine;
 import io.descoped.dc.core.engine.Rehearsal;
 import io.descoped.dc.core.engine.Secrets;
 import io.descoped.dc.core.engine.TopicState;
@@ -404,12 +401,9 @@ public final class DryRun {
         if (crawled == null) {
             return null;
         }
-        CrawlRecord written = crawled.crawlRecord();
-        Links links = written.links();
-        return new CrawledEntry(written.entry().url(), written.entry().depth(), written.outcome().label(),
-                written.status(), written.kind(), written.code(), crawled.noindex(), crawled.nofollow(),
-                written.overridden(), links == null ? null : links.total(), links == null ? List.of()
-                : links.listed().stream().map(link -> new CrawledLink(link.url(), link.fate().label())).toList(),
+        return new CrawledEntry(crawled.url(), crawled.depth(), crawled.outcome(), crawled.status(), crawled.kind(),
+                crawled.code(), crawled.noindex(), crawled.nofollow(), crawled.overridden(), crawled.links(),
+                crawled.listed().stream().map(link -> new CrawledLink(link.url(), link.fate())).toList(),
                 ROBOTS_NOT_READ);
     }
 

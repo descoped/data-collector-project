@@ -15,7 +15,6 @@ import io.descoped.dc.core.compile.ParameterValues;
 import io.descoped.dc.core.content.ObservedContentStore;
 import io.descoped.dc.core.credential.CredentialStore;
 import io.descoped.dc.core.engine.EngineEvents;
-import io.descoped.dc.core.engine.ModelEngine;
 import io.descoped.dc.core.engine.Settings;
 import io.descoped.dc.core.engine.TopicState;
 import io.descoped.dc.core.http.AddressGuard;

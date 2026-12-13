@@ -24,7 +24,7 @@ import io.descoped.dc.api.model.journey.TypeSecret;
 import io.descoped.dc.api.model.journey.WaitFor;
 import io.descoped.dc.api.plan.Diagnostic;
 import io.descoped.dc.api.plan.StepAddress;
-import io.descoped.dc.core.compile.HiddenValues;
+import io.descoped.dc.core.value.HiddenValues;
 
 import java.util.ArrayList;
 import java.util.List;

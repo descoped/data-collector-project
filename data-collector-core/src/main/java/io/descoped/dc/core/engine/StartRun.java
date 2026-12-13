@@ -7,7 +7,8 @@ import java.util.Map;
 
 /**
  * The run of the start function of a specification when it is not api's own: the crawl, the journey or the
- * connector's walk of the specification, which each feature runs in its own code. {@link Functions} calls it and holds no class of a feature.
+ * connector's walk of the specification, which each feature runs in its own code. {@code Functions}, in {@code api},
+ * calls it and holds no class of a feature.
  */
 public interface StartRun {
 

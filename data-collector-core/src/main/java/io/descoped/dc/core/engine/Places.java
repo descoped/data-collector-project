@@ -11,11 +11,11 @@ import java.util.concurrent.Semaphore;
  * order they are asked for. The places belong to one run: a place taken for an item that never started, because the
  * run was failing, ends with the run.
  */
-final class Places {
+public final class Places {
 
     private final Semaphore places;
 
-    Places(int count) {
+    public Places(int count) {
         this.places = new Semaphore(count, true);
     }
 
@@ -24,7 +24,7 @@ final class Places {
      *
      * @throws RunFailedException when the thread is interrupted while it waits; its interrupt status is kept
      */
-    void take() {
+    public void take() {
         try {
             places.acquire();
         } catch (InterruptedException e) {
@@ -36,7 +36,7 @@ final class Places {
     /**
      * Gives a place back.
      */
-    void give() {
+    public void give() {
         places.release();
     }
 }

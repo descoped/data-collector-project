@@ -74,8 +74,8 @@ public final class Origins {
      * @param written    the hosts the URLs of the requests write in full ({@link #written}), in lower case
      * @param ownOnly    the logins whose session goes only to the origins they list ({@link #ofItsOwnOnly})
      */
-    Origins(String source, List<Login> logins, Values values, Map<String, Object> parameters, Set<String> limited,
-            Set<String> written, Set<String> ownOnly) {
+    public Origins(String source, List<Login> logins, Values values, Map<String, Object> parameters,
+                   Set<String> limited, Set<String> written, Set<String> ownOnly) {
         this.source = Origin.of(source);
         logins.forEach(login -> this.logins.put(login.id(), login));
         this.values = values;
@@ -92,7 +92,7 @@ public final class Origins {
      * @param model the specification
      * @return the ids of the logins
      */
-    static Set<String> ofItsOwnOnly(Specification model) {
+    public static Set<String> ofItsOwnOnly(Specification model) {
         Set<String> ownOnly = new LinkedHashSet<>();
         for (Function function : model.functions().values()) {
             if (function instanceof Connector connector) {
@@ -127,7 +127,7 @@ public final class Origins {
      * @param model the specification
      * @return the hosts
      */
-    static Set<String> written(Specification model) {
+    public static Set<String> written(Specification model) {
         List<Value> urls = new ArrayList<>();
         for (Function function : model.functions().values()) {
             switch (function) {
@@ -230,7 +230,7 @@ public final class Origins {
      * @param url the URL, filled in
      * @return {@code true} when it does
      */
-    boolean named(String url) {
+    public boolean named(String url) {
         String host = host(url);
         if (host == null) {
             return false;
@@ -293,7 +293,7 @@ public final class Origins {
      * @return {@code true} when they may
      * @throws RunFailedException when an origin the login lists is not one
      */
-    boolean forLogin(String login, String url) {
+    public boolean forLogin(String login, String url) {
         if (toSource(url) && !ownOnly.contains(login)) {
             return true;
         }

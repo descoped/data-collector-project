@@ -26,8 +26,8 @@ import java.util.concurrent.ConcurrentHashMap;
  * A listing as a run reaches it: an {@code items} step, of a feed (many pages) or of a request function or a journey
  * (one page, a list). Its positions are the keys of its items. A listing runs once a run on its call path (an items
  * step under items is refused), so its key is the hash of its kind and its call path from the start function
- * ({@link Frame#path()}); the values its function reads (the hash of its parameters, as {@link #values} gives it) are a
- * field of its records.
+ * (the path of its frame, {@code Frame.path()} in {@code api}); the values its function reads (the hash of its
+ * parameters, as {@link #values} gives it) are a field of its records.
  * <p>
  * A pass of a listing is one traversal of it from its start to its end, possibly over several runs. It writes a
  * {@code pass} record before its first entry and an {@code end} record after its last; a feed writes a {@code page}
@@ -63,17 +63,17 @@ import java.util.concurrent.ConcurrentHashMap;
  * A listing that a feed's page calls outside its items step runs once for each page, on one call path: its pages share
  * one key, and a later run skips by the records of the last of them (an odd behaviour of the engine).
  */
-final class Listing {
+public final class Listing {
 
     /**
      * The kind of a feed's listing.
      */
-    static final String FEED = "feed";
+    public static final String FEED = "feed";
 
     /**
      * The kind of a list: the items of a request function or a journey.
      */
-    static final String LIST = "list";
+    public static final String LIST = "list";
 
     // the most positions a page or a list's end lists as released; past it, one read again skips up to its last entry
     static final int MOST_RELEASED = 10_000;
@@ -101,7 +101,7 @@ final class Listing {
     /**
      * How a pass of a listing starts.
      */
-    enum From {
+    public enum From {
         /**
          * A new pass from the start.
          */
@@ -178,7 +178,7 @@ final class Listing {
      * @return the listing
      * @throws InterruptedException when the thread is interrupted while a replaced pass is read back
      */
-    static Listing of(String kind, String path, String function, String values, TopicState state)
+    public static Listing of(String kind, String path, String function, String values, TopicState state)
             throws InterruptedException {
         String key = key(kind, path);
         ObjectNode summary = state.summary(key);
@@ -274,7 +274,7 @@ final class Listing {
      * @param path the call path of its function
      * @return the key, 16 hex digits
      */
-    static String key(String kind, String path) {
+    public static String key(String kind, String path) {
         return MarkValues.key(kind, path);
     }
 
@@ -306,8 +306,8 @@ final class Listing {
      * @param masking    what tells a secret name
      * @return the hash ({@link MarkValues#hash})
      */
-    static String values(List<String> parameters, Map<String, List<Value>> headers, Map<String, Object> variables,
-                         Masking masking) {
+    public static String values(List<String> parameters, Map<String, List<Value>> headers,
+                                Map<String, Object> variables, Masking masking) {
         Set<String> underASecret = new HashSet<>();
         headers.forEach((header, headerValues) -> {
             if (masking.isSecret(header)) {
@@ -323,11 +323,11 @@ final class Listing {
         return MarkValues.hash(read);
     }
 
-    String key() {
+    public String key() {
         return key;
     }
 
-    From from() {
+    public From from() {
         return from;
     }
 
@@ -336,7 +336,7 @@ final class Listing {
      *
      * @return the values by name; empty for none
      */
-    Map<String, Object> carried() {
+    public Map<String, Object> carried() {
         return Collections.unmodifiableMap(carried);
     }
 
@@ -346,7 +346,7 @@ final class Listing {
      *
      * @param now the time now, from the worker's clock
      */
-    void starts(Instant now) {
+    public void starts(Instant now) {
         if (from != From.RESUMES || started == null) {
             started = now;
         }
@@ -357,7 +357,7 @@ final class Listing {
      *
      * @return the time, or {@code null} for a feed that does not carry it
      */
-    Instant started() {
+    public Instant started() {
         return started;
     }
 
@@ -369,7 +369,7 @@ final class Listing {
      * @param state what the run read when it started
      * @throws InterruptedException when the thread is interrupted while it reads
      */
-    void overlaps(TopicState state) throws InterruptedException {
+    public void overlaps(TopicState state) throws InterruptedException {
         if (from == From.CARRIED && summary != null) {
             replaced.addAll(state.releasedSince(summary.get(PageTopic.PASS_AT), key));
         }
@@ -379,7 +379,7 @@ final class Listing {
      * Makes a feed with a restart line keep the paging value its pass started at in every record of the pass, so that
      * a pass that goes on knows where to start over.
      */
-    void keepsStart() {
+    public void keepsStart() {
         keepsStart = true;
     }
 
@@ -388,7 +388,7 @@ final class Listing {
      *
      * @return the value, or {@code null} when none is kept
      */
-    Object passStart() {
+    public Object passStart() {
         return passStart;
     }
 
@@ -398,7 +398,7 @@ final class Listing {
      *
      * @return whether it does
      */
-    boolean fromEarlierPass() {
+    public boolean fromEarlierPass() {
         return from == From.END || from == From.CARRIED || from == From.RESUMES;
     }
 
@@ -415,7 +415,8 @@ final class Listing {
      * @return the new pass's listing
      * @throws InterruptedException when the thread is interrupted while the replaced pass is read back
      */
-    Listing restart(int refused, TopicState state, boolean fromPassStart, Instant now) throws InterruptedException {
+    public Listing restart(int refused, TopicState state, boolean fromPassStart,
+                           Instant now) throws InterruptedException {
         Listing restarted = new Listing(kind, key, function, values, null, From.RESTART);
         restarted.status = refused;
         restarted.keepsStart = keepsStart;
@@ -436,7 +437,7 @@ final class Listing {
      *
      * @return whether it starts a pass
      */
-    boolean startsPass() {
+    public boolean startsPass() {
         return from != From.RESUMES;
     }
 
@@ -447,7 +448,7 @@ final class Listing {
      *
      * @return the value, or {@code null} when the feed starts from its start
      */
-    Object firstPage() {
+    public Object firstPage() {
         if (summary == null) {
             return null;
         }
@@ -467,7 +468,7 @@ final class Listing {
      * @param positions the page's positions, in its order
      * @return the positions skipped
      */
-    synchronized Set<String> skips(List<String> positions) {
+    public synchronized Set<String> skips(List<String> positions) {
         Set<String> skip = new LinkedHashSet<>();
         if (first) {
             first = false;
@@ -489,7 +490,7 @@ final class Listing {
      * @param page a feed's first paging value; none for a list
      * @return the record
      */
-    PageRecord pass(Object page) {
+    public PageRecord pass(Object page) {
         ObjectNode fields = common();
         fields.put(FROM, from.text());
         if (started != null) {
@@ -527,7 +528,7 @@ final class Listing {
      * @param page the page
      * @return the record
      */
-    synchronized PageRecord page(Page page) {
+    public synchronized PageRecord page(Page page) {
         ObjectNode fields = common();
         fields.set(PAGE, MarkValues.json(page.value()));
         fields.set(NEXT, MarkValues.json(page.ends() ? null : page.next()));
@@ -550,7 +551,7 @@ final class Listing {
      * @param ending the page the pass ended at
      * @return the record
      */
-    synchronized PageRecord end(Page ending) {
+    public synchronized PageRecord end(Page ending) {
         ObjectNode fields = common();
         if (lastPage == null) {
             fields.putNull(PAGE);
@@ -577,7 +578,7 @@ final class Listing {
      * @param positions the positions of the list, in its order
      * @return the record
      */
-    PageRecord end(List<String> positions) {
+    public PageRecord end(List<String> positions) {
         ObjectNode fields = common();
         fields.put(LAST, positions.getLast());
         ObjectNode endSummary = summary(RecordPosition.END, fields);

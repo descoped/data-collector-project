@@ -17,7 +17,6 @@ import io.descoped.dc.api.model.journey.Journey;
 import io.descoped.dc.api.observer.FunctionEvent;
 import io.descoped.dc.api.observer.RunEvent;
 import io.descoped.dc.api.observer.WorkerEvent;
-import io.descoped.dc.core.engine.ModelEngine;
 import io.descoped.dc.core.engine.Settings;
 import io.descoped.dc.core.engine.TopicState;
 import io.descoped.dc.core.http.Client;

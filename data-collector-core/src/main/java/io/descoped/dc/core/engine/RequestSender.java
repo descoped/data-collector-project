@@ -13,7 +13,6 @@ import io.descoped.dc.api.model.api.Method;
 import io.descoped.dc.api.model.api.Retry;
 import io.descoped.dc.api.model.api.Signer;
 import io.descoped.dc.api.signing.SignedRequest;
-import io.descoped.dc.core.crawl.CanonicalUrl;
 import io.descoped.dc.core.credential.CredentialStore;
 import io.descoped.dc.core.document.DecodingBodyHandler;
 import io.descoped.dc.core.document.DocumentKind;
@@ -76,19 +75,19 @@ import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 import java.util.function.Function;
+import java.util.function.Predicate;
 import java.util.function.Supplier;
 import java.util.stream.Stream;
 
 /**
  * Sends one request of a function: the headers (the source's, filled in from the specification's parameters, or else
- * the worker's as given, then those
- * of the request's login ({@link Logins}), then the request's own, filled in), the URL filled in, and, when it then
- * starts with {@code /}, after the source's URL, the body made once. An attempt that
- * fails (no answer in time, a refused connection, an answer {@code accept} does not take) is tried again after a nap,
- * up to the configured count; then the request fails with "No response received", the last failure its cause. With
- * {@code retry while}, the request is sent again after the rule's wait while its answer has the rule's status, with no
- * limit. A request whose answer does not come in time is cancelled. Every wait ends when the thread is interrupted,
- * and an interrupted attempt is not tried again.
+ * the worker's as given, then those of the request's login ({@link LoginSessions}), then the request's own, filled
+ * in), the URL filled in, and, when it then starts with {@code /}, after the source's URL, the body made once. An
+ * attempt that fails (no answer in time, a refused connection, an answer {@code accept} does not take) is tried again
+ * after a nap, up to the configured count; then the request fails with "No response received", the last failure its
+ * cause. With {@code retry while}, the request is sent again after the rule's wait while its answer has the rule's
+ * status, with no limit. A request whose answer does not come in time is cancelled. Every wait ends when the thread is
+ * interrupted, and an interrupted attempt is not tried again.
  * <p>
  * The credentials of the source go only to the origins they are for ({@link Origins}): the source's headers (or the
  * worker's in their place) and its signer only to the origin of the source's URL; a login's headers to that origin and
@@ -247,7 +246,7 @@ public final class RequestSender {
     private final Values values;
     private final RequestBodies bodies;
     private final QueryRunner queries;
-    private final Logins logins;
+    private final LoginSessions logins;
     private final Credentials credentials;
     private final EngineEvents events;
     private final Shown shown;
@@ -267,7 +266,7 @@ public final class RequestSender {
      * @param source    the URL of the source, masked, or {@code null} when the specification has none
      * @param secrets   the secrets
      */
-    record Shown(Rehearsal rehearsal, String source, Secrets secrets) {
+    public record Shown(Rehearsal rehearsal, String source, Secrets secrets) {
     }
 
     /**
@@ -278,14 +277,14 @@ public final class RequestSender {
      * @param signing      what calls a signer
      * @param secrets      the origins each secret is bound to, which a request that reads it must go to
      */
-    record Credentials(Origins origins, Signer sourceSigner, RequestSigning signing, CredentialStore secrets) {
+    public record Credentials(Origins origins, Signer sourceSigner, RequestSigning signing, CredentialStore secrets) {
     }
 
-    RequestSender(Client client, Settings settings, String source, Map<String, List<Value>> sourceHeaders,
-                  Map<String, Object> parameters, Map<String, List<String>> workerHeaders, Values values,
-                  RequestBodies bodies, QueryRunner queries, Logins logins, Credentials credentials,
-                  EngineEvents events, Shown shown, RunLimits limits, RunFetchers fetchers, AddressGuard guard,
-                  Secrets secrets) {
+    public RequestSender(Client client, Settings settings, String source, Map<String, List<Value>> sourceHeaders,
+                         Map<String, Object> parameters, Map<String, List<String>> workerHeaders, Values values,
+                         RequestBodies bodies, QueryRunner queries, LoginSessions logins, Credentials credentials,
+                         EngineEvents events, Shown shown, RunLimits limits, RunFetchers fetchers, AddressGuard guard,
+                         Secrets secrets) {
         this.client = client;
         this.settings = settings;
         this.source = source;
@@ -316,8 +315,8 @@ public final class RequestSender {
      * @param toFile    whether the body goes to a temporary file, for an item stream
      * @return the answer, accepted
      */
-    Fetched send(io.descoped.dc.api.model.api.Request function, String accept, Map<String, Object> variables, Retry retry,
-                 boolean toFile) {
+    public Fetched send(io.descoped.dc.api.model.api.Request function, String accept, Map<String, Object> variables,
+                        Retry retry, boolean toFile) {
         return send(function, accept, variables, retry, toFile, null);
     }
 
@@ -332,8 +331,8 @@ public final class RequestSender {
      * @param retry     the {@code retry while} rule it follows, or {@code null}
      * @return the answer, accepted, its body in memory
      */
-    Fetched sendForJourney(io.descoped.dc.api.model.api.Request function, String accept,
-                           Map<String, Object> variables, Retry retry) {
+    public Fetched sendForJourney(io.descoped.dc.api.model.api.Request function, String accept,
+                                  Map<String, Object> variables, Retry retry) {
         return send(function, accept, variables, retry, false, null);
     }
 
@@ -348,8 +347,8 @@ public final class RequestSender {
      * @param cookies   the cookies of the login, so far
      * @return the answer, accepted
      */
-    Fetched sendForLogin(io.descoped.dc.api.model.api.Request function, String accept, Map<String, Object> variables,
-                         Retry retry, LoginCookies cookies) {
+    public Fetched sendForLogin(io.descoped.dc.api.model.api.Request function, String accept,
+                                Map<String, Object> variables, Retry retry, LoginSessions.Cookies cookies) {
         return send(function, accept, variables, retry, false, cookies);
     }
 
@@ -366,8 +365,8 @@ public final class RequestSender {
      * @return the answer, accepted
      * @throws RefusedAnswerException when it is answered with a status that is not tried again
      */
-    Fetched sendForOAuth(io.descoped.dc.api.model.api.Request function, Supplier<OAuthAttempt> attempts,
-                         Client via, Refreshing refreshing) {
+    public Fetched sendForOAuth(io.descoped.dc.api.model.api.Request function, Supplier<OAuthAttempt> attempts,
+                                Client via, Refreshing refreshing) {
         OAuthAttempt attempt = attempts.get();
         Prepared prepared = prepare(function, AcceptDefaults.JSON, attempt.variables(), true, attempt.form());
         prepared.via = via;
@@ -381,7 +380,7 @@ public final class RequestSender {
      * @param form      the form of a token request, encoded, which is sent as its body and wiped when the attempt is
      *                  over; {@code null} for a request without one
      */
-    record OAuthAttempt(Map<String, Object> variables, byte[] form) {
+    public record OAuthAttempt(Map<String, Object> variables, byte[] form) {
 
         /**
          * Whether another attempt has the same variables and form; the form, which holds secrets, is compared in
@@ -432,15 +431,15 @@ public final class RequestSender {
      *                  before it renders, whose answer has no body
      * @param conditions the headers a recrawl asks with, at the one URL they were given for, or {@code null}
      */
-    record Crawling(Function<String, String> hop, int redirects, boolean sized, boolean head,
+    public record Crawling(Function<String, String> hop, int redirects, boolean sized, boolean head,
                     Conditions conditions) {
 
-        Crawling(Function<String, String> hop, int redirects, boolean sized, boolean head) {
+        public Crawling(Function<String, String> hop, int redirects, boolean sized, boolean head) {
             this(hop, redirects, sized, head, null);
         }
 
         // the same, asked with the conditions, or as it is without
-        Crawling conditional(Conditions given) {
+        public Crawling conditional(Conditions given) {
             return given == null ? this : new Crawling(hop, redirects, sized, head, given);
         }
     }
@@ -452,8 +451,9 @@ public final class RequestSender {
      *
      * @param url     the canonical URL whose representation they are of
      * @param headers the headers, by name
+     * @param at      whether a hop goes to that URL: its URL in the crawl's canonical form is it
      */
-    record Conditions(String url, Map<String, String> headers) {
+    public record Conditions(String url, Map<String, String> headers, Predicate<String> at) {
     }
 
     private static final Set<String> CONDITIONS = Set.of("if-none-match", "if-modified-since");
@@ -464,7 +464,7 @@ public final class RequestSender {
      *
      * @return {@code true} when it does
      */
-    boolean writesConditions() {
+    public boolean writesConditions() {
         return Stream.concat(sourceHeaders.keySet().stream(), workerHeaders.keySet().stream())
                 .anyMatch(name -> CONDITIONS.contains(name.toLowerCase(Locale.ROOT)));
     }
@@ -472,12 +472,12 @@ public final class RequestSender {
     /**
      * The code of a redirect of a crawl's request that leaves what the crawl allows.
      */
-    static final String LEFT_SCOPE = "crawl.left-scope";
+    public static final String LEFT_SCOPE = "crawl.left-scope";
 
     /**
      * The code of a redirect of a crawl's request to a URL its {@code robots.txt} disallows, with no override.
      */
-    static final String DISALLOWED = "crawl.disallowed";
+    public static final String DISALLOWED = "crawl.disallowed";
 
     /**
      * Sends a request of a crawl ({@link Crawling}).
@@ -489,13 +489,13 @@ public final class RequestSender {
      * @param toFile    whether the body goes to a temporary file
      * @return the answer
      */
-    Fetched sendForCrawl(io.descoped.dc.api.model.api.Request function, Map<String, Object> variables, String accept,
-                         Crawling crawling, boolean toFile) {
+    public Fetched sendForCrawl(io.descoped.dc.api.model.api.Request function, Map<String, Object> variables,
+                                String accept, Crawling crawling, boolean toFile) {
         Prepared prepared = null;
         try {
             prepared = prepare(function, accept, variables, false);
             prepared.crawling = crawling;
-            Logins.Session session = function.login() == null ? null : logins.session(function.login(), this);
+            LoginSessions.Session session = function.login() == null ? null : logins.session(function.login(), this);
             Request request = first(prepared, session);
             return fetch(prepared, request, session, null, toFile
                     ? new TempFileBodyHandler(settings.maxStreamBytes(), Settings.MAX_STREAM_BYTES) : null, null);
@@ -515,7 +515,7 @@ public final class RequestSender {
      * @param url   the URL as the walk gave it
      * @return whether it may
      */
-    boolean connectorMayGo(String login, String url) {
+    public boolean connectorMayGo(String login, String url) {
         if (url.startsWith("/")) {
             return source != null && (login == null || credentials.origins().sourceTakes(login));
         }
@@ -539,16 +539,16 @@ public final class RequestSender {
      * @param toFile    whether the body goes to a temporary file, at most {@code data.collector.http.max-stream-bytes}
      * @return the answer
      */
-    Fetched sendForConnector(io.descoped.dc.api.model.api.Request function, Map<String, Object> variables,
-                             Set<String> hidden, Set<String> hiddenHeaders, boolean head, RequestBodies.Body body,
-                             boolean toFile) {
+    public Fetched sendForConnector(io.descoped.dc.api.model.api.Request function, Map<String, Object> variables,
+                                    Set<String> hidden, Set<String> hiddenHeaders, boolean head,
+                                    RequestBodies.Body body, boolean toFile) {
         Prepared prepared = null;
         try {
             prepared = prepare(function, AcceptDefaults.ANY, variables, false, body);
             prepared.head = head;
             prepared.hidden = Set.copyOf(hidden);
             prepared.masking = settings.masking().withSecretHeaders(hiddenHeaders);
-            Logins.Session session = function.login() == null ? null : logins.session(function.login(), this);
+            LoginSessions.Session session = function.login() == null ? null : logins.session(function.login(), this);
             Request request = first(prepared, session);
             return fetch(prepared, request, session, null, toFile
                     ? new TempFileBodyHandler(settings.maxStreamBytes(), Settings.MAX_STREAM_BYTES) : null, null);
@@ -573,7 +573,7 @@ public final class RequestSender {
      * @param used what the issuer may have used, for a failure: {@code the refresh token 'name'}, never a value
      * @param lock the lock of the renewal, or {@code null} for a code or a refresh token only this run holds
      */
-    record Refreshing(String used, Renewals.Held lock) {
+    public record Refreshing(String used, Renewals.Held lock) {
     }
 
     /**
@@ -584,7 +584,7 @@ public final class RequestSender {
      * @param failure the failure
      * @return the text, such as {@code RunFailedException <- FetchFailedException: The browser answered ...}
      */
-    static String failure(Throwable failure) {
+    public static String failure(Throwable failure) {
         // the most characters of a fetcher's reason that a log shows
         int most = 300;
         StringBuilder text = new StringBuilder();
@@ -636,7 +636,7 @@ public final class RequestSender {
 
     // ofALogin: the cookies of the login a request of a login is of, or null for a request of a function
     private Fetched send(io.descoped.dc.api.model.api.Request function, String accept, Map<String, Object> variables,
-                         Retry retry, boolean toFile, LoginCookies ofALogin) {
+                         Retry retry, boolean toFile, LoginSessions.Cookies ofALogin) {
         Prepared prepared = null;
         try {
             prepared = prepare(function, accept, variables, ofALogin != null);
@@ -644,7 +644,7 @@ public final class RequestSender {
                 // the login's cookies go with each hop of the request where their rules and the login allow
                 prepared.cookies = ofALogin;
             }
-            Logins.Session session = function.login() == null ? null : logins.session(function.login(), this);
+            LoginSessions.Session session = function.login() == null ? null : logins.session(function.login(), this);
             Request request = first(prepared, session);
             return fetch(prepared, request, session, retry, toFile && function.method() == Method.GET
                     ? new TempFileBodyHandler(settings.maxStreamBytes(), Settings.MAX_STREAM_BYTES) : null, null);
@@ -680,14 +680,15 @@ public final class RequestSender {
      * @param variables its variables
      * @return the request
      */
-    Request request(io.descoped.dc.api.model.api.Request function, String accept, Map<String, Object> variables) {
+    public Request request(io.descoped.dc.api.model.api.Request function, String accept,
+                           Map<String, Object> variables) {
         Prepared prepared = prepare(function, accept, variables, false);
         return first(prepared, function.login() == null ? null : logins.session(function.login(), this));
     }
 
     // the request as it is first made, told to a dry run with the signer's headers masked; in a run, the secrets its
     // login's headers read must be bound to its origin
-    private Request first(Prepared prepared, Logins.Session session) {
+    private Request first(Prepared prepared, LoginSessions.Session session) {
         if (shown == null) {
             if (session != null) {
                 requireBound(session.secrets(), prepared.url);
@@ -940,12 +941,12 @@ public final class RequestSender {
 
     // the attempts of the request; the file of an item stream is deleted when the request fails; fresh, for a request
     // dc makes for an oauth login, gives its variables and its form anew for each attempt
-    private Fetched fetch(Prepared prepared, Request request, Logins.Session session, Retry retry,
+    private Fetched fetch(Prepared prepared, Request request, LoginSessions.Session session, Retry retry,
                           FileBodyHandler file, Supplier<OAuthAttempt> fresh) {
         return fetch(prepared, request, session, retry, file, fresh, null);
     }
 
-    private Fetched fetch(Prepared prepared, Request request, Logins.Session session, Retry retry,
+    private Fetched fetch(Prepared prepared, Request request, LoginSessions.Session session, Retry retry,
                           FileBodyHandler file, Supplier<OAuthAttempt> fresh, Refreshing refreshing) {
         io.descoped.dc.api.model.api.Request function = prepared.function;
         Attempts attempts = null;
@@ -1078,7 +1079,7 @@ public final class RequestSender {
         // the client of its own a request of an oauth login is sent with, or null for the run's
         private Client via;
         // of a request of a login by requests, in a run: the login's cookies so far; else null
-        private LoginCookies cookies;
+        private LoginSessions.Cookies cookies;
         // of a request of a crawl: how the crawl sends it; else null
         private Crawling crawling;
         // whether a get is sent as a HEAD, each hop too: a connector's HEAD
@@ -1182,12 +1183,12 @@ public final class RequestSender {
         // the headers in the order a hop sends them, without a signature: the body's Content-Type, the source's, the
         // login's, the request's own, the cookies of the login a request of a login is of, then dc's defaults (not in
         // a dry run, which shows the headers the text gives)
-        List<Map.Entry<String, String>> headers(Hop hop, Logins.Session session) {
+        List<Map.Entry<String, String>> headers(Hop hop, LoginSessions.Session session) {
             return headers(hop, session, Set.of());
         }
 
         // the same, without a default of a name the signature gives
-        private List<Map.Entry<String, String>> headers(Hop hop, Logins.Session session, Set<String> signed) {
+        private List<Map.Entry<String, String>> headers(Hop hop, LoginSessions.Session session, Set<String> signed) {
             List<Map.Entry<String, String>> headers = new ArrayList<>();
             if (hop.carriesBody() && body != null && body.contentType() != null) {
                 headers.add(header(CONTENT_TYPE, body.contentType()));
@@ -1204,8 +1205,7 @@ public final class RequestSender {
                 }
             }
             hop.own().forEach(line -> headers.add(line.entry()));
-            if (crawling != null && crawling.conditions() != null
-                    && crawling.conditions().url().equals(CanonicalUrl.of(hop.url()))) {
+            if (crawling != null && crawling.conditions() != null && crawling.conditions().at().test(hop.url())) {
                 crawling.conditions().headers().forEach((name, value) -> headers.add(header(name, value)));
             }
             if (cookies != null) {
@@ -1247,20 +1247,20 @@ public final class RequestSender {
         }
 
         // whether the text gives a hop an Accept: a line of the source, of its login or of the request's own
-        boolean writesAccept(Hop hop, Logins.Session session) {
+        boolean writesAccept(Hop hop, LoginSessions.Session session) {
             return hop.shared() && shared.stream().anyMatch(header -> ACCEPT.equalsIgnoreCase(header.getKey()))
                     || session != null && sets(session.headers().keySet(), ACCEPT)
                     || hop.own().stream().anyMatch(line -> ACCEPT.equalsIgnoreCase(line.name()));
         }
 
         // the request to its own URL with the headers of a session of its login, or without, and the signature last
-        Request build(Logins.Session session, Map<String, String> signature) {
+        Request build(LoginSessions.Session session, Map<String, String> signature) {
             return build(first(), session, signature);
         }
 
         // the request of a hop with the headers of a session of its login, or without, and the signature last; a get
         // of a crawl that asks before it renders is a HEAD
-        Request build(Hop hop, Logins.Session session, Map<String, String> signature) {
+        Request build(Hop hop, LoginSessions.Session session, Map<String, String> signature) {
             Request.Builder builder = Request.newRequestBuilder();
             switch (hop.method()) {
                 case GET -> {
@@ -1282,7 +1282,7 @@ public final class RequestSender {
         }
 
         // the headers that sign a hop of the request as it will be sent with the session
-        Map<String, String> sign(Hop hop, Logins.Session session, Request request) {
+        Map<String, String> sign(Hop hop, LoginSessions.Session session, Request request) {
             Map<String, List<String>> headers = new LinkedHashMap<>();
             headers(hop, session).forEach(header -> headers.computeIfAbsent(header.getKey(), _ -> new ArrayList<>())
                     .add(header.getValue()));
@@ -1309,7 +1309,7 @@ public final class RequestSender {
         private int answered = -1;
         // the request as last sent, and the session of its login it was sent with
         private Request request;
-        private Logins.Session session;
+        private LoginSessions.Session session;
         // the names of the headers the signature of the exchange sent last gave
         private Set<String> signedNames = Set.of();
         private boolean renewed;
@@ -1339,7 +1339,7 @@ public final class RequestSender {
         private Doc read;
         private Response readOf;
 
-        Attempts(Prepared prepared, Request request, Logins.Session session, Acceptance acceptance, Retry retry,
+        Attempts(Prepared prepared, Request request, LoginSessions.Session session, Acceptance acceptance, Retry retry,
                  FileBodyHandler file, Supplier<OAuthAttempt> fresh, Refreshing refreshing) {
             this.prepared = prepared;
             this.function = prepared.function;
@@ -1585,20 +1585,20 @@ public final class RequestSender {
         // a 401 of a resource that asks for a DPoP nonce (RFC 9449 9: WWW-Authenticate with use_dpop_nonce, and the
         // nonce), the first time; its nonce is kept, and the next proof carries it
         private boolean asksForNonce(Response response) {
-            if (statusless || nonceGiven || shown != null || !sessionSent || session.dpop() == null
+            if (statusless || nonceGiven || shown != null || !sessionSent || !session.bound()
                     || response.statusCode() != UNAUTHORIZED) {
                 return false;
             }
             String nonce = null;
             boolean asks = false;
             for (Map.Entry<String, List<String>> header : response.headers().asMap().entrySet()) {
-                if (Dpop.NONCE_HEADER.equalsIgnoreCase(header.getKey()) && !header.getValue().isEmpty()) {
+                if (LoginSessions.DPOP_NONCE_HEADER.equalsIgnoreCase(header.getKey()) && !header.getValue().isEmpty()) {
                     nonce = header.getValue().getFirst();
                 } else if (WWW_AUTHENTICATE.equalsIgnoreCase(header.getKey())) {
                     asks |= header.getValue().stream().anyMatch(value -> value.contains("use_dpop_nonce"));
                 }
             }
-            return asks && session.dpop().nonce(finalUrl, nonce);
+            return asks && session.nonce(finalUrl, nonce);
         }
 
         // a 401 to a request with a login, which neither its accept nor its retry takes, in a run
@@ -1843,7 +1843,7 @@ public final class RequestSender {
                     sending = prepared.build(hop, withSession ? session : null, Map.of());
                 }
                 signedNames = Set.of();
-                if (shown == null && (hop.signs() || withSession && session.dpop() != null)) {
+                if (shown == null && (hop.signs() || withSession && session.bound())) {
                     sending = signed(hop, sending, withSession);
                     if (first) {
                         request = sending;
@@ -1864,11 +1864,11 @@ public final class RequestSender {
                     // a dry run's saved response is no host's word on dc
                     return response;
                 }
-                if (!statusless && withSession && session.dpop() != null) {
+                if (!statusless && withSession && session.bound()) {
                     // a resource server may give a new DPoP nonce with any answer (RFC 9449 9)
                     response.headers().asMap().forEach((name, given) -> {
-                        if (Dpop.NONCE_HEADER.equalsIgnoreCase(name) && !given.isEmpty()) {
-                            session.dpop().nonce(hop.url(), given.getFirst());
+                        if (LoginSessions.DPOP_NONCE_HEADER.equalsIgnoreCase(name) && !given.isEmpty()) {
+                            session.nonce(hop.url(), given.getFirst());
                         }
                     });
                 }
@@ -2014,12 +2014,12 @@ public final class RequestSender {
         private Request signed(Hop hop, Request sending, boolean withSession) {
             try {
                 Map<String, String> added = new LinkedHashMap<>();
-                Logins.Session sent = withSession ? session : null;
+                LoginSessions.Session sent = withSession ? session : null;
                 if (hop.signs()) {
                     added.putAll(prepared.sign(hop, sent, sending));
                 }
-                if (sent != null && sent.dpop() != null) {
-                    added.put(Dpop.HEADER, sent.proof(hop.method().name(), hop.url()));
+                if (sent != null && sent.bound()) {
+                    added.put(LoginSessions.DPOP_HEADER, sent.proof(hop.method().name(), hop.url()));
                 }
                 signedNames = added.keySet();
                 return prepared.build(hop, sent, added);

@@ -23,6 +23,7 @@ import io.descoped.dc.api.model.journey.SelectOption;
 import io.descoped.dc.api.model.journey.TypeSecret;
 import io.descoped.dc.api.model.journey.WaitFor;
 import io.descoped.dc.api.plan.Origin;
+import io.descoped.dc.core.auth.Logins;
 import io.descoped.dc.core.credential.CredentialStore;
 import io.descoped.dc.core.credential.TypedSecret;
 import io.descoped.dc.core.document.DocumentKind;
@@ -30,14 +31,12 @@ import io.descoped.dc.core.document.ResponseRefusedException;
 import io.descoped.dc.core.engine.Doc;
 import io.descoped.dc.core.engine.Fetched;
 import io.descoped.dc.core.engine.FetchedResponse;
-import io.descoped.dc.core.engine.Logins;
 import io.descoped.dc.core.engine.Origins;
 import io.descoped.dc.core.engine.RequestSender;
 import io.descoped.dc.core.engine.RunControl;
 import io.descoped.dc.core.engine.RunFetchers;
 import io.descoped.dc.core.engine.Settings;
 import io.descoped.dc.core.engine.StartRun;
-import io.descoped.dc.core.executor.TerminationException;
 import io.descoped.dc.core.http.Headers;
 import io.descoped.dc.core.util.ConfigurationMap;
 import io.descoped.dc.core.value.Values;
@@ -196,9 +195,9 @@ public final class JourneyRun implements StartRun {
      *                            name or address, or the application's destination check refuses it
      */
     public static JourneyRun of(Specification model, Journey journey, String source, ConfigurationMap configuration,
-                         Values values, Map<String, Object> parameters, Settings settings, RunFetchers fetchers,
-                         Logins logins, Origins origins, CredentialStore credentials, RunControl control,
-                         Consumer<String> reach) {
+                                Values values, Map<String, Object> parameters, Settings settings, RunFetchers fetchers,
+                                Logins logins, Origins origins, CredentialStore credentials, RunControl control,
+                                Consumer<String> reach) {
         if (!(journey.walk() instanceof InBrowser browser)) {
             throw new IllegalArgumentException("The journey " + journey.id() + " walks by requests, not in a"
                     + " browser");
@@ -262,8 +261,8 @@ public final class JourneyRun implements StartRun {
      *
      * @param sender what sends the requests of a login through the journey
      * @return the page, as a function's response
-     * @throws RunFailedException   when a step fails, or does not end within its deadline
-     * @throws TerminationException when the run was stopped
+     * @throws RunFailedException when a step fails, or does not end within its deadline
+     * @throws io.descoped.dc.core.executor.TerminationException when the run was stopped
      */
     @Override
     public Fetched run(RequestSender sender) {

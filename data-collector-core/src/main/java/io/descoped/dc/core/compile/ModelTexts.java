@@ -51,6 +51,7 @@ import io.descoped.dc.core.query.QueryLanguages;
 import io.descoped.dc.core.security.Masking;
 import io.descoped.dc.core.signing.SignerProviders;
 import io.descoped.dc.core.util.ConfigurationMap;
+import io.descoped.dc.core.value.FunctionCodes;
 import io.descoped.dc.core.value.FunctionProviders;
 
 import java.util.LinkedHashSet;

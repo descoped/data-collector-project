@@ -38,7 +38,7 @@ import java.util.function.Consumer;
  * copy ({@link InPlace}), and the request that sends them wipes them when it is over ({@link Body#wipe}). A multipart
  * body is its publisher's: its parts are copies it keeps, which cannot be wiped.
  */
-final class RequestBodies {
+public final class RequestBodies {
 
     private static final String FORM = "application/x-www-form-urlencoded";
     private static final String MULTIPART = "multipart/form-data;boundary=";
@@ -46,7 +46,7 @@ final class RequestBodies {
 
     private final Values values;
 
-    RequestBodies(Values values) {
+    public RequestBodies(Values values) {
         this.values = values;
     }
 
@@ -195,7 +195,7 @@ final class RequestBodies {
      * @param contentType its {@code Content-Type}
      * @return the body
      */
-    static Body raw(byte[] bytes, String contentType) {
+    public static Body raw(byte[] bytes, String contentType) {
         return new Body(new InPlace(bytes), contentType, bytes);
     }
 

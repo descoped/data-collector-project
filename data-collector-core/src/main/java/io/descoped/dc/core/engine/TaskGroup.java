@@ -9,7 +9,7 @@ package io.descoped.dc.core.engine;
  * Only the thread that opened a group forks into it and joins it. Closing the group cancels what still runs (each
  * such thread is interrupted) and waits until every task has ended, so nothing of a group outlives it.
  */
-final class TaskGroup implements AutoCloseable {
+public final class TaskGroup implements AutoCloseable {
 
     // the failure of a task, carried through the scope's join: the scope's joiner gives its owner one exception type
     private static final class Failed extends RuntimeException {
@@ -37,7 +37,7 @@ final class TaskGroup implements AutoCloseable {
      * @return the group, owned by the calling thread
      */
     @SuppressWarnings("preview")
-    static TaskGroup failFast() {
+    public static TaskGroup failFast() {
         settle();
         return new TaskGroup(java.util.concurrent.StructuredTaskScope.open(
                 java.util.concurrent.StructuredTaskScope.Joiner.<Object, RuntimeException>awaitAllSuccessfulOrThrow(Failed::new)));
@@ -49,7 +49,7 @@ final class TaskGroup implements AutoCloseable {
      * @return the group, owned by the calling thread
      */
     @SuppressWarnings("preview")
-    static TaskGroup independent() {
+    public static TaskGroup independent() {
         settle();
         return new TaskGroup(java.util.concurrent.StructuredTaskScope.open(
                 java.util.concurrent.StructuredTaskScope.Joiner.<Object>allUntil(_ -> false)));
@@ -71,7 +71,7 @@ final class TaskGroup implements AutoCloseable {
      * @param task the task
      */
     @SuppressWarnings("preview")
-    void fork(Runnable task) {
+    public void fork(Runnable task) {
         scope.fork(task);
     }
 
@@ -83,7 +83,7 @@ final class TaskGroup implements AutoCloseable {
      * @throws Error                the error of the first task that failed
      */
     @SuppressWarnings("preview")
-    void join() throws InterruptedException {
+    public void join() throws InterruptedException {
         joining = true;
         try {
             scope.join();

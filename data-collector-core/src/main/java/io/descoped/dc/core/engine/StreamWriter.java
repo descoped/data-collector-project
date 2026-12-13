@@ -40,7 +40,7 @@ import java.util.function.Function;
  * and the pages after it are still read ahead. The page topic numbers each record and gives it the state, under the
  * writer's lock, with the count of messages published before it ({@link PageTopic}).
  */
-final class StreamWriter {
+public final class StreamWriter {
 
     private final ContentStore contentStore;
     private final String topic;
@@ -54,8 +54,8 @@ final class StreamWriter {
     // the messages the run has published to the topic: where each record is in the stream
     private long published;
 
-    StreamWriter(ContentStore contentStore, String topic, TopicState committed, EngineEvents events,
-                 RunControl control) {
+    public StreamWriter(ContentStore contentStore, String topic, TopicState committed, EngineEvents events,
+                        RunControl control) {
         this.contentStore = contentStore;
         this.topic = topic;
         this.committed = committed;
@@ -71,7 +71,7 @@ final class StreamWriter {
      * @param owner     told when slots of the page are released, or {@code null}
      * @return the slots, in the same order
      */
-    List<Slot> expect(List<String> positions, Slot.Owner owner) {
+    public List<Slot> expect(List<String> positions, Slot.Owner owner) {
         List<Slot> made = new ArrayList<>(positions.size());
         synchronized (lock) {
             for (String position : positions) {
@@ -89,7 +89,7 @@ final class StreamWriter {
      *
      * @return the record's slot
      */
-    RecordSlot reserveRecord() {
+    public RecordSlot reserveRecord() {
         RecordSlot slot = new RecordSlot();
         synchronized (lock) {
             slots.add(slot);
@@ -107,7 +107,7 @@ final class StreamWriter {
      * @throws TerminationException  when the run was stopped: nothing is written after a stop
      * @throws RuntimeException      the store's failure when it refuses the write
      */
-    RecordSlot writeRecord(PageRecord pageRecord) {
+    public RecordSlot writeRecord(PageRecord pageRecord) {
         RecordSlot slot = reserveRecord();
         slot.fill(pageRecord);
         done(slot);
@@ -123,7 +123,7 @@ final class StreamWriter {
      * @return what it gave
      * @throws InterruptedException when the thread is interrupted while it reads
      */
-    <T> T held(Held<T> what) throws InterruptedException {
+    public <T> T held(Held<T> what) throws InterruptedException {
         synchronized (lock) {
             control.check();
             return what.get();
@@ -136,7 +136,7 @@ final class StreamWriter {
      * @param <T> what it gives
      */
     @FunctionalInterface
-    interface Held<T> {
+    public interface Held<T> {
         /**
          * Does it.
          *
@@ -153,7 +153,7 @@ final class StreamWriter {
      * @return the id, or {@code null} when the page topic has none
      * @throws InterruptedException when the thread is interrupted while it reads
      */
-    UUID lastRecordId() throws InterruptedException {
+    public UUID lastRecordId() throws InterruptedException {
         UUID[] id = new UUID[1];
         contentStore.last(topic + PageTopic.SUFFIX, message -> id[0] = message.id());
         return id[0];
@@ -170,7 +170,7 @@ final class StreamWriter {
      * @throws InterruptedException  when the thread is interrupted while it waits for a record
      * @throws IllegalStateException when the page topic cannot be read to the record
      */
-    void readPages(UUID from, UUID to, Consumer<StoredMessage> each) throws InterruptedException {
+    public void readPages(UUID from, UUID to, Consumer<StoredMessage> each) throws InterruptedException {
         contentStore.read(topic + PageTopic.SUFFIX, from, to, each);
     }
 
@@ -187,7 +187,7 @@ final class StreamWriter {
      * @throws TerminationException  when the run was stopped: nothing is written after a stop
      * @throws RuntimeException      the store's failure when it refuses the write
      */
-    void write(RecordSlot slot, PageRecord pageRecord) {
+    public void write(RecordSlot slot, PageRecord pageRecord) {
         Map<Slot.Owner, Integer> released;
         synchronized (lock) {
             control.check();
@@ -229,7 +229,7 @@ final class StreamWriter {
      * @throws TerminationException  when the run was stopped: nothing is written after a stop
      * @throws RuntimeException      the store's failure when it refuses this publish
      */
-    void done(Slot slot) {
+    public void done(Slot slot) {
         Map<Slot.Owner, Integer> released;
         synchronized (lock) {
             // under the lock: a write that began before the stop ends, and none begins after it
@@ -328,7 +328,7 @@ final class StreamWriter {
      * @param info    the request of the response the item is from
      * @param state   the item's state
      */
-    void entry(Slot slot, String key, byte[] content, FetchInfo info, Map<String, Object> state) {
+    public void entry(Slot slot, String key, byte[] content, FetchInfo info, Map<String, Object> state) {
         contentStore.bufferPaginationEntryDocument(topic, slot.position(), key, content, info, state);
         slot.stored();
     }
@@ -341,7 +341,7 @@ final class StreamWriter {
      * @param content the document
      * @param info    the request that fetched it
      */
-    void document(Slot slot, String key, byte[] content, FetchInfo info) {
+    public void document(Slot slot, String key, byte[] content, FetchInfo info) {
         contentStore.bufferDocument(topic, slot.position(), key, content, info);
         slot.stored();
     }
@@ -353,7 +353,7 @@ final class StreamWriter {
      * @param key     the content key
      * @param content the record
      */
-    void storeRecord(Slot slot, String key, byte[] content) {
+    public void storeRecord(Slot slot, String key, byte[] content) {
         contentStore.bufferDocument(topic, slot.position(), key, content, null);
         slot.stored();
     }
@@ -367,7 +367,8 @@ final class StreamWriter {
      * @throws InterruptedException  when the thread is interrupted while it waits for a record
      * @throws IllegalStateException when the page topic cannot be read to the position
      */
-    void readPages(String position, BiConsumer<String, Function<String, byte[]>> each) throws InterruptedException {
+    public void readPages(String position,
+                          BiConsumer<String, Function<String, byte[]>> each) throws InterruptedException {
         contentStore.read(topic + PageTopic.SUFFIX, position, each);
     }
 
@@ -381,7 +382,7 @@ final class StreamWriter {
      * @throws InterruptedException  when the thread is interrupted while it waits for a message
      * @throws IllegalStateException when the topic cannot be read to the position
      */
-    void read(String other, String position, BiConsumer<String, Function<String, byte[]>> each)
+    public void read(String other, String position, BiConsumer<String, Function<String, byte[]>> each)
             throws InterruptedException {
         contentStore.read(other, position, each);
     }
@@ -392,7 +393,7 @@ final class StreamWriter {
      * @param other the topic
      * @return the position, or {@code null} when it has none
      */
-    String lastPosition(String other) {
+    public String lastPosition(String other) {
         return contentStore.lastPosition(other);
     }
 }

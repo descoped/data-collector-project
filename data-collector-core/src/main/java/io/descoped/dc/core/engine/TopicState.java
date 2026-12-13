@@ -220,7 +220,7 @@ public final class TopicState {
      *
      * @return the position, or {@code null} when the page topic has none
      */
-    RecordPosition lastRecord() {
+    public RecordPosition lastRecord() {
         return read.get().lastRecord();
     }
 
@@ -230,7 +230,7 @@ public final class TopicState {
      *
      * @return the id, or {@code null} when the page topic has none
      */
-    UUID lastRecordId() {
+    public UUID lastRecordId() {
         return read.get().lastRecordId();
     }
 
@@ -279,7 +279,7 @@ public final class TopicState {
      * @param content  the document, or {@code null} when the message has none under its key
      * @param manifest the manifest, or {@code null} when the message has none
      */
-    record Kept(byte[] content, byte[] manifest) {
+    public record Kept(byte[] content, byte[] manifest) {
 
         @Override
         public boolean equals(Object other) {
@@ -311,7 +311,7 @@ public final class TopicState {
      * @return the document and the manifest, or {@code null} when the page topic does not hold the record
      * @throws InterruptedException when the thread is interrupted while it reads
      */
-    Kept document(JsonNode at, String key, String documentKey) throws InterruptedException {
+    public Kept document(JsonNode at, String key, String documentKey) throws InterruptedException {
         Read now = read.get();
         if (now.lastRecordId() == null || at == null || !at.isObject()) {
             return null;
@@ -339,7 +339,7 @@ public final class TopicState {
      *
      * @return the mark, or {@code null} when the page topic has none
      */
-    ObjectNode lastMark() {
+    public ObjectNode lastMark() {
         ObjectNode lastMark = read.get().lastMark();
         return lastMark == null ? null : lastMark.deepCopy();
     }
@@ -377,7 +377,7 @@ public final class TopicState {
      * @param key the key
      * @return a copy of the summary, or {@code null} when the state has none
      */
-    ObjectNode summary(String key) {
+    public ObjectNode summary(String key) {
         return initialState().get(key) instanceof ObjectNode summary ? summary : null;
     }
 
@@ -390,7 +390,7 @@ public final class TopicState {
      * @return the hashes ({@link #hash})
      * @throws InterruptedException when the thread is interrupted while it reads
      */
-    Set<String> writtenSince(JsonNode since) throws InterruptedException {
+    public Set<String> writtenSince(JsonNode since) throws InterruptedException {
         Set<String> written = new HashSet<>();
         Read now = read.get();
         if (now.lastEntryId() == null || since == null || !since.isObject()) {
@@ -415,7 +415,7 @@ public final class TopicState {
      * @param position the position
      * @return the hash, 22 characters
      */
-    static String hash(String position) {
+    public static String hash(String position) {
         try {
             byte[] digest = MessageDigest.getInstance("SHA-256").digest(position.getBytes(StandardCharsets.UTF_8));
             return Base64.getUrlEncoder().withoutPadding().encodeToString(Arrays.copyOf(digest, HASH_BYTES));
@@ -429,7 +429,7 @@ public final class TopicState {
      *
      * @param positions the positions
      */
-    void commit(Collection<String> positions) {
+    public void commit(Collection<String> positions) {
         committed.addAll(positions);
     }
 
@@ -440,7 +440,7 @@ public final class TopicState {
      * @param expectedPositions the batch's positions, in its order
      * @return the committed positions, empty if none
      */
-    Set<String> committedInFirstBatch(List<String> expectedPositions) {
+    public Set<String> committedInFirstBatch(List<String> expectedPositions) {
         if (!firstBatchSeen.compareAndSet(false, true)) {
             return Set.of();
         }
