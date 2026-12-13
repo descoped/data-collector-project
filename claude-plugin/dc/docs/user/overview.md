@@ -299,8 +299,9 @@ The server runs specifications as tasks over HTTP ([Running dc](operations.md)).
   limiter ([Metrics](operations.md#metrics)).
 - **Logs.** The server logs to the console and a file, and the image holds a configuration that writes JSON lines
   ([Logs](operations.md#logs)).
-- **Integrity check and recovery.** dc finds positions stored more than once in a topic, and copies such a topic to a
-  new one up to its first duplicate ([Integrity check and recovery](operations.md#integrity-check-and-recovery)).
+- **Integrity check and recovery.** dc finds positions stored more than once in a topic, and copies a topic of a
+  specification of `api`, `crawl` or `journey` to a new one up to its first duplicate; a connector's topic may hold a
+  position again by design ([Integrity check and recovery](operations.md#integrity-check-and-recovery)).
 - **Plug-ins of your own.** The server loads each plug-in from a folder of its own, and starts with all of them or
   none ([Adding plug-ins](operations.md#adding-plug-ins)).
 - **Commands without a server.** The image checks specification files and drafts from API documents with no server
