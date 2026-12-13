@@ -10,14 +10,16 @@ description: >-
 
 The connector `sharepoint 1` reads SharePoint Online through Microsoft Graph: every site the collector app can read,
 each site's document libraries (Graph calls them drives), each file with its content and, when asked, its previous
-versions, each site's lists with their items, its pages with their layout and text, and, when asked, who has access to each
-library and to each file and folder in it (through Graph), and to each site, list and list item (through SharePoint's
-own REST API, with a second login). It walks each drive and each
-list by its delta link, so the first run reads everything and each later run reads what changed since. The connector
-is a plug-in (`data-collector-connector-sharepoint`), which the image ships.
+versions, each site's lists with their items, its pages with their layout and text, and, when asked, who has access to
+each library and to each file and folder in it (through Graph), and to each site, list and list item (through
+SharePoint's own REST API, with a second login). It walks each drive and each list by its delta link, so the first run
+reads everything and each later run reads what changed since. The connector is a plug-in
+(`data-collector-connector-sharepoint`), which the image ships.
 
 This document is the connector's guide and its reference: what it reads and stores, the specification, Graph's
-limits, how to set it up, and, at the end, its words and codes as its tables give them.
+limits, how to set it up, and, at the end, its words and codes as its tables give them. What every connector shares,
+how a text names its logins, how a walk is checked and run, its records, its passes and how it resumes, is in
+[Collecting with a connector](../../../docs/user/connectors.md).
 
 <!-- generated about -->
 | | |
@@ -34,7 +36,7 @@ limits, how to set it up, and, at the end, its words and codes as its tables giv
 
 | Step | Graph's requests | What is written |
 |---|---|---|
-| The sites | `sites all`: `GET /sites/getAllSites`, every page; listed sites: `GET /sites/{hostname}:/{path}` each; then each site's subsites, `GET /sites/{id}/sites`. Sorted by id. | nothing yet |
+| The sites | `sites all`: `GET /sites/getAllSites`, every page; listed sites: `GET /sites/{hostname}:/{path}` each, or `GET /sites/{hostname}` for the root site of a host; then the subsites of each site but a personal one, and theirs, `GET /sites/{id}/sites`. Each site once, sorted by id. | nothing yet |
 | Each site, in that order | `GET /sites/{id}/drives` and `GET /sites/{id}/lists`, every page | the site's record and its drives' and lists' records, each when its JSON changed since a run wrote it |
 | Each drive of the site, sorted by id | its delta: `GET /drives/{id}/root/delta` the first time, the `@odata.nextLink`s, then the `@odata.deltaLink` of the last page in the next run; with `versions all`, `GET /drives/{d}/items/{i}/versions` and `.../versions/{v}/content` for each file; with `permissions`, `GET /drives/{d}/items/{i}/permissions` ([Who has access](#who-has-access)) | each item of each page, and each file's content and versions, and each item's permissions |
 | Each list of the site, sorted by id | its delta: `GET /sites/{s}/lists/{l}/items/delta?$expand=fields`, the same way | each item of each page, with its fields |
@@ -43,9 +45,11 @@ limits, how to set it up, and, at the end, its words and codes as its tables giv
 | Sites, drives, lists and pages no longer read | `GET /sites/{id}` for a site the pass did not find | a record `gone` for each a run read and Graph no longer gives; a record `unread` for each Graph still gives and the text no longer reads |
 
 A list is what Graph lists as neither a document library (`documentLibrary`, read as a drive) nor the library of the
-site's pages (`webPageLibrary`, read as pages). One drive or list is read at a time; the files of a page, and the
-pages of a site, are downloaded at once, up to `data.collector.worker.threads` and the limits of Graph's host. The
-order of the stream depends on the text and on Graph's answers, never on threads or timing.
+site's pages (`webPageLibrary`, read as pages). Graph leaves out the hidden lists of the system, and the connector does
+not ask for them. A list item's attachments are not read: Graph v1.0 has no request for them. One drive or list is
+read at a time; the files of a page, and the pages of a site, are downloaded at once, up to
+`data.collector.worker.threads` and the limits of Graph's host. The order of the stream depends on the text and on
+Graph's answers, never on threads or timing.
 
 | Message | Position | Contents |
 |---|---|---|
@@ -55,24 +59,26 @@ order of the stream depends on the text and on Graph's answers, never on threads
 | A file or a folder | `item:{driveId}/{itemId}:{eTag}` | `item`, as delta gave it, less `@microsoft.graph.downloadUrl`; a file's `content`, as downloaded |
 | A deleted file or folder | `item:{driveId}/{itemId}:deleted:{pass}` | `item`, with Graph's `deleted` facet |
 | A file larger than one message | the file's position, then `{position}/part/1`, `/part/2`, ... | `content` in parts of at most what one message of the store holds, with `content-parts` and `content-part` records |
-| A file above `files up to` | the file's position | `item` and a record `content-skipped` (`size`, `most`) |
-| A file's versions, with `versions all` | the file's position | `versions`, Graph's list of them, newest first, the current one first, less each version's `@microsoft.graph.downloadUrl` (a credential); `version/{id}`, the bytes of each previous version new to the pass; a record `version-skipped/{id}` (`size`, `most`) for one above `files up to` |
+| A file above `files up to` | the file's position | `item` and a record `content-skipped` (`size`, `most`); the same, with the bytes one message holds as `most`, for a file that grew past one message between the listing and its download |
+| A file gone before its download | the file's position | `item` and a record `content-gone` (`{}`): its download answered `404` |
+| A file's versions, with `versions all` | the file's position | `versions`, Graph's list of them, newest first, the current one first, less each version's `@microsoft.graph.downloadUrl` (a credential); `version/{id}`, the bytes of each previous version new to the pass; a record `version-skipped/{id}` (`size`, `most`) for one above `files up to`, and `version-gone/{id}` (`{}`) for one whose download answered `404`; a record `versions-gone` (`{}`) instead of all of them when the list of versions answered `404`, and then neither the file's `content` nor `content-gone` |
 | A previous version larger than one message | the file's position, then `{position}/version/{id}/part/1`, `/part/2`, ... | `version/{id}` in parts, with `version-parts/{id}` and `version-part` records |
 | An item's permissions, with `permissions` | `{position}/permissions`, the item's position and a suffix | `permissions`, `{"value": [...]}`, Graph's effective permissions of the item, less the URL of a link that needs no sign-in; a record `permissions-gone` (`{}`) at a deleted item's position, and for an item Graph does not give when asked ([Who has access](#who-has-access)) |
 | A site's role assignments, with `site-permissions` | `site:{siteId}/permissions:{hash}` | `permissions`, `{"value": [...]}`, the role assignments as SharePoint's REST API gave them |
 | A list's role assignments | `list:{siteId}/{listId}/permissions:{hash}` | `permissions` |
 | A list item's role assignments | `listitem:{siteId}/{listId}/{itemId}/permissions:{hash}` | `permissions` |
 | Role assignments gone | `site:{siteId}/permissions:gone:{pass}`, `list:{siteId}/{listId}/permissions:gone:{pass}`, `listitem:{siteId}/{listId}/{itemId}/permissions:gone:{pass}` | a record `permissions-gone` (`{}`) |
-| A personal site, with `site-permissions` | `site:{siteId}/permissions:skipped` | a record `permissions-skipped` (`{"reason": "personal-site"}`) |
+| A personal site, with `site-permissions` | `site:{siteId}/permissions:skipped` | a record `permissions-skipped` (`{"reason": "personal-site"}`), once; `{"reason": "no-web-url"}` for a site Graph gives without its `webUrl` |
 | A list's item | `listitem:{siteId}/{listId}/{itemId}:{eTag}` | `listitem`, as delta gave it, with its `fields` |
 | A deleted list item | `listitem:{siteId}/{listId}/{itemId}:deleted:{pass}` | `listitem`, with Graph's `deleted` facet |
 | A page | `page:{siteId}/{pageId}:{eTag}` | `page`, with its `canvasLayout`: its sections, columns and web parts, a text part's `innerHtml`; a record `page-gone` when Graph lists the page and answers `404` for it, and the next pass asks for it again |
-| A site, drive, list or page gone | `site:{siteId}:gone:{pass}`, `drive:{driveId}:gone:{pass}`, `list:{siteId}/{listId}:gone:{pass}`, `page:{siteId}/{pageId}:gone:{pass}` | a record `gone` |
-| A site, drive or list, or a site's pages, the text no longer reads | `site:{siteId}:unread:{pass}`, `drive:{driveId}:unread:{pass}`, `list:{siteId}/{listId}:unread:{pass}`, `pages:{siteId}:unread:{pass}` | a record `unread` |
+| A site, drive, list or page gone | `site:{siteId}:gone:{pass}`, `drive:{driveId}:gone:{pass}`, `list:{siteId}/{listId}:gone:{pass}`, `page:{siteId}/{pageId}:gone:{pass}` | a record `gone`, which names the kind and the id: `{"drive": "{driveId}"}` |
+| A site, drive or list, or a site's pages, the text no longer reads | `site:{siteId}:unread:{pass}`, `drive:{driveId}:unread:{pass}`, `list:{siteId}/{listId}:unread:{pass}`, `pages:{siteId}:unread:{pass}` | a record `unread`, which names the kind and the id: `{"pages": "{siteId}"}` |
 
 `{hash}` is 16 hex digits of SHA-256 of the resource's JSON, so a site, drive or list is written again only when it
-changed. `{eTag}` is the item's or page's `eTag` without its quotes: a file whose content or name changed is a new
-position.
+changed. `{eTag}` is the item's or page's `eTag` without its quotes, or the hash of its JSON when Graph gives none: a
+file whose content or name changed is a new position. A site that is gone, or that the text no longer reads, takes
+its pages with it: they get no record of their own.
 
 A previous version is new to a pass when the pass lists its drive from the start, or when it was modified after the
 pass before began. Graph does not give the current version through `/versions`: it is the file's `content`. Every
@@ -94,10 +100,11 @@ grows with the site, within the 64 KiB dc allows a part:
 | Part | Key | State |
 |---|---|---|
 | A site | `site:{siteId}` | the hash of its record, and the pass that listed its drives and lists; for a site the pass did not find, whether Graph still gives it, asked once, before its first record, so a run that goes on writes `gone` or `unread` for it and its drives and lists alike |
-| A drive | `drive:{driveId}` | the hash of its record, its site, and the link of its delta |
+| A drive | `drive:{driveId}` | the hash of its record, its site, and the link of its delta; with `permissions`, the level the link was made for, and whether a sweep is owed |
 | A list | `list:{siteId}/{listId}` | the same |
 | A site's pages | `pages:{siteId}` | the pass that read them last |
 | A page | `page:{siteId}/{pageId}` | its eTag |
+| The sweep of a drive's permissions | `sweep:{driveId}` | the pass, and the link of the sweep's next page, only while a sweep runs ([Who has access](#who-has-access)) |
 | A site's role assignments | `rest-site:{siteId}` | the hash of the document stored last and the pass that read it |
 | A list's role assignments | `rest-list:{siteId}/{listId}` | the same, and the pass that scanned its items |
 | The scan of a list's items | `rest-scan:{siteId}/{listId}` | the pass, and the link of the next page of the items |
@@ -111,9 +118,9 @@ each part saying which site it is of.
 
 A file's download is `GET /drives/{d}/items/{i}/content`, which Graph answers with a redirect to a pre-authenticated
 URL at another host. dc follows it without the login's `Authorization`, and keeps the URL by its origin alone
-(`https://contoso.sharepoint.com/****`), since the URL is a credential while it lasts. A file larger than what one
-message holds is written to a temporary file of dc's, at most `data.collector.http.max-stream-bytes`, and stored in
-parts.
+(`https://contoso.sharepoint.com/****`), since the URL is a credential while it lasts. Every download is written to a
+temporary file of dc's, at most `data.collector.http.max-stream-bytes`, and a file larger than what one message holds
+is stored in parts from it.
 
 A run stopped among a file's parts goes on with them in the next run. When the file changed in between, the next run
 writes it at a new position, its new eTag's, and the old item keeps the parts written before the stop, fewer than its
@@ -121,8 +128,8 @@ writes it at a new position, its new eTag's, and the old item keeps the parts wr
 
 ## Who has access
 
-With `permissions libraries` or `permissions files` a pass also stores who has access, as Graph lists the permissions of a
-drive item (`GET /drives/{drive-id}/items/{item-id}/permissions`, Microsoft Graph v1.0, *List who has access to a
+With `permissions libraries` or `permissions files` a pass also stores who has access, as Graph lists the permissions of
+a drive item (`GET /drives/{drive-id}/items/{item-id}/permissions`, Microsoft Graph v1.0, *List who has access to a
 file*): the item's effective permissions, those set on it and those it inherits, as Graph gives them.
 
 | Level | What is stored | Requests it adds |
@@ -153,15 +160,15 @@ sharing link says `scope` `anonymous` means "anyone with the link has access, wi
 
 - a permission whose link is not known to need a sign-in (a `scope` that is not `organization`, `users` or
   `existingAccess`; a link with no `scope` is taken as anonymous) is stored without `link.webUrl`, `link.webHtml` and
-  `shareId`, which are bearer credentials, and carries `"@sharepoint.withheld": ["link.webUrl", "shareId"]` to say what
-  was left out; its id, type, scope, expiry, `hasPassword` and identities stay;
+  `shareId`, which are bearer credentials, and carries `"@sharepoint.withheld"`, the list of those it left out, such as
+  `["link.webUrl", "shareId"]`; its id, type, scope, expiry, `hasPassword` and identities stay;
 - a link that needs a sign-in keeps its URL and `shareId`: the URL alone gives no access to someone who is not signed
   in to the tenant.
 
 `links keep-urls` stores every URL and `shareId` as Graph gives them. They are credentials: the topic's encryption
-(`data.collector.content.rawdata.encryption.*`) is what protects them, and a topic with them should be encrypted and read only by those who
-may open the files. `links` without `permissions libraries|files` or `site-permissions sites|lists|items` is
-`sharepoint.links-unused`.
+(`data.collector.content.rawdata.encryption.*`) is what protects them, and a topic with them should be encrypted and
+read only by those who may open the files. `links` without `permissions libraries|files` or
+`site-permissions sites|lists|items` is `sharepoint.links-unused`.
 
 **Later passes.** The drive's delta is asked with Graph's preferences for sharing changes, which Microsoft's reference
 of the delta describes (*Scanning permissions hierarchies*): `Prefer: hierarchicalsharing,
@@ -170,15 +177,15 @@ sharing changed carries `@microsoft.graph.sharedChanged` (it stays in the stored
 reads changes also asks `deltaExcludeParent`, so that the folders above a changed item, which did not change, are not
 given. The walk then does the following:
 
-- a pass that lists a drive from its start (the first, after a `410` that lists it again, or when the level rose)
-  reads the permissions of every item it gives;
-- a pass that reads changes reads the permissions of each item the delta gives, since Microsoft does not say that a new
-  or a moved item is marked when what it inherits changes (open question P2), and, at `libraries`, those of the root
-  when Graph marks it;
-- when Graph marks a folder (or the root) in such a pass, the permissions of the items below it may have changed and
-  Microsoft does not say that they are marked (open question P1): after the delta, the drive is listed from its start
-  by a part of its own, `sweep:{driveId}`, and for each item that is not deleted only `{position}/permissions` is
-  written, never the item or its content. A run stopped in the sweep goes on in it, and the sweep's part is removed
+- a pass that lists a drive from its start (the first, after a `410` that lists it again, or when the level rose) reads
+  the permissions of every item it gives at `files`, and of the root at `libraries`;
+- a pass that reads changes reads, at `files`, the permissions of each item the delta gives, since Microsoft does not
+  say that a new or a moved item is marked when what it inherits changes (open question P2), and, at `libraries`, those
+  of the root when Graph marks it;
+- at `files`, when Graph marks a folder (or the root) in such a pass, the permissions of the items below it may have
+  changed and Microsoft does not say that they are marked (open question P1): after the delta, the drive is listed from
+  its start by a part of its own, `sweep:{driveId}`, and for each item that is not deleted only `{position}/permissions`
+  is written, never the item or its content. A run stopped in the sweep goes on in it, and the sweep's part is removed
   when it ends;
 - a text that asks for more than the run that gave a delta link did (`libraries` after nothing, `files` after
   `libraries`) lists the drive from its start (`sharepoint.reread`); one that asks for less goes on from the link.
@@ -228,51 +235,59 @@ sharepoint contoso {
 | `items` | also those of each item of those lists that has some of its own, at `listitem:{siteId}/{listId}/{itemId}/permissions:{hash}` | for each list, `GET {list}/items?$select=Id,HasUniqueRoleAssignments&$top=500`, every page, and for each item that has its own, `GET {list}/items({id})/roleassignments?$expand=Member,RoleDefinitionBindings`, every page |
 
 A level other than none needs the login (`with auth name`, `sharepoint.site-permissions-login` without it), and `none`
-takes none. The login is the second one the block's text declares ([More than one login](../../../docs/developer/plugins.md#more-than-one-login)):
-its token is for the tenant's SharePoint host and goes only to the origins the login lists with `for`, never to Graph's,
-and Graph's token never goes to the tenant's host. The login has `scope "https://{tenant}.sharepoint.com/.default"`
-and `for "https://{tenant}.sharepoint.com"`; the example has it. A site whose host the login does not list fails the run
-before the request is sent (`connector.origin`), which is the safe and clear choice; the one exception is a personal
-site, below.
+takes none. The login is one the specification declares, and the text names another than the one the block's `auth` line
+names ([The connector's logins](../../../docs/user/connectors.md#the-connectors-logins)): its token is for the tenant's
+SharePoint host and goes only to the origins the login lists with `for`, never to Graph's. The login has
+`scope "https://{tenant}.sharepoint.com/.default"` and `for "https://{tenant}.sharepoint.com"`; the example has it. A
+site whose host the login does not list fails the run before the request is sent (`connector.origin`), which is the safe
+and clear choice; the one exception is a personal site, below. `{site}` in the requests is the site's `webUrl` as Graph
+gives it, and each request asks for JSON without OData's metadata (`Accept: application/json;odata=nometadata`).
+
+Not finished: dc does not check that the login of `site-permissions` is another than the block's own. With the block's
+own login the requests fail the run (`connector.origin`), or, when that login lists the tenant's host with `for`, carry
+Graph's token to the tenant's host.
 
 **What it stores.** The document is one JSON object, `{"value": [...]}`, each role assignment as the service gave it
 (`PrincipalId`, `Member` with `Id`, `LoginName`, `Title`, `PrincipalType` and for a user `Email`, and
-`RoleDefinitionBindings`, each with `Id`, `Name`, `BasePermissions`, `RoleTypeKind`...), in the service's order, read
-to its last page by the link the service gives (`odata.nextLink`, followed as it is). A member's login name and e-mail
-address are stored raw, and so is everything else the service gives but the share id in the name of a sharing link's group
-(below). Document libraries are lists too, but they are not read
+`RoleDefinitionBindings`, each with `Id`, `Name`, `BasePermissions`, `RoleTypeKind`...), in the service's order, read to
+its last page by the link the service gives (`odata.nextLink`, followed as it is). A member's login name and e-mail
+address are stored raw, and so is everything else the service gives but the share id in the name of a sharing link's
+group (below). Document libraries are lists too, but they are not read
 here: their files, folders and root are read through Graph with `permissions`, and the library's items are the files,
 so no permission is read twice. The pages' library is not read either.
 
-**Sharing links.** A sharing link has a hidden SharePoint group, whose name is `SharingLinks.{item's unique id}.{kind}.{share id}`
-(its `LoginName` and `Title`), as Microsoft's own sample of the SharePoint groups of a site shows
+**Sharing links.** A sharing link has a hidden SharePoint group, whose name is
+`SharingLinks.{item's unique id}.{kind}.{share id}` (its `LoginName` and `Title`), as Microsoft's own sample of the
+SharePoint groups of a site shows
 ([the Graph Data Connect dataset of SharePoint groups](https://github.com/microsoftgraph/dataconnect-solutions/blob/main/Datasets/data-connect-dataset-sharepointgroups.md):
 `SharingLinks.{guid}.Flexible.{guid}`, with the description "This is a sharing link group."), and the kinds of
-`SharingLinkKind` ([Microsoft.SharePoint.Client.SharingLinkKind](https://learn.microsoft.com/en-us/dotnet/api/microsoft.sharepoint.client.sharinglinkkind?view=sharepoint-csom)):
+`SharingLinkKind`
+([Microsoft.SharePoint.Client.SharingLinkKind](https://learn.microsoft.com/en-us/dotnet/api/microsoft.sharepoint.client.sharinglinkkind?view=sharepoint-csom)):
 `OrganizationView`, `OrganizationEdit`, `AnonymousView`, `AnonymousEdit`, `Flexible` and `Direct`. Microsoft does not
-document the name, nor what a share id is worth to someone who holds it. So the connector takes the safe side, as it does
-for the URL of a link of Graph (`permissions`): with `links drop-anonymous-urls` (the default) the share id of the group of
-every link but the `Organization...` kinds, which need a sign-in, is left out, an `Anonymous...` kind, `Flexible` (whose
-name does not say whether it is open to anyone), `Direct` and what is none of them; the name becomes
+document the name, nor what a share id is worth to someone who holds it. So the connector takes the safe side, as it
+does for the URL of a link of Graph (`permissions`): with `links drop-anonymous-urls` (the default) the share id of the
+group of every link but the `Organization...` kinds, which need a sign-in, is left out, an `Anonymous...` kind,
+`Flexible` (whose name does not say whether it is open to anyone), `Direct` and what is none of them; the name becomes
 `SharingLinks.{item}.{kind}.withheld`, and the role assignment carries
-`"@sharepoint.withheld": ["Member.LoginName", "Member.Title"]` to say so; its `PrincipalId` stays, which tells the groups
-of two links of an item apart. `links keep-urls` stores the names as they are, with the share ids, which are
+`"@sharepoint.withheld": ["Member.LoginName", "Member.Title"]` to say so; its `PrincipalId` stays, which tells the
+groups of two links of an item apart. `links keep-urls` stores the names as they are, with the share ids, which are
 credentials: the topic's encryption protects them. `links` is for `permissions` and `site-permissions` alike.
 
-**What inherits.** An object that has no role assignments of its own has no document: it has those of its parent (a
-list item's, its folder's or its list's; a list's, its site's; a subsite's, its parent site's). `HasUniqueRoleAssignments`
+**What inherits.** An object that has no role assignments of its own has no document: it has those of its parent (a list
+item's, its folder's or its list's; a list's, its site's; a subsite's, its parent site's). `HasUniqueRoleAssignments`
 says which (the service gives it only when it is selected), so each object is asked once for it and only the objects
-that have their own are read for assignments. A document says who has access to the object itself, not to what inherits
-from it: a consumer finds an item's access by the item's own document, else its folder's, else its list's, else its
-site's.
+that have their own are read for assignments. A site or a list whose answer lacks it is taken as an object with its
+own, and its role assignments are read; a list item whose answer lacks it is taken as one that inherits, and is not
+read. A document says who has access to the object itself, not to what inherits from it: a consumer
+finds an item's access by the item's own document, else its folder's, else its list's, else its site's.
 
-**Later passes.** No REST delta covers role assignments, so each pass asks again: for each site, each list and the
-items of each list, all the requests above. A document is written only when its hash differs from the last one the
-state has, and the hash is of the document with its assignments sorted by `PrincipalId`, so the order the service
-answers in is no change. A record `permissions-gone` at `{base}/permissions:gone:{pass}` says that an object's role
-assignments are gone: the object is gone (a site, a list, a list item deleted, or a list the text no longer reads),
-or it has no role assignments of its own any more and inherits again. A level lowered, or a text that no longer asks,
-drops what the state kept with no record; raised again, every document is stored anew.
+**Later passes.** No REST delta covers role assignments, so each pass asks again: for each site, each list and the items
+of each list, all the requests above. A document is written only when its hash differs from the last one the state has,
+and the hash is of the document with its assignments sorted by `PrincipalId`, so the order the service answers in is no
+change. A record `permissions-gone` at `{base}/permissions:gone:{pass}` says that an object's role assignments are gone:
+the object is gone (a site, a list, a list item deleted, or a site or a list the text no longer reads), or it has no
+role assignments of its own any more and inherits again. A level lowered, or a text that no longer asks, drops what the
+state kept with no record; raised again, every document is stored anew.
 
 A position is written once in a pass, and a document with its hash is at one position, but not once in the stream: a
 document may come back to an earlier position when the role assignments return to what they were (A, then B, then A
@@ -289,14 +304,14 @@ assignments of the items that have their own on a page are read at once, up to `
 time. Microsoft says `$skip` does not work for list items and `$skiptoken` is used instead
 ([Working with lists and list items with REST](https://learn.microsoft.com/en-us/sharepoint/dev/sp-add-ins/working-with-lists-and-list-items-with-rest)),
 so the next page is the link the service gives. The state keeps the link of the scan and, for the items with their own
-role assignments, their hashes in buckets of a thousand ids (`rest-items`), each at most 40 KB, so a list of any number of
-items with their own works within the 64 KiB of a part, and a run stopped in the scan goes on at the page it stopped in
-(a link the service refuses starts the scan again from its start). The items the scan did not see are, when it ends,
+role assignments, their hashes in buckets of a thousand ids (`rest-items`), each at most 40 KB, so a list of any number
+of items with their own works within the 64 KiB of a part, and a run stopped in the scan goes on at the page it stopped
+in (a link the service refuses starts the scan again from its start). The items the scan did not see are, when it ends,
 those that were deleted or inherit again: each has a record `permissions-gone`.
 
 **Personal sites.** A personal site (OneDrive) is at another host, `{tenant}-my.sharepoint.com`, whose resource is its
 own, which the login's `for` does not list: the site gets one record `permissions-skipped` and nothing is asked of it
-(open question P15).
+(open question P15). A site is taken as personal when the first label of its host ends with `-my`.
 
 **What it costs.** Microsoft gives no resource-unit cost to REST and CSOM calls ("CSOM and REST don't have a
 predetermined resource unit cost, and they usually consume more resource units than Microsoft Graph APIs"), says an
@@ -307,8 +322,8 @@ The example counts 2 for each request at `/_api/` and 0 for the rest of the tena
 to, which Graph's own limits count), and gives the host a budget that is a share of the app's: Graph's and the REST
 API's budgets together must stay at or below Microsoft's (1,250 a minute and 1,200,000 a day for up to 1,000 licences).
 A path has no way to say "at any depth below `/_api/`", so the example has a line for a site at `/sites/{name}` and
-`/teams/{name}` and their subsites to three segments; a site deeper, or at another prefix, needs a line of its own.
-With `n` the number it names, a pass at a level costs, in requests (2 units each in the example):
+`/teams/{name}` and their subsites to three segments; a site deeper, or at another prefix, needs a line of its own. With
+`n` the number it names, a pass at a level costs, in requests (2 units each in the example):
 
 | Level | The first pass | A later pass |
 |---|---|---|
@@ -320,30 +335,39 @@ A text with items at this level in a large tenant is the most expensive thing th
 as much as the first. The level is chosen with that: `sites` for who may open a site, `lists` for each list's, `items`
 only for the lists whose items have their own role assignments.
 
-**What the app needs.** The app-only token is for the tenant's SharePoint resource, and Microsoft says app-only access to
-SharePoint's CSOM and REST API takes a certificate: "when doing app-only you must use a certificate to request access
+**What the app needs.** The app-only token is for the tenant's SharePoint resource, and Microsoft says app-only access
+to SharePoint's CSOM and REST API takes a certificate: "when doing app-only you must use a certificate to request access
 to SharePoint CSOM/REST API's", and, asked whether other means are possible: "No, all other options are blocked by
-SharePoint Online and will result in an Access Denied message"; its token's scope is `https://{tenant}.sharepoint.com/.default`
+SharePoint Online and will result in an Access Denied message"; its token's scope is
+`https://{tenant}.sharepoint.com/.default`
 ([Granting access via Entra ID App-Only](https://learn.microsoft.com/en-us/sharepoint/dev/solution-guidance/security-apponly-azuread)).
-So the REST login proves itself with `client certificate "bundle"` (the example's, with `audience token endpoint`), never with
-`client secret`: a token won with a secret is a token SharePoint refuses (the simulator in this module's tests does the same).
-That page's example grants `Sites.FullControl.All` on the SharePoint resource; which smaller permission is enough is
-open question P9. The login's certificate is bound by the operator to its issuer (`data.collector.credentials.<name>.issuers`),
-as every client credential is, and dc checks that of every `oauth` login a text declares before a run, even when no line
-names it: a text that does not read site role assignments does not declare the login.
+So the REST login proves itself with `client certificate "bundle"` (the example's, with `audience token endpoint`),
+never with `client secret`: a token won with a secret is a token SharePoint refuses (the simulated tenant this module's
+tests run against, `simulators/graph` with `simulators/entra`, does the same). That page's example grants
+`Sites.FullControl.All` on the SharePoint resource; which smaller permission is enough is open question P9. The login's
+certificate is bound by the operator to its issuer (`data.collector.credentials.<name>.issuers`), as every client
+credential is, and dc checks that of every `oauth` login a text declares before a run, even when no line names it: a
+text that does not read site role assignments does not declare the login.
 
 ## The specification
 
-The example is `plugins/connector-sharepoint/specs/sharepoint.dc`:
+The example is `plugins/connector-sharepoint/specs/sharepoint.dc`, which the module's tests run:
 
 ```dc
 specification SHAREPOINT "Every site, library, file, list and page the collector app can read in SharePoint Online" {
   uses api 1, auth 1, sharepoint 1
   topic "sharepoint-${tenant}"
+  // the tenant's id, a GUID, which the task gives: PUT /tasks?tenant=...
   parameter tenant = "00000000-0000-0000-0000-000000000000"
 
   source "https://graph.microsoft.com/v1.0" {
+    // Microsoft asks a client to name itself: NONISV|company|app/version
     header User-Agent = "NONISV|Contoso|dc-sharepoint/1"
+    // Microsoft's resource units of SharePoint, per app per tenant, for a tenant of up to 1,000 licences: 1,250 a
+    // minute and 1,200,000 a day, for Graph and SharePoint's REST API together; a download costs 1, a listing and a
+    // delta 2 (Microsoft counts a delta with a token as 1; dc counts every page as 2, which stays under the budget),
+    // and a permission request 5, as Microsoft counts "all permission resource operations" (this text reads none:
+    // permissions none)
     limits {
       at most 4 at once
       budget 1250 per 1m
@@ -354,13 +378,23 @@ specification SHAREPOINT "Every site, library, file, list and page the collector
       cost 2
     }
 
-    // for site-permissions: Graph's budget above becomes 1000 and 1000000, and this block is uncommented
+    // To read the role assignments of sites, lists and list items (site-permissions below), the app's budget is shared
+    // with SharePoint's REST API at the tenant's host: write Graph's budget above as 1000 a minute and 1000000 a day,
+    // and uncomment the block here. Microsoft gives REST calls no cost of their own (an average of 2 units a request),
+    // so each counts 2, as a listing of Graph's. The host also serves the downloads Graph redirects to, which Graph's
+    // limits count: they cost 0 here. A path cannot say "at any depth below /_api/": a site is at /sites/{name} or
+    // /teams/{name} and its subsites below it, which the lines go to three segments of.
     //~ limits for "https://contoso.sharepoint.com" {
     //~   at most 4 at once
     //~   budget 250 per 1m
     //~   budget 200000 per 24h
     //~   cost 2 for get "/_api/**"
-    //~   ... the same for /sites/*, /sites/*/*, /teams/* ... below which /_api/** is
+    //~   cost 2 for get "/sites/*/_api/**"
+    //~   cost 2 for get "/sites/*/*/_api/**"
+    //~   cost 2 for get "/sites/*/*/*/_api/**"
+    //~   cost 2 for get "/teams/*/_api/**"
+    //~   cost 2 for get "/teams/*/*/_api/**"
+    //~   cost 2 for get "/teams/*/*/*/_api/**"
     //~   cost 0
     //~ }
   }
@@ -373,7 +407,13 @@ specification SHAREPOINT "Every site, library, file, list and page the collector
     scope "https://graph.microsoft.com/.default"
   }
 
-  // for site-permissions: uncomment this login, and bind its certificate
+  // A login the text declares needs its credentials bound by the operator (data.collector.credentials.<name>.issuers)
+  // before a run, whether a line uses it or not: so SharePoint's REST API's login is declared only where it is used.
+  // To read the role assignments of sites, lists and list items, uncomment this login and the limits above, bind the
+  // certificate "sharepoint-certificate" (data.collector.ssl-bundle.*) to the issuer, and write site-permissions below.
+  // SharePoint's REST API takes an app-only token only for an app that proves itself with a certificate (a client
+  // secret gives a token it refuses), and only for the tenant's own host, which the login lists with for: its token
+  // goes nowhere else, Graph's origin included.
   //~ auth sharepoint-rest oauth {
   //~   issuer "https://login.microsoftonline.com/${tenant}/v2.0"
   //~   client id setting 'entra.clientId'
@@ -393,17 +433,18 @@ specification SHAREPOINT "Every site, library, file, list and page the collector
     files up to 2048 MB
     versions latest
     permissions none
+    // site-permissions items with auth sharepoint-rest
     site-permissions none
   }
 }
 ```
 
-`//~` stands for a line the example keeps commented out: SharePoint's REST API's login, its host's limits and the budget
-Graph gives up for it are written only by a text that reads site role assignments. A login that a text declares needs its
-credentials bound by the operator before a run, whether a line uses it or not, so the example, which reads none, does not
-declare the login of the REST API; to read role assignments, uncomment the login and the limits, give Graph the smaller
-budget, bind the certificate, and write `site-permissions items with auth sharepoint-rest` (the module's tests do the
-same with the example's text).
+`//~` marks a line the example keeps commented out: SharePoint's REST API's login, its host's limits and the budget
+Graph gives up for it are written only by a text that reads site role assignments. A login that a text declares needs
+its credentials bound by the operator before a run, whether a line uses it or not, so the example, which reads none,
+does not declare the login of the REST API. To read role assignments, uncomment the login and the limits, give Graph
+the smaller budget, bind the certificate, and write `site-permissions items with auth sharepoint-rest`. The module's
+tests run the example's text so.
 
 The task gives the tenant's id, a GUID (`PUT /tasks?tenant=...`): Entra's metadata names the GUID form as its issuer,
 and dc takes the issuer only as the text writes it.
@@ -411,11 +452,11 @@ and dc takes the issuer only as the text writes it.
 | Line | What it says |
 |---|---|
 | `sites all` | Every site the app can read, with personal sites (OneDrive). `sites all except personal` leaves those out. |
-| `sites "https://contoso.sharepoint.com/sites/hr", ...` | Only the sites listed, each with its subsites. An app granted `Sites.Selected` must list its sites: Graph refuses it `getAllSites` (`sharepoint.sites-all-refused`). |
+| `sites "https://contoso.sharepoint.com/sites/hr", ...` | Only the sites listed, each with its subsites. An app granted `Sites.Selected` must list its sites: Graph refuses it `getAllSites` (`sharepoint.sites-all-refused`). A listed site Graph answers `404` fails the run (`sharepoint.site-not-found`). A URL may read the specification's parameters (`"https://contoso.sharepoint.com/sites/${site}"`); one that is no site once filled in fails the run (`sharepoint.not-a-site`), without its value. |
 | `drives all` | Every document library of each site (the default). `drives none` reads none; `drives Documents, "Shared Documents"` reads those by name. |
 | `lists all` | Every list of each site, with its items (the default). `lists none` reads none; `lists Announcements, "Team Tasks"` reads those by display name or name. |
 | `site-pages all` | Each site's pages, with their layout and text (the default). `site-pages none` reads none. |
-| `files up to n MB` | Stores the content of a file of at most `n` MB, 1 to 8192; a larger file gets a record `content-skipped`. Without the line, every file's content is stored. `files none` stores none. |
+| `files up to n MB` | Stores the content of a file of at most `n` MB, 1 to 8192; a larger file gets a record `content-skipped`. Without the line, every file's content is stored. `files none` stores none. A download is held in a temporary file of at most `data.collector.http.max-stream-bytes` (8 GiB), and a file larger than that and not above `files up to` fails the run (`response.too-large`): keep the two in step. |
 | `permissions none` | Stores no permission (the default). `permissions libraries` stores who has access to each library; `permissions files` also to each folder and file in it. [Who has access](#who-has-access) says what each stores and costs. |
 | `links drop-anonymous-urls` | With `permissions` or `site-permissions` (for the share ids in the names of the groups of links): leaves out the URL and `shareId` of a sharing link that needs no sign-in (the default); `links keep-urls` stores them, as credentials. |
 | `site-permissions none` | Stores no role assignment of a site, list or list item (the default). `site-permissions sites\|lists\|items with auth name` stores them, read through SharePoint's REST API with the login `name`, which the text declares with the tenant's SharePoint host as its scope and in its `for`: [Who has access to sites, lists and list items](#who-has-access-to-sites-lists-and-list-items) says what each level stores and costs. |
@@ -423,14 +464,14 @@ and dc takes the issuer only as the text writes it.
 
 ## Graph's limits
 
-Microsoft meters SharePoint by resource units, per app per tenant, by the tenant's licences: from 1,250 units a
-minute and 1,200,000 a day for up to 1,000 licences, to 6,250 a minute and 6,000,000 a day for the largest tenants
-(Microsoft's page *Avoid getting throttled or blocked in SharePoint Online* lists each tier). A download costs 1 unit;
-a listing, a delta page and a page with its layout 2 (Microsoft counts a delta with a token as 1, so `cost 2` keeps
-under the budget); a previous version's download 1. The example writes the budgets of the smallest tier; a text that
-also reads site role assignments splits them between Graph (1,000 a minute, 1,000,000 a day) and SharePoint's REST API
-at the tenant's host (250 and 200,000), since the limit is the app's across both; a larger tenant writes its own. Graph answers `429` or `503` with `Retry-After` when an app goes past its limits, and dc
-pauses the host for that long.
+Microsoft meters SharePoint by resource units, per app per tenant, by the tenant's licences: from 1,250 units a minute
+and 1,200,000 a day for up to 1,000 licences, to 6,250 a minute and 6,000,000 a day for the largest tenants (Microsoft's
+page *Avoid getting throttled or blocked in SharePoint Online* lists each tier). A download costs 1 unit; a listing, a
+delta page and a page with its layout 2 (Microsoft counts a delta with a token as 1, so `cost 2` keeps under the
+budget); a previous version's download 1. The example writes the budgets of the smallest tier; a text that also reads
+site role assignments splits them between Graph (1,000 a minute, 1,000,000 a day) and SharePoint's REST API at the
+tenant's host (250 and 200,000), since the limit is the app's across both; a larger tenant writes its own. Graph answers
+`429` or `503` with `Retry-After` when an app goes past its limits, and dc pauses the host for that long.
 
 Never declare `503` as `blocked when` for Graph: it is how Graph says it is busy.
 
@@ -442,31 +483,34 @@ A site's pages are listed again, and only a page with a new eTag is fetched. A r
 from the last committed page and writes each position once.
 
 When Graph has forgotten a delta link it answers `410`. The connector then asks for the changes since a time, ten
-minutes before the pass that gave the link began, which SharePoint takes; when Graph refuses that too, the drive is
-listed again from its start, and its `walk` record names the part and the code `sharepoint.resync`. A list's delta
-takes no time (Microsoft documents the time only for a drive's), so a list Graph refuses is listed again at once. dc
-writes no position again that the pass wrote. A second resync of a drive or a list in a run, a `410` to it listed
-again from its start, fails the run; another drive or list may resync once in the same run.
+minutes before the pass that gave the link began, by Graph's clock (the `Date` of the first answer of that pass's
+delta), which SharePoint takes; when Graph refuses that too, the drive is listed again from its start, and its `walk`
+record names the part and the code `sharepoint.resync`. A list's delta takes no time (Microsoft documents the time only
+for a drive's), so a list Graph refuses is listed again at once. dc writes no position again that the pass wrote. A
+second resync of a drive or a list in a run, a `410` to it listed again from its start, fails the run; another drive or
+list may resync once in the same run. A drive listed again for more permissions (`sharepoint.reread`) is named the same
+way. Each such start over is a line of the log at `INFO`
+([A part started over](../../../docs/user/connectors.md#a-part-started-over)).
 
 ## Setting it up
 
-In Entra, the tenant's administrator registers an app, gives it a client secret (or a certificate, with `client
-certificate` and `audience token endpoint`: [Logins](../../../docs/user/logins.md)), and grants it the application permission
-`Sites.Read.All` with admin consent, or `Sites.Selected` and a `read` grant for each site it may read. To read the role
-assignments of sites, lists and list items (`site-permissions`) the app also has a certificate (a client secret does not
-work for SharePoint's REST API), and the application permission on the SharePoint resource that Microsoft's example
-grants, `Sites.FullControl.All` (open question P9), with admin consent.
+In Entra, the tenant's administrator registers an app, gives it a client secret (or a certificate, with
+`client certificate` and `audience token endpoint`: [Logins](../../../docs/user/logins.md)), and grants it the
+application permission `Sites.Read.All` with admin consent, or `Sites.Selected` and a `read` grant for each site it may
+read. To read the role assignments of sites, lists and list items (`site-permissions`) the app also has a certificate (a
+client secret does not work for SharePoint's REST API), and the application permission on the SharePoint resource that
+Microsoft's example grants, `Sites.FullControl.All` (open question P9), with admin consent.
 
 | Setting | Value |
 |---|---|
-| The plug-in | the jar of `data-collector-connector-sharepoint` in a folder of its own under `data.collector.plugins.directory` ([Running dc](../../../docs/user/operations.md#adding-plug-ins)) |
+| The plug-in | nothing: the server image ships it. A server of your own build adds the jar of `data-collector-connector-sharepoint` as a plug-in ([Adding plug-ins](../../../docs/user/operations.md#adding-plug-ins)) |
 | `data.collector.credentials.sharepoint-client-secret.issuers` | `https://login.microsoftonline.com/<tenant GUID>/v2.0` |
-| `data.collector.secrets.*` | the provider that holds the secret `sharepoint-client-secret` |
-| `data.collector.ssl-bundle.*` | with `site-permissions`: the certificate bundle `sharepoint-certificate`, which the REST login signs its assertion with |
+| `data.collector.secrets.provider` and `data.collector.secrets.*` | the secret store that holds the secret `sharepoint-client-secret` ([Secret stores](../../../docs/user/security.md#secret-stores)) |
+| `data.collector.ssl-bundle.*` or `data.collector.certs.directory` | with `site-permissions`: the certificate bundle `sharepoint-certificate`, which the REST login signs its assertion with ([Client certificates](../../../docs/user/security.md#client-certificates)) |
 | `data.collector.credentials.sharepoint-certificate.issuers` | with `site-permissions`: `https://login.microsoftonline.com/<tenant GUID>/v2.0` |
 | `data.collector.settings.entra.clientId` | the app's client id |
 | `data.collector.content.rawdata.encryption.*` | a key and salt: a tenant's documents belong in an encrypted topic |
-| `data.collector.http.retry-after.max` | `PT5M` or more: Graph's waits may grow |
+| `data.collector.http.retry-after.max` | `PT5M`, the default, or more: Graph's waits may grow ([When a host has a quota](../../../docs/user/concepts.md#when-a-host-has-a-quota)) |
 
 
 ## Reference
@@ -536,10 +580,11 @@ Microsoft's public documentation leaves these open. Each says what the connector
 
 ### Role assignments of sites, lists and list items
 
-Microsoft documents that Graph v1.0 has `GET /sites/{site-id}/permissions`, which lists an app's grants (`Sites.Selected`)
-and not who has access, with `Sites.FullControl.All`; and `GET /sites/{site-id}/lists/{list-id}/permissions` and
-`.../items/{item-id}/permissions`, whose reference gives as its example only an application's grant, so what they list
-for people and groups is unproven (P8). The connector reads SharePoint's REST API instead, which says who has access
+Microsoft documents that Graph v1.0 has `GET /sites/{site-id}/permissions`, which lists an app's grants
+(`Sites.Selected`) and not who has access, with `Sites.FullControl.All`; and
+`GET /sites/{site-id}/lists/{list-id}/permissions` and `.../items/{item-id}/permissions`, whose reference gives as its
+example only an application's grant, so what they list for people and groups is unproven (P8). The connector reads
+SharePoint's REST API instead, which says who has access
 ([Who has access to sites, lists and list items](#who-has-access-to-sites-lists-and-list-items)), and what Microsoft
 leaves open of it is below. P8 stays open: an answer would let a later level read the same through Graph, with Graph's
 cost of 5 a request and one login.

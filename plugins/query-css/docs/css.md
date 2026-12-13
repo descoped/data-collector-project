@@ -17,15 +17,16 @@ description: >-
 | JSON document | [`css-1.json`](css-1.json) |
 <!-- end generated about -->
 
-This document is the reference of `css 1`, the query language of HTML. It tells how dc parses the page a query
-reads, what a selector gives as a split and as a value, how an attribute is read, and which mistakes dc reports. It
-is for people who write specifications that read web pages, and for crawls whose links are found with a selector.
+This document is the reference of `css 1`, the [query language](../../../docs/glossary.md#query-language) of HTML.
+It tells how dc parses the page a query reads, what a selector gives as a split and as a value, how an attribute is
+read, and which mistakes dc reports. It is for people who write specifications that read web pages, and for crawls
+whose links are found with a selector.
 
 A query in `css` is a CSS selector, as [jsoup](https://jsoup.org/cookbook/extracting-data/selector-syntax) reads it,
-on the HTML document at hand. The language is a [plug-in](../../../docs/glossary.md#plug-in) that the server image ships. A
-text that writes a CSS query names it on its `uses` line, as in `uses api 1, css 1`. How a query is used in a
-pipeline, as a split or as a value, is in [`api 1`](../../../docs/language/api.md#queries). A crawl's `follow links in css '...'` takes a
-selector of this language too ([crawl 1](../../../docs/language/crawl.md)).
+on the HTML document at hand. The language is a [plug-in](../../../docs/glossary.md#plug-in) that the server image
+ships. A text that writes a CSS query names it on its `uses` line, as in `uses api 1, css 1`. How a query is used in
+a pipeline, as a split or as a value, is in [`api 1`](../../../docs/language/api.md#queries). A crawl's
+`follow links in css '...'` takes a selector of this language too ([crawl 1](../../../docs/language/crawl.md)).
 
 ## Grammar
 
@@ -36,18 +37,25 @@ term       = "css" raw ;
 ```
 
 The raw literal is the selector, which may end with `::attr(name)`. A `'` in it is written `''`, as in every raw
-literal ([Raw literals](../../../docs/language/core.md#raw-literals)), so `css 'a[title=''next'']'` holds the selector `a[title='next']`.
-Double quotes need no escape: `css 'a[title="next"]'`.
+literal ([Raw literals](../../../docs/language/core.md#raw-literals)), so `css 'a[title=''next'']'` holds the selector
+`a[title='next']`. Double quotes need no escape: `css 'a[title="next"]'`.
 
 ## What a query reads and gives
 
 - **It reads** the document at hand as HTML: the response, an item, or the element of an `each`. jsoup parses it as
-  a browser parses it, in the charset its bytes or its `<meta>` name, or UTF-8 when they name none. Nothing in the
-  page is run or fetched: no script runs, no linked resource is read, and no relative link is made absolute.
-- **As a split** each element the selector finds becomes an item of its own, in the order of the page. A query on an
-  item reads the element itself and what is in it, so `css 'li::attr(data-id)'` on the item `<li data-id="b1">`
-  gives `b1`. The item is stored as the element's HTML, as it was in the page, in UTF-8, with the content type
-  `text/html`.
+  a browser parses it, in the charset that a byte order mark, a `<meta>` element or an XML declaration of the page
+  names, or UTF-8 when none does. The charset of the answer's `Content-Type` header is not read. A page in
+  ISO-8859-1 that says so only in its header is read as UTF-8, and its letters outside ASCII are lost. Nothing in
+  the page is run or fetched: no script runs, no linked resource is read, and no relative link is made absolute. A
+  binary document, such as a PDF or an image, is never read (`query.binary-document`,
+  [api 1](../../../docs/language/api.md#the-body-of-an-answer)).
+- **As a split** each element the selector finds becomes an [item](../../../docs/glossary.md#item) of its own, in the
+  order of the page. A query on an item reads the element itself and what is in it, so `css 'li::attr(data-id)'` on
+  the item `<li data-id="b1">` gives `b1`. The item is stored as the element's HTML, as it was in the page, in UTF-8.
+  Its manifest has the content type of the answer it was split from.
+
+  Not finished: that content type keeps a charset the answer's `Content-Type` named, such as ISO-8859-1, though the
+  item is written in UTF-8.
 - **As a value** the query gives text. `css 'h2'` gives the text of the first element found, with its white space
   joined as a browser shows it. A selector that ends in `::attr(name)` gives that attribute of the first element
   found, so `css 'a[rel=next]::attr(href)'` is the link to the next page, as the page writes it. An element or an
@@ -88,8 +96,8 @@ takes no input.
 ## Examples
 
 This specification reads a list of books, page by page. Each `li.book` is an item, keyed by its `data-id`. The title
-is the text of its `h2`, and a [regular expression](../../../docs/language/regex.md) takes the year out of the text of `span.year`. The next
-page is the `href` of the link marked `rel=next`:
+is the text of its `h2`, and a [regular expression](../../../docs/language/regex.md) takes the year out of the text
+of `span.year`. The next page is the `href` of the link marked `rel=next`:
 
 ```dc
 specification HTML-LIST "Collect the books of an HTML list" {
@@ -131,7 +139,8 @@ next page is `/books?page=2`:
 <a rel="next" href="/books?page=2">Next</a>
 ```
 
-The specification is [`html-list-spec.dc`](../../../data-collector-core/src/test/specs/html-list-spec.dc) of the examples.
+The specification is [`html-list-spec.dc`](../../../data-collector-core/src/test/specs/html-list-spec.dc), one of the
+made-up specifications whose golden runs hold what dc collects.
 
 ## Words
 

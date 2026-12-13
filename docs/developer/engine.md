@@ -1,23 +1,22 @@
 ---
 title: "The engine"
 description: "How a run works in data-collector-core, from the compile to the stream, the limiter and the client."
-order: 5
+order: 6
 section: Inside dc
 ---
 
 # The engine
 
-This document tells how `data-collector-core` runs a [specification](../glossary.md#specification): the compile of
-its model and the codes it gives, the `Worker` and its services, the engine and its threads, the one writer of the
-[content stream](../glossary.md#content-stream), a feed with its read-ahead, its
-[page marks](../glossary.md#page-mark) and its [resume](../glossary.md#resume), items and `each`, values and secrets,
-[logins](../glossary.md#login) in outline, the [crawl](../glossary.md#crawl), [journeys](../glossary.md#journey),
-the [host limiter](../glossary.md#host-limiter), the HTTP client and its redirects, the
+This document tells how `data-collector-core` runs a [specification](../glossary.md#specification): the compile of its
+model and the codes it gives, the `Worker` and its services, the engine and its threads, the one writer of the [content
+stream](../glossary.md#content-stream), a feed with its read-ahead, its [page marks](../glossary.md#page-mark) and its
+[resume](../glossary.md#resume), items and `each`, values and secrets, [logins](../glossary.md#login) in outline, the
+[crawl](../glossary.md#crawl), [journeys](../glossary.md#journey) in a browser and by requests, a connector's walk, the
+[host limiter](../glossary.md#host-limiter) with its budgets, the HTTP client and its redirects, the
 [fetchers](../glossary.md#fetcher) and the [dry run](../glossary.md#dry-run). It is for developers who change
-data-collector-core. How a text becomes the model is in [the language in code](language.md). How an application
-embeds the worker is in [embedding](embedding.md). How a user meets the stream's guarantees, resume and limits per
-host is in [concepts](../user/concepts.md). Every configuration key named here is in
-[configuration](../user/configuration.md).
+data-collector-core. How a text becomes the model is in [the language in code](language.md). How an application embeds
+the worker is in [embedding](embedding.md). How a user meets the stream's guarantees, resume and limits per host is in
+[concepts](../user/concepts.md). Every configuration key named here is in [configuration](../user/configuration.md).
 
 ## What this part is for
 
@@ -43,12 +42,20 @@ All of it is in `data-collector-core`, under `io.descoped.dc.core`. Only `execut
 every module; `health`, `http`, `language`, `observer`, `security` and `util` are exported to the server only; the
 rest is not exported. The run's code is split by the features of the language: each feature's run, checks and codes
 are in a package of its own, `engine` holds what they share and names none of them, and `ModelEngine` puts a run
-together from them all (`CoreBoundTest`).
+together from them all.
+
+`CoreBoundTest` holds the split by reading the sources. Each feature package (`api`, `crawl`, `journey`, `auth`,
+`connector`) has its `package-info.java`. `engine` names no class of a feature package: a feature's run is a `StartRun`,
+and the request sender asks for a login's session through `LoginSessions`. A feature package names no other feature
+package, except `journey`, which takes from `api` (a journey by requests runs api's steps on its last answer) and from
+`auth` (a journey in a browser gives logins their session). No feature package, and not `value`, names `compile`: the
+compile calls the checks of each feature, and they take nothing from it. A new feature package is added to the test's
+table `TAKES_FROM`.
 
 | Package | Responsible for |
 |---|---|
 | `executor` | What an application uses: `Worker` and `WorkerBuilder`, `SpecificationCheck`, `DryRun`, `DestinationCheck`; and the run's glue: `ModelEngine` (package-private), which puts a run together from the engine's shared parts and each feature's and runs or dry-runs it, `ModelEngineRun`, `EngineObserverEvents`, `Services`, `ObjectCreator`, `ProcessorRegistry`, `MaskedModel`. `ModelEngine` names every feature, so it sits above them, and no feature names it. |
-| `compile` | The compile of a model: `CompiledModel` and its five steps (`ModelFeatures`, the checks, `ModelLimits`, `ModelTexts` with `TextTable`, `ModelVariables`), and the codes of its own checks (`LimitCodes`, `VariableCodes`). The checks of a feature are in the feature's package, which the compile calls. |
+| `compile` | The compile of a model: `CompiledModel` and its five steps (`ModelFeatures`, the checks, `ModelLimits`, `ModelTexts` with `TextTable`, `ModelVariables`), `ParameterValues` (the values a task gives the parameters), and the codes of its own checks (`LimitCodes`, `VariableCodes`). The checks of a feature are in the feature's package, which the compile calls. |
 | `engine` | What every feature's run shares: `TaskGroup` (the one class that names `StructuredTaskScope`), `RunControl`, `StartRun` (the run of a crawl, a journey or a connector's walk, the start of its specification, which `Functions` calls), `JourneyRestarted` (a `StartRun`'s restart), `StreamWriter`, `Slot`, `RecordSlot`, `Page`, `Listing`, `TopicState`, `PageTopic`, `PageRecord`, `RecordPosition`, `MarkValues`, `EntryLimit`, `Places`, `RequestSender`, `RequestBodies`, `Acceptance`, `AcceptDefaults`, `BudgetReading`, `FetcherAdmission`, `RunFetchers`, `Origins`, `Secrets`, `LoginSessions` (what the request sender asks of the logins, which `auth` implements), `QueryRunner`, `Doc`, `Fetched`, `Rehearsal`, `EngineEvents`, `Settings`. It names no class of a feature. |
 | `api` | The run of the language's `api` feature, which the others build on: `Functions` (the functions of a specification and their steps), `FeedLoop`, `ItemFanOut`, `Frame`, `Processes`, `Stops`, `Restarted`, and `CarryChecks`, the check of what a feed carries. |
 | `crawl` | The crawl: its run, `CrawlLoop`, with `CrawlPlan` and `CrawlSettings`, its checks `CrawlChecks` with `CrawlCodes`, and what a crawl needs of the web: `CanonicalUrl`, `Scope`, `Frontier`, `CommitRecord`, `CrawlMark`, `CrawlReplay`, `EarlierCrawl`, `LinkFilter`, `HtmlLinks`, `RobotsTxt`, `RobotsRules`, `SitemapReader`, `SitemapSeed`. |
@@ -62,25 +69,28 @@ together from them all (`CoreBoundTest`).
 | `credential` | Credentials: `CredentialStore`, `SecretPlaces`, `SigningKeys`, `HeldToken`, `TypedSecret`. |
 | `query` | The query languages `jq`, `xpath` and `regex`, `QueryLanguages`, `CompiledQueries`, `QueryBindings`, `QueryCodes`. |
 | `signing`, `fetch` | `SignerProviders`, `RequestSigning`, `SignerCodes`; `FetcherProviders`, `FetchCodes`. |
-| `language` | `LanguageFeatures`: the features dc has, and the one language of them all that a text is read in. |
-| `util` | `OwnThread`, `ConfigurationMap`, `CommonUtils`. |
+| `language` | `LanguageFeatures`: the features dc has, and the one language of them all that a text is read in; `ProviderReader`, a provider of fetchers, signers or functions read as a feature. |
+| `observer`, `metrics`, `content` | `EngineObservers`, the observers found, each called so that one that throws harms no other; `PrometheusEngineObserver`, the engine's metrics, which core provides as an `EngineObserver`; `ObservedContentStore`, the content store as the observers see it. |
+| `security`, `certificate` | `Masking`, what a log, a message and a manifest mask; the certificate bundles (`CertificateScanner`, `CertificateFactory`) and their `SSLContext`; `BusinessSSLResource` and `SecretManagerSSLResource`, the bundles an application gives a worker. |
+| `health` | The health resources of the engine, which the server shows: threads, workers, the host limiter and the store of host state. |
+| `util` | `OwnThread`, `ConfigurationMap`, `CommonUtils`, `JavaUtilLoggerBridge`. |
 
 ## The compile
 
 `CompiledModel.compile(model, parameters)` is the check of a specification and the compile of what a run needs of it.
 `SpecificationCheck.of(model)`, or `of(model, parameters)` for a worker given values of its parameters, is its public
-entry, and `WorkerBuilder.build()` runs the same check. The compile is a pure function of the model and of the
-providers installed (`QueryLanguages.installed()`, `FunctionProviders.installed()`, `SignerProviders.installed()`,
-`FetcherProviders.installed()`, `LanguageFeatures.installed()`). It builds no worker, opens no topic, sends nothing
-and loads no class by a name of the model.
+entry, and `WorkerBuilder.build()` runs the same check. The compile is a pure function of the model and of the providers
+installed (`QueryLanguages.installed()`, `FunctionProviders.installed()`, `SignerProviders.installed()`,
+`FetcherProviders.installed()`, `ConnectorProviders.installed()`, `LanguageFeatures.installed()`). It builds no worker,
+opens no topic, sends nothing and loads no class by a name of the model.
 
 It has five steps. A step runs only when the steps before it found no error, so an error hides what a later step
 would find. The warnings of an earlier step come first.
 
 | Step | Class | Codes | What it finds |
 |---|---|---|---|
-| 1. Conformance | `ModelFeatures` | `spec.*` (`SpecCodes`, data-collector-dsl) | Each feature of the [`uses` line](../glossary.md#uses-line) is one dc has, in a version it reads; the core is not named; `api` is named, `crawl` for a crawl, `journey` for a journey, `auth` for a login or a function that names one. |
-| 2. The checks on the model | `ModelChecks` (data-collector-api), `CrawlChecks`, `JourneyChecks` | `check.*`, `auth.*`, `limits.*`; `crawl.*` and `model.duplicate-sitemap` (`CrawlCodes`); `journey.*` (`JourneyCodes`) | Whether the records fit together: calls, logins, steps, origins; a crawl alone in its specification and within its scope; a journey at the start with `css` selectors. |
+| 1. Conformance | `ModelFeatures` | `spec.*` (`SpecCodes`, data-collector-dsl) | Each feature of the [`uses` line](../glossary.md#uses-line) is one dc has, in a version it reads; the core is not named; `api` is named, `crawl` for a crawl, `journey` for a journey, the connector of a connector's function, `auth` for a login or a function that names one. |
+| 2. The checks on the model | `ModelChecks` (data-collector-api), `CrawlChecks`, `CarryChecks`, `JourneyChecks`, `ConnectorChecks` | `check.*`, `auth.*`, `limits.*`; `crawl.*` and `model.duplicate-sitemap` (`CrawlCodes`); `check.carry-secret`; `journey.*` (`JourneyCodes`); `connector.*` (`ConnectorCodes`) and the connector's own codes | Whether the records fit together: calls, logins, steps, origins; a crawl alone in its specification (or beside the journey that logs it in) and within its scope; a carried parameter with no secret name and no default that reads a secret, a setting or a call; a journey at the start with `css` selectors; a connector's lines held to its words, its logins and its own check. |
 | 3. The limits of dc | `ModelLimits` | `lower.*` (`LimitCodes`), and `spec.not-in-uses` for a query of a language the `uses` line does not name | What the engine cannot run although the records fit: an input on a query of a language that reads the document, none on a regular expression, bindings on a language that takes none, a body on a `get` or `delete`, a retry on a request that is not a `get`, an unknown charset, a retry time out of range. Every function and login is looked at, reached or not. |
 | 4. The texts and queries | `ModelTexts`, into a `TextTable` | `query.*` (`QueryCodes`), `function.*`, `signer.*`, `fetch.*`, `spec.not-in-uses` | Each query is compiled by its language into `CompiledQueries`; each call of a function, each `signed by` and each `fetch with` is looked up among the providers with its arguments or options. |
 | 5. The names a run reads | `ModelVariables` | `variable.*` (`VariableCodes`) | Every name a value, a binding or a query reads is one its place sees; a feed's URL reads its paging value; a value a task gives is a parameter, of the type of its default. |
@@ -105,7 +115,7 @@ that the count is 0 (`CompiledRun`), so a query the compile does not reach is a 
 
 Tests: `executor/SpecificationCheckTest` (the order of the steps, an error that stops the check),
 `compile/ModelFeaturesTest`, `compile/ModelLimitsTest`, `compile/ModelVariablesTest`, `crawl/CrawlChecksTest`,
-`journey/JourneyChecksTest`, `compile/TextTableTest`, `query/CompiledQueriesTest`.
+`journey/JourneyChecksTest`, `connector/ConnectorChecksTest`, `compile/TextTableTest`, `query/CompiledQueriesTest`.
 
 ## The worker
 
@@ -133,9 +143,12 @@ Tests: `executor/SpecificationCheckTest` (the order of the steps, an error that 
 `dc-worker-<worker id>` (`OwnThread.named`), never on the JVM's common pool. A run:
 
 1. Calls each `WorkerObserver.start`, and tells the engine observers that the run starts (`runStarted`).
-2. Opens the producer of the topic, and of `<topic>-pages` when the start function reaches a feed or is a crawl
-   (`ModelEngineRun.keepsPages`). The producers come first: the content store's last message is exact once a producer
-   of the topic exists, also after a crash.
+2. Opens the producer of the topic, and of `<topic>-pages` when the start function reaches a feed or a function of
+   the specification is a crawl (`ModelEngineRun.keepsPages`). The producers come first: the content store's last
+   message is exact once a producer of the topic exists, also after a crash. A list, a journey by requests and a
+   connector's walk write to `<topic>-pages` too, but `keepsPages` is false for them, so the worker opens no producer
+   of the page topic before it reads it and closes none after the run (`Worker.openTopics`, `Worker.finish`). For
+   those runs the guarantee holds for the topic alone.
 3. Reads what earlier runs committed (`TopicState.read`): the page topic's last record and the topic's last message.
 4. Runs the engine. It returns when nothing of the run runs.
 5. Sets the `WorkerStatus` (`COMPLETED`, `CANCELED` on a `TerminationException`, else `FAILED`), tells the engine
@@ -153,9 +166,11 @@ Tests: `executor/WorkerTest`, `executor/ModelWorkerBuildTest`, `WorkerPageTopicT
 
 `ModelEngine` runs the model directly. `run()` opens a `TaskGroup.failFast()` and forks two tasks: the run's work and
 `RunControl.awaitStop`. The work (`work()`) builds the parts of the run (`parts(null)`), checks that every secret, every
-signing key and every login's credential is bound to what the operator allows, holds the run's refresh tokens, and
-runs the start function. The parts are made in an order that refuses a run before it joins a host: the host rules,
-the crawl plan, the origins, the logins, the writer, the fetchers, the journey, and the run's limits last.
+signing key and every login's credential is bound to what the operator allows, gives the logins the parameters, holds
+the run's refresh tokens, and runs the start function. The parts are made in an order that refuses a run before it
+joins a host: the host rules, the crawl plan, the origins, the logins, the writer, the fetchers, the journey, and the
+run's limits after them. The request sender, a crawl's `CrawlLoop` and a connector's `WalkLoop` are made last, from
+those parts.
 
 | Class | Does |
 |---|---|
@@ -222,15 +237,16 @@ A complete page is kept when it has items and the entry limit did not cut it (`F
 written before. A failed page fails the feed,
 in a `CompletionException`, when it is the oldest page not complete.
 
-**Records are slots of the writer.** A record dc writes to `<topic>-pages`, a listing's `pass` or `end`, a feed's
-`page` or a crawl's commit record, has a place in `StreamWriter`'s queue, a `RecordSlot`, after every entry before it and before every entry after
-it. When the feed asks for a page before the page before it is complete, it puts that page's record slot in the stream
-first (`StreamWriter.reserveRecord()`), and the entries of the new page come after it. When the page before is complete, the
-feed writes its mark into the slot (`StreamWriter.write`), or leaves it empty when the page is not kept, tells that the
-page is complete, and marks the slot done: then the entries behind it are published. A page whose next page was not
-asked for yet writes its mark at once (`StreamWriter.writeRecord(...)`). So no entry of a page is published before the mark
-of the page before it, and the stream is never more than one page past the last mark. Only the page boundary waits:
-the entries of a page are published as they are done, and the pages after it are still read ahead.
+**Records are slots of the writer.** A record dc writes to `<topic>-pages`, a listing's `pass` or `end`, a feed's `page`
+or a crawl's commit record, has a place in `StreamWriter`'s queue, a `RecordSlot`, after every entry before it and
+before every entry after it. When the feed asks for a page before the page before it is complete, it puts that page's
+record slot in the stream first (`StreamWriter.reserveRecord()`), and the entries of the new page come after it. When
+the page before is complete, the feed writes its mark into the slot (`StreamWriter.write`), or leaves it empty when the
+page is not kept, tells that the page is complete, and marks the slot done: then the entries behind it are published. A
+page whose next page was not asked for yet writes its mark at once (`StreamWriter.writeRecord(...)`). So no entry of a
+page is published before the mark of the page before it, and the stream is never more than one page past the last mark.
+Only the page boundary waits: the entries of a page are published as they are done, and the pages after it are still
+read ahead.
 
 ```mermaid
 sequenceDiagram
@@ -287,18 +303,19 @@ of its key decides how it starts (`Listing.of`), and which positions each page s
 | ended | a new pass: a feed reads its last page again and skips the hashes it released, a list the hashes its `end` released (each up to its `last` past `Listing.MOST_RELEASED`, 10,000 positions) | a new pass from the start |
 
 The released hashes are in the state only (the key's summary), never in a record's own fields, so a mark holds them
-once. Positions are compared by equality and page order only, never sorted. The record slots leave the topic's last entry
-in the open page. A skipped entry holds its slot and makes no request: `ItemFanOut` takes its position
+once. Positions are compared by equality and page order only, never sorted. The record slots leave the topic's last
+entry in the open page. A skipped entry holds its slot and makes no request: `ItemFanOut` takes its position
 (`TopicState.take`), counts it as started for the entry limit, and marks its slot skipped (`Slot.skipped`), which the
 writer releases without a write. An entry whose steps reach a listing of their own (`Functions.reachesListing`: a call
 to a feed, as no items step is reached inside another, `check.nested-items`) still runs its steps, so that listing's
 records go on as they would; the writer discards its content. A page every entry of which was skipped is kept without
-its document. A pass keeps the values carried into it in every summary but its `end`, so a pass that
-goes on sees them again.
+its document. A pass keeps the values carried into it in every summary but its `end`, so a pass that goes on sees them
+again.
 
-**Carried values.** `Functions` reads a feed's `carry` queries on the page whose pass ends there (`Page.endsPass`:
-not cut, and its next gives nothing, its stop holds or it has no items), before the page's steps are told done, and
-fails the run when one finds nothing (`carry.missing`) or is longer than 64 KiB (`carry.too-long`). `Listing.end`
+**Carried values.** `Functions` reads a feed's `carry` queries on the page whose pass ends there (a page the limit did
+not cut, which has no items, gives no next value or whose stop holds), before the page's steps are told done, and
+fails the run when one finds nothing (`carry.missing`) or is longer than 64 KiB (`Functions.MOST_CARRIED`,
+`carry.too-long`). `Listing.end`
 writes them in the `end` record as `carry`, with the page it ended at beside it when that page had no items. A dry
 run reads none.
 
@@ -317,12 +334,14 @@ the restart statuses and throws `Restarted` on one of them, before the page's st
 new pass (`Listing.restart`, `From.RESTART`, its `pass` record with the `status`): from the pass's start
 (`Listing.passStart`, which the summaries of a feed with a restart line keep as `start`) with its carried values and
 time when a pass that goes on was refused at a later page, else from the feed's start without them; it skips what the
-refused pass wrote, as a replacing pass does (`TopicState.writtenSince`), and its first page is not restartable.
+refused pass wrote, as a replacing pass does (`TopicState.writtenSince`), and its first page is not restartable, so a
+second refusal in the run fails it. Another status fails the run as any refused answer does.
 
 Tests: `DurableStreamTest` (a resume is durable, a grown last page keeps its new entries, a failed page is not
 committed, a cut page resumes where it was cut), `ResumePageOrderTest`, `PageMarkPinsTest` (what counts in the mark,
 a paging value longer than a position), `CommittedPositionsPinsTest`, `ListingResumeTest` (every hand-over between
-listings), `engine/TopicStateTest`, `PaginationPinsTest`,
+listings), `CarryTest` (carried values and a carried time), `RestartTest` (a feed's restart line),
+`engine/TopicStateTest`, `PaginationPinsTest`,
 `ConcurrencyPinsTest.thatTheReadAheadAsksForPagesUntilItsCountOfUnpublishedPositions`, and `GeneratedCasesTest`, the
 400 made-up specifications held to the stream's guarantees and 200 made-up listings held to `ListingOracle`, a tenth of
 them in the fast tier ([build](build.md#test-tiers)).
@@ -339,8 +358,9 @@ them in the fast tier ([build](build.md#test-tiers)).
    place of published.
 4. Once a publish is refused, nothing more is released, and every later item that is done fails. The topic ends before
    the refused positions, never with a gap.
-5. A record of the page topic, a feed's page or a crawl's commit, is a `RecordSlot` in the same queue: written to `<topic>-pages` after every slot before it, and holding back every slot after it until it
-   is done. One that holds no record (a page that is not kept) is passed over.
+5. A record of the page topic, a feed's page or a crawl's commit, is a `RecordSlot` in the same queue: written to
+   `<topic>-pages` after every slot before it, and holding back every slot after it until it is done. One that holds no
+   record (a page that is not kept) is passed over.
 
 When the run ends, whatever its status, the worker calls `ContentStore.discard(topic)`, so a later run never publishes
 content of an earlier one.
@@ -378,8 +398,12 @@ Tests: `value/ValuesTest`, `value/WipedTextTest`, `TemplateNullTest`, `SecretOri
 
 ## Logins
 
-`Logins` runs the logins of a run. This is an outline for the code; what each kind of login does for its author is in
-[logins](../user/logins.md), and the words in [auth](../language/auth.md).
+`Logins`, in `auth`, runs the logins of a run. It implements `LoginSessions` of `engine`, the one thing the request
+sender asks of the logins: `session(id, sender)`, the session of a login, run first when it has none or it ended;
+`renew(id, stale, sender)` after a `401`; and `renews()`, false in a dry run. A `Session` gives its headers, the
+secrets they read, its `Cookie` header for a URL, and for `bind dpop` a new proof for each attempt and the nonces a
+server gives. So `engine` names no class of `auth`. This is an outline for the code; what each kind of login does for
+its author is in [logins](../user/logins.md), and the words in [auth](../language/auth.md).
 
 - **When.** A login runs before the first request that uses it, once a run, one at a time under its own lock. A
   request that finds no session, or one that ended, takes the lock and runs it unless another request did meanwhile.
@@ -417,7 +441,9 @@ Tests: `LoginTest`, `OAuthClientTest`, `OAuthBoundTest` (refresh tokens, DPoP, c
 
 ## One request
 
-`RequestSender` sends one request of a function, a page, a login or a crawl entry. Its parts:
+`RequestSender` sends every request of a run, through one path: `send` for a request function's and a feed's page,
+`sendForLogin` and `sendForOAuth` for a login's, `sendForCrawl` for a crawl entry, `sendForJourney` for a request of a
+journey by requests, and `sendForConnector` for what a connector's walk asks. Its parts:
 
 - **Headers**, in this order: the source's (or the worker's in their place), the login's, the request's own, then
   those dc adds where none of them sets one, then the signer's after every other.
@@ -499,18 +525,30 @@ Tests: `http/AddressGuardTest`, `AddressGuardRunTest`, `DestinationCheckTest`, `
 ## Fetchers
 
 A request with `fetch with` goes through the fetcher of a provider (`FetcherProviders`, found by name). `RunFetchers`
-opens each one the first time a request of the run uses it, once, with the run's `FetcherContext` (the most of a
-body, `mayReach`, and `admit`, which `FetcherAdmission` answers with the run's limits, `RunLimits.enterOwn`: a
-request of the fetcher's own to its page's host runs under the page's place, in a line of its own at the gate, and
-takes none; one to another host takes a place there; each waits within the time it is given, and its answer is read
-as dc's own, but for its size), and closes every one opened when the run ends. A fetcher that cannot be opened fails
-that request and every later request through it at once. A fetcher gets the request's method, URL, body, options and own
-headers only: no source header, login or signer goes to it, and a request that would need one fails before it is
-sent (`fetch.credentials` in the compile). Each attempt runs on a virtual thread of its own and is cancelled at the
-request timeout. A fetch without a status passes `accept` and `retry while`. What it gave is a `FetchInfo` in the
-manifest. How a fetcher is written is in [plug-ins](plugins.md).
+opens each one the first time a request of the run uses it, once, with the run's `FetcherContext`, and closes every
+one opened when the run ends. A fetcher that cannot be opened fails that request and every later request through it
+at once. The context gives the fetcher three things: the most of a body, `mayReach(url)`, which the engine answers with
+the address guard (`ModelEngine.reachable`), and `admit(page, url, method, within)`, the host limiter for the requests
+the fetcher makes of its own, such as the scripts and images of a page a browser renders.
 
-Tests: `fetch/HttpFetcherContractTest`, and the browser fetcher's own tests.
+`FetcherAdmission` answers `admit` with the run's limits, `RunLimits.enterOwn`, which `RunFetchers.limitedBy` gives it
+once the limits are made. A request to the host of the page it is made for runs under the place the page's attempt
+holds, in a line of its own at the gate, and takes no place, so it never waits for its own page's place. A request to
+another host takes a place there. Either counts against the spacing, the host's budgets by its cost line, a pause and a
+block, and waits at most the time it is given. When it cannot start, `admit` throws an `AdmissionRefusedException`:
+`BLOCKED` for a host that blocked dc, `BUDGET_SPENT` for units that would not come free in time, and `LATE` for a start
+past the time or a run that already left its hosts. An admitted request gives its place back once: with
+`answered(status, headers, body)`, read by `Outcomes` as an answer to dc's own attempt but for its size and its
+`Accept`, with its cost read from a `2xx` body when its cost line reads one; with `failed()`, told as `BUSY`; or with
+`close()`. `answered` gives `false` for a block, which the fetcher fails. Such a request is never tried again. The
+browser fetcher's `PageRequestsAdmittedTest` and the integration tests' `BrowserLimitsTest` hold this. A fetcher gets
+the request's method, URL, body, options and own headers only: no source header, login or signer goes to it, and a
+request that would need one fails before it is sent (`fetch.credentials` in the compile). Each attempt runs on a virtual
+thread of its own and is cancelled at the request timeout. A fetch without a status passes `accept` and `retry while`.
+What it gave is a `FetchInfo` in the manifest. How a fetcher is written is in [plug-ins](plugins.md).
+
+Tests: `fetch/HttpFetcherContractTest`, `BrowserLimitsTest` in data-collector-integration-tests (`engine`), and the
+browser fetcher's own tests.
 
 ## The host limiter
 
@@ -551,7 +589,8 @@ flowchart TB
 (`startingWith`), at a declared `at most n at once` (`declared`), or at the run's places (`startingAt`). In slow start
 L doubles each clean window, then grows by 1 per clean window, only while at least L/2 were in flight. A window cuts
 L at most once, by its strongest answer: `BUSY` by 0.7, `BUSY_TOLD` by 0.5 with a pause until its `Retry-After`, a
-window slower than twice the baseline by 0.9 (10 ms over the baseline is noise, never slow). An answer to an attempt
+window whose 90th percentile is over twice the baseline by 0.9 (one over 1.5 times the baseline holds L where it
+is, and 10 ms over the baseline is noise, never slow). An answer to an attempt
 sent before the last cut never cuts again. `BLOCKED`, or the third `REFUSED` in a window from a host that answered
 before, is a block: no start for the cool-down (`data.collector.limits.block-cool-down`), then L = 1 under a ceiling
 of half the L at the block, which rises again `data.collector.limits.forget` after the block. Starts are spaced by the
@@ -596,37 +635,35 @@ waits for a part its share holds back, and at once on a block. A gate applies it
 elsewhere, and drops a block cleared elsewhere. When the store cannot be reached, each host falls to the safe share
 (`Share.fallback`: one at once) until a renewal succeeds. The instances need clocks in step (NTP).
 
-**Shared units.** The units of a host's budgets are one count per host, whatever the egress, kept under the key
-`units <host>` (`Allotments.key`): a `StoredHost` whose spent windows and hold are the count, and a lease of each
-instance that carries an `Allotment` of each budget. `Allotments.renew` is, like `Leases`, a pure function applied in
-one `update`: it counts what the instance reports it spent since its last renewal (placed at the renewal, never before
-it was spent), the allotments of expired leases as spent, the source's `left` (below), and frees only the buckets
-wholly before a renewal the source said; it then grants each budget at most the mean rate of two lease
-periods plus a burst, or the cost of the instance's next request when that is more, divided max-min fairly by what each
-wants (`Leases.divide`), with what no instance wants going to the one that renews. Every live lease is owed a part of
-each budget, `owedEach` in `Allotments.grant` (the operator's documents call it the floor): a burst (`Spending.burst`)
-or an equal part of what is left among the live leases and one more, the lesser (none when that is under a unit). A
-grant is at least that part, even for an instance that wants less (one that was idle wants nothing), and takes of the
-rest only what leaves free the parts that the other live leases lack and the part of one that may join, so an instance
-that joins, or has been idle, starts at once on units nobody holds, with no renewal of the busy ones (a gate renews
-before its first attempt). It never takes from the renewer's own part or the cost of its first attempt. A budget too
-small for a part for each instance is granted as it was: the instances that renew first hold it. A lease keeps its part
-while it lives, idle or not, until its gate is dropped after `data.collector.limits.idle` (10 minutes by default): with
-k idle leases a busy instance holds about the units left less k + 1 parts, each at most an equal part of them among k +
-2 (600 a minute, 20 instances on a host, 19 of them idle: a part of 10, so the busy instance holds 10 of 210), which
-means more renewals, and so more writes to a shared store, than before. The count and the live allotments never pass the
-budget.
-When one budget cannot give the next request its cost, the instance is granted nothing of any,
-so no instance holds units it cannot use. `Spending` spends only within its allotment until the lease would expire;
-the reserve of the attempts in flight is reported as spent, and their answers within it are not counted again. A
-request held back by its allotment makes the gate's lease due a second later. A hold is written at once and taken by
-the others at their renewal; `HostLimiters.clearBlock` ends it in the store too. On a store that is not shared the
-units are the host's own `StoredHost`, as before. `GET /limits` shows the shares with one `HostStateStore.read` of the
-host's units key for each host with a budget in force (`HostLimiters.host(host, true)`): the instance's own allotment
-from `Spending`, and the count, the ended leases' units and the others' live allotments from the store; the read
-renews, grants and counts nothing, and a failure of it is counted and logged but starts no outage (the leases decide
-that). Units an answer gives back after their cost was reported stay
-counted, and never cancel what is spent later.
+**Shared units.** The units of a host's budgets are one count per host, whatever the egress, kept under the key `units
+<host>` (`Allotments.key`): a `StoredHost` whose spent windows and hold are the count, and a lease of each instance that
+carries an `Allotment` of each budget. `Allotments.renew` is, like `Leases`, a pure function applied in one `update`: it
+counts what the instance reports it spent since its last renewal (placed at the renewal, never before it was spent), the
+allotments of expired leases as spent, the source's `left` (below), and frees only the buckets wholly before a renewal
+the source said; it then grants each budget at most the mean rate of two lease periods plus a burst, or the cost of the
+instance's next request when that is more, divided max-min fairly by what each wants (`Leases.divide`), with what no
+instance wants going to the one that renews. Every live lease is owed a part of each budget, `owedEach` in
+`Allotments.grant` (the operator's documents call it the floor): a burst (`Spending.burst`) or an equal part of what is
+left among the live leases and one more, the lesser (none when that is under a unit). A grant is at least that part,
+even for an instance that wants less (one that was idle wants nothing), and takes of the rest only what leaves free the
+parts that the other live leases lack and the part of one that may join, so an instance that joins, or has been idle,
+starts at once on units nobody holds, with no renewal of the busy ones (a gate renews before its first attempt). It
+never takes from the renewer's own part or the cost of its first attempt. A budget too small for a part for each
+instance is granted as it was: the instances that renew first hold it. A lease keeps its part while it lives, idle or
+not, until its gate is dropped after `data.collector.limits.idle` (10 minutes by default): with k idle leases a busy
+instance holds about the units left less k + 1 parts, each at most an equal part of them among k + 2 (600 a minute, 20
+instances on a host, 19 of them idle: a part of 10, so the busy instance holds 10 of 210). So idle leases make the busy
+instance renew more often, and write more to a shared store. The count and the live allotments never pass the budget.
+When one budget cannot give the next request its cost, the instance is granted nothing of any, so no instance holds
+units it cannot use. `Spending` spends only within its allotment until the lease would expire; the reserve of the
+attempts in flight is reported as spent, and their answers within it are not counted again. A request held back by its
+allotment makes the gate's lease due a second later. A hold is written at once and taken by the others at their renewal;
+`HostLimiters.clearBlock` ends it in the store too. On a store that is not shared the units are the host's own
+`StoredHost`. `GET /limits` shows the shares with one `HostStateStore.read` of the host's units key for each host with a
+budget in force (`HostLimiters.host(host, true)`): the instance's own allotment from `Spending`, and the count, the
+ended leases' units and the others' live allotments from the store; the read renews, grants and counts nothing, and a
+failure of it is counted and logged but starts no outage (the leases decide that). Units an answer gives back after
+their cost was reported stay counted, and never cancel what is spent later.
 
 The source's `left` is taken once, at the first renewal of the instance that read it (`Spending.Word`): everything
 answered by the word's time is in it, so the count rises to the budget less it, at the word's time, plus what was
@@ -683,9 +720,9 @@ nothing of has the limits of `data.collector.limits.crawl-default.*`.
    the fetcher. The run fails at the `data.collector.crawl.failures-in-a-row`th failed entry in a row.
 
 **Resume.** A resumed run starts at the batch after the last commit. When the topic's last position is in that batch,
-its entries up to it are fetched again and not written (`TopicState.committedInFirstBatch`); when it is in no batch the records
-reach, the run fails. The count of failures in a row goes on from the last record. The task's `limit` counts entries
-started, and the batch it cut does not commit.
+its entries up to it are fetched again and not written (`TopicState.committedInFirstBatch`); when it is in no batch the
+records reach, the run fails. The count of failures in a row goes on from the last record. The task's `limit` counts
+entries started, and the batch it cut does not commit.
 
 **A recrawl** is a run given an earlier crawl's topic (`previous`). Before anything is sent, `EarlierCrawl` reads the
 earlier topics (`ContentStore.read`): of each entry with a document, its validators, where the document is and when it
@@ -695,14 +732,22 @@ same SHA-256, a `304` to conditions sent to the URL that gave them, or (with `re
 the same values (`CrawlPlan.base`) and its record lists every link. A page a fetcher renders gets no conditions: it is
 rendered again and compared by its bytes.
 
+**A crawl a journey logs in for.** A crawl is the one function of its specification, with one exception that
+`CrawlChecks` allows (`crawl.not-alone` otherwise): a journey in a browser, the start, with no steps on its page, whose
+session is the crawl's login (`auth <name> from journey`). `Functions` runs the journey first, in every run and in a
+resume too, and then the crawl (`ModelEngineRun.keepsPages` opens the page topic for any specification with a crawl).
+The crawl's fingerprint counts the login's name (`Fingerprint`). A crawl with a login and a fetcher is refused in the
+compile (`fetch.credentials`), since a fetcher may make requests of its own that dc cannot give a credential.
+
 How a user writes and runs a crawl is in [crawling](../user/crawling.md), and its words in
 [crawl](../language/crawl.md).
 
 Tests: `CrawlRunTest`, `CrawlLinksTest`, `CrawlRecrawlTest`, `CrawlDryRunTest`, `crawl/FrontierTest`
 (`theBatchesAreTheSameWhateverTheTimingOfTheCommits`), `crawl/CrawlRecordsTest`, `crawl/EarlierCrawlTest`,
 `crawl/CanonicalUrlTest`, `crawl/RobotsTxtTest`, `crawl/SitemapReaderTest`, `crawl/HtmlLinksTest`,
-`SiteCrawlGoldenRunTest` (1, 4 and 16 threads, resumed at five places), and the 200 made-up crawls of
-`GeneratedCasesTest`, each held to `CrawlOracle`.
+`SiteCrawlGoldenRunTest` (1, 4 and 16 threads, resumed at five places), the 200 made-up crawls of
+`GeneratedCasesTest`, each held to `CrawlOracle`, and in data-collector-integration-tests (`engine`) `CrawlFetcherTest`
+and `JourneyCrawlTest` (a crawl a journey logs in for).
 
 ## Journeys
 
@@ -760,7 +805,8 @@ hand-over.
 Tests: `journey/JourneyChecksTest`; `ApiJourneyTest` (a journey by requests against the scripted source);
 `ApiJourneyResumeTest` (a stop at each request and after the hand-over, a new pass, other values, a restart, a job
 that expired after the hand-over, the kept answer's manifest, no secret or URL at another origin kept whole);
-`JourneyRunTest` in data-collector-integration-tests (`engine`), against the scripted Chromium of the test harness;
+`JourneyRunTest` in data-collector-integration-tests (`engine`), against `ScriptedChromium` from the browser plug-in's
+test jar;
 `ChromiumTest` in data-collector-fetcher-browser, behind Squid.
 
 ## A connector's walk
@@ -770,26 +816,32 @@ A connector's function is the one function of its specification, and its run is 
 crawl. The walk (`ConnectorProvider.walk`) runs on the run's thread, and `WalkLoop` is its `WalkContext`
 ([a connector's run](plugins.md#a-connectors-run)).
 
-**A request** of the walk is a model `Request` made for the ask: its URL and each header's value are names the request
-fills (`${url}`, `${h0}`, ...), so no value the walk gives is ever read as a template, a setting or a call. The run
-remembers each text `fill` gave from a value that reads a setting or makes a call: a URL that holds one is pieces
-(`${url0}${url1}...`), that text a piece of its own, and such a piece, a header value that holds one, and its header
-are masked as a request function's are (`Prepared.shown` in a log or a message, the manifest's headers), and the header
-goes with no redirect to another origin; the URL the stream keeps is the one the source was asked, as for a request
-function. It is sent
-by `RequestSender.sendForConnector` as any request of `api` is: with the login of the block, or the one the ask names
-(`Ask.withLogin`, one of `Connector.logins()`; another is refused, `connector.login`), which also says the origins
-it may go to: the block's login the source's and those it lists with `for`, another login only those it lists, never
-the source's (`Origins.ofItsOwnOnly`, `connector.origin`), the source's headers and
-signer, the host's gate and budget, the address guard, the redirects one hop at a time and the most of a body. The
-answers it accepts are the `2xx`, `304`, and the `4xx` but `429` (and `401` when the ask has a login), so a busy or
-failing source is dc's to wait for, and every other answer is the walk's. A `401` renews the ask's login alone.
+**A request** of the walk is what the walk asks with `send(ask)`, or with `download(ask)` for a body that goes to a
+temporary file (at most `data.collector.http.max-stream-bytes`) and not to memory. `WalkLoop` makes a model `Request`
+for each ask. Its URL and each header's value are names the request fills (`${url}`, `${h0}`, ...), so no value the
+walk gives is read as a template, a setting or a call. The run remembers each text that `fill` gave from a value that
+reads a setting or makes a call. A URL that holds such a text is split into pieces (`${url0}${url1}...`), the text a
+piece of its own. Such a piece, a header value that holds such a text, and that header are masked as a request
+function's are (`Prepared.shown` in a log or a message, the manifest's headers), and no redirect carries that header to
+another origin. The URL the stream keeps is the one the source was asked, as for a request function. A `HEAD` is sent
+as a `get` that asks for the headers alone, and a `POST` takes the body and the content type its ask gives.
+
+`RequestSender.sendForConnector` sends it as any request of `api` is sent: the source's headers and signer, the host's
+gate and budget, the address guard, the redirects one hop at a time and the most of a body. The login is the block's
+(the `auth` line), or the one the ask names (`Ask.withLogin`, one of `Connector.logins()`; another is refused,
+`connector.login`). The login decides where the ask may go (`RequestSender.connectorMayGo`, `connector.origin`). An ask
+written as a path (`/...`) goes after the source's URL, with no login or with the block's. With the block's login, an
+absolute URL goes to the source's origin or one the login lists with `for`. Another login goes only to the origins it
+lists, never to the source's (`Origins.ofItsOwnOnly`). The answers the walk gets are every `2xx`, the `304` and every
+`4xx` but `429`, and but `401` when the ask has a login. So a busy or failing source is dc's to wait for, and a `401`
+renews the ask's login alone and sends the ask again. The most of a body is `data.collector.http.max-body-bytes`, and
+never more than the content store takes in one message less 64 KiB.
 
 **The records** of a walk are under one key, the hash of `walk` and the function's id, in layout 1:
 
 | Kind | When | Its content |
 |---|---|---|
-| `pass` | before the first entry of a new pass | its mark: the pass, the connector, and `start` or `end` (after a pass that ended) |
+| `pass` | before the first entry of a new pass | its mark: `connector` (the function's id), `feature` (the connector), `pass` (its number) and `from`, `start` or `end` (after a pass that ended) |
 | `walk` | at each commit, after the batch's entries | `walk`: the parts the commit changed (a removed part `null`) and the hashes of the batch's positions; its mark names the parts the source started over in the batch (`restarts`) |
 | `checkpoint` | every `data.collector.walk.checkpoint-records` walk records (256), when the commits since the last wrote as many bytes as the whole state (and 1 MiB at least), and at the end of each pass | `checkpoint`: every part, over as many records as `data.collector.walk.checkpoint-bytes` (1 MiB) needs |
 | `end` | after the last entry of a pass | its mark |
@@ -808,30 +860,43 @@ wrote: the hashes of its `walk` records, from `passAfter` to the last record, un
 positions the topic holds after its last record, the batch that was not committed.
 
 **Each position once in a pass.** The run keeps the hash of every position the walk asked for in the pass. A place at
-a position asked for before, in the run or read back, stores nothing and is no entry of the task's limit, so a source
-that gives an item twice, in one page or in two, writes it once, also when the run stopped between the two. A restart
-(`restarted`) needs nothing more: the part listed again asks for positions the pass has.
+a position the walk asked for before in this run is `StreamSlot.repeated()`: it stores nothing and is no entry of the
+task's limit, so a source that gives an item twice, in one page or in two, writes it once. A place at a position an
+earlier run wrote in the pass, read back at the start, is a place as it was then: it is not repeated and counts as an
+entry, and the writer discards it in place of publishing it again (`TopicState.commit`). So a resumed walk asks again
+for what followed such a position, such as the next parts of a document, and the topic holds the position once. A
+restart (`restarted(part, code)`, with a code the connector's words declare, `connector.unknown-code` otherwise) needs
+nothing more: the part listed again asks for positions the pass has, and the next `walk` record names it.
 
 **The rules.** Each call of the walk is held to the rules of `ConnectorRefusedException`, and a call that breaks one
-throws it with its `connector.*` code, which fails the run. The places, the commits and the restarts are of the walk's
-thread; its work at once (`WalkTasks`) runs in a `TaskGroup` of its own, each piece taking a place of the run
-(`Places`) on its own thread, once it starts (a piece is bound to the scoped value `IN_TASK`, so work it forks takes
-no second place), so work the group never starts holds none. A group the walk, or a piece of work, leaves open is
+throws it with its `connector.*` code, which fails the run. An ask sends no header that carries a credential or that dc
+or the HTTP client sets (`Authorization`, `Cookie`, `Host`, `Content-Length`, `Content-Type` and the like), and no
+header the configuration masks (`connector.header`). A position is not blank and fits the store (`connector.position`).
+A batch holds at most 10,000 places (`MOST_IN_BATCH`, `connector.batch`). A part's key is 1 to 200 printable ASCII
+characters with no space and no `@` (`connector.part`), its state JSON of at most 64 KiB, and the changes of one commit
+at most 1 MiB (`connector.state`). A walk that ends with a place not done is `connector.open-slot`, and a place, a
+commit or a restart on another thread than the walk's is `connector.thread`. The places, the commits and the restarts
+are of the walk's thread; its work at once (`WalkTasks`) runs in a `TaskGroup` of its own, each piece taking a place of
+the run (`Places`) on its own thread, once it starts (a piece is bound to the scoped value `IN_TASK`, so work it forks
+takes no second place), so work the group never starts holds none. A group the walk, or a piece of work, leaves open is
 closed when it ends, the latest first, which cancels what the group still runs, and the run fails
-(`connector.open-group`). The task's `limit` counts the places the walk asks for; at the limit the walk ends without
-the end of its pass, which the next run goes on with. The first refusal, and the limit, are the walk's stop: every
-call after it throws it again, and when the walk returns, also after it caught it, the run ends with it before a
-`walk` record, a checkpoint or the end of the pass is written.
+(`connector.open-group`). The task's `limit` counts the places the walk asks for; at the limit the walk ends without the
+end of its pass, which the next run goes on with. The first refusal, and the limit, are the walk's stop: every call
+after it throws it again, and when the walk returns, also after it caught it, the run ends with it before a `walk`
+record, a checkpoint or the end of the pass is written.
 
 The walk's settings are `data.collector.walk.checkpoint-records` and `data.collector.walk.checkpoint-bytes`
-(`WalkSettings`), and the connector reads its own keys under `data.collector.connector.<name>.`.
+(`WalkSettings`), and the connector reads its own keys under `data.collector.connector.<name>.`
+(`WalkContext.configuration`). How an operator runs a connector, and what a walk stores as a user sees it, is in
+[connectors](../user/connectors.md).
 
-Tests: `connector/ConnectorChecksTest`; and in data-collector-integration-tests (`connector`), where the test connectors are
-registered as a deployment registers its own, `ConnectorRunTest` (the stream and its records, a run stopped at every
-position on one place and four, a shelf started over, checkpoints of every size, a setting in a URL and a header
-masked, the rules, a stop the walk catches, a group left open, with `catalog 1` and the probe of `ProbeConnector`), and the 200 made-up walks of `GeneratedWalksTest`, each held pass by pass to
-`WalkOracle`. Each of their cases (`ConnectorCase`) asserts, as `EngineCase` does, that every run gave back every
-place it took at a host and left its hosts.
+Tests: `connector/ConnectorChecksTest`; and in data-collector-integration-tests (`connector`), where the test connectors
+are registered as a deployment registers its own, `ConnectorRunTest` (the stream and its records, a run stopped at every
+position on one place and four, a shelf started over, checkpoints of every size, a setting in a URL and a header masked,
+the rules, a stop the walk catches, a group left open, with `catalog 1` and the probe of `ProbeConnector`),
+`ConnectorLoginsTest` (a second login in a login slot, its origins and its renewal), and the 200 made-up walks of
+`GeneratedWalksTest`, each held pass by pass to `WalkOracle`. Each of their cases (`ConnectorCase`) asserts, as
+`EngineCase` does, that every run gave back every place it took at a host and left its hosts.
 
 ## The dry run
 
@@ -850,13 +915,15 @@ The `Rehearsal` is the engine's one seam for it, `null` in a run:
 - `ModelEngine` gives it the host rules as filled in (`Rehearsal.hostRules`), or why they could not be had, and
   makes no `RunLimits`.
 
-A dry run refuses (`DryRunRefusedException`) an argument missing for a parameter of the function or one it does not
-take, a feed whose start is a request without its paging value,
-a function with a `process` step, a saved status its `retry while` would send again, a journey and a connector. The endpoint is in
-[the REST API](../user/rest-api.md).
+A dry run refuses (`DryRunRefusedException`) a function the specification does not have, an argument missing for a
+parameter of the function or one it does not take, a parameter of the specification whose value cannot be had, a feed
+whose start is a request without its paging value as an argument, a function with a `process` step, a saved status
+its `retry while` would send again, host rules that cannot be filled in, a journey and a connector. A crawl takes only
+the arguments `url` (a text) and `depth` (a whole number from 0); without them it tries its own URL at depth 0, and it
+reads no `robots.txt` (`CrawlLoop.rehearse`). The endpoint is in [the REST API](../user/rest-api.md).
 
-Tests: `DryRunTest`, the Brreg collector's `EnheterDryRunTest` and `DownloadDryRunTest`, `CrawlDryRunTest`, `RedirectsTest.thatADryRunTellsASavedRedirect`,
-`DefaultHeadersTest.thatADryRunTellsWhatARunWouldAdd`.
+Tests: `DryRunTest`, the Brreg collector's `EnheterDryRunTest` and `DownloadDryRunTest`, `CrawlDryRunTest`,
+`RedirectsTest.thatADryRunTellsASavedRedirect`, `DefaultHeadersTest.thatADryRunTellsWhatARunWouldAdd`.
 
 ## Rules to keep
 
@@ -890,9 +957,13 @@ with what only dc's tests ask of the engine) and a scripted source of the case's
 | Test | What it holds |
 |---|---|
 | `executor/SpecificationCheckTest`, `compile/*Test` | The steps of the compile, their order and their codes. |
-| `*GoldenRunTest` (`SiteCrawlGoldenRunTest` and the others of core, each collector's, such as `EnheterGoldenRunTest` and `UttrekkGoldenRunTest`) | What every example specification collects, against the golden files in `src/test/resources/golden`. |
+| `CoreBoundTest` | The split of core by feature. |
+| `*GoldenRunTest` (`SiteCrawlGoldenRunTest` and the others of core, each collector's in `collectors/<name>`, such as brreg's `EnheterGoldenRunTest`) | What every example specification collects, against the golden files in `src/test/resources/golden` of its module. |
 | `GeneratedCasesTest` | 400 made-up specifications, 200 made-up crawls and 200 made-up listings (a tenth of them in the fast tier), each kept to the stream's guarantees, resumed after its fault. |
 | `DurableStreamTest`, `ResumePageOrderTest`, `PageMarkPinsTest`, `CommittedPositionsPinsTest`, `ListingResumeTest` | Page marks, listings, resume and the committed positions. |
+| `CarryTest`, `RestartTest` | A feed's carried values and its restart line. |
+| `ApiJourneyTest`, `ApiJourneyResumeTest`; `JourneyRunTest`, `JourneyCrawlTest` (integration tests) | Journeys by requests and in a browser. |
+| `connector/ConnectorChecksTest`; `ConnectorRunTest`, `ConnectorLoginsTest`, `GeneratedWalksTest` (integration tests) | A connector's checks and its walk. |
 | `StopPinsTest`, `engine/TaskGroupTest`, `ConcurrencyPinsTest` | The stop, the groups, the places and the read-ahead. |
 | `RedirectsTest`, `AddressGuardRunTest`, `http/AddressGuardTest` | Redirects and the address guard. |
 | `limits/*Test`, `HostLimiterTest`, `PolitenessTest` | The host limiter. |
@@ -902,5 +973,5 @@ with what only dc's tests ask of the engine) and a scripted source of the case's
 | `SecretsWipedTest`, `SecretOriginsTest`, `UrlSecretsTest` | Where secrets go and that they are wiped. |
 | `*PinsTest` | The behaviours the engine keeps, among them the odd ones listed in [architecture](architecture.md). |
 
-One test class runs with `./mvnw test -pl data-collector-core -Dtest=<Class>`. A new engine test is also run with few
-processors, as [build](build.md) says.
+How to run one test class is in [build](build.md#what-a-build-does), and how to run a new engine test with few
+processors in [build](build.md#few-processors).

@@ -16,9 +16,9 @@ order: 6
 | JSON document | [`jq-1.json`](jq-1.json) |
 <!-- end generated about -->
 
-This document is the reference of `jq 1`, the query language of JSON. It tells what a jq query reads, what it gives
-as a split and as a value, how a value of the run reaches it through a binding, and which mistakes dc reports. It is
-for people who write specifications that read JSON.
+This document is the reference of `jq 1`, the [query language](../glossary.md#query-language) of JSON. It tells
+what a jq query reads, what it gives as a split and as a value, how a value of the run reaches it through a binding,
+and which mistakes dc reports. It is for people who write specifications that read JSON.
 
 A query in `jq` is a jq program, as [jackson-jq](https://github.com/eiiches/jackson-jq) reads it with the function
 set of jq 1.6. It reads the JSON document at hand. The language is built into dc. A text that writes a jq query names
@@ -40,15 +40,21 @@ The raw literal is the jq program. A `'` in it is written `''`, as in every raw 
 
 - **It reads** the document at hand: the response, an item, or the element of an `each`. A response or a file read
   from its bytes must be a JSON object at the top. An array at the top fails the step, with the size and the kind of
-  the document in the message. The term `json-items` of `api` splits such an array ([api 1](api.md)).
-- **As a split** every result of the program is an item, in the order jq gives them. An empty object gives no item.
+  the document in the message. The term `json-items` of `api` splits such an array ([api 1](api.md#queries)). A
+  document that is not JSON fails the step with its size and the line and column of the fault, never its content.
+  A binary document, such as a PDF or an image, is never read (`query.binary-document`,
+  [api 1](api.md#the-body-of-an-answer)).
+- **As a split** every result of the program is an [item](../glossary.md#item), in the order jq gives them. An empty
+  object gives no item. A split reads a JSON object only. An item or an element of an `each` that is an array, a
+  string or a number cannot be split again, and the step fails.
 - **As a value** the first result is used, with its type. A whole number is a whole number, also one written `2.0`.
   Any other number is a decimal. A boolean is a boolean, a string is text, and JSON's `null` is nothing. An object or
-  an array gives nothing, and dc logs that the query gave no value. A program that gives no result gives nothing.
+  an array gives nothing, and dc logs an error that names the query and the kind of the result. A program that gives
+  no result gives nothing.
 - **Its text is never a template.** A `${` in it refuses the specification (`query.template`), also inside a string
   of the program. A value of the run reaches a query only through a binding.
-- **A query that fails** when it runs fails the step. The message names the query, the class of jq's failure and the
-  kind and size of the document, and never shows a value of the document.
+- **A query that fails** when it runs fails the step. The message names the query, the class of jq's failure, the
+  kind of the document and its number of elements, and never shows a value of the document.
 
 Where a value is written into a text, as in `"${size}"`, a whole number is written without a fraction. A size of
 `2.0` in the document is written `2`, and `1.5` stays `1.5`
@@ -72,7 +78,9 @@ A binding gives a query a value of the run. `with { name }` binds the name `name
 `with { name = other }` binds it to the variable `other`. The query reads it as `$name`.
 
 A bound value keeps its type. A text is a JSON string, a number a JSON number, a boolean a JSON boolean, a JSON value
-itself, and nothing is JSON's `null`. Any other value is given as its text.
+itself, and nothing is JSON's `null`. Any other value is given as its text. A secret is never bound: a binding whose
+variable holds one (a `secret '...'`, or a text or a call that reads one) fails the step when it runs, since a secret
+goes only into a request. The check before the run does not catch it.
 
 A binding's name is a letter or an underscore, followed by letters, digits and underscores
 (`query.binding-name`), because jq reads `$a-b` as a subtraction. Two bindings of a query with the same name are
@@ -97,7 +105,7 @@ This specification pages through the units of Enhetsregisteret. The split gives 
 organisation number, and the next page is the number of this one plus one:
 
 ```dc
-specification Enhetsregisteret "Collect enhetsregisteret" {
+specification Enhetsregisteret "Collect enhetsregiseret" {
   uses api 1, jq 1
   topic "enhetsregister"
 
@@ -141,9 +149,9 @@ specification FOLDERS "The files of one folder" {
 }
 ```
 
-The first is [`enhetsregisteret-test-spec.dc`](../../collectors/brreg/specs/enhetsregisteret-test-spec.dc), the Brreg collector's,
-and the binding is the one of [`moveit-test-spec.dc`](../../collectors/moveit/specs/moveit-test-spec.dc), the MOVEit
-collector's.
+The first is [`enhetsregisteret-test-spec.dc`](../../collectors/brreg/specs/enhetsregisteret-test-spec.dc), the
+Brreg collector's, and the binding is the one of
+[`moveit-test-spec.dc`](../../collectors/moveit/specs/moveit-test-spec.dc), the MOVEit collector's.
 
 ## Words
 

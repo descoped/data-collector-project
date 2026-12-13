@@ -16,9 +16,10 @@ order: 8
 | JSON document | [`regex-1.json`](regex-1.json) |
 <!-- end generated about -->
 
-This document is the reference of `regex 1`, the query language of regular expressions. It tells what a regular
-expression reads, what it gives, where it may stand and which mistakes dc reports. It is for people who write
-specifications that take a part out of a text another query gives, such as a number in a URL.
+This document is the reference of `regex 1`, the [query language](../glossary.md#query-language) of regular
+expressions. It tells what a regular expression reads, what it gives, where it may stand and which mistakes dc
+reports. It is for people who write specifications that take a part out of a text another query gives, such as a
+number in a URL.
 
 A query in `regex` is a Java regular expression, as `java.util.regex.Pattern` reads it. It reads the text of the
 query before it in a pipeline. The language is built into dc. A text that writes a regular expression names it on
@@ -39,7 +40,9 @@ four digits. A `'` in it is written `''`, as in every raw literal ([Raw literals
 ## What a query reads and gives
 
 - **It reads** the text of its input, the query before it in a pipeline, as in `css 'span.year' | regex '[0-9]{4}'`.
-  A regular expression without a query before it is `lower.input-missing`.
+  A number or a boolean that the query before it gives is read as its text
+  ([How a value is written into a text](core.md#how-a-value-is-written-into-a-text)). A regular expression without a
+  query before it is `lower.input-missing`.
 - **It gives** text: the whole of the first match in the input. Groups do not change what it gives, so a part is
   taken out with lookarounds, as in `(?<=[?&]seq=)[^&]*`. When nothing matches, it gives nothing.
 - **It splits nothing.** As the split of `items` or `each` it refuses the specification (`query.not-a-split`).
@@ -47,6 +50,9 @@ four digits. A `'` in it is written `''`, as in every raw literal ([Raw literals
 
 When the value is written into a text and the expression matched nothing, the step fails, as for any value that
 holds nothing ([How a value is written into a text](core.md#how-a-value-is-written-into-a-text)).
+
+A regular expression reads no answer, so it does not change the `Accept` dc sends with a request. The query before
+it decides ([api 1](api.md#the-headers-dc-adds)).
 
 Not finished: when the query before a regular expression gives nothing, the step fails with an error that does not
 say why, instead of the regular expression giving nothing.
@@ -129,9 +135,10 @@ specification HTML-LIST "Collect the books of an HTML list" {
 ```
 
 For `<span class="year">Published 1998</span>` the year is `1998`. The second specification is
-[`html-list-spec.dc`](../../data-collector-core/src/test/specs/html-list-spec.dc) of the examples, and
+[`html-list-spec.dc`](../../data-collector-core/src/test/specs/html-list-spec.dc), one of the made-up specifications
+whose golden runs hold what dc collects, and
 [`ske-freg-konsument-test-spec.dc`](../../collectors/freg/specs/ske-freg-konsument-test-spec.dc), of the FREG
-collector, takes a sequence number out of a link as the first does.
+collector, which is deprecated and kept for reference, takes a sequence number out of a link as the first does.
 
 ## Words
 

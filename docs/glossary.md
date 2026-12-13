@@ -40,30 +40,32 @@ have. See [The specification language](language/README.md) and [core](language/c
 A named and versioned part of the specification language, which owns its words. Every text is the core (`core 1`,
 never named on the uses line). The domains are `api 1` (collecting from an API), `crawl 1` (crawling a web site),
 `journey 1` (steps in a browser, or requests in order) and `auth 1` (logins). Each query language is a feature
-(`jq 1`, `xpath 1`, `regex 1`, `css 1`), and so is each provider of functions, of signers or a fetcher that a
-deployment adds. A feature may build on another and let its blocks take that one's words, which stay their owner's. A version is a major and a
+(`jq 1`, `xpath 1`, `regex 1`, `css 1`), and so is each provider of functions or of signers, each fetcher and each
+[connector](#connector) that a plug-in adds; the server image ships `css 1`, `browser 1` and `sharepoint 1`. A feature
+may build on another and let its blocks take that one's words, which stay their owner's. A version is a major and a
 minor: a minor only adds, a major may change or remove. The server gives each feature it has as a JSON document for
 tools (`GET /language`). See [The specification language](language/README.md). Code: `Feature`, `FeatureVersion`.
 
 ### Collection mode
 
-How a run decides its next request. There are three, each the feature of the same name. **api** reads: the text
-writes each request, how it pages and what it calls. **crawl** discovers: dc decides the next request from its
-[frontier](#frontier), within the scope the text writes, by `robots.txt`, sitemaps and links. **journey** prepares:
-steps in the order written, one at a time, each on what the step before left, ending in a
-[hand-over](#hand-over) to api or a login. The verb of a request does not decide the mode. A login (`auth`) is not a
-mode: it says how a request is allowed, not how it is chosen, and works the same in every mode that uses it, as
-fetchers, limits, queries, values, signers, processors and content stores do. See
-[Concepts](user/concepts.md#collection-modes). Code: `Function`, with `Request` and `Feed` (api), `Crawl` and
-`Journey`.
+How a run decides its next request. There are four. **api** reads: the text writes each request, how it pages and what
+it calls. **crawl** discovers: dc decides the next request from its [frontier](#frontier), within the scope the text
+writes, by `robots.txt`, sitemaps and links. **journey** prepares: steps in the order written, one at a time, each on
+what the step before left, ending in a [hand-over](#hand-over) to api or a login. **connector** walks: a
+[connector](#connector) decides each request from what it knows of one product's API and what changed since its last
+pass. The first three are the features of the same name; a connector is a feature a plug-in gives. The verb of a
+request does not decide the mode. A login (`auth`) is not a mode: it says how a request is allowed, not how it is
+chosen, and works the same in every mode that uses it, as fetchers, limits, queries, values, signers, processors and
+content stores do. See [Concepts](user/concepts.md#collection-modes). Code: `Function`, with `Request` and `Feed`
+(api), `Crawl`, `Journey` and `Connector`.
 
 ### Function
 
-A named part of a specification that a run starts at or that a step calls. There are four kinds: a request
+A named part of a specification that a run starts at or that a step calls. There are five kinds: a request
 (`get`, `post`, `put`, `delete`), which makes one request and runs its steps on the answer; a feed, which asks page by
-page; a crawl; and a journey. A function sees its own parameters and those of the specification, and nothing of the
-function that called it. It gives nothing back. See [api](language/api.md). Code: `Function`, with `Request`,
-`Feed`, `Crawl` and `Journey`.
+page; a crawl; a journey; and a connector's function, which walks one product. A function sees its own parameters and
+those of the specification, and nothing of the function that called it. It gives nothing back. See
+[api](language/api.md). Code: `Function`, with `Request`, `Feed`, `Crawl`, `Journey` and `Connector`.
 
 ### Feed
 
@@ -107,15 +109,16 @@ to the origins they are for. Code: `Origin`.
 What a field of a specification holds: a text with placeholders (`"/enheter?page=${page}"`, and
 `${provider.function(...)}`), a whole number, `true` or `false`, a query, a [setting](#setting), a
 [secret](#secret), or a call of a function of a provider. A specification has no expression language: nothing in it
-runs code but the query languages and the functions a deployment installs. A value that reads a setting or a secret,
+runs code but the query languages and the plug-ins a deployment installs. A value that reads a setting or a secret,
 or makes a call, is secret, and is masked wherever dc shows it. See [core](language/core.md). Code: `Value`, with
 `Template`, `Literal`, `Setting`, `Secret` and `FunctionCall`.
 
 ### Setting
 
 A value of the server's configuration that a specification reads: `setting 'name'` is the value of the configuration
-key `data.collector.settings.<name>`, as text, or nothing when the key is not set. No other key can be read. A setting is not for secrets;
-those are [secrets](#secret). See [Configuration](user/configuration.md). The language word is `setting`.
+key `data.collector.settings.<name>`, as text, or nothing when the key is not set. No other key can be read. A setting
+is not for secrets; those are [secrets](#secret). See [Configuration](user/configuration.md). The language word is
+`setting`.
 
 ### Secret
 
@@ -157,9 +160,10 @@ among the providers installed; no class is loaded by a name in a specification. 
 ### Diagnostic
 
 A finding of the check of a specification: an error, which stops it from running, or a warning. It has a code, a
-message and its place in the text. The code says which check found it, by its first part: `syntax.` (the parser),
-`spec.` (the uses line), `model.` (what the model cannot hold), `check.`, `auth.` and `limits.` (whether the parts fit
-together), `lower.` (dc's own limits), `variable.`, `signer.`, `fetch.`, `query.`, `crawl.` and `journey.`. A
+message and its place in the text. The code says which check found it, by its first part: `specification.` (an empty
+text), `syntax.` (the parser), `spec.` (the uses line), `model.` (what the model cannot hold), `check.`, `auth.` and
+`limits.` (whether the parts fit together), `lower.` (dc's own limits), `variable.`, `signer.`, `fetch.`, `query.`,
+`crawl.`, `journey.` and `connector.`, and a connector's own codes, which start with its name (`sharepoint.`). A
 diagnostic never shows a value a run gives, a setting or a secret. `POST /specifications/validate` and `PUT /tasks`
 answer with them. See [REST API](user/rest-api.md). Code: `Diagnostic`, with `StepAddress`; `TextPlaces` gives its
 place in the file.
@@ -193,7 +197,8 @@ a specification cannot have a parameter with one of these four names. The defaul
 
 The task setting `limit`, which ends the stream early. The count adds one for each `items` step that runs and one for
 each item started, and no item starts once the count has reached the limit. The page that the limit cuts is not kept,
-so a later run writes the rest of it.
+so a later run writes the rest of it. A [walk](#walk) ends at the limit without ending its pass, which the next run
+goes on with.
 
 ### Resume
 
@@ -201,16 +206,18 @@ What a run does with a topic that an earlier run wrote to. Before it sends anyth
 page topic, whose mark holds the state of every key, and the last message of the topic. Each feed starts from the next
 page of its last page mark, or asks its last page again when the feed ended there; each [listing](#listing) resumes
 by its own records, so no position the earlier run committed is written again (see
-[Concepts](user/concepts.md#what-the-stream-guarantees)). A crawl resumes from its commit records, and only when its fingerprint is the same. A specification says nothing about
-where it resumes. See [Concepts](user/concepts.md). Code: `TopicState`, `CrawlReplay`.
+[Concepts](user/concepts.md#what-the-stream-guarantees)). A crawl resumes from its commit records, and only when its
+fingerprint is the same. A journey by requests goes on after the last request it recorded, and a [walk](#walk) from
+its last [checkpoint](#checkpoint) and the commits after it. A specification says nothing about where it resumes. See
+[Concepts](user/concepts.md). Code: `TopicState`, `CrawlReplay`.
 
 ### Dry run
 
 A try of one function against a saved answer, with nothing sent and nothing stored: `POST /specifications/dry-run`.
 A request function runs its steps on the answer, a feed runs its first page, and a crawl takes one entry and reads no
-`robots.txt`. A call is reported and not followed, no login runs, and a journey is refused. The answer shows what the
-items would store, the requests with the headers dc would add, and the limits of each host. See
-[REST API](user/rest-api.md). Code: `DryRun`, `Rehearsal`.
+`robots.txt`. A call is reported and not followed, and no login runs. A journey, a connector's function and a function
+with a `process` step are refused. The answer shows what the items would store, the requests with the headers dc
+would add, and the limits of each host. See [REST API](user/rest-api.md). Code: `DryRun`, `Rehearsal`.
 
 ## What is stored
 
@@ -218,8 +225,9 @@ items would store, the requests with the headers dc would add, and the limits of
 
 The stream of topics that a content store writes to and reads from. dc publishes each position to it with the
 documents buffered there, in the order of the source, each position once, also after a resume (see
-[Concepts](user/concepts.md#what-the-stream-guarantees)), and nothing after a publish that was refused. A topic holds the entries; its page topic holds the pages and commit records. See
-[Concepts](user/concepts.md). Code: `ContentStream`.
+[Concepts](user/concepts.md#what-the-stream-guarantees)), and nothing after a publish that was refused. A topic holds
+the entries; its page topic holds dc's records: the pages and records of each listing, a crawl's commit records, and
+the records of a journey by requests and of a walk. See [Concepts](user/concepts.md). Code: `ContentStream`.
 
 ### Topic
 
@@ -231,8 +239,9 @@ with a letter or a digit. Each topic has a page topic, `<topic>-pages`. Code: `C
 
 The name of one message of a topic. The position of an item is the key its `items` step reads (an id, a sequence
 number); that of a crawl's entry is the first 128 bits of the SHA-256 of its canonical URL, as 32 hex digits; that of
-a record of the page topic names its number, kind and key ([page mark](#page-mark)). A position is at most `rawdata.limits.max-position-bytes` long
-(2,000 bytes of UTF-8 by default).
+a connector's entry is the connector's, one for each thing of the product it stores; that of a record of the page
+topic names its number, kind and key ([page mark](#page-mark)). A position is at most
+`rawdata.limits.max-position-bytes` long (2,000 bytes of UTF-8 by default).
 
 ### Page
 
@@ -251,9 +260,9 @@ See [Concepts](user/concepts.md#pages-page-marks-and-resume). Code: `Listing`.
 
 ### Pass
 
-One traversal of a [listing](#listing) from its start, or from the values the pass before it carried, to its end,
-possibly over several runs: a run that stops in a pass leaves it open, and the next run goes on with it. Its `pass`
-record says where it is from, and its `end` record holds what it carries. See
+One traversal of a [listing](#listing), or of a [walk](#walk), from its start, or from what the pass before it left,
+to its end, possibly over several runs: a run that stops in a pass leaves it open, and the next run goes on with it.
+Its `pass` record says where it is from, and its `end` record holds what it carries. See
 [Concepts](user/concepts.md#pages-page-marks-and-resume).
 
 ### Carried value
@@ -296,16 +305,17 @@ the resource type `record` and no URL. Code: `MetadataContent`, `FetchInfo`.
 Where dc buffers the documents of each position until it publishes them to the content stream, and from which it reads
 a topic back. A content store is a plug-in, chosen with `data.collector.content.store`: `rawdata`, which writes to
 rawdata-client topics (the default of the server), or `discarding`, which behaves as `rawdata` does and keeps
-nothing (the default of a worker built without the setting). The server image ships both. See [Operations](user/operations.md). Code:
-`ContentStore`, `ContentStoreProvider`, `BufferingContentStore`.
+nothing (the default of a worker built without the setting). The server image ships both. See
+[Operations](user/operations.md). Code: `ContentStore`, `ContentStoreProvider`, `BufferingContentStore`.
 
 ### Encryption keys
 
-The keys the `rawdata` content store encrypts content with, named by `data.collector.content.rawdata.encryption.keys`, newest first: the
-first encrypts, and each decrypts what names it. The keys are secrets in the secrets provider that
-`data.collector.content.rawdata.encryption.secrets.provider` names, and stay in guarded memory. Without any `data.collector.content.rawdata.encryption.*` key
-content is not encrypted; once one is set, a missing or wrong key stops the store from starting. A journey that gives
-a login its session, or types a secret, needs them. See [Security](user/security.md).
+The keys the `rawdata` content store encrypts content with, named by
+`data.collector.content.rawdata.encryption.keys`, newest first: the first encrypts, and each decrypts what names it.
+The keys are secrets in the secrets provider that `data.collector.content.rawdata.encryption.secrets.provider` names,
+and stay in guarded memory. Without any `data.collector.content.rawdata.encryption.*` key content is not encrypted;
+once one is set, a missing or wrong key stops the store from starting. A journey that gives a login its session, or
+types a secret, needs them. See [Security](user/security.md).
 
 ## Crawls and journeys
 
@@ -314,9 +324,9 @@ a login its session, or types a secret, needs them. See [Security](user/security
 A function that crawls a web site, of the feature `crawl 1`: it starts at a URL and the sitemaps it names, follows
 the links of its pages to a depth, keeps to its [scope](#scope), obeys `robots.txt` and a page's `noindex` and
 `nofollow`, and stores the documents of the kinds it keeps (`keep html, pdf`). Each URL is one message, in the order
-of the [frontier](#frontier). A crawl is the only function of its specification, and the
-[collection mode](#collection-mode) that discovers. See [Crawling](user/crawling.md) and
-[crawl](language/crawl.md). Code: `Crawl`, `CrawlLoop`.
+of the [frontier](#frontier). A crawl is the only function of its specification, but for a browser journey that gives
+the crawl's login a session, and the [collection mode](#collection-mode) that discovers. See
+[Crawling](user/crawling.md) and [crawl](language/crawl.md). Code: `Crawl`, `CrawlLoop`.
 
 ### Scope
 
@@ -391,8 +401,10 @@ specification, and the [collection mode](#collection-mode) that prepares. See [L
 
 The one place a run passes from one [collection mode](#collection-mode) to another: the end of a journey's steps,
 where `api`'s steps run on the page the browser ends on, or on the answer to a journey's last request with the values
-its requests read, and a login from the journey gives the requests after it its cookies. Every other mix of modes is refused: a crawl is the only function of its specification, and a journey is its
-start. Code: `Functions.journey`.
+its requests read, and a login from the journey gives the requests after it its cookies, a crawl's among them. Every
+other mix of modes is refused: a crawl is the only function of its specification but for a browser journey that gives
+its login a session, a connector's function is the one function beside its logins, and a journey is the start. Code:
+`Functions.journey`.
 
 ### Session
 
@@ -414,6 +426,64 @@ The headless browser the `browser` fetcher renders pages in for a crawl, over th
 own image in containers of its own (`data.collector.browser.endpoints`). dc's image holds no browser. See
 [Operations](user/operations.md).
 
+## Connectors
+
+### Connector
+
+A feature a plug-in gives to read one product's API in that product's words, such as `sharepoint 1`, which the server
+image ships. Its function is written with the connector's name as its word and an id of the text's choosing
+(`sharepoint hr { ... }`), and is the one function of its specification, beside its logins. The text says what to
+collect; the connector decides each request, and dc sends it, through the login, the host limiter and the address
+guard, and writes what the run stores. No value of its block reads a `secret '...'`. The run of a connector is a
+[walk](#walk), the [collection mode](#collection-mode) that walks. A dry run refuses one. See
+[Collecting with a connector](user/connectors.md). Code: `ConnectorProvider`, `Connector`; the kind of feature is
+`connector`.
+
+### Walk
+
+The run of a [connector](#connector). A walk reads the product in [passes](#pass): the first reads everything the text
+asks for, and each later one starts from the state the pass before left, such as a library's delta link, and writes
+what changed. The connector asks dc for the place of each entry in the stream and commits its state in
+[parts](#part) after each batch of entries. dc writes the entries, a `walk` record in `<topic>-pages` for each commit,
+and now and then a [checkpoint](#checkpoint). A run that stops goes on from the last commit, and writes no position
+the pass wrote before. See [Collecting with a connector](user/connectors.md#passes-stops-and-later-runs). Code:
+`Walk`, `WalkContext`, `WalkLoop`.
+
+### Part
+
+A piece of a walk's state that the connector names itself, such as one SharePoint document library with its delta
+link, kept as JSON of at most 64 KiB. A commit puts or removes the parts it changed, at most 1 MiB of them. A part the
+source will not go on from, such as a delta link the source has forgotten, is listed again from its start with a code
+the connector's words declare, and the next `walk` record names it. Code: `PartChanges`, `WalkState`.
+
+### Checkpoint
+
+A record of a walk in `<topic>-pages` that holds every [part](#part) of its state, so a run reads the latest
+checkpoint and the `walk` records after it, and none before. dc writes one after
+`data.collector.walk.checkpoint-records` `walk` records (256), when the commits since the last one wrote as much state
+as the whole state, and at the end of each pass. One record holds at most `data.collector.walk.checkpoint-bytes` of
+state (1 MiB), and a larger state takes more records. See
+[Collecting with a connector](user/connectors.md#checkpoints).
+
+## Drafts
+
+### Draft
+
+A first specification that the image's `draft` command makes from an API's own document, for a person to read, change
+and check before it runs. It holds one resource of the document as a text, with a comment wherever the document is
+silent on what a collection needs (the order, the version of an entry, the page size, the limits, a login it cannot
+write), and a warning with a `draft.` code for each. dc never runs a document in place of the text, and fetches
+nothing the document names. See [Drafting from an API document](user/drafts.md). Code: `SpecificationDrafts`,
+`Draft`, `DraftSpecification`.
+
+### Reader of API documents
+
+A plug-in that reads the API documents of one format into an outline of resources, paging, keys, changes and logins,
+which a [draft](#draft) is made from. The image ships `odata` (OData CSDL XML 4.0 and 4.01, a `$metadata`) and
+`openapi` (OpenAPI 3.0 and 3.1, JSON or YAML). The command takes the reader that knows the document by its first
+bytes, or the one `--reader` names. A reader fetches nothing a document names, refuses a DOCTYPE or an external
+entity, and takes no part in a run. Code: `ApiDocumentReader`, `ApiOutline`.
+
 ## Logins and credentials
 
 ### Login
@@ -422,8 +492,17 @@ What gives the requests that name it the credentials a source asks for: its sess
 that hold for a time. A login of the feature `auth 1` is by requests the text writes, an `oauth` login whose requests
 dc makes, or a login from a journey. It runs before the first request that uses it, one at a time, again on a `401`,
 and again before its session ends. Its session goes only to the origin of the source and the origins it lists with
-`for`. A login that fails fails the run. See [Logins](user/logins.md) and [auth](language/auth.md). Code: `Login`,
-`Logins`; the language word is `auth`.
+`for`. A connector's block names its login with `auth`, and may name others in [login slots](#login-slot). A login
+that fails fails the run. See [Logins](user/logins.md) and [auth](language/auth.md). Code: `Login`, `Logins`; the
+language word is `auth`.
+
+### Login slot
+
+A slot of a connector's word that names a login the specification declares, for what the word says it is for:
+`site-permissions items with auth sharepoint-rest`. With it a connector sends with more than one login. A request
+with a slot's login goes only to the origins that login lists with `for`, never to the source's, and a `401` renews
+that login alone. A connector with a login slot builds on `auth 1`. See
+[auth](language/auth.md#logins-of-a-connector). Code: `SlotKind.LOGIN`, `Field.Login`.
 
 ### Issuer
 
@@ -442,19 +521,20 @@ against its origin before it is sent. See [Security](user/security.md). Code: `C
 ### Server's token
 
 The bearer token every endpoint of the server requires: `Authorization: Bearer <token>`. The token is a secret of at
-least 32 bytes, which `data.collector.server.authentication.bearer.secret` names in the secrets provider; the server keeps only its
-SHA-256 digest. See [Security](user/security.md). Code: `BearerTokenAuthenticator`.
+least 32 bytes, which `data.collector.server.authentication.bearer.secret` names in the secrets provider; the server
+keeps only its SHA-256 digest. See [Security](user/security.md). Code: `BearerTokenAuthenticator`.
 
 ## Limits and the reach of a run
 
 ### Host limiter
 
 The part of dc that decides when each attempt of each request is sent. Every attempt to a host, from any function,
-login or retry, takes a [place](#place) at the [gate](#gate) of that host first. The limiter needs no word of the
-language: it learns how much a host takes, grows while the host is stable and backs off before a block. A text says
-only what a host allows (`at most 4 at once`, `at most 5 per second`) and how it says "slow down" or "blocked"
-(`busy when status`, `blocked when status`, `blocked when body under n KB`). The server's tasks share one limiter, so a
-host is pressed by all of them together. `GET /limits` shows it. See [Concepts](user/concepts.md). Code:
+login or retry, and each request a fetcher makes of its own for a page, takes a [place](#place) at the [gate](#gate)
+of that host first. The limiter needs no word of the language: it learns how much a host takes, grows while the host
+is stable and backs off before a block. A text says only what a host allows (`at most 4 at once`,
+`at most 5 per second`, a [budget](#budget)) and how it says "slow down" or "blocked" (`busy when status`,
+`blocked when status`, `blocked when body under n KB`). The server's tasks share one limiter, so a host is pressed by
+all of them together. `GET /limits` shows it. See [Concepts](user/concepts.md#limits-per-host). Code:
 `HostLimiters`, `Controller`.
 
 ### Gate
@@ -484,6 +564,25 @@ How many retries a host may get: a share of its answers in a recent span, plus t
 runs on the host. A request is tried again only within it. A `429` or `503` with `Retry-After` pauses the host for that
 long, bounded by `data.collector.http.retry-after.max`.
 
+### Budget
+
+A quota of units that a source allows in a window, written in a `limits` block: `budget 5000 per 1h` holds the units
+of any hour, and `budget 100000 per 24h fixed` those of each day from midnight UTC. A request costs one unit unless a
+[cost](#cost) line says otherwise, and every attempt spends: a retry, a redirect hop to the host, a login's request,
+and a request a fetcher makes of its own for a page. A request whose units are spent waits for them within
+`data.collector.limits.budget-wait` (1 hour), and a longer wait ends the run's work on the host. What was spent is the
+host's. Every task on the host spends of one count, which the [store of host state](#store-of-host-state) keeps
+across restarts. Instances of dc that share a store spend from [allotments](#allotment). See
+[api](language/api.md#budgets-and-costs). Code: `UnitBudget`, `Spending`.
+
+### Cost
+
+What an attempt spends of a host's [budgets](#budget). `cost n` is spent before the attempt starts; with
+`plus m per item query`, `m` more for each item its answer splits into; with `or header "name"` or `or query`, the
+whole number the answer gives replaces `n`. With `for method "path"`, a line holds only for those requests, and the
+first line that holds, in the order written, gives the cost. A login's answer is never read for its cost. See
+[api](language/api.md#budgets-and-costs). Code: `Cost`.
+
 ### Store of host state
 
 Where dc keeps what the host limiter learned of each host, a block in force, and what was spent of its budgets,
@@ -494,19 +593,20 @@ goes on in memory. See [Operations](user/operations.md). Code: `HostStateStore`,
 
 ### Lease
 
-An instance's share of a host's budget when several instances of dc share a store of host state. Each instance renews
-its lease every `data.collector.limits.lease`, the budget is divided fairly by use and never past what the host
-allows, and a block one instance meets reaches the others within one lease period. An instance that cannot reach the
-store falls to one attempt at once for the host. The instances need clocks in step (NTP). On the host's units, a
-lease carries an [allotment](#allotment) of each budget. Code: `Lease`, `Budget`, `Leases`.
+An instance's share of what a host takes, its attempts at once and its spacing, when several instances of dc share a
+store of host state. Each instance renews its lease every `data.collector.limits.lease`, the shares are divided fairly
+by use and never add up to more than the host allows, and a block one instance meets reaches the others within one
+lease period. An instance that cannot reach the store falls to one attempt at once for the host. The instances need
+clocks in step (NTP). On the host's units, a lease carries an [allotment](#allotment) of each budget. Code: `Lease`,
+`Budget`, `Leases`.
 
 ### Allotment
 
-The units of a host's [budget](language/api.md#budgets-and-costs) one instance of dc may spend until its next
-renewal, when several instances share a store of host state. The allotments and what was spent never add up to more
-than the budget. An instance spends only from its allotment, and what it spent reaches the store at its renewal. Each
-live instance is owed a small floor of every budget, which the others leave free, so an instance that gets work starts
-at once. The allotment of an instance that crashes counts as spent. Code: `Allotment`, `Allotments`.
+The units of a host's [budget](#budget) one instance of dc may spend until its next renewal, when several instances
+share a store of host state. The allotments and what was spent never add up to more than the budget. An instance
+spends only from its allotment, and what it spent reaches the store at its renewal. Each live instance is owed a small
+floor of every budget, which the others leave free, so an instance that gets work starts at once. The allotment of an
+instance that crashes counts as spent. Code: `Allotment`, `Allotments`.
 
 ### Redirect
 
@@ -528,12 +628,13 @@ address, and a host that is a number not in canonical IPv4 form is refused every
 
 ### Plug-in
 
-Code that a deployment adds to dc through the plug-in API: a query language, a provider of functions, a provider of
-signers, a fetcher, a processor, a content store, a store of host state or an engine observer. The server loads each
-folder of `data.collector.plugins.directory` as one plug-in, in a module layer of its own, and starts with all of them or
-none. A plug-in that gives words to the language is a feature that a text names on its uses line. See
-[Operations](user/operations.md) for installing one and [Writing plug-ins](developer/plugins.md) for writing one.
-Code: the providers of `io.descoped.dc.api`.
+Code that adds to dc through the plug-in API: a query language, a provider of functions, a provider of signers, a
+fetcher, a connector, a reader of API documents, a processor, a content store, a store of host state or an engine
+observer. The server image ships the plug-ins of this repository beside dc's own code, and each is used only where it
+is chosen. The server loads each folder of `data.collector.plugins.directory` as one more plug-in, in a module layer of
+its own, and starts with all of them or none. A plug-in that gives words to the language is a feature that a text
+names on its uses line. See [Operations](user/operations.md#adding-plug-ins) for installing one and
+[Writing a plug-in](developer/plugins.md) for writing one. Code: the providers of `io.descoped.dc.api`.
 
 ### Fetcher
 
@@ -541,8 +642,9 @@ What fetches a request and gives back the document. dc's own is `http`, part of 
 fetcher is named with `fetch with name(option = value)` and a version on the uses line. The server image has the
 `browser` fetcher, which renders a page in Lightpanda and opens journey sessions in Chromium. dc keeps everything
 around a fetch (which requests, their order, headers, limits, retries, redirects and what is stored); a fetcher never
-writes the stream. A request through a plug-in fetcher has no login and no signer. See [api](language/api.md). Code:
-`Fetcher`, `FetcherProvider`.
+writes the stream. A request through a plug-in fetcher has no login and no signer. The requests a fetcher makes of its
+own for a page, such as its scripts and images, wait for the host limiter of their host as dc's own do. See
+[api](language/api.md#fetchers). Code: `Fetcher`, `FetcherProvider`, `FetcherContext.admit`.
 
 ### Engine observer
 
@@ -553,8 +655,10 @@ server's Prometheus metrics are one. Code: `EngineObserver`.
 ### Contract
 
 The tests that every plug-in of a kind extends and passes, so that plug-ins of one kind behave the same. There is one
-for fetchers, query languages, function providers, signers, engine observers, content stores and stores of host state.
-See [Writing plug-ins](developer/plugins.md). Code: `io.descoped.dc.testkit.contract`.
+for fetchers, query languages, function providers, signers, engine observers, content stores, stores of host state,
+processors, readers of API documents, and connectors (one for their words and one for their runs). See
+[Writing a plug-in](developer/plugins.md#the-contracts). Code: `io.descoped.dc.testkit.contract`,
+`io.descoped.dc.testkit.connector`, `io.descoped.dc.testkit.draft`.
 
 ### Integrity check
 
@@ -566,3 +670,35 @@ on the same topic is refused. See [Operations](user/operations.md).
 
 A job of the server that copies a topic to another, one message per position, from an integrity check's index:
 `/recovery`. See [Operations](user/operations.md).
+
+## Tests and collectors
+
+### Collector
+
+The specifications of one source and their tests, kept in this repository under `collectors/<name>`: a module of
+tests alone on the test kit, with a README, its texts in `specs/`, a simulator of the source or answers recorded from
+it, its golden runs and, for a public source, its live tests. A collector is no part of dc: no main code names one, and
+none is published or installed. An active collector is kept working as dc changes; a deprecated one is prior art kept
+for reference, whose golden runs still run on every build. See [Writing a collector](developer/collectors.md).
+
+### Simulator
+
+A source made for tests from its provider's public documentation, served on loopback by a case of the test kit for
+the origins it answers for. Those that the tests of more than one module need are under `simulators/<provider>`:
+Maskinporten, Microsoft Entra ID, HelseID and Microsoft Graph. One that a single collector needs is in that
+collector's module. No test needs a closed source. See
+[The test kit](developer/testkit.md#the-simulators-of-closed-sources). Code: `SimulatedSource`.
+
+### Golden run
+
+A test that runs a specification against a simulated or recorded source and compares what it publishes with files
+kept in `src/test/resources/golden`. The golden runs of core's made-up specifications and of the collectors together
+hold what dc can collect, so removing one can drop a feature. `-Dgolden.update=true` writes the files again. See
+[Writing a collector](developer/collectors.md#golden-runs). Code: `Golden`, `StreamSnapshot`.
+
+### Test tier
+
+How much of dc's tests a build runs. **fast** is `./mvnw verify` and CI on a pull request: every test but those
+tagged `load` or `live`, with a part of the made-up cases. **full** is `./mvnw verify -P full`: the made-up cases at
+their full counts and the tests tagged `load`. **live** is `./mvnw verify -P live`: only the tests tagged `live`,
+which call a public API. See [The build](developer/build.md#test-tiers).

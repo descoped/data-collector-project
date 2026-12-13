@@ -1,7 +1,7 @@
 ---
 title: "The REST API"
 description: "Every endpoint of the server: its method, parameters, body, answers and status codes."
-order: 6
+order: 8
 section: Reference
 ---
 
@@ -17,19 +17,19 @@ to start the server.
 
 ## About the examples
 
-Every request in this document was run against the server image built from this repository, started as the stack of the
-repository starts it (`just up`, see [Operations](operations.md#the-stack)): the content store `rawdata` on the
-filesystem provider, the bearer token read from a mounted file, and nothing else changed. A section that needs another
-start says so. The specifications of the examples are those of the Brreg collector (`collectors/brreg/specs`), and the tasks read
-Enhetsregisteret,
-the public register of Norwegian businesses at `data.brreg.no`.
+Every request in this document was run against the server image built from this repository, started as
+[Operations](operations.md#starting) starts it: the bearer token read from a file in a mounted directory, and the
+content store `rawdata` on its filesystem provider, as the stack of the repository sets it
+(`data-collector-server/compose.yaml`). A section that needs another start says so. Most specifications of the
+examples are those of the Brreg collector (`collectors/brreg/specs`), and the tasks read Enhetsregisteret, the public
+register of Norwegian businesses at `data.brreg.no`.
 
 In the examples `$DC` is the address of the server and `$AUTH` is the header that carries the server's token. With the
-port and the token of the repository's stack (`just up`):
+port and the token file of that start:
 
 ```sh
 DC=http://localhost:9990
-AUTH="Authorization: Bearer $(cat data-collector-server/local/secrets/bearer-token)"
+AUTH="Authorization: Bearer $(cat secrets/bearer-token)"
 ```
 
 An answer is shown as the server sent it: the status line, the headers, an empty line and the body. The headers
@@ -40,8 +40,9 @@ of dc, it is written `<version>` here.
 
 ## Addresses
 
-The server answers HTTP on one port, `data.collector.server.port` (9990 in the image), on the address `data.collector.server.host` (see
-[Configuration](configuration.md)). It has no prefix, so each address starts at the root.
+The server answers HTTP on one port, `data.collector.server.port` (9990 in the image), on the address
+`data.collector.server.host` (see [Configuration](configuration.md)). It has no prefix, so each address starts at the
+root.
 
 | Method | Address | What it does |
 |---|---|---|
@@ -66,7 +67,7 @@ The rules for an address:
 - The first segment of the path chooses the endpoint, letter by letter. A first segment that no endpoint has is
   answered 404 with no body, and so is `/`.
 - A method that an endpoint does not take, or a path below it that it does not know, is answered 400 with no body.
-  `POST /tasks`, `GET /specifications/validate` and `GET /limits/a/b` are examples.
+  `POST /tasks`, `HEAD /tasks`, `GET /specifications/validate` and `GET /limits/a/b` are examples.
 - `{topic}` is a topic name: a letter or a digit, then letters, digits, `_`, `.` and `-`, at most 100 characters in
   all. A path that names anything else is answered 400.
 
@@ -78,6 +79,9 @@ $ curl -i -H "$AUTH" -X POST $DC/tasks
 HTTP/1.1 400 Bad Request
 
 ```
+
+The dump of a topic to files has no address. It is turned on in the configuration, as
+[Configuration](configuration.md#the-servers-databases-the-integrity-check-recovery-and-the-dump) tells.
 
 ## Authentication
 
@@ -101,16 +105,17 @@ HTTP/1.1 200 OK
 
 The word `Bearer` may be written in any case, and spaces around the token are ignored. The token is a
 [secret](../glossary.md#secret). The server reads it at start with the secrets client, from the secret that
-`data.collector.server.authentication.bearer.secret` names, and does not start without one, or with one shorter than 32 bytes. One
-line break at the end of the file that holds it is left out. How the token is made, stored and named is told in
-[Security](security.md).
+`data.collector.server.authentication.bearer.secret` names, and does not start without one, or with one shorter than
+32 bytes. One line break at the end of the file that holds it is left out. How the token is made, stored and named is
+told in [Security](security.md).
 
 ## CORS
 
 CORS is off by default. The server then sends no CORS header, and a browser on another origin cannot read its
-answers. It is turned on by `data.collector.server.cors.allow.origin`, a comma-separated list of regular expressions, each matched
-against the whole `Origin` header of a request. The other keys of CORS (`data.collector.server.cors.allow.methods`,
-`data.collector.server.cors.allow.headers`, `data.collector.server.cors.allow.credentials` and `data.collector.server.cors.allow.max-age`) are in
+answers. It is turned on by `data.collector.server.cors.allow.origin`, a comma-separated list of regular expressions,
+each matched against the whole `Origin` header of a request. The other keys of CORS
+(`data.collector.server.cors.allow.methods`, `data.collector.server.cors.allow.headers`,
+`data.collector.server.cors.allow.credentials` and `data.collector.server.cors.allow.max-age`) are in
 [Configuration](configuration.md).
 
 With CORS on:
@@ -120,8 +125,8 @@ With CORS on:
   `Authorization` header in a preflight.
 - Any other request with an allowed `Origin` gets the CORS headers in its answer, and needs authentication as every
   request does.
-- A request whose `Origin` is not allowed gets no CORS header. A preflight from such an origin is a request like any
-  other, and is answered 401.
+- A request whose `Origin` is not allowed gets no CORS header. A preflight from such an origin, or for a method or a
+  header that is not allowed, is a request like any other, and is answered 401.
 
 These requests ran on a server started with `data.collector.server.cors.allow.origin=https://console\.example\.org`:
 
@@ -131,9 +136,9 @@ $ curl -i -X OPTIONS $DC/tasks -H 'Origin: https://console.example.org' \
 HTTP/1.1 204 No Content
 Access-Control-Allow-Origin: https://console.example.org
 Vary: Origin
-Access-Control-Allow-Headers: Content-Type,Authorization
+Access-Control-Allow-Headers: Authorization,Content-Type
 Access-Control-Max-Age: 900
-Access-Control-Allow-Methods: POST,DELETE,GET,PUT,HEAD
+Access-Control-Allow-Methods: HEAD,PUT,GET,DELETE,POST
 
 $ curl -i -X OPTIONS $DC/tasks -H 'Origin: https://other.example.org' -H 'Access-Control-Request-Method: PUT'
 HTTP/1.1 401 Unauthorized
@@ -149,7 +154,7 @@ $ curl -i -H "$AUTH" -H 'Origin: https://console.example.org' $DC/tasks
 HTTP/1.1 200 OK
 Access-Control-Allow-Origin: https://console.example.org
 Vary: Origin
-Access-Control-Expose-Headers: Content-Type,Authorization
+Access-Control-Expose-Headers: Authorization,Content-Type
 Content-Type: application/json
 
 []
@@ -165,17 +170,18 @@ The server answers an error in one of three ways:
 - A status and no body: an address no endpoint has (404), a method or path an endpoint does not take (400), a
   request that is not authenticated (401), and the answers this document lists as having no body.
 - A status and `{"message": "..."}`, `application/json`: a query parameter or a body that the endpoint cannot read,
-  and the answers of `/limits` and `/language` that find nothing. The message names what is wrong by its name, never
-  by the value that was sent.
+  a task whose parameters give no topic, and the answers of `/limits` and `/language` that find nothing or nothing to
+  end. The message names what is wrong by its name, never by the value that was sent.
 - A status and `{"diagnostics": [...]}`, `application/json`: a specification that `PUT /tasks` or the dry run refuses.
   Each diagnostic is an object, described in [The diagnostic object](#the-diagnostic-object).
 
 The body of `PUT /tasks`, `POST /specifications/validate` and `POST /specifications/dry-run` is at most
-`data.collector.server.max-body-bytes`, 16 MiB by default. A larger body is not read. The answer is 413, the server closes the
-connection, and the message is written on one line:
+`data.collector.server.max-body-bytes`, 16 MiB by default. A larger body is not read. The answer is 413, the server
+closes the connection, and the message is written on one line:
 
 ```http
 HTTP/1.1 413 Request Entity Too Large
+Connection: close
 Content-Type: application/json
 
 {"message":"The body is larger than the server reads for a specification"}
@@ -188,6 +194,8 @@ A failure of the server itself is answered 500 with no body, and logged.
 A task is one run of a specification. The server runs each task on a thread of its own, and a task writes to one
 topic, which no other running task may write to or read. The topic is the one the specification's `topic` names,
 filled in with the values of its parameters, so the same specification can run as two tasks for two topics at once.
+A running task holds its topic and its page topic, `<topic>-pages`, where its [page marks](../glossary.md#page-mark)
+are kept.
 
 ### Start a task
 
@@ -199,9 +207,9 @@ The query parameters are of two kinds. Four names are the [settings of the task]
 
 | Query parameter | Takes | Meaning | Default |
 |---|---|---|---|
-| `limit` | a whole number from 1 | The entry limit. The run counts one for each page and one for each entry, and ends the stream once the count reaches the limit. The page it ends in is not kept, so a later run writes the rest of it. | `data.collector.task.limit`, or no limit |
+| `limit` | a whole number from 1 | The [entry limit](../glossary.md#entry-limit). The run counts one for each page and one for each entry, and ends the stream once the count reaches the limit. The page it ends in is not kept, so a later run writes the rest of it. A walk of a [connector](connectors.md) ends at the limit without ending its pass. | `data.collector.task.limit`, or no limit |
 | `read-ahead` | a whole number from 0 | A feed asks for its next page while fewer positions than this are counted and not yet written, so that pages are fetched while items run. 0 asks for the next page once a page is complete. | `data.collector.task.read-ahead`, or 0 |
-| `debug` | `true` or `false` | Whether the run logs each response it fetches, at `INFO`: its status and URL, the values of the run with secret ones masked, and the body. | `data.collector.task.debug`, or `false` |
+| `debug` | `true` or `false` | Whether the run logs each response it fetches, at `INFO`: its status and URL, the values of the run with secret ones masked, and the body ([what reaches a log](security.md#what-never-reaches-a-log-or-an-answer)). | `data.collector.task.debug`, or `false` |
 | `previous` | a topic name | Of a crawl only: the topic of an earlier crawl of the same specification, which this run compares with. The run is a [recrawl](../glossary.md#recrawl). See [Crawling](crawling.md). | none |
 
 Every other name gives the value of a parameter of the specification, as text. The check reads the value as the type
@@ -209,20 +217,22 @@ of the parameter's default, and refuses a name the specification has no paramete
 parameter with the name of a setting. Each query parameter is given once.
 
 The server checks the specification before it starts anything, as
-[Check a specification](#check-a-specification) does, with the values given for its parameters. Then it resolves what
-the specification names that the server must have (a processor of a `process` step, a certificate bundle). Then it
-finds the topic and starts the task. A task that is refused opens no topic and sends no request.
+[Check a specification](#check-a-specification) does, with the values given for its parameters. Then it fills in the
+topic and checks that no running task holds it. Then it resolves what the specification names that the server must
+have (a processor of a `process` step, a certificate bundle), and starts the task. A task that is refused opens no
+topic and sends no request.
 
 | Status | Body | When |
 |---|---|---|
 | 201 Created | none | The task is started. |
-| 400 Bad Request | `{"message": ...}` | A setting has a value it does not take, a query parameter is given twice, `previous` is given for a specification that crawls nothing, or the values of the parameters give no topic name. The body is not read when a setting is wrong. |
+| 400 Bad Request | `{"message": ...}` | A setting has a value it does not take, a query parameter is given twice, `previous` is given for a specification that crawls nothing or names no topic or the task's own topic, a default of a parameter cannot be evaluated, or the values of the parameters give no topic name. The body is not read when a setting is wrong. |
 | 400 Bad Request | `{"diagnostics": [...]}` | The specification does not read, does not check, or names a processor (`process.unknown-processor`) or a certificate bundle (`security.unknown-bundle`) the server does not have. The diagnostics are the errors and the warnings of the check. |
-| 409 Conflict | none | A running task writes to the topic, or reads it as its `previous`, or the topic that `previous` names is held by a running task. |
+| 409 Conflict | none | A running task holds the topic (it writes to it, or reads it as its `previous`), or the topic that `previous` names is held by a running task. |
 | 413 Request Entity Too Large | `{"message": ...}` | The body is larger than `data.collector.server.max-body-bytes`. |
 
 The answer 201 has no body and no `Location` header. The task's id is found with `GET /tasks`, and the run is
-followed in [Health](#health).
+followed in [Health](#health). A task that is started can still fail at the start of its run, for a credential the
+operator has not bound among others; how it ended is in the health section `worker-history`.
 
 ```console
 $ curl -i -H "$AUTH" -X PUT "$DC/tasks?limit=4000&read-ahead=2" \
@@ -278,7 +288,7 @@ Content-Type: application/json
 Settings that are refused:
 
 ```console
-$ curl -i -H "$AUTH" -X PUT "$DC/tasks?read-ahead=-1" --data-binary @specs/enhetsregisteret-test-spec.dc
+$ curl -i -H "$AUTH" -X PUT "$DC/tasks?read-ahead=-1" --data-binary @specs/enhetsregisteret-updates-spec.dc
 ```
 
 ```http
@@ -292,9 +302,10 @@ Content-Type: application/json
 
 | Query | Message |
 |---|---|
-| `limit=0` | `The setting limit takes a whole number from 1` |
+| `limit=0`, `limit=abc` | `The setting limit takes a whole number from 1` |
 | `debug=yes` | `The setting debug takes true or false` |
 | `limit=2&limit=3` | `The setting limit is given more than once` |
+| `since=a&since=b` | `The parameter since is given more than once` |
 | `previous=older-crawl`, with a specification of `api` | `The setting previous is a crawl's: the specification crawls nothing` |
 
 ### List the running tasks
@@ -317,7 +328,7 @@ Content-Type: application/json
 
 [
   {
-    "task-id": "01a257d6-f15c-7e40-a6ad-5c98a55a218d",
+    "task-id": "01a26d0f-dd1e-7407-bdd7-cf9ae2995198",
     "specification-id": "Enhetsregisteret",
     "description": "Collect enhetsregiseret"
   }
@@ -340,16 +351,17 @@ topic after the answer. A stopped task is listed in `worker-history` with the st
 No answer has a body.
 
 ```console
-$ curl -i -H "$AUTH" -X DELETE $DC/tasks/01a257d7-6325-7093-8c9e-1591b1dfbeaa
+$ curl -i -H "$AUTH" -X DELETE $DC/tasks/01a26d16-b807-7ede-9543-06a15d421dfc
 HTTP/1.1 200 OK
 
-$ curl -i -H "$AUTH" -X DELETE $DC/tasks/01a257d7-6325-7093-8c9e-1591b1dfbeaa
+$ curl -i -H "$AUTH" -X DELETE $DC/tasks/01a26d16-b807-7ede-9543-06a15d421dfc
 HTTP/1.1 400 Bad Request
 
 ```
 
 Not finished: an id that is not a UUID (`DELETE /tasks/abc`) is answered 500 with no body, and the server logs the
-failure with its stack trace. It should be 400.
+failure with its stack trace. It should be 400. A plain stop is also logged at `ERROR`, with the stack trace of the
+stop.
 
 ## Specifications
 
@@ -361,7 +373,7 @@ topic or sends a request to a source, and neither logs the body or the text of t
 `POST /specifications/validate`. The body is the text of a specification, read as UTF-8, as `PUT /tasks` reads it. The
 query parameters are those of `PUT /tasks`: a setting with a value it does not take, or a name given twice, is answered
 400 with a message, and every name that is not a setting is a value of a parameter of the specification, checked as a
-task checks it.
+task checks it. A setting that is read changes nothing in the check.
 
 The check runs in three steps, each only when the one before found no error:
 
@@ -369,11 +381,15 @@ The check runs in three steps, each only when the one before found no error:
 2. The text is read. Its mistakes of syntax (`syntax.*`) and of what a specification cannot hold (`model.*`) are the
    diagnostics.
 3. The specification is checked: whether its parts fit together, the limits of dc, the queries and texts, the
-   parameters and the values given for them, the features of its `uses` line. Each diagnostic gets its place in the
-   text where one is known.
+   parameters and the values given for them, the features of its `uses` line, and the words of a connector. Each
+   diagnostic gets its place in the text where one is known.
 
 The check is the one `PUT /tasks` runs. It does not resolve what only a running server has. A processor of a
-`process` step or a certificate bundle that the server does not have is found by `PUT /tasks`, not here.
+`process` step or a certificate bundle that the server does not have is found by `PUT /tasks`, not here, and so is a
+topic that a running task holds.
+
+Not finished: the check passes a text whose topic, source URL or query binding reads a secret, which `PUT /tasks` or
+the run then refuses ([Secrets in a specification](security.md#secrets-in-a-specification)).
 
 The answer is 200 whenever the body was read, also for a text that does not read. It is a JSON object of two fields:
 
@@ -400,7 +416,7 @@ Content-Type: application/json
 This specification has a `store` step outside any `items`, which is an error, and a function that nothing calls,
 which is a warning:
 
-```text
+```dc
 specification Unreached "A function no one calls" {
   uses api 1, jq 1
   topic "unreached"
@@ -476,7 +492,7 @@ Content-Type: application/json
       },
       "line": 1,
       "column": 1,
-      "message": "the specification has no 'topic' and function (get, post, put, delete, feed, crawl, journey), ..."
+      "message": "the specification has no 'topic' and function (get, post, put, delete, feed, crawl, journey, ..."
     },
     {
       "severity": "ERROR",
@@ -508,7 +524,10 @@ Content-Type: application/json
 }
 ```
 
-The image can also check specification files without a server, with the same check; see [Operations](operations.md).
+The list of functions in the first message names the connectors the server has, such as `sharepoint`.
+
+The image can also check specification files without a server, with the same check; see
+[Operations](operations.md#checking-a-specification-file).
 
 ### The diagnostic object
 
@@ -518,7 +537,7 @@ A [diagnostic](../glossary.md#diagnostic) is one finding of the check. `POST /sp
 | Field | Meaning |
 |---|---|
 | `severity` | `ERROR`: the specification does not run. `WARNING`: it runs, but probably not as its author meant. |
-| `code` | A short, stable name of the kind of finding, such as `check.unreachable-function`. The part before the first `.` tells which step found it: `syntax`, `model`, `spec` (the `uses` line), `check`, `auth`, `limits`, `lower`, `variable`, `query`, `signer`, `crawl`, `journey`, `fetch`, `connector` and others, and a connector's own name for the problems it finds itself. The codes of each word of the language are listed in its document under [The specification language](../language/README.md). |
+| `code` | A short, stable name of the kind of finding, such as `check.unreachable-function`. The part before the first `.` tells which step found it: `specification` (an empty text), `syntax`, `model`, `spec` (the `uses` line), `check`, `auth`, `limits`, `lower`, `variable`, `query`, `signer`, `crawl`, `journey`, `fetch`, `connector` and others, and a connector's own name for the problems it finds itself. The codes of each word of the language are listed in its document under [The specification language](../language/README.md). |
 | `address` | Where in the specification it is, by the names of its functions and the places of its steps (`enheter#0:split` is the split of the first step of `enheter`), or `null` when the finding is about the whole specification or the text. |
 | `field` | The part of the step, or of the specification, that the finding is about, such as `text` or `parameters`, or `null`. |
 | `range` | `start` and `end`, offsets counted from 0: inside the field's text when the diagnostic has a field (the place in a query that does not compile), or in the body when it has none (a mistake of syntax). `null` when the finding is about the whole field. |
@@ -551,7 +570,7 @@ Content-Type: application/json
 ```
 
 This is the answer of `PUT /tasks` to a specification whose `items jq '._embedded.enheter['` lacks its `]`. Its `line`
-and `column` are those of the step in the text; its `range` is the place in the query.
+and `column` are where the query is in the text; its `range` is the place in the query.
 
 ### Try one page
 
@@ -597,18 +616,21 @@ A dry run differs from a run in these ways:
 The dry run refuses, with 400 and a message:
 
 - a function the specification does not have, and a `function` missing or given twice;
-- an argument missing for a parameter of the function, or one it does not take;
+- an argument missing for a parameter of the function, or one it does not take, and a crawl's `url` that is not a
+  text or `depth` that is not a whole number from 0;
 - a feed whose start is a request and whose paging value the arguments do not give (a dry run has one answer, the
   page's);
 - a function with a `process` step, since a processor is code that could send or store;
-- a saved response whose status the function's `retry while` answers by sending the request again;
-- a journey;
+- a saved response whose status the `retry while` of a `get` answers by sending the request again;
+- a journey, and the function of a connector;
+- a default of a parameter that cannot be evaluated without a value;
 - a body that is not the object above. The message names the field, never a value of the body.
 
 Every value the answer shows under a secret name (a credential's header or name, a header that
 `data.collector.secret-headers` adds, every header a login gives) is written `****`: a header of a request, an argument
-of a call, the next paging value of a feed and a value of an item's state. In the request's URL each secret name, each
-setting and each call of a function is written `****`.
+of a call, the next paging value of a feed, the `page` and `next` of the kept page and a value of an item's state. In
+the request's URL each secret name, each setting and each call of a function is written `****`. When that hides the
+host of the URL, the host in `limits` is `****` too, and its `state` is `null`.
 
 The answer, 200 and `application/json`, has these fields:
 
@@ -639,15 +661,21 @@ Each element of an item's `stored` is one content the item would store:
 | `text` | The content as text, when it is UTF-8 and at most 4096 bytes, else `null`. |
 | `state` | The values stored with an entry; empty for a document. |
 
-`limits` has the `host`; `atOnce`, the most requests in flight at once, the strictest of the text and the running
-tasks; `spacingMillis`, the least time between two starts; `start`, the limit at once a new gate of the host starts
-at, `null` when the limiter holds the host already; `busyWhen` and `blockedWhen`, the statuses the text says are busy
-or a block, besides 429 and 503; `blockedUnderBytes`, the size under which a 2xx answer is a block page; `state`,
-what the host limiter holds for the host now, in the form of [Limits per host](#limits-per-host), or `null`; and
-`cost`, the units of the host's [budgets](../language/api.md#budgets-and-costs) the request would spend before it is
-sent, or `null` when the text gives the host no budget. Since the
-dry run reads none of the server's configuration, an `atOnce` that no text and no running task sets is the default
-number of places of a run, the processors plus two, and not the server's `data.collector.worker.threads`.
+`limits` has these fields, in this order:
+
+| Field | Meaning |
+|---|---|
+| `host` | The host of the request, or `****`. |
+| `atOnce` | The most requests in flight at once: the strictest cap of the text and of the tasks that run on the host now, and never more than the places of those tasks and of a run of this specification together. |
+| `spacingMillis` | The least time between two starts, or `null` for none. |
+| `start` | The limit at once a new gate of the host starts at, or `null` when the limiter holds the host already: its limit is then in `state`. |
+| `busyWhen`, `blockedWhen` | The statuses the text says are busy or a block, besides 429 and 503. |
+| `blockedUnderBytes` | The size under which a 2xx answer is a block page, or `null`. |
+| `cost` | The units of the host's [budgets](../language/api.md#budgets-and-costs) the request would spend before it is sent (its `cost` line's, else 1), or `null` when the text gives the host no budget. |
+| `state` | What the host limiter holds for the host now, in the form of [Limits per host](#limits-per-host), or `null`. |
+
+Since the dry run reads none of the server's configuration, the places of a run of this specification are the default
+number, the processors plus two, and not the server's `data.collector.worker.threads`.
 
 The first page of the feed `enheter` of `enhetsregisteret-test-spec.dc`, with a saved response of two companies. The
 body, `dry.json`:
@@ -667,6 +695,8 @@ body, `dry.json`:
   }
 }
 ```
+
+This dry run ran while a task read the same host, so the limiter held a gate for it:
 
 ```console
 $ curl -i -H "$AUTH" -X POST "$DC/specifications/dry-run?function=enheter" \
@@ -721,27 +751,51 @@ Content-Type: application/json
   "next": 1,
   "endOfStream": false,
   "ends": false,
-  "keptPage": "{\"kind\":\"page\",\"key\":\"bc4b81da6435407d\",\"function\":\"enheter\",\"values\":\"e3b0c44298fc1c14\",\"page\":0,\"next\":1}",
+  "keptPage": "{\"kind\":\"page\",\"key\":\"bc4b81da6435407d\",\"function\":\"enheter\",...",
   "failure": null,
   "redirect": null,
   "crawl": null,
   "limits": {
     "host": "data.brreg.no",
-    "atOnce": 14,
+    "atOnce": 52,
     "spacingMillis": null,
-    "start": 14,
+    "start": null,
     "busyWhen": [],
     "blockedWhen": [],
     "blockedUnderBytes": null,
-    "state": null,
-    "cost": null
+    "cost": null,
+    "state": {
+      "host": "data.brreg.no",
+      "limit": 23,
+      "inFlight": 1,
+      ...
+      "budgets": []
+    }
   },
   "diagnostics": []
 }
 ```
 
-The text sets `accept`, so `defaultHeaders` has no `Accept`. The same body with `"status": 503` gives no items, and a
-`failure` that tells the answer was not accepted.
+The text sets `accept`, so `defaultHeaders` has no `Accept`. The text sets no cap, so `atOnce` is the places of the
+running task and of the dry run's own run together, 26 each on this machine. The same body with `"status": 503` gives
+no items, `ends` as `null`, and a `failure` whose last cause names the status `[503] Service Unavailable`.
+
+A text with a budget gives the cost of the request. With `budget 600 per 1m` and `cost 5 for get "/v1/search/**"` in
+the `limits` of its source, a dry run of `get search "/v1/search/items"` gives:
+
+```json
+{
+  "host": "api.example.org",
+  "atOnce": 26,
+  "spacingMillis": null,
+  "start": 26,
+  "busyWhen": [],
+  "blockedWhen": [],
+  "blockedUnderBytes": null,
+  "cost": 5,
+  "state": null
+}
+```
 
 For a crawl, `crawl` has the entry's canonical `url` and its `depth`; its `outcome` (`stored`, `not-kept`, `noindex`,
 `gone`, `refused`, `failed`, `too-large` or `redirect`); the `status` of the saved response; the `kind` of its
@@ -750,7 +804,8 @@ so; `overridden`, whether the override lifted one of them on a host the operator
 page has, or `null` when they were not read; `listed`, the first 4096 links, each with its `fate` (`followed`, `seen`,
 `out-of-scope`, `excepted`, `too-deep`, `nofollow`, `cut` or `not-a-url`, never `disallowed` in a dry run); and
 `robots`, a text that says `robots.txt` is not read. The meaning of each outcome and fate is in
-[Crawling](crawling.md). The entry of `site-crawl-spec.dc`, a page with four links:
+[Crawling](crawling.md). The entry of `site-crawl-spec.dc` (in `data-collector-core/src/test/specs`), a page with four
+links, in `crawl.json`:
 
 ```console
 $ curl -i -H "$AUTH" -X POST "$DC/specifications/dry-run?function=site" --data-binary @crawl.json
@@ -790,8 +845,8 @@ Content-Type: application/json
           "key": "document",
           "resourceType": "document",
           "contentType": "text/html; charset=utf-8",
-          "size": 231,
-          "sha256": "dd2a122a68409e7890690eeb3a56e47f143746e6f56152f055d915b31fccd179",
+          "size": 237,
+          "sha256": "f26793c3f088bc2ed404ee032838587e7ee9087313d16aae1e352de7993256f5",
           "text": "<html><head><title>Home</title></head><body><main><a href=\"/about\">About</a> ...",
           "state": {}
         }
@@ -845,8 +900,8 @@ Content-Type: application/json
     "busyWhen": [],
     "blockedWhen": [],
     "blockedUnderBytes": 1024,
-    "state": null,
-    "cost": null
+    "cost": null,
+    "state": null
   },
   "diagnostics": []
 }
@@ -860,9 +915,16 @@ Requests the dry run refuses:
 |---|---|
 | no `function` | 400, `Give the id of the function to try, once, as the query parameter 'function'` |
 | `function=nosuch` | 400, `The specification has no function 'nosuch'` |
+| `arguments` of `{"x": 1}` for the feed `enheter` | 400, `The function 'enheter' takes no parameter x: it takes page` |
 | a body that is not JSON | 400, `The body is not JSON` |
 | a body with a field `extra` | 400, `The dry run reads no field of that name in the body; it reads arguments, parameters, response, specification` |
+| `"status": 700` | 400, `'response.status' is not a whole number from 100 to 599` |
+| the function of a connector | 400, `The function 'contoso' is of a connector, which dc does not run yet: a dry run tries no connector` |
 | a specification with an error | 400, `{"diagnostics": [...]}` |
+
+Not finished: the message for a connector says dc does not run one yet. dc runs connectors as tasks
+([Connectors](connectors.md)); only the dry run tries none. The `failure` of a dry run names the classes of the
+failure and its causes, which mean nothing to a reader of the answer.
 
 ## The language
 
@@ -921,13 +983,14 @@ Content-Type: application/json
 ```
 
 The image lists `core`, `api`, `crawl`, `journey`, `auth`, `css`, `jq`, `regex`, `xpath`, `browser` and `sharepoint`,
-each in version 1.
+each in version 1. A plug-in added to `/opt/dc/plugins` adds its feature to the list.
 
 `GET /language/{feature}/{version}` gives the document of a feature: its words, blocks and slots, and the codes of
 the diagnostics each word can give, in the form that `docs/language/feature.schema.json` describes. These are the
-documents `docs/language/*-1.json` of the repository. The server gives the version it has when that version reads a
-text written for the one asked for, which holds when the two have the same major and the server's minor is the same
-or later. `/language/jq/1` on a server with `jq 1.2` gives the `1.2` document.
+documents `docs/language/*-1.json` of the repository, and those each plug-in keeps in its `docs` folder. The server
+gives the version it has when that version reads a text written for the one asked for, which holds when the two have
+the same major and the server's minor is the same or later. `/language/jq/1` on a server with `jq 1.2` gives the
+`1.2` document.
 
 ```console
 $ curl -i -H "$AUTH" $DC/language/jq/1
@@ -974,15 +1037,15 @@ Content-Type: application/json
 
 The [host limiter](../glossary.md#host-limiter) decides how many requests go to a host at once and how far apart, and
 pauses or blocks a host from its answers; every running task shares it. How it works is told in
-[Concepts](concepts.md). These endpoints show what it holds, by host name, and end a block. An answer holds host names
-and numbers only, never a URL, a header or a body.
+[Concepts](concepts.md#limits-per-host). These endpoints show what it holds, by host name, and end a block. An answer
+holds host names and numbers only, never a URL, a header or a body.
 
 ### Read the limits
 
 `GET /limits` answers 200 with `{"hosts": [...]}`: each host the limiter holds a gate for, and each host the
 [store of host state](../glossary.md#store-of-host-state) keeps that it holds no gate for. `GET /limits/{host}` answers
-200 with one host, or 404 with a message when the limiter and its store hold nothing for it. The health section
-`host-limits` gives the same list.
+200 with one host, or 404 with a message when the limiter and its store hold nothing for it. A host stays in the list
+after its tasks have ended, until its gate is dropped.
 
 ```console
 $ curl -i -H "$AUTH" $DC/limits/data.brreg.no
@@ -994,10 +1057,10 @@ Content-Type: application/json
 
 {
   "host": "data.brreg.no",
-  "limit": 20,
+  "limit": 26,
   "inFlight": 1,
   "waiting": 0,
-  "spacingMillis": 2,
+  "spacingMillis": 1,
   "pauseMillis": 0,
   "block": null,
   "tasks": 1,
@@ -1032,16 +1095,14 @@ Content-Type: application/json
 | `fallback` | `true` when this instance could not renew its lease and holds the safe share, one request at once. |
 | `shared` | `true` when the store of host state is shared by instances of dc: then the host's requests at once, and its [budgets](../language/api.md#budgets-and-costs) of units, are divided among the instances. `false` when this instance holds each budget whole. |
 | `egress` | This instance's `data.collector.limits.egress` when the store is shared and it sets one, else `null`. |
-| `storeRead` | `true` when the answer's `store` sections were read from the shared store for this host. `false` when the store could not be read for the host: the answer still holds everything this instance holds, and the `store` sections are `null`. `null` when nothing was read: the store is not shared, the host has no budget, or the answer is the health section `host-limits`, which never reads the store. |
-| `budgets` | The [budgets](../language/api.md#budgets-and-costs) the running tasks declare of the host, each with its `window` (such as `1h`), `fixed`, `units`, `spent` (the units that count in its window now), `left` (the units less what was spent and what the requests in flight hold back), `renewsInMillis` (until units of it come free next, or `null`), `sourceLeft` (what the source last said is left, less what was spent since, or `null`), `heldForMillis` (how long a `Retry-After` still holds it, or `null`) and, when the store is shared, `allotment` and `store`, told below. Empty when no task declares one. |
+| `storeRead` | `true` when each budget's `store` section was read from the shared store for this host. `false` when the store could not be read for the host: the answer still holds everything this instance holds, and the `store` sections are `null`. `null` when nothing was read: the store is not shared, or the host has no budget. |
+| `budgets` | The [budgets](../language/api.md#budgets-and-costs) the running tasks declare of the host, each with its `window` (such as `1h`), `fixed`, `units`, `spent` (the units that count in its window now), `left` (the units less what was spent and what the requests in flight hold back), `renewsInMillis` (until units of it come free next, or `null`), `sourceLeft` (what the source last said is left, less what was spent since, or `null`), `heldForMillis` (how long a `Retry-After` still holds it, or `null`), `allotment` and `store`. The last two are `null` unless the store is shared, and are told below. Empty when no task declares a budget. |
 
 #### A budget on a shared store
 
 When instances of dc share a store of host state, each instance spends a budget only from its
-[allotment](../glossary.md#allotment) of it, and a request whose allotment is spent waits for the next renewal. Every
-live instance is owed a small floor of each budget (a burst, a sixtieth of it, or an equal part of what is left among
-the instances and one more, if that is less), which the others leave free, so an instance that gets work starts at
-once; one that waits has spent its floor, or its request costs more than the floor, or the budget is spent or held.
+[allotment](../glossary.md#allotment) of it, and a request whose allotment is spent waits for the next renewal.
+[Why an instance waits for units](operations.md#why-an-instance-waits-for-units) tells how the allotments are shared.
 Each budget then holds two more sections, which tell why an instance waits for units. `allotment` is what this instance
 holds, from its memory; `store` is what the store keeps of the budget's window, read with one read of the host's units
 for the whole host, which renews, grants and counts nothing.
@@ -1060,8 +1121,8 @@ for the whole host, which renews, grants and counts nothing.
 | `store.othersGranted` | The units those allotments hold together. Their instances are not named. |
 | `store.unallotted` | `units`, less `store.counted`, `store.ended` and every live allotment, this instance's included, and never below 0: what a renewal may still grant, before the cap of the budget's rate. |
 
-On an instance that waits for units of a `1m` budget of 600, which the instances spent 400 of in the minute, with this
-instance's floor of 10 spent and another instance holding 190:
+This is the form of the answer on an instance that waits for units of a `1m` budget of 600, which the instances spent
+400 of in the minute, with this instance's floor of 10 spent and another instance holding 190:
 
 ```http
 HTTP/1.1 200 OK
@@ -1116,8 +1177,8 @@ Content-Type: application/json
 
 A host that has no budget in force shows `"storeRead": null` and no budgets. A store that cannot be reached shows
 `"storeRead": false`, each budget's `store` as `null`, and the `allotment` this instance still holds; the answer is
-still 200. The read is for display only: what the limiter does does not change. [Operations](operations.md) tells how
-to read it when an instance waits.
+still 200. The read is for display only: what the limiter does does not change.
+[Operations](operations.md#why-an-instance-waits-for-units) tells how to read it when an instance waits.
 
 ```console
 $ curl -i -H "$AUTH" $DC/limits/example.org
@@ -1159,7 +1220,7 @@ Content-Type: application/json
 ```
 
 What the limiter learned of a host, and a block, outlive a restart of the server in its store of host state. The
-store is set up as [Operations](operations.md) tells.
+store is set up as [Operations](operations.md#the-store-of-host-state) tells.
 
 ## Health
 
@@ -1175,11 +1236,11 @@ otherwise. Its sections, in the order the server writes them:
 | Section | What it holds |
 |---|---|
 | `application` | The server's `status` (`RUNNING` once it has started), its `host` and `port`, when it started (`since`), the time now and its `uptime`. |
-| `worker-<task-id>` | One for each running task: its status, specification, start function, timeouts and headers of its requests, counts of requests and retries, and its content stream: the task's topic and its first and last position, and the pages and entries written, their sizes and times, which come from the content store all the server's tasks share, so they are totals since the server started and include what other tasks wrote. |
-| `worker-history` | The tasks that have ended, the last first, each as above with its `ended` time and how it ended: `COMPLETED`, `CANCELED` or `FAILED`. |
+| `worker-<task-id>` | One for each running task: its status, specification, start function, timeouts and headers of its requests, counts of requests and retries, and its content stream: the task's topic, its first and last position, and the pages and entries this run wrote, their sizes and times. |
+| `worker-history` | The tasks that have ended, the last first, each as above with its `ended` time and how it ended: `COMPLETED`, `CANCELED` or `FAILED`. It keeps the latest 25 tasks and drops the oldest first. A failed task has `failure-cause`, the failure and its causes with their stack traces, and `thread-dump`, the threads of the JVM when it failed. |
 | `modules` | Each module of the server and the libraries it runs on, with its group, artifact and version. |
-| `host-limits` | The hosts, as `GET /limits` gives them. |
-| `host-state-store` | The store of host state: its name (`local`, `memory`, or a provider's such as `postgres`), the hosts it keeps, the reads and writes of it that failed, and, for a shared store, whether it is reached and how many hosts hold the safe share. |
+| `host-limits` | The hosts, as `GET /limits` gives them, in another form for sharing: in place of `shared`, `egress` and `storeRead` each host has `sharing`, `null` when the store is not shared, else `egress` (empty for none) and `read`, always `null`, since this section never reads the store. |
+| `host-state-store` | The store of host state: `store`, its name (`local`, `memory`, or a provider's such as `postgres`); `hosts`, the hosts it keeps, or `-1` when it cannot count them; `failures`, the reads and writes of it that failed since the server started; `shared`, whether instances of dc share it; `reachable`, whether the last renewal of a lease reached it (`true` when it is not shared); `fallback`, how many hosts hold the safe share; `egress`, this instance's `data.collector.limits.egress`, empty for none. |
 
 Four query parameters add a section each, and `all` adds them all:
 
@@ -1206,17 +1267,17 @@ Content-Type: application/json
     "status": "RUNNING",
     "host": "0.0.0.0",
     "port": 9990,
-    "since": "2026-12-08T22:46:11.369Z",
-    "now": "2026-12-08T22:47:21.143Z",
-    "uptime": "0 days, 0 hours, 1 minutes, 9 seconds, 774 millis"
+    "since": "2026-12-13T01:41:13.116Z",
+    "now": "2026-12-13T01:41:28.983Z",
+    "uptime": "0 days, 0 hours, 0 minutes, 15 seconds, 867 millis"
   },
-  "worker-01a257d6-f15c-7e40-a6ad-5c98a55a218d": {
+  "worker-01a26d0f-dd1e-7407-bdd7-cf9ae2995198": {
     "status": "RUNNING",
-    "worker-id": "01a257d6-f15c-7e40-a6ad-5c98a55a218d",
+    "worker-id": "01a26d0f-dd1e-7407-bdd7-cf9ae2995198",
     "specificationId": "Enhetsregisteret",
     "name": "Collect enhetsregiseret",
-    "started": "2026-12-08T22:47:14.018Z",
-    "duration": "0 days, 0 hours, 0 minutes, 7 seconds, 127 millis",
+    "started": "2026-12-13T01:41:25.924Z",
+    "duration": "0 days, 0 hours, 0 minutes, 3 seconds, 61 millis",
     "start-function": "Feed",
     "start-function-id": "enheter",
     "security": {
@@ -1230,28 +1291,32 @@ Content-Type: application/json
           "application/json"
         ]
       },
-      "request-count": 106,
-      "avg-requests-per-second": 15.15,
-      "last-request-duration-millis": 59,
-      "avg-request-duration-millis": 61,
+      "request-count": 45,
+      "avg-requests-per-second": 15.0,
+      "last-request-duration-millis": 48,
+      "avg-request-duration-millis": 58,
       "retry-on-failure-count": 0,
       "prefetch-threshold": 2,
       "prefetch-count": 1,
-      "expected-count": 2120,
-      "completed-count": 2120
+      "expected-count": 900,
+      "completed-count": 900
     },
     "content-stream": {
       "topic": "enhetsregister",
       "start-position": "916627939",
-      "last-position": "921032382",
-      "last-seen": "2026-12-08T22:47:21.101Z",
-      "page-document-count": 106,
-      "page-entry-count": 2120,
+      "last-position": "989348809",
+      "last-seen": "2026-12-13T01:41:28.977Z",
+      "page-document-count": 46,
       ...
-      "published-position-count": 2120,
+      "page-entry-count": 900,
+      ...
+      "published-position-count": 900,
       ...
     },
-    ...
+    "thread-pool": {
+      "core-pool-size": 26,
+      "maximum-pool-size": 26
+    }
   },
   "worker-history": [],
   "modules": [
@@ -1266,9 +1331,12 @@ Content-Type: application/json
   "host-limits": [
     {
       "host": "data.brreg.no",
-      "limit": 20,
+      "limit": 26,
       "inFlight": 1,
       ...
+      "fallback": false,
+      "budgets": [],
+      "sharing": null
     }
   ],
   "host-state-store": {
@@ -1296,10 +1364,11 @@ A task's `request-info` shows the HTTP timeouts its run is set up with, as the I
 `data.collector.http.connect-timeout` and `data.collector.http.request-timeout` (`http-connect-timeout`,
 `http-request-timeout`), and `null` for each in the moment before its run has started.
 
-Not finished: the health report names fields in two styles (`worker-id` and `specificationId`), and a running task
-has a section `thread-pool`, though a run works on virtual threads.
+Not finished: the health report names fields in two styles (`worker-id` and `specificationId`). A running task has a
+section `thread-pool`, whose sizes are the most items its run works on at once, though a run works on virtual
+threads. The section `host-limits` gives a host's sharing in another form than `GET /limits` does.
 
-Health is part of running the server; how to use it in a deployment is told in [Operations](operations.md).
+Health is part of running the server; how to use it in a deployment is told in [Operations](operations.md#health).
 
 ## Ping
 
@@ -1317,22 +1386,23 @@ HTTP/1.1 200 OK
 `GET /metrics` answers 200 with every metric of the server in the Prometheus text format,
 `text/plain; version=0.0.4; charset=utf-8`: the metrics of dc (named `dc_*`: requests, content streams, pages,
 tasks, the host limiter) and those of the JVM and the process. The query parameter `name[]`, given once or more, keeps
-only the metrics of those names. `GET /metrics/-/healthy` answers 200 with the text `Exporter is Healthy.`.
+only the metrics of those names. `GET /metrics/-/healthy` answers 200 with the text `Exporter is Healthy.`. Any other
+path below `/metrics` gives the metrics too.
 
 ```console
-$ curl -i -H "$AUTH" "$DC/metrics?name[]=jvm_threads_current"
+$ curl -i -g -H "$AUTH" "$DC/metrics?name[]=jvm_threads_current"
 HTTP/1.1 200 OK
 Content-Type: text/plain; version=0.0.4; charset=utf-8
 
 # HELP jvm_threads_current Current thread count of a JVM
 # TYPE jvm_threads_current gauge
-jvm_threads_current 44.0
+jvm_threads_current 47.0
 
 ```
 
 Prometheus needs the token too. The stack's setup `metrics` sends it from a file, with `authorization.credentials_file`
 (`data-collector-server/compose/prometheus.yml`). The metrics of dc, and `data.collector.metrics.jvm.disabled`, which
-leaves out those of the JVM, are described in [Operations](operations.md).
+leaves out those of the JVM, are described in [Operations](operations.md#metrics).
 
 ## Integrity check
 
@@ -1354,11 +1424,14 @@ A check reads until it reaches the topic's last message, or until no message com
 `data.collector.integrity-check.timeout` (`PT15S` by default). A check of a topic that has no message ends
 after that wait, with nothing checked.
 
+The topic `firsts` of these examples holds one position twice: two tasks ran one specification for it, with two
+values of a parameter its feed reads, and the second pass wrote a position the first had written.
+
 ```console
-$ curl -i -H "$AUTH" -X PUT $DC/check-integrity/enhetsregister
+$ curl -i -H "$AUTH" -X PUT $DC/check-integrity/firsts
 HTTP/1.1 201 Created
 
-$ curl -i -H "$AUTH" $DC/check-integrity/enhetsregister
+$ curl -i -H "$AUTH" $DC/check-integrity/firsts
 ```
 
 ```http
@@ -1366,16 +1439,16 @@ HTTP/1.1 200 OK
 Content-Type: application/json
 
 {
-  "topic": "enhetsregister",
+  "topic": "firsts",
   "status": "CLOSED",
-  "started": "2026-12-08T22:49:21.979Z",
-  "ended": "2026-12-08T22:49:22.451Z",
-  "since": "0 days, 0 hours, 0 minutes, 0 seconds, 472 millis",
+  "started": "2026-12-13T01:47:04.056Z",
+  "ended": "2026-12-13T01:47:04.082Z",
+  "since": "0 days, 0 hours, 0 minutes, 0 seconds, 26 millis",
   "firstPosition": "916627939",
-  "lastPosition": "937623917",
-  "currentPosition": "937623917",
-  "checkedPositions": 3810,
-  "averageCheckedPositionsPerSecond": 8072.04,
+  "lastPosition": "989061593",
+  "currentPosition": "989061593",
+  "checkedPositions": 11,
+  "averageCheckedPositionsPerSecond": 423.08,
   "duplicatePositions": 2,
   "affectedPositions": 1
 }
@@ -1394,7 +1467,7 @@ Content-Type: application/json
 The full summary adds `duplicates`: for each position held more than once, the ids of its messages.
 
 ```console
-$ curl -i -H "$AUTH" $DC/check-integrity/enhetsregister/full
+$ curl -i -H "$AUTH" $DC/check-integrity/firsts/full
 ```
 
 ```http
@@ -1403,24 +1476,30 @@ Transfer-Encoding: chunked
 Content-Type: application/json
 
 {
-  "topic": "enhetsregister",
+  "topic": "firsts",
   "status": "CLOSED",
   ...
   "duplicatePositions": 2,
   "affectedPositions": 1,
   "duplicates": [
     {
-      "920759211": [
-        "01a257d7-1795-753d-b5d8-d409816330d1",
-        "01a257d7-17d4-701c-ad7d-2c85a84f6d21"
+      "989061593": [
+        "01a26d14-9ca3-7632-a7e6-cc4a324d2d9b",
+        "01a26d14-ac4e-7a19-94a1-f221b46a84d8"
       ]
     }
   ]
 }
 ```
 
-Not finished: while a check runs, its summary gives `ended` as `1970-01-01T00:00:00Z`. The full summary is written as
-a file and sent as it is, so its JSON is not indented as the other answers are.
+Not finished: while a check runs, its summary gives `ended` as `1970-01-01T00:00:00Z`, and `GET /check-integrity`
+lists its topic twice, once `RUNNING` and once `CLOSED`. The full summary is written as a file and sent as it is, so
+its JSON is not indented as the other answers are. A `GET` whose address ends in `full` is read as a full summary, so
+the summary of a topic whose name ends in `full`, such as `carefull`, is answered 400 and cannot be read.
+
+Not finished: the check and the server's files of a topic read a topic through one reader. A check of the topic the
+server writes as files counts no position, ends after `data.collector.integrity-check.timeout`, and stops the files
+until the server restarts ([Integrity check and recovery](operations.md#integrity-check-and-recovery)).
 
 ## Recovery
 
@@ -1439,10 +1518,10 @@ through the content store that `data.collector.content.store` names, as a task w
 | `DELETE /recovery/{topic}` | 200 with no body: the running recovery is asked to stop. 404: no recovery of the topic runs. |
 
 ```console
-$ curl -i -H "$AUTH" -X PUT "$DC/recovery/enhetsregister?toTopic=enhetsregister-recovered"
+$ curl -i -H "$AUTH" -X PUT "$DC/recovery/firsts?toTopic=firsts-recovered"
 HTTP/1.1 201 Created
 
-$ curl -i -H "$AUTH" $DC/recovery/enhetsregister
+$ curl -i -H "$AUTH" $DC/recovery/firsts
 ```
 
 ```http
@@ -1451,21 +1530,21 @@ Content-Type: application/json
 
 {
   "status": "COMPLETED",
-  "started": "2026-12-08T22:49:44.949Z",
-  "ended": "2026-12-08T22:49:45.278Z",
-  "since": "0 days, 0 hours, 0 minutes, 4 seconds, 67 millis",
-  "startPosition": "811699632",
-  "currentPosition": "920759211",
-  "lastPosition": "920759211",
-  "indexDatabasePath": "file:///var/lib/dc/lmdb/enhetsregister/",
-  "sourceTopic": "enhetsregister",
-  "targetTopic": "enhetsregister-recovered",
+  "started": "2026-12-13T01:47:14.650Z",
+  "ended": "2026-12-13T01:47:14.660Z",
+  "since": "0 days, 0 hours, 0 minutes, 5 seconds, 38 millis",
+  "startPosition": "826649992",
+  "currentPosition": "989061593",
+  "lastPosition": "989061593",
+  "indexDatabasePath": "file:///var/lib/dc/lmdb/firsts/",
+  "sourceTopic": "firsts",
+  "targetTopic": "firsts-recovered",
   "bufferedPositions": 0,
-  "copiedPositions": 2940,
-  "averageCopiedPositionsPerSecond": 735.0,
-  "postCheckFromTimestamp": "2026-12-08T22:47:23.797Z",
-  "postCheckStartPosition": "930055441",
-  "postCheckLastPosition": "920759211",
+  "copiedPositions": 5,
+  "averageCopiedPositionsPerSecond": 1.0,
+  "postCheckFromTimestamp": "2026-12-13T01:46:37.091Z",
+  "postCheckStartPosition": "934551435",
+  "postCheckLastPosition": "989061593",
   "postCheckCheckedPositions": 3
 }
 ```
@@ -1479,7 +1558,7 @@ Content-Type: application/json
 | `lastPosition` | The position of the message the copy stops after. |
 | `indexDatabasePath` | Where the index it reads is. |
 | `sourceTopic`, `targetTopic` | The topic copied from and the topic copied to. |
-| `bufferedPositions`, `copiedPositions`, `averageCopiedPositionsPerSecond` | The messages read and not yet written, those written, and how many a second. |
+| `bufferedPositions`, `copiedPositions`, `averageCopiedPositionsPerSecond` | The messages read and not yet written, those written, and how many a second since the start. |
 | `postCheckFromTimestamp`, `postCheckStartPosition`, `postCheckLastPosition`, `postCheckCheckedPositions` | The tail check: the time it read the target topic from, the first and last position it found there, and how many messages. |
 
 ```console
@@ -1491,9 +1570,12 @@ HTTP/1.1 200 OK
 Content-Type: application/json
 
 [
-  "enhetsregister-recovered",
-  "enhetsregister"
+  "firsts-recovered",
+  "enhetsregister",
+  "firsts",
+  "units"
 ]
 ```
 
-When and why to run an integrity check and a recovery is told in [Operations](operations.md).
+When and why to run an integrity check and a recovery is told in
+[Operations](operations.md#integrity-check-and-recovery).

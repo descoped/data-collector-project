@@ -1,18 +1,19 @@
 ---
 title: "The language in code"
 description: "How the code reads, formats and prints a specification, the tables of the language, and how it changes."
-order: 6
+order: 7
 section: Inside dc
 ---
 
 # The language in code
 
-This document tells how the code reads the text of a [specification](../glossary.md#specification) and makes the
-model of it: the lexer and the parser of `data-collector-dsl`, the syntax tree that keeps every comment, the
-formatter, the tables that declare each word of each [feature](../glossary.md#feature), the check of the
-[uses line](../glossary.md#uses-line), the reader and the printer of `data-collector-dsl-model`, the codes of their
-[diagnostics](../glossary.md#diagnostic), and the documents written from the tables. It ends with the rules of a
-change to the language and the steps to add a word or a feature. It is for developers who change the specification
+This document tells how the code reads the text of a [specification](../glossary.md#specification) and makes the model
+of it: the lexer and the parser of `data-collector-dsl`, the syntax tree that keeps every comment, the formatter, the
+tables that declare each word of each [feature](../glossary.md#feature), the check of the [uses
+line](../glossary.md#uses-line), the reader and the printer of `data-collector-dsl-model`, the codes of their
+[diagnostics](../glossary.md#diagnostic), the connectors whose words are read by their tables, the drafts made from the
+outline of an API document, and the documents and the TextMate grammar written from the tables. It ends with the rules
+of a change to the language and the steps to add a word or a feature. It is for developers who change the specification
 language. The rules of each word, as an author meets them, are in [the specification language](../language/README.md).
 How an application calls the parser, the reader and the printer is in [embedding dc](embedding.md).
 
@@ -41,15 +42,16 @@ printing and the syntax records of its words; `connector` the one grammar, print
 `language` the types the tables are made of and the codes; `syntax` the
 nodes of the core and the sealed kinds that span features; `core` (not exported) the lexer, the parser and the
 printer that every feature shares; and the root the entry points and `BuiltIn`, the one place that names every
-feature. It exports every package but `core`. `data-collector-dsl-model` (JPMS `io.descoped.dc.dsl.model`) requires
-`io.descoped.dc.dsl` and `requires transitive io.descoped.dc.api`, since its API gives out the model, the
-`Diagnostic` and the `StepAddress` of data-collector-api. It exports `io.descoped.dc.dsl.model` and
-`io.descoped.dc.dsl.model.draft`.
+feature. It exports every package but `core`. `data-collector-dsl-model` (JPMS `io.descoped.dc.dsl.model`)
+`requires transitive` both `io.descoped.dc.api` and `io.descoped.dc.dsl`, since its API gives out the model, the
+`Diagnostic` and the `StepAddress` of data-collector-api and the `Language` of data-collector-dsl. It exports
+`io.descoped.dc.dsl.model` and `io.descoped.dc.dsl.model.draft`. Its packages `core`, `api`, `crawl`, `journey`,
+`auth` and `connector` are not exported.
 
 | Class | Responsibility |
 |---|---|
 | `SpecificationParser`, `ParseResult` (`io.descoped.dc.dsl`) | The entry of a parse: `parse(file, text)` gives a `ParseResult`, the tree and the mistakes. Holds `MAX_NESTING` (64) and `MAX_DIAGNOSTICS` (100). |
-| `BuiltIn` (`io.descoped.dc.dsl`) | The composition: `BuiltIn.LANGUAGE`, the language of the core and the four domain features, and what the parser and the formatter are given with it, the grammar and the printing of each. The one class that names every feature. |
+| `BuiltIn` (`io.descoped.dc.dsl`) | The composition: `BuiltIn.LANGUAGE`, the language of the core and the four domain features, and what the parser and the formatter are given with it, the grammar and the printing of each and the one grammar and printing of every connector. It also checks that the parser can read a language an application gives (`readable`): it has the core, and each of its domains is a built-in one. The one class that names every feature. |
 | `Lexer`, `Token` (`io.descoped.dc.dsl.core`) | The modal lexer. It gives one token at a time when the parser asks, with the comments and blank lines before it and the comment after it on its line. |
 | `Parser`, `Grammar`, `Grammars` (`core`) | Recursive descent over the tokens. It reads the file, the specification, the `uses` line and the core's words, and gives every other line of a block to the `Grammar` of the feature that owns its word. It holds the conformance to the `uses` line and the recovery after a mistake. A `Grammar` also says where a block ends besides its `}` (`closes`, `continues`) and which words of another feature it reads in its own blocks (`takes`). |
 | `ApiGrammar`, `CrawlGrammar`, `JourneyGrammar`, `AuthGrammar` (in the package of the feature) | The grammar of each domain feature: the statement a word of the feature starts, and the blocks it opens, whose lines go back through `Parser`. `ApiGrammar` also reads queries. A grammar takes types of `core`, which is not exported, so it is package-private and the feature installs it through `core.Features` when its table class loads; only `ApiGrammar` is public, with a package-private constructor and only exported types in its signatures, since the grammars of the features that build on `api` read through it. |
@@ -69,6 +71,8 @@ feature. It exports every package but `core`. `data-collector-dsl-model` (JPMS `
 | `Reading` and `ValueReader` (`io.descoped.dc.dsl.model.core`) | The state of one reading: the diagnostics, the places, the functions; and the reading of values, which every feature shares. The package is not exported and names no feature. |
 | `RequestReader`, `StepReader`, `RequestLineReader`, `QueryReader`, `SignerReader`, `FetchReader`, `LimitsReader`, `ApiReader` (`io.descoped.dc.dsl.model.api`) | One reading for each production of `api`; `ApiReader` has the small conversions that other features use too. |
 | `CrawlReader` (`model.crawl`), `JourneyReader` (`model.journey`), `LoginReader` and `OAuthReader` (`model.auth`) | The readings of the other features. A feature package takes from `core`, the root's value types and the features it builds on (`DslModelBoundTest`). |
+| `ConnectorReader`, `ConnectorWriter`, `ConnectorTables` (`model.connector`) | A connector's function read by its tables into a `Connector` of `Line`s and `Field`s and printed back ([Connectors](#connectors)); `ConnectorTables` turns a connector's words, as its provider gives them in the plug-in API (`io.descoped.dc.api.grammar`), into the tables of the language. |
+| `ProvidedFeatures` | The feature of the language that a provider of the plug-in API gives: a query language, a provider of functions or of signers, a fetcher or a connector ([the documents](#the-documents-written-from-the-tables)). |
 | `ModelCodes` | The `model.*` codes: what the syntax allows and the model cannot hold. |
 | `TextPlaces`, `TextPlace` | The place in the text of each part of the model. |
 | `SpecificationPrinter`, `PrintResult`, `PrintNotes` | Model to text: `print(model, language)`, or `print(model)` in the built-in language; `print(model, language, notes)` with comments at the places `PrintNotes` names. |
@@ -154,9 +158,10 @@ A line ends at `\n` or `\r\n`. The lexical rules themselves are in
 
 `Parser` is recursive descent over the tokens, with one token of look-ahead and a second where it needs one
 (`peekSecond`). It is given the `Language` it reads and a `Grammars`, which makes the grammars of the features for it.
-`BuiltIn.grammars` asks `Features` for the four domain grammars, each made after those it builds on
-(`new CrawlGrammar(parser, api)`), and the parser puts each in a map by the name of its feature, beside its own method
-for the core's words:
+`BuiltIn.grammars` asks `Features.grammars` for the four domain grammars and the one grammar of the connectors, each
+made after those it builds on (the maker of `crawl` gets the `ApiGrammar` it reads through), and gives every connector
+of the parser's language that one grammar. The parser puts each in a map by the name of its feature, beside its own
+method for the core's words:
 
 ```java
 grammars.put(CoreFeature.NAME, this::coreStatement);
@@ -228,12 +233,13 @@ version that reads the one asked for, is the compile's question
 A connector (`Feature.Kind.CONNECTOR`, made with `Feature.connector`) is a feature whose words the parser reads by its
 tables: `ConnectorGrammar` follows the parts of each word (`Word.follows`), so a plug-in brings words as data and no
 code that parses. `Feature.connector` puts the function word first, the connector's name in the specification's
-`function` group, followed by a slot `name` and the connector's first block. Every other word stands in the
-connector's own blocks, each line read by `Parser.wordLines` as every block of words is, and a word that opens a block
-has it as its last part. A slot is read by its kind (`name`, `data-name`, `string`, `number`, `duration`, `value`) and
-kept as a `Piece.Filled` with the slot's name; a keyword and a sign as themselves, so the printing gives the line back
-as written. An option is read when the next token is its first keyword or sign; a choice takes the alternative whose
-first keyword is the next word, else the one that starts with a slot; a repeat is read again after each `,`.
+`function` group, followed by a slot `name` and the connector's first block. Every other word stands in the connector's
+own blocks, each line read by `Parser.wordLines` as every block of words is, and a word that opens a block has it as its
+last part. A slot is read by its kind (`name`, `data-name`, `string`, `number`, `duration`, `value`, and `login`, the
+name of a login of `auth`) and kept as a `Piece.Filled` with the slot's name; a keyword and a sign as themselves, so the
+printing gives the line back as written. An option is read when the next token is its first keyword or sign; a choice
+takes the alternative whose first keyword is the next word, else the one that starts with a slot; a repeat is read again
+after each `,`.
 
 A connector changes nothing in a text that does not name it. Until the `uses` line names it in a version the language
 reads, its name is no function word (`Parser.narrow`): a line that starts with it is `spec.not-in-uses`, skipped with
@@ -283,14 +289,14 @@ The `syntax.*` codes are the constants of `SyntaxCodes`, listed in `SyntaxCodes.
 ## The syntax tree
 
 The tree is in `io.descoped.dc.dsl.syntax` and, for the words of a feature, in the feature's package
-(`io.descoped.dc.dsl.api.Request`, `io.descoped.dc.dsl.crawl.Revisit`). It is plain data: sealed interfaces and records, one kind for each
-production of the grammar that carries meaning. The root is `SpecificationFile`, with the `Specification` and the
-trivia after it. Every node is a `SyntaxNode` and has a `Span`. Every node an author writes on a line of its own is a
-`Statement`, a sealed interface whose kinds include `Uses`, `Header`, `SourceLine`, `LimitLine`, `OAuthLine`,
-`AuthRequest`, `AuthStep`, `Function`, `RequestLine`, `FeedLine`, `CrawlLine`, `JourneyLine` and `Step`. Each of those
-is sealed in turn: `CrawlLine` permits `RequestAuth`, `FetchWith`, `Within`, `Sitemaps`, `FollowLinks`, `Keep`,
-`Pages`, `Revisit` and `RobotsAllow`. A switch over a sealed kind has no default, so a new kind of line is a compile
-error everywhere the tree is walked until each place handles it.
+(`io.descoped.dc.dsl.api.Request`, `io.descoped.dc.dsl.crawl.Revisit`). It is plain data: sealed interfaces and records,
+one kind for each production of the grammar that carries meaning. The root is `SpecificationFile`, with the
+`Specification` and the trivia after it. Every node is a `SyntaxNode` and has a `Span`. Every node an author writes on a
+line of its own is a `Statement`, a sealed interface whose kinds include `Uses`, `Header`, `SourceLine`, `LimitLine`,
+`OAuthLine`, `AuthRequest`, `AuthStep`, `Function`, `RequestLine`, `FeedLine`, `CrawlLine`, `JourneyLine` and `Step`.
+Each of those is sealed in turn: `CrawlLine` permits `RequestAuth`, `FetchWith`, `Within`, `Sitemaps`, `FollowLinks`,
+`Keep`, `Pages`, `Revisit` and `RobotsAllow`. A switch over a sealed kind has no default, so a new kind of line is a
+compile error everywhere the tree is walked until each place handles it.
 
 A value keeps what the author wrote and gives its cooked form too. A `StringLiteral` has its text as written, with its
 quotes and escapes, and its parts, `TextPart` and `Placeholder`. A `RawLiteral` has its text as written, with `''`,
@@ -314,12 +320,12 @@ takes its own, so a comment belongs to the innermost statement whose tokens surr
 
 ## The formatter and Tokens
 
-`SpecificationFormatter.format(file, text)` parses the text and, when it has no mistake, prints the tree with
-`Printer`, which asks the printing of each feature for its statements. A text with a mistake is never formatted, since its tree can lack parts. The `FormatResult` has the
-mistakes and no text. `format(tree)` prints a tree built to the parser's rules and throws
-`IllegalArgumentException` for one that lacks a required part or nests deeper than 64. The formatter has no options
-and no line width. The layout depends only on the tokens, the comments and where the author left blank lines. Its
-rules, each with a number, are in [the core of the language](../language/core.md#formatting).
+`SpecificationFormatter.format(file, text)` parses the text and, when it has no mistake, prints the tree with `Printer`,
+which asks the printing of each feature for its statements. A text with a mistake is never formatted, since its tree can
+lack parts. The `FormatResult` has the mistakes and no text. `format(tree)` prints a tree built to the parser's rules
+and throws `IllegalArgumentException` for one that lacks a required part or nests deeper than 64. The formatter has no
+options and no line width. The layout depends only on the tokens, the comments and where the author left blank lines.
+Its rules, each with a number, are in [the core of the language](../language/core.md#formatting).
 
 With the formatter, this text:
 
@@ -362,12 +368,11 @@ or holds a control character. `Tokens.raw("a\nb")` is empty. `Tokens.template("/
 
 ## The tables of the language
 
-Every word of the language is declared as data: the types the tables are made of are in
-`io.descoped.dc.dsl.language`, and each built-in feature is one class, in the package of the feature (`CoreFeature`
-stays in `language`), with a constant `FEATURE`: `CoreFeature`, `ApiFeature`, `CrawlFeature`, `JourneyFeature` and `AuthFeature`. The
-module depends on nothing but the JDK, so a table names the codes of core and api as strings
-(`"crawl.not-a-prefix"`), and a test checks that each is defined
-([the documents](#the-documents-written-from-the-tables)).
+Every word of the language is declared as data: the types the tables are made of are in `io.descoped.dc.dsl.language`,
+and each built-in feature is one class, in the package of the feature (`CoreFeature` stays in `language`), with a
+constant `FEATURE`: `CoreFeature`, `ApiFeature`, `CrawlFeature`, `JourneyFeature` and `AuthFeature`. The module depends
+on nothing but the JDK, so a table names the codes of core and api as strings (`"crawl.not-a-prefix"`), and a test
+checks that each is defined ([the documents](#the-documents-written-from-the-tables)).
 
 ### Feature, Word, Block and Part
 
@@ -432,10 +437,10 @@ classDiagram
 
 - A **`Feature`** has a name, a `Version` and a `Kind`: `CORE`, `DOMAIN` (`api`, `crawl`, `journey`, `auth`),
   `QUERY_LANGUAGE`, `FUNCTIONS`, `SIGNERS`, `FETCHER` or `CONNECTOR`. It has the blocks and the kinds of slot it
-  defines, its words, the words it takes from the features it builds on, its reserved words and the codes it can give. Only a query
-  language has `Queries` (what a query gives, whether it reads its input, takes bindings and can split). The static
-  methods `Feature.queryLanguage`, `functions`, `signers` and `fetcher` build the feature of a provider: one word,
-  its name, in the place where it is written (`query`, `value`, the signer after `signed by`, the fetcher after
+  defines, its words, the words it takes from the features it builds on, its reserved words and the codes it can give.
+  Only a query language has `Queries` (what a query gives, whether it reads its input, takes bindings and can split).
+  The static methods `Feature.queryLanguage`, `functions`, `signers` and `fetcher` build the feature of a provider: one
+  word, its name, in the place where it is written (`query`, `value`, the signer after `signed by`, the fetcher after
   `fetch with`). `Feature.connector` builds a connector, its function word first.
 - A **`Word`** is a word where it stands. `in` is the block it starts a line of, or `query` for a term of a query,
   or `value` for a word in a value. `group` names its group for people (`header`, `step`, `request line`). `order` is
@@ -455,13 +460,16 @@ classDiagram
 
 ### Building on another feature
 
-A feature may build on others (`Feature.buildsOn`). `crawl` and `journey` build on `api`, and `auth` on `api` and
-`crawl`. A feature that builds on another may add lines to that feature's blocks: `auth` adds its `auth` line to
-`api`'s request and feed and to `crawl`'s block. Its own blocks may take named words of the feature it builds on, each
-as a `Feature.Taken`, the owner's name and the word where it stands in the taking block:
+A feature may build on others (`Feature.buildsOn`). `crawl` and `journey` build on `api`, and `auth` on `api`,
+`crawl` and `journey`. A feature that builds on another may add lines to that feature's blocks: `auth` adds its `auth`
+line to `api`'s request and feed, to `crawl`'s block and to `journey`'s request (`journey-request`). The request of a
+login, `auth`'s own block `auth-request`, has the line too. Its own blocks may take named words of the feature it
+builds on, each as a `Feature.Taken`, the owner's name and the word where it stands in the taking block:
 
 - `crawl` takes `api`'s `fetch` into the block of a crawl (`ApiFeature.fetchWith(CRAWL, "fetcher", 1)`);
-- `journey` takes `api`'s `fetch`, required, and `api`'s steps into the block of a journey;
+- `journey` takes `api`'s `fetch` (required in a journey in a browser, none in a journey by requests), `api`'s
+  methods `get`, `post`, `put` and `delete`, `restart` and `api`'s steps into the block of a journey, and the request
+  lines (`header`, `signed`, `body`, `part`, `retry`, `accept`) and `next` into `journey-request`;
 - `auth` takes `api`'s methods, `header`, the request lines and `next` into the blocks of a login by requests.
 
 A taken word keeps its owner. `Language.owner(word)` gives the owner where the word stands, so its line goes to the
@@ -483,15 +491,16 @@ of the language, with an `IllegalArgumentException`:
 - a taken word that is not a word of the owner it names, of a feature the taker builds on, or that stands in a block
   that is not the taker's own;
 - a word that stands twice in one block;
-- a connector that breaks a rule of a connector (`Language.connector`): it builds on `api`; its first block is named
-  as it and is its function's, its other blocks `<name>-<block>`, none of entries; its one word in the specification is
-  its function word, and its other words stand in its own blocks; a slot is of a kind the grammar reads and has a name,
-  unique in its word; a sign is `=`, `(` or `)`; an option starts with a keyword or a sign, the alternatives of a
-  choice with different keywords or one with a slot (or a repeat of one), the keywords and signs that a word's
-  options and alternatives start with different, a repeat with a keyword or a slot, separated by `,`, holding only
-  keywords, signs and slots, one slot at least; a block a word opens is its last part, its own, not its function's, and no block opens
-  itself; it takes nothing but `auth`'s login line into its function's block (`AuthFeature.loginOf`); its codes are
-  `<name>.<words>`.
+- a connector that breaks a rule of a connector (`Language.connector`): it builds on `api`, has a name of the language
+  and keeps no word for later; its first block is named as it and is its function's, its other blocks `<name>-<block>`,
+  none of entries; its one word in the specification is its function word, and its other words stand in its own blocks;
+  a slot is of a kind the grammar reads and has a name, unique in its word, and a connector with a slot of the kind
+  `login` builds on `auth`; a sign is `=`, `(` or `)`; an option starts with a keyword or a sign, the alternatives of a
+  choice with different keywords or one with a slot (or a repeat of one), the keywords and signs that a word's options
+  and alternatives start with different, a repeat with a keyword or a slot, separated by `,`, holding only keywords,
+  signs and slots, one slot at least; a block a word opens is its last part, its own, not its function's, and no block
+  opens itself; it takes nothing but `auth`'s login line into its function's block (`AuthFeature.loginOf`); its codes
+  are `<name>.<words>`.
 
 A connector's own words, all but its function word, are scoped to its blocks: they are not words of the language as a
 whole (`ownerOf`, `taken` and `starts` do not have them), so they may be another feature's words or reserved words,
@@ -502,18 +511,22 @@ and two connectors may share one. Its name is a word of the language, as every f
 ## The features of a server
 
 The parser knows the built-in features. A server also has a feature for each installed provider of a query language,
-of functions, of signers and of a fetcher. `LanguageFeatures` (data-collector-core, `io.descoped.dc.core.language`)
-puts them together.
+of functions, of signers, of a fetcher and of a connector. `LanguageFeatures` (data-collector-core,
+`io.descoped.dc.core.language`) puts them together.
 
-- `LanguageFeatures.installed()` gives the features in a fixed order: those of `BuiltIn.LANGUAGE` in their order,
-  then the query languages, the providers of functions, the providers of signers and the fetchers, each group sorted
-  by name. It builds each provider's feature from what the provider says of itself (`QueryLanguage.version()`,
+- `LanguageFeatures.installed()` gives the features in a fixed order: those of `BuiltIn.LANGUAGE` in their order, then
+  the query languages, the providers of functions, the providers of signers, the fetchers and the connectors, each group
+  sorted by name. It builds each provider's feature from what the provider says of itself (`QueryLanguage.version()`,
   `title()`, `meaning()`, `gives()`, `readsInput()`, `takesBindings()`, `splits()`, and the like for the others), with
-  the codes core gives for that kind (`query.syntax`, `function.unknown`, `signer.arguments`, `fetch.options`, ...).
-  Two providers of different kinds with one name are refused.
-- `LanguageFeatures.check(languages, functions, signers, fetchers)` makes the same checks for providers that are not
-  installed and writes each feature's document. The server runs it on a plug-in's providers before it installs the
-  plug-in (`Plugins` in data-collector-server).
+  the codes core gives for that kind (`query.syntax`, `function.unknown`, `signer.arguments`, `fetch.options`, ...). A
+  connector's feature is its words, read by `ProvidedFeatures.connector`. Two providers of different kinds with one name
+  are refused.
+- `LanguageFeatures.check(languages, functions, signers, fetchers, connectors)` makes the same checks for providers
+  that are not installed and writes each feature's document. The server runs it, through the `FeatureCheck` it gives
+  the API's `PluginLoader`, on a plug-in's providers before it installs the plug-in.
+- `LanguageFeatures.installedWith(connectors)` and `SpecificationCheck.language(connectors)` give the language with more
+  connectors beside the installed ones, made anew for each call, so a connector's tests and a tool see each conflict
+  the server would refuse the connector for before it is installed.
 - `reading(name, asked)` gives the feature when the server's version reads the version asked for, by
   `Version.reads`: the same major, and the same or a later minor. `GET /language/<feature>/<version>` answers with it
   ([the REST API](../user/rest-api.md)).
@@ -528,7 +541,8 @@ and the test kit read a text in it (`SpecificationCheck.language()`), so a text 
 `ModelFeatures.check(model, features)` is the first check of the compile, so it also covers a model built in code.
 It gives `spec.unknown-feature` for a feature the server does not have, `spec.unknown-version` for a version it does
 not read, `spec.core-named`, and `spec.not-in-uses` when the `uses` does not name `api` (which every specification
-uses), `crawl` for a crawl, `journey` for a journey, or `auth` for a login or a function that names one. A model that
+uses), `crawl` for a crawl, `journey` for a journey, the connector of a connector's function, or `auth` for a login
+or a function that names one. A model that
 fails here is checked no further. Whether each query language and provider the model uses is named is checked where
 the queries and values are compiled.
 
@@ -540,18 +554,19 @@ message, range and origin, and there is no model. Otherwise one `Reading` is mad
 the records of `io.descoped.dc.api.model`, one reading for each production. The start function of the model is the
 first function of the text.
 
-A reader that finds what the model cannot hold reports it with a code of `ModelCodes` and goes on with a value the
-model takes, so it finds the later mistakes too. A model built after a diagnostic is never given out. The `model.*`
-codes are names written twice (`model.duplicate-function`, `model.duplicate-parameter`, `model.duplicate-auth`, and
-the others), a number out of its range (`model.out-of-range`), a range of status codes whose first is above its last
+A reader that finds what the model cannot hold reports it with a code of `ModelCodes` and goes on with a value the model
+takes, so it finds the later mistakes too. A model built after a diagnostic is never given out. The `model.*` codes are
+names written twice (`model.duplicate-function`, `model.duplicate-parameter`, `model.duplicate-auth`, and the others), a
+number out of its range (`model.out-of-range`), a range of status codes whose first is above its last
 (`model.reversed-range`), two lines of a `limits` block that say the same, a term that takes no input after a `|`
-(`model.misplaced-term`), and texts the model needs as plain or not blank (`model.escaped-placeholder`,
-`model.not-plain-text`, `model.blank-text`). `OAuthReader` also gives some `auth.*` codes of `AuthCodes`
-(data-collector-api), such as `auth.missing-line` and `auth.client-proof`. The formatted example of
-[the formatter](#the-formatter-and-tokens), with two lines `var a = jq '...'` in its items block, gives:
+(`model.misplaced-term`), a journey with both a browser and requests (`model.journey-mixed`), and texts the model needs
+as plain or not blank (`model.escaped-placeholder`, `model.not-plain-text`, `model.blank-text`). `OAuthReader` also
+gives some `auth.*` codes of `AuthCodes` (data-collector-api), such as `auth.missing-line` and `auth.client-proof`. The
+formatted example of [the formatter](#the-formatter-and-tokens), with the two lines `var a = jq '.a'` and `var a = jq
+'.b'` before the `store` of its items block, gives:
 
 ```
-ERROR model.duplicate-item-variable (specification) [268-269] at events.dc:11:6: the item variable 'a' is written twice; the first is at 10:11
+ERROR model.duplicate-item-variable (specification) [273-274] at events.dc:11:11: the item variable 'a' is written twice; the first is at 10:11
 ```
 
 The reader checks each function on its own. Whether the functions fit together, a call of a function the
@@ -593,22 +608,28 @@ with a line break or a character that does not show is `print.note-line`, and a 
 
 `io.descoped.dc.dsl.model.draft` makes a model from the outline a reader of API documents gives
 (`io.descoped.dc.api.draft`): `SpecificationDrafts.draft(outline, choices)` gives a `Draft`, the model, its notes and
-its warnings, with `draft.*` codes in `DraftCodes`. It is a pure function, with no engine and no I/O: the source is
-the service's origin and each path is written whole; a resource paged by a next link is a feed by that link, its delta
-link carried with `restart when status 410`; a cursor, an offset or a page number is a feed with a `next` of its own;
-the key is the item's key, with its version when the outline has one; a client credentials login is an `oauth` login
-with a setting for its client id and a secret's name for its secret. It takes only from the root and the API's model,
-and no package takes from it (`DslModelBoundTest`). `SpecificationDraftsTest` keeps golden drafts, and
-`GeneratedDraftsTest` drafts 200 made-up outlines (20 in the fast tier of the build; seed 1;
-`-Ddraft.seed=… -Ddraft.case=…` runs one again, `-Ddraft.cases=…` more), each of which must print, read back to its model, pass `ModelChecks` without an error, and
-give the warnings its outline implies.
+its warnings, with `draft.*` codes in `DraftCodes`. It is a pure function, with no engine and no I/O: the source is the
+service's origin and each path is written whole; a resource paged by a next link is a feed by that link, its delta link
+carried with `restart when status 410`; a cursor, an offset or a page number is a feed with a `next` of its own; the key
+is the item's key, with its version when the outline has one, so each change of an item is a position of its own; a
+client credentials login is an `oauth` login with a setting for its client id and a secret's name for its secret, a key
+or a token in a header and a client certificate are written with the names of their credentials, and of another login a
+comment says what to write instead. What the document leaves open is a note at its place (`PrintNotes`), and what a
+person must act on before the draft runs is a warning too. It takes only from the root and the API's model, and no
+package takes from it (`DslModelBoundTest`). The readers of API documents that give the outline are plug-ins
+(`plugins/draft-odata`, `plugins/draft-openapi`, [plug-ins](plugins.md#a-reader-of-api-documents)), and the image's
+`draft` command runs a reader, drafts, prints and checks the draft ([drafts](../user/drafts.md)).
+`SpecificationDraftsTest` keeps golden drafts, and `GeneratedDraftsTest` drafts 200 made-up outlines (20 in the fast
+tier of the build; seed 1; `-Ddraft.seed=… -Ddraft.case=…` runs one again, `-Ddraft.cases=…` more), each of which must
+print, read back to its model, pass `ModelChecks` without an error, and give the warnings its outline implies.
 
 What the model holds that the text cannot say is a diagnostic with a code of `PrintCodes`, and there is no text:
 `print.not-a-name`, `print.line-break`, `print.not-writable`, `print.inexact-duration`, `print.out-of-range`,
 `print.empty-multipart`, `print.no-function`, `print.unknown-start`, `print.duplicate-next`, `print.duplicate-auth`,
-`print.too-deep`, `print.not-in-uses` (a feature the model uses that its `uses` does not name, or the core named) and
-`print.duplicate-limit`. A diagnostic of the printer has the address of the model's record that holds the field and
-the field, and no range or origin, since there is no text.
+`print.too-deep`, `print.not-in-uses` (a feature the model uses that its `uses` does not name, or the core named),
+`print.duplicate-limit`, and `print.not-in-grammar` (a connector's line its words cannot write). A diagnostic of the
+printer has the address of the model's record that holds the field and the field, and no range or origin, since there is
+no text.
 
 The printer keeps one law, which its Javadoc states and `RandomModelsTest` proves. For every model `m` that prints,
 `SpecificationReader.read(file, print(m).text())` has no diagnostic and gives a model equal to `m`, also in the order
@@ -622,11 +643,13 @@ the code that gives them.
 | Family | Defined in | Given by |
 |---|---|---|
 | `syntax.*` | `SyntaxCodes` (data-collector-dsl) | the lexer and the parser |
-| `spec.*` | `SpecCodes` (data-collector-dsl) | the parser (`missing-uses`, `duplicate-feature`, `core-named`, `not-in-uses`, `later-word`, and `unknown-version` for a domain); `ModelFeatures` in core (`unknown-feature`, `unknown-version`, `core-named`, `not-in-uses`) |
+| `spec.*` | `SpecCodes` (data-collector-dsl) | the parser (`missing-uses`, `duplicate-feature`, `core-named`, `not-in-uses`, `later-word`, `unknown-feature` for a line that starts with a feature the language does not have, and `unknown-version` for a domain or a connector); `ModelFeatures` in core (`unknown-feature`, `unknown-version`, `core-named`, `not-in-uses`) |
 | `model.*` | `ModelCodes` (data-collector-dsl-model) | `SpecificationReader` |
 | `print.*` | `PrintCodes` (data-collector-dsl-model) | `SpecificationPrinter` |
+| `draft.*` | `DraftCodes` (data-collector-dsl-model) | `SpecificationDrafts`, as warnings of a draft |
 | `check.*`, `auth.*`, `limits.*` | `ModelCheckCodes` and `AuthCodes` (data-collector-api, `io.descoped.dc.api.plan`) | the checks of the model (`ModelChecks`), and some `auth.*` by `OAuthReader` |
-| `lower.*`, `variable.*`, `query.*`, `crawl.*`, `journey.*`, `signer.*`, `fetch.*`, `function.*` | data-collector-core | the compile ([the engine](engine.md#the-compile)) |
+| `lower.*`, `variable.*`, `query.*`, `crawl.*`, `journey.*`, `connector.*`, `signer.*`, `fetch.*`, `function.*` | data-collector-core | the compile ([the engine](engine.md#the-compile)) |
+| `<name>.*` of a connector | the connector's words (`FeatureGrammar.codes`, data-collector-api) | the connector's own check, which the compile asks (`connector.*` in the engine) |
 
 Each code a feature can give is in its table with its meaning (`Feature.codes`, a `DiagnosticCode`), and each word
 lists the codes about it (`Word.codes`). The documents of `docs/language` print both.
@@ -643,19 +666,20 @@ The documents a tool and an author read are written from the same tables the par
   such as `{"keyword": "jwt"}` or `{"opens": "feed"}`. The form is the JSON Schema 2020-12
   `docs/language/feature.schema.json`. The server serves the same documents at `GET /language` and
   `GET /language/<feature>/<version>`.
-- **`FeatureTables.section(section, feature, language)`** writes a table of a feature in Markdown: `about`, `blocks`, `slots`,
-  `words`, `takes`, `reserved`, `queries`, `options` (a fetcher's) and `codes` (`FeatureTables.SECTIONS`). In a document of `docs/language`, a
-  table stands between the lines `<!-- generated NAME -->` and `<!-- end generated NAME -->`
-  (`FeatureTables.start`, `FeatureTables.end`). The prose around the tables is written by hand: the rules, the
+- **`FeatureTables.section(section, feature, language)`** writes a table of a feature in Markdown: `about`, `blocks`,
+  `slots`, `words`, `takes`, `reserved`, `queries`, `options` (a fetcher's) and `codes` (`FeatureTables.SECTIONS`). In a
+  document of `docs/language`, a table stands between the lines `<!-- generated NAME -->` and `<!-- end generated NAME
+  -->` (`FeatureTables.start`, `FeatureTables.end`). The prose around the tables is written by hand: the rules, the
   examples, and the grammar under the heading `## Grammar`. `FeatureTables.fill(document, feature, language)` writes
-  every table of a document anew and keeps the text around them, and refuses a document that misses a table the
-  feature has (`FeatureTables.sections`) or holds one it has nothing for; `FeatureTables.skeleton(feature, language)`
-  is a new document with its front matter and every table in its place, for a plug-in whose feature has none yet.
+  every table of a document anew and keeps the text around them, and refuses a document that misses a table the feature
+  has (`FeatureTables.sections`) or holds one it has nothing for; `FeatureTables.skeleton(feature, language)` is a new
+  document with its front matter and every table in its place, for a plug-in whose feature has none yet.
 - **`TextMateGrammar.json(features)`** writes the TextMate grammar of the language, `docs/language/dc.tmLanguage.json`,
-  which the documentation site's Shiki and an editor colour a text with (a Markdown code block names it `dc` or
-  `dcl`). It reads the tables: the words that start a statement (any word not of a query or a value), the words that
-  declare a function (the group `function`), the words written inside a statement (each `Part.Keyword`), and the
-  names of the query languages. It reads lines by patterns, so a word is coloured by where it stands.
+  which the documentation site's Shiki and an editor colour a text with (a Markdown code block names it `dc` or `dcl`).
+  The VS Code extension in `editors/vscode` copies it in when it is built, with every plug-in's grammar ([the
+  build](build.md)). It reads the tables: the words that start a statement (any word not of a query or a value), the
+  words that declare a function (the group `function`), the words written inside a statement (each `Part.Keyword`), and
+  the names of the query languages. It reads lines by patterns, so a word is coloured by where it stands.
 - **`TextMateGrammar.injection(feature)`** writes the grammar of one feature a plug-in gives,
   `<name>.tmLanguage.json` (`TextMateGrammar.fileName`): an injection grammar into `source.dc`, which an editor or
   Shiki adds beside the language's own. It colours what the feature adds as the language's grammar colours dc's own
@@ -682,6 +706,8 @@ from dc's features without it, and `css.tmLanguage.json`, in its module, colours
 - `whatAFeatureNamesIsDefined`: every block a word stands in or opens, every section, excluded word, group, kind of
   slot and code a table names is defined. `aMisspeltNameInATableIsFound` proves the check finds each kind of
   misspelling.
+- `theDocumentOfAConnectorFitsTheSchema`: the JSON document of a made-up connector has the form of the schema, with
+  the kind `connector`, what it builds on and the names of its slots.
 
 The documents are golden files. With `-Dgolden.update=true` the test writes them instead of comparing, and a file that
 does not exist is written and fails the test once, so a new document is read before it is committed:
@@ -694,10 +720,11 @@ does not exist is written and fails the test once, so a new document is read bef
 The property is the one every golden test of the build reads, so a run of the whole build with it rewrites the golden
 runs too. Name the test. Then read the difference in `git diff docs/language` before committing it.
 
-`GrammarTest` (data-collector-dsl) reads the hand-written grammar. It takes the code block under `## Grammar` of
-each document of `docs/language`, finds each production (a line that starts with a lower-case name and `=`), and
-requires a test method named for each one in camel case (`feature-use` is `featureUse()`). It also asserts the count
-of the productions, 49. A new production needs its test and the new count.
+`GrammarTest` (data-collector-dsl) reads the hand-written grammar. It takes the first code block after `## Grammar` in
+each document of `docs/language`, an `ebnf` block whose first line is its fence, finds each production (a line that
+starts with a lower-case name and `=`), and requires a test method named for each one in camel case (`feature-use` is
+`featureUse()`). It also asserts the count of the productions, 53, each name counted once over all documents. A new
+production needs its test and the new count.
 
 ## The tests
 
@@ -706,7 +733,7 @@ of the productions, 49. A new production needs its test and the new count.
 | `LexerTest` | dsl | each lexical rule, and the readings of the grammar the lexer settles |
 | `GrammarTest` | dsl | every production with its smallest valid form, each optional part and each alternative; one test per production of the documents |
 | `LanguageTest` | dsl | no feature takes a word of the core or of another feature; every word stands in a defined block and says what it means; the parser reads each block by its table; the words `auth`, `crawl` and `journey` take |
-| `DiagnosticsTest` | dsl | each file of `src/test/resources/diagnostics` gives the diagnostics of its `.txt`, exact message and place; together they cover every `syntax.*` code but the two limits, and every `spec.*` code the parser gives |
+| `DiagnosticsTest` | dsl | each file of `src/test/resources/diagnostics` gives the diagnostics of its `.txt`, exact message and place; together they cover every `syntax.*` code but the two limits, and the `spec.*` codes `missing-uses`, `duplicate-feature`, `core-named`, `not-in-uses` and `unknown-version`; `VersionsTest` holds `spec.later-word`, and `ConnectorGrammarTest` and core's tests `spec.unknown-feature` |
 | `RecoveryTest`, `LimitsTest` | dsl | two and three mistakes are each reported once; nesting, the most mistakes, a large text and rubbish |
 | `SecretsTest` | dsl, dsl-model | no message shows any part of a string, a raw literal or an expression |
 | `CommentsTest` | dsl | walking the tree (`TokenWalk`) gives back every token and comment of each example, and of `comments/every-place.dc` |
@@ -715,11 +742,16 @@ of the productions, 49. A new production needs its test and the new count.
 | `TokensTest`, `StringNamesTest` | dsl | each token of `Tokens` reads back as its text; the names that may be strings |
 | `DocumentsTest` | dsl | each example parses with no mistake, and its tree is the golden `syntax/<name>.txt` (`SyntaxDump`) |
 | `FeatureDocumentTest` | dsl | the JSON document and the Markdown tables of a feature, member by member |
+| `ConnectorGrammarTest` | dsl | one grammar reads a made-up connector with a word of every kind of part, prints it back as written, keeps its comments and recovers from a mistake; a text that does not name it reads as if the language did not have it |
+| `DslBoundTest`, `DslModelBoundTest` | dsl, dsl-model | each feature package takes only from `core`, `language`, `syntax` (or the dsl-model's `core` and the root's value types) and the features it builds on; `draft` takes from the root and the API's model alone |
 | `DocumentsTest` | dsl-model | each example reads with no diagnostic, and the dump of its model (`SpecificationDump`, data-collector-api) is the golden `model/<name>.txt` |
 | `DiagnosticsTest`, `PrintDiagnosticsTest` | dsl-model | each `model.*` and `print.*` code, with its exact message and place, from a file of its own |
 | `TextPlacesTest`, `ModelChecksTextTest` | dsl-model | each kind of lookup of `TextPlaces`; every step of each example has a place; every finding of the checks is placed |
 | `PrintedDocumentsTest`, `PrintedGoldenTest`, `RandomModelsTest` | dsl-model | each example's model prints and reads back; one model of every kind prints to `printer/every-kind.dc`; 2,000 seeded random models keep the law of the printer |
 | `RobustnessTest` | dsl-model | each example damaged 200 times reads to a model or to diagnostics, never both and never neither |
+| `PrintNotesTest` | dsl-model | the comments of a `PrintNotes` at every place of every example, the text reading back to the same model |
+| `GeneratedGrammarTest` | dsl-model | 200 made-up connectors (20 in the fast tier; seed 1, `-Dgrammar.seed`, `-Dgrammar.case`, `-Dgrammar.cases`), each text of which reads, prints in the formatter's layout and reads back to the same model |
+| `SpecificationDraftsTest`, `GeneratedDraftsTest` | dsl-model | golden drafts, and 200 made-up outlines ([Drafts](#drafts)) |
 | `LanguageDocumentsTest` | core | the documents of `docs/language` against the tables |
 
 The examples are the 4 specifications of core's `data-collector-core/src/test/specs`, which core's golden runs run,
@@ -805,15 +837,17 @@ its name where such a name stands and checks that the `uses` line names it. How 
 A new domain, a feature with words of its own as `crawl` or `journey`, needs the owner's decision. Then:
 
 1. Write its table, a class `<Name>Feature` in a package of its own, `io.descoped.dc.dsl.<name>` (exported in
-   `module-info`, with its `package-info`, and added to `DslBoundTest`), with `NAME`, `VERSION` (`Version.of(1)`)
-   and `FEATURE`: its blocks, kinds of slot, words, what it builds on and what it takes, and its codes.
-2. Add `FEATURE` to `BuiltIn.LANGUAGE`, after the features it builds on.
+   `module-info`, with its `package-info`), with `NAME`, `VERSION` (`Version.of(1)`) and `FEATURE`: its blocks,
+   kinds of slot, words, what it builds on and what it takes, and its codes.
+2. Add `FEATURE` to `BuiltIn.LANGUAGE`, after the features it builds on. `DslBoundTest` and `DslModelBoundTest` read
+   the packages of the features from `BuiltIn.LANGUAGE`, so this puts the new package under them.
 3. Write its grammar, a package-private class `<Name>Grammar` in its package that implements `Grammar` with a method
    `statement(Word)`, and install it from the static block of its table class with `Features.install`, and add the
    feature's name to `BuiltIn`'s list of features. A function word of the new feature
    also joins the `function` group of the specification block, which the parser reads.
 4. Add the records of the syntax tree for its lines, with the sealed kinds that permit them, its printing, a class
-   `<Name>Printing` (package-private) that implements `FeaturePrinting`, installed with the grammar, and the cases of `TokenWalk`.
+   `<Name>Printing` (package-private) that implements `FeaturePrinting`, installed with the grammar, and the cases of
+   `TokenWalk`.
 5. Add the model's records in data-collector-api, their readers and writers in data-collector-dsl-model, and the check
    in `ModelFeatures` that the `uses` names the feature when the model has its function.
 6. Write its document `docs/language/<name>.md`, with the generated tables its feature has, a `## Grammar` block whose

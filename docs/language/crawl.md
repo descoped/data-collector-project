@@ -197,12 +197,44 @@ crawl without a source writes each URL whole.
 
 **A crawl is the only function of its specification** (`crawl.not-alone`). A crawl decides the order of its topic
 and of its page topic, and a feed beside it would mix them. A site and an API are collected by two specifications.
-One function may stand beside it: a browser [journey](journey.md), the specification's start, with no steps on its
-page, that gives the crawl's login its session (`auth site from signin`, and `auth site` in the crawl). The
-journey only logs in and writes nothing; the crawl then runs with the session's cookies, which go to the login's
-origins only, and the browser's rules hold (the operator's allowed origins, an encrypted topic). Each run, a resume
-too, runs the journey again, so it needs the person again; a crawl that outlives the session ends with
-`login.expired`. The crawl's fingerprint counts the name of its login.
+One function may stand beside it: a [journey](journey.md) in a browser, the specification's start, with no steps on
+its page, that gives the crawl's login its session (`auth site from signin`, and `auth site` in the crawl):
+
+```dc
+specification INTRANET "An intranet a person logs in to" {
+  uses api 1, crawl 1, journey 1, auth 1, css 1, browser 1
+  topic "intranet"
+
+  source "https://intranet.example.org"
+
+  auth site from signin
+
+  journey signin "/logg-inn" {
+    fetch with browser(engine = 'chromium')
+    click css '#bankid'
+    wait for url "/start" up to 2m
+  }
+
+  crawl pages "/" {
+    auth site
+    within "/"
+    follow links to depth 2
+    keep html, pdf
+  }
+}
+```
+
+The journey only logs in and writes nothing. The crawl then runs with the session's cookies, which go to the login's
+origins only. The rules of a journey's browser hold: the operator's allowed origins and an encrypted topic
+([A login from a journey](journey.md#a-login-from-a-journey)). Each run, a resume too, runs the journey again, so it
+needs the person again. A crawl that outlives the session ends with `login.expired`. The crawl's fingerprint counts
+the name of its login. A crawl with a login has no `fetch with` (`fetch.credentials`), so it fetches through `http`.
+A dry run of the crawl tries its entry alone, and the journey does not run.
+
+Not finished: when a journey stands beside the crawl, the check does not reach the crawl, so its values, its queries
+and its fetcher are not checked, by `POST /specifications/validate` nor by `PUT /tasks`. A query with a mistake, such
+as `follow links in css 'a[[['`, passes, and so does a crawl with `fetch with` beside `auth`. Check the crawl first in
+a text of its own, without the journey and its login.
 
 **Parameters.** A crawl takes no parameters of its own. The specification's parameters fill its values, and a task
 gives them their values ([Start a task](../user/rest-api.md#start-a-task)). A topic that a parameter fills, as
@@ -451,8 +483,16 @@ feature the server does not have is refused there (`spec.unknown-feature`), and 
 - **No credentials.** The fetcher is given the entry's URL and the headers dc adds, never the source's headers. A crawl
   with both `auth` and `fetch with` is refused before it runs (`fetch.credentials`), since a fetcher may make requests
   of its own, which dc cannot sign.
-- **The limiter** counts the `HEAD` and the fetch, each an attempt at the host's [gate](../glossary.md#gate). What a
-  fetcher asks for on its own, such as a page's scripts and images, is the fetcher's to bound.
+- **The limiter** counts the `HEAD` and the fetch, each an attempt at the host's [gate](../glossary.md#gate).
+- **What the fetcher asks for on its own**, such as a page's scripts and images, waits for the host limiter of its
+  host too, when the fetcher asks dc first, as `browser` does. Such a request counts against the host's rate, its
+  budgets, a pause and a block, and dc never tries it again. A request to the page's own host runs under the place the
+  page holds there. A request the limiter refuses is not sent, and the page goes on without it. Such a request is not
+  held to the scope or to `robots.txt`. It goes to the page's origin, or where the address guard allows.
+  [`browser 1`](../../plugins/fetcher-browser/docs/browser.md#a-pages-requests-and-the-host-limiter) gives its bounds.
+- **A page, not a session.** A crawl's fetcher renders pages. `browser` renders them with its default engine,
+  Lightpanda. Its engine `chromium` opens a [journey](journey.md#the-fetcher-of-a-journey)'s session and fails every
+  page a crawl gives it, although the text passes the check.
 - The fetcher is part of the crawl's fingerprint, so a crawl resumes only with the same `fetch with` line. So is the
   name of its login.
 
@@ -506,8 +546,9 @@ The run then reads the page topic, `<topic>-pages`:
 - A page topic of another crawl, or of this crawl with other values, fails the run (`The topic holds another crawl than
   site, or this crawl with other values: give the run a new topic`). The values are the crawl's
   [fingerprint](../glossary.md#fingerprint): its id, its URL, its `within` and `except` lines, its sitemaps, its
-  `follow links`, its `keep`, its bound, its `robots allow` lines, its fetcher, and of a recrawl its `revisit after`
-  and the earlier topic.
+  `follow links`, its `keep`, its bound (its `pages at most`, or the operator's `data.collector.crawl.max-pages` when
+  it has none), its `robots allow` lines, its fetcher, its login, its `revisit after`, and of a recrawl the earlier
+  topic.
 - A topic with messages and no commit record fails the run.
 
 Then the run reads `/robots.txt` of each origin of the scope (RFC 9309), in the order of the scope, with the crawl's
@@ -713,13 +754,13 @@ specification has once it is read, which tools and embedding applications use
 | `Within` | `prefix`, and `except`, the prefixes it leaves out |
 | `SitemapSource` | `RobotsSitemaps`, the `Sitemap:` lines of the `robots.txt` of each origin of the scope, or `SitemapUrl` with its `url` |
 
-A diagnostic of a check has an address, which the places of the text turn into a line and a column. The address of a crawl
-is its id (`site`), and the parts under it are these: the `auth` line `login`; the `fetch with` line `fetch`, each of
-its options under it as a request's are; each `within` line `within[i]` (`site:within[0]`), its prefix the field
-`prefix`, and each except `except[j]` under it (`site:within[0]:except[0]`); each source of `sitemaps from`
-`sitemaps[k]`; the `follow links` line `follow`, with its depth `depth` and its query, the field `region`; each kind
-of `keep` `keep[k]`; the number of `pages at most` `pages`; the number of `revisit after` `revisit`; and each
-`robots allow` `robotsAllow[i]`. The indexes count from 0.
+A diagnostic of a check has an address, which the places of the text turn into a line and a column. The address of a
+crawl is its id (`site`), and its `auth` line is the field `login` there. The parts under it are these: the `fetch with`
+line `fetch`, each of its options under it as a request's are; each `within` line `within[i]` (`site:within[0]`), its
+prefix the field `prefix`, and each except `except[j]` under it (`site:within[0]:except[0]`); each source of
+`sitemaps from` `sitemaps[k]`; the `follow links` line `follow`, with its depth `depth` and its query, the field
+`region`; each kind of `keep` `keep[k]`; the number of `pages at most` `pages`; the number of `revisit after`
+`revisit`; and each `robots allow` `robotsAllow[i]`. The indexes count from 0.
 
 ## Checks before a run
 

@@ -9,27 +9,31 @@ section: Write
 
 This document tells how to write a [specification](../glossary.md#specification) that collects from an API, one step
 at a time: the request, the items of an answer, paging, the requests made for each item, queries, values, the end of
-a feed and the limits of the source. Then it tells how to check the specification, try it on one saved page, run it
-as a [task](../glossary.md#task), and what happens when a run ends and when the next one resumes. It is for people
-who write specifications and run them on the server.
+a feed, what a feed carries to its next pass, a job the source runs first and the limits of the source. Then it tells
+how to colour a text in VS Code, check it, try it on one saved page, run it as a [task](../glossary.md#task), and what
+happens when a run ends and when the next one resumes. It is for people who write specifications and run them on the
+server.
 
 The guide shows how. The rules of each word are in the documents of the language, and every section links to its
-rule: [the core](../language/core.md), [`api`](../language/api.md) and the query languages [`jq`](../language/jq.md),
-[`xpath`](../language/xpath.md), [`regex`](../language/regex.md) and [`css`](../../plugins/query-css/docs/css.md). A crawl of a web
-site is told in [Crawling](crawling.md), and a login in [Logins](logins.md).
+rule: [the core](../language/core.md), [`api`](../language/api.md), [`journey`](../language/journey.md) and the
+query languages [`jq`](../language/jq.md), [`xpath`](../language/xpath.md), [`regex`](../language/regex.md) and
+[`css`](../../plugins/query-css/docs/css.md). A crawl of a web site is told in [Crawling](crawling.md), a login in
+[Logins](logins.md), and a product that a connector of a plug-in walks, such as SharePoint, in
+[Collecting with a connector](connectors.md). A specification can also start as a draft that dc writes from an API
+document ([Drafting from an API document](drafts.md)).
 
 ## About the examples
 
 The guide builds one specification for the public API of Enhetsregisteret, the Norwegian register of legal entities.
-It collects the updates of the register since a date, and for each update the entity it is about. It is
-`collectors/brreg/specs/enhetsregisteret-updates-spec.dc` of the Brreg collector, with limits added. The build of dc reads, checks and
-runs every specification of core's examples (`data-collector-core/src/test/specs`) and of the collectors, so those files
-are correct; the guide links to them where they show more.
-Two other specifications in the guide are made up, for an API that is not public. They are marked so.
+It collects the updates of the register since a date, and for each update the entity it is about. It is drawn from
+`collectors/brreg/specs/enhetsregisteret-updates-spec.dc` of the Brreg collector, with limits added. The build of dc
+reads, checks and runs every specification of core's examples (`data-collector-core/src/test/specs`) and of the
+collectors, so those files are correct; the guide links to them where they show more. The other specifications in
+the guide are for APIs that are not public, and are marked so.
 
 Every specification shown was checked with the server's `POST /specifications/validate`, and every command was run
-against the image `data-collector:dev`, started as [Getting started](getting-started.md) tells. The commands send the
-server's bearer token from `DC_TOKEN` and reach the server at `DC_URL`:
+against the server's image, started as [Getting started](getting-started.md) tells. The commands send the server's
+bearer token from `DC_TOKEN` and reach the server at `DC_URL`:
 
 ```sh
 export DC_TOKEN="$(cat data-collector-server/local/secrets/bearer-token)"
@@ -44,7 +48,7 @@ the server names its own version, the answer shows `<version>`.
 
 A specification is a text. Its first word is `specification`, then its id, its name in quotes, and a block in braces:
 
-```text
+```dc
 specification ENHETSREGISTERET-UPDATES "Collect the updates of Enhetsregisteret" {
   uses api 1, jq 1
   topic "enhetsregister-updates"
@@ -52,17 +56,19 @@ specification ENHETSREGISTERET-UPDATES "Collect the updates of Enhetsregisteret"
 }
 ```
 
-- The **id** names the specification in the server's answers and logs. It is a name: letters, digits, `_` and `-`.
+- The **id** names the specification in the server's answers and logs. It is a name: it starts with a letter or `_`,
+  followed by letters, digits, `_` and `-`.
 - The **[uses line](../glossary.md#uses-line)** comes first in the block. It names each
   [feature](../glossary.md#feature) of the language the text uses, with its version. `api 1` is the feature of
-  collecting from an API, and every specification names it. `jq 1` is the query language the text reads JSON with.
-  A text that uses a word of a feature its uses line does not name is refused at that word, so the line is always
-  complete. [The uses line and conformance](../language/core.md#the-uses-line-and-conformance) has the rules.
+  collecting from an API, which the other features build on, and every specification names it. `jq 1` is the query
+  language the text reads JSON with. A text that uses a word of a feature its uses line does not name is refused at
+  that word, so the line is always complete.
+  [The uses line and conformance](../language/core.md#the-uses-line-and-conformance) has the rules.
 - A file holds one specification. `//` starts a comment, which runs to the end of the line.
 
-The server says which features and versions it has at `GET /language` ([The REST API](rest-api.md)). The image has
-`api`, `crawl`, `journey` and `auth`, the query languages `jq`, `xpath`, `regex` and `css`, and the fetcher `browser`.
-A [plug-in](../glossary.md#plug-in) may add more.
+The server says which features and versions it has at `GET /language` ([The REST API](rest-api.md#the-language)).
+The image has `api`, `crawl`, `journey` and `auth`, the query languages `jq`, `xpath`, `regex` and `css`, the fetcher
+`browser` and the connector `sharepoint`. A [plug-in](../glossary.md#plug-in) may add more.
 
 ## The topic and the source
 
@@ -88,9 +94,9 @@ The next lines are the topic and the source:
   the source's URL, and to no other origin. [The source](../language/api.md#the-source) has the rules, and
   [Where credentials go](../language/api.md#where-credentials-go) tells which origin gets what.
 
-dc adds a `User-Agent`, an `Accept` and an `Accept-Encoding` header where the text sets none.
-[The headers dc adds](../language/api.md#the-headers-dc-adds) tells their values. Write `header Accept` when the
-source wants a media type of its own.
+dc adds a `User-Agent`, an `Accept` and an `Accept-Encoding` header where the text sets none, and an
+`Accept-Language` when the operator sets one. [The headers dc adds](../language/api.md#the-headers-dc-adds) tells
+their values. Write `header Accept` when the source wants a media type of its own.
 
 ## The first request
 
@@ -148,12 +154,14 @@ several contents, one for each `store` with its own key, and they become one mes
 
 - **`var name = query`** lines at the top of an `items` block read values from the item, which the steps after them
   can use. `store name with { field = value }` gives the stored item a state of its own, a set of fields written to
-  its manifest ([What a position stores](#what-a-position-stores)). `data-collector-core/src/test/specs/html-list-spec.dc` shows both.
+  its manifest ([What a position stores](#what-a-position-stores)).
+  `data-collector-core/src/test/specs/html-list-spec.dc` shows both.
 - The items of a page run at once, at most `data.collector.worker.threads` of them. They are still written to the
   topic in the order the page gives them, and the pages in the order they come.
-- A page with no items ends the stream.
+- An answer without items runs no item, and the steps of its function after `items` do not run. In a feed, a page
+  without items ends the feed.
 - A large download, one JSON array or one XML document of many items, is split as it is read, without holding it in
-  memory: `items json-items` or `items xml-items`, directly in a `get`.
+  memory: `items json-items` or `items xml-items`, directly in a request or a feed.
   `collectors/brreg/specs/enhetsregisteret-download-spec.dc` shows it.
 
 [Steps](../language/api.md#steps) has the rules of `items`, `store` and `var`, and
@@ -168,15 +176,15 @@ Without an `accept` line a request accepts a `200` only. Any other answer fails 
 - **`accept 404 when xpath '/feil/kode' is "SM-001", "SM-002"`** accepts a status only when a query of the body gives
   one of the values. The Sirius collector's `collectors/sirius/specs/ske-sirius-person-spec.dc` uses it.
 - **`retry while 202 every 10s`**, in a `get`, sends the request again after the wait for as long as the answer has
-  that status. It is for a source that answers "not ready yet". `data-collector-core/src/test/specs/extract-job-spec.dc` waits so,
-  with `retry while 404 every 1s`, for a batch to be made.
+  that status. It is for a source that answers "not ready yet". `data-collector-core/src/test/specs/extract-job-spec.dc`
+  waits so, with `retry while 404 every 1s`, for a batch to be made.
 
 A request that fails is tried again by dc. An attempt fails when no answer comes within
 `data.collector.http.request-timeout`, when the connection is refused, or when `accept` does not take the
 answer. dc makes at most `data.collector.http.attempts` attempts in all, then the request fails and the run
 with it. A `429` or a `503` makes dc wait before the next attempt, for as long as `Retry-After` says or with a
-back-off. [Configuration](configuration.md) tells the keys. [Requests](../language/api.md#requests) and
-[Limits](../language/api.md#limits) have the rules.
+back-off. [Configuration](configuration.md#the-http-client) tells the keys. [Requests](../language/api.md#requests)
+and [Limits](../language/api.md#limits) have the rules.
 
 ## Paging with a feed
 
@@ -198,8 +206,8 @@ with three lines of its own:
 - **The steps** run on each page, as in a `get`.
 - **`next page = query`** reads the paging value of the next page from the page. `+ 1` adds one to a whole number.
 
-This feed is the one of `collectors/brreg/specs/enhetsregisteret-test-spec.dc`. The same three lines page an API in each of
-the usual ways:
+This feed is the one of `collectors/brreg/specs/enhetsregisteret-test-spec.dc`. The same three lines page an API in
+each of the usual ways:
 
 | The source pages by | `start` | `next` |
 |---|---|---|
@@ -211,7 +219,8 @@ the usual ways:
 | a value the source gives first | `start id = get "/..." jq '...'` | `next id = jq '...' + 1` |
 
 The rows come from `html-list-spec.dc` and `extract-job-spec.dc` of core's examples, the Brreg collector's
-`enhetsregisteret-updates-spec.dc`, the server's `page-test.dc`, and the Sirius collector's `ske-sirius-person-spec.dc`.
+`enhetsregisteret-updates-spec.dc`, the server's `page-test.dc`, and the Sirius collector's
+`ske-sirius-person-spec.dc`.
 
 The updates of Enhetsregisteret page by the id of an update. The first id is not known. It is the id of the first
 update since a date, and **`start id = get "url" query`** asks the source for it, once, before the first page:
@@ -291,8 +300,9 @@ says so when it is not ([Check a specification](#check-a-specification)). The Al
 `collectors/altinn3/specs/altinn3-test-spec.dc` uses `each`. [Steps](../language/api.md#steps) has the rules of `call`
 and `each`.
 
-A **`process "name"`** step gives the answer to a processor, code that a plug-in adds to the server.
-[Steps](../language/api.md#steps) tells what it is given and what it gives back.
+A **`process "name"`** step gives the answer to a [processor](../glossary.md#processor), code that a plug-in adds to
+the server. The image has none. [Steps](../language/api.md#steps) tells what a processor is given and what it gives
+back.
 
 ## Queries in jq, XPath, regex and CSS
 
@@ -326,8 +336,8 @@ line names each language the text uses. Choose the language by what the source a
 What each language reads and gives, and its mistakes, is in its document:
 [`jq`](../language/jq.md#what-a-query-reads-and-gives), [`xpath`](../language/xpath.md#what-a-query-reads-and-gives),
 [`regex`](../language/regex.md#what-a-query-reads-and-gives) and
-[`css`](../../plugins/query-css/docs/css.md#what-a-query-reads-and-gives). [Queries](../language/api.md#queries) has the rules they
-share.
+[`css`](../../plugins/query-css/docs/css.md#what-a-query-reads-and-gives). [Queries](../language/api.md#queries) has
+the rules they share.
 
 ## Values
 
@@ -336,8 +346,8 @@ of these, and nothing in it is run as code:
 
 - **A string**, `"..."`, with names in it: `"/enheter?page=${page}"`. `${name}` is the value of the name.
 - **A whole number**, `true` or `false`: `parameter pageSize = 50`.
-- **`setting 'name'`**: the value of the key `data.collector.settings.name` of the server's configuration, as text, or nothing when the
-  key is not set. It is for what is not secret: a station, a region, an account name.
+- **`setting 'name'`**: the value of the key `data.collector.settings.name` of the server's configuration, as text, or
+  nothing when the key is not set. It is for what is not secret: a station, a region, an account name.
 - **`secret 'name'`**: the [secret](../glossary.md#secret) of that name, which the server reads from its secrets
   provider. It is for a password, a key or a token.
 - **A call**, `${provider.function(argument)}`: what a function of a plug-in gives.
@@ -377,8 +387,8 @@ HTTP/1.1 200 OK
 }
 ```
 
-A parameter cannot be named `limit`, `read-ahead`, `debug` or `previous`, which are the settings of a task
-([Task settings](../language/api.md#task-settings)).
+A parameter cannot be named `key`, the key of an item, nor `limit`, `read-ahead`, `debug` or `previous`, which are
+the settings of a task ([Task settings](../language/api.md#task-settings)).
 
 ### Settings and secrets
 
@@ -407,9 +417,10 @@ specification WEATHER "Observations of a weather API" {
 }
 ```
 
-- The setting `weather.station` is the configuration key `data.collector.settings.weather.station`. On the server it is set as any key
-  is, for example with the environment variable `DC_data.collector.settings.weather.station=SN18700` ([Configuration](configuration.md)).
-  A task can also give the parameter its value, `?station=SN18700`, and then the setting is not read.
+- The setting `weather.station` is the configuration key `data.collector.settings.weather.station`. On the server it
+  is set as any key is, for example with the environment variable `DC_data.collector.settings.weather.station=SN18700`
+  ([Values a specification reads](configuration.md#values-a-specification-reads)). A task can also give the parameter
+  its value, `?station=SN18700`, and then the setting is not read.
 - When neither is there, the topic cannot be filled in, and `PUT /tasks` refuses the task:
 
   ```http
@@ -422,13 +433,15 @@ specification WEATHER "Observations of a weather API" {
 
 - The secret `weather.api-key` goes only to the origins the operator binds it to, with the key
   `data.collector.credentials.weather.api-key.origins`. A run of a specification that names a secret bound to no
-  origin fails when it starts, before anything is sent. The server's log says why:
+  origin fails when it starts, before anything is sent. `PUT /tasks?station=SN18700` starts the task, and the server's
+  log says why its run failed (here cut where `...` stands):
 
   ```
-  ... ERROR WorkManager - Worker failed: java.util.concurrent.CompletionException: io.descoped.dc.api.error.RunFailedException: The secret 'weather.api-key' in source.headers[X-Api-Key][0] is bound to no origin: the operator binds a secret to the origins of the requests it may go into with data.collector.credentials.weather.api-key.origins
+  ... ERROR WorkManager - Worker failed: ... The secret 'weather.api-key' in source.headers[X-Api-Key][0] is bound to no origin: the operator binds a secret to the origins of the requests it may go into with data.collector.credentials.weather.api-key.origins
   ```
 
-  [Security](security.md) tells how the operator gives the server its secrets and binds them.
+  [Secrets in a specification](security.md#secrets-in-a-specification) tells how the operator gives the server its
+  secrets and binds them.
 
 A value that reads a setting, a secret or a call is secret wherever it goes: dc masks it in logs, in messages, in the
 manifest and in the answer of a dry run, and never writes a secret to the topic.
@@ -448,12 +461,12 @@ has no provider of functions, so the check refuses the text at its uses line:
   "range": null,
   "line": 2,
   "column": 21,
-  "message": "The feature sign is not one dc has: it has api 1, crawl 1, journey 1, auth 1, css 1, jq 1, regex 1, xpath 1, browser 1"
+  "message": "The feature sign is not one dc has: it has api 1, crawl 1, journey 1, auth 1, css 1, jq 1, regex 1, xpath 1, browser 1, sharepoint 1"
 }
 ```
 
 [Functions of a deployment](../language/core.md#functions-of-a-deployment) has the rules of a call, and
-[Operations](operations.md) tells how to add a plug-in to the server.
+[Adding plug-ins](operations.md#adding-plug-ins) tells how to add a plug-in to the server.
 
 ## A feed that says it is done
 
@@ -474,7 +487,188 @@ The MOVEit collector's `collectors/moveit/specs/moveit-test-spec.dc` compares tw
 ```
 
 The comparisons are `=`, `!=`, `<`, `<=`, `>` and `>=`. A number compares as a number, also when a query gives it as
-text, so `"10" >= "9"` holds. `stop when` is the last line of a feed. [Feeds](../language/api.md#feeds) has the rules.
+text, so `"10" >= "9"` holds. `stop when` stands after `next`, and the lines `carry` and `restart when status` of the
+next sections after it. [Feeds](../language/api.md#feeds) has the rules.
+
+## Carried values for the next pass
+
+A feed that ends has made one [pass](../glossary.md#pass) over the source. A later run of the same specification on
+the same topic asks the feed's last page again, to see whether the source grew
+([How a run resumes](#how-a-run-resumes)). That suits a source whose last page grows, as the updates of
+Enhetsregisteret. Many APIs give instead, on the last page, a link or a time to ask for what changed since.
+**`carry`** keeps such a value when a pass ends, and the next pass starts from it: a
+[carried value](../glossary.md#carried-value).
+
+Microsoft Graph gives a delta link on the last page of the changes of a drive. The Graph collector's
+`collectors/graph/specs/drive-delta-spec.dc` carries it:
+
+```dc
+  feed changes "${link}" {
+    start link = "https://graph.microsoft.com/v1.0/drives/${drive}/root/delta"
+    items jq '.value[]' key jq '.id + "@" + (.eTag // "deleted")' {
+      store item
+    }
+    next link = jq '."@odata.nextLink"'
+    carry link = jq '."@odata.deltaLink"'
+    restart when status 410
+  }
+```
+
+- **`carry link = query`** reads the value on the page where the pass ends: where `next` gives nothing, where
+  `stop when` holds, or where the page has no items. dc keeps it in the page topic once every entry of the pass is
+  written.
+- The name is the feed's paging value or a parameter of the specification. A carried paging value is the first page
+  of the next pass, and `start` is not asked. A carried parameter is seen by the feed in the parameter's place in the
+  next pass.
+- A query that finds nothing on the last page fails the run (`carry.missing`), so the next run reads that page again.
+- A value the task gives the parameter wins over the carried value for that run. `PUT /tasks?since=...` runs a window
+  again.
+- A carried value is stored, so it is never secret. A parameter whose default reads a secret, a setting or a call
+  cannot be carried (`check.carry-secret`).
+
+The key of an item holds its version (`.id + "@" + (.eTag // "deleted")`), since a position the topic already has is
+never written again. A changed item is then a new position, and a removed one too.
+
+A source that lists what changed since a time needs the next pass to ask from when the pass before started.
+**`carry name = started`** carries that time. Core's `data-collector-core/src/test/specs/changed-records-spec.dc`:
+
+```dc
+  parameter since = "2026-12-01T00:00:00Z"
+  ...
+
+  feed changed "/records?changed-since=${since}&page=${page}" {
+    start page = 1
+    items jq '.records[]' key jq '.id + "@" + (.version | tostring)' {
+      store record
+    }
+    next page = jq '.nextPage'
+    carry since = started minus 10m as "uuuu-MM-dd'T'HH:mm:ss'Z'" in "UTC"
+  }
+```
+
+- `started` is the time the pass started, by the server's clock. The first pass asks from the default of `since`.
+- `minus 10m` takes an overlap off the time, for a change the source shows late. The next pass skips the positions
+  the pass before listed in the overlap, so they are not written twice.
+- `as "pattern"` writes the time with the letters of a date pattern, `uuuu-MM-dd'T'HH:mm:ssxxx` when it is left out,
+  and `in "zone"` in a time zone, `UTC` when it is left out. The pattern must give text of one width, so that two
+  times compare as text as they compare as times (`check.carry-pattern`). Write the default of the parameter in the
+  same pattern.
+
+[Carried values](../language/api.md#carried-values) and [A carried time](../language/api.md#a-carried-time) have the
+rules.
+
+## When the source starts over
+
+A source may no longer have what an earlier pass left: a delta link expires, and Microsoft Graph answers `410 Gone`.
+**`restart when status 410`** names such refusals, as in the feed above. When the source refuses with one of them,
+the feed starts a new pass instead of failing the run:
+
+- It holds only for the first request of a pass that starts from what an earlier pass left: a carried value, the last
+  page of a pass that ended, asked again, or the page a stopped pass goes on from. Any other request refused so fails
+  as any refusal does.
+- The new pass starts from the feed's `start`, without carried values. When a pass that goes on was refused at a later
+  page, the new pass starts where that pass started, with the values it carried. Either way it skips every position
+  the refused pass wrote.
+- The statuses are a `4xx` or a `5xx`, each once. A `401`, a `429` and a `503` are refused (`check.restart-status`),
+  since dc answers them itself: a `401` runs the login again, and a `429` or a `503` makes dc wait and ask again.
+- A second refusal in the same run fails it.
+
+The record of the new pass in the page topic says `"from":"restart"` and the status, so a reader sees where the
+source started over. [Starting over](../language/api.md#starting-over) has the rules.
+
+## A journey by requests for a job the source runs first
+
+Some APIs make what they give in a job: a client starts the job, waits until it is done, and then reads what it
+made. A [journey](../glossary.md#journey) by requests does the first two parts in order, and hands the job over to the
+functions that read it. It is a function of the feature `journey`, so the uses line names `journey 1`. A made-up
+register of customers:
+
+```dc
+specification ACME-EXTRACT "Collect Acme's customer register through an extract job" {
+  uses api 1, journey 1, jq 1
+  topic "acme-customers"
+  parameter fromChange = 0
+
+  source "https://api.acme.example.test" {
+    header Accept = "application/json"
+  }
+
+  journey create-job {
+    post "/v1/extracts?from-change=${fromChange}" {
+      accept 201
+      next jobId = jq '.jobId'
+    }
+    get "/v1/extracts/${jobId}" {
+      next batches = jq '.batches'
+      wait for jq '.status' = jq '"done"' every 10s up to 30m
+    }
+    restart when status 404, 410
+    call batches(jobId, batches)
+  }
+
+  feed batches(jobId, batches) "/v1/extracts/${jobId}/batches/${batch}" {
+    start batch = 0
+    items jq '.customers[]' key jq '.id' {
+      store customer
+    }
+    next batch = batch + 1
+    stop when jq '$batch + 1' with { batch } = batches
+  }
+}
+```
+
+- **`journey create-job { ... }`** has a name and no URL. Its block holds its requests, then its steps. Each request
+  is `get`, `post`, `put` or `delete`, its URL and a block, without a name. The requests are sent one at a time, in
+  order, each as a request of a function is sent: with the source's headers, through the limits of its host.
+- **`next jobId = jq '.jobId'`** reads a value of the journey from the answer. The requests after it and the steps of
+  the journey see it by its name. Such a value never reads a secret, a setting or a call (`journey.secret`).
+- **`wait for left = right every 10s up to 30m`** sends the request again every 10 seconds until the two values of its
+  answer compare as the sign says, as `stop when` compares. A text is written as a query, `jq '"done"'`, which gives
+  the text `done`. When the answer still does not match and the next look would start past 30 minutes, the run fails
+  (`journey.timeout`). Only a `get` waits (`journey.wait-method`), since a `post` sent again would start another job.
+- **The steps after the requests**, here `call batches(jobId, batches)`, run on the answer to the last request and
+  see the journey's values. This is the [hand-over](../glossary.md#hand-over), and the feed reads the batches of the
+  job. The batches count from 0, so the feed stops on the batch whose number plus one is `batches`. The sum is written
+  in jq, with a binding.
+
+The journey keeps what it has done in the page topic. A run that stops after the job was made goes on with that job
+in the next run, and makes no new one, when the run has the same values of the parameters its requests read. Other
+values, such as another `fromChange`, start a new job. Once its steps have ended, the next run starts a new job.
+**`restart when status 404, 410`** says with which statuses the source refuses a job an earlier run left, such as one
+that expired. The journey then starts over at its first request, once in a run.
+[A journey by requests](../language/journey.md#a-journey-by-requests) and
+[A later run](../language/journey.md#a-later-run) have the rules. Core's
+`data-collector-core/src/test/specs/extract-job-spec.dc` starts a job with a journey, and its feed waits for each
+batch with `retry while`.
+
+A [dry run](#try-one-page-with-a-dry-run) tries no journey, since a journey reads one answer after another. It tries
+the function the journey hands over to, with the journey's values as its arguments. A saved batch of two customers,
+tried as batch 2 of 3:
+
+```console
+$ jq -n --rawfile specification journey.dc '{
+    specification: $specification,
+    response: {status: 200, headers: {"Content-Type": "application/json"},
+      body: "{\"customers\":[{\"id\":\"c1\"},{\"id\":\"c2\"}]}"},
+    arguments: {jobId: "j1", batches: 3, batch: 2}
+  }' > db.json
+$ curl -s -X POST -H "Authorization: Bearer $DC_TOKEN" -H 'Content-Type: application/json' \
+    --data-binary @db.json "$DC_URL/specifications/dry-run?function=batches" \
+    | jq '{request: .request.url, items: [.items[].position], next, ends, keptPage, failure}'
+{
+  "request": "https://api.acme.example.test/v1/extracts/j1/batches/2",
+  "items": [
+    "c1",
+    "c2"
+  ],
+  "next": 3,
+  "ends": true,
+  "keptPage": "{\"kind\":\"page\",\"key\":\"e448afba443b0dc0\",\"function\":\"batches\",\"values\":\"956dd6c9fdc3ea02\",\"page\":2,\"next\":null}",
+  "failure": null
+}
+```
+
+The feed ends at batch 2, as `stop when` says.
 
 ## Limits of the source
 
@@ -497,11 +691,15 @@ a word in the text: it learns how much a host takes, and backs off when the host
   `per minute`) the most started in that time, evenly spaced.
 - **`start with n at once`** is where the limiter starts a host it knows nothing of.
 - **`busy when status n`** and **`blocked when status n`** name the statuses with which a source says "slow down" and
-  "you are blocked", where they are not `429`.
+  "you are blocked". dc reads `429` and `503` as busy already, and reads `401`, `404` and `410` itself, so neither line
+  names them ([A busy source](../language/api.md#a-busy-source)).
+- **`budget n per 1h`** and **`cost n`** lines say a quota: so many units in a window, and what a request costs. A
+  request waits until the units of the budget allow it ([Budgets and costs](../language/api.md#budgets-and-costs)).
 - **`limits for "origin" { ... }`** says the same of another host the run reaches, such as a host of files.
 
-The limits hold for every task on the host together. [Limits](../language/api.md#limits) has the rules, and
-[Concepts](concepts.md) tells how the limiter works.
+The limits hold for every task on the host together, and the strictest of the running tasks holds.
+[Limits](../language/api.md#limits) has the rules, and [Limits per host](concepts.md#limits-per-host) tells how the
+limiter works.
 
 ## What a position stores
 
@@ -543,12 +741,37 @@ Each update becomes one message on the topic `enhetsregister-updates`, at the po
 - **the contents**, one for each `store`, by its content key: `entry`, the update as the page gave it, and `unit`, the
   answer of the entity's request. dc stores what the source gives, raw, and converts nothing. A body that came
   compressed in transit is stored decoded;
-- **the manifest**, one entry for each content, with what dc knows of it.
+- **the manifest**, one entry for each content, with what dc knows of it. The entry of `unit` at the position
+  `25524906`, with the headers of its `http-info` left out:
+
+```json
+{
+  "metadata": {
+    "resource-type": "document",
+    "correlation-id": "",
+    "url": "https://data.brreg.no/enhetsregisteret/api/enheter/970371087",
+    "topic": "enhetsregister-updates",
+    "position": "25524906",
+    "content-key": "unit",
+    "content-type": "application/json",
+    "content-length": 1537,
+    "request-duration-nano-time": 189219834,
+    "kind": "json",
+    "size": 1537,
+    "sha-256": "3fb3cf0a0b078045f6b31b6e897a63d800e508283662549c33aff2ae3f865246"
+  },
+  "http-info": {
+    "statusCode": 200,
+    "request-headers": {},
+    "response-headers": {}
+  }
+}
+```
 
 | In the manifest's `metadata` | What it is |
 |---|---|
 | `topic`, `position`, `content-key` | where the content is |
-| `resource-type` | `entry` for an item of a page, `document` for the answer of a called function, `page` for a page |
+| `resource-type` | `entry` for an item of a page, `document` for the answer of a called function, `page` for a page, `record` for a record dc writes of its own |
 | `url` | the URL of the request that fetched it; for an entry the URL of its page |
 | `content-type`, `content-length` | the answer's `Content-Type`, and the length of the content as stored |
 | `kind`, `size`, `sha-256` | of a document or a page: its kind (`json`, `xml`, `html`, `pdf` and others), its size and its SHA-256 |
@@ -558,22 +781,61 @@ Each update becomes one message on the topic `enhetsregister-updates`, at the po
 | `correlation-id` | always empty |
 
 Beside its `metadata`, each entry of the manifest has `http-info`, the status and the headers of the request and of
-its answer, with the values of secret headers masked. An item stored with `store ... with { ... }` has `state` too,
-its fields.
+its answer, with the values of secret headers masked. A content that a fetcher of a plug-in fetched has `fetch-info`
+in its place. An item stored with `store ... with { ... }` has `state` too, its fields.
 
 **Every complete page of a feed** is written to a second topic, `<topic>-pages`, here
 `enhetsregister-updates-pages`, under the content key `page`, as a record. Beside it, under the content key `mark`, is
-its [page mark](../glossary.md#page-mark):
+its [page mark](../glossary.md#page-mark). The mark of the first page of the updates, with its state left out:
 
 ```json
-{"function":"updates","values":"e3b0c44298fc1c14","page":25524906,"next":25524907}
+{"layout":1,"kind":"page","key":"034c06bdef040292","streamAt":{"after":null,"count":20},"function":"updates","values":"e3b0c44298fc1c14","page":25524906,"next":25524944,"last":"25524943"}
 ```
 
 It names the feed, a hash of the values of the feed's own parameters, the paging value of the page and that of the
-next one; the whole mark also holds the record's kind and key, where the stream was, and the state of every feed.
-The record's position holds no value: `{"layout":1,"n":1,"kind":"page","key":"034c06bdef040292"}`. A later run resumes from it ([How a run resumes](#how-a-run-resumes)).
-[Positions and the content stream](../language/api.md#positions-and-the-content-stream) has the rules, and
-[The body of an answer](../language/api.md#the-body-of-an-answer) tells how dc decides the kind of a document.
+next one. The page topic also has a `pass` record before the first entry of a pass and an `end` record after its
+last. A record's position holds no value: this page's is `{"layout":1,"n":2,"kind":"page","key":"034c06bdef040292"}`,
+after the `pass` record at `n` 1. A later run resumes from these records
+([How a run resumes](#how-a-run-resumes)).
+[Pages, page marks and resume](concepts.md#pages-page-marks-and-resume) tells every field of a record, and
+[The body of an answer](../language/api.md#the-body-of-an-answer) how dc decides the kind of a document.
+
+## Editing in VS Code
+
+The repository has an extension of VS Code for the specification language, in `editors/vscode`. It colours files
+that end in `.dc`, and Markdown code blocks named `dc` or `dcl`: the words of each feature, the names of functions
+and features, strings with their `${...}` placeholders, queries with the name of their language, numbers, durations
+and comments. It colours the words of the plug-ins the image ships too: a `css` query, the options of the fetcher
+`browser` and the words of the connector `sharepoint`. It sets `//` as the comment of a line, and closes brackets and
+quotes as they are typed.
+
+It only colours. Its colours come from patterns of a line, not from the grammar of the language, so it shows no
+mistake. Check a text with the server ([Check a specification](#check-a-specification)).
+
+The extension is on neither the Visual Studio Marketplace nor Open VSX until dc's first release. Every build of CI
+makes it as the file `dc-language-0.0.0.vsix`, and CI runs on `master` every night. Install it so:
+
+1. Open a run of the workflow
+   [CI](https://github.com/descoped/data-collector-project/actions/workflows/ci.yml) on `master`, and download the
+   artifact `dc-language-0.0.0.vsix` at the bottom of its page. The download is the file itself, not a zip. CI keeps
+   it for 7 days. `gh run download` unpacks it into a folder, so download it from the page.
+2. Install it from a shell, or in VS Code under *Extensions*, the menu `...`, *Install from VSIX...*. `--force`
+   replaces a build installed before, which has the same version:
+
+   ```sh
+   code --install-extension dc-language-0.0.0.vsix --force
+   ```
+
+It needs VS Code 1.100 or later. It can also be built from a checkout, with Node and pnpm:
+
+```sh
+cd editors/vscode
+pnpm install
+pnpm build      # dc-language-0.0.0.vsix
+```
+
+A plug-in of another author colours its words with an extension of its own, beside this one
+([the extension's README](../../editors/vscode/README.md)).
 
 ## Check a specification
 
@@ -625,8 +887,8 @@ HTTP/1.1 200 OK
 - **`severity`** is `ERROR` or `WARNING`. A text with an error cannot run. A text with warnings only is valid.
 - **`code`** names the rule. Its first part is the kind of check: `syntax.` and `spec.` for the text and its uses
   line, `model.` for what the model cannot hold, `check.` for parts that do not fit together, `variable.` for names
-  and values, `query.` for queries, `limits.` for limits. Each document of the language lists its codes
-  ([the core's codes](../language/core.md#codes), [`api`'s codes](../language/api.md#codes)).
+  and values, `query.` for queries, `limits.` for limits, and a feature's own, such as `journey.`. Each document of the
+  language lists its codes ([the core's codes](../language/core.md#codes), [`api`'s codes](../language/api.md#codes)).
 - **`line`** and **`column`** are the place in the text, from 1, and **`range`** its offsets, where the check knows
   them. **`address`** names the function, and **`field`** the part of it.
 - A **message** never shows the text of a string or a query of the specification, since it may hold a secret.
@@ -663,13 +925,45 @@ of `updates.dc`:
 }
 ```
 
+The lines of a feed stand in one order: the request lines (such as `header`, `accept` and `retry while`), `start`,
+the steps, `next`, `stop when`, `carry`, `restart when status`. A line out of its place is `syntax.out-of-order`, as
+a `carry` after `restart when status`:
+
+```json
+{
+  "severity": "ERROR",
+  "code": "syntax.out-of-order",
+  "address": null,
+  "field": null,
+  "range": {
+    "start": 507,
+    "end": 512
+  },
+  "line": 17,
+  "column": 5,
+  "message": "'carry' belongs before the restart line of the feed"
+}
+```
+
 A text that does not keep to its uses line is checked no further, so its answer lists only those mistakes, and the
 others show once they are fixed. The check does not reach the source, and some things are known only when a task
 starts or its run begins: whether a setting the topic reads is set, whether the server has a certificate bundle the
 source names, and whether each secret is bound to an origin.
 [Mistakes](../language/core.md#mistakes), [A variable that is not set](../language/api.md#a-variable-that-is-not-set),
 [A wrong query](../language/api.md#a-wrong-query) and [Checks on the model](../language/api.md#checks-on-the-model)
-have the rules. [The REST API](rest-api.md) has the endpoint.
+have the rules. [Check a specification](rest-api.md#check-a-specification) has the endpoint.
+
+The image also checks a file without a server, as the server would, and runs nothing. It prints `valid`, or each
+diagnostic on a line of its own and ends with the exit code 1:
+
+```console
+$ docker run --rm --volume "$PWD/updates.dc:/spec.dc:ro" --entrypoint java data-collector:dev @/opt/dc/check.args /spec.dc
+/spec.dc: valid
+$ docker run --rm --volume "$PWD/typo.dc:/spec.dc:ro" --entrypoint java data-collector:dev @/opt/dc/check.args /spec.dc
+/spec.dc: ERROR syntax.expected (specification) [637-642] at /spec.dc:18:7: expected var, a step (call, items, each, store, process) or '}', found 'sotre'
+```
+
+[Checking a specification file](operations.md#checking-a-specification-file) tells more.
 
 ## Try one page with a dry run
 
@@ -769,26 +1063,12 @@ HTTP/1.1 200 OK
     "host": "data.brreg.no",
     "atOnce": 2,
     "spacingMillis": 200,
-    "start": null,
+    "start": 2,
     "busyWhen": [],
     "blockedWhen": [],
     "blockedUnderBytes": null,
-    "state": {
-      "host": "data.brreg.no",
-      "limit": 2,
-      "inFlight": 0,
-      "waiting": 0,
-      "spacingMillis": 18,
-      "pauseMillis": 0,
-      "block": null,
-      "tasks": 0,
-      "tasksEnded": 0,
-      "ceiling": null,
-      "stored": false,
-      "share": null,
-      "instances": 1,
-      "fallback": false
-    }
+    "cost": null,
+    "state": null
   },
   "diagnostics": []
 }
@@ -801,8 +1081,10 @@ HTTP/1.1 200 OK
 - **`next`** is the paging value of the next page, **`ends`** whether the feed ends at this page, and **`keptPage`**
   the page mark the page would be kept under.
 - **`failure`** says why the page failed, when it did.
-- **`limits`** are the limits that would hold for the host if a run sent the request now: the text's, and what the
-  limiter has learned of the host from earlier runs (`state`).
+- **`limits`** are the limits that would hold for the host if a run sent the request now: the text's, where the
+  limiter would start the host (`start`), the units a request would cost when the host has a budget (`cost`), and
+  what the limiter holds for the host now (`state`). Here the server had sent nothing to the host yet, so `state` is
+  `null`.
 
 A called function is tried alone, with its own arguments. The function `unit` on a saved `404`, which `accept` does
 not take, fails:
@@ -818,13 +1100,15 @@ $ curl -s -X POST -H "Authorization: Bearer $DC_TOKEN" -H 'Content-Type: applica
 {
   "items": [],
   "calls": [],
-  "failure": "IllegalStateException: No response received. An unhandled error occurred: https://data.brreg.no/enhetsregisteret/api/enheter/970371087\ncaused by HttpErrorException: Error dealing with response: https://data.brreg.no/enhetsregisteret/api/enheter/970371087 [404] Not Found\nBody: 2 bytes, application/json\nRequestHeaders:[\n\tAccept: application/json\n]\nResponseHeaders:[\n\tcontent-type: application/json\n]"
+  "failure": "... https://data.brreg.no/enhetsregisteret/api/enheter/970371087 [404] Not Found ..."
 }
 ```
 
-A dry run runs no login, no signer, no fetcher and no `process` step, follows no redirect, reads no setting of the
-server, and shows each secret as `****`. [A dry run of one page](../language/api.md#a-dry-run-of-one-page) tells
-what it can and cannot do, and [The REST API](rest-api.md) has the fields of the body and the answer.
+A dry run tries a request function, one page of a feed or one entry of a crawl. It tries no journey and no connector,
+and refuses a function with a `process` step. It runs no login, no signer and no fetcher, follows no redirect, reads
+no setting of the server, and shows each secret as `****`.
+[A dry run of one page](../language/api.md#a-dry-run-of-one-page) tells what it can and cannot do, and
+[Try one page](rest-api.md#try-one-page) has the fields of the body and the answer.
 
 ## Run it as a task
 
@@ -833,43 +1117,35 @@ what it can and cannot do, and [The REST API](rest-api.md) has the fields of the
 
 | Query parameter | Value | What it does |
 |---|---|---|
-| `limit` | a whole number from 1 | ends the stream early, after about that many items and pages |
+| `limit` | a whole number from 1 | ends the stream early, after about that many entries |
 | `read-ahead` | a whole number from 0 | how many positions a feed may read ahead of what is written; 0 asks for the next page when the last is complete |
 | `debug` | `true` or `false` | logs each answer the run fetches, with secrets masked |
 | `previous` | a topic | of a crawl only: the earlier crawl to compare with ([Crawling](crawling.md)) |
 | any other name | text | the value of the specification's parameter of that name |
 
 A setting the task does not give takes its default from the configuration (`data.collector.task.limit`,
-`data.collector.task.read-ahead`, `data.collector.task.debug`). [Task settings](../language/api.md#task-settings) has
-the rules.
+`data.collector.task.read-ahead`, `data.collector.task.debug`; [Tasks](configuration.md#tasks)).
+[Task settings](../language/api.md#task-settings) has the rules.
 
 ```console
 $ curl -s -i -X PUT -H "Authorization: Bearer $DC_TOKEN" -H 'Content-Type: text/plain; charset=utf-8' \
     --data-binary @updates.dc "$DC_URL/tasks?limit=5"
 HTTP/1.1 201 Created
 
-$ curl -s -H "Authorization: Bearer $DC_TOKEN" "$DC_URL/tasks"
-```
-
-```http
-HTTP/1.1 200 OK
-
-[
-  {
-    "task-id": "01a257d7-2781-7e52-b444-5f1a202fbd5e",
-    "specification-id": "ENHETSREGISTERET-UPDATES",
-    "description": "Collect the updates of Enhetsregisteret"
-  }
-]
+$ curl -s -i -X PUT -H "Authorization: Bearer $DC_TOKEN" -H 'Content-Type: text/plain; charset=utf-8' \
+    --data-binary @updates.dc "$DC_URL/tasks?limit=5"
+HTTP/1.1 409 Conflict
 ```
 
 - `201 Created` says the task started. The answer has no body.
-- A text the check refuses starts no task: the answer is `400` with the diagnostics, as `validate` gives them.
+- A text the check refuses starts no task: the answer is `400` with the diagnostics, as `validate` gives them. A task
+  setting with a wrong value is `400` too, with a message such as `The setting limit takes a whole number from 1`.
 - A topic has one writer. While a task writes to `enhetsregister-updates`, a second `PUT` of a specification with
-  that topic is answered `409 Conflict`.
-- `GET /tasks` lists the tasks that run, and `DELETE /tasks/<task-id>` stops one.
+  that topic is answered `409 Conflict`, with no body. The server's log says why.
+- `GET /tasks` lists the tasks that run, and `DELETE /tasks/<task-id>` stops one
+  ([How a run ends](#how-a-run-ends)).
 
-[The REST API](rest-api.md) has the endpoints.
+[Tasks](rest-api.md#tasks) has the endpoints.
 
 ## How a run ends
 
@@ -878,14 +1154,14 @@ A run ends in one of three ways, which the server's log and `GET /health` tell:
 | Status | When |
 |---|---|
 | `COMPLETED` | every feed and function has ended, or the task's `limit` ended the stream |
-| `FAILED` | a request failed after its attempts, a step failed, a secret was not bound, or a host blocked the run |
+| `FAILED` | a request failed after its attempts, a step failed, a secret was not bound, a host blocked the run, or the content store refused a write |
 | `CANCELED` | the task was stopped with `DELETE /tasks/<task-id>`, or the server was stopped |
 
 The log says it at the end of each run:
 
 ```
-... INFO  WorkerService - Completed worker: [COMPLETED] 01a257d7-2781-7e52-b444-5f1a202fbd5e
-... ERROR WorkerService - Completed worker: [FAILED] 01a257d8-b571-70e0-a1a9-5e3aa35031dd
+... INFO  WorkerService - Completed worker: [COMPLETED] 01a26d17-518f-7336-b46a-806337b798d1
+... ERROR WorkerService - Completed worker: [FAILED] 01a26d17-59af-76d0-aeda-7ce5e0bac5be
 ```
 
 A failed run logs its cause after it, as for the weather API in [Settings and secrets](#settings-and-secrets).
@@ -900,52 +1176,57 @@ HTTP/1.1 201 Created
 $ curl -s -H "Authorization: Bearer $DC_TOKEN" "$DC_URL/tasks" | jq .
 [
   {
-    "task-id": "01a257da-dd14-7b26-bdad-0550beca3d8b",
+    "task-id": "01a26d17-79e0-7262-81f8-e22607e979f6",
     "specification-id": "ENHETSREGISTERET-UPDATES",
     "description": "Collect the updates of Enhetsregisteret"
   }
 ]
-$ curl -s -i -X DELETE -H "Authorization: Bearer $DC_TOKEN" "$DC_URL/tasks/01a257da-dd14-7b26-bdad-0550beca3d8b"
+$ curl -s -i -X DELETE -H "Authorization: Bearer $DC_TOKEN" "$DC_URL/tasks/01a26d17-79e0-7262-81f8-e22607e979f6"
 HTTP/1.1 200 OK
 ```
+
+Not finished: a stopped run is logged at the level ERROR, `Completed worker: [CANCELED]`, and then as
+`Worker failed`, with a stack trace, as a failure is.
 
 `GET /health` keeps the last 25 runs that ended in `worker-history`, newest first, each with its status, its topic
 and the first and last position it worked through. The history is in memory, and is empty when the server starts:
 
 ```console
-$ curl -s -H "Authorization: Bearer $DC_TOKEN" "$DC_URL/health" | jq '.["worker-history"][] | .["content-stream"] as $s
-    | {status, "worker-id", topic: $s.topic, "start-position": $s["start-position"], "last-position": $s["last-position"]}'
+$ curl -s -H "Authorization: Bearer $DC_TOKEN" "$DC_URL/health" \
+    | jq '.["worker-history"][] | .["content-stream"] as $s
+    | {status, "worker-id", topic: $s.topic,
+       "start-position": $s["start-position"], "last-position": $s["last-position"]}'
 {
   "status": "CANCELED",
-  "worker-id": "01a257da-dd14-7b26-bdad-0550beca3d8b",
+  "worker-id": "01a26d17-79e0-7262-81f8-e22607e979f6",
   "topic": "enhetsregister-updates",
   "start-position": "25524944",
-  "last-position": "25524955"
-}
-{
-  "status": "FAILED",
-  "worker-id": "01a257d8-b571-70e0-a1a9-5e3aa35031dd",
-  "topic": "observations-SN18700",
-  "start-position": null,
-  "last-position": null
+  "last-position": "25524996"
 }
 {
   "status": "COMPLETED",
-  "worker-id": "01a257d7-c322-75bd-bb68-71f253f933fc",
+  "worker-id": "01a26d17-75d5-706e-a63e-23f6eb9070b7",
   "topic": "enhetsregister-updates",
   "start-position": "25524944",
   "last-position": "25524960"
 }
 {
   "status": "COMPLETED",
-  "worker-id": "01a257d7-731e-7675-b449-ecd274be9a6b",
+  "worker-id": "01a26d17-5dbb-7131-b8d3-06e82ff3fe5c",
   "topic": "enhetsregister-updates",
   "start-position": "25524906",
   "last-position": "25524958"
 }
 {
+  "status": "FAILED",
+  "worker-id": "01a26d17-59af-76d0-aeda-7ce5e0bac5be",
+  "topic": "observations-SN18700",
+  "start-position": null,
+  "last-position": null
+}
+{
   "status": "COMPLETED",
-  "worker-id": "01a257d7-2781-7e52-b444-5f1a202fbd5e",
+  "worker-id": "01a26d17-518f-7336-b46a-806337b798d1",
   "topic": "enhetsregister-updates",
   "start-position": "25524906",
   "last-position": "25524910"
@@ -953,37 +1234,35 @@ $ curl -s -H "Authorization: Bearer $DC_TOKEN" "$DC_URL/health" | jq '.["worker-
 ```
 
 Whatever way a run ends, what it wrote stays written, in the order of the source, and what it had not yet written is
-dropped. A failed run writes nothing after the failure. [Concepts](concepts.md) tells the guarantees of the
+dropped. A failed run writes nothing after the failure.
+[What the stream guarantees](concepts.md#what-the-stream-guarantees) tells the guarantees of the
 [content stream](../glossary.md#content-stream).
 
 ## How a run resumes
 
 A specification says nothing about where a run starts. dc decides it from the topic, and a run of the same
-specification on the same topic [resumes](../glossary.md#resume) where the last one stopped:
+specification on the same topic [resumes](../glossary.md#resume) where the last one stopped. Each `items` step, a list
+or a feed, resumes by its own records in `<topic>-pages`:
 
-- Each feed starts from its last page mark, which the last record of `<topic>-pages` holds: from the page after its
-  last complete page, or from that page itself when the feed ended there, to see whether the source has grown. A feed
-  with no page mark, or with other values, starts from its `start`.
-- A position the topic already has is never written again. Each `items` step, a list or a feed, resumes by its own
-  records, so a run that asks for a page again writes only the items it has not written, and a list or a feed that
-  ended writes only what the source gained ([what the stream guarantees](concepts.md#what-the-stream-guarantees)),
-  wherever the source puts it. A page or a list of more than 10,000 entries is the exception: read again, it writes
-  only its entries after the last one it ended at
-  ([pages, page marks and resume](concepts.md#pages-page-marks-and-resume)).
+- A feed starts from the page after its last complete page, or from that page itself when the feed ended there, to
+  see whether the source has grown. A feed that carried a value starts its next pass from it
+  ([Carried values for the next pass](#carried-values-for-the-next-pass)). A feed with no page mark, or with other
+  values, starts from its `start`.
+- A position the topic already has is never written again, and an item that is not written again makes no request
+  either.
 - A page the task's `limit` cut is not complete, and is not kept.
 
+[Pages, page marks and resume](concepts.md#pages-page-marks-and-resume) has every case, and
+[Resuming](../language/api.md#resuming) the rules.
+
 The health above shows it, read from the bottom up. The tasks of `updates.dc` in this guide ran four times on one
-topic, each page 20 updates long:
+topic, each page 20 updates long, with the weather API's run between the first two:
 
 1. With `limit=5`, the run wrote the updates 25524906 to 25524910. The limit cut the first page, so no page was kept.
 2. With `limit=30`, the run asked for the first page again, wrote only the updates after 25524910, and kept the first
    page. The limit cut the second page.
 3. With `limit=10`, the run started at 25524944, the page after the kept one.
 4. Without a limit, the run started at 25524944 again, since the third run kept no page, until it was stopped.
-
-Each feed resumes by its own page mark, so a specification with two feeds resumes each where it was.
-[Resuming](../language/api.md#resuming) has the rules, and [Concepts](concepts.md) tells what the stream guarantees
-across runs.
 
 ## Further examples
 
@@ -997,7 +1276,7 @@ that the build of dc checks and runs. Those for an API:
 | `changed-records-spec.dc` | the records changed since the pass before started, carried from pass to pass |
 
 The [collectors](../../collectors/README.md) hold the specifications of one source each, with its recordings or a
-simulator of it:
+simulator of it. Those marked deprecated are kept for reference:
 
 | File | Shows |
 |---|---|
@@ -1005,11 +1284,11 @@ simulator of it:
 | `brreg/specs/enhetsregisteret-updates-spec.dc` | a feed whose start is a request, and a call for each item |
 | `brreg/specs/enhetsregisteret-download-spec.dc` | one large JSON array split as it is read, with `json-items` |
 | `graph/specs/drive-delta-spec.dc` | the changes of a drive by its delta link, carried from pass to pass, and `restart when status 410` |
-| `freg/specs/ske-freg-playground-spec.dc` | an XML feed paged by a value in its next link, with XPath and regex |
-| `sirius/specs/ske-sirius-person-spec.dc` | a parameter in the topic and the source, and `accept ... when` |
 | `moveit/specs/moveit-test-spec.dc` | a login, a setting and a secret, a binding of a query, and `stop when` |
 | `confluence/specs/confluence-spec.dc` | an `oauth` login with a client secret, feeds paged by a next link, a time filter in the split by a time each feed carries from its pass before, six feeds in one topic, a detail request and a download called from each item, and an `each` that decides whether to download |
-| `altinn3/specs/altinn3-test-spec.dc` | `oauth` logins, `each`, and a content key made of a value |
+| `freg/specs/ske-freg-playground-spec.dc` | deprecated: an XML feed paged by a value in its next link, with XPath and regex |
+| `sirius/specs/ske-sirius-person-spec.dc` | deprecated: a parameter in the topic and the source, and `accept ... when` |
+| `altinn3/specs/altinn3-test-spec.dc` | deprecated: `oauth` logins, `each`, and a content key made of a value |
 
 The specifications with a login are told in [Logins](logins.md), and `site-crawl-spec.dc` in
 [Crawling](crawling.md).
