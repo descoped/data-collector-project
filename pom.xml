@@ -555,7 +555,7 @@
                 <sonar.issue.ignore.multicriteria.e96.ruleKey>java:S107</sonar.issue.ignore.multicriteria.e96.ruleKey>
                 <sonar.issue.ignore.multicriteria.e96.resourceKey>**/io/descoped/dc/server/recovery/RecoveryMonitor.java</sonar.issue.ignore.multicriteria.e96.resourceKey>
                 <sonar.issue.ignore.multicriteria.e189.ruleKey>java:S107</sonar.issue.ignore.multicriteria.e189.ruleKey>
-                <sonar.issue.ignore.multicriteria.e189.resourceKey>**/io/descoped/dc/core/engine/ApiJourneyRun.java</sonar.issue.ignore.multicriteria.e189.resourceKey>
+                <sonar.issue.ignore.multicriteria.e189.resourceKey>**/io/descoped/dc/core/journey/ApiJourneyRun.java</sonar.issue.ignore.multicriteria.e189.resourceKey>
                 <sonar.issue.ignore.multicriteria.e190.ruleKey>java:S107</sonar.issue.ignore.multicriteria.e190.ruleKey>
                 <sonar.issue.ignore.multicriteria.e190.resourceKey>**/io/descoped/dc/core/engine/PageRecord.java</sonar.issue.ignore.multicriteria.e190.resourceKey>
                 <sonar.issue.ignore.multicriteria.e191.ruleKey>java:S107</sonar.issue.ignore.multicriteria.e191.ruleKey>

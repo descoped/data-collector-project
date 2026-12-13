@@ -332,7 +332,7 @@ public final class RequestSender {
      * @param retry     the {@code retry while} rule it follows, or {@code null}
      * @return the answer, accepted, its body in memory
      */
-    Fetched sendForJourney(io.descoped.dc.api.model.api.Request function, String accept,
+    public Fetched sendForJourney(io.descoped.dc.api.model.api.Request function, String accept,
                            Map<String, Object> variables, Retry retry) {
         return send(function, accept, variables, retry, false, null);
     }

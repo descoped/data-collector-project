@@ -84,7 +84,7 @@ public final class MarkValues {
      * @param node the JSON, or {@code null}
      * @return the value, or {@code null}
      */
-    static Object value(JsonNode node) {
+    public static Object value(JsonNode node) {
         if (node == null || node.isNull() || node.isMissingNode()) {
             return null;
         }

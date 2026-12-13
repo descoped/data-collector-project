@@ -56,7 +56,7 @@ import java.util.Set;
  * request through it with credentials, an error of {@link FetchCodes} at the place of its {@code fetch with}. The
  * same problem at the same place is reported once.
  */
-final class TextTable {
+public final class TextTable {
 
     private static final String BINDINGS = "bindings";
     private static final String SPLIT = "split";
@@ -85,7 +85,7 @@ final class TextTable {
      * @param uses      the features the specification names on its uses line
      * @param features  the features dc has, which say what a name of the wrong kind is
      */
-    TextTable(QueryLanguages languages, FunctionProviders functions, SignerProviders signers,
+    public TextTable(QueryLanguages languages, FunctionProviders functions, SignerProviders signers,
               FetcherProviders fetchers, Set<String> uses, LanguageFeatures features) {
         this.languages = languages;
         this.functions = functions;
@@ -234,7 +234,7 @@ final class TextTable {
      * @param fetch       its fetch with
      * @param sourceSigns whether its URL goes to the source and the source has a signer
      */
-    void session(StepAddress at, Fetch fetch, boolean sourceSigns) {
+    public void session(StepAddress at, Fetch fetch, boolean sourceSigns) {
         int before = diagnostics.size();
         fetch(at, fetch, false, sourceSigns, List.of());
         if (diagnostics.size() > before || fetch == null) {
@@ -474,7 +474,7 @@ final class TextTable {
      *
      * @return the diagnostics
      */
-    List<Diagnostic> diagnostics() {
+    public List<Diagnostic> diagnostics() {
         return List.copyOf(diagnostics);
     }
 

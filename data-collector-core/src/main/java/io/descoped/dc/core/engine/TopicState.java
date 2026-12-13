@@ -279,7 +279,7 @@ public final class TopicState {
      * @param content  the document, or {@code null} when the message has none under its key
      * @param manifest the manifest, or {@code null} when the message has none
      */
-    record Kept(byte[] content, byte[] manifest) {
+    public record Kept(byte[] content, byte[] manifest) {
 
         @Override
         public boolean equals(Object other) {
@@ -311,7 +311,7 @@ public final class TopicState {
      * @return the document and the manifest, or {@code null} when the page topic does not hold the record
      * @throws InterruptedException when the thread is interrupted while it reads
      */
-    Kept document(JsonNode at, String key, String documentKey) throws InterruptedException {
+    public Kept document(JsonNode at, String key, String documentKey) throws InterruptedException {
         Read now = read.get();
         if (now.lastRecordId() == null || at == null || !at.isObject()) {
             return null;
@@ -377,7 +377,7 @@ public final class TopicState {
      * @param key the key
      * @return a copy of the summary, or {@code null} when the state has none
      */
-    ObjectNode summary(String key) {
+    public ObjectNode summary(String key) {
         return initialState().get(key) instanceof ObjectNode summary ? summary : null;
     }
 

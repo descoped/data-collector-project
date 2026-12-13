@@ -1,4 +1,4 @@
-package io.descoped.dc.core.compile;
+package io.descoped.dc.core.journey;
 
 import io.descoped.dc.api.fetch.FetchRequest;
 import io.descoped.dc.api.fetch.Fetched;
@@ -14,13 +14,13 @@ import io.descoped.dc.api.plan.Diagnostic;
 import io.descoped.dc.api.plan.ModelChecks;
 import io.descoped.dc.api.plan.StepAddress;
 import io.descoped.dc.core.TextModels;
+import io.descoped.dc.core.compile.TextTable;
+import io.descoped.dc.core.compile.VariableCodes;
 import io.descoped.dc.core.executor.DryRun;
 import io.descoped.dc.core.executor.DryRunRefusedException;
 import io.descoped.dc.core.executor.SpecificationCheck;
 import io.descoped.dc.core.fetch.FetchCodes;
 import io.descoped.dc.core.fetch.FetcherProviders;
-import io.descoped.dc.core.journey.JourneyChecks;
-import io.descoped.dc.core.journey.JourneyCodes;
 import io.descoped.dc.core.language.TestFeatures;
 import io.descoped.dc.core.query.QueryLanguages;
 import io.descoped.dc.core.signing.SignerProviders;

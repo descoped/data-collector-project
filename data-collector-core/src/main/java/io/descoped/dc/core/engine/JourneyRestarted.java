@@ -2,10 +2,10 @@ package io.descoped.dc.core.engine;
 
 /**
  * An answer with a status of a journey's {@code restart when status} line: to the first request a journey by requests
- * sends after a request an earlier run did ({@link ApiJourneyRun}), or to the first request its steps send in a run that
- * goes on after its hand-over ({@code Functions}, in {@code api}). The journey starts over at its first request, in a
- * new pass. It is no failure, and it carries no message of the source. It is not a feed's {@code Restarted}, which a
- * feed takes as its own.
+ * sends after a request an earlier run did ({@code ApiJourneyRun}, in {@code journey}), or to the first request its
+ * steps send in a run that goes on after its hand-over ({@code Functions}, in {@code api}): the restart of a
+ * {@link StartRun}. The journey starts over at its first request, in a new pass. It is no failure, and it carries no
+ * message of the source. It is not a feed's {@code Restarted}, which a feed takes as its own.
  */
 public final class JourneyRestarted extends RuntimeException {
 

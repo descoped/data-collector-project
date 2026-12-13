@@ -61,7 +61,7 @@ public final class PageTopic {
      * The field of a journey's summary that says where its record with a document beside it is in the page topic: as
      * {@value #PASS_AT} says it, so the document is read back from there.
      */
-    static final String RECORD_AT = "recordAt";
+    public static final String RECORD_AT = "recordAt";
 
     /**
      * What the page topic's name has after the topic's: the name of the topic that holds the stream's records.
