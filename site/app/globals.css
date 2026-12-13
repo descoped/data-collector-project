@@ -681,6 +681,17 @@ a {
   transition: opacity var(--duration-fast);
 }
 
+/* A figure of docs/ has no frame and may draw up to its corner: the label sits in a strip of its own above the
+   drawing, so it never covers a box's label, at any width */
+.prose .diagram[role='button'] {
+  padding-top: 1.75rem;
+}
+
+.prose .diagram[role='button']::after {
+  right: 0;
+  top: 0;
+}
+
 .prose :is(.diagram, pre.mermaid)[role='button']:is(:hover, :focus-visible)::after {
   color: var(--color-text);
   opacity: 1;
@@ -802,12 +813,13 @@ html:has(.figure-dialog[open]) {
 /* A table's first column is its key: its code never breaks, and a key (a short first cell, or one of code alone,
    marked `key` by lib/html.ts) stays on one line, so the column is as wide as its longest key. A first cell of a
    longer sentence still wraps between its words. A table that is then too wide scrolls in its own box. */
-.prose td:first-child code {
+.prose :is(td, th):first-child code {
   overflow-wrap: normal;
   white-space: nowrap;
 }
 
-.prose td.key {
+.prose :is(td.key, th:first-child) {
+  overflow-wrap: normal;
   white-space: nowrap;
 }
 
@@ -820,7 +832,9 @@ html:has(.figure-dialog[open]) {
 .diagram {
   --diagram-bg: var(--color-bg);
   --diagram-box: var(--color-sunken);
-  --diagram-line: #8a969f;
+  /* Lines at least 3:1 in both themes: 3.9:1 on the light background, 4.6:1 on the dark one, and 3.6:1 and 4:1 on
+     a box */
+  --diagram-line: #74818a;
   --diagram-text: var(--color-text);
   --diagram-muted: var(--color-text-muted);
   --diagram-accent: var(--color-accent);
@@ -863,13 +877,11 @@ html:has(.figure-dialog[open]) {
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme='light']) .diagram {
-    --diagram-line: #64727c;
     --diagram-accent-bg: #15303a;
   }
 }
 
 :root[data-theme='dark'] .diagram {
-  --diagram-line: #64727c;
   --diagram-accent-bg: #15303a;
 }
 
