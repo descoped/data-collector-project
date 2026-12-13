@@ -26,7 +26,9 @@ import org.slf4j.LoggerFactory;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Date;
+import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ThreadLocalRandom;
@@ -279,6 +281,100 @@ class RecoveryTest {
             try (ContentStreamConsumer consumer = recoveryContentStore.contentStream().consumer("unique-target-stream")) {
                 assertNull(consumer.receive(1, TimeUnit.SECONDS), "nothing is copied to the target topic");
             }
+        } finally {
+            recoveryContentStoreComponent.close();
+            contentStoreComponent.close();
+        }
+    }
+
+    // the duplicate position that sorts last in the index (by its length, then its bytes) counts too: recovery stops
+    // after the oldest message of every position the topic holds again later, so the target holds each position once
+    @Test
+    void thatRecoveryStopsAtTheDuplicateThatSortsLast() throws Exception {
+        assertEquals(List.of("100"), recovered("last-a", "100", "100", "2", "2"));
+        assertEquals(List.of("1", "2", "10"), recovered("last-b", "1", "2", "10", "10"));
+    }
+
+    // recovery copies only to a new topic: a target that is its source is refused (400), and so is one that holds
+    // messages (409), such as the target of a recovery that ran before, which would then hold its positions twice
+    @Test
+    void thatRecoveryRefusesATargetThatHoldsMessagesOrIsItsSource() throws Exception {
+        DynamicConfiguration configuration = DynamicConfiguration.builder()
+                .value("data.collector.content.store", "rawdata")
+                .value("rawdata.client.provider", "memory")
+                .value("data.collector.integrity-check.timeout", "PT1S")
+                .value("data.collector.lmdb.max-bytes", "104857600")
+                .value("data.collector.lmdb.directory", "./target")
+                .build();
+        TestServer server = TestServer.create(configuration);
+        TestClient client = TestClient.create(server);
+        server.start();
+        try {
+            ContentStore contentStore = server.getApplication().unwrap(ContentStoreComponent.class).getDelegate();
+            try (ContentStreamProducer producer = contentStore.contentStream().producer("again-source")) {
+                for (String position : new String[]{"1", "2", "2"}) {
+                    producer.publishBuilders(producer.builder().position(position).put("entry", "DATA".getBytes(StandardCharsets.UTF_8)));
+                }
+            }
+            IntegrityCheckService integrityCheckService = server.getApplication().unwrap(IntegrityCheckService.class);
+            integrityCheckService.createJob("again-source");
+            awaitIntegrityCheck(integrityCheckService, "again-source");
+
+            client.put("/recovery/again-source?toTopic=again-source").expect400BadRequest();
+            client.put("/recovery/again-source?toTopic=again-target").expect201Created();
+            server.getApplication().unwrap(RecoveryService.class).jobFutures.get("again-source").join();
+            client.put("/recovery/again-source?toTopic=again-target").expectAnyOf(409);
+
+            ContentStore recoveryContentStore = server.getApplication().unwrap(RecoveryContentStoreComponent.class).getDelegate();
+            List<String> recovered = new ArrayList<>();
+            try (ContentStreamConsumer consumer = recoveryContentStore.contentStream().consumer("again-target")) {
+                ContentStreamBuffer buffer;
+                while ((buffer = consumer.receive(1, TimeUnit.SECONDS)) != null) {
+                    recovered.add(buffer.position());
+                }
+            }
+            assertEquals(List.of("1", "2"), recovered, "each position once");
+        } finally {
+            server.stop();
+        }
+    }
+
+    // a topic of the positions given, checked and recovered to a target topic: the target's positions
+    static List<String> recovered(String name, String... positions) throws Exception {
+        DynamicConfiguration configuration = DynamicConfiguration.builder()
+                .value("data.collector.content.store", "rawdata")
+                .value("rawdata.client.provider", "memory")
+                .value("data.collector.integrity-check.timeout", "PT1S")
+                .value("data.collector.lmdb.max-bytes", "104857600")
+                .value("data.collector.lmdb.directory", "./target")
+                .build();
+        String source = name + "-source";
+        String target = name + "-target";
+        ContentStoreComponent contentStoreComponent = ContentStoreComponent.create(configuration);
+        RecoveryContentStoreComponent recoveryContentStoreComponent = RecoveryContentStoreComponent.create(configuration);
+        try {
+            ContentStore contentStore = contentStoreComponent.getDelegate();
+            try (ContentStreamProducer producer = contentStore.contentStream().producer(source)) {
+                for (String position : positions) {
+                    producer.publishBuilders(producer.builder().position(position).put("entry", "DATA".getBytes(StandardCharsets.UTF_8)));
+                }
+            }
+            Path dbLocation = SequenceDbHelper.getSequenceDatabaseLocation(configuration);
+            LmdbEnvironment.removePath(SequenceDbHelper.topicDirectory(dbLocation, source));
+            try (LmdbEnvironment lmdbEnvironment = new LmdbEnvironment(configuration, dbLocation, source);
+                 IntegrityCheckIndex index = new IntegrityCheckIndex(lmdbEnvironment)) {
+                new IntegrityCheckJob(configuration, contentStoreComponent, index, new IntegrityCheckJobSummary()).consume(source);
+            }
+            new RecoveryWorker(configuration, contentStoreComponent, recoveryContentStoreComponent).recover(source, target);
+            List<String> recovered = new ArrayList<>();
+            ContentStore recoveryContentStore = recoveryContentStoreComponent.getDelegate();
+            try (ContentStreamConsumer consumer = recoveryContentStore.contentStream().consumer(target)) {
+                ContentStreamBuffer buffer;
+                while ((buffer = consumer.receive(1, TimeUnit.SECONDS)) != null) {
+                    recovered.add(buffer.position());
+                }
+            }
+            return recovered;
         } finally {
             recoveryContentStoreComponent.close();
             contentStoreComponent.close();

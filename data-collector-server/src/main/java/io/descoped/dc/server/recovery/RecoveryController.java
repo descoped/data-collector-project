@@ -115,7 +115,7 @@ public class RecoveryController implements Controller {
             return StatusCodes.BAD_REQUEST;
         }
         String toTopic = handler.exchange().getQueryParameters().get("toTopic").getFirst();
-        if (!ContentTopics.isValid(toTopic)) {
+        if (!ContentTopics.isValid(toTopic) || toTopic.equals(fromTopic)) {
             return StatusCodes.BAD_REQUEST;
         }
         // another request may have started a recovery of the topic since the check above
