@@ -15,6 +15,7 @@ import io.descoped.dc.api.plan.StepAddress;
 import io.descoped.dc.core.crawl.CanonicalUrl;
 import io.descoped.dc.core.crawl.Scope;
 import io.descoped.dc.core.document.DocumentKind;
+import io.descoped.dc.core.value.HiddenValues;
 
 import java.util.ArrayList;
 import java.util.Arrays;

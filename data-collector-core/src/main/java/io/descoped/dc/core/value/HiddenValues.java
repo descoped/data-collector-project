@@ -1,9 +1,8 @@
-package io.descoped.dc.core.compile;
+package io.descoped.dc.core.value;
 
 import io.descoped.dc.api.model.Specification;
 import io.descoped.dc.api.model.Template;
 import io.descoped.dc.api.model.Value;
-import io.descoped.dc.core.value.Values;
 
 import java.util.HashSet;
 import java.util.Set;

@@ -16,6 +16,7 @@ import io.descoped.dc.core.fetch.FetcherProviders;
 import io.descoped.dc.core.language.TestFeatures;
 import io.descoped.dc.core.query.QueryLanguages;
 import io.descoped.dc.core.signing.SignerProviders;
+import io.descoped.dc.core.value.FunctionCodes;
 import io.descoped.dc.core.value.FunctionProviders;
 import io.descoped.dc.dsl.language.SpecCodes;
 import org.junit.jupiter.api.Test;

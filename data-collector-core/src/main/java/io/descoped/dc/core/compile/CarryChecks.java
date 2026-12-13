@@ -9,6 +9,7 @@ import io.descoped.dc.api.plan.Diagnostic;
 import io.descoped.dc.api.plan.ModelCheckCodes;
 import io.descoped.dc.api.plan.StepAddress;
 import io.descoped.dc.core.security.Masking;
+import io.descoped.dc.core.value.HiddenValues;
 
 import java.util.ArrayList;
 import java.util.List;

@@ -1,4 +1,4 @@
-package io.descoped.dc.core.compile;
+package io.descoped.dc.core.fetch;
 
 /**
  * The codes of a {@code fetch with} that the check of a specification refuses.

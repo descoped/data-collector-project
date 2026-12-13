@@ -1,4 +1,4 @@
-package io.descoped.dc.core.compile;
+package io.descoped.dc.core.signing;
 
 /**
  * The codes of a {@code signed by} that the check of a specification refuses.
