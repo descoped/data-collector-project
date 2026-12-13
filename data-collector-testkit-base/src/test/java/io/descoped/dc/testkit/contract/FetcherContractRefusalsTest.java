@@ -2,6 +2,7 @@ package io.descoped.dc.testkit.contract;
 
 import io.descoped.dc.api.fetch.AdmissionRefusedException;
 import io.descoped.dc.api.fetch.AdmittedRequest;
+import io.descoped.dc.api.fetch.BodyTooLargeException;
 import io.descoped.dc.api.fetch.FetchRequest;
 import io.descoped.dc.api.fetch.Fetched;
 import io.descoped.dc.api.fetch.Fetcher;
@@ -115,7 +116,11 @@ class FetcherContractRefusalsTest {
             HttpURLConnection connection = (HttpURLConnection) url.toURL().openConnection();
             connection.setInstanceFollowRedirects(false);
             try (InputStream in = connection.getInputStream()) {
-                return new Answer(connection.getResponseCode(), connection.getContentType(), in.readAllBytes());
+                byte[] body = in.readAllBytes();
+                if (way != Way.READS_ANY_BODY && body.length > context.maxBodyBytes()) {
+                    throw new BodyTooLargeException("The body is over the most of " + context.maxBodyBytes());
+                }
+                return new Answer(connection.getResponseCode(), connection.getContentType(), body);
             } finally {
                 connection.disconnect();
             }
@@ -195,5 +200,15 @@ class FetcherContractRefusalsTest {
     @Test
     void aFetcherThatGivesBackItsRequestBeforeItsFetchReturnsPasses() {
         run(Way.RIGHT, MadeContract::thatARequestOfItsOwnWaitsForDcsHostLimiter, false);
+    }
+
+    @Test
+    void aFetcherThatReadsABodyWhateverTheMostIsRefused() {
+        run(Way.READS_ANY_BODY, MadeContract::thatABodyOverTheMostIsRefused, true);
+    }
+
+    @Test
+    void aFetcherThatStopsAtTheMostOfABodyPasses() {
+        run(Way.RIGHT, MadeContract::thatABodyOverTheMostIsRefused, false);
     }
 }

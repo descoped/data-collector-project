@@ -2,6 +2,7 @@ package io.descoped.dc.testkit.contract;
 
 import io.descoped.dc.api.fetch.AdmissionRefusedException;
 import io.descoped.dc.api.fetch.AdmittedRequest;
+import io.descoped.dc.api.fetch.BodyTooLargeException;
 import io.descoped.dc.api.fetch.FetchInfo;
 import io.descoped.dc.api.fetch.FetchRequest;
 import io.descoped.dc.api.fetch.Fetched;
@@ -81,6 +82,10 @@ import static org.junit.jupiter.api.Assertions.fail;
  *     as its answer, its status and its {@code Location}, and never sends a request to where it leads: dc follows
  *     it, one hop at a time, under its host limiter, the origins of the credentials and its address guard, with the
  *     same fetcher. A fetcher that sends no request (it answers from elsewhere) sends none to either origin.</li>
+ *     <li><b>The most of a body held.</b> A fetcher that reads more of a document than
+ *     {@link FetcherContext#maxBodyBytes()} stops and throws a {@link BodyTooLargeException}, in memory or in its
+ *     file, with no secret in its message: dc counts a body only after the fetch returns, so a fetcher that reads
+ *     it whole holds an answer of any size in the server's heap.</li>
  *     <li><b>A secret never shown.</b> A header's value (here a secret) is never in a line the fetcher logs (all its
  *     levels are read, {@link CapturedLog}), in a failure's message or its causes', in what it reports of the fetch
  *     ({@link Fetched#details()}, which the manifest writes) or in the text of what it gives.</li>
@@ -277,8 +282,12 @@ public abstract class FetcherContract {
     }
 
     private FetcherContext context(Admissions admissions) {
+        return context(admissions, MOST_OF_A_BODY);
+    }
+
+    private FetcherContext context(Admissions admissions, long most) {
         String origin = origin(site.url("/"));
-        return new FetcherContext(TIMEOUT, "data-collector-contract", MOST_OF_A_BODY,
+        return new FetcherContext(TIMEOUT, "data-collector-contract", most,
                 url -> origin.equals(origin(url)), admissions, configuration());
     }
 
@@ -411,6 +420,34 @@ public abstract class FetcherContract {
             }
             assertTrue(Files.exists(given), "a file given to dc is there after the fetcher is closed, until dc"
                     + " deletes it");
+        }
+    }
+
+    /**
+     * A body over the most dc gave the fetcher ({@link FetcherContext#maxBodyBytes()}) is refused with a
+     * {@link BodyTooLargeException} that shows no secret, whether the fetcher keeps its body in memory or in a file.
+     *
+     * @throws Exception when a fetch fails otherwise
+     */
+    @Test
+    @Timeout(60)
+    public void thatABodyOverTheMostIsRefused() throws Exception {
+        FetcherProvider provider = provider();
+        for (Ask ask : List.of(Ask.PAGE, Ask.FILE)) {
+            Optional<FetchRequest> request = request(ask);
+            if (request.isEmpty()) {
+                continue;
+            }
+            Fetcher fetcher = provider.open(context(new Admissions(false), ContractSite.PAGE.length - 1L));
+            try {
+                BodyTooLargeException refused = assertThrows(BodyTooLargeException.class,
+                        () -> fetch(fetcher, request.get()), "a body of " + ContractSite.PAGE.length + " bytes, over"
+                                + " the most of " + (ContractSite.PAGE.length - 1) + ", asked as " + ask);
+                assertFalse(String.valueOf(refused.getMessage()).contains(secret),
+                        "a refusal shows no secret");
+            } finally {
+                fetcher.close();
+            }
         }
     }
 

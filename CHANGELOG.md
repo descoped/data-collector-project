@@ -831,6 +831,9 @@ A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2
 - The test kit's `Capacity.burst(count, span, header)` challenges more than `count` requests within a `span` longer
   than a second, as its Javadoc says. It kept the starts of only the last second, so spread-out requests were never
   challenged.
+- `FetcherContract` holds `FetcherContext.maxBodyBytes()` (`thatABodyOverTheMostIsRefused`): a fetcher that reads a body
+  over the most must throw a `BodyTooLargeException`. A fetcher that read the body whole passed, and held an answer of
+  any size in the server's heap before dc refused it. The test fetchers `files` and `scripted` stop at the most.
 
 ### Security
 
