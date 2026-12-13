@@ -49,15 +49,15 @@ public final class AcceptDefaults {
     /**
      * A page of a crawl: HTML first, then any document, which a crawl stores raw.
      */
-    static final String CRAWL = "text/html, application/xhtml+xml;q=0.9, */*;q=0.8";
+    public static final String CRAWL = "text/html, application/xhtml+xml;q=0.9, */*;q=0.8";
     /**
      * A sitemap of a crawl: XML, or a list of URLs in text or gzip.
      */
-    static final String SITEMAP = "application/xml, text/xml;q=0.9, */*;q=0.8";
+    public static final String SITEMAP = "application/xml, text/xml;q=0.9, */*;q=0.8";
     /**
      * The {@code robots.txt} of an origin of a crawl.
      */
-    static final String ROBOTS = "text/plain, */*;q=0.8";
+    public static final String ROBOTS = "text/plain, */*;q=0.8";
 
     private final CompiledQueries queries;
 

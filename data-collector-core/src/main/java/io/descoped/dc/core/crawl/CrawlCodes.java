@@ -1,4 +1,4 @@
-package io.descoped.dc.core.compile;
+package io.descoped.dc.core.crawl;
 
 import java.util.List;
 

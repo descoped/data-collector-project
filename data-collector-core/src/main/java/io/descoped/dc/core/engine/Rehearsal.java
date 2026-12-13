@@ -1,7 +1,6 @@
 package io.descoped.dc.core.engine;
 
 import io.descoped.dc.api.model.api.Call;
-import io.descoped.dc.core.crawl.CrawlRecord;
 import io.descoped.dc.core.http.Request;
 import io.descoped.dc.core.limits.HostRules;
 
@@ -36,14 +35,32 @@ public final class Rehearsal implements Page.Listener {
     }
 
     /**
-     * What became of the one entry of a crawl's dry run: its record, as a run writes it, and what its page says.
+     * What became of the one entry of a crawl's dry run, as the record a run writes says it, and what its page says.
      *
-     * @param crawlRecord the entry's record, its links with their fates among them; a dry run reads no robots.txt,
-     *                    so no link is disallowed
-     * @param noindex     whether the page says {@code noindex}, in a robots meta element or an {@code X-Robots-Tag}
-     * @param nofollow    whether the page says {@code nofollow}
+     * @param url        the canonical URL of the entry
+     * @param depth      its depth
+     * @param outcome    the label of what became of it
+     * @param status     the status of the saved response, or {@code null} when it was not read as an answer
+     * @param kind       the kind of its document, or {@code null} when none was read
+     * @param code       the code of a redirect not followed or a body refused, or {@code null}
+     * @param noindex    whether the page says {@code noindex}, in a robots meta element or an {@code X-Robots-Tag}
+     * @param nofollow   whether the page says {@code nofollow}
+     * @param overridden whether the override lifted a directive of its page
+     * @param links      how many links its page has, or {@code null} when they were not read
+     * @param listed     the links its record lists, each with the label of its fate; a dry run reads no robots.txt,
+     *                   so no link is disallowed
      */
-    public record Crawled(CrawlRecord crawlRecord, boolean noindex, boolean nofollow) {
+    public record Crawled(String url, int depth, String outcome, Integer status, String kind, String code,
+                          boolean noindex, boolean nofollow, boolean overridden, Integer links, List<Link> listed) {
+
+        /**
+         * A link of the page and its fate.
+         *
+         * @param url  its canonical URL, or {@code null} when it is no URL of a crawl
+         * @param fate the label of its fate
+         */
+        public record Link(String url, String fate) {
+        }
     }
 
     /**
@@ -119,7 +136,7 @@ public final class Rehearsal implements Page.Listener {
     }
 
     // what became of a crawl's entry
-    void crawled(Crawled entry) {
+    public void crawled(Crawled entry) {
         crawled.set(entry);
     }
 

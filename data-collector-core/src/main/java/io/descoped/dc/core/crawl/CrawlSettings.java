@@ -1,4 +1,4 @@
-package io.descoped.dc.core.engine;
+package io.descoped.dc.core.crawl;
 
 import io.descoped.dc.api.configuration.ConfigurationDuration;
 import io.descoped.dc.core.util.ConfigurationMap;

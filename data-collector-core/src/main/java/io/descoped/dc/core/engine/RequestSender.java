@@ -13,7 +13,6 @@ import io.descoped.dc.api.model.api.Method;
 import io.descoped.dc.api.model.api.Retry;
 import io.descoped.dc.api.model.api.Signer;
 import io.descoped.dc.api.signing.SignedRequest;
-import io.descoped.dc.core.crawl.CanonicalUrl;
 import io.descoped.dc.core.credential.CredentialStore;
 import io.descoped.dc.core.document.DecodingBodyHandler;
 import io.descoped.dc.core.document.DocumentKind;
@@ -76,6 +75,7 @@ import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 import java.util.function.Function;
+import java.util.function.Predicate;
 import java.util.function.Supplier;
 import java.util.stream.Stream;
 
@@ -432,15 +432,15 @@ public final class RequestSender {
      *                  before it renders, whose answer has no body
      * @param conditions the headers a recrawl asks with, at the one URL they were given for, or {@code null}
      */
-    record Crawling(Function<String, String> hop, int redirects, boolean sized, boolean head,
+    public record Crawling(Function<String, String> hop, int redirects, boolean sized, boolean head,
                     Conditions conditions) {
 
-        Crawling(Function<String, String> hop, int redirects, boolean sized, boolean head) {
+        public Crawling(Function<String, String> hop, int redirects, boolean sized, boolean head) {
             this(hop, redirects, sized, head, null);
         }
 
         // the same, asked with the conditions, or as it is without
-        Crawling conditional(Conditions given) {
+        public Crawling conditional(Conditions given) {
             return given == null ? this : new Crawling(hop, redirects, sized, head, given);
         }
     }
@@ -452,8 +452,9 @@ public final class RequestSender {
      *
      * @param url     the canonical URL whose representation they are of
      * @param headers the headers, by name
+     * @param at      whether a hop goes to that URL: its URL in the crawl's canonical form is it
      */
-    record Conditions(String url, Map<String, String> headers) {
+    public record Conditions(String url, Map<String, String> headers, Predicate<String> at) {
     }
 
     private static final Set<String> CONDITIONS = Set.of("if-none-match", "if-modified-since");
@@ -464,7 +465,7 @@ public final class RequestSender {
      *
      * @return {@code true} when it does
      */
-    boolean writesConditions() {
+    public boolean writesConditions() {
         return Stream.concat(sourceHeaders.keySet().stream(), workerHeaders.keySet().stream())
                 .anyMatch(name -> CONDITIONS.contains(name.toLowerCase(Locale.ROOT)));
     }
@@ -472,12 +473,12 @@ public final class RequestSender {
     /**
      * The code of a redirect of a crawl's request that leaves what the crawl allows.
      */
-    static final String LEFT_SCOPE = "crawl.left-scope";
+    public static final String LEFT_SCOPE = "crawl.left-scope";
 
     /**
      * The code of a redirect of a crawl's request to a URL its {@code robots.txt} disallows, with no override.
      */
-    static final String DISALLOWED = "crawl.disallowed";
+    public static final String DISALLOWED = "crawl.disallowed";
 
     /**
      * Sends a request of a crawl ({@link Crawling}).
@@ -489,7 +490,7 @@ public final class RequestSender {
      * @param toFile    whether the body goes to a temporary file
      * @return the answer
      */
-    Fetched sendForCrawl(io.descoped.dc.api.model.api.Request function, Map<String, Object> variables, String accept,
+    public Fetched sendForCrawl(io.descoped.dc.api.model.api.Request function, Map<String, Object> variables, String accept,
                          Crawling crawling, boolean toFile) {
         Prepared prepared = null;
         try {
@@ -584,7 +585,7 @@ public final class RequestSender {
      * @param failure the failure
      * @return the text, such as {@code RunFailedException <- FetchFailedException: The browser answered ...}
      */
-    static String failure(Throwable failure) {
+    public static String failure(Throwable failure) {
         // the most characters of a fetcher's reason that a log shows
         int most = 300;
         StringBuilder text = new StringBuilder();
@@ -1204,8 +1205,7 @@ public final class RequestSender {
                 }
             }
             hop.own().forEach(line -> headers.add(line.entry()));
-            if (crawling != null && crawling.conditions() != null
-                    && crawling.conditions().url().equals(CanonicalUrl.of(hop.url()))) {
+            if (crawling != null && crawling.conditions() != null && crawling.conditions().at().test(hop.url())) {
                 crawling.conditions().headers().forEach((name, value) -> headers.add(header(name, value)));
             }
             if (cookies != null) {

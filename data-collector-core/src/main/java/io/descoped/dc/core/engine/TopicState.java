@@ -220,7 +220,7 @@ public final class TopicState {
      *
      * @return the position, or {@code null} when the page topic has none
      */
-    RecordPosition lastRecord() {
+    public RecordPosition lastRecord() {
         return read.get().lastRecord();
     }
 
@@ -440,7 +440,7 @@ public final class TopicState {
      * @param expectedPositions the batch's positions, in its order
      * @return the committed positions, empty if none
      */
-    Set<String> committedInFirstBatch(List<String> expectedPositions) {
+    public Set<String> committedInFirstBatch(List<String> expectedPositions) {
         if (!firstBatchSeen.compareAndSet(false, true)) {
             return Set.of();
         }

@@ -10,7 +10,7 @@ public sealed class Slot permits RecordSlot {
     /**
      * What a slot's owner is told when the writer has released slots of it.
      */
-    interface Owner {
+    public interface Owner {
         /**
          * The writer released slots of this owner.
          *

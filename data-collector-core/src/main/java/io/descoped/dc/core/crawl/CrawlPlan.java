@@ -1,4 +1,4 @@
-package io.descoped.dc.core.engine;
+package io.descoped.dc.core.crawl;
 
 import io.descoped.dc.api.error.RunFailedException;
 import io.descoped.dc.api.model.Value;
@@ -7,11 +7,6 @@ import io.descoped.dc.api.model.crawl.Crawl;
 import io.descoped.dc.api.model.crawl.SitemapSource;
 import io.descoped.dc.api.model.crawl.SitemapUrl;
 import io.descoped.dc.api.model.crawl.Within;
-import io.descoped.dc.core.crawl.CanonicalUrl;
-import io.descoped.dc.core.crawl.Fingerprint;
-import io.descoped.dc.core.crawl.RobotsRules;
-import io.descoped.dc.core.crawl.Scope;
-import io.descoped.dc.core.crawl.SitemapSeed;
 import io.descoped.dc.core.value.Values;
 
 import java.net.URI;

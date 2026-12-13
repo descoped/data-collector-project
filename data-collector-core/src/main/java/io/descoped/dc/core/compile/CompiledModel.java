@@ -6,6 +6,8 @@ import io.descoped.dc.api.plan.ModelChecks;
 import io.descoped.dc.core.api.CarryChecks;
 import io.descoped.dc.core.connector.ConnectorChecks;
 import io.descoped.dc.core.connector.ConnectorProviders;
+import io.descoped.dc.core.crawl.CrawlChecks;
+import io.descoped.dc.core.crawl.CrawlCodes;
 import io.descoped.dc.core.fetch.FetcherProviders;
 import io.descoped.dc.core.journey.JourneyChecks;
 import io.descoped.dc.core.journey.JourneyCodes;

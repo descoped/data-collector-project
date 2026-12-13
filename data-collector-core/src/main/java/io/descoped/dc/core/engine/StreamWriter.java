@@ -170,7 +170,7 @@ public final class StreamWriter {
      * @throws InterruptedException  when the thread is interrupted while it waits for a record
      * @throws IllegalStateException when the page topic cannot be read to the record
      */
-    void readPages(UUID from, UUID to, Consumer<StoredMessage> each) throws InterruptedException {
+    public void readPages(UUID from, UUID to, Consumer<StoredMessage> each) throws InterruptedException {
         contentStore.read(topic + PageTopic.SUFFIX, from, to, each);
     }
 
@@ -353,7 +353,7 @@ public final class StreamWriter {
      * @param key     the content key
      * @param content the record
      */
-    void storeRecord(Slot slot, String key, byte[] content) {
+    public void storeRecord(Slot slot, String key, byte[] content) {
         contentStore.bufferDocument(topic, slot.position(), key, content, null);
         slot.stored();
     }
@@ -367,7 +367,7 @@ public final class StreamWriter {
      * @throws InterruptedException  when the thread is interrupted while it waits for a record
      * @throws IllegalStateException when the page topic cannot be read to the position
      */
-    void readPages(String position, BiConsumer<String, Function<String, byte[]>> each) throws InterruptedException {
+    public void readPages(String position, BiConsumer<String, Function<String, byte[]>> each) throws InterruptedException {
         contentStore.read(topic + PageTopic.SUFFIX, position, each);
     }
 
@@ -381,7 +381,7 @@ public final class StreamWriter {
      * @throws InterruptedException  when the thread is interrupted while it waits for a message
      * @throws IllegalStateException when the topic cannot be read to the position
      */
-    void read(String other, String position, BiConsumer<String, Function<String, byte[]>> each)
+    public void read(String other, String position, BiConsumer<String, Function<String, byte[]>> each)
             throws InterruptedException {
         contentStore.read(other, position, each);
     }
@@ -392,7 +392,7 @@ public final class StreamWriter {
      * @param other the topic
      * @return the position, or {@code null} when it has none
      */
-    String lastPosition(String other) {
+    public String lastPosition(String other) {
         return contentStore.lastPosition(other);
     }
 }

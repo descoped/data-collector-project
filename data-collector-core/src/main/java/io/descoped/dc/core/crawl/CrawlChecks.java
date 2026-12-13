@@ -1,4 +1,4 @@
-package io.descoped.dc.core.compile;
+package io.descoped.dc.core.crawl;
 
 import io.descoped.dc.api.model.Function;
 import io.descoped.dc.api.model.Specification;
@@ -12,8 +12,6 @@ import io.descoped.dc.api.model.crawl.Within;
 import io.descoped.dc.api.model.journey.Journey;
 import io.descoped.dc.api.plan.Diagnostic;
 import io.descoped.dc.api.plan.StepAddress;
-import io.descoped.dc.core.crawl.CanonicalUrl;
-import io.descoped.dc.core.crawl.Scope;
 import io.descoped.dc.core.document.DocumentKind;
 import io.descoped.dc.core.value.HiddenValues;
 
@@ -32,7 +30,7 @@ import java.util.stream.Collectors;
  * canonical URL, the region of the links it follows is a query of css, and it keeps kinds dc tells. A value is checked against the scope when the text writes it whole, and against the scope only when every
  * {@code within} and {@code except} is written whole: a value a parameter fills is checked when the run starts.
  */
-final class CrawlChecks {
+public final class CrawlChecks {
 
     private static final String PREFIX = "prefix";
     private static final String CSS = "css";
@@ -64,7 +62,7 @@ final class CrawlChecks {
      * @param model the model
      * @return the errors, crawl by crawl in the order of its lines; empty when the model has no crawl
      */
-    static List<Diagnostic> check(Specification model) {
+    public static List<Diagnostic> check(Specification model) {
         CrawlChecks checks = new CrawlChecks(model);
         for (Function function : model.functions().values()) {
             if (function instanceof Crawl crawl) {

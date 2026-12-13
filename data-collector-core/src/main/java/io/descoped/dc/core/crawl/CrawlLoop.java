@@ -1,4 +1,4 @@
-package io.descoped.dc.core.engine;
+package io.descoped.dc.core.crawl;
 
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.fasterxml.jackson.databind.node.ObjectNode;
@@ -12,23 +12,27 @@ import io.descoped.dc.api.model.api.Method;
 import io.descoped.dc.api.model.api.Request;
 import io.descoped.dc.api.model.api.StatusRange;
 import io.descoped.dc.api.model.crawl.FollowLinks;
-import io.descoped.dc.core.crawl.CanonicalUrl;
-import io.descoped.dc.core.crawl.CommitRecord;
-import io.descoped.dc.core.crawl.CrawlEntry;
-import io.descoped.dc.core.crawl.CrawlMark;
-import io.descoped.dc.core.crawl.CrawlRecord;
-import io.descoped.dc.core.crawl.CrawlReplay;
-import io.descoped.dc.core.crawl.EarlierCrawl;
-import io.descoped.dc.core.crawl.Frontier;
-import io.descoped.dc.core.crawl.HtmlLinks;
-import io.descoped.dc.core.crawl.LinkFilter;
-import io.descoped.dc.core.crawl.Links;
-import io.descoped.dc.core.crawl.RobotsRules;
-import io.descoped.dc.core.crawl.RobotsTxt;
-import io.descoped.dc.core.crawl.SitemapReport;
-import io.descoped.dc.core.crawl.SitemapSeed;
 import io.descoped.dc.core.document.DocumentKind;
 import io.descoped.dc.core.document.ResponseRefusedException;
+import io.descoped.dc.core.engine.AcceptDefaults;
+import io.descoped.dc.core.engine.Doc;
+import io.descoped.dc.core.engine.EngineEvents;
+import io.descoped.dc.core.engine.EntryLimit;
+import io.descoped.dc.core.engine.Fetched;
+import io.descoped.dc.core.engine.MarkValues;
+import io.descoped.dc.core.engine.PageRecord;
+import io.descoped.dc.core.engine.PageTopic;
+import io.descoped.dc.core.engine.QueryRunner;
+import io.descoped.dc.core.engine.RecordPosition;
+import io.descoped.dc.core.engine.RecordSlot;
+import io.descoped.dc.core.engine.Rehearsal;
+import io.descoped.dc.core.engine.RequestSender;
+import io.descoped.dc.core.engine.RunControl;
+import io.descoped.dc.core.engine.Slot;
+import io.descoped.dc.core.engine.StartRun;
+import io.descoped.dc.core.engine.StreamWriter;
+import io.descoped.dc.core.engine.TaskGroup;
+import io.descoped.dc.core.engine.TopicState;
 import io.descoped.dc.core.http.AddressGuard;
 import io.descoped.dc.core.http.Response;
 import io.descoped.dc.core.limits.HostBlockedException;
@@ -521,8 +525,13 @@ public final class CrawlLoop implements StartRun {
             writer.document(slots.getFirst(), DOCUMENT, fetch.body(), fetch.info());
         }
         writer.done(slots.getFirst());
-        rehearsal.crawled(new Rehearsal.Crawled(crawlRecord, fetch.directives().noindex(),
-                fetch.directives().nofollow()));
+        Links links = crawlRecord.links();
+        rehearsal.crawled(new Rehearsal.Crawled(crawlRecord.entry().url(), crawlRecord.entry().depth(),
+                crawlRecord.outcome().label(), crawlRecord.status(), crawlRecord.kind(), crawlRecord.code(),
+                fetch.directives().noindex(), fetch.directives().nofollow(), crawlRecord.overridden(),
+                links == null ? null : links.total(),
+                links == null ? List.of() : links.listed().stream()
+                        .map(link -> new Rehearsal.Crawled.Link(link.url(), link.fate().label())).toList()));
     }
 
     // the robots.txt of each origin of the scope, before anything else is sent
@@ -803,7 +812,8 @@ public final class CrawlLoop implements StartRun {
             return null;
         }
         String finalUrl = before.kept().finalUrl();
-        return new RequestSender.Conditions(finalUrl == null ? entry.url() : finalUrl, headers);
+        String url = finalUrl == null ? entry.url() : finalUrl;
+        return new RequestSender.Conditions(url, headers, hop -> url.equals(CanonicalUrl.of(hop)));
     }
 
     // a header value dc can send: printable ASCII
