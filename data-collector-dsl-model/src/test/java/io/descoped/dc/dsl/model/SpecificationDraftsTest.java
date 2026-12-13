@@ -8,6 +8,8 @@ import io.descoped.dc.api.draft.LoginOption;
 import io.descoped.dc.api.draft.Paging;
 import io.descoped.dc.api.draft.Resource;
 import io.descoped.dc.api.model.Secret;
+import io.descoped.dc.api.plan.Diagnostic;
+import io.descoped.dc.api.plan.ModelChecks;
 import io.descoped.dc.api.model.Specification;
 import io.descoped.dc.api.model.Template;
 import io.descoped.dc.api.model.api.Feed;
@@ -69,7 +71,7 @@ class SpecificationDraftsTest {
                 new LoginOption.MutualTls("tls")), List.of());
         Draft draft = SpecificationDrafts.draft(outline, new DraftChoices("EVERY-PAGING", "every-paging"));
         assertEquals(List.of(DraftCodes.NO_SERVICE, DraftCodes.NO_ISSUER, DraftCodes.LOGIN_NOT_WRITTEN,
-                DraftCodes.NO_VERSION, DraftCodes.NO_VERSION, DraftCodes.NO_PAGE_SIZE, DraftCodes.NO_VERSION,
+                DraftCodes.RENAMED, DraftCodes.NO_VERSION, DraftCodes.NO_VERSION, DraftCodes.NO_PAGE_SIZE, DraftCodes.NO_VERSION,
                 DraftCodes.NO_VERSION, DraftCodes.LINK_HEADER, DraftCodes.NO_VERSION, DraftCodes.NO_PAGING),
                 draft.codes());
         assertGolden(draft, "every-paging");
@@ -167,6 +169,38 @@ class SpecificationDraftsTest {
         assertPrints(draft);
         PrintResult printed = SpecificationPrinter.print(draft.specification(), BuiltIn.LANGUAGE, draft.notes());
         assertTrue(printed.text().contains("onU+00A0hold"), printed.text());
+    }
+
+    // a parameter of the draft is never named key or as a setting of a task, and never as the paging value of a feed
+    @Test
+    void aParameterIsNeverNamedAsTheModelReservesOrAsAFeedsPagingValue() {
+        ItemShape item = new ItemShape("item", List.of(), List.of(List.of("id")), Found.DECLARED, List.of("v"),
+                Found.DECLARED, null);
+        List<Resource> resources = List.of(
+                new Resource("users", "/users", List.of(), item, new Paging.NextLink(List.of("next"), Found.BY_NAME),
+                        null, new Changes.NoChanges(), List.of(), List.of(), List.of(), List.of()),
+                new Resource("numbered", "/numbered", List.of(), item, new Paging.PageNumber("page", 1, Found.BY_NAME),
+                        null, new Changes.NoChanges(), List.of(), List.of(), List.of(), List.of()),
+                pathed("settings", "/settings/{key}/items", "key"),
+                pathed("limits", "/limits/{limit}/items", "limit"),
+                pathed("links", "/links/{link}/items", "link"),
+                pathed("pages", "/pages/{page}/items", "page"));
+        ApiOutline outline = new ApiOutline("t", "OpenAPI 3.1.0", "https://api.example.test", List.of(), resources,
+                List.of(new LoginOption.ApiKey("key", "header", "X-Api-Key")), List.of());
+
+        Draft draft = SpecificationDrafts.draft(outline, new DraftChoices("RESERVED", null));
+
+        assertEquals(List.of(), ModelChecks.check(draft.specification()).stream().filter(Diagnostic::isError)
+                .toList());
+        assertTrue(draft.codes().contains(DraftCodes.RENAMED), draft.codes()::toString);
+        assertPrints(draft);
+    }
+
+    private static Resource pathed(String name, String path, String parameter) {
+        ItemShape item = new ItemShape("item", List.of(), List.of(List.of("id")), Found.DECLARED, List.of("v"),
+                Found.DECLARED, null);
+        return new Resource(name, path, List.of(parameter), item, new Paging.NoPaging(), null,
+                new Changes.NoChanges(), List.of(), List.of(), List.of(), List.of());
     }
 
     private static void assertPrints(Draft draft) {

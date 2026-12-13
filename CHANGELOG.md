@@ -830,6 +830,10 @@ A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2
 - A draft whose API document has a no-break space, a thin space or another character that does not show in an
   enumerated value, a name or a path is printed, with the character written as its code (`U+00A0`) in the comments.
   It failed with `print.note-line` and the draft command ended with status 3 and no text.
+- A draft no longer names a parameter `key`, `limit`, `read-ahead`, `debug` or `previous`, nor after the paging value
+  (`link`, `page`, `offset`) of a feed it drafted: a path parameter such as `{key}`, or a security scheme named `key`,
+  is renamed with a `draft.renamed` warning. The draft failed its own check with `check.reserved-name` or
+  `check.name-taken`.
 
 ### Security
 
