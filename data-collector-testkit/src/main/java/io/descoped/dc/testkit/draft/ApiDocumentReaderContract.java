@@ -113,6 +113,10 @@ public abstract class ApiDocumentReaderContract {
 
     @Test
     void anOutlineHoldsNamesNotText() throws ApiDocumentException {
+        // what a command lists to a terminal shows as well
+        List<String> listed = new ArrayList<>();
+        texts(reader().resources(document()), "resources", listed);
+        assertEquals(List.of(), listed);
         for (String resource : reader().resources(document())) {
             List<String> breaks = new ArrayList<>();
             texts(reader().read(document(), List.of(resource)), "outline", breaks);

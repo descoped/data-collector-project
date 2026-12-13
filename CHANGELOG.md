@@ -834,6 +834,10 @@ A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2
   (`link`, `page`, `offset`) of a feed it drafted: a path parameter such as `{key}`, or a security scheme named `key`,
   is renamed with a `draft.renamed` warning. The draft failed its own check with `check.reserved-name` or
   `check.name-taken`.
+- The `odata` reader lists no entity set whose name does not show (a line break, an escape sequence in an XML 1.1
+  document, a direction mark), as the `openapi` reader lists no such path. The draft command printed such a name to the
+  terminal as it was, and a line break in it listed a resource the document does not have. The contract of a reader of
+  API documents holds the list of resources to the same rule as the outline.
 
 ### Security
 
