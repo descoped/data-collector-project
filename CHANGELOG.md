@@ -737,6 +737,10 @@ A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2
 
 ### Fixed
 
+- The failure of a plug-in's fetcher, browser session or connector walk reaches `GET /health` (`failure-cause`) and
+  the server's log by its class, and by the reason of a `FetchFailedException` or a `WalkFailedException`, as the
+  plug-in API says. It carried the message of every cause, which may hold a URL's query, a value or a part of a
+  document.
 - A connector's `Ask.head` is signed and proven as the `HEAD` it is: a signer's `SignedRequest.method()` and a DPoP
   proof's `htm` said `GET`, so a signed source or a `bind dpop` resource refused every one. A `HEAD` answer is not read
   for its size either, so `blocked when body under` no longer blocks the host on a `200` with no body.

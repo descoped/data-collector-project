@@ -595,8 +595,11 @@ public final class RequestSender {
                 text.append(" <- ");
             }
             text.append(cause.getClass().getName());
-            if (cause instanceof FetchFailedException fetcher && fetcher.reason() != null) {
-                String reason = fetcher.reason().replaceAll("\\p{Cntrl}", " ").strip();
+            // a failure of a plug-in is told by dc: its message is what dc may say of it
+            String reason = cause instanceof FetchFailedException fetcher ? fetcher.reason()
+                    : cause instanceof PlugInFailure ? cause.getMessage() : null;
+            if (reason != null) {
+                reason = reason.replaceAll("\\p{Cntrl}", " ").strip();
                 text.append(": ").append(reason.length() > most ? reason.substring(0, most) + "..." : reason);
             }
         }
@@ -2120,7 +2123,7 @@ public final class RequestSender {
                     // the fetcher read more of the document than dc takes: as a body of http over the most
                     throw refused(ResponseRefusedException.tooLarge(most(), bound()), hop);
                 }
-                throw unchecked(e.getCause());
+                throw plugIn(fetching.fetcher(), e.getCause());
             }
             if (fetched == null) {
                 throw new RunFailedException("The fetcher " + fetching.fetcher() + " gave nothing");
@@ -2195,6 +2198,19 @@ public final class RequestSender {
                 file.claim();
             }
             return file;
+        }
+
+        // the failure of a fetcher: what dc tells of it, never its message, which may hold a URL's query, a part of the
+        // document or a value of the configuration, and which would reach the log and /health as a cause. What dc's
+        // own code throws to the fetcher goes on as it is
+        private static RuntimeException plugIn(String fetcher, Throwable throwable) {
+            if (throwable instanceof Error error) {
+                throw error;
+            }
+            if (throwable instanceof RuntimeException failure && PlugInFailure.dcs(failure)) {
+                return failure;
+            }
+            return PlugInFailure.of("The fetcher " + fetcher, failure(throwable));
         }
 
         private static RuntimeException unchecked(Throwable throwable) {

@@ -14,6 +14,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.io.TempDir;
 
+import java.io.PrintWriter;
+import java.io.StringWriter;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
@@ -427,6 +429,24 @@ class FetchAttemptsTest {
         assertEquals(5, written.calls().size());
         assertEquals(1, written.opens());
         assertEquals(1, written.closes());
+    }
+
+    // the message of another library's exception may hold a URL's query, a part of a document or a value: the run's
+    // failure, which GET /health and the server's log print whole, tells the class of the fetcher's failure and
+    // keeps neither its message nor the exception as a cause
+    @Test
+    @Timeout(60)
+    void thatTheMessageOfAFetchersFailureIsNotInTheRunsFailure() throws Exception {
+        String marker = "MARKER-" + UUID.randomUUID();
+        Outcome outcome = run(page("breaks = 'https://files.example.test/doc?sig=" + marker + "'", "", ""),
+                journalName(), Map.of());
+
+        assertNotNull(outcome.failure(), "the run fails");
+        StringWriter trace = new StringWriter();
+        outcome.failure().printStackTrace(new PrintWriter(trace));
+        assertFalse(trace.toString().contains(marker), trace.toString());
+        assertTrue(trace.toString().contains("The fetcher scripted failed with java.io.IOException"),
+                trace.toString());
     }
 
     // a fetcher its provider cannot open fails the request at once: it is not opened again for another attempt

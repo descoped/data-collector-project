@@ -35,6 +35,7 @@ import io.descoped.dc.core.engine.MarkValues;
 import io.descoped.dc.core.engine.PageRecord;
 import io.descoped.dc.core.engine.PageTopic;
 import io.descoped.dc.core.engine.Places;
+import io.descoped.dc.core.engine.PlugInFailure;
 import io.descoped.dc.core.engine.RecordPosition;
 import io.descoped.dc.core.engine.RequestBodies;
 import io.descoped.dc.core.engine.RequestSender;
@@ -183,6 +184,9 @@ public final class WalkLoop implements StartRun {
     private final Set<String> hiddenTexts = ConcurrentHashMap.newKeySet();
     // the first refusal of the walk, or the limit reached: it refuses every call after it, and ends the run
     private final AtomicReference<RuntimeException> stop = new AtomicReference<>();
+    // what dc threw to the walk that is not of its own classes: a failure of a request, a refused call
+    private final Set<Throwable> madeHere = Collections.synchronizedSet(Collections.newSetFromMap(
+            new IdentityHashMap<>()));
     // the groups of work the walk made and did not close yet, and how many it left open
     private final Set<Tasks> openGroups = ConcurrentHashMap.newKeySet();
     private final AtomicLong groupsMade = new AtomicLong();
@@ -271,7 +275,7 @@ public final class WalkLoop implements StartRun {
         RuntimeException stopped = stop.get();
         if (stopped != null) {
             if (failure != null && failure != stopped) {
-                stopped.addSuppressed(failure);
+                stopped.addSuppressed(told(failure));
             }
             failure = stopped;
         }
@@ -284,7 +288,7 @@ public final class WalkLoop implements StartRun {
             LOG.warn("The walk of {} failed: {}", connector.id(), failure(failure));
         }
         if (failure != null) {
-            throw failure;
+            throw told(failure);
         }
         if (groupsLeftOpen.get() > 0) {
             throw ConnectorRefusedException.of(ConnectorCodes.OPEN_GROUP, "The walk of " + connector.id()
@@ -340,6 +344,20 @@ public final class WalkLoop implements StartRun {
         if (stopped != null) {
             throw stopped;
         }
+    }
+
+    // a failure dc made, which is told as it is, though its class is the JDK's
+    private <E extends RuntimeException> E madeByDc(E failure) {
+        madeHere.add(failure);
+        return failure;
+    }
+
+    // the failure of the walk as the run ends with it: what the connector threw is told by its class and its reason,
+    // never by its message or its causes, which may hold a part of the source's document; what dc threw to it goes on
+    private RuntimeException told(RuntimeException failure) {
+        boolean plugIn = failure instanceof WalkFailedException
+                || !PlugInFailure.dcs(failure) && !madeHere.contains(failure);
+        return plugIn ? PlugInFailure.of("The walk of " + connector.id(), failure(failure)) : failure;
     }
 
     // what a log may say of a walk's failure: the class of each cause, and the connector's reason
@@ -564,8 +582,8 @@ public final class WalkLoop implements StartRun {
                 return null;
             }
             if (!written.contains(value)) {
-                throw new IllegalArgumentException(THE_CONNECTOR + connector.id() + " fills a value that is not"
-                        + " one of its block");
+                throw madeByDc(new IllegalArgumentException(THE_CONNECTOR + connector.id() + " fills a value that is not"
+                        + " one of its block"));
             }
             String text = values.fillPublic(value, parameters, "the block of " + connector.id());
             if (text != null && !text.isEmpty() && hides(value)) {
@@ -629,9 +647,15 @@ public final class WalkLoop implements StartRun {
             Request request = new Request(connector.id(), List.of(), post ? Method.POST : Method.GET, url,
                     login, null, null, headers, null, null, login == null ? ANSWERS_WITHOUT_LOGIN : ANSWERS,
                     List.of());
-            Fetched fetched = sender.sendForConnector(request, variables, hidden, hiddenHeaders,
-                    Ask.HEAD.equals(ask.method()), post ? RequestBodies.raw(ask.body(), ask.contentType()) : null,
-                    toFile);
+            Fetched fetched;
+            try {
+                fetched = sender.sendForConnector(request, variables, hidden, hiddenHeaders,
+                        Ask.HEAD.equals(ask.method()), post ? RequestBodies.raw(ask.body(), ask.contentType()) : null,
+                        toFile);
+            } catch (RuntimeException e) {
+                // dc's own failure of the request, whatever its class: its message is dc's, made masked
+                throw madeByDc(e);
+            }
             if (Thread.interrupted()) {
                 fetched.deleteFile();
                 throw new InterruptedException();
@@ -865,7 +889,7 @@ public final class WalkLoop implements StartRun {
         @Override
         public Optional<String> configuration(String configurationKey) {
             if (configurationKey == null || configurationKey.isBlank()) {
-                throw new IllegalArgumentException("A key of a connector's configuration is blank");
+                throw madeByDc(new IllegalArgumentException("A key of a connector's configuration is blank"));
             }
             String full = "data.collector.connector." + connector.feature() + "." + configurationKey;
             return configuration.contains(full) ? Optional.ofNullable(configuration.get(full)) : Optional.empty();
@@ -945,7 +969,7 @@ public final class WalkLoop implements StartRun {
 
         private void open(String contentKey) {
             if (done.get()) {
-                throw new IllegalStateException("The place of the stream is done: nothing more is stored there");
+                throw madeByDc(new IllegalStateException("The place of the stream is done: nothing more is stored there"));
             }
             requireNotStopped();
             try {
@@ -957,8 +981,8 @@ public final class WalkLoop implements StartRun {
 
         private WalkAnswer own(Answer answer) {
             if (!(answer instanceof WalkAnswer own) || own.loop() != WalkLoop.this) {
-                throw new IllegalArgumentException(THE_CONNECTOR + connector.id() + " stores an answer dc did not"
-                        + " give its walk");
+                throw madeByDc(new IllegalArgumentException(THE_CONNECTOR + connector.id() + " stores an answer dc did not"
+                        + " give its walk"));
             }
             return own;
         }
@@ -1005,7 +1029,7 @@ public final class WalkLoop implements StartRun {
 
         private void check(String contentKey, Answer answer) {
             if (done.get()) {
-                throw new IllegalStateException("The place of the stream is done: nothing more is stored there");
+                throw madeByDc(new IllegalStateException("The place of the stream is done: nothing more is stored there"));
             }
             requireNotStopped();
             try {
@@ -1014,8 +1038,8 @@ public final class WalkLoop implements StartRun {
                 throw stopWith(e);
             }
             if (answer != null && (!(answer instanceof WalkAnswer own) || own.loop() != WalkLoop.this)) {
-                throw new IllegalArgumentException(THE_CONNECTOR + connector.id() + " stores an answer dc did not"
-                        + " give its walk");
+                throw madeByDc(new IllegalArgumentException(THE_CONNECTOR + connector.id() + " stores an answer dc did not"
+                        + " give its walk"));
             }
         }
     }
@@ -1114,7 +1138,7 @@ public final class WalkLoop implements StartRun {
                 bytes = file == null ? body().length : Files.size(file);
             } catch (IOException e) {
                 fetched.deleteFile();
-                throw new UncheckedIOException(e);
+                throw madeByDc(new UncheckedIOException(e));
             }
             this.size = bytes;
         }
@@ -1160,7 +1184,7 @@ public final class WalkLoop implements StartRun {
         public Answer part(int index) {
             Objects.checkIndex(index, parts());
             if (closed.get()) {
-                throw new IllegalStateException("The download is closed");
+                throw madeByDc(new IllegalStateException("The download is closed"));
             }
             long most = Math.max(1, maxBodyBytes);
             long from = index * most;
@@ -1178,7 +1202,7 @@ public final class WalkLoop implements StartRun {
                         }
                     }
                 } catch (IOException e) {
-                    throw new UncheckedIOException(e);
+                    throw madeByDc(new UncheckedIOException(e));
                 }
             }
             return new WalkAnswer(status(), headers, bytes, fetched.info());
@@ -1207,8 +1231,8 @@ public final class WalkLoop implements StartRun {
         @Override
         public void fork(Work work) {
             if (Thread.currentThread() != owner || closed) {
-                throw new IllegalStateException("A group of work is forked into by the thread that made it, until it"
-                        + " is closed");
+                throw madeByDc(new IllegalStateException("A group of work is forked into by the thread that made it, until it"
+                        + " is closed"));
             }
             requireNotStopped();
             control.check();
@@ -1242,7 +1266,7 @@ public final class WalkLoop implements StartRun {
         @Override
         public void join() throws InterruptedException {
             if (Thread.currentThread() != owner) {
-                throw new IllegalStateException("A group of work is joined by the thread that made it");
+                throw madeByDc(new IllegalStateException("A group of work is joined by the thread that made it"));
             }
             group.join();
         }
