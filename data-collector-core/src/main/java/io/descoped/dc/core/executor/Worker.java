@@ -167,10 +167,12 @@ public class Worker {
             throw new ParameterException(e.getMessage(), e);
         }
         try {
+            // a run also writes the topic's page topic, which is a topic name too
+            ContentTopics.requireValid(TopicState.pageTopic(topic));
             return ContentTopics.requireValid(topic);
         } catch (IllegalArgumentException _) {
             throw new ParameterException("The topic, filled in with the values of the parameters, is not a topic name:"
-                    + " 1 to 100 of A-Z a-z 0-9 _ . -, starting with a letter or a digit", null);
+                    + " 1 to 94 of A-Z a-z 0-9 _ . -, starting with a letter or a digit", null);
         }
     }
 

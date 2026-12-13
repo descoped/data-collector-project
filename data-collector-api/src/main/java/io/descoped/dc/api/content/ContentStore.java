@@ -23,7 +23,9 @@ import java.util.function.Function;
  *     again replaces the content and adds a manifest entry. A missing position, content key or content is refused
  *     with a {@link NullPointerException}, and nothing is buffered; so is an entry without its request. A document or a
  *     page document without a request is a record dc writes itself: its manifest entry has the resource type
- *     {@code record}, and no URL, kind, size, SHA-256 or HTTP info.</li>
+ *     {@code record}, and no URL, kind, size, SHA-256 or HTTP info. The content key {@value MetadataContent#CONTENT_KEY}
+ *     is the store's own, for the manifest it writes at publish: a document under it is refused with an
+ *     {@link IllegalArgumentException}, and nothing is buffered.</li>
  *     <li>{@link #publish} writes positions in the order given and drops their buffers. A position with nothing
  *     buffered, or named twice, is refused with an {@link IllegalArgumentException} before anything is written. A
  *     position that breaks the {@link #limits() limits} is refused when its write is checked: the writes before it

@@ -24,10 +24,12 @@ import org.slf4j.LoggerFactory;
 
 import java.math.RoundingMode;
 import java.text.DecimalFormat;
+import java.text.DecimalFormatSymbols;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -309,7 +311,7 @@ public class HealthWorkerMonitor implements EngineObserver {
     private RequestInfo requestInfo(RunEvent.Settings settings, long started) {
         long now = System.currentTimeMillis();
         Float averageRequestPerSecond = HealthResourceUtils.divide(completedRequestCountRef.get(), (now - started) / 1000);
-        DecimalFormat df = new DecimalFormat("#.##");
+        DecimalFormat df = new DecimalFormat("#.##", DecimalFormatSymbols.getInstance(Locale.ROOT));
         df.setRoundingMode(RoundingMode.UP);
         averageRequestPerSecond = Float.parseFloat(df.format(averageRequestPerSecond));
 

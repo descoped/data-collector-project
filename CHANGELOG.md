@@ -749,6 +749,26 @@ A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2
   every handshake.
 - The address guard refuses the IPv6 metadata addresses of Google Cloud (`fd20:ce::254`) and Oracle Cloud
   (`fd00:c1::a9fe:a9fe`) for a host the text writes too, as it refuses `169.254.169.254`.
+- The store of host state `postgres` no longer fails an update (SQL state 24000) when another instance deletes the key's
+  row while it waits for the row's lock: a run waiting for a refresh token's renewal lock failed with "cannot renew its
+  token" when the holder gave the lock back at that moment, and a host fell to the safe share after an operator's
+  `DELETE /limits/<host>`.
+- A document stored under the content key `manifest.json` is refused (a `store` whose key is that, an item named so)
+  and fails the run: before, the manifest dc writes under that key replaced the document in both content stores, and
+  the position was published without it and with no error.
+- `PUT /tasks` answers 400 for a topic of 95 to 100 characters: before, it started the task and every run of it failed,
+  because its page topic (the topic and `-pages`) is not a topic name. A task's topic has at most 94 characters.
+- An integrity check that fails ends `FAILED` and its topic can be checked again: before, it ended `CLOSED` with the
+  counts of what it had indexed, or stayed `RUNNING` until the server restarted (the index's database full).
+- The integrity check indexes every position a store takes, up to 2000 bytes: before, a topic with a position over 493
+  bytes could not be checked.
+- The summaries of an integrity check, a recovery and a worker's `/health` no longer fail under a language that writes
+  a decimal comma (`nb_NO`, `de_DE`), which failed every check with a `NumberFormatException`.
+- The operations guide no longer tells an operator to recover a connector's topic: a connector may write a position
+  again in a later pass, and recovery would cut the topic at the first repeat.
+- A task is refused (409) on a topic that an integrity check or a recovery holds, and a check or a recovery on a topic
+  that a running task writes or compares with: before, the task could write to a recovery's target beside it, or a
+  recrawl could close the consumer a check reads the topic with.
 - The test kit's simulated sources answer at once on Linux: an answer's head and body went out as two small
   writes, and the second waited for the client's delayed ACK, 40 ms, which the host limiter took for a slow host.
 - A feed that a list calls after its items, read ahead, no longer fails the run when its first page is complete while

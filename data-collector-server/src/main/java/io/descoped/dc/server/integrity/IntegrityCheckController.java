@@ -161,6 +161,11 @@ public class IntegrityCheckController implements Controller {
         }
 
         IntegrityCheckJobSummary.Summary summary = service.getJobSummary(topic);
+        // a check that failed before it wrote its report has none
+        if (summary == null || summary.reportPath == null || summary.reportId == null) {
+            exchange.setStatusCode(404);
+            return;
+        }
         Path summaryReportFilePath = summary.reportPath.resolve(topic + ".json");
 
         if (!summaryReportFilePath.toFile().exists()) {

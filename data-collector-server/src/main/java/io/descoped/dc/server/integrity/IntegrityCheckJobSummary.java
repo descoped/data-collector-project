@@ -8,9 +8,11 @@ import io.descoped.dc.api.health.HealthResourceUtils;
 import java.math.RoundingMode;
 import java.nio.file.Path;
 import java.text.DecimalFormat;
+import java.text.DecimalFormatSymbols;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
@@ -23,6 +25,7 @@ public class IntegrityCheckJobSummary {
 
     private final AtomicReference<String> topic = new AtomicReference<>();
     private final AtomicBoolean running = new AtomicBoolean();
+    private final AtomicBoolean failed = new AtomicBoolean();
     private final AtomicLong started = new AtomicLong();
     private final AtomicLong ended = new AtomicLong();
     private final AtomicReference<String> firstPosition = new AtomicReference<>();
@@ -55,6 +58,12 @@ public class IntegrityCheckJobSummary {
     IntegrityCheckJobSummary setEnded() {
         ended.set(Instant.now().toEpochMilli());
         running.set(false);
+        return this;
+    }
+
+    // the check ended before it indexed the topic's last message, or could not write its report
+    IntegrityCheckJobSummary setFailed() {
+        failed.set(true);
         return this;
     }
 
@@ -143,6 +152,7 @@ public class IntegrityCheckJobSummary {
         return new Summary(
                 topic.get(),
                 running.get(),
+                failed.get(),
                 started.get(),
                 ended.get(),
                 firstPosition.get(),
@@ -243,6 +253,7 @@ public class IntegrityCheckJobSummary {
          *
          * @param topic               the topic
          * @param running             whether the check runs
+         * @param failed              whether it ended without checking the topic to its last message
          * @param started             when it started, in epoch milliseconds
          * @param ended               when it ended, in epoch milliseconds
          * @param firstPosition       the first position
@@ -254,11 +265,11 @@ public class IntegrityCheckJobSummary {
          * @param reportPath          where the report is written
          * @param reportId            the report's id
          */
-        public Summary(String topic, boolean running, long started, long ended,
+        public Summary(String topic, boolean running, boolean failed, long started, long ended,
                        String firstPosition, String lastPosition, String currentPosition, long checkedPositions,
                        long duplicatePositions, long affectedPositions, Path reportPath, String reportId) {
             this.topic = topic;
-            this.status = running ? "RUNNING" : "CLOSED";
+            this.status = running ? "RUNNING" : failed ? "FAILED" : "CLOSED";
             this.started = Instant.ofEpochMilli(started).toString();
             this.ended = Instant.ofEpochMilli(ended).toString();
             long ran = (running ? System.currentTimeMillis() : ended) - started;
@@ -272,7 +283,7 @@ public class IntegrityCheckJobSummary {
             this.reportPath = reportPath;
             this.reportId = reportId;
 
-            DecimalFormat df = new DecimalFormat("#.##");
+            DecimalFormat df = new DecimalFormat("#.##", DecimalFormatSymbols.getInstance(Locale.ROOT));
             df.setRoundingMode(RoundingMode.UP);
             this.averageCheckedPositionsPerSecond = Float.parseFloat(df.format(
                     HealthResourceUtils.divide(checkedPositions * 1000, ran)));

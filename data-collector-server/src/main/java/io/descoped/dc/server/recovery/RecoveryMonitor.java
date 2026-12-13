@@ -6,7 +6,9 @@ import io.descoped.dc.api.health.HealthResourceUtils;
 import java.math.RoundingMode;
 import java.nio.file.Path;
 import java.text.DecimalFormat;
+import java.text.DecimalFormatSymbols;
 import java.time.Instant;
+import java.util.Locale;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
@@ -283,7 +285,7 @@ public class RecoveryMonitor {
 
             long now = System.currentTimeMillis();
             Float averageRequestPerSecond = HealthResourceUtils.divide(copiedPositions, (now - started) / 1000);
-            DecimalFormat df = new DecimalFormat("#.##");
+            DecimalFormat df = new DecimalFormat("#.##", DecimalFormatSymbols.getInstance(Locale.ROOT));
             df.setRoundingMode(RoundingMode.UP);
             this.averageCopiedPositionsPerSecond = Float.parseFloat(df.format(averageRequestPerSecond));
         }

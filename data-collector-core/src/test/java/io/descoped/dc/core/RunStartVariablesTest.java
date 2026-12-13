@@ -196,6 +196,29 @@ class RunStartVariablesTest {
                 nothing.getMessage());
     }
 
+    // a run also writes the topic's page topic ("-pages" more), which is held to the same rule: a topic of 95 to 100
+    // characters was accepted and every run of it failed (dup-2)
+    @Test
+    void thatATopicWhoseRunNeedsAPageTopicThatIsNotANameIsRefused() {
+        String text = """
+                specification LONG "a long topic" {
+                  uses api 1
+
+                  topic "${name}"
+                  parameter name = "x"
+
+                  get start "https://source.test/start" {
+                  }
+                }
+                """;
+        Specification model = EngineCase.read(text);
+
+        assertEquals("a".repeat(94), Worker.topic(model, Map.of("name", "a".repeat(94)), Map.of()));
+        ParameterException tooLong = assertThrows(ParameterException.class,
+                () -> Worker.topic(model, Map.of("name", "a".repeat(95)), Map.of()));
+        assertTrue(tooLong.getMessage().contains("1 to 94"), tooLong.getMessage());
+    }
+
     // two feeds start in one run, the second after the first published 1001 and 1002: both start from the variable
     // as the run started (before, each paginate start evaluated the variables again). The first page of each has no
     // next; the second's page has no items, so only the first feed keeps a page, under its own name

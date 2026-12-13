@@ -19,6 +19,7 @@ import io.descoped.dc.server.ServerStop;
 import io.descoped.dc.server.base.health.HealthResourceFactory;
 import io.descoped.dc.server.base.spi.Service;
 import io.descoped.dc.server.content.ContentStoreComponent;
+import io.descoped.dc.server.content.TopicClaims;
 import io.descoped.dc.server.specification.RefusedSpecificationException;
 import io.descoped.dc.server.ssl.BusinessSSLResourceComponent;
 import io.descoped.dc.server.ssl.BusinessSSLResourceSupplier;
@@ -29,6 +30,7 @@ import java.nio.file.Paths;
 import java.time.Duration;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.concurrent.locks.Lock;
@@ -56,6 +58,7 @@ public class WorkerService implements Service {
     private final WorkerObserver workerObserver;
     private final Consumer<WorkerLifecycleCallback> workerLifecycleCallback;
     private final ContentStore contentStore;
+    private final TopicClaims topicClaims;
 
     /**
      * Creates the service; each specification is logged as its model dump when
@@ -104,6 +107,7 @@ public class WorkerService implements Service {
         this.workerLifecycleCallback = workerLifecycleCallback;
         this.workerObserver = new WorkerObserver(this::onWorkerStart, this::onWorkerFinish);
         this.contentStore = contentStoreComponent.getDelegate();
+        this.topicClaims = contentStoreComponent.topicClaims();
     }
 
     void onWorkerStart(WorkerObservable observable) {
@@ -149,7 +153,9 @@ public class WorkerService implements Service {
                 LOG.error("Completed worker: [{}] {}", status, observable.workerId());
             }
             workerLifecycleConsumer.ifPresent(callback -> callback.accept(new WorkerLifecycleCallback(WorkerLifecycleCallback.Kind.ON_FINISH_BEFORE_REMOVE_WORKER, workManager, observable, status)));
+            WorkManager.JobId jobId = workManager.get(observable.workerId());
             workManager.remove(observable.workerId());
+            topicClaims.release(jobId.topics);
             workerLifecycleConsumer.ifPresent(callback -> callback.accept(new WorkerLifecycleCallback(WorkerLifecycleCallback.Kind.ON_FINISH_AFTER_REMOVE_WORKER, workManager, observable, status)));
 
             healthResourceFactory.removeHealthResource(observable.workerId());
@@ -208,17 +214,16 @@ public class WorkerService implements Service {
         // the topic, filled in with the values of the parameters and a topic name, is found without a worker, so a
         // task that is refused builds nothing: no HTTP client and no certificate factory
         String topic = Worker.topic(specification, settings.parameters(), configuration.asMap());
-        if (workManager.isHeld(WorkManager.topics(topic))) {
-            LOG.warn("The specification '{}' is refused: a running task writes to its topic '{}', or compares with it",
-                    specification.id(), topic);
+        // the topic claims are the one owner of which job works on a topic, as an integrity check and a recovery claim
+        // theirs: a task on a topic one of them holds would be a second writer of a recovery's target, and a recrawl
+        // that reads a topic closes the consumer a check reads it with
+        Set<String> held = WorkManager.held(topic, settings.previous());
+        if (!topicClaims.claim(held)) {
+            LOG.warn("The specification '{}' is refused: a running task, an integrity check or a recovery works on its"
+                    + " topic '{}' or its page topic, or on the topic its previous names", specification.id(), topic);
             return null;
         }
-        // a recrawl reads the topic of an ended crawl: reading it closes its producer, which a running task writes with
-        if (workManager.isHeld(WorkManager.topics(settings.previous()))) {
-            LOG.warn("The specification '{}' is refused: a running task writes to, or compares with, the topic its"
-                    + " previous names", specification.id());
-            return null;
-        }
+        boolean running = false;
         workManager.lock(specification.id());
         try {
             Worker.WorkerBuilder workerBuilder = Worker.newBuilder()
@@ -252,9 +257,15 @@ public class WorkerService implements Service {
                 workerBuilder.useBusinessSSLResourceSupplier(businessSSLBundleSupplier.get());
             }
 
-            return workManager.run(workerBuilder.build(), settings.previous()).workerId.toString();
+            String workerId = workManager.run(workerBuilder.build(), settings.previous()).workerId.toString();
+            running = true;
+            return workerId;
         } finally {
             workManager.unlock(specification.id());
+            if (!running) {
+                // the topics are given back when the worker finishes, onWorkerFinish
+                topicClaims.release(held);
+            }
         }
     }
 

@@ -131,7 +131,7 @@ public class SequenceDbHelper {
             Iterator<CursorIterable.KeyVal<ByteBuffer>> it = dbi.iterate(txn).iterator();
             if (it.hasNext()) {
                 CursorIterable.KeyVal<ByteBuffer> next = it.next();
-                SequenceKey sequenceKey = SequenceKey.fromByteBuffer(next.key());
+                SequenceKey sequenceKey = SequenceKey.fromByteBuffers(next.key(), next.val());
                 positionAndIdVersion.compareAndSet(sequenceKey.id(), sequenceKey.position());
             }
         }
@@ -157,8 +157,7 @@ public class SequenceDbHelper {
             Iterator<CursorIterable.KeyVal<ByteBuffer>> it = dbi.iterate(txn).iterator();
             while (!canceled.get() && it.hasNext()) {
                 CursorIterable.KeyVal<ByteBuffer> next = it.next();
-                ByteBuffer keyBuffer = next.key();
-                SequenceKey sequenceKey = SequenceKey.fromByteBuffer(keyBuffer);
+                SequenceKey sequenceKey = SequenceKey.fromByteBuffers(next.key(), next.val());
 
                 // mark first position
                 if (prevSequenceKey.get() == null) {

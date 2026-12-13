@@ -13,6 +13,7 @@ import org.junit.jupiter.api.io.TempDir;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
@@ -138,6 +139,85 @@ class IntegrityCheckServiceTest {
             assertTrue(Files.readString(full).contains("\"a\""), "the duplicates are read from the report beside the summary");
             later.stop();
         } finally {
+            contentStoreComponent.close();
+        }
+    }
+
+    private static boolean awaitEnd(IntegrityCheckService service, String topic) {
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(30);
+        while (service.isJobRunning(topic) && System.nanoTime() < deadline) {
+            LockSupport.parkNanos(TimeUnit.MILLISECONDS.toNanos(50));
+        }
+        return !service.isJobRunning(topic);
+    }
+
+    // server-stores-2: LMDB's map filled up, which left the check RUNNING for ever (the topic could not be checked
+    // again before a restart); it ends FAILED, and the topic can be checked again
+    @Test
+    void thatACheckThatFailsEndsFailedAndTheTopicCanBeCheckedAgain() throws Exception {
+        DynamicConfiguration configuration = DynamicConfiguration.builder()
+                .value("data.collector.content.store", "rawdata")
+                .value("rawdata.client.provider", "memory")
+                .value("data.collector.integrity-check.timeout", "PT1S")
+                // the least a database takes: 20,000 positions of 36 characters do not fit
+                .value("data.collector.lmdb.max-bytes", "1048576")
+                .value("data.collector.lmdb.directory", "./target/integrity-check-full-map-test")
+                .build();
+        ContentStoreComponent contentStoreComponent = ContentStoreComponent.create(configuration);
+        IntegrityCheckService service = new IntegrityCheckService(configuration, contentStoreComponent);
+        try {
+            ContentStore contentStore = contentStoreComponent.getDelegate();
+            try (ContentStreamProducer producer = contentStore.contentStream().producer("full-map-topic")) {
+                for (int n = 0; n < 20_000; n++) {
+                    producer.publishBuilders(producer.builder().position(UUID.randomUUID().toString())
+                            .put("entry", "DATA".getBytes(StandardCharsets.UTF_8)));
+                }
+            }
+            assertTrue(service.createJob("full-map-topic"));
+            assertTrue(awaitEnd(service, "full-map-topic"), "the failed check no longer runs");
+
+            assertEquals("FAILED", service.getJobSummary("full-map-topic").status);
+            assertTrue(service.createJob("full-map-topic"), "the topic is checked again");
+            awaitEnd(service, "full-map-topic");
+        } finally {
+            service.stop();
+            contentStoreComponent.close();
+        }
+    }
+
+    // dup-1: a store takes a position of up to 2000 bytes, and the index held 493; a topic with a longer one could not
+    // be checked
+    @Test
+    void thatATopicWithALongPositionIsCheckedWhole() throws Exception {
+        DynamicConfiguration configuration = DynamicConfiguration.builder()
+                .value("data.collector.content.store", "rawdata")
+                .value("rawdata.client.provider", "memory")
+                .value("data.collector.integrity-check.timeout", "PT1S")
+                .value("data.collector.lmdb.max-bytes", "10485760")
+                .value("data.collector.lmdb.directory", "./target/integrity-check-long-position-test")
+                .build();
+        ContentStoreComponent contentStoreComponent = ContentStoreComponent.create(configuration);
+        IntegrityCheckService service = new IntegrityCheckService(configuration, contentStoreComponent);
+        try {
+            ContentStore contentStore = contentStoreComponent.getDelegate();
+            String longPosition = "p".repeat(600);
+            try (ContentStreamProducer producer = contentStore.contentStream().producer("long-position-topic")) {
+                for (String position : new String[]{longPosition, "short", longPosition, "\u00e5".repeat(900)}) {
+                    producer.publishBuilders(producer.builder().position(position).put("entry", "DATA".getBytes(StandardCharsets.UTF_8)));
+                }
+            }
+            assertTrue(service.createJob("long-position-topic"));
+            assertTrue(awaitEnd(service, "long-position-topic"));
+
+            IntegrityCheckJobSummary.Summary summary = service.getJobSummary("long-position-topic");
+            assertEquals("CLOSED", summary.status);
+            assertEquals(4, summary.checkedPositions);
+            assertEquals(1, summary.affectedPositions);
+            assertEquals(2, summary.duplicatePositions);
+            assertTrue(Files.readString(summary.reportPath.resolve(summary.reportId)).contains(longPosition),
+                    "the report names the long position");
+        } finally {
+            service.stop();
             contentStoreComponent.close();
         }
     }
