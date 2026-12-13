@@ -708,16 +708,17 @@ public abstract class FetcherContract {
         Fetcher fetcher = provider.open(context(admitting));
         try {
             body(fetch(fetcher, own));
+            // read before the fetcher is closed: a place given back at its close is held while the next pages wait
+            List<Asked> asked = admitting.asked();
+            assertEquals(List.of("/own.js"), asked.stream().map(request -> request.url().getPath()).toList(),
+                    "the page's script is admitted");
+            for (Asked request : asked) {
+                assertEquals(own.url(), request.page().url(), "a request is admitted for the attempt dc gave");
+                assertEquals(200, request.status(), "its answer is told, and its place given back, before the fetch"
+                        + " returns");
+            }
         } finally {
             fetcher.close();
-        }
-        List<Asked> asked = admitting.asked();
-        assertEquals(List.of("/own.js"), asked.stream().map(request -> request.url().getPath()).toList(),
-                "the page's script is admitted");
-        for (Asked request : asked) {
-            assertEquals(own.url(), request.page().url(), "a request is admitted for the attempt dc gave");
-            assertEquals(200, request.status(), "its answer is told, and its place given back, before the fetch"
-                    + " returns");
         }
         assertEquals(1, sentOwn(), "the script admitted is sent");
 

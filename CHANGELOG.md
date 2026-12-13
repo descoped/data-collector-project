@@ -822,6 +822,9 @@ A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2
 - A fetcher named `http`, which is dc's own, is refused where the kit builds its feature (`PluginCheck.assertLoads`,
   `FeatureDocuments`) as the server refuses it at start. A plug-in's tests passed it before, and the server would not
   start.
+- `FetcherContract` reads the requests of a fetcher's own, and whether each was answered, when its fetch returns,
+  not after the fetcher is closed. A fetcher that gave a place back only at its close passed, and held places at the
+  hosts of a page's scripts and styles after the page was done.
 
 ### Security
 
