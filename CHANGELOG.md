@@ -819,6 +819,9 @@ A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2
   same target after a stop, it put every position it had copied there twice.
 - SharePoint's `site-permissions items` commits the records of each bucket of gone items with the bucket. More than
   10,000 gone from one list in a pass failed every run with `connector.batch`.
+- A string that writes an escaped `${` before a `{` (`"\${{ x }}"`), or a quoted argument of a call or a signer that
+  holds `${{`, is refused with `model.escaped-placeholder` or `model.not-plain-text` at its place. It threw, so
+  `POST /specifications/validate` and `PUT /tasks` answered 500 and the check command stopped with no place.
 
 ### Security
 
