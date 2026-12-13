@@ -1,5 +1,8 @@
 package io.descoped.dc.testkit.language;
 
+import io.descoped.dc.api.fetch.FetcherContext;
+import io.descoped.dc.api.fetch.FetcherOption;
+import io.descoped.dc.api.fetch.FetcherProvider;
 import io.descoped.dc.api.model.FeatureVersion;
 import io.descoped.dc.api.query.CompiledQuery;
 import io.descoped.dc.api.query.QueryBinding;
@@ -97,6 +100,14 @@ class FeatureDocumentsTest {
         assertTrue(failed.getMessage().contains(refusal), failed.getMessage());
     }
 
+    // the server refuses a fetcher named http, dc's own: the author's tests must show the same refusal
+    @Test
+    void aFetcherNamedHttpIsRefused() {
+        IllegalStateException failed = assertThrows(IllegalStateException.class,
+                () -> FeatureDocuments.of(new Fetcher("http")));
+        assertTrue(failed.getMessage().contains("dc's own fetcher"), failed.getMessage());
+    }
+
     @Test
     void dcsFeaturesAreNamedOnce() {
         assertEquals(List.of("jq", "xpath", "regex", "css", "browser", "sharepoint"),
@@ -108,6 +119,30 @@ class FeatureDocumentsTest {
             return Files.readString(file, StandardCharsets.UTF_8);
         } catch (IOException e) {
             throw new UncheckedIOException(e);
+        }
+    }
+
+    // a fetcher whose name the test chooses
+    private record Fetcher(String name) implements FetcherProvider {
+
+        @Override
+        public FeatureVersion version() {
+            return new FeatureVersion(1, 0);
+        }
+
+        @Override
+        public String meaning() {
+            return "A made-up fetcher.";
+        }
+
+        @Override
+        public List<FetcherOption> options() {
+            return List.of();
+        }
+
+        @Override
+        public io.descoped.dc.api.fetch.Fetcher open(FetcherContext context) {
+            throw new UnsupportedOperationException();
         }
     }
 

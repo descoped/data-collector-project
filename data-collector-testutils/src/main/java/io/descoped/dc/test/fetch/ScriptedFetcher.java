@@ -402,6 +402,9 @@ public final class ScriptedFetcher implements FetcherProvider {
             }
             byte[] body = (options.get("body") instanceof String text ? text : "{}")
                     .getBytes(StandardCharsets.UTF_8);
+            if (body.length > context.maxBodyBytes()) {
+                throw new BodyTooLargeException("The scripted body is over the most of a body");
+            }
             String contentType = options.get("contentType") instanceof String type ? type : "application/json";
             Path file = null;
             if (Boolean.TRUE.equals(options.get("file"))) {

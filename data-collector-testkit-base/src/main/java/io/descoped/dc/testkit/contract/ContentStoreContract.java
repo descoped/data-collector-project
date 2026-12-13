@@ -962,10 +962,14 @@ public abstract class ContentStoreContract {
 
     /**
      * The last positions outlive the store only where the store keeps them: a second store made in the same test
-     * sees them, or sees nothing.
+     * sees them, or sees nothing. Where it does, and keeps the content, it also reads what the first one wrote
+     * through the calls a resumed run makes: the last message of a topic and of its page topic, and the page topic
+     * read to a position.
+     *
+     * @throws InterruptedException if a topic cannot be read
      */
     @Test
-    public void thatTheLastPositionsOutliveTheStoreOnlyWhereItKeepsThem() {
+    public void thatTheLastPositionsOutliveTheStoreOnlyWhereItKeepsThem() throws InterruptedException {
         try (ContentStore store = store()) {
             document(store, "1");
             store.publish(TOPIC, "1");
@@ -974,6 +978,20 @@ public abstract class ContentStoreContract {
         try (ContentStore again = store()) {
             assertEquals(keepsPositionsAfterClose() ? "1" : null, again.lastPosition(TOPIC));
             assertEquals(keepsPositionsAfterClose() ? "1" : null, again.lastPosition(PAGES));
+            if (!keepsPositionsAfterClose() || !keepsContent()) {
+                return;
+            }
+            // a resume reads the last message and the page topic, which a store may keep apart from the positions
+            List<String> read = new ArrayList<>();
+            assertTrue(again.last(TOPIC, message -> read.add(described(message, DOCUMENT))),
+                    "the last message of a topic an earlier store wrote");
+            assertTrue(again.last(PAGES, message -> read.add(described(message, "page"))),
+                    "the last record of a page topic an earlier store wrote");
+            assertEquals(List.of("1 content of 1 true", "1 a page true"), read);
+            read.clear();
+            again.read(PAGES, "1", (position, contents) -> read.add(position + " "
+                    + new String(contents.apply("page"), StandardCharsets.UTF_8)));
+            assertEquals(List.of("1 a page"), read, "the page topic read to a position an earlier store wrote");
         }
     }
 }

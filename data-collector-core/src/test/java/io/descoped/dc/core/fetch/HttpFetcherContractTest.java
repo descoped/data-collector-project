@@ -1,5 +1,6 @@
 package io.descoped.dc.core.fetch;
 
+import io.descoped.dc.api.fetch.BodyTooLargeException;
 import io.descoped.dc.api.fetch.FetchRequest;
 import io.descoped.dc.api.fetch.Fetched;
 import io.descoped.dc.api.fetch.Fetcher;
@@ -18,6 +19,7 @@ import io.descoped.dc.testkit.contract.FetcherContract;
 
 import java.io.IOException;
 import java.net.URI;
+import java.nio.file.Files;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -122,6 +124,12 @@ class HttpFetcherContractTest extends FetcherContract {
             } catch (ExecutionException e) {
                 dispose(file);
                 throw new IOException("The request failed", e.getCause());
+            }
+            // dc's own handlers count a body as it comes, in RequestSender; here the answer is held to the most once in
+            long size = file == null ? response.body().length : Files.size(file.getFile());
+            if (size > context.maxBodyBytes()) {
+                dispose(file);
+                throw new BodyTooLargeException("The body is over the most of a body");
             }
             String contentType = response.headers().firstValue("content-type").orElse(null);
             URI url = URI.create(response.url());

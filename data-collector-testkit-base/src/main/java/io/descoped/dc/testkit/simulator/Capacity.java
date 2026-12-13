@@ -154,7 +154,9 @@ public final class Capacity {
     public synchronized Answer answer(Received request) {
         Instant at = request.at();
         starts.addLast(at);
-        while (!starts.isEmpty() && Duration.between(starts.peekFirst(), at).compareTo(SECOND) >= 0) {
+        // the starts are kept as long as the burst's span, or a second for the rate
+        Duration kept = burstSpan.compareTo(SECOND) > 0 ? burstSpan : SECOND;
+        while (!starts.isEmpty() && Duration.between(starts.peekFirst(), at).compareTo(kept) >= 0) {
             starts.removeFirst();
         }
         long inBurst = starts.stream().filter(start -> Duration.between(start, at).compareTo(burstSpan) < 0).count();
@@ -172,7 +174,8 @@ public final class Capacity {
             busy++;
             return Answer.text(503, "Busy");
         }
-        if (starts.size() > rate) {
+        long inSecond = starts.stream().filter(start -> Duration.between(start, at).compareTo(SECOND) < 0).count();
+        if (inSecond > rate) {
             told++;
             headers.put(request, Map.of("Retry-After", "1"));
             return Answer.text(429, "Too many requests");

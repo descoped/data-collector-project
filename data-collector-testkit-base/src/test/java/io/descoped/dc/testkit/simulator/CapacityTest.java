@@ -56,6 +56,21 @@ class CapacityTest {
     }
 
     @Test
+    void aBurstOverMoreThanASecondIsChallenged() {
+        Capacity host = Capacity.of(10, Duration.ZERO, request -> Answer.json("{}"))
+                .burst(3, Duration.ofSeconds(10), true).rate(2);
+        for (double seconds : List.of(0.0, 1.5, 3.0)) {
+            assertEquals(200, host.answer(at(AT.plusMillis((long) (seconds * 1000)), 1)).status(), seconds + " s");
+        }
+        Received fourth = at(AT.plusMillis(4500), 1);
+        Answer challenge = host.answer(fourth);
+        assertEquals(Capacity.CHALLENGE, new String(challenge.body()), "four requests within ten seconds");
+        assertEquals(Map.of("cf-mitigated", "challenge"), host.headers(fourth));
+        assertEquals(1, host.challenged());
+        assertEquals(0, host.told(), "the rate is still counted over one second");
+    }
+
+    @Test
     void aQuotaIsSpentAndTold() {
         Capacity host = Capacity.of(10, Duration.ZERO, request -> Answer.json("{}"))
                 .quota(Quota.requests(2, Duration.ofMinutes(1), true).told());

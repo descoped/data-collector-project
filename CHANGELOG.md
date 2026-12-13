@@ -819,6 +819,21 @@ A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2
   same target after a stop, it put every position it had copied there twice.
 - SharePoint's `site-permissions items` commits the records of each bucket of gone items with the bucket. More than
   10,000 gone from one list in a pass failed every run with `connector.batch`.
+- A fetcher named `http`, which is dc's own, is refused where the kit builds its feature (`PluginCheck.assertLoads`,
+  `FeatureDocuments`) as the server refuses it at start. A plug-in's tests passed it before, and the server would not
+  start.
+- `FetcherContract` reads the requests of a fetcher's own, and whether each was answered, when its fetch returns,
+  not after the fetcher is closed. A fetcher that gave a place back only at its close passed, and held places at the
+  hosts of a page's scripts and styles after the page was done.
+- `ContentStoreContract` reads a reopened store through the calls a resumed run makes (the last message of a topic and
+  of its page topic, and the page topic read to a position), where the store keeps its last positions. A store whose
+  `last` or `read` forgot what an earlier store wrote passed, and a restart then published positions again.
+- The test kit's `Capacity.burst(count, span, header)` challenges more than `count` requests within a `span` longer
+  than a second, as its Javadoc says. It kept the starts of only the last second, so spread-out requests were never
+  challenged.
+- `FetcherContract` holds `FetcherContext.maxBodyBytes()` (`thatABodyOverTheMostIsRefused`): a fetcher that reads a body
+  over the most must throw a `BodyTooLargeException`. A fetcher that read the body whole passed, and held an answer of
+  any size in the server's heap before dc refused it. The test fetchers `files` and `scripted` stop at the most.
 
 ### Security
 

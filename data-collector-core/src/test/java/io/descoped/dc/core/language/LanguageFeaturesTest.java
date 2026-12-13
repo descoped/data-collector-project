@@ -1,5 +1,9 @@
 package io.descoped.dc.core.language;
 
+import io.descoped.dc.api.fetch.Fetcher;
+import io.descoped.dc.api.fetch.FetcherContext;
+import io.descoped.dc.api.fetch.FetcherOption;
+import io.descoped.dc.api.fetch.FetcherProvider;
 import io.descoped.dc.api.function.ArgumentType;
 import io.descoped.dc.api.function.FunctionProvider;
 import io.descoped.dc.api.function.ProvidedFunction;
@@ -98,5 +102,39 @@ class LanguageFeaturesTest {
                 () -> LanguageFeatures.of(languages, providers));
         assertEquals("A query language and a function provider give the name 'jq': a feature has one name",
                 refused.getMessage());
+    }
+
+    // what the server's start does with a plug-in's fetcher named http, dc's own: the kit's checks refuse it too
+    @Test
+    void aFetcherNamedHttpIsRefused() {
+        FetcherProvider http = new FetcherProvider() {
+            @Override
+            public String name() {
+                return "http";
+            }
+
+            @Override
+            public FeatureVersion version() {
+                return new FeatureVersion(1, 0);
+            }
+
+            @Override
+            public String meaning() {
+                return "A made-up fetcher.";
+            }
+
+            @Override
+            public List<FetcherOption> options() {
+                return List.of();
+            }
+
+            @Override
+            public Fetcher open(FetcherContext context) {
+                throw new UnsupportedOperationException();
+            }
+        };
+        IllegalStateException refused = assertThrows(IllegalStateException.class,
+                () -> LanguageFeatures.check(List.of(), List.of(), List.of(), List.of(http), List.of()));
+        assertTrue(refused.getMessage().contains("dc's own fetcher"), refused.getMessage());
     }
 }
