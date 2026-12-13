@@ -147,6 +147,8 @@ jobs:
     needs: check
     runs-on: ubuntu-latest
     timeout-minutes: 40
+    outputs:
+      artifacts: ${{ steps.deploys.outputs.artifacts }}
     permissions:
       contents: read
       id-token: write  # the role, by GitHub's OIDC token
@@ -154,29 +156,12 @@ jobs:
       VERSION: ${{ inputs.version }}
       DRY_RUN: ${{ inputs.dry_run }}
     steps:
-      # A version is permanent once deployed. One deploy uploads every module at its end (deployAtEnd); the version is
-      # taken as there when the POMs of the API and of the server, the last module of the reactor that is published,
-      # read back. A run again after a deploy that stopped halfway deploys again: the same bytes, since the build is
-      # reproducible.
-      - name: Is it on maven-releases already
-        id: published
-        run: |
-          [ "$DRY_RUN" = true ] && exit 0
-          for artifact in data-collector-api data-collector-server; do
-            pom="https://maven.descoped.io/releases/io/descoped/dc/$artifact/$VERSION/$artifact-$VERSION.pom"
-            curl --silent --fail --head --output /dev/null "$pom" || exit 0
-          done
-          echo "$VERSION is on maven-releases already: nothing to deploy"
-          echo "yes=true" >> "$GITHUB_OUTPUT"
-
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
-        if: steps.published.outputs.yes != 'true'
         with:
           ref: ${{ inputs.dry_run && github.sha || format('refs/tags/v{0}', inputs.version) }}
           persist-credentials: false
 
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880  # v6.3.0
-        if: steps.published.outputs.yes != 'true'
         with:
           java-version: '27'
           distribution: temurin
@@ -185,7 +170,6 @@ jobs:
 
       # Build-Jdk-Spec records only the major version; the run's summary keeps the exact JDK a rebuild should use
       - name: The JDK
-        if: steps.published.outputs.yes != 'true'
         run: |
           {
             echo '```'
@@ -193,22 +177,46 @@ jobs:
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
 
-      # The deploy below, at the version, to a folder of the runner: it shows every file a release publishes, and
-      # takes no credentials.
-      - name: Build the jars (dry run)
-        if: inputs.dry_run
+      # The release's own deploy line, to a folder of the runner and with no credentials: it shows every file a release
+      # publishes, and the modules it lists are the ones the checks below read back, so no list of modules is kept by
+      # hand. A dry run first gives master's POMs the version.
+      - name: What a release deploys
+        id: deploys
         run: |
-          ./mvnw --batch-mode --no-transfer-progress versions:set -DnewVersion="$VERSION" -DgenerateBackupPoms=false -DprocessAllModules=true
+          if [ "$DRY_RUN" = true ]; then
+            ./mvnw --batch-mode --no-transfer-progress versions:set -DnewVersion="$VERSION" -DgenerateBackupPoms=false -DprocessAllModules=true
+          fi
           ./mvnw --batch-mode --no-transfer-progress -Dmaven.install.skip=true \
             -DaltReleaseDeploymentRepository="descoped-releases::file://$RUNNER_TEMP/maven-releases" -DdeployAtEnd=true \
             -DskipTests -DskipITs source:jar-no-fork deploy
+          artifacts="$(cd "$RUNNER_TEMP/maven-releases/io/descoped/dc" && find . -mindepth 2 -maxdepth 2 -type d -name "$VERSION" \
+            | cut -d/ -f2 | sort | tr '\n' ' ')"
+          [ -n "$artifacts" ] || { echo "::error::the build deployed no module of io.descoped.dc"; exit 1; }
+          echo "artifacts=$artifacts" >> "$GITHUB_OUTPUT"
           {
-            echo "## What a release of $VERSION deploys (dry run, nothing deployed)"
+            echo "## What a release of $VERSION deploys"
             echo
             echo '```'
             (cd "$RUNNER_TEMP/maven-releases" && find . -type f \( -name '*.jar' -o -name '*.pom' \) | sort)
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
+
+      # A version is permanent once deployed. A module reads back (its POM answers) only once its maven-metadata.xml
+      # is uploaded, after its files, so the version is on maven-releases when every module the build deploys reads
+      # back. A run again after a deploy that stopped halfway deploys again: CodeArtifact takes the same bytes twice
+      # (the build is reproducible) and refuses a changed file (409).
+      - name: Is it on maven-releases already
+        id: published
+        if: ${{ !inputs.dry_run }}
+        env:
+          ARTIFACTS: ${{ steps.deploys.outputs.artifacts }}
+        run: |
+          for artifact in $ARTIFACTS; do
+            pom="https://maven.descoped.io/releases/io/descoped/dc/$artifact/$VERSION/$artifact-$VERSION.pom"
+            curl --silent --fail --head --output /dev/null "$pom" || exit 0
+          done
+          echo "$VERSION is on maven-releases already: nothing to deploy"
+          echo "yes=true" >> "$GITHUB_OUTPUT"
 
       # Last before the deploy, so no other step runs while the role's credentials exist. They are not exported to
       # the job's environment: only the deploy step gets them, for at most 15 minutes.
@@ -431,10 +439,13 @@ jobs:
       - name: The tag
         run: echo "TAG=v$VERSION" >> "$GITHUB_ENV"
 
-      # The version the job maven-releases deployed, as a user's build reads it
+      # Every module the job maven-releases deployed, as a user's build reads it
       - name: Is the version on maven-releases
+        env:
+          ARTIFACTS: ${{ needs.maven-releases.outputs.artifacts }}
         run: |
-          for artifact in data-collector-api data-collector-server; do
+          [ -n "$ARTIFACTS" ] || { echo "::error::the job maven-releases named no module"; exit 1; }
+          for artifact in $ARTIFACTS; do
             pom="https://maven.descoped.io/releases/io/descoped/dc/$artifact/$VERSION/$artifact-$VERSION.pom"
             curl --silent --fail --head --output /dev/null "$pom" \
               || { echo "::error::$artifact $VERSION does not read back from maven.descoped.io/releases/: run the job maven-releases again"; exit 1; }

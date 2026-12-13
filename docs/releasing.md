@@ -110,15 +110,18 @@ no image is pushed before the Java artifacts are on `maven-releases`.
    history and changes only the POMs of its parent, that CI passed on that parent, that the POMs of the tag have the
    version, that `CHANGELOG.md` has the dated section and that it fits GitHub's release notes, and that no dependency
    is a SNAPSHOT. It publishes nothing.
-2. **`maven-releases`** builds the tag on JDK 27 without tests and deploys it to `maven-releases` with sources jars.
-   It takes the role of `CODEARTIFACT_RELEASES_ROLE_ARN` by GitHub's OIDC token for at most 15 minutes, looks up the
+2. **`maven-releases`** builds the tag on JDK 27 without tests, deploys it first to a folder of the runner (which
+   names every module a release publishes, in the run's summary), and then to `maven-releases` with sources jars. It
+   takes the role of `CODEARTIFACT_RELEASES_ROLE_ARN` by GitHub's OIDC token for at most 15 minutes, looks up the
    endpoint, and binds the CodeArtifact token to that endpoint alone; the account and the endpoint are masked in the
-   log. A version whose POMs already read back is not deployed again.
+   log. A module reads back only once its `maven-metadata.xml` is uploaded, after its files, so a version is taken as
+   deployed when every module the folder names reads back; such a version is not deployed again.
 3. **`images`** builds the three images from the tag, pushes them with their tags, an SBOM and the provenance, and
    signs each by its digest with cosign (keyless, by the workflow's identity on GitHub).
-4. **`github-release`** checks that the version reads back from <https://maven.descoped.io/releases/> and that the
-   three images are on Docker Hub, then publishes the GitHub release `v$version`, titled `Data Collector $version`,
-   with the section `## [$version] - <date>` of `CHANGELOG.md` as its notes, as the latest release.
+4. **`github-release`** checks that every module `maven-releases` deployed reads back from
+   <https://maven.descoped.io/releases/> and that the three images are on Docker Hub, then publishes the GitHub
+   release `v$version`, titled `Data Collector $version`, with the section `## [$version] - <date>` of `CHANGELOG.md`
+   as its notes, as the latest release.
 
 The tags of the images:
 
@@ -181,8 +184,9 @@ the images move to whatever is pushed last.
 - **The job `check` fails**: nothing was published. Fix the cause on `master`. If the tag must move, delete it
   (`git push origin :refs/tags/v<version>`) and revert the release's two commits, then prepare again.
 - **The job `maven-releases` fails**: run the failed jobs again, `gh run rerun <run> --failed`. Before the deploy
-  step nothing was published. If the deploy stopped halfway, the run again deploys the same bytes, so what was
-  deployed is accepted and the rest is added. If CodeArtifact answers `409` for a file, the rebuild differs (another
+  step nothing was published. If the deploy stopped halfway, some modules do not read back, so the run again deploys:
+  the build is reproducible, and CodeArtifact accepts the same bytes a second time, so what was deployed is accepted
+  and the rest is added. If CodeArtifact answers `409` for a file, the rebuild differs (another
   JDK, a changed tag): that version can never be completed, and the release goes on as the next patch version. No
   image was pushed, since `images` waits for this job.
 - **The job `images` fails**: the Java artifacts are published and stay. Run the failed jobs again,
@@ -236,3 +240,5 @@ What the dry run cannot prove, and how each is covered before the first release:
   length; the release itself is checked after the first release ([step 3](#3-check-what-was-published)).
 - **The read-back checks of `github-release`.** Not tested: they read a version that is on `maven-releases` and
   Docker Hub, so they first run in the first release.
+- **The tag.** A dry run builds master's commit with the version set, not the tag `release:prepare` makes. The
+  tag is checked by the job `check` (release:prepare's commit, its POMs at the version) only in a release.
