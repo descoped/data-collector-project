@@ -23,9 +23,11 @@ Acme's API, from [`api/`](api), on port 80 of the stand-in:
 | `POST /exports` | `202`, a new export job of every order: `{"id": "E-1", "status": "running"}`, its URL in `Location`. |
 | `GET /exports/<id>` | The job: `"running"` the first time it is asked for, then `"done"` with its file, `"file": "/exports/<id>/orders.json"`. |
 | `GET /exports/<id>/orders.json` | The file of a job that is done: the 12 orders, a JSON array with one order on each line. |
+| `GET /reports` | The daily reports, from `api/reports/daily.json`. The first ask of each pair is answered `429` with `Retry-After: 3`. |
+| `GET /partners/<id>` | `451`, as a source answers a client it has blocked. |
 
 The orders and customers are for Getting started and Writing a specification, the export job for a journey by
-requests, and `/v2/orders` for a login.
+requests, `/v2/orders` for a login, and the reports and partners for Being gentle with hosts.
 
 ### www.example.com
 
@@ -92,13 +94,16 @@ to the stand-in over plain http inside the compose network, as the test kit's `O
 test CA are needed, and nothing in dc is changed or turned off. The client secret goes only to the token endpoint, as
 HTTP Basic, because the operator bound it to that issuer.
 
-### Why the export job is JavaScript
+### Why the export job and the reports are JavaScript
 
 A job must answer `running` first and `done` after, so the stand-in must count. nginx alone cannot, so the export job
 is a small script, [`exports.js`](exports.js), in njs, the JavaScript module that the official nginx image ships. The
 image is the one pinned in the compose file, with nothing added. It counts the jobs made and the times each one was
 asked for, in memory. `just up acme` with another `ACME_DUMP_TOPIC` starts dc again and keeps the stand-in and its
 jobs; `just down acme` and a new `just up acme` start the stand-in from job `E-1`.
+
+The reports count the same way, in [`limits.js`](limits.js): every odd ask of `/reports` since the stand-in started
+is answered `429`, so each run that reads them meets one busy answer, and its second attempt gets the reports.
 
 The file of a job is a JSON array, which dc splits with `json-items` without holding it in memory. It is not JSON
 lines: `json-items` reads an array at the top of a document, and dc has no split for one JSON value on each line.
@@ -116,6 +121,13 @@ layout.
 | [`acme-site-recrawl.dc`](acme-site-recrawl.dc) | crawl, a recrawl | The same crawl into a topic of each run, `acme-site-<run>`, which a recrawl compares with an earlier one. | `acme-site-2` |
 | [`acme-export-journey.dc`](acme-export-journey.dc) | journey by requests | Starts an export job, waits until it is done, and stores each order of its file. | `acme-export` |
 | [`acme-orders-oauth.dc`](acme-orders-oauth.dc) | request functions, `oauth` login | The orders of `/v2/orders`, with the token of the client credentials grant. | `acme-orders-oauth` |
+| [`acme-orders-limits.dc`](acme-orders-limits.dc) | request functions, limits | The orders with their customers, within caps and budgets. [Being gentle with hosts](../../../docs/user/limits.md) runs it. | `acme-orders-limits` |
+| [`acme-reports.dc`](acme-reports.dc) | request functions, limits | The reports and the partner of each: a busy answer, then a block. | `acme-reports` |
+
+Beside them are two API documents of Acme, made up for [Drafting from an API document](../../../docs/user/drafts.md):
+[`acme-openapi.yaml`](acme-openapi.yaml), an OpenAPI document of `/orders`, `/v2/orders` and `/customers/{id}`, and
+[`acme-metadata.xml`](acme-metadata.xml), an OData `$metadata` of a set of orders. The stand-in does not serve them:
+the draft command reads the file it is given.
 
 The first two write to the same topic. Run `just clean acme` between them, or a later run goes on from what the other
 wrote.
@@ -452,6 +464,44 @@ $ curl -s -H "Authorization: Bearer $DC_TOKEN" "$DC/health" \
     | jq -r '."worker-history"[0]."failure-cause"' | head -1
 io.descoped.dc.api.error.RunFailedException: The login 'acme' is refused: its client secret 'unbound-secret' is not bound to its issuer. The operator binds a credential to the issuers it may go to with data.collector.credentials.unbound-secret.issuers
 ```
+
+### The limits and the block
+
+```sh
+ACME_DUMP_TOPIC=acme-orders-limits just up acme
+```
+
+`acme-orders-limits.dc`, run the same way, spends its budget of 60 units a minute evenly, so each customer, at 2 units,
+waits 2 seconds. The report:
+
+```json
+{
+  "status": "COMPLETED",
+  "specificationId": "AcmeOrdersLimits",
+  "started": "2026-12-13T13:01:24.732Z",
+  "ended": "2026-12-13T13:01:49.837Z",
+  "requests": 15,
+  "published": 12
+}
+```
+
+`acme-reports.dc` after it meets a `429` with `Retry-After: 3`, waits, reads the reports, and is blocked by the `451`
+of the first partner. The lines it added to the stand-in's log:
+
+```
+"GET /reports 429
+"GET /reports 200
+"GET /partners/P-1 451
+```
+
+The run ends `FAILED`, and the first line of its `failure-cause`:
+
+```
+io.descoped.dc.core.limits.HostBlockedException: The host api.example.com blocked dc (status 451, which the text says is a block): its requests are not sent while the block holds, until 2026-12-13T13:16:53Z
+```
+
+The block holds for every task on `api.example.com` for 15 minutes. `DELETE /limits/api.example.com` ends it
+([Being gentle with hosts](../../../docs/user/limits.md#see-and-clear-a-hosts-state)).
 
 ### The stand-in seen from this machine
 
