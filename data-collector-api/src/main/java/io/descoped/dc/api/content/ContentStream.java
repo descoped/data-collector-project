@@ -30,7 +30,10 @@ public interface ContentStream extends AutoCloseable {
     ContentStreamProducer producer(String topic);
 
     /**
-     * A consumer of a topic, from its start.
+     * A new consumer of a topic, from its start, which its caller owns and closes. Each call gives one of its own:
+     * what one consumer receives, where it seeks and its close leave every other consumer of the topic as it was, so
+     * a reader of the topic, such as a dump of it to files, never takes a message from a run that reads the topic
+     * back.
      *
      * @param topic the topic
      * @return the consumer
@@ -43,13 +46,6 @@ public interface ContentStream extends AutoCloseable {
      * @param topic the topic
      */
     void closeAndRemoveProducer(String topic);
-
-    /**
-     * Closes a topic's consumer and forgets it.
-     *
-     * @param topic the topic
-     */
-    void closeAndRemoveConsumer(String topic);
 
     /**
      * Closes it, without a checked exception.

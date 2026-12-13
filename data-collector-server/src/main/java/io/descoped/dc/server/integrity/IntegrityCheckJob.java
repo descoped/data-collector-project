@@ -132,7 +132,7 @@ public class IntegrityCheckJob {
 
                 generateSummary(summary.build());
 
-                contentStream.closeAndRemoveConsumer(topic);
+                consumer.close();
             }
 
         } catch (InterruptedException e) {

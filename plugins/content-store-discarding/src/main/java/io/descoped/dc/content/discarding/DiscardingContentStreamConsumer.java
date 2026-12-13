@@ -15,18 +15,18 @@ import java.util.function.Consumer;
 public class DiscardingContentStreamConsumer implements ContentStreamConsumer {
 
     private final String topic;
-    private final Consumer<String> closeAndRemoveConsumer;
+    private final Consumer<DiscardingContentStreamConsumer> left;
     private final AtomicBoolean closed = new AtomicBoolean(false);
 
     /**
      * Creates the consumer of a topic.
      *
-     * @param topic                  the topic
-     * @param closeAndRemoveConsumer called with the topic when the consumer closes
+     * @param topic the topic
+     * @param left  called with this consumer when it closes
      */
-    public DiscardingContentStreamConsumer(String topic, Consumer<String> closeAndRemoveConsumer) {
+    public DiscardingContentStreamConsumer(String topic, Consumer<DiscardingContentStreamConsumer> left) {
         this.topic = topic;
-        this.closeAndRemoveConsumer = closeAndRemoveConsumer;
+        this.left = left;
     }
 
     @Override
@@ -62,7 +62,7 @@ public class DiscardingContentStreamConsumer implements ContentStreamConsumer {
     @Override
     public void close() {
         if (closed.compareAndSet(false, true)) {
-            closeAndRemoveConsumer.accept(topic);
+            left.accept(this);
         }
     }
 }
