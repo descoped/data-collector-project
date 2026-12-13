@@ -64,8 +64,15 @@ export const extensionCollections = ['extensions', ...extensions().map((extensio
 /** The collectors of collectors/, each with its README */
 const collectorList = collectors()
 
-/** The collections of the collectors: the home page of the section, and the README of each collector */
-export const collectorCollections = ['collectors', ...collectorList.map((collector) => collector.name)]
+/**
+ * The collections of the collectors: the home page of the section, the README of each active collector, then of each
+ * deprecated one, which the sidebar shows as a group of its own
+ */
+export const collectorCollections = [
+  'collectors',
+  ...collectorList.filter((collector) => !collector.deprecated).map((collector) => collector.name),
+  ...collectorList.filter((collector) => collector.deprecated).map((collector) => collector.name),
+]
 
 export const docCollections = [
   'docs',
@@ -85,13 +92,18 @@ const groups: Record<string, string> = {
   developer: 'Developing with dc',
 }
 
-/** The sidebar's heading of a collection: the extension languages are one group, and the collectors another */
+/**
+ * The sidebar's heading of a collection: the extension languages are one group, the collectors another, and the
+ * deprecated collectors a third
+ */
 const groupOf = (collection: DocCollection): string =>
   extensionCollections.includes(collection)
     ? 'Extension languages'
-    : collectorCollections.includes(collection)
-      ? 'Collectors'
-      : (groups[collection] ?? collection)
+    : collectorList.some((collector) => collector.name === collection && collector.deprecated)
+      ? 'Deprecated collectors'
+      : collectorCollections.includes(collection)
+        ? 'Collectors'
+        : (groups[collection] ?? collection)
 
 /** The collector of a collection of collectors/<name>/, or none */
 const collectorOf = (collection: DocCollection): Collector | undefined =>
@@ -113,8 +125,6 @@ export interface DocLink {
   order: number
   /** What the page is, from its front matter */
   description?: string
-  /** The sidebar's subgroup the page is indented under, from its front matter; none for a page on its own */
-  section?: string
 }
 
 /**
@@ -156,7 +166,6 @@ export async function docLinks(): Promise<DocLink[]> {
         group: groupOf(collection),
         order: orderOf(doc.fields),
         ...(typeof doc.fields.description === 'string' ? { description: doc.fields.description } : {}),
-        ...(typeof doc.fields.section === 'string' ? { section: doc.fields.section } : {}),
       })
     }
   }

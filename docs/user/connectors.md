@@ -4,7 +4,6 @@ description: >-
   Collect one product through a connector, a plug-in's feature: how a text names it and its logins, how to check and
   run it, what a walk stores, and how it stops, resumes and reads what changed.
 order: 5
-section: Write
 ---
 
 # Collecting with a connector

@@ -2,7 +2,6 @@
 title: "The language in code"
 description: "How the code reads, formats and prints a specification, the tables of the language, and how it changes."
 order: 7
-section: Inside dc
 ---
 
 # The language in code

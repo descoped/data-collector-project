@@ -40,11 +40,12 @@ and how to add one.
 
 An active collector is kept working: when dc changes, its specifications and tests change with it.
 
-A deprecated collector is prior art, kept for reference. It came with the code dc was built from, and it has not been
-run against its source since, for want of access. It still compiles and its golden runs still run against its
-simulator on every build, so a change to dc that breaks it shows. Its simulator follows the source's public
-documentation where there is one, and the shape of its specifications where there is none, so it shows what the
-specification expects, not what the source does today.
+A deprecated collector is kept for reference only. Its source is an API of a public register (Skatteetaten's
+Folkeregisteret and Sirius, Tolletaten's Tvinn, an Altinn 3 app) that answers only the organisations the agency has
+given access, and dc's project has none, so the collector is not run against its source. It still compiles and its
+golden runs still run against its simulator on every build, so a change to dc that breaks it shows. Its simulator
+follows the source's public documentation where there is one, and the shape of its specifications where there is none,
+so it shows what the specification expects, not what the source does today.
 
 ## Running one against its source
 

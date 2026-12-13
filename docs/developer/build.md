@@ -4,7 +4,6 @@ description: >-
   The reactor, the rules of the build, the test tiers, CI, Renovate, SNAPSHOTs, releases, the site and the VS Code
   extension.
 order: 9
-section: Inside dc
 ---
 
 # The build

@@ -40,10 +40,13 @@ export async function DocPage({
   const at = links.findIndex((link) => link.collection === collection && link.slug === slug)
   const previous = at > 0 ? links[at - 1] : undefined
   const next = at >= 0 ? links[at + 1] : undefined
+  const group = links[at]?.group
   const { html, toc, hasFigures } = await prepareHtml((await getCMSContent(collection, slug)).html)
   return (
     <div className="doc-layout">
-      <article className="doc">
+      {/* The search index (Pagefind, after the build) reads the article alone, and files it under its sidebar group;
+          the landing page has no such article and is not indexed */}
+      <article className="doc" data-pagefind-body {...(group ? { 'data-pagefind-filter': `group:${group}` } : {})}>
         <SeoJsonLd collection={collection} slug={slug} />
         {/* The HTML of the repository's own docs/, rendered when the site is built: trusted input, never a visitor's */}
         <div className="cms-markdown prose" dangerouslySetInnerHTML={{ __html: html }} />

@@ -2,7 +2,6 @@
 title: "The server"
 description: "The Undertow application, the parts of the server, its plug-in layers and the build of its image."
 order: 8
-section: Inside dc
 ---
 
 # The server: the application, its parts and the image

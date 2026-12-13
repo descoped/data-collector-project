@@ -3,7 +3,6 @@ title: "MOVEit"
 description: >-
   The files of a MOVEit Transfer folder, downloaded page by page with a login whose token expires.
 order: 3
-section: Active
 ---
 
 # MOVEit

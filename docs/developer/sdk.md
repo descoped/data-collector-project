@@ -2,7 +2,6 @@
 title: "The SDK"
 description: "The plug-in API, the embedding API, the test kit and the contracts, and how to build on them."
 order: 1
-section: Extend
 ---
 
 # The SDK

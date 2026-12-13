@@ -64,8 +64,8 @@ you have looked at it in the browser. The owner reviews it once it is published.
 
 **The page in the browser**
 
-17. It renders at 390 px without sideways scrolling of the page. A code block, a table or a figure may scroll inside
-    its own box. Its links and anchors resolve, and it reads well in light and dark.
+17. It renders at 390 px without sideways scrolling of the page. A table or a figure may scroll inside its own box;
+    a code block wraps its lines in the page. Its links and anchors resolve, and it reads well in light and dark.
 
 ## By kind of page
 

@@ -116,7 +116,9 @@ def check_markdown(name, text):
             if cols > 4:
                 problems.append(("warning", table_start, f"a table of {cols} columns (at most about 4)"))
             for i, row in enumerate(body):
-                if row and len(re.sub(r"[`*\[\]]|\(.*?\)", "", row[0])) > 30:
+                key = row[0].strip() if row else ""
+                code_only = re.fullmatch(r"`[^`]+`", key) and len(key) <= 82
+                if key and not code_only and len(re.sub(r"[`*\[\]]|\(.*?\)", "", key)) > 30:
                     problems.append(("warning", table_start + 2 + i, f"a long key in the left column: {row[0][:50]}"))
                 for cell in row[1:]:
                     n = len(re.sub(r"`[^`]*`", "x", cell).split())

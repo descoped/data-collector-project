@@ -3,7 +3,6 @@ title: "Graph"
 description: >-
   The changes of a Microsoft Graph drive, a SharePoint document library or a OneDrive, by its delta link.
 order: 2
-section: Active
 ---
 
 # Graph

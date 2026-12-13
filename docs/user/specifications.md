@@ -2,7 +2,6 @@
 title: "Writing a specification"
 description: "How to write a specification for an API step by step, check it, try one page and run it as a task."
 order: 3
-section: Write
 ---
 
 # Writing a specification

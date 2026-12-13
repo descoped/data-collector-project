@@ -1,4 +1,4 @@
-import { existsSync, readdirSync } from 'node:fs'
+import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 
 /** A collector of the repository, whose README.md is its page in the section "Collectors" */
@@ -11,15 +11,22 @@ export interface Collector {
   directory: string
   /** That folder from the root of the repository, as GitHub shows it */
   folder: string
+  /** Kept for reference only: its README's front matter says `deprecated: true` */
+  deprecated: boolean
 }
+
+/** Whether a README's front matter says `deprecated: true` */
+const deprecatedIn = (readme: string): boolean =>
+  /^---\n[\s\S]*?^deprecated: true$[\s\S]*?^---$/m.test(readFileSync(readme, 'utf8'))
 
 /** collectors/ itself, whose README.md is the home page of the section */
 export const collectorsDirectory = (): string => join(process.cwd(), '..', 'collectors')
 
 /**
  * The collectors of collectors/ that have a README.md, by the name of their folder: each is a collection of its own,
- * since a collection reads one folder, and together with collectors/README.md they are the section "Collectors". A
- * collector added to collectors/ with its README joins the section without a change here.
+ * since a collection reads one folder: with collectors/README.md they are the group "Collectors", and those whose
+ * README says `deprecated: true` the group "Deprecated collectors". A collector added to collectors/ with its README
+ * joins its group without a change here.
  */
 export function collectors(): Collector[] {
   const root = collectorsDirectory()
@@ -33,5 +40,6 @@ export function collectors(): Collector[] {
       slug,
       directory: join(root, slug),
       folder: `collectors/${slug}`,
+      deprecated: deprecatedIn(join(root, slug, 'README.md')),
     }))
 }

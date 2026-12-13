@@ -65,8 +65,9 @@ and the audit before revising a page. The code is the truth: the inventory and t
   and then for those who change it (architecture, engine, language in code, server, build). The language reference
   stays in `docs/language/`, at the path the code and its tests read.
 - **The sidebar's order:** Start here (the root), Using dc, The specification language, Extension languages,
-  Collectors, Developing with dc (`docCollections` in `site/lib/krantho.ts`). Within a group, by `order`, then title,
-  indented under `section`. [references/structure.md](references/structure.md) has the pages of each group.
+  Collectors, Deprecated collectors, Developing with dc (`docCollections` in `site/lib/krantho.ts`). Within a group, by `order`, then title, in
+  one flat list: no subgroups (owner's decision, 2026-12-13: titles that explain themselves, the order as the
+  structure, less is more), so no page has a `section` in its front matter. [references/structure.md](references/structure.md) has the pages of each group.
 - **Collectors** are documented only in their own section: `collectors/README.md` and `collectors/<name>/README.md`,
   shown on the site the way the extension languages are. Real sources (brreg, Microsoft Graph, Confluence, MOVEit,
   Maskinporten and the deprecated ones) are named there and in the references of product-bound plug-ins, nowhere else.
@@ -124,9 +125,9 @@ one pull request; the owner reads the result on the published site.
    - a test that reads every `dc` block of the docs;
    - the local stand-in for `api.example.com` that examples run against;
    - done: the site's table style (key cells kept whole), the Collectors section, SVG figures on the landing page,
-     the class `.dc` for a diagram's own box, figure lines at 3:1 in both themes;
-   - search of the docs with Pagefind (the owner's decision, 2026-12-13): an index built after the site's build, and
-     a search dialog in the header.
+     the class `.dc` for a diagram's own box, figure lines at 3:1 in both themes, and search of the docs with
+     Pagefind (the owner's decision, 2026-12-13): an index built after the site's build, and a search dialog in the
+     header (`site/README.md`, *Search*).
 3. **Using dc,** in reading order: the docs home and What dc can do, Concepts, Getting started, the guides, then
    Running dc.
 4. **The specification language,** its prose only.
@@ -144,15 +145,17 @@ Record each step's state in the dossier's site plan.
 2. `python3 -I ~/.claude/skills/krantho-docs-site/scripts/check-md.py docs`: no problem. Anchors in `plugins/*/docs`
    and `examples/` are reported falsely; each one is checked by hand.
 3. `cd site && pnpm build && pnpm check-links`.
-4. The tests that read the docs pass: `LanguageDocumentsTest`, `GrammarTest`, `FormatterTest`, `JourneyExampleTest`,
+4. Search the built site (serve `out/`, `site/README.md` says how): a word of each changed page, and a word of the
+   language from a code block, are found, and a section's result leads to its heading.
+5. The tests that read the docs pass: `LanguageDocumentsTest`, `GrammarTest`, `FormatterTest`, `JourneyExampleTest`,
    the plug-ins' documents tests, and the test of the docs' `dc` blocks once it exists.
-5. Look at every changed page yourself. Serve the site from your worktree, which has the branch's `docs/`:
+6. Look at every changed page yourself. Serve the site from your worktree, which has the branch's `docs/`:
    `cd site && pnpm install --frozen-lockfile && pnpm dev -p <a free port>` (restart it after changing `docs/`; it
    caches the content), then open the page with the browser tools (Playwright, or Claude in Chrome). Never review a
    draft only as Markdown. `pnpm dev` writes an untracked `site/AGENTS.md`: delete it, never commit it. The Playwright
    browser may be shared with another session or agent: open a page of your own (`page.context().newPage()`) and check
    the URL before you measure.
-6. `scripts/measure-pages.js` in the browser on every changed page (its `extraCss` argument shows a page with a
+7. `scripts/measure-pages.js` in the browser on every changed page (its `extraCss` argument shows a page with a
    stylesheet change that has not landed yet), at 1280 px and 390 px, light and dark. A table's
    left column does not wrap, and nothing scrolls sideways except a code block.
-7. The landing page measured with krantho's `measure.js` at 1657, 1280 and 820 px and a phone width, in light and dark.
+8. The landing page measured with krantho's `measure.js` at 1657, 1280 and 820 px and a phone width, in light and dark.
