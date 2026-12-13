@@ -819,6 +819,9 @@ A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2
   same target after a stop, it put every position it had copied there twice.
 - SharePoint's `site-permissions items` commits the records of each bucket of gone items with the bucket. More than
   10,000 gone from one list in a pass failed every run with `connector.batch`.
+- A run that a host's block or a spent budget ended fails with a `RunFailedException` among its causes, as the
+  embedding guide says every failure of a run does. The class it failed with, in a package core does not export,
+  extended `RuntimeException`, so an application that looked for `RunFailedException` found none.
 
 ### Security
 

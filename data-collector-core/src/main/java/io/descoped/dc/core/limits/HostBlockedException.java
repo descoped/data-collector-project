@@ -1,5 +1,7 @@
 package io.descoped.dc.core.limits;
 
+import io.descoped.dc.api.error.RunFailedException;
+
 import java.io.Serial;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
@@ -7,9 +9,11 @@ import java.time.temporal.ChronoUnit;
 /**
  * A request to a host that has blocked dc: it is not sent while the block holds. The message names the host, why and
  * when the block ends, never a URL with its query, a header or a body. A request whose units of a budget of the host
- * would not come free in time ends the run's work on the host the same way ({@link HostBudgetSpentException}).
+ * would not come free in time ends the run's work on the host the same way ({@link HostBudgetSpentException}). It is a
+ * {@link RunFailedException}, so an application that finds none of core's classes in its module graph still finds this
+ * failure among the causes of a run.
  */
-public sealed class HostBlockedException extends RuntimeException permits HostBudgetSpentException {
+public sealed class HostBlockedException extends RunFailedException permits HostBudgetSpentException {
 
     @Serial
     private static final long serialVersionUID = 1L;
