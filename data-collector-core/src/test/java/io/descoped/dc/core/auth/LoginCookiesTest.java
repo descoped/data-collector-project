@@ -1,4 +1,4 @@
-package io.descoped.dc.core.engine;
+package io.descoped.dc.core.auth;
 
 import org.junit.jupiter.api.Test;
 

@@ -1,4 +1,4 @@
-package io.descoped.dc.core.engine;
+package io.descoped.dc.core.auth;
 
 import com.nimbusds.jose.JOSEException;
 import com.nimbusds.jose.JOSEObjectType;
@@ -13,6 +13,7 @@ import com.nimbusds.jwt.JWTClaimsSet;
 import com.nimbusds.jwt.SignedJWT;
 import io.descoped.dc.api.error.RunFailedException;
 import io.descoped.dc.api.plan.Origin;
+import io.descoped.dc.core.engine.LoginSessions;
 
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
@@ -37,16 +38,6 @@ import java.util.regex.Pattern;
  * the origin of the URL gave ({@code DPoP-Nonce}), when it gave one. No proof is ever cached or sent twice.
  */
 final class Dpop {
-
-    /**
-     * The header of a proof.
-     */
-    static final String HEADER = "DPoP";
-
-    /**
-     * The header a server gives a nonce in.
-     */
-    static final String NONCE_HEADER = "DPoP-Nonce";
 
     /**
      * The one algorithm dc signs a proof with.
@@ -131,7 +122,7 @@ final class Dpop {
      * is not one is not kept.
      *
      * @param url   the URL of the request the answer is to
-     * @param nonce the value of {@value #NONCE_HEADER}
+     * @param nonce the value of {@value LoginSessions#DPOP_NONCE_HEADER}
      * @return whether it was kept
      */
     boolean nonce(String url, String nonce) {

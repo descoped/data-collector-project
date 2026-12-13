@@ -1,4 +1,4 @@
-package io.descoped.dc.core.engine;
+package io.descoped.dc.core.auth;
 
 import com.nimbusds.jose.crypto.ECDSAVerifier;
 import com.nimbusds.jose.jwk.ECKey;

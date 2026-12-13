@@ -1,4 +1,4 @@
-package io.descoped.dc.core.engine;
+package io.descoped.dc.core.auth;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -24,6 +24,13 @@ import io.descoped.dc.api.plan.ModelChecks;
 import io.descoped.dc.api.signing.SigningKey;
 import io.descoped.dc.core.credential.CredentialStore;
 import io.descoped.dc.core.credential.HeldToken;
+import io.descoped.dc.core.engine.AcceptDefaults;
+import io.descoped.dc.core.engine.Doc;
+import io.descoped.dc.core.engine.Fetched;
+import io.descoped.dc.core.engine.LoginSessions;
+import io.descoped.dc.core.engine.QueryRunner;
+import io.descoped.dc.core.engine.RequestSender;
+import io.descoped.dc.core.engine.Secrets;
 import io.descoped.dc.core.http.Client;
 import io.descoped.dc.core.limits.Renewals;
 import io.descoped.dc.core.security.Masking;
@@ -123,7 +130,7 @@ import java.util.regex.Pattern;
  * every later request that needs it fails with the same cause, without running it again.
  * <p>
  * Its values are secret: the {@code next} values of a login are held here only, never in a function's variables, and
- * the names of its headers are masked wherever a run masks a secret header ({@link #headerNames}). In a dry run no
+ * the names of its headers are masked wherever a run masks a secret header ({@link Secrets#headerNames}). In a dry run no
  * login runs: a request is made with each header of its login as {@link Masking#MASK}.
  * <p>
  * What is on the heap, and for how long ({@code docs/developer/architecture.md}, Secrets in memory): a client secret and a
@@ -131,7 +138,7 @@ import java.util.regex.Pattern;
  * wiped when it is over; the body of an answer is wiped once it is read. What stays are the session's headers and
  * cookies, and the {@code String}s that reading an answer and sending a header make.
  */
-public final class Logins {
+public final class Logins implements LoginSessions {
 
     /**
      * The most time before its end that a login is renewed.
@@ -217,7 +224,9 @@ public final class Logins {
         logins.forEach(login -> {
             this.logins.put(login.id(), login);
             holders.put(login.id(), new Holder());
-            requests(login).forEach(request -> accepts.put(request, defaults.of(request)));
+            if (login instanceof RequestLogin requests) {
+                requests.requests().forEach(request -> accepts.put(request, defaults.of(request)));
+            }
         });
         this.queries = queries;
         this.values = values;
@@ -227,61 +236,6 @@ public final class Logins {
         this.renewals = renewals;
         this.origins = origins;
         this.dry = dry;
-    }
-
-    /**
-     * The requests of a login: those of a login by requests, none of an {@code oauth} login, whose requests dc makes.
-     *
-     * @param login the login
-     * @return the requests
-     */
-    static List<LoginRequest> requests(Login login) {
-        return login instanceof RequestLogin requests ? requests.requests() : List.of();
-    }
-
-    /**
-     * The headers a login gives, as the text writes them: those of a login by requests, and the
-     * {@code Authorization} header of an {@code oauth} login.
-     *
-     * @param login the login
-     * @return the names of the headers
-     */
-    static List<String> givenHeaders(Login login) {
-        return switch (login) {
-            case RequestLogin requests -> List.copyOf(requests.headers().keySet());
-            case OAuthLogin oauth -> oauth.binding() == TokenBinding.DPOP ? List.of(AUTHORIZATION, Dpop.HEADER)
-                    : List.of(AUTHORIZATION);
-            // a login from a journey gives the cookies of the journey's session, and no header
-            case JourneyLogin _ -> List.of();
-        };
-    }
-
-    /**
-     * The names of the headers the logins give and those their requests fill from a value, which a run masks as it
-     * masks a secret header.
-     *
-     * @param logins the logins
-     * @return the names
-     */
-    static List<String> headerNames(List<Login> logins) {
-        List<String> names = new ArrayList<>();
-        logins.forEach(login -> {
-            names.addAll(givenHeaders(login));
-            // a login's own requests may send a value an earlier request of it gave, under any name: every header of
-            // theirs that is filled from a value is masked, a header of plain text (a Content-Type) is not
-            requests(login).forEach(request -> request.headers().forEach((name, values) -> {
-                if (values.stream().anyMatch(Logins::filled)) {
-                    names.add(name);
-                }
-            }));
-        });
-        return names;
-    }
-
-    // a value that is filled when the request is sent: a text with ${...} in it, a setting, a secret or a call
-    private static boolean filled(Value value) {
-        return !Values.names(value).isEmpty() || Values.readsSetting(value) || Values.readsSecret(value)
-                || !Values.calls(value).isEmpty();
     }
 
     /**
@@ -298,7 +252,8 @@ public final class Logins {
      *
      * @return {@code true} in a run
      */
-    boolean renews() {
+    @Override
+    public boolean renews() {
         return !dry;
     }
 
@@ -310,7 +265,8 @@ public final class Logins {
      * @return the session
      * @throws RuntimeException the failure of the login
      */
-    Session session(String id, RequestSender sender) {
+    @Override
+    public Session session(String id, RequestSender sender) {
         if (dry) {
             return masked(logins.get(id));
         }
@@ -326,13 +282,14 @@ public final class Logins {
      * renewed it since.
      *
      * @param id     the login's id
-     * @param stale  the session the request was sent with
+     * @param stale  the session the request was sent with, one {@link #session} gave
      * @param sender what sends its requests
      * @return the session to send the request with again
      * @throws RuntimeException the failure of the login
      */
-    Session renew(String id, Session stale, RequestSender sender) {
-        return run(id, sender, stale);
+    @Override
+    public Session renew(String id, LoginSessions.Session stale, RequestSender sender) {
+        return run(id, sender, (Session) stale);
     }
 
     // under the login's lock: the session another request made while this one waited, or a new one
@@ -978,7 +935,7 @@ public final class Logins {
             headers.put(AUTHORIZATION, List.of(new Template("${" + BASIC + "}")));
         }
         if (dpop != null) {
-            headers.put(Dpop.HEADER, List.of(new Template("${" + DPOP + "}")));
+            headers.put(LoginSessions.DPOP_HEADER, List.of(new Template("${" + DPOP + "}")));
         }
         // made anew for each attempt: a grant, a client assertion and a DPoP proof are never sent twice
         Supplier<RequestSender.OAuthAttempt> attempt = () -> {
@@ -1151,7 +1108,7 @@ public final class Logins {
         }
         clock(id, holder, fetched);
         if (holder.dpop != null) {
-            fetched.response().headers().allValues(Dpop.NONCE_HEADER).stream().findFirst()
+            fetched.response().headers().allValues(LoginSessions.DPOP_NONCE_HEADER).stream().findFirst()
                     .ifPresent(nonce -> holder.dpop.nonce(url, nonce));
         }
     }
@@ -1161,7 +1118,7 @@ public final class Logins {
         if (fetched.response().statusCode() != 400) {
             return false;
         }
-        String nonce = first(fetched, Dpop.NONCE_HEADER);
+        String nonce = first(fetched, LoginSessions.DPOP_NONCE_HEADER);
         if (nonce == null || !USE_DPOP_NONCE.equals(errorCode(fetched.body()))) {
             return false;
         }
@@ -1687,7 +1644,8 @@ public final class Logins {
         switch (login) {
             case RequestLogin requests -> requests.headers().forEach((name, values) -> headers.put(name,
                     values.stream().map(_ -> Masking.MASK).toList()));
-            case OAuthLogin oauth -> givenHeaders(oauth).forEach(name -> headers.put(name, List.of(Masking.MASK)));
+            case OAuthLogin oauth -> Secrets.givenHeaders(oauth).forEach(name -> headers.put(name,
+                    List.of(Masking.MASK)));
             case JourneyLogin _ -> {
                 // a login from a journey gives no header
             }
@@ -1718,7 +1676,7 @@ public final class Logins {
      * @param cookies     the cookies of the login, or {@code null} when it has none
      */
     record Session(long generation, Map<String, List<String>> headers, Set<String> secrets, Instant expires,
-                   Instant renews, Dpop dpop, String ath, LoginCookies cookies) {
+                   Instant renews, Dpop dpop, String ath, LoginCookies cookies) implements LoginSessions.Session {
 
         /**
          * A session whose headers hold from the start of its login until they expire, renewed when less is left than a
@@ -1760,8 +1718,19 @@ public final class Logins {
          * @param url the URL of the request
          * @return the header's value, or {@code null} when no cookie goes there
          */
-        String cookie(String url) {
+        @Override
+        public String cookie(String url) {
             return cookies == null ? null : cookies.header(url, Instant.now());
+        }
+
+        @Override
+        public boolean bound() {
+            return dpop != null;
+        }
+
+        @Override
+        public boolean nonce(String url, String nonce) {
+            return dpop.nonce(url, nonce);
         }
 
         /**
@@ -1771,7 +1740,8 @@ public final class Logins {
          * @param url    the URL
          * @return the proof
          */
-        String proof(String method, String url) {
+        @Override
+        public String proof(String method, String url) {
             return dpop.boundProof(method, url, ath);
         }
 

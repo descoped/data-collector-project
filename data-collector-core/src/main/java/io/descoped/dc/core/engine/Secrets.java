@@ -14,7 +14,11 @@ import io.descoped.dc.api.model.api.LanguageQuery;
 import io.descoped.dc.api.model.api.Request;
 import io.descoped.dc.api.model.api.Signer;
 import io.descoped.dc.api.model.api.Step;
+import io.descoped.dc.api.model.auth.JourneyLogin;
 import io.descoped.dc.api.model.auth.LoginRequest;
+import io.descoped.dc.api.model.auth.OAuthLogin;
+import io.descoped.dc.api.model.auth.RequestLogin;
+import io.descoped.dc.api.model.auth.TokenBinding;
 import io.descoped.dc.api.model.connector.Connector;
 import io.descoped.dc.api.model.crawl.Crawl;
 import io.descoped.dc.api.model.journey.ByRequests;
@@ -57,6 +61,8 @@ import java.util.stream.Stream;
  */
 public final class Secrets {
 
+    private static final String AUTHORIZATION = "Authorization";
+
     private final Masking masking;
     private final Map<String, Masking> functions;
 
@@ -84,7 +90,7 @@ public final class Secrets {
      * @return the secrets
      */
     static Secrets of(Masking base, Specification model) {
-        Set<String> names = new LinkedHashSet<>(Logins.headerNames(model.logins()));
+        Set<String> names = new LinkedHashSet<>(headerNames(model.logins()));
         names.addAll(signers(model));
         Set<String> parameters = new LinkedHashSet<>();
         model.parameters().forEach((name, value) -> {
@@ -110,7 +116,7 @@ public final class Secrets {
             headers(headers(function), name -> everywhere.isSecret(name) || own.contains(name), names);
         }
         for (Login login : model.logins()) {
-            for (LoginRequest request : Logins.requests(login)) {
+            for (LoginRequest request : requests(login)) {
                 headers(request.headers(), everywhere::isSecret, names);
             }
         }
@@ -186,7 +192,7 @@ public final class Secrets {
                 signers.add(signer);
             }
         }
-        model.logins().forEach(login -> Logins.requests(login).stream().map(LoginRequest::signer)
+        model.logins().forEach(login -> requests(login).stream().map(LoginRequest::signer)
                 .filter(Objects::nonNull).forEach(signers::add));
         journeyRequests(model).stream().map(JourneyRequest::signer).filter(Objects::nonNull).forEach(signers::add);
         return signers;
@@ -285,5 +291,60 @@ public final class Secrets {
     private static boolean secret(Value value, Predicate<String> secret) {
         return Values.readsSetting(value) || Values.readsSecret(value) || !Values.calls(value).isEmpty()
                 || Values.names(value).stream().anyMatch(secret);
+    }
+
+    /**
+     * The requests of a login: those of a login by requests, none of an {@code oauth} login, whose requests dc makes.
+     *
+     * @param login the login
+     * @return the requests
+     */
+    private static List<LoginRequest> requests(Login login) {
+        return login instanceof RequestLogin requests ? requests.requests() : List.of();
+    }
+
+    /**
+     * The headers a login gives, as the text writes them: those of a login by requests, and the
+     * {@code Authorization} header of an {@code oauth} login.
+     *
+     * @param login the login
+     * @return the names of the headers
+     */
+    public static List<String> givenHeaders(Login login) {
+        return switch (login) {
+            case RequestLogin requests -> List.copyOf(requests.headers().keySet());
+            case OAuthLogin oauth -> oauth.binding() == TokenBinding.DPOP
+                    ? List.of(AUTHORIZATION, LoginSessions.DPOP_HEADER) : List.of(AUTHORIZATION);
+            // a login from a journey gives the cookies of the journey's session, and no header
+            case JourneyLogin _ -> List.of();
+        };
+    }
+
+    /**
+     * The names of the headers the logins give and those their requests fill from a value, which a run masks as it
+     * masks a secret header.
+     *
+     * @param logins the logins
+     * @return the names
+     */
+    static List<String> headerNames(List<Login> logins) {
+        List<String> names = new ArrayList<>();
+        logins.forEach(login -> {
+            names.addAll(givenHeaders(login));
+            // a login's own requests may send a value an earlier request of it gave, under any name: every header of
+            // theirs that is filled from a value is masked, a header of plain text (a Content-Type) is not
+            requests(login).forEach(request -> request.headers().forEach((name, values) -> {
+                if (values.stream().anyMatch(Secrets::filled)) {
+                    names.add(name);
+                }
+            }));
+        });
+        return names;
+    }
+
+    // a value that is filled when the request is sent: a text with ${...} in it, a setting, a secret or a call
+    private static boolean filled(Value value) {
+        return !Values.names(value).isEmpty() || Values.readsSetting(value) || Values.readsSecret(value)
+                || !Values.calls(value).isEmpty();
     }
 }

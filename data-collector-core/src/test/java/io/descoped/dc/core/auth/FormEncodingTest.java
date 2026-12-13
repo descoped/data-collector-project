@@ -1,4 +1,4 @@
-package io.descoped.dc.core.engine;
+package io.descoped.dc.core.auth;
 
 import io.descoped.dc.core.security.Masking;
 import io.descoped.dc.core.value.WipedText;

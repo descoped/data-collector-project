@@ -1,6 +1,7 @@
-package io.descoped.dc.core.engine;
+package io.descoped.dc.core.auth;
 
 import io.descoped.dc.api.plan.Origin;
+import io.descoped.dc.core.engine.LoginSessions;
 import io.descoped.dc.core.value.WipedText;
 
 import java.net.HttpCookie;
@@ -34,7 +35,7 @@ import java.util.function.Predicate;
  * A login from a journey has the cookies its browser holds when the journey's steps in the browser end
  * ({@link #held}), each as the browser holds it, for a host alone or for a domain, and goes where the same rules allow.
  */
-final class LoginCookies {
+final class LoginCookies implements LoginSessions.Cookies {
 
     private final Predicate<String> origins;
     private final List<Cookie> cookies = new ArrayList<>();
@@ -55,7 +56,8 @@ final class LoginCookies {
      * @param headers the {@code Set-Cookie} headers of the answer
      * @param now     the time now
      */
-    synchronized void take(String url, List<String> headers, Instant now) {
+    @Override
+    public synchronized void take(String url, List<String> headers, Instant now) {
         if (headers.isEmpty() || !origins.test(url)) {
             return;
         }
@@ -142,7 +144,8 @@ final class LoginCookies {
      * @param now the time now
      * @return the header's value, or {@code null} when none goes
      */
-    synchronized String header(String url, Instant now) {
+    @Override
+    public synchronized String header(String url, Instant now) {
         if (cookies.isEmpty() || !origins.test(url)) {
             return null;
         }
