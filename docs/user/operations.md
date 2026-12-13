@@ -364,6 +364,7 @@ opened. A setup is a file next to `compose.yaml` that changes it, named after `j
 
 | Setup | File | What it changes |
 |---|---|---|
+| `acme` | `compose.acme.yaml` | A stand-in for the made-up Acme API at `https://api.example.com`, which the documentation's examples collect from ([`examples/compose/acme`](../../examples/compose/acme/README.md)). |
 | `postgres` | `compose.postgres.yaml` | The topics in PostgreSQL 18 (rawdata's provider `postgres`, the database `rawdata`, user and password `dc`), kept in the volume `postgres`, and Adminer on port 8980 to look at them. |
 | `encrypted` | `compose.encrypted.yaml` | The content of every topic encrypted, its key the file `local/secrets/content-key`, 32 random bytes that `just` makes the first time, read with the secrets provider `mounted`. It raises the container's limit of locked memory. |
 | `metrics` | `compose.metrics.yaml` | Prometheus on port 9090, which reads dc's metrics with its token, and Grafana on port 3000, with that Prometheus as its data source. |
@@ -391,8 +392,8 @@ opened. A setup is a file next to `compose.yaml` that changes it, named after `j
   the origins it may go to, `data.collector.credentials.<name>.origins`, or a run that reads it is refused
   ([Security](security.md#secrets-in-a-specification)).
 - **The ports.** Every port is published on 127.0.0.1 only, so dc and the services beside it are not reached from
-  other machines. `DC_PORT`, `DC_JMX_PORT`, `ADMINER_PORT`, `PROMETHEUS_PORT` and `GRAFANA_PORT` move one that is taken
-  (`DC_PORT=9991 just up`).
+  other machines. `DC_PORT`, `DC_JMX_PORT`, `ACME_PORT`, `ADMINER_PORT`, `PROMETHEUS_PORT` and `GRAFANA_PORT` move
+  one that is taken (`DC_PORT=9991 just up`).
 - **JMX.** `just jmx` restarts the server with remote JMX on port 9992, for VisualVM: no authentication and no TLS, on
   this machine only. Only the debug image has remote JMX, and on any other the server stops as it starts: build it
   ([The image](#the-image)) and run `DC_IMAGE=data-collector:debug just jmx`.

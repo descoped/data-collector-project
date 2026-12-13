@@ -1,0 +1,16 @@
+specification AcmeOrders "Collect the orders of the Acme API" {
+  uses api 1, jq 1
+  topic "acme-orders"
+
+  source "https://api.example.com" {
+    header accept = "application/json"
+  }
+
+  feed orders "/orders?page=${page}" {
+    start page = 1
+    items jq '.orders[]' key jq '.id' {
+      store order
+    }
+    next page = jq '.nextPage'
+  }
+}

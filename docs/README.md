@@ -33,8 +33,8 @@ You run the server, write specifications and run them. You do not need to read t
 
 | Document | What it is |
 |---|---|
-| [Getting started](user/getting-started.md) | From nothing to a first topic: build the image, start the server with its token, check and run a specification against Enhetsregisteret, follow the task, read what was stored, stop. |
-| [Concepts](user/concepts.md) | The ideas dc is built on: specification, features, functions and steps, values, task, topic and position, the stream and its guarantees, pages and resume, the collection modes and drafts, logins, limits per host with budgets, content stores, plug-ins. |
+| [Key concepts](user/concepts.md) | How dc works: the specification, the four collection modes, the task, the topic and what the stream guarantees, resume and later runs, logins, limits per host, content stores and plug-ins. |
+| [Getting started](user/getting-started.md) | A first run on your machine: start the server beside a stand-in for the Acme orders API, check a specification, collect every order into a topic, read what was stored, and run it again. |
 | [Writing a specification](user/specifications.md) | How to write a specification for an API step by step, check it, try one page and run it as a task. |
 | [Crawling a site](user/crawling.md) | Write and run a crawl of a web site: scope, `robots.txt`, sitemaps, links, the browser, logins, limits, resume, recrawl and what is stored. |
 | [Collecting with a connector](user/connectors.md) | Collect one product through a connector, a plug-in's feature: how a text names it and its logins, how to check and run it, what a walk stores, and how it stops, resumes and reads what changed. |

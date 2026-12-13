@@ -510,7 +510,7 @@ Microsoft's example grants, `Sites.FullControl.All` (open question P9), with adm
 | `data.collector.credentials.sharepoint-certificate.issuers` | with `site-permissions`: `https://login.microsoftonline.com/<tenant GUID>/v2.0` |
 | `data.collector.settings.entra.clientId` | the app's client id |
 | `data.collector.content.rawdata.encryption.*` | a key and salt: a tenant's documents belong in an encrypted topic |
-| `data.collector.http.retry-after.max` | `PT5M`, the default, or more: Graph's waits may grow ([When a host has a quota](../../../docs/user/concepts.md#when-a-host-has-a-quota)) |
+| `data.collector.http.retry-after.max` | `PT5M`, the default, or more: Graph's waits may grow ([Budgets and costs](../../../docs/language/api.md#budgets-and-costs)) |
 
 
 ## Reference

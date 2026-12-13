@@ -26,24 +26,23 @@ You can use dc in two ways:
 You need JDK 27, Docker with Compose v2, and [`just`](https://just.systems).
 
 ```sh
-# Build the server and its image, and start it with a browser for crawls; the topics are written as Avro files to
-# data-collector-server/local/rawdata. Every endpoint requires the bearer token, which just makes once in
-# data-collector-server/local/secrets
-just up
+# Build the server and its image, and start it with a browser for crawls and a stand-in for the made-up Acme API at
+# https://api.example.com; the topics are written as Avro files to data-collector-server/local/rawdata. Every
+# endpoint requires the bearer token, which just makes once in data-collector-server/local/secrets
+just up acme
 
-# Run a specification: the public Enhetsregisteret API (data.brreg.no). The task's setting limit ends the run early;
-# without it, the task fails after 10 000 organisations, where the API stops paging
-just run collectors/brreg/specs/enhetsregisteret-test-spec.dc limit=499
+# Run a specification: every order of the Acme API, page by page, into the topic acme-orders
+just run examples/compose/acme/acme-orders.dc
 just tasks
 just health
 
-just down
+just down acme
 ```
 
-`just` lists every recipe: the build, the tests, the image, the stack and its setups (PostgreSQL, encryption,
-metrics, buckets), and the requests to the server.
+`just` lists every recipe: the build, the tests, the image, the stack and its setups (the Acme stand-in, PostgreSQL,
+encryption, metrics, buckets), and the requests to the server.
 
-[Getting started](docs/user/getting-started.md) walks through this step by step, including the integrity check.
+[Getting started](docs/user/getting-started.md) walks through this step by step.
 
 ## Documentation
 
