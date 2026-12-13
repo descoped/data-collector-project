@@ -330,7 +330,7 @@ final class PageFetch {
         requests++;
         sent.put(ended.network, admitted);
         try {
-            proceed(id, ended.headers);
+            proceed(id, ended.admittedHeaders);
         } catch (Cdp.Refused _) {
             // the browser no longer holds it: it was not sent
             sent.remove(ended.network);
@@ -539,16 +539,16 @@ final class PageFetch {
         private final String id;
         private final String network;
         // the headers the request is sent with once it is admitted
-        private final ArrayNode headers;
+        private final ArrayNode admittedHeaders;
         private Thread thread;
         // under the lock of this object
         private AdmittedRequest admitted;
         private boolean stopped;
 
-        Waiting(String id, String network, ArrayNode headers) {
+        Waiting(String id, String network, ArrayNode admittedHeaders) {
             this.id = id;
             this.network = network;
-            this.headers = headers;
+            this.admittedHeaders = admittedHeaders;
         }
 
         void start(URI url, String method, Duration within) {
