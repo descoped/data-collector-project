@@ -113,6 +113,7 @@ layout.
 | [`acme-orders.dc`](acme-orders.dc) | request functions | Every order, page by page, each stored under its id. Getting started runs it. | `acme-orders` |
 | [`acme-orders-customers.dc`](acme-orders-customers.dc) | request functions | The same, with each order's customer stored beside it. [Key concepts](../../../docs/user/concepts.md) shows what it stores. | `acme-orders` |
 | [`acme-site-crawl.dc`](acme-site-crawl.dc) | crawl | Every page of `www.example.com` that its sitemap lists or its links reach, to depth 2. | `acme-site` |
+| [`acme-site-recrawl.dc`](acme-site-recrawl.dc) | crawl, a recrawl | The same crawl into a topic of each run, `acme-site-<run>`, which a recrawl compares with an earlier one. | `acme-site-2` |
 | [`acme-export-journey.dc`](acme-export-journey.dc) | journey by requests | Starts an export job, waits until it is done, and stores each order of its file. | `acme-export` |
 | [`acme-orders-oauth.dc`](acme-orders-oauth.dc) | request functions, `oauth` login | The orders of `/v2/orders`, with the token of the client credentials grant. | `acme-orders-oauth` |
 
@@ -242,6 +243,70 @@ eb169c50133417a4193ae915d2ae4610/manifest.json
   "size": 418
 }
 ```
+
+### The recrawl
+
+After the crawl, start the stack again with the recrawl's topic written as files, and run the recrawl with the topic
+of the crawl as `previous`:
+
+```sh
+ACME_DUMP_TOPIC=acme-site-2 just up acme
+```
+
+```console
+$ curl -si -X PUT "$DC/tasks?previous=acme-site" \
+       -H "Authorization: Bearer $DC_TOKEN" \
+       -H "Content-Type: text/plain; charset=utf-8" \
+       --data-binary @examples/compose/acme/acme-site-recrawl.dc
+HTTP/1.1 201 Created
+Content-Length: 0
+```
+
+The report:
+
+```json
+{
+  "status": "COMPLETED",
+  "specificationId": "AcmeSiteRecrawl",
+  "started": "2026-12-13T13:07:56.936Z",
+  "ended": "2026-12-13T13:08:01.752Z",
+  "requests": 9,
+  "published": 7
+}
+```
+
+The lines the run added to the stand-in's log. dc asked with the `ETag` and `Last-Modified` the crawl had kept, and
+the stand-in answered `304` for each page dc had stored:
+
+```
+"GET /robots.txt 200
+"GET /sitemap.xml 200
+"GET / 304
+"GET /blog/first-post 304
+"GET /about 304
+"GET /products 304
+"GET /blog/ 304
+"GET /news/draft 200
+"GET /old-products 301
+"GET /products 304
+```
+
+The topic `acme-site-2` has a message for each URL, each `unchanged` with no document, but the `noindex` page, which
+the crawl had stored no document of:
+
+```console
+$ jq -c '{url, outcome, status}' \
+    data-collector-server/local/rawdata/dump/acme-site-2/*/crawl.json
+{"url":"https://www.example.com/about","outcome":"unchanged","status":304}
+{"url":"https://www.example.com/","outcome":"unchanged","status":304}
+{"url":"https://www.example.com/blog/first-post","outcome":"unchanged","status":304}
+{"url":"https://www.example.com/blog/","outcome":"unchanged","status":304}
+{"url":"https://www.example.com/old-products","outcome":"unchanged","status":304}
+{"url":"https://www.example.com/products","outcome":"unchanged","status":304}
+{"url":"https://www.example.com/news/draft","outcome":"noindex","status":200}
+```
+
+The record of an `unchanged` URL names the topic and position that hold its document, `acme-site`.
 
 ### The export job
 
