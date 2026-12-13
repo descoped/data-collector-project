@@ -14,7 +14,7 @@ import java.util.Map;
 import java.util.concurrent.atomic.AtomicReference;
 
 /**
- * What a dry run of one page records of the engine ({@link ModelEngine#rehearse(String, Map)}): the positions of the
+ * What a dry run of one page records of the engine ({@code ModelEngine.rehearse} of the executor): the positions of the
  * page's items, in the page's order (of a crawl, its one entry's), what became of a crawl's entry, each call a step makes, which is told here in place of running the called function,
  * the URL of each request made, as a dry run shows it, the headers dc would add to it, and what the text says of each
  * host as the run filled it in.
@@ -96,7 +96,7 @@ public final class Rehearsal implements Page.Listener {
     private record HostLimitsGiven(Map<String, HostRules> rules, String refused) {
     }
 
-    Rehearsal() {
+    public Rehearsal() {
         // filled as the steps run
     }
 
@@ -124,12 +124,12 @@ public final class Rehearsal implements Page.Listener {
     }
 
     // what the text says of each host, as the engine filled it in, or why it could not
-    void hostRules(Map<String, HostRules> rules, String why) {
+    public void hostRules(Map<String, HostRules> rules, String why) {
         limits.set(new HostLimitsGiven(Map.copyOf(rules), why));
     }
 
     // what the steps did, once they have ended
-    Outcome outcome(Page page, Boolean ends, String keptPage, RuntimeException failure) {
+    public Outcome outcome(Page page, Boolean ends, String keptPage, RuntimeException failure) {
         Object next = page == null ? null : page.next();
         boolean endOfStream = page != null && page.isEndOfStream();
         Map<Request, String> shown;

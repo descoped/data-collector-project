@@ -8,7 +8,7 @@ import java.util.Map;
  * the response, how many items it has, its next value and whether its stop holds once its steps are done, whether it
  * ended the stream, and at last that it is complete or failed.
  */
-final class Page implements Slot.Owner {
+public final class Page implements Slot.Owner {
 
     /**
      * What a page tells its feed.
@@ -62,7 +62,7 @@ final class Page implements Slot.Owner {
      * @param listing   the listing of its feed, or {@code null} for a page of a dry run, which writes no record
      * @param listener  told what happens to the page
      */
-    Page(Map<String, Object> variables, Object value, Listing listing, Listener listener) {
+    public Page(Map<String, Object> variables, Object value, Listing listing, Listener listener) {
         this.variables = variables;
         this.value = value;
         this.listing = listing;
@@ -138,7 +138,7 @@ final class Page implements Slot.Owner {
         listener.expected(itemPositions);
     }
 
-    boolean isEndOfStream() {
+    public boolean isEndOfStream() {
         return endOfStream;
     }
 
@@ -171,7 +171,7 @@ final class Page implements Slot.Owner {
      *
      * @return whether the feed ends at it
      */
-    boolean ends() {
+    public boolean ends() {
         return next == null || stops;
     }
 

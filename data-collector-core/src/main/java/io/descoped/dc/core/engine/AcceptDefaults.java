@@ -36,7 +36,7 @@ import java.util.Set;
  * under a media type of its own, such as {@code application/gzip}, and refuses to give as JSON or XML. A query that
  * reads an item, or an element of an {@code each}, reads no answer; {@code body} reads it wherever it stands.
  */
-final class AcceptDefaults {
+public final class AcceptDefaults {
 
     /**
      * Any media type.
@@ -61,7 +61,7 @@ final class AcceptDefaults {
 
     private final CompiledQueries queries;
 
-    AcceptDefaults(CompiledQueries queries) {
+    public AcceptDefaults(CompiledQueries queries) {
         this.queries = queries;
     }
 
@@ -71,7 +71,7 @@ final class AcceptDefaults {
      * @param request the function
      * @return the {@code Accept}
      */
-    String of(Request request) {
+    public String of(Request request) {
         Set<String> read = new LinkedHashSet<>();
         steps(request.steps(), true, read);
         accepts(request.accept(), read);
@@ -121,7 +121,7 @@ final class AcceptDefaults {
      * @param request the request
      * @return the {@code Accept}
      */
-    String of(LoginRequest request) {
+    public String of(LoginRequest request) {
         Set<String> read = new LinkedHashSet<>();
         for (Next next : request.next()) {
             query(next.query(), true, read);
@@ -141,7 +141,7 @@ final class AcceptDefaults {
      * @param handOver the journey's steps when the request is its last, else none
      * @return the {@code Accept}
      */
-    String of(JourneyRequest request, List<Step> handOver) {
+    public String of(JourneyRequest request, List<Step> handOver) {
         Set<String> read = new LinkedHashSet<>();
         for (Next next : request.next()) {
             query(next.query(), true, read);

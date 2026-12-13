@@ -11,11 +11,11 @@ import java.util.concurrent.Semaphore;
  * order they are asked for. The places belong to one run: a place taken for an item that never started, because the
  * run was failing, ends with the run.
  */
-final class Places {
+public final class Places {
 
     private final Semaphore places;
 
-    Places(int count) {
+    public Places(int count) {
         this.places = new Semaphore(count, true);
     }
 

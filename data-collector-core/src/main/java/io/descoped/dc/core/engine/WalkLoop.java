@@ -101,7 +101,7 @@ import java.util.concurrent.atomic.AtomicReference;
  * The walk runs on the run's thread; what it forks runs on virtual threads of a group of its own, each holding one of
  * the run's places ({@code data.collector.worker.threads}). A stop cancels all of it, and nothing is written after.
  */
-final class WalkLoop implements StartRun {
+public final class WalkLoop implements StartRun {
 
     private static final Logger LOG = LoggerFactory.getLogger(WalkLoop.class);
     private static final ObjectMapper JSON = new ObjectMapper();
@@ -205,7 +205,7 @@ final class WalkLoop implements StartRun {
      * @param maxBodyBytes  the most of a body dc holds
      * @param limits        the store's limits
      */
-    WalkLoop(Connector connector, ConnectorProvider provider, Set<String> codes, StreamWriter writer,
+    public WalkLoop(Connector connector, ConnectorProvider provider, Set<String> codes, StreamWriter writer,
              TopicState state, EntryLimit limit, RunControl control, int places, Values values,
              Map<String, Object> parameters, ConfigurationMap configuration, Masking masking, long maxBodyBytes,
              ContentStoreLimits limits) {

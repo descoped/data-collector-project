@@ -210,7 +210,7 @@ public final class Logins {
      * @param origins     whether a URL goes to an origin of a login, by the login's id: its cookies go there only
      * @param dry         whether the run is a dry run, which runs no login
      */
-    Logins(List<Login> logins, QueryRunner queries, Values values, GrantSigner signer, CredentialStore credentials,
+    public Logins(List<Login> logins, QueryRunner queries, Values values, GrantSigner signer, CredentialStore credentials,
            Function<String, Client> tlsClients, Renewals renewals, BiPredicate<String, String> origins,
            boolean dry) {
         AcceptDefaults defaults = new AcceptDefaults(queries.compiled());
@@ -289,7 +289,7 @@ public final class Logins {
      *
      * @param variables the variables
      */
-    void runVariables(Map<String, Object> variables) {
+    public void runVariables(Map<String, Object> variables) {
         runVariables = Collections.unmodifiableMap(new LinkedHashMap<>(variables));
     }
 
@@ -1298,7 +1298,7 @@ public final class Logins {
      * @throws RunFailedException when a credential is not bound to the issuer of its login; the message names the
      *                            login and the credential, never the issuer, which may come from a setting
      */
-    void requireBoundCredentials() {
+    public void requireBoundCredentials() {
         if (dry) {
             return;
         }
@@ -1332,7 +1332,7 @@ public final class Logins {
      * @throws RunFailedException when another task uses a refresh token, or the provider cannot write it; the message
      *                            names the login and the refresh token, never a value
      */
-    void holdRefreshTokens() {
+    public void holdRefreshTokens() {
         if (dry) {
             return;
         }
@@ -1375,7 +1375,7 @@ public final class Logins {
      * Closes what the logins of the run opened: the clients of {@code client tls}; and gives back the refresh tokens
      * the run held.
      */
-    void close() {
+    public void close() {
         holders.values().forEach(holder -> {
             if (holder.tls != null) {
                 holder.tls.close();

@@ -22,7 +22,7 @@ import java.util.List;
  *                        ({@value #DEFAULT_AT_ONCE}, 2)
  * @param defaultSpacing  the least time between two starts at such a host ({@value #DEFAULT_SPACING}, half a second)
  */
-record CrawlSettings(long maxPages, List<String> overrideHosts, Duration maxCrawlDelay, int failuresInARow,
+public record CrawlSettings(long maxPages, List<String> overrideHosts, Duration maxCrawlDelay, int failuresInARow,
                      int defaultAtOnce, Duration defaultSpacing) {
 
     /**
@@ -58,7 +58,7 @@ record CrawlSettings(long maxPages, List<String> overrideHosts, Duration maxCraw
      * @throws IllegalArgumentException when a number is not a whole number of 1 or more, or a duration is not an
      *                                  ISO-8601 duration of zero or more; the message names the key, never the value
      */
-    static CrawlSettings of(ConfigurationMap configuration) {
+    public static CrawlSettings of(ConfigurationMap configuration) {
         String hosts = text(configuration, OVERRIDE_HOSTS);
         return new CrawlSettings(
                 number(configuration, MAX_PAGES, 10_000),

@@ -48,7 +48,7 @@ import java.util.concurrent.locks.ReentrantLock;
  * The loop tells, in order, when the steps of the oldest page not complete are done, and when it is complete; each
  * page tells when it starts, and the positions it expects and those the writer released.
  */
-final class FeedLoop implements Page.Listener {
+public final class FeedLoop implements Page.Listener {
 
     // the fields of a page's record, as a dry run shows them
     private static final String FUNCTION = "function";
@@ -224,7 +224,7 @@ final class FeedLoop implements Page.Listener {
      * @param feed the feed
      * @return the key, 16 hex digits
      */
-    static String key(Feed feed) {
+    public static String key(Feed feed) {
         return Listing.key(Listing.FEED, feed.id());
     }
 
@@ -357,7 +357,7 @@ final class FeedLoop implements Page.Listener {
      * @param value     the paging value of the page
      * @return the variables
      */
-    static Map<String, Object> pageVariables(Feed feed, Map<String, Object> variables, Object value) {
+    public static Map<String, Object> pageVariables(Feed feed, Map<String, Object> variables, Object value) {
         Map<String, Object> pageVariables = new LinkedHashMap<>(variables);
         pageVariables.put(feed.start().name(), value);
         return pageVariables;
@@ -392,7 +392,7 @@ final class FeedLoop implements Page.Listener {
      * @param page the page
      * @return whether its record goes to the page topic
      */
-    static boolean isKept(Page page) {
+    public static boolean isKept(Page page) {
         return page.expected() > 0 && !page.isCut();
     }
 
@@ -406,7 +406,7 @@ final class FeedLoop implements Page.Listener {
      * @param page   the page
      * @return the fields, in the order written
      */
-    static ObjectNode fields(Feed feed, String key, String values, Page page) {
+    public static ObjectNode fields(Feed feed, String key, String values, Page page) {
         ObjectNode fields = JsonNodeFactory.instance.objectNode();
         fields.put("kind", RecordPosition.PAGE);
         fields.put("key", key);

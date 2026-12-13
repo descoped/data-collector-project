@@ -135,17 +135,17 @@ import java.util.function.Predicate;
  * that no link fetches it again. The commit record keeps both, and a resumed run replays them. The record of a page
  * lists its links with their fates.
  */
-final class CrawlLoop implements StartRun {
+public final class CrawlLoop implements StartRun {
 
     /**
      * The argument of a crawl's dry run that names the URL of its entry, instead of the crawl's URL.
      */
-    static final String URL_ARGUMENT = "url";
+    public static final String URL_ARGUMENT = "url";
 
     /**
      * The argument of a crawl's dry run that gives the depth of its entry, 0 when it is not given.
      */
-    static final String DEPTH_ARGUMENT = "depth";
+    public static final String DEPTH_ARGUMENT = "depth";
 
     private static final Logger LOG = LoggerFactory.getLogger(CrawlLoop.class);
     // every answer but a 429 or a 5xx is an answer of a crawl: those are tried again, then the entry fails
@@ -218,7 +218,7 @@ final class CrawlLoop implements StartRun {
      * @param queries   what reads the region of a page's links
      * @param clock     what a crawl with {@code revisit after} reads the time of its start from
      */
-    CrawlLoop(CrawlPlan plan, RequestSender sender, StreamWriter writer, TopicState committed,
+    public CrawlLoop(CrawlPlan plan, RequestSender sender, StreamWriter writer, TopicState committed,
               RunLimits limits, EntryLimit limit, EngineEvents events, RunControl control, int threads, boolean debug,
               Predicate<String> loginGoes, QueryRunner queries, Clock clock) {
         this.plan = plan;
@@ -490,7 +490,7 @@ final class CrawlLoop implements StartRun {
      * @param rehearsal what the dry run tells
      * @throws RunFailedException when the URL is no URL of the scope, or the depth is below 0
      */
-    void rehearse(String url, int depth, Rehearsal rehearsal) {
+    public void rehearse(String url, int depth, Rehearsal rehearsal) {
         String canonical = url == null ? plan.url() : CanonicalUrl.of(url);
         if (canonical == null || !plan.scope().contains(canonical)) {
             throw new RunFailedException("crawl.out-of-scope: The URL of the dry run of the crawl " + id + " is "

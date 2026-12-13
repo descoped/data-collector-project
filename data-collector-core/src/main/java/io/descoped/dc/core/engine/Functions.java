@@ -73,7 +73,7 @@ import java.util.stream.Collectors;
  * masked) and the body. In a dry run ({@link Rehearsal}) a call is told, with the request its function would send
  * first, and not followed, and nothing is logged; every other step runs as in a run.
  */
-final class Functions {
+public final class Functions {
 
     private static final Logger LOG = LoggerFactory.getLogger(Functions.class);
 
@@ -130,7 +130,7 @@ final class Functions {
     // whether the steps of an items step reach a listing, worked out once for each step
     private final Map<Items, Boolean> nested = new ConcurrentHashMap<>();
 
-    Functions(Map<String, Function> functions, RequestSender sender, QueryRunner queries, Values values,
+    public Functions(Map<String, Function> functions, RequestSender sender, QueryRunner queries, Values values,
               ItemFanOut items, StreamWriter writer, TopicState committed, Processes processes,
               Secrets secrets, EngineEvents events, RunControl control, int readAhead, boolean debug,
               Rehearsal rehearsal, List<StartRun> runs, Set<String> given, Clock clock) {
@@ -185,7 +185,7 @@ final class Functions {
      * @param id    the function's id
      * @param start the frame of the start
      */
-    void start(String id, Frame start) {
+    public void start(String id, Frame start) {
         run(functions.get(id), start.variables(), start.startOf(id));
     }
 
@@ -197,7 +197,7 @@ final class Functions {
      * @param parameters the values of the specification's parameters
      * @param page       the page
      */
-    void alone(String id, Map<String, Object> variables, Map<String, Object> parameters, Page page) {
+    public void alone(String id, Map<String, Object> variables, Map<String, Object> parameters, Page page) {
         request((Request) functions.get(id), variables, Frame.start(variables, parameters).startOf(id), page, null,
                 null);
     }
@@ -210,7 +210,7 @@ final class Functions {
      * @param caller    the frame the feed was called in
      * @param page      the page
      */
-    void page(Feed feed, Map<String, Object> variables, Frame caller, Page page) {
+    public void page(Feed feed, Map<String, Object> variables, Frame caller, Page page) {
         control.check();
         if (page.isRestartable() && feed.restart() != null) {
             request(restarting.get(feed.id()), variables, caller, page, feed, feed.restart());
@@ -228,7 +228,7 @@ final class Functions {
      * @param caller    the frame the feed was called in
      * @return the value, or {@code null} when the start gives nothing
      */
-    Object start(Feed feed, Map<String, Object> variables, Frame caller) {
+    public Object start(Feed feed, Map<String, Object> variables, Frame caller) {
         Start start = feed.start();
         if (!start.isRequest()) {
             return values.value(start.value(), variables, "start");

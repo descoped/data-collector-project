@@ -30,14 +30,14 @@ public final class RunControl {
     /**
      * Asks the run to stop. A stop after the run's work ended does nothing.
      */
-    void stop() {
+    public void stop() {
         decide(feeds.get() > 0 ? Outcome.STOPPED_IN_A_FEED : Outcome.STOPPED);
     }
 
     /**
      * Tells that the run's work ended, so the wait for a stop ends too.
      */
-    void ended() {
+    public void ended() {
         decide(Outcome.ENDED);
     }
 
@@ -46,7 +46,7 @@ public final class RunControl {
      *
      * @return whether the run was stopped
      */
-    boolean isStopped() {
+    public boolean isStopped() {
         Outcome now = outcome.get();
         return now == Outcome.STOPPED || now == Outcome.STOPPED_IN_A_FEED;
     }
@@ -69,7 +69,7 @@ public final class RunControl {
      *
      * @return the failure
      */
-    RuntimeException stopped() {
+    public RuntimeException stopped() {
         return outcome.get() == Outcome.STOPPED_IN_A_FEED
                 ? new CompletionException(new TerminationException()) : new TerminationException();
     }
@@ -102,7 +102,7 @@ public final class RunControl {
      * @throws CompletionException  around the {@link TerminationException}, when the run was stopped while a feed
      *                              ran
      */
-    void awaitStop() {
+    public void awaitStop() {
         try {
             decided.await();
         } catch (InterruptedException _) {

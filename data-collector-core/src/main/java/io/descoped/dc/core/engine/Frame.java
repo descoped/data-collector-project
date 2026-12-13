@@ -24,7 +24,7 @@ import java.util.Map;
  *                   each call on the way, the index of its step and the function it calls ({@link #called}); the
  *                   key of the function's listing is made from it ({@link Listing})
  */
-record Frame(Map<String, Object> variables, Map<String, Object> parameters, Doc document, Fetched response, Slot slot,
+public record Frame(Map<String, Object> variables, Map<String, Object> parameters, Doc document, Fetched response, Slot slot,
              boolean isItem, Retry retry, String path) {
 
     /**
@@ -33,7 +33,7 @@ record Frame(Map<String, Object> variables, Map<String, Object> parameters, Doc 
      * @param parameters the values of the specification's parameters
      * @return the frame
      */
-    static Frame start(Map<String, Object> parameters) {
+    public static Frame start(Map<String, Object> parameters) {
         return start(parameters, parameters);
     }
 
@@ -44,7 +44,7 @@ record Frame(Map<String, Object> variables, Map<String, Object> parameters, Doc 
      * @param parameters the values of the specification's parameters
      * @return the frame
      */
-    static Frame start(Map<String, Object> variables, Map<String, Object> parameters) {
+    public static Frame start(Map<String, Object> variables, Map<String, Object> parameters) {
         return new Frame(new LinkedHashMap<>(variables), parameters, null, null, null, false, null, "");
     }
 

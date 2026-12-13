@@ -94,7 +94,7 @@ import java.util.Set;
  * Nothing of a browser holds: there is none, no origin the operator lists and no encryption is asked for. The run
  * writes nothing to the stream; what its steps store is written by them, as a request function's steps write.
  */
-final class ApiJourneyRun implements StartRun {
+public final class ApiJourneyRun implements StartRun {
 
     /**
      * The code of a wait whose answer did not match within its bound, as the code of a step of a journey in a browser
@@ -183,7 +183,7 @@ final class ApiJourneyRun implements StartRun {
      * @param masking    the masking in the journey, which tells a secret name
      * @return the run
      */
-    static ApiJourneyRun of(Journey journey, List<String> accepts, QueryRunner queries, Map<String, Object> parameters,
+    public static ApiJourneyRun of(Journey journey, List<String> accepts, QueryRunner queries, Map<String, Object> parameters,
                             RunControl control, StreamWriter writer, TopicState committed, EntryLimit limit,
                             Masking masking) {
         if (!(journey.walk() instanceof ByRequests walk)) {

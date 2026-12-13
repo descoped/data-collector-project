@@ -42,7 +42,7 @@ import java.util.Set;
  * @param base        its fingerprint without the earlier topic and the days of its revisit: what an earlier crawl of
  *                    the same values had
  */
-record CrawlPlan(Crawl crawl, String url, Scope scope, List<SitemapSeed.Source> sitemaps, long most,
+public record CrawlPlan(Crawl crawl, String url, Scope scope, List<SitemapSeed.Source> sitemaps, long most,
                  List<String> robotsAllow, String fingerprint, CrawlSettings settings, String previous, String base) {
 
     /**
@@ -58,7 +58,7 @@ record CrawlPlan(Crawl crawl, String url, Scope scope, List<SitemapSeed.Source> 
      * @throws RunFailedException when a value, filled in, is not what the crawl may have, its most entries are above
      *                            the operator's, or its override is on a host the operator does not list
      */
-    static CrawlPlan of(Crawl crawl, String source, Values values, Map<String, Object> parameters,
+    public static CrawlPlan of(Crawl crawl, String source, Values values, Map<String, Object> parameters,
                         CrawlSettings settings, String previous) {
         Filler fill = new Filler(crawl.id(), source, values, parameters);
         String of = " of the crawl " + crawl.id();
@@ -146,7 +146,7 @@ record CrawlPlan(Crawl crawl, String url, Scope scope, List<SitemapSeed.Source> 
      *
      * @return the hosts
      */
-    Set<String> hosts() {
+    public Set<String> hosts() {
         Set<String> hosts = new LinkedHashSet<>();
         scope.origins().forEach(origin -> hosts.add(URI.create(origin).getHost()));
         return hosts;

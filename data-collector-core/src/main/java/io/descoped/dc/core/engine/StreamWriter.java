@@ -40,7 +40,7 @@ import java.util.function.Function;
  * and the pages after it are still read ahead. The page topic numbers each record and gives it the state, under the
  * writer's lock, with the count of messages published before it ({@link PageTopic}).
  */
-final class StreamWriter {
+public final class StreamWriter {
 
     private final ContentStore contentStore;
     private final String topic;
@@ -54,7 +54,7 @@ final class StreamWriter {
     // the messages the run has published to the topic: where each record is in the stream
     private long published;
 
-    StreamWriter(ContentStore contentStore, String topic, TopicState committed, EngineEvents events,
+    public StreamWriter(ContentStore contentStore, String topic, TopicState committed, EngineEvents events,
                  RunControl control) {
         this.contentStore = contentStore;
         this.topic = topic;

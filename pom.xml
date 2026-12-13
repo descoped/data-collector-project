@@ -505,7 +505,7 @@
                 <sonar.issue.ignore.multicriteria.e76.ruleKey>java:S3776</sonar.issue.ignore.multicriteria.e76.ruleKey>
                 <sonar.issue.ignore.multicriteria.e76.resourceKey>**/io/descoped/dc/core/journey/JourneyRun.java</sonar.issue.ignore.multicriteria.e76.resourceKey>
                 <sonar.issue.ignore.multicriteria.e77.ruleKey>java:S3776</sonar.issue.ignore.multicriteria.e77.ruleKey>
-                <sonar.issue.ignore.multicriteria.e77.resourceKey>**/io/descoped/dc/core/engine/ModelEngine.java</sonar.issue.ignore.multicriteria.e77.resourceKey>
+                <sonar.issue.ignore.multicriteria.e77.resourceKey>**/io/descoped/dc/core/executor/ModelEngine.java</sonar.issue.ignore.multicriteria.e77.resourceKey>
                 <sonar.issue.ignore.multicriteria.e182.ruleKey>java:S3776</sonar.issue.ignore.multicriteria.e182.ruleKey>
                 <sonar.issue.ignore.multicriteria.e182.resourceKey>**/io/descoped/dc/dsl/model/journey/JourneyReader.java</sonar.issue.ignore.multicriteria.e182.resourceKey>
                 <!-- The loop steps its counter where it reads a character more: a %XX escape, a surrogate pair, a run of zeros of an IPv6 address -->
@@ -563,7 +563,7 @@
                 <sonar.issue.ignore.multicriteria.e97.ruleKey>java:S6539</sonar.issue.ignore.multicriteria.e97.ruleKey>
                 <sonar.issue.ignore.multicriteria.e97.resourceKey>**/io/descoped/dc/api/model/SpecificationDump.java</sonar.issue.ignore.multicriteria.e97.resourceKey>
                 <sonar.issue.ignore.multicriteria.e98.ruleKey>java:S6539</sonar.issue.ignore.multicriteria.e98.ruleKey>
-                <sonar.issue.ignore.multicriteria.e98.resourceKey>**/io/descoped/dc/core/engine/ModelEngine.java</sonar.issue.ignore.multicriteria.e98.resourceKey>
+                <sonar.issue.ignore.multicriteria.e98.resourceKey>**/io/descoped/dc/core/executor/ModelEngine.java</sonar.issue.ignore.multicriteria.e98.resourceKey>
                 <sonar.issue.ignore.multicriteria.e99.ruleKey>java:S6539</sonar.issue.ignore.multicriteria.e99.ruleKey>
                 <sonar.issue.ignore.multicriteria.e99.resourceKey>**/io/descoped/dc/core/engine/RequestSender.java</sonar.issue.ignore.multicriteria.e99.resourceKey>
                 <sonar.issue.ignore.multicriteria.e100.ruleKey>java:S6539</sonar.issue.ignore.multicriteria.e100.ruleKey>

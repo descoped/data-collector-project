@@ -40,7 +40,7 @@ import java.util.function.Consumer;
  * are waited for at each thousand, and those of a split by a query at each batch, when one is set. Once an item has
  * failed, or the entry limit has ended the stream, no item starts any more and the rest of the response is not read.
  */
-final class ItemFanOut {
+public final class ItemFanOut {
 
     private static final Logger LOG = LoggerFactory.getLogger(ItemFanOut.class);
     // an item stream waits for its items at each thousand
@@ -68,7 +68,7 @@ final class ItemFanOut {
      * @param batch     how many items of a response split by a query start before they are waited for, or 0 for
      *                  no wait ({@code data.collector.worker.item-batch})
      */
-    ItemFanOut(QueryRunner queries, StreamWriter writer, TopicState committed, EntryLimit limit, Places places,
+    public ItemFanOut(QueryRunner queries, StreamWriter writer, TopicState committed, EntryLimit limit, Places places,
                EngineEvents events, int batch) {
         this.queries = queries;
         this.writer = writer;

@@ -94,7 +94,7 @@ public record Settings(Duration requestTimeout, int retryCount, Duration nap, Du
      *                                  or a header's key is not of its form ({@link HeaderDefaults#of}); the
      *                                  message names the key, never the value
      */
-    static Settings of(ConfigurationMap configuration, Masking masking) {
+    public static Settings of(ConfigurationMap configuration, Masking masking) {
         Duration backoffFirst = duration(configuration, BACKOFF_FIRST, Duration.ofSeconds(1));
         Duration backoffMax = duration(configuration, BACKOFF_MAX, Duration.ofMinutes(1));
         if (backoffFirst.compareTo(backoffMax) > 0) {

@@ -267,7 +267,7 @@ public final class RequestSender {
      * @param source    the URL of the source, masked, or {@code null} when the specification has none
      * @param secrets   the secrets
      */
-    record Shown(Rehearsal rehearsal, String source, Secrets secrets) {
+    public record Shown(Rehearsal rehearsal, String source, Secrets secrets) {
     }
 
     /**
@@ -278,10 +278,10 @@ public final class RequestSender {
      * @param signing      what calls a signer
      * @param secrets      the origins each secret is bound to, which a request that reads it must go to
      */
-    record Credentials(Origins origins, Signer sourceSigner, RequestSigning signing, CredentialStore secrets) {
+    public record Credentials(Origins origins, Signer sourceSigner, RequestSigning signing, CredentialStore secrets) {
     }
 
-    RequestSender(Client client, Settings settings, String source, Map<String, List<Value>> sourceHeaders,
+    public RequestSender(Client client, Settings settings, String source, Map<String, List<Value>> sourceHeaders,
                   Map<String, Object> parameters, Map<String, List<String>> workerHeaders, Values values,
                   RequestBodies bodies, QueryRunner queries, Logins logins, Credentials credentials,
                   EngineEvents events, Shown shown, RunLimits limits, RunFetchers fetchers, AddressGuard guard,

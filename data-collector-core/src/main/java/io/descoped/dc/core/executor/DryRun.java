@@ -23,7 +23,6 @@ import io.descoped.dc.core.crawl.CrawlRecord;
 import io.descoped.dc.core.crawl.Links;
 import io.descoped.dc.core.credential.CredentialStore;
 import io.descoped.dc.core.engine.EngineEvents;
-import io.descoped.dc.core.engine.ModelEngine;
 import io.descoped.dc.core.engine.Rehearsal;
 import io.descoped.dc.core.engine.Secrets;
 import io.descoped.dc.core.engine.TopicState;

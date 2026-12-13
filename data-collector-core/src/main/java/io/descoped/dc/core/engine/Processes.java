@@ -13,11 +13,11 @@ import java.util.function.Function;
  * plain values, and the variables the step sees; the variables it gives back are variables of the later steps of the function, in
  * the frame the step runs in. The step fails when a name it yields is not among them.
  */
-final class Processes {
+public final class Processes {
 
     private final Function<String, Processor> processors;
 
-    Processes(Function<String, Processor> processors) {
+    public Processes(Function<String, Processor> processors) {
         this.processors = processors;
     }
 

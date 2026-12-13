@@ -171,7 +171,7 @@ public final class Secrets {
      * @param model the model of the specification
      * @return the signers, in the order of the model
      */
-    static List<Signer> signersOf(Specification model) {
+    public static List<Signer> signersOf(Specification model) {
         List<Signer> signers = new ArrayList<>();
         if (model.source() != null && model.source().signer() != null) {
             signers.add(model.source().signer());

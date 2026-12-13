@@ -87,7 +87,7 @@ class PluginBoundaryTest {
         write(build.resolve("classes/org/example/Language.class"),
                 "io/descoped/dc/api/internal/Providers io/descoped/dc/testkit/simulator/SourceHost");
         write(build.resolve("test-classes/org/example/LanguageTest.class"),
-                "io.descoped.dc.core.engine.ModelEngine io/descoped/dc/testkitx/Near");
+                "io.descoped.dc.core.engine.RequestSender io/descoped/dc/testkitx/Near");
         write(build.resolve("test-classes/META-INF/services/io.descoped.dc.core.query.Hidden"), "");
         write(build.resolve("test-classes/org/example/Reach.class"),
                 "io.descoped.dc.testkit.engine.CaseEngine io/descoped/dc/testkit/http/LoopbackServer"
@@ -101,7 +101,7 @@ class PluginBoundaryTest {
                 "classes/org/example/Language.class names io.descoped.dc.api.internal.Providers",
                 "classes/org/example/Language.class names io.descoped.dc.testkit.simulator.SourceHost",
                 "test-classes/org/example/LanguageTest.class names io.descoped.dc.testkitx.Near",
-                "test-classes/org/example/LanguageTest.class names io.descoped.dc.core.engine.ModelEngine",
+                "test-classes/org/example/LanguageTest.class names io.descoped.dc.core.engine.RequestSender",
                 "test-classes/META-INF/services/io.descoped.dc.core.query.Hidden names io.descoped.dc.core.query.Hidden",
                 "test-classes/org/example/Reach.class names io.descoped.dc.testkit.engine.CaseEngine",
                 "test-classes/org/example/Reach.class names io.descoped.dc.testkit.http.LoopbackServer",

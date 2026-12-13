@@ -63,7 +63,7 @@ import java.util.concurrent.ConcurrentHashMap;
  * A listing that a feed's page calls outside its items step runs once for each page, on one call path: its pages share
  * one key, and a later run skips by the records of the last of them (an odd behaviour of the engine).
  */
-final class Listing {
+public final class Listing {
 
     /**
      * The kind of a feed's listing.
@@ -306,7 +306,7 @@ final class Listing {
      * @param masking    what tells a secret name
      * @return the hash ({@link MarkValues#hash})
      */
-    static String values(List<String> parameters, Map<String, List<Value>> headers, Map<String, Object> variables,
+    public static String values(List<String> parameters, Map<String, List<Value>> headers, Map<String, Object> variables,
                          Masking masking) {
         Set<String> underASecret = new HashSet<>();
         headers.forEach((header, headerValues) -> {

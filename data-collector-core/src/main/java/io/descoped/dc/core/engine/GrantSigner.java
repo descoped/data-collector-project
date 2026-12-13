@@ -64,7 +64,7 @@ import java.util.function.Consumer;
  * ({@link Values#fill}), and the secrets it reads are told, so that the token request is checked against the
  * origins they are bound to.
  */
-final class GrantSigner {
+public final class GrantSigner {
 
     /**
      * How long a grant or an assertion holds: within Digdir's 120 seconds, and long enough for a clock that is a little
@@ -94,7 +94,7 @@ final class GrantSigner {
     private final CredentialStore credentials;
     private final Values values;
 
-    GrantSigner(CertificateFactory certificates, CredentialStore credentials, Values values) {
+    public GrantSigner(CertificateFactory certificates, CredentialStore credentials, Values values) {
         this.certificates = certificates;
         this.credentials = credentials;
         this.values = values;

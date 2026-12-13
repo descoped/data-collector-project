@@ -33,13 +33,13 @@ import java.util.Map;
  * writes it. A query never reads a binary document ({@code query.binary-document}), nor does {@code body}. A failure never shows
  * the document or the text of a query, which may hold a secret, except where a failure names the query's text.
  */
-final class QueryRunner {
+public final class QueryRunner {
 
     private static final String NOT_A_LIST = "queryList is not supported!";
 
     private final CompiledQueries queries;
 
-    QueryRunner(CompiledQueries queries) {
+    public QueryRunner(CompiledQueries queries) {
         this.queries = queries;
     }
 
@@ -48,7 +48,7 @@ final class QueryRunner {
      *
      * @return the table
      */
-    CompiledQueries compiled() {
+    public CompiledQueries compiled() {
         return queries;
     }
 

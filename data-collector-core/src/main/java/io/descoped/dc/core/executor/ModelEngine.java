@@ -1,4 +1,4 @@
-package io.descoped.dc.core.engine;
+package io.descoped.dc.core.executor;
 
 import io.descoped.dc.api.Processor;
 import io.descoped.dc.api.content.ContentStore;
@@ -20,7 +20,37 @@ import io.descoped.dc.api.plan.Origin;
 import io.descoped.dc.core.connector.ConnectorProviders;
 import io.descoped.dc.core.credential.CredentialStore;
 import io.descoped.dc.core.credential.SigningKeys;
-import io.descoped.dc.core.executor.TerminationException;
+import io.descoped.dc.core.engine.AcceptDefaults;
+import io.descoped.dc.core.engine.ApiJourneyRun;
+import io.descoped.dc.core.engine.CrawlLoop;
+import io.descoped.dc.core.engine.CrawlPlan;
+import io.descoped.dc.core.engine.CrawlSettings;
+import io.descoped.dc.core.engine.EngineEvents;
+import io.descoped.dc.core.engine.EntryLimit;
+import io.descoped.dc.core.engine.FeedLoop;
+import io.descoped.dc.core.engine.Frame;
+import io.descoped.dc.core.engine.Functions;
+import io.descoped.dc.core.engine.GrantSigner;
+import io.descoped.dc.core.engine.ItemFanOut;
+import io.descoped.dc.core.engine.Listing;
+import io.descoped.dc.core.engine.Logins;
+import io.descoped.dc.core.engine.Origins;
+import io.descoped.dc.core.engine.Page;
+import io.descoped.dc.core.engine.Places;
+import io.descoped.dc.core.engine.Processes;
+import io.descoped.dc.core.engine.QueryRunner;
+import io.descoped.dc.core.engine.Rehearsal;
+import io.descoped.dc.core.engine.RequestBodies;
+import io.descoped.dc.core.engine.RequestSender;
+import io.descoped.dc.core.engine.RunControl;
+import io.descoped.dc.core.engine.RunFetchers;
+import io.descoped.dc.core.engine.Secrets;
+import io.descoped.dc.core.engine.Settings;
+import io.descoped.dc.core.engine.StartRun;
+import io.descoped.dc.core.engine.StreamWriter;
+import io.descoped.dc.core.engine.TaskGroup;
+import io.descoped.dc.core.engine.TopicState;
+import io.descoped.dc.core.engine.WalkLoop;
 import io.descoped.dc.core.fetch.FetcherProviders;
 import io.descoped.dc.core.http.AddressGuard;
 import io.descoped.dc.core.http.Client;
@@ -66,7 +96,7 @@ import java.util.stream.Stream;
  * group under it. A stop ({@link #stop()}) or a failure cancels everything the run started, and every wait of the run
  * ends then; when {@link #run()} returns, nothing of the run still runs.
  */
-public final class ModelEngine {
+final class ModelEngine {
 
     /**
      * What a run needs, as plain values.
@@ -100,7 +130,7 @@ public final class ModelEngine {
      * @param clock           what the time is read from: the start of a feed's pass, which {@code carry ... = started}
      *                        keeps, and a crawl's {@code revisit after}
      */
-    public record Setup(Specification model, String topic, ContentStore contentStore, Client client,
+    record Setup(Specification model, String topic, ContentStore contentStore, Client client,
                         ConfigurationMap configuration, Values values, CompiledQueries queries,
                         CertificateFactory certificates, CredentialStore credentials,
                         Map<String, Object> parameters, Set<String> given,
@@ -114,7 +144,7 @@ public final class ModelEngine {
          *
          * @throws NullPointerException if a part that is not optional is {@code null}
          */
-        public Setup {
+        Setup {
             Objects.requireNonNull(model, "model");
             Objects.requireNonNull(topic, "topic");
             Objects.requireNonNull(contentStore, "contentStore");
@@ -144,7 +174,7 @@ public final class ModelEngine {
          * @param other what the engine tells about the run
          * @return the setup
          */
-        public Setup withEvents(EngineEvents other) {
+        Setup withEvents(EngineEvents other) {
             return new Setup(model, topic, contentStore, client, configuration, values, queries, certificates,
                     credentials, parameters, given, workerHeaders, limit, entryCount, readAhead, debug, committed,
                     processors, other,
@@ -160,7 +190,7 @@ public final class ModelEngine {
      *
      * @param setup what the run needs
      */
-    public ModelEngine(Setup setup) {
+    ModelEngine(Setup setup) {
         this.setup = Objects.requireNonNull(setup, "setup");
     }
 
@@ -169,7 +199,7 @@ public final class ModelEngine {
      * inside a {@link java.util.concurrent.CompletionException} when a feed ran. A stop before the run starts
      * stops it at once; a stop after its work ended does nothing.
      */
-    public void stop() {
+    void stop() {
         control.stop();
     }
 
@@ -181,7 +211,7 @@ public final class ModelEngine {
      * @throws RuntimeException     the run's failure: the first that ended it
      * @throws Error                the run's error
      */
-    public void run() {
+    void run() {
         if (control.isStopped()) {
             throw new TerminationException();
         }
@@ -230,7 +260,7 @@ public final class ModelEngine {
      * @param model         the model of the specification
      * @return the masking
      */
-    public static Masking masking(ConfigurationMap configuration, Specification model) {
+    static Masking masking(ConfigurationMap configuration, Specification model) {
         return Secrets.of(configuration, model).masking();
     }
 
@@ -279,7 +309,7 @@ public final class ModelEngine {
      * @param arguments the values of the function's parameters, and of a feed's paging value when one is given
      * @return what the steps did; a failure of a step is in it, with what the steps did before it
      */
-    public Rehearsal.Outcome rehearse(String function, Map<String, Object> arguments) {
+    Rehearsal.Outcome rehearse(String function, Map<String, Object> arguments) {
         Rehearsal rehearsal = new Rehearsal();
         if (setup.model().functions().get(function) instanceof Crawl) {
             // a crawl's one entry: its URL, or the argument url, at the depth of the argument depth, or 0
@@ -340,7 +370,7 @@ public final class ModelEngine {
      * @return the values, by name, in the order of the parameters
      * @throws EvaluationException when a default cannot be had; the message names the parameter, never a value
      */
-    public static Map<String, Object> parameters(Specification model, Values values, Map<String, Object> given) {
+    static Map<String, Object> parameters(Specification model, Values values, Map<String, Object> given) {
         Map<String, Object> parameters = new LinkedHashMap<>();
         model.parameters().forEach((name, value) -> {
             if (given.containsKey(name)) {
@@ -365,7 +395,7 @@ public final class ModelEngine {
      * @param parameters the values of its parameters ({@link #parameters})
      * @return the topic
      */
-    public static String topic(Specification model, Values values, Map<String, Object> parameters) {
+    static String topic(Specification model, Values values, Map<String, Object> parameters) {
         return values.fillPublic(model.topic(), parameters, "topic");
     }
 
@@ -572,7 +602,7 @@ public final class ModelEngine {
      * @param registry      the registry of the hosts
      * @return the limits, or {@code null} when the URL has no host
      */
-    public static HostPreview preview(Map<String, HostRules> rules, ConfigurationMap configuration, Masking masking,
+    static HostPreview preview(Map<String, HostRules> rules, ConfigurationMap configuration, Masking masking,
                                       String url, HostLimiters registry) {
         String host = RunLimits.host(url);
         if (host == null) {
