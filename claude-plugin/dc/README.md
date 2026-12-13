@@ -39,6 +39,11 @@ by CI: read them, never edit them there. The documents are also at https://dc.de
 
 ## Try it
 
+Acme is a made-up company: its API, web site and login are a stand-in that runs beside dc, so that every example
+works on a machine with nothing else. dc itself is for any source: the skills teach how a source hands over its
+entries (in one answer, in pages, as a large file, as changes, after a job, as the pages of a site) and which
+mode of the language fits, and Acme is only where the examples run.
+
 ```sh
 sh scripts/dc-up.sh dc acme                                  # dc, its browser and the Acme stand-in, in ./dc
 sh scripts/dc-api.sh dc run assets/acme/acme-orders.dc       # collect every order of the made-up Acme API

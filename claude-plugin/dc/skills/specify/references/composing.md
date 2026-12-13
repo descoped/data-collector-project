@@ -25,21 +25,47 @@ Decide, in this order, because each depends on the one before:
 6. **What the source may refuse** (`accept` for statuses that are an answer, `retry while` for ones to try again,
    `limits` for caps, budgets and blocks): [user/limits.md](../../../docs/user/limits.md).
 
-## An API (feed, items, call)
+## An API: a request, a feed, a call for each entry, a bulk file, the changes
 
-Start from `assets/acme/acme-orders.dc`. Add: a request for each entry's details with `call` to a second function with
-a parameter (`acme-orders-customers.dc`); the changes since the last run (`acme-order-changes.dc`, `carry`).
-Read in [language/api.md](../../../docs/language/api.md): *How a specification runs*, *Values of a run*, *Positions and the
-content stream*. Try one page with a dry run before a run: it is where a wrong query is found cheaply.
+An API is a set of URLs that answer with documents, usually JSON or XML. What decides the text is how it hands over
+many entries; the first sections of `SKILL.md` list the ways. The examples named here are the made-up Acme's: shapes to
+copy, with the user's own names in the user's text. Read in [language/api.md](../../../docs/language/api.md): *How a
+specification runs*, *Feeds*, *Steps*, *Values of a run*, *Positions and the content stream*.
+
+- **One answer holds the entries** (`acme-orders-page.dc`). A `get` or `post` with `items`: the query that finds the
+  entries, the query that gives each its key, and `store`.
+- **A list in pages** (`acme-orders.dc`). A `feed`. Decide what the answer gives for the next page and write the `start`
+  and `next` lines for it: a page number (`next page = jq '.page' + 1`), a next page the source names, a whole next link
+  (`feed name "${link}"`), a cursor inside a link (a `regex` of the link), a counter of its own, or a first value the
+  source gives (`start id = get "..." query`). Decide how it ends: `next` reads nothing (null), the page is empty, or
+  `stop when` a comparison holds (a total of pages, a flag). [Ways to page](../../../docs/user/specifications.md#ways-to-page)
+  has each.
+- **A list whose entries need another request** (`acme-orders-customers.dc`). `call` a second function once for each
+  entry, with the entry's fields as its parameters; what that function stores lands at the entry's own position.
+- **One large file** (a dump or an export, one long JSON array or one XML document). `items json-items` or
+  `items xml-items` splits it as it is read, without holding it in memory, and a gzip file is unzipped for the split.
+  The file comes from one request, or from the last request of a job (see *A journey*). The most dc reads is a setting
+  of the operator (`data.collector.http.max-stream-bytes`).
+- **The changes since last time** (`acme-order-changes.dc`). Ask the source for what changed since a time or a link
+  and `carry` it from the end of one pass to the start of the next. The key holds the version (`.id + "@" + .updatedAt`)
+  so a changed entry is a new position. `restart when status 410` (or the status the source uses) starts over when the
+  source refuses a carried value. [Carried values](../../../docs/user/specifications.md#carried-values-for-the-next-pass).
+- **Any of these in XML, HTML or text:** the query language changes (`xpath`, `css`, `regex`), nothing else does; name it
+  on the `uses` line.
+
+Try one page with a dry run before a run: it is where a wrong query is found cheaply.
 
 ## A web site (crawl)
 
-Ask: the start URLs; what is in scope (hosts, paths) and what is not; how deep; whether the site has sitemaps; whether
-pages are made by scripts (then the browser fetcher); whether the site is the user's own (robots.txt is obeyed
-unless the operator lists the host in `data.collector.crawl.robots-override-hosts`). A crawl is not an API: it stores
-each URL once, in the frontier's order, and a recrawl stores only what changed (`previous`).
-[user/crawling.md](../../../docs/user/crawling.md) is the guide; [language/crawl.md](../../../docs/language/crawl.md) has the
-words and the checks (`Checks before a run`: use them). `assets/acme/acme-site-crawl.dc` and `acme-site-recrawl.dc`.
+A crawl is for what has no API: pages reached by links. It starts at a URL, takes more URLs from the sitemaps it names and
+from the links of its pages, keeps to a scope the text declares, obeys `robots.txt`, fetches each document of its scope
+once and stores the kinds it keeps. Ask: the start URLs; what is in scope (hosts, paths) and what is not; how deep;
+whether the site has sitemaps; whether pages are made by scripts (then the browser fetcher); whether the site is the
+user's own (`robots.txt` is obeyed unless the operator lists the host in `data.collector.crawl.robots-override-hosts`);
+what to keep (HTML, PDFs, images); and whether a later run should only refresh what changed (`previous`, `revisit after`).
+A crawl stores each URL once, in the frontier's order. [user/crawling.md](../../../docs/user/crawling.md) is the guide;
+[language/crawl.md](../../../docs/language/crawl.md) has the words and the checks (*Checks before a run*: use them).
+Shapes: `assets/acme/acme-site-crawl.dc` and `acme-site-recrawl.dc`.
 
 ## A login
 
@@ -52,11 +78,20 @@ issuer, with the secret `acme-client-secret` that the setup `acme` mounts.
 
 ## A journey
 
-A journey runs steps in a real browser (a login a person needs) or by requests in order (start a job, wait for it,
-fetch its file). It needs the operator's allowed origins (`data.collector.journey.allowed-origins`) and, when it gives a
-login its session, an encrypted topic. `assets/acme/acme-export-journey.dc` is a journey by requests that runs on the
-stand-in; `assets/examples/journey.dc` is a browser journey, which needs the Chromium of
-`examples/compose/journey` in dc's repository. [user/journeys.md](../../../docs/user/journeys.md).
+A journey is a path through a source with state: something that must happen, in order, before there is anything to
+collect. It walks in one of two ways, so ask which the source needs.
+
+- **By requests**: a job an API runs first (start an export, wait until it is ready, fetch the result), or a handshake of
+  a few calls. Each request reads values from the answer of the one before (`next`), may ask again until a condition holds
+  (`wait for ... every ... up to ...`), and the steps after it (a feed, a bulk file, a call) run on the last answer with the
+  journey's values. `restart when status` starts it over when the source refuses a value a later run kept. Shape:
+  `assets/acme/acme-export-journey.dc`, which runs on the stand-in.
+- **In a browser**: a login or a step only a person can do (type, click, wait), or a page that is only there after steps.
+  It needs the operator's allowed origins (`data.collector.journey.allowed-origins`) and a Chromium that
+  `examples/compose/journey` in dc's repository shows; when it gives a login its session, the topic must be encrypted.
+  Shape: `assets/examples/journey.dc`.
+
+[user/journeys.md](../../../docs/user/journeys.md); [language/journey.md](../../../docs/language/journey.md).
 
 ## A connector
 

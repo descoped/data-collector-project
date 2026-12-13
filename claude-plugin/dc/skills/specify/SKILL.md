@@ -1,12 +1,13 @@
 ---
 name: specify
 description: >-
-  Writes, checks and tries specifications in dc's language (dcl, the files ending .dc) for Data Collector: how to
-  collect from a REST or JSON/XML API with paging (feed, items, next, stop when, carry), from OData or OpenAPI
-  (a draft from the API document), a web site (crawl, robots, sitemaps, recrawl), a browser login (journey), a
-  login by OAuth or requests (auth), a connector such as SharePoint, with queries in jq, xpath, regex or css, secrets
-  and settings, and limits per host. Knows the grammar of every feature and where each rule is documented, checks a
-  text with dc before it runs, tries one page with a dry run, and explains every diagnostic. Use this whenever the
+  Writes, checks and tries specifications in dc's language (dcl, the files ending .dc) for Data Collector, for any
+  source: an API that gives its entries in one answer, in pages (feed, next, stop when), as one large file (bulk),
+  as the changes since last time (carry), with a detail request for each entry (call) or after a job has run
+  (journey by requests); a draft from an OpenAPI or OData document; a web site (crawl, robots, sitemaps, recrawl); a
+  login by requests, OAuth or a browser (auth, journey); a connector such as SharePoint; with queries in jq, xpath,
+  regex or css, secrets and settings, and limits per host. Knows the grammar of every feature and where each rule is
+  documented, checks a text with dc before it runs, tries one page with a dry run, and explains every diagnostic. Use this whenever the
   user wants to collect data from an API or a web site with dc, write, fix, review, explain or format a specification
   or a .dc file, asks what a word, a uses line, a feature or a diagnostic code means, or gets spec., syntax.,
   check., model., auth., crawl., journey. or connector. diagnostics, even if they never say "specification".
@@ -30,8 +31,9 @@ examples in `<plugin>/assets` (copies of dc's repository: read them, never edit 
 
 ## The shape of a text
 
-This is the whole of `<plugin>/assets/acme/acme-orders.dc`, which collects every order of the made-up Acme API, page by
-page (the rest of the language is variations of it):
+This is the whole of `<plugin>/assets/acme/acme-orders.dc`. Acme is a made-up company whose API, web site and login
+stand in for any source, so that the examples run on a machine with nothing else; the text collects every entry of a
+paged list, and the words that matter are the same for any source (the rest of the language is variations of it):
 
 ```dc
 specification AcmeOrders "Collect the orders of the Acme API" {
@@ -57,6 +59,52 @@ headers (`topic`, `parameter`); then functions, the first of which starts the ru
 request goes to and the headers that go with it. A `feed` pages: `start` gives the first value of the paging variable,
 `items` cuts each page into entries (a query for the entries, a query for each entry's key, which is its position on
 the topic), `store` keeps each entry under a name, and `next` reads the next page's value (a `null` ends the feed).
+
+The `orders`, `order` and `AcmeOrders` of it are names of this one source: a text names things for what *its* source
+gives (`invoices`, `tickets`, `pages`, `sensors`), and everything below holds for any of them.
+
+## How a source works, and the mode that fits it
+
+dc collects *documents* that a source serves, and turns them into *entries* that each have a place on a topic. Whatever
+the source is, the same few questions decide the text. Answer them from the source's documentation or a sample answer,
+never from a guess:
+
+- **What is an entry?** One thing the source has a name for: a record, a row, a file, a page. It needs an identity that
+  is **unique and stable**, the source's own id (`key`), because that is its *position*: a run that is cut short goes
+  on after the last position it wrote, and a position is never written twice. If an entry changes and the change must
+  be kept, the key says which version (an id with a version or a time, `.id + "@" + .updatedAt`).
+- **How does the source hand over many entries?** In one answer, in pages, as one large file, as the changes since
+  last time, as links to follow, or only after a job has run. That is the mode.
+- **How does it say there is more?** A next page number or link or cursor in the answer, an offset to add to, a total
+  to compare with, or an answer that is empty. That is the paging (`next`, `stop when`).
+- **What does a later run want?** Everything again (positions already on the topic are skipped), or only what changed
+  (`carry` a time or a link from the end of a pass, the key carrying the version).
+- **What does the source demand and refuse?** A credential (`auth`, `secret '...'`), a rate or a quota (`limits`), a
+  status that is an answer and not a failure (`accept`), one to try again (`retry while`).
+
+The modes, each the same machine (requests, entries, keys, topic) with a different way of finding the next request:
+
+| The source gives its entries... | Mode | What decides the next request | Words | Worked example (Acme) |
+|---|---|---|---|---|
+| in one answer | a request (`get`, `post`) with `items` | none: one request | `get`, `items`, `key`, `store` | `acme-orders-page.dc` |
+| in pages | a **feed** | a value in the answer (a page number, a next link, a cursor, an offset), a counter of its own, or the first value the source gives; the end is a `null`, an empty page, or a condition | `feed`, `start`, `next`, `stop when` | `acme-orders.dc` |
+| as a list, with the detail of each entry elsewhere | a feed or request and a **call** for each entry | the entry's own fields name the next request | `call`, a function with parameters | `acme-orders-customers.dc` |
+| as one large file (a dump, an export, a long array or document) | a **bulk** download split as it is read, never held whole in memory | none: one request for the file, split into entries as it arrives (JSON `items json-items`, XML `items xml-items`; a gzip file is unzipped for it) | `items json-items`, `items xml-items`, `store` | the `items` forms in `docs/user/specifications.md` |
+| as what changed since the last run | a feed (or request) that **carries** where the last pass ended | a time or a link the pass keeps for the next (`carry`), and what to do when the source starts over (`restart when status`) | `carry`, `restart when status`, a versioned key | `acme-order-changes.dc` |
+| only after a job runs | a **journey by requests**: start the job, wait until it says it is ready, then read its result (often a feed or a bulk file) | each request reads a value from the answer of the one before; `wait for` asks again until a condition holds | `journey`, `get`/`post`, `next`, `wait for`, `restart when status` | `acme-export-journey.dc` |
+| as pages of a web site, with no API | a **crawl**: discover pages from a start URL, sitemaps and links, within a scope | the links and sitemap entries found, in the frontier's order, each URL once; `robots.txt` is obeyed | `crawl`, `within`, `sitemaps from`, `follow links`, `keep`, `revisit after` | `acme-site-crawl.dc` |
+| only to a person logged in, or by a path of steps | a **journey in a browser**: go to, type, click, wait; then the page it ends on is read, or its cookies are a login's session | the steps, run in order, in a browser dc controls | `journey`, `go to`, `type`, `click`, `wait for`, `fetch with` | `assets/examples/journey.dc` |
+| from a kind of system dc has words for | a **connector** | the connector's own walk of the system | the connector's words | `sharepoint` ([connectors](../../docs/user/connectors.md)) |
+
+Modes combine, because they are functions of one text that call each other: a journey that starts a job and then calls a
+feed of its batches; a crawl whose pages are read with a login; a feed whose entries each `call` a detail request. Start
+with the simplest mode the source allows and add one only when the source forces it: a source with a plain paged list
+needs a feed and nothing else, whatever the data is.
+
+The questions that choose the mode, in the order to ask the user (give a suggested answer to each, and do not assume):
+*Is there an API with a list, or only a web site?* (feed or crawl) *Does the list say how to get the next part?* (the
+paging) *Is it one big file?* (bulk) *Does it give changes since a time?* (carry) *Does it need a job, or a person, first?*
+(journey) *Is there a connector for this system?* *What does it require to be called?* (auth and limits).
 
 ## Workflow
 
@@ -84,6 +132,9 @@ the topic), `store` keeps each entry under a name, and `next` reads the next pag
 6. **Run it** with `dc:run`, on a small `limit` first.
 
 ## Which feature, which document
+
+The examples named are the made-up Acme's, which run on the stand-in; read them as shapes to copy, never as the
+subject of the user's text.
 
 | The user wants to collect | Names on the `uses` line | Read first | Start from |
 |---|---|---|---|
