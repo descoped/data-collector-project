@@ -1,6 +1,7 @@
 # The setup postgres: the topics in PostgreSQL 18 (rawdata's provider postgres) instead of Avro files, and adminer to
 # look at them on http://localhost:8980 (system PostgreSQL, server postgres, user dc, password dc, database rawdata).
-# With compose.yaml: just up postgres. The database is kept in the volume postgres; just clean removes it.
+# With compose.yaml: scripts/dc-up.sh postgres. The database is kept in the volume postgres;
+# scripts/dc-down.sh --clean removes it.
 # For development only: the password is the one written here.
 services:
 

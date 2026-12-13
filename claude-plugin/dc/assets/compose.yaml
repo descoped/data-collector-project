@@ -8,12 +8,12 @@ services:
 
   dc:
     image: ${DC_IMAGE:-descoped/data-collector:latest}
-    # The server runs as the user of this machine (just sets DC_USER to its uid, in group 0, which the image lets
+    # The server runs as the user of this machine (dc-up.sh sets DC_USER to its uid, in group 0, which the image lets
     # write its folders), so the files it writes to local/ are that user's.
     user: ${DC_USER:-10001:0}
     ports:
       - "127.0.0.1:${DC_PORT:-9990}:9990"
-      # JMX, when JAVA_TOOL_OPTIONS turns it on (just jmx); nothing answers here otherwise
+      # JMX, when JAVA_TOOL_OPTIONS turns it on (DC_JMX_PORT); nothing answers here otherwise
       - "127.0.0.1:${DC_JMX_PORT:-9992}:9992"
     environment:
       # Every endpoint requires the bearer token, read with the secrets provider mounted from the compose secrets

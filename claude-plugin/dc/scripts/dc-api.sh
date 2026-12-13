@@ -11,9 +11,10 @@
 #   dc-api.sh <folder> limits [host]                 what the host limiter holds
 #   dc-api.sh <folder> get|post|put|delete <path> [curl arguments]   any other endpoint
 #
-# <folder> is the one given to dc-up.sh (default ./dc). The port is $DC_PORT (default 9990).
+# <folder> is the one given to dc-up.sh. The port is $DC_PORT (default 9990).
 set -eu
 
+[ $# -ge 2 ] || { echo "usage: dc-api.sh <folder> <command> [arguments]  (the folder is the one given to dc-up.sh)" >&2; exit 1; }
 folder=$1; shift
 command=${1:?a command: health, ready, tasks, validate, run, stop, limits, get, post, put, delete}; shift
 port=${DC_PORT:-9990}

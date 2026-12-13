@@ -10,7 +10,14 @@ status=0
 for file in "$@"; do
   [ -f "$file" ] || { echo "$file: no such file" >&2; status=1; continue; }
   dir=$(cd "$(dirname "$file")" && pwd)
+  # the output is kept in a file so that docker's exit status is not lost to the pipe (sh has no pipefail)
+  out=$(mktemp)
+  code=0
   docker run --rm --volume "$dir/$(basename "$file"):/spec.dc:ro" --entrypoint java "$image" @/opt/dc/check.args /spec.dc \
-    | sed "s|/spec.dc|$file|g" || status=$?
+    > "$out" 2>&1 || code=$?
+  shown=$(printf '%s' "$file" | sed 's/[&|\\]/\\&/g')
+  sed "s|/spec\\.dc|$shown|g" "$out"
+  rm -f "$out"
+  [ "$code" -eq 0 ] || status=1
 done
 exit $status

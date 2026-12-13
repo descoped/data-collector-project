@@ -34,7 +34,6 @@ done
 mkdir -p "$folder/local/secrets/specs" "$folder/local/conf" "$folder/local/certs" "$folder/local/rawdata"
 chmod 700 "$folder/local/secrets" "$folder/local/secrets/specs"
 [ -s "$folder/local/secrets/bearer-token" ] || (umask 077 && openssl rand -hex 32 > "$folder/local/secrets/bearer-token")
-[ -s "$folder/local/secrets/content-key" ] || (umask 077 && openssl rand 32 > "$folder/local/secrets/content-key")
 printf '%s\n' "$files" > "$folder/.dc-files"
 
 cd "$folder"

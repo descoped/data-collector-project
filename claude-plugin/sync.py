@@ -48,7 +48,6 @@ def assets() -> dict[str, str]:
             copies[relative] = "assets/acme/" + file.relative_to(ROOT / "examples/compose/acme").as_posix()
     copies["examples/compose/crawl/crawl.dc"] = "assets/examples/crawl.dc"
     copies["examples/compose/journey/journey.dc"] = "assets/examples/journey.dc"
-    copies["data-collector-server/compose.postgres.yaml"] = "assets/compose.postgres.yaml"
     return copies
 
 
@@ -61,25 +60,31 @@ def replace_once(text: str, old: str, new: str, source: str) -> str:
 
 def compose() -> dict[str, str]:
     """The base compose file and the setup acme, as the plug-in runs them: from the image, beside its own folder."""
-    base = (ROOT / "data-collector-server/compose.yaml").read_text()
+    base = (ROOT / "data-collector-server/compose.yaml").read_text(encoding="utf-8")
     base = replace_once(base, "    build: .\n", "", "compose.yaml")
     base = replace_once(base, "${DC_IMAGE:-data-collector:dev}", "${DC_IMAGE:-descoped/data-collector:latest}",
                         "compose.yaml")
     base = replace_once(base, "# A whole dc to try on one machine: the server, built from this repository, and a browser",
                         "# A whole dc to try on one machine: the server, from its image, and a browser", "compose.yaml")
+    base = replace_once(base, "(just sets DC_USER to its uid, in group 0, which the image lets",
+                        "(dc-up.sh sets DC_USER to its uid, in group 0, which the image lets", "compose.yaml")
+    base = replace_once(base, "(just jmx); nothing answers here otherwise",
+                        "(DC_JMX_PORT); nothing answers here otherwise", "compose.yaml")
     base = base[base.index("name: dc"):]
     base = ("# dc and the browser that the crawls which render pages use, from the plug-in dc of Claude Code.\n"
             "# The image is DC_IMAGE (descoped/data-collector:latest, or one you built: DC_IMAGE=data-collector:dev).\n"
             "# Every port is published on 127.0.0.1 only. What dc collects is written to ./local/rawdata.\n"
             "# Start it with scripts/dc-up.sh, which makes the token and the folders this file reads.\n") + base
-    acme = (ROOT / "data-collector-server/compose.acme.yaml").read_text()
+    acme = (ROOT / "data-collector-server/compose.acme.yaml").read_text(encoding="utf-8")
     acme = acme.replace("../examples/compose/acme/", "./acme/")
-    acme = replace_once(acme, "    file: ./acme/acme-client-secret", "    file: ./acme/acme-client-secret",
-                        "compose.acme.yaml")
     acme = acme[acme.index("services:"):]
     acme = ("# The setup acme: a stand-in for Acme, the made-up company the examples collect from (see ./acme/README.md).\n"
             "# With compose.yaml: scripts/dc-up.sh acme\n") + acme
-    return {"assets/compose.yaml": base, "assets/compose.acme.yaml": acme}
+    postgres = (ROOT / "data-collector-server/compose.postgres.yaml").read_text(encoding="utf-8")
+    postgres = replace_once(postgres, "# With compose.yaml: just up postgres. The database is kept in the volume postgres; just clean removes it.",
+                            "# With compose.yaml: scripts/dc-up.sh postgres. The database is kept in the volume postgres;\n"
+                            "# scripts/dc-down.sh --clean removes it.", "compose.postgres.yaml")
+    return {"assets/compose.yaml": base, "assets/compose.acme.yaml": acme, "assets/compose.postgres.yaml": postgres}
 
 
 LINK = re.compile(r"(\]\(|^\[[^\]]+\]:\s*)(<?)([^)\s>]+)(>?)", re.M)
@@ -113,15 +118,15 @@ def expected() -> dict[str, str | bytes]:
     copied = {**documents, **assets()}
     made: dict[str, str | bytes] = {}
     for source, destination in documents.items():
-        text = (ROOT / source).read_text()
-        made[destination] = rewrite(text, source, destination, {k: v for k, v in copied.items()})
+        text = (ROOT / source).read_text(encoding="utf-8")
+        made[destination] = rewrite(text, source, destination, copied)
     for source, destination in assets().items():
         file = ROOT / source
         if file.suffix == ".md":
-            made[destination] = rewrite(file.read_text(), source, destination, copied)
+            made[destination] = rewrite(file.read_text(encoding="utf-8"), source, destination, copied)
         elif file.suffix in {".dc", ".yaml", ".yml", ".json", ".conf", ".js", ".html", ".xml", ".txt", ""}:
             try:
-                made[destination] = file.read_text()
+                made[destination] = file.read_text(encoding="utf-8")
             except UnicodeDecodeError:
                 made[destination] = file.read_bytes()
         else:
