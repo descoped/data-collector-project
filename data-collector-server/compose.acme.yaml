@@ -34,6 +34,7 @@ services:
       - ../examples/compose/acme/www:/srv/acme/www:ro
       - ../examples/compose/acme/login:/srv/acme/login:ro
       - ../examples/compose/acme/exports.js:/etc/nginx/acme/exports.js:ro
+      - ../examples/compose/acme/limits.js:/etc/nginx/acme/limits.js:ro
       - ../examples/compose/acme/nginx.conf:/etc/nginx/nginx.conf:ro
     ports:
       - "127.0.0.1:${ACME_PORT:-9980}:80"
