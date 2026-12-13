@@ -42,8 +42,6 @@ const HERO_SIDE = 'A whole specification'
 
 /** Sections shown side by side in one row, half and half: the first names the second */
 const pairOf: Record<string, string> = {
-  'Every entry once, in order, after any stop': 'Each run brings it up to date',
-  'Gentle with every host': 'Secrets go only where you send them',
   'Run it as a server': 'Build on it in Java',
   'When it fits': 'When it does not',
 }
