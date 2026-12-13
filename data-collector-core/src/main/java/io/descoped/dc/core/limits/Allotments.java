@@ -36,11 +36,11 @@ import java.util.Map;
  * kept one and the reported one. Then the instance is granted its allotment of each budget it declares: what is left
  * (the budget, less the count, less the live allotments of the others) divided max-min fairly by what each instance
  * wants ({@link Leases#divide}; what none wants goes to the instance that renews), each grant at most the budget's mean
- * rate for two lease periods and a burst (so the instances together spend evenly), or what one attempt needs when that
- * is more. An instance whose first attempt waits for more units than are free of a budget is granted none of any, and
- * one whose fair part is less than that attempt needs is granted what it needs when that is free: a part too small to
- * start an attempt is of no use to it, and of use to the others. So in every window the count and every live allotment
- * never pass the budget.
+ * rate for two lease periods and a burst, counted over every live allotment together, not one instance's (so the
+ * instances together spend evenly), or what one attempt needs when that is more. An instance whose first attempt waits
+ * for more units than are free of a budget is granted none of any, and one whose fair part is less than that attempt
+ * needs is granted what it needs when that is free: a part too small to start an attempt is of no use to it, and of
+ * use to the others. So in every window the count and every live allotment never pass the budget.
  * <p>
  * <b>The owed part.</b> Units that no instance holds are what an instance that gets work can start on at once, whoever
  * renews next: so every live lease is owed a part of each budget it declares (the operator's documents call it the
@@ -52,8 +52,9 @@ import java.util.Map;
  * A renewal never takes the instance's own owed part, or what its first attempt needs, from itself, and never grants
  * past what the others' allotments leave free: a budget too small for an owed part for each is granted as before, to
  * the instances that renew first. A lease holds its owed part while it lives, idle or not (until its gate is dropped
- * after {@code data.collector.limits.idle}), so with k idle leases a busy instance holds about the units left less
- * k + 1 owed parts, which are each at most an equal part of them among k + 2.
+ * after {@code data.collector.limits.idle}), so with k idle leases a busy instance holds about what that cap leaves
+ * (two lease periods of mean rate and a burst, for all instances together) less k + 1 owed parts, which are each at
+ * most an equal part of it among k + 2.
  * <p>
  * <b>A release</b> ({@link #release}): what the instance spent is added and its lease dropped, its allotment's unspent
  * units free for the others at once.
@@ -108,13 +109,15 @@ final class Allotments {
      * A renewal: what the store keeps after it, and what the instance takes.
      *
      * @param budget    what the store keeps
+     * @param inForce   the units of each budget in force, by its window: the lowest of what this instance and every
+     *                  live lease of the others declare
      * @param granted   the units granted, by the budget's window
      * @param counted   the units every instance spent that count, by the budget's window
      * @param holdUntil until when a hold stops every start, in milliseconds since the epoch, or {@link Long#MIN_VALUE}
      * @param until     when the allotments end unless the lease is renewed, in milliseconds since the epoch
      */
-    record Renewed(Budget budget, Map<Spending.Key, Long> granted, List<Spending.Kept> counted, long holdUntil,
-                   long until) {
+    record Renewed(Budget budget, Map<Spending.Key, Long> inForce, Map<Spending.Key, Long> granted,
+                   List<Spending.Kept> counted, long holdUntil, long until) {
     }
 
     /**
@@ -131,11 +134,13 @@ final class Allotments {
         Counts counts = counted(budget, report, t, now);
         List<Lease> others = counts.others();
         Instant expires = later(now, Share.times(period, Leases.EXPIRES_AFTER));
+        Map<Spending.Key, Long> inForce = inForce(report, others);
         Map<Spending.Key, Long> granted = new LinkedHashMap<>();
         boolean useless = false;
         for (Spending.Use use : report.units().uses()) {
-            if (use.units() > 0) {
-                long grant = grant(use, counts.window(use.key()).spent(t), others, report.instance(), period);
+            long units = inForce.getOrDefault(use.key(), 0L);
+            if (units > 0) {
+                long grant = grant(use, units, counts.window(use.key()).spent(t), others, report.instance(), period);
                 useless |= grant < 0;
                 granted.put(use.key(), Math.max(0, grant));
             }
@@ -146,15 +151,16 @@ final class Allotments {
         }
         List<Allotment> allotments = new ArrayList<>();
         for (Spending.Use use : report.units().uses()) {
-            if (use.units() > 0) {
-                allotments.add(new Allotment(use.key().window(), use.key().fixed(), granted.get(use.key()),
-                        use.spent(), use.wants(), null, 0));
+            if (inForce.getOrDefault(use.key(), 0L) > 0) {
+                allotments.add(new Allotment(use.key().window(), use.key().fixed(), use.units(),
+                        granted.get(use.key()), use.spent(), use.wants(), null, 0));
             }
         }
         List<Lease> kept = new ArrayList<>(others);
         kept.add(new Lease(report.instance(), 0, 0, 0, null, null, null, expires, allotments));
         StoredHost state = counts.state(now);
-        return new Renewed(new Budget(state, kept), granted, counts.kept(t), counts.holdUntil(), expires.toEpochMilli());
+        return new Renewed(new Budget(state, kept), inForce, granted, counts.kept(t), counts.holdUntil(),
+                expires.toEpochMilli());
     }
 
     /**
@@ -169,6 +175,25 @@ final class Allotments {
     static Budget release(Budget budget, Report report, Instant now) {
         Counts counts = counted(budget, report, now.toEpochMilli(), now);
         return new Budget(counts.state(now), counts.others());
+    }
+
+    // the units of each budget in force: the lowest that this instance's report and the live leases of the others
+    // declare for its window, so a budget of one text holds for the runs of every instance on the host
+    private static Map<Spending.Key, Long> inForce(Report report, List<Lease> others) {
+        Map<Spending.Key, Long> inForce = new LinkedHashMap<>();
+        for (Spending.Use use : report.units().uses()) {
+            if (use.units() > 0) {
+                inForce.merge(use.key(), use.units(), Math::min);
+            }
+        }
+        for (Lease other : others) {
+            for (Allotment one : other.allotments()) {
+                if (one.units() > 0) {
+                    inForce.merge(key(one), one.units(), Math::min);
+                }
+            }
+        }
+        return inForce;
     }
 
     // the count after a report: the kept count, the ended leases' allotments, what the instance spent, the source's
@@ -279,8 +304,8 @@ final class Allotments {
                 }
                 raised -= share;
                 boolean earlier = one.counted() != null;
-                allotments.add(new Allotment(one.window(), one.fixed(), one.granted(), one.spent(), one.wants(),
-                        earlier && one.counted().isAfter(at) ? one.counted() : at,
+                allotments.add(new Allotment(one.window(), one.fixed(), one.units(), one.granted(), one.spent(),
+                        one.wants(), earlier && one.counted().isAfter(at) ? one.counted() : at,
                         Spending.plus(earlier ? one.counts() : 0, share)));
             }
             marked.add(new Lease(other.instance(), other.share(), other.parts(), other.used(), other.wants(),
@@ -295,8 +320,8 @@ final class Allotments {
 
     // the grant of one budget to the instance: its fair part of what is left, or what its first attempt waits for when
     // that is more, at most what the others' allotments leave free; -1 when fewer are free than that attempt waits for
-    private static long grant(Spending.Use use, long counted, List<Lease> others, String instance, Duration period) {
-        long units = use.units();
+    private static long grant(Spending.Use use, long units, long counted, List<Lease> others, String instance,
+                              Duration period) {
         long window = use.key().window().toMillis();
         double perPeriods = (double) units * period.toMillis() * PERIODS / window;
         long cap = Math.max((long) Math.ceil(perPeriods) + Spending.burst(units), use.need());

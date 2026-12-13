@@ -201,6 +201,12 @@ class SharedHostsTest {
         return new Instance(registry, CAPPED);
     }
 
+    static Instance renewing(HostStateStore store, HostRules rules) {
+        HostLimiters registry = new HostLimiters();
+        registry.useStore(store, FORGET, new Sharing("", LEASE));
+        return new Instance(registry, rules);
+    }
+
     // an instance on the real clock that renews only when the test says: it can be killed
     static Instance renewedByTest(HostStateStore store) {
         HostLimiters registry = new HostLimiters(Clocks.SYSTEM, new MemoryHostStateStore());
@@ -443,6 +449,37 @@ class SharedHostsTest {
             eventually("back to their shares", () -> shares(instances).equals(List.of(2, 2, 2))
                     && instances.stream().noneMatch(one -> one.host().fallback()));
             instances.forEach(instance -> assertTrue(instance.registry.store().reachable()));
+        } finally {
+            for (Instance instance : instances) {
+                instance.stop();
+                instance.registry.releaseStore(store);
+            }
+        }
+        assertNull(host.failure.get());
+    }
+
+    // more instances than the host's at once: some hold no part, and in an outage they stay at none, so together the
+    // instances never have more at once than the host's cap says
+    @Test
+    @Timeout(120)
+    void thatAnOutageNeverRaisesAnInstanceWhoseShareWasNothing() throws Exception {
+        Reachable store = new Reachable();
+        Host host = new Host();
+        HostRules twoAtOnce = new HostRules(new Caps(2, null, null, null), null, Signals.NONE);
+        List<Instance> instances = List.of(renewing(store, twoAtOnce), renewing(store, twoAtOnce),
+                renewing(store, twoAtOnce), renewing(store, twoAtOnce));
+        try {
+            instances.forEach(instance -> instance.send(host, load -> Duration.ofMillis(2)));
+            eventually("every instance joined", () -> shares(instances).stream().allMatch(share -> share >= 0));
+            eventually("the cap is divided", () -> instances.stream().mapToInt(one -> Math.max(0, one.host().share()))
+                    .sum() == 2);
+
+            store.down.set(true);
+            eventually("each in its safe share", () -> instances.stream().allMatch(one -> one.host().fallback()));
+            Thread.sleep(200);
+            host.most.set(host.inFlight.get());
+            Thread.sleep(300);
+            assertTrue(host.most.get() <= 2, "no more at once than the cap: " + host.most.get());
         } finally {
             for (Instance instance : instances) {
                 instance.stop();

@@ -24,15 +24,23 @@ record Share(boolean hold, Integer atOnce, Duration spacing, int instances, bool
     /**
      * The safe share of an instance whose store cannot be reached: one attempt at once, and the spacing of the caps
      * of its runs as if the instances it last saw used it together, so the instances that fell back press the host no
-     * harder together than the caps allow.
+     * harder together than the caps allow. A share that was a hold stays one: an instance that held no part of the
+     * host's at once cap is never raised to one by an outage.
      *
      * @param declared  the longest spacing the runs on the host declare, or {@code null} for none
      * @param instances the instances last seen, 1 or more
+     * @param from      the share the instance held
      * @return the share
      */
-    static Share fallback(Duration declared, int instances) {
+    static Share fallback(Duration declared, int instances, Share from) {
         int seen = Math.max(1, instances);
+        if (from.hold()) {
+            return new Share(true, null, null, seen, true);
+        }
         Duration spacing = declared == null || declared.isZero() ? null : times(declared, seen);
+        if (from.spacing() != null && (spacing == null || from.spacing().compareTo(spacing) > 0)) {
+            spacing = from.spacing();
+        }
         return new Share(false, 1, spacing, seen, true);
     }
 

@@ -122,7 +122,7 @@ public abstract class HostStateStoreContract {
         return new StoredHost(2, null, null, null, null, 0, null, written, List.of(
                 new Spent(Duration.ofHours(1), false, written.minus(Duration.ofMinutes(30)), Duration.ofMinutes(1),
                         List.of(12L, 0L, 40L), 310L, written, written.plus(Duration.ofMinutes(30))),
-                new Spent(Duration.ofDays(1), true, written.minus(Duration.ofHours(3)), Duration.ofDays(1),
+                new Spent(Duration.ofHours(1), true, written.minus(Duration.ofHours(3)), Duration.ofHours(1),
                         List.of(900L), null, null, null)), written.plus(Duration.ofHours(1)));
     }
 
@@ -168,6 +168,28 @@ public abstract class HostStateStoreContract {
             assertEquals(List.of("quota.test"), store.hosts(), "a hold in force is kept");
             assertEquals(1, store.deleteStale(T0.plusSeconds(1), T0.plus(Duration.ofHours(2))));
             assertEquals(List.of(), store.hosts(), "and forgotten once it ended");
+        }
+    }
+
+    // the units spent in a window that has not ended keep a state that is old: a store forgets it once the window has
+    // ended, never before, with no block and no hold
+    @Test
+    void thatSpentUnitsKeepAStateUntilTheirWindowEnds() {
+        try (HostStateStore store = store(10)) {
+            StoredHost daily = new StoredHost(2, null, null, null, null, 0, null, T0, List.of(
+                    new Spent(Duration.ofDays(1), true, T0, Duration.ofDays(1), List.of(90_000L), null, null, null)),
+                    null);
+            store.save("daily.test", daily);
+            store.save("none.test", new StoredHost(2, null, null, null, null, 0, null, T0, List.of(
+                    new Spent(Duration.ofDays(1), true, T0, Duration.ofDays(1), List.of(0L), null, null, null)),
+                    null));
+            assertEquals(1, store.deleteStale(T0.plusSeconds(1), T0.plus(Duration.ofHours(3))),
+                    "the state with nothing spent goes, the one with units that count stays");
+            assertEquals(List.of("daily.test"), store.hosts());
+            assertEquals(0, store.deleteStale(T0.plusSeconds(1), T0.plus(Duration.ofHours(23))));
+            assertEquals(1, store.deleteStale(T0.plusSeconds(1), T0.plus(Duration.ofHours(25))), "and goes when the"
+                    + " window has ended");
+            assertEquals(List.of(), store.hosts());
         }
     }
 
@@ -488,8 +510,8 @@ public abstract class HostStateStoreContract {
 
     private static Lease allotted(String instance, long granted, long spent, Long wants, Instant expires) {
         return new Lease(instance, 0, 0, 0, null, null, null, expires, List.of(
-                new Allotment(Duration.ofHours(1), true, granted, spent, wants, null, 0),
-                new Allotment(Duration.ofMinutes(1), false, granted / 60, spent / 60, null,
+                new Allotment(Duration.ofHours(1), true, 600, granted, spent, wants, null, 0),
+                new Allotment(Duration.ofMinutes(1), false, 10, granted / 60, spent / 60, null,
                         Instant.ofEpochMilli(1_700_000_000_123L), 7)));
     }
 
@@ -591,7 +613,7 @@ public abstract class HostStateStoreContract {
                                     List<Lease> leases = new ArrayList<>(budget.leases().stream()
                                             .filter(other -> !other.instance().equals(instance)).toList());
                                     leases.add(new Lease(instance, 0, 0, 0, null, null, null, T0, List.of(
-                                            new Allotment(Duration.ofHours(1), true, 10, reported + spentEach,
+                                            new Allotment(Duration.ofHours(1), true, 100, 10, reported + spentEach,
                                                     null, null, 0))));
                                     return new Budget(new StoredHost(1, null, null, null, null, 0, null, T0,
                                             List.of(new Spent(Duration.ofHours(1), true, T0, Duration.ofHours(1),

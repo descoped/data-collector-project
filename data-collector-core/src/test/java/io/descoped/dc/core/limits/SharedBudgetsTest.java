@@ -12,6 +12,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.SplittableRandom;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.UnaryOperator;
 
 import static io.descoped.dc.core.limits.GateTest.HOST;
@@ -125,6 +126,78 @@ class SharedBudgetsTest {
             assertNull(west.host(HOST).orElseThrow().budgets().getFirst().heldFor(), "cleared at its renewal");
             assertNull(east.host(HOST).orElseThrow().budgets().getFirst().heldFor(), "and not met again");
         }
+    }
+
+    // a fetcher's own request under its page's place waits in the line inside the gate: the end of a renewal of the
+    // units lease wakes it, so it starts at once and is not let go late, after its whole time
+    @Test
+    void aRequestUnderAPlaceStartsWhenARenewalOfTheUnitsEnds() throws Exception {
+        HostStateKeptTest.Time time = new HostStateKeptTest.Time();
+        MemoryHostStateStore store = new MemoryHostStateStore(100, true);
+        HostLimiters west = instance(time, store, "");
+        try (RunLimits limits = run(west)) {
+            ok(limits.enter(URL));
+            Gate gate = limits.gate(HOST);
+            RunLimits.Pass page = limits.enter(URL);
+            gate.beginUnits();
+            AtomicReference<RunLimits.Pass> own = new AtomicReference<>();
+            long[] waited = new long[1];
+            Thread asking = Thread.ofVirtual().start(() -> {
+                long begin = System.nanoTime();
+                try {
+                    own.set(limits.enterOwn("https://host.test/app.js", "GET", URL, Duration.ofSeconds(5)));
+                } catch (InterruptedException _) {
+                    Thread.currentThread().interrupt();
+                }
+                waited[0] = System.nanoTime() - begin;
+            });
+            GateTest.await(() -> GateTest.state(west).waiting() == 1, "the request waits for the renewal");
+            gate.unitsFailed();
+            asking.join(Duration.ofSeconds(10));
+            assertNotNull(own.get(), "it starts when the renewal ends, not after its whole time");
+            assertTrue(waited[0] < Duration.ofSeconds(3).toNanos(), "it did not wait out its time: " + waited[0]);
+            ok(own.get());
+            page.close();
+        }
+    }
+
+    // two instances on one store whose texts declare 100 and 1000 an hour on one host: the lower budget holds for
+    // both, so in any hour the host gets no more than 100 together, whichever instance sends
+    @Test
+    void aLowerBudgetOfOneInstanceHoldsForTheTasksOfTheOther() throws Exception {
+        HostStateKeptTest.Time time = new HostStateKeptTest.Time();
+        MemoryHostStateStore store = new MemoryHostStateStore(100, true);
+        HostLimiters strict = instance(time, store, "");
+        HostLimiters loose = instance(time, store, "");
+        UnitBudget low = new UnitBudget(100, Duration.ofHours(1), false, null, null);
+        UnitBudget high = new UnitBudget(1000, Duration.ofHours(1), false, null, null);
+        int received = 0;
+        for (int tick = 0; tick < 150; tick++) {
+            received += send(strict, low, 3);
+            received += send(loose, high, 12);
+            time.advance(LEASE);
+            strict.renewDue();
+            loose.renewDue();
+        }
+        assertTrue(received <= 100, "the host got " + received + " in under an hour, past the lower budget of 100");
+        assertTrue(received > 0, "and something was sent");
+    }
+
+    // a run of the budget on the registry, sending as many as it may of at most so many, one attempt after another
+    private static int send(HostLimiters registry, UnitBudget budget, int most) throws InterruptedException {
+        HostRules rules = new HostRules(Caps.NONE, null, Signals.NONE, List.of(budget), List.of());
+        int sent = 0;
+        try (RunLimits limits = RunLimits.of(registry, Map.of(HOST, rules), 4, SETTINGS, HostEvents.NONE)) {
+            for (int i = 0; i < most; i++) {
+                try {
+                    ok(limits.enter(URL));
+                    sent++;
+                } catch (HostBudgetSpentException _) {
+                    break;
+                }
+            }
+        }
+        return sent;
     }
 
     // the instance that joins a busy one is granted its floor with its lease, before its first attempt: no attempt

@@ -853,6 +853,26 @@ A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2
   document, a direction mark), as the `openapi` reader lists no such path. The draft command printed such a name to the
   terminal as it was, and a line break in it listed a resource the document does not have. The contract of a reader of
   API documents holds the list of resources to the same rule as the outline.
+- A crawl keeps the `crawl-delay` of a site's robots.txt: the host limiter ignored it and started requests at the
+  crawl's default spacing, or at once.
+- A request a fetcher makes of its own, under its page's place, starts as soon as a renewal of the lease on a host's
+  units ends, a block or a hold is cleared or a share changes. It waited out its whole time and was refused.
+- An outage of a shared store of host state no longer raises a server whose share of a host was nothing to one request
+  at once. With more servers than a host's `at most n at once`, the servers together sent more than the cap while the
+  store could not be reached.
+- The documents of the units a server gets on a shared store no longer say that a busy server holds most of the budget
+  or that `store.unallotted` is what a renewal may grant: the allotments of all servers together are at most two lease
+  periods of the budget's rate and a burst.
+- A budget one server's text declares now holds for the tasks of the other servers on the same shared store: of two
+  texts that declare the same window, the lower budget holds for both, and a window only one of them declares holds for
+  both. Each took only its own budget, so the host received the highest one. `Allotment` has a new component `units`,
+  which the form and the contract keep.
+- A host's spent budget units are no longer forgotten while their window lasts. With `data.collector.limits.forget`
+  under 12 hours, a host idle for twice that time started the next run with nothing spent, and a daily budget could be
+  spent again in the same window. A store keeps a state until the later of its block, its hold and its last spent
+  units' window has ended (`StoredHost.keptUntil()`).
+- The fetcher `browser` gives a sub-request's place at the host limiter back when the fetch is interrupted while the
+  answer's body is read for its cost line. The place stayed taken, so a host kept one place less for good.
 
 ### Security
 

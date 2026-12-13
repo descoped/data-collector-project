@@ -1001,7 +1001,7 @@ The fields of `store`, read with one read of the host's units, which renews, gra
 | `ended` | The units of allotments whose lease ended, which the next renewal counts as spent. |
 | `others` | The live allotments of the other instances. |
 | `othersGranted` | The units those allotments hold together. |
-| `unallotted` | `units` less `counted`, `ended` and every live allotment, never below 0: what a renewal may grant. |
+| `unallotted` | `units` less `counted`, `ended` and every live allotment, never below 0. A renewal grants from it only up to two lease periods of the budget's rate for all servers together. |
 
 A store that cannot be read gives `"storeRead": false`, each `store` as `null`, and the `allotment` this instance
 still holds. The answer is still `200`.

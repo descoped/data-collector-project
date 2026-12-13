@@ -219,7 +219,7 @@ class LimitsSharesTest {
                 List.of(new Spent(Duration.ofHours(1), false, first, Duration.ofMinutes(1), List.of(30L), null, null,
                         null)), null),
                 List.of(new Lease("another-instance", 0, 0, 0, null, null, null, now.plus(Duration.ofHours(1)),
-                        List.of(new Allotment(Duration.ofHours(1), false, 70, 0, null, null, 0))))));
+                        List.of(new Allotment(Duration.ofHours(1), false, 100, 70, 0, null, null, 0))))));
     }
 
     private static String task(String id) {

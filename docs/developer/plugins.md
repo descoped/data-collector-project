@@ -1499,7 +1499,7 @@ instance names one (`data.collector.limits.egress`), never a URL.
 | `save(host, state)` | Keeps a host's state in place of the one kept; its leases stay. |
 | `delete(host)` | Forgets a host, its state and its leases. |
 | `hosts()`, `count()` | The hosts kept, sorted, and their number, those in a form this dc does not read too. |
-| `deleteStale(writtenBefore, now)` | Forgets every host written before a time with no block or hold of its budgets in force. |
+| `deleteStale(writtenBefore, now)` | Forgets every host written before a time with no block, hold or units that still count in force (`StoredHost.keptUntil()`). |
 | `update(key, change)` | Reads the `Budget` (state and every `Lease`), applies the change, and keeps the result, in one transaction. |
 | `read(key)` | Reads the `Budget` as `update` does and changes nothing; `Budget.EMPTY` when nothing is kept. |
 | `close()` | Closes the store. |

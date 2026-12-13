@@ -28,6 +28,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.Executors;
@@ -102,6 +103,8 @@ public final class ScriptedBrowser implements AutoCloseable {
     private final AtomicInteger connections = new AtomicInteger();
     private final List<Decision> decisions = Collections.synchronizedList(new ArrayList<>());
     private final List<Page> pages = Collections.synchronizedList(new ArrayList<>());
+    // when set, a read of an answer's body is never answered, and the latch is counted down as it arrives
+    private volatile CountDownLatch bodyReadHeld;
 
     /**
      * What a client decided of a request a page made.
@@ -218,6 +221,17 @@ public final class ScriptedBrowser implements AutoCloseable {
      */
     public int connections() {
         return connections.get();
+    }
+
+    /**
+     * Holds every read of an answer's body ({@code Fetch.getResponseBody}) from now on: it is never answered.
+     *
+     * @return a latch counted down when the first such read arrives
+     */
+    public CountDownLatch holdBodyReads() {
+        CountDownLatch arrived = new CountDownLatch(1);
+        bodyReadHeld = arrived;
+        return arrived;
     }
 
     /**
@@ -345,6 +359,11 @@ public final class ScriptedBrowser implements AutoCloseable {
                 }
                 case "Fetch.failRequest" -> fail(params.path("requestId").asText());
                 case "Fetch.getResponseBody" -> {
+                    CountDownLatch held = bodyReadHeld;
+                    if (held != null) {
+                        held.countDown();
+                        return;
+                    }
                     Paused answer = paused.get(params.path("requestId").asText());
                     if (answer == null || !answer.response()) {
                         error(id, -32000, "Can only get response body on requests captured after headers received.");

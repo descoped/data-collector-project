@@ -26,6 +26,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Function;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -225,6 +226,31 @@ class PageRequestsAdmittedTest {
         for (Asked asked : limiter.asked()) {
             assertTrue(asked.givenBack(), "every request admitted is given back before the fetch returns");
         }
+    }
+
+    @Test
+    void thatAnInterruptWhileAnAnswerIsReadForItsCostGivesThePlaceBack() throws Exception {
+        site.answer("/", Site.Answer.html(scripts("/counted.js")))
+                .answer("/counted.js", Site.Answer.of("application/json",
+                        "{\"cost\": 4}".getBytes(StandardCharsets.UTF_8)));
+        Limiter limiter = new Limiter(path -> path.equals("/counted.js") ? Play.READS_BODY : Play.ADMITS);
+        CountDownLatch reading = browser.holdBodyReads();
+        Fetcher fetcher = fetcher(Duration.ofSeconds(30), limiter);
+        AtomicReference<Throwable> ended = new AtomicReference<>();
+        Thread fetching = Thread.ofPlatform().start(() -> {
+            try {
+                fetcher.fetch(request("/", Map.of()));
+            } catch (InterruptedException | IOException | RuntimeException e) {
+                ended.set(e);
+            }
+        });
+        assertTrue(reading.await(10, TimeUnit.SECONDS), "the page waits for the body of the answer");
+        fetching.interrupt();
+        fetching.join(10_000);
+
+        assertTrue(!fetching.isAlive(), "the fetch ended at its interrupt");
+        assertTrue(ended.get() instanceof InterruptedException, "it ended as an interrupt: " + ended.get());
+        assertTrue(limiter.asked("/counted.js").givenBack(), "the place of the request is given back");
     }
 
     // what the limiter the test plays does with a request

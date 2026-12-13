@@ -1176,11 +1176,12 @@ public final class HostLimiters {
     }
 
     // a state kept, fresh: a block past its time dropped (its count kept), a ceiling past the forget time dropped; a
-    // host not written for twice the forget time, with no block in force, is nothing
+    // host not written for twice the forget time, with no block, no hold and no units that still count, is nothing
     private Optional<StoredHost> fresh(StoredHost state) {
         Instant now = clocks.wall().instant();
         boolean blocked = state.blockedAt(now);
-        if (!blocked && state.written().isBefore(before(now, forget.multipliedBy(2)))) {
+        boolean kept = state.keptUntil().map(until -> until.isAfter(now)).orElse(false);
+        if (!kept && state.written().isBefore(before(now, forget.multipliedBy(2)))) {
             return Optional.empty();
         }
         StoredHost fresh = blocked ? state : state.withoutBlock();

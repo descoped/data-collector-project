@@ -273,12 +273,13 @@ class SpendingTest {
         Spending spending = of(MINUTE, 60);
         spending.share(true);
         Spending.Units first = spending.units(T0);
-        spending.allot(first, Map.of(MINUTE, 30L), java.util.List.of(), Long.MIN_VALUE, T0 + 30_000, T0);
+        spending.allot(first, Map.of(MINUTE, 30L), java.util.List.of(), Map.of(), Long.MIN_VALUE, T0 + 30_000, T0);
         Spend given = spending.spend(T0 + 100, new Charge(3, "line", true));
         Spending.Units reported = spending.units(T0 + 200);
         assertEquals(3, reported.uses().getFirst().spent(), "its cost, in flight");
         assertEquals(0, reported.answeredBy(T0 + 200), "no answer yet");
-        spending.allot(reported, Map.of(MINUTE, 30L), java.util.List.of(), Long.MIN_VALUE, T0 + 30_000, T0 + 200);
+        spending.allot(reported, Map.of(MINUTE, 30L), java.util.List.of(), Map.of(), Long.MIN_VALUE, T0 + 30_000,
+                T0 + 200);
         spending.answered(T0 + 1_500, given, -3);
         assertEquals(0, spending.units(T0 + 2_000).uses().getFirst().spent(), "nothing to take back");
         spending.spend(T0 + 2_500, Charge.ONE);
