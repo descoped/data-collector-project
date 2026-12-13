@@ -123,13 +123,10 @@ one pull request; the owner reads the result on the published site.
 2. **The ground the pages need:**
    - a test that reads every `dc` block of the docs;
    - the local stand-in for `api.example.com` that examples run against;
-   - the site's table style: inline code today breaks at any character (`overflow-wrap: anywhere`), so a key column
-     wraps mid-word on every page; keep the first column's code whole
-     ([examples-and-figures.md](references/examples-and-figures.md#tables));
-   - the Collectors section on the site;
-   - figures on the landing page: `site/app/page.tsx` moves only code blocks into a row's side (`codeOf`), so a row
-     that shows an SVG needs the page to inline it there, as `site/lib/html.ts` does in the docs;
-   - the class `.dc` for a diagram's own box, which replaces the `.lds` inherited from LDS.
+   - done: the site's table style (key cells kept whole), the Collectors section, SVG figures on the landing page,
+     the class `.dc` for a diagram's own box, figure lines at 3:1 in both themes;
+   - search of the docs with Pagefind (the owner's decision, 2026-12-13): an index built after the site's build, and
+     a search dialog in the header.
 3. **Using dc,** in reading order: the docs home and What dc can do, Concepts, Getting started, the guides, then
    Running dc.
 4. **The specification language,** its prose only.

@@ -100,14 +100,11 @@ long meanings, it gets in the way.
 - **Introduce every table** with a sentence that says what it lists.
 - **The left column is a short key** (a word of the language, a mode, a key, a field), at most about three words or
   30 characters, and it does not wrap.
-- **Why keys wrap on the site today:** the stylesheet lets inline code break at any character (`.prose :not(pre) >
-  code { overflow-wrap: anywhere }` in `site/app/globals.css`). The browser then gives a code-only column almost no
-  width and hands the rest to the column of sentences, so a key breaks mid-word whatever the page does. The fix is in
-  the stylesheet, not in each page: keep the first column whole, the cell and its code both (`.prose :is(th,
-  td):first-child, .prose :is(th, td):first-child code { white-space: nowrap; overflow-wrap: normal; }`), or a
-  plain-text key or a key of several code spans still wraps; and let a table too wide for a phone scroll in its own
-  box, which the stylesheet already allows. It is part of the ground work ([SKILL.md](../SKILL.md#how-to-work)). Until
-  it lands, a page cannot be measured as passing, however short its keys.
+- **How the site keeps a key whole:** at build, `site/lib/html.ts` (`markKeys`) marks a row's first cell as a key
+  when its text is at most 40 characters, or only code of at most 80, and the stylesheet keeps a key cell (and the
+  first header cell) on one line; code in any first cell never breaks. A table that is then too wide scrolls in its
+  own box. A first cell that is a sentence is not a key and wraps between words: that is a table that should be a
+  list, or a key that should be shorter.
 - **Long keys are shortened by their group.** A configuration key such as `data.collector.http.max-body-bytes` sits
   under a heading for `data.collector.http.*` and appears in the table as `max-body-bytes`. The full key is in the
   heading and in the text, so a search still finds it.
@@ -140,10 +137,11 @@ and dark, on the site and on GitHub.
   image: `![The four collection modes](images/collection-modes.svg)`. The site puts the SVG into the page itself
   (`site/lib/html.ts`, `inlineFigure`) and leaves out its `<style>`, so the site's theme colours it. GitHub shows it as
   an image, coloured by the SVG's own `<style>`.
-- **Classes:** the site's stylesheet styles a figure by its classes under `.diagram` in `site/app/globals.css`. Today
-  they are `bg`, `box`, `part`, `api`, `edge`, `dash`, `head`, `title`, `small`, `mono` and `frame`, plus `lds`, a
-  name inherited from the LDS site. In dc's figures, use `.dc` for dc's own box. Add `.dc` to the stylesheet with the
-  upgrade and drop `lds`. A new class is added there too, in both themes, never as an inline colour.
+- **Classes:** the site's stylesheet styles a figure by its classes under `.diagram` in `site/app/globals.css`. They are
+  `bg`, `box`, `part`, `api`, `dc` (dc's own box), `edge`, `dash`, `head`, `title`, `small`, `mono` and `frame`. A
+  new class is added there too, in both themes, never as an inline colour. Lines use the site's `--diagram-line`
+  (`#74818a` in both themes, at least 3:1); a figure's own `<style>` uses the same colours, so GitHub shows what the
+  site shows.
 - **Its own `<style>`** gives the same classes light colours and dark ones under
   `@media (prefers-color-scheme: dark)`, for GitHub.
 - **Accessible:** `role="img"`, a `<title>` and a `<desc>` referenced by `aria-labelledby`. The alt text of the
@@ -153,8 +151,8 @@ and dark, on the site and on GitHub.
   one to four words, and meaning is never carried by colour alone. Contrast is 4.5:1 for text and 3:1 for lines in
   both themes.
 - **On a phone:** the site scales a figure to the screen, so a figure of 720 units shows its text at about 9 px at
-  390 px. Keep a figure to three columns at most, or lay it out top to bottom, and check it at 390 px. Keep the
-  top-right corner clear: the site's Enlarge button sits there.
+  390 px. Keep a figure to three columns at most, or lay it out top to bottom, and check it at 390 px. The site
+  puts the Enlarge button in a strip above the drawing, so the drawing's corners stay free.
 - **Plain:** boxes, arrows and words. No shadows, no gradients, no icons that need explaining, no paragraphs inside
   the figure.
 
