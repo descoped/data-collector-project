@@ -20,10 +20,6 @@ A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2
 
 ### Added
 
-- The test kit's `FeatureDocuments.assertWritten` holds the shape of a plug-in's reference in the plug-in's own build:
-  it opens with `## An example`, a text in a `dc` block, and then `## Grammar`, and the grammar of a query language, a
-  fetcher or a connector writes each word of its tables, as their column Written does, and no other
-  (`FeatureDocuments.assertPage`, which core's `LanguageDocumentsTest` runs on dc's own references).
 **The specification language** ([language])
 
 - A text starts with its `uses` line, which names every feature it uses and its version: `uses api 1, jq 1`. The
@@ -319,6 +315,10 @@ A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2
 
 **Plug-ins, library use and tests** ([SDK])
 
+- The test kit's `FeatureDocuments.assertWritten` holds the shape of a plug-in's reference in the plug-in's own build:
+  it opens with `## An example`, a text in a `dc` block, and then `## Grammar`, and the grammar of a query language, a
+  fetcher or a connector writes each word of its tables, as their column Written does, and no other
+  (`FeatureDocuments.assertPage`, which core's `LanguageDocumentsTest` runs on dc's own references).
 - Each folder under `data.collector.plugins.directory` (`/opt/dc/plugins` in the image) is a plug-in: query languages,
   fetchers, functions, request signers (`signed by`), processors, content stores, stores of host state and engine
   observers. `GET /language` lists the features a server has, with a JSON description of each for tools.
