@@ -29,49 +29,51 @@ specifications. [Collecting from an API](../user/specifications.md) builds one s
 names it in its [uses line](../glossary.md#uses-line), with the query languages it reads answers with:
 `uses api 1, jq 1`. Each [query language](../glossary.md#query-language) is a feature of its own, with a document of
 its own: [`jq`](jq.md), [`xpath`](xpath.md), [`regex`](regex.md) and
-[`css`](../../plugins/query-css/docs/css.md). Logins are the feature [`auth`](auth.md), which adds the line
-`auth name` to a request and a feed. A crawl of a web site is a function of the feature [`crawl`](crawl.md), and a
-journey, in a browser or by requests, a function of [`journey`](journey.md). A [connector](README.md#connectors), the
-feature of a plug-in that reads one product, gives a function of its own words. All of them build on `api` and take
-its source, the source's headers and its limits.
+[`css`](../../plugins/query-css/docs/css.md).
+
+Other features build on `api` and take its source, the source's headers and its limits:
+
+- [`auth`](auth.md), the logins, adds the line `auth name` to a request and a feed;
+- [`crawl`](crawl.md) adds a function that crawls a web site;
+- [`journey`](journey.md) adds a function that walks a journey, in a browser or by requests;
+- a [connector](README.md#connectors), the feature of a plug-in that reads one product, adds a function of its own
+  words.
 
 ## An example
 
-This specification collects the updates of Enhetsregisteret, the Norwegian register of legal entities, from its open
-API:
+This specification collects every order of the Acme API, page by page, and the customer of each order:
 
 ```dc
-specification ENHETSREGISTERET-UPDATE "Collect Enhetsregisteret updates" {
+specification AcmeOrders "Every order of the Acme API, with its customer" {
   uses api 1, jq 1
-  topic "enhetsregister-update"
-  parameter since = "2021-03-11T00:00:00.000Z"
+  topic "acme-orders"
 
-  source "https://data.brreg.no/enhetsregisteret/api" {
-    header Accept = "application/json"
+  source "https://api.example.com" {
+    header accept = "application/json"
   }
 
-  feed updates "/oppdateringer/enheter?oppdateringsid=${id}&page=0&size=20" {
-    start id = get "/oppdateringer/enheter?dato=${since}&page=0&size=1" jq '._embedded.oppdaterteEnheter[0]?.oppdateringsid'
-    items jq '._embedded.oppdaterteEnheter[]?' key jq '.oppdateringsid' {
-      store entry
-      call event(url = jq '._links.enhet.href')
+  feed orders "/orders?page=${page}" {
+    start page = 1
+    items jq '.orders[]' key jq '.id' {
+      store order
+      call customer(id = jq '.customer')
     }
-    next id = jq '._embedded.oppdaterteEnheter[-1]?.oppdateringsid' + 1
+    next page = jq '.nextPage'
   }
 
-  get event(url) "${url}" {
-    accept 200, 410
-    store event
+  get customer(id) "/customers/${id}" {
+    store customer
   }
 }
 ```
 
-The first function, the feed `updates`, is where a run starts. Its `start` sends one request to find the id of the
-first update after `since`. Each page then asks for 20 updates from the paging value `id`. Each update is an
-[item](../glossary.md#item) whose key, its [position](../glossary.md#position) on the stream, is its update id. The
-item stores the update under the content key `entry` and calls `event`, which fetches the entity the update links to
-and stores it as `event` under the same position. A deleted entity answers `410`, which `accept 200, 410` takes as an
-answer. The next page starts at the id after the last update of the page, and the feed ends at a page with no updates.
+The first function, the feed `orders`, is where a run starts. Its first page is `page = 1`, and each page sends
+`GET /orders?page=n` to the source. Each order on the page is an [item](../glossary.md#item), whose key, the order's
+`id`, is its [position](../glossary.md#position) on the stream. The item stores the order under the content key
+`order` and calls `customer`, which fetches the order's customer and stores it under the same position. The next page
+is the page's `nextPage`, and the feed ends at the page whose `nextPage` is `null`.
+
+[Key concepts](../user/concepts.md#a-specification) shows what it stores.
 
 ## Grammar
 
@@ -159,12 +161,14 @@ Other features add to these productions:
 The parser and the reader of the model hold these rules. Each broken rule is a
 [diagnostic](../glossary.md#diagnostic) with its code and its place in the text.
 
-**Order.** The order of the grammar is a rule. Headers stand before functions. In a source, the `header` lines come
-first, then `signed by`, then `certificate`, and the `limits` blocks last. In a request, the request lines come
-before the steps. In an items block, the `var` lines come before the steps. In a feed, the request lines come first,
-then `start`, then the steps, then `next`, then `stop`, then the `carry` lines, and the `restart` line last. A line
-out of its place is an error, `syntax.out-of-order`, and the parser goes on reading the text after it. A login takes
-`api`'s request words in its own blocks, with the order [`auth`](auth.md#grammar) gives.
+**Order.** The order of the grammar is a rule. A line out of its place is an error, `syntax.out-of-order`, and the
+parser goes on reading the text after it.
+
+- Headers stand before functions.
+- In a source: the `header` lines, then `signed by`, then `certificate`, and the `limits` blocks last.
+- In a request: the request lines, then the steps. In an items block: the `var` lines, then the steps.
+- In a feed: the request lines, `start`, the steps, `next`, `stop`, the `carry` lines, and the `restart` line last.
+- In a login: `api`'s request words in the order [`auth`](auth.md#grammar) gives.
 
 **What a block must have, and what stands once.**
 
@@ -187,9 +191,10 @@ one line.
 
 **Values and names in a statement.** In a `store`, `true` and `false` are values: `store true` stores under the key
 `true`. A name followed by `.` starts a call of a function wherever a value is expected. So `sign.hmac(x)` after
-`body text`, and `get.first()` after `start name =`, are calls and not requests. The `+ n` or `- n` of a `next` is a
-sign, a space and a whole number of 0 or more. `- 1` is right. `-1` is a negative number, which stands where the sign
-belongs and is refused.
+`body text`, and `get.first()` after `start name =`, are calls and not requests.
+
+**The sign of a `next`.** The `+ n` or `- n` of a `next` is a sign, a space and a whole number of 0 or more. `- 1` is
+right. `-1` is a negative number, which stands where the sign belongs and is refused.
 
 **Function words in a `with` block.** An entry of a `with` block starts its line with its name, and that name may be
 `get`, `post`, `put`, `delete` or `feed`. Such a word first on its line starts a function only when no `=` follows it,
@@ -209,19 +214,21 @@ does it is in [The engine](../developer/engine.md).
 
 ### The source
 
-`source "url" { ... }` says where the requests of the functions go. A request's URL that starts with `/`, once it is
-filled in, is appended to the source's URL. Any other URL is used as it is. So `"${url}"` is relative or absolute as
-its value is: a next link that the source gives in full goes where it says, and a path goes to the source. A URL
-written with `/` first in a specification without a source is refused before the run (`check.no-source`). A URL that
-only its value makes relative fails its request. The parameters fill in the source's URL once, when the worker is
-built.
+`source "url" { ... }` says where the requests of the functions go, its URL filled in once, when the worker is
+built. A request's URL that starts with `/`, once it is filled in, is appended to the source's URL. Any
+other URL is used as it is. So `"${url}"` is relative or absolute as its value is: a next link that the source gives
+in full goes where it says, and a path goes to the source.
+
+A URL written with `/` first in a specification without a source is refused before the run (`check.no-source`). A URL
+that only its value makes relative fails its request.
 
 - Its `header` lines go with every request of a function to the [origin](../glossary.md#origin) of the source's URL
   ([Where credentials go](#where-credentials-go)). Each value is a template that the parameters fill in. They are sent
   before the headers of the request's login and the request's own. A header that both the source and the request
-  give is sent with both values, the source's first. When the source has no `header` line, the headers given to the
-  worker by the application that runs it are sent in their place, as they are written, to the same origin. A
-  specification without a source sends those headers with every request.
+  give is sent with both values, the source's first.
+- Without a `header` line in the source, the headers given to the worker by the application that runs it go in their
+  place, as they are written, to the same origin. A specification without a source sends those headers with every
+  request.
 - Its `signed by` names the signer of every request of a function to the origin of the source's URL
   ([Signers](#signers)).
 - Its `certificate` names the certificate bundle that the HTTP client uses for TLS
@@ -233,84 +240,80 @@ built.
 
 ### Limits
 
-dc's [host limiter](../glossary.md#host-limiter) decides when each attempt of each request is sent. Every attempt to a
-host waits for its place at the [gate](../glossary.md#gate) of that host first: the attempts of every function, page,
-item, login and feed `start`, every retry, and the requests a [fetcher](#fetchers) makes of its own for a page, such as
-a browser's scripts and images. The limiter needs no word of the text to work. It is on for every source. It learns how
-much a host takes, sends more while the host answers well, and sends less before the host blocks dc. A text says only
-what is true of its source: what the owner allows, and how the source says "slow down" or "blocked". How the limiter
-learns is dc's, and only the operator changes it ([Limits per host](../user/configuration.md#limits-per-host)).
-[Concepts](../user/limits.md) explains the limiter as a user meets it.
+Every attempt of every request waits for its place at the [gate](../glossary.md#gate) of its host before it is sent:
+the pages, the items' requests, a login's requests, the retries, the redirect hops, and the requests a
+[fetcher](#fetchers) makes of its own for a page. The [host limiter](../glossary.md#host-limiter) is on for every
+source and needs no word of the text. A `limits` block says only what is true of the source: what its owner allows,
+and how it says "slow down" or "blocked". [Being gentle with hosts](../user/limits.md) tells what the limiter does
+with these words, and the operator's keys are in [Limits per host](../user/configuration.md#limits-per-host).
 
+<!-- fragment -->
 ```dc
-source "https://www.example.no" {
-  header Accept = "text/html"
+source "https://api.example.com" {
+  header accept = "application/json"
 
   limits {
-    at most 2 at once
-    at most 1 per second
+    at most 4 at once
+    at most 10 per second
     start with 1 at once
     busy when status 420
     blocked when status 451
     blocked when body under 2 KB
   }
 
-  limits for "https://files.example.no" {
+  limits for "https://files.example.com" {
     at most 1 at once
   }
 }
 ```
 
-The words of a block of limits:
+The blocks and their words:
 
-- `limits { ... }` holds for the host of the source's URL. `limits for "origin" { ... }` holds for the host of the
-  origin: another host the run reaches, such as a host of files, a CDN or the token endpoint of a login. The origin
-  is `http://` or `https://`, a host and an optional port, and the parameters may fill it in. The limiter keeps one
-  gate for each host name: the scheme and the port do not make another host. A `limits for` block gives no
-  credentials to its host, and it limits a host only when the run sends to it.
-- `at most n at once` is the most requests to the host in flight at one time. A request is in flight from when it is
-  sent until its answer is in or it is given up. `at most n per second` and `at most n per minute` are the most
-  requests started in that time, spaced evenly. Both are caps that the limiter never passes, whatever it learns. Each
-  attempt counts as a request. `n` is a whole number of 1 or more (`model.out-of-range`).
-- `start with n at once` is where the limiter starts a host it knows nothing of yet. It learns upwards from there, in
-  slow start: the limit doubles after each window of good answers, up to the caps. `n` is at most the block's
-  `at most n at once` (`limits.start-above-cap`). Without `start with`, a host with `at most n at once` starts at `n`,
-  is cut when it is busy or slow, and grows back to `n`. A host with neither starts at the run's
-  `data.collector.worker.threads`, and never has more requests in flight than the runs on it have threads together.
-- `busy when status n` names a status the source answers to say "slow down". dc reads `429` and `503` as busy already
-  (`limits.built-in-busy`). Such an answer is a [busy source](#a-busy-source). Each status has a line of its own.
-- `blocked when status n` names a status that means the source has blocked dc. `blocked when body under n KB` says
-  that a `2xx` answer whose [decoded](#the-body-of-an-answer) body is smaller than `n` kilobytes of 1024 bytes is a
-  block page and not content. Either is a [block](#retries-and-blocks). Each status has a line of its own, and the
-  size stands once. The statuses hold for every request of the run to the host, a login's too. The size holds for
-  every other request to the host: never for a login's, whose answer is a short token, and never for a `204` or a
-  `205`, which have no body.
+| Words | Meaning |
+|---|---|
+| `limits` | The limits of the host of the source's URL. |
+| `limits for "origin"` | The limits of another host the run reaches, such as a host of files or a login's token endpoint. |
+| `at most n at once` | A cap: the most requests to the host in flight at one time. |
+| `at most n per second` | A cap: the most requests started in a second, spaced evenly. |
+| `at most n per minute` | The same, in a minute. |
+| `start with n at once` | Where the limiter starts a host it knows nothing of yet. |
+| `busy when status n` | A status the source answers to say "slow down", besides `429` and `503`. |
+| `blocked when status n` | A status that says the source has blocked dc. |
+| `blocked when body under n KB` | A `2xx` whose decoded body is under `n` KiB is a block page, not content. |
 
-Some statuses a text cannot claim, because dc reads them itself:
+Their rules:
 
-- One status is never both busy and blocked (`limits.busy-and-blocked`).
-- A `2xx` or a `3xx` is content or a redirect (`limits.success-status`).
-- A `401` renews the request's login, and is a refusal only after the renewal. A `404` and a `410` are answers: what
-  is asked for is not there (`limits.reserved-status`).
-- `429` and `503` are busy already, so `busy when` cannot name them (`limits.built-in-busy`).
+- A source has at most one `limits` block (`model.duplicate-limits`) and one `limits for` block for each other host
+  (`limits.duplicate-host`). The origin of `limits for` is `http://` or `https://`, a host and an optional port, and
+  the parameters may fill it in. One that is not an origin (`limits.not-an-origin`), or names the host of the source
+  (`limits.own-host`) or of another block (`limits.duplicate-host`), is refused. One whose origin reads a value is
+  checked when the run fills it in, and fails the run before its first request.
+- The limiter keeps one gate for each host name, so the scheme and the port do not make another host:
+  `limits for "http://files.example.com"` holds for `https://files.example.com:8443/...`. A `limits for` gives no
+  credential to its host, and limits a host only when the run sends to it.
+- `n` is a whole number of 1 or more (`model.out-of-range`). A block has at most one `at most n at once`, one rate,
+  one `start with` (`syntax.repeated`) and one `blocked when body under`. Each status stands once in its `busy when`
+  lines and once in its `blocked when` lines (`model.duplicate-limit`), each on a line of its own.
+- `start with n` is at most the block's `at most n at once` (`limits.start-above-cap`).
+- The statuses hold for every request of the run to the host, a login's too. The size holds for every other request:
+  never for a login's answer, a `204` or a `205`.
+- Some statuses are dc's to read. One status is never both busy and blocked (`limits.busy-and-blocked`). A `2xx` or a
+  `3xx` is content or a redirect (`limits.success-status`). A `401` renews the login, and a `404` or a `410` is an
+  answer (`limits.reserved-status`). `429` and `503` are busy already (`limits.built-in-busy`).
 
-**Many tasks on one host.** Every run in a server that reaches a host shares the host's limiter, and each text speaks
-for its own requests. The caps combine to the strictest: the host gets the lowest `at most n at once` and the slowest
-rate of every running task that names it. A task that ends takes its caps with it. `start with` counts only when the
-limiter has no state for the host. The signals are read per request: a text's `busy when` and `blocked when` decide
-how its own answers are read. What the answers cause, a cut, a pause or a block, is the host's, so every task on the
-host slows down or stops together.
-
-Requests are spaced evenly and never sent in a burst. A request waits for its turn in the order the requests come,
-and the wait ends at once when the run is stopped. A dry run sends nothing and waits for no limit. It shows the limits
-that would hold for its request's host ([A dry run of one page](#a-dry-run-of-one-page)).
+When several tasks reach one host, the host gets the lowest `at most n at once` and the slowest rate of the tasks that
+run on it now. Each text's `busy when` and `blocked when` read its own answers, and what they cause is the host's
+([Caps](../user/limits.md#caps)). A dry run sends nothing and waits for no limit. It shows the limits that would hold
+for its request's host ([A dry run of one page](#a-dry-run-of-one-page)).
 
 #### Budgets and costs
 
-Many APIs give a client a quota: so many requests, points or units in an hour or a day, and a `429` once they are
-spent. `at most n per minute` cannot say that. It spaces requests evenly within the minute, and knows nothing of what
-was spent an hour ago, by another task or before a restart. A budget does:
+A budget is a quota of units in a window, kept for the host across tasks, restarts and the instances that share a
+[store of host state](../glossary.md#store-of-host-state). How dc spends it, waits for it and shares it is in
+[Budgets and costs](../user/limits.md#budgets-and-costs) and
+[Several servers on one store](../user/limits.md#several-servers-on-one-store).
 
+<!-- fragment -->
 ```dc
 limits {
   at most 4 at once
@@ -325,96 +328,51 @@ limits {
 }
 ```
 
-- `budget n per window` is at most `n` units in any window of that length: the units spent in the last window,
-  counted in sixtieths of it, never pass `n`. With `fixed`, the windows start at multiples of the length from
-  midnight UTC, as a quota that renews each hour or each day does, and the length divides a day. The window is whole
-  minutes from `1m` to `24h` (`limits.budget-window`), and a block has one budget for each window
-  (`limits.duplicate-budget`). A block may have several, and each holds.
-- A request costs 1 unit unless a `cost` line says otherwise, so a budget without cost lines counts requests. Every
-  attempt spends: a retry, a redirect hop to the host, a login's request, and a request a fetcher makes of its own
-  for a page.
-- `cost n` is spent before the attempt starts. With `plus m per item query`, `m` more for each item the query splits the
-  answer into are spent when the answer is in. With `or header "name"` or `or query`, the whole number the answer gives
-  replaces `n` once the answer is in; `n` is what dc holds back until then. With `for`, the line holds only for an
-  attempt of that method (any without one) whose path matches: `*` is any characters within one segment, `**` the rest
-  of the path, and the query of a URL is never matched (`limits.cost-path`). The first line that holds, in the order
-  written, gives the cost, so a line without `for` stands after those with one, as in the example. A login's answer is
-  never read for its cost. A cost line needs a budget (`limits.cost-without-budget`), and no cost is above the smallest
-  budget (`limits.cost-above-budget`).
-- `left from header "name"` reads what the source says is left of the budget, a whole number. `renews from header
-  "name" as seconds` (or `epoch seconds`, or `date`, ISO 8601 or an HTTP date) reads when it renews. A header may be
-  a structured list (RFC 9651): `header "RateLimit" item "default" key "r"` reads the parameter `r` of the item
-  `default`. What the source says lowers what dc may spend until the budget renews, and never raises it. When the
-  renewal comes, every unit spent before it is free. No budget or cost reads `Authorization`, `Cookie` or another
-  header that carries credentials (`limits.secret-header`).
+| Words | Meaning |
+|---|---|
+| `budget n per window` | At most `n` units in any window of that length. |
+| `fixed` | The windows start at whole multiples of their length from midnight UTC. |
+| `cost n` | What an attempt costs, spent before it starts. Without a cost line, 1. |
+| `plus m per item query` | `m` more for each item the query splits the answer into, once the answer is in. |
+| `or header "name"` | The whole number the header gives replaces `n` once the answer is in. |
+| `or query` | The whole number the query of the answer gives replaces `n`. |
+| `for [method] "path"` | The cost line holds only for that method, any without one, and a matching path. |
+| `left from header "name"` | What the source says is left of the budget, a whole number. |
+| `renews from header "name"` | When the budget renews: `as seconds`, `as epoch seconds` or `as date`. |
+| `item "i" key "k"` | After a header's name: the parameter `k` of the item `i` of a structured list (RFC 9651). |
 
-dc spends the units evenly: at most a sixtieth of a budget at once, and then as the window allows. While the answers
-of requests that read their cost are out, dc holds back what the largest of them cost lately, so that they cannot
-take the budget past its end. A request whose units are spent waits for them to come free, in its turn, within
-`data.collector.limits.budget-wait` (1 hour). A wait longer than that ends the run's work on the host: the request
-fails with a message that names the budget and that key, and the run ends `FAILED`. A `429` or a `503` with a
-`Retry-After` longer than `data.collector.http.retry-after.max` from a host with a budget is the source's word that
-its quota is spent. It holds the host's budget until that time, at most the longest window of the host's budgets
-and never more than a day, it does not halve how many requests go to the host at once, and the requests to the host
-wait within `budget-wait`. `DELETE /limits/<host>` ends a hold, as it ends a block.
+Their rules:
 
-With several tasks on one host, each budget of one window holds at the lowest `n` that a running task names, and what
-was spent is the host's: every task spends of the same count. The count outlives a restart of the server in the
-[store of host state](../glossary.md#store-of-host-state). Instances of dc that share a store share the count too, one
-for each host whatever address they send from, each spending from an [allotment](../glossary.md#allotment)
-([Operations](../user/operations.md#several-instances-postgres)).
+- The window is whole minutes from `1m` to `24h`, and a `fixed` window divides a day (`limits.budget-window`). A block
+  has one budget for each window (`limits.duplicate-budget`), and every budget of a block holds.
+- Every attempt spends: a retry, a redirect hop to the host, a login's request, and a request a fetcher makes of its
+  own. A login's answer is never read for its cost.
+- In a path, `*` is any characters within one segment and `**` the rest of the path. The query of a URL is never
+  matched (`limits.cost-path`). The first cost line that holds, in the order written, gives the cost, so a line
+  without `for` stands after those with one.
+- A cost line needs a budget (`limits.cost-without-budget`), and no cost is above the smallest budget
+  (`limits.cost-above-budget`).
+- What the source says is left lowers what dc may spend until the budget renews, and never raises it.
+- No budget or cost reads `Authorization`, `Cookie` or another header that carries credentials
+  (`limits.secret-header`).
 
 #### A busy source
 
-An answer `429`, `503` or one of the text's `busy when` statuses, which neither `accept` nor `retry while` takes, says
-that the source is busy. dc then waits before the next attempt, in place of the usual pause between attempts.
-
-- With a `Retry-After` header, in whole seconds or as an HTTP date, the host is paused until then. No request of any
-  run starts to the host before that time, and the next attempt waits for it. A wait longer than
-  `data.collector.http.retry-after.max` (5 minutes) fails the request at once, with a message that names that key.
-  The host is still paused for that longest wait, since the host asked for one. From a host with a
-  [budget](#budgets-and-costs), such a wait holds the budget instead, and the request waits for it.
-- Without `Retry-After`, the request backs off. The wait after the first attempt is at most
-  `data.collector.http.backoff.first` (1 second), and it doubles after each later attempt, up to
-  `data.collector.http.backoff.max` (1 minute). Each wait is a random time between none and that most (full jitter),
-  so requests that were refused together do not come back together.
-
-Either wait counts against the request's attempts, and a source that is still busy at the last attempt fails the
-request. A busy status that the text names itself, in `accept` (with or without `when`) or in `retry while`, is not a
-busy source for that request: the text's rule decides whether the request is sent again. The limiter reads every
-answer all the same. So a `Retry-After` still pauses the host, and a busy answer still lowers how many requests go to
-the host at once.
+An answer `429`, `503` or one of the text's `busy when` statuses says the source is busy, and dc waits before the
+next attempt: until the `Retry-After`, or a back-off with jitter ([A busy answer](../user/limits.md#a-busy-answer)).
+Either wait counts against the request's attempts. A busy status the text names itself in `accept` or in
+`retry while` is not a busy source for that request: the text's rule decides whether it is sent again. The limiter
+reads the answer all the same, so a `Retry-After` still pauses the host.
 
 #### Retries and blocks
 
-A failed attempt is tried again only while the host's [retry budget](../glossary.md#retry-budget) allows. At most a
-tenth of the host's answers of the last 2 minutes may be retries, plus 3, or plus the threads of the runs on the host
-together (`data.collector.worker.threads` of each) when they are more. A retry that the budget refuses fails the
-request at once with `No response received`, and the message says why.
-
-These answers are a [block](../glossary.md#block):
-
-- an answer with a `cf-mitigated` header;
-- an HTML page, by its `Content-Type` or its first bytes, to a request whose `Accept`, as the text writes it, takes
-  only JSON or XML (an `Accept` that [dc adds](#the-headers-dc-adds) never counts);
-- an answer with a `blocked when` status;
-- a `2xx` answer under the `blocked when body under` size;
-- the third `401` or `403` in a short while from a host that answered before.
-
-A block fails the request. Every request to that host then fails at once until the block's cool-down ends
-(`data.collector.limits.block-cool-down`, 15 minutes), with a message that names the host and the reason, and the run
-ends `FAILED`. Requests to other hosts go on. A block holds for every run on the host. It lifts after its cool-down,
-or when an operator clears it with `DELETE /limits/<host>` ([End a block](../user/rest-api.md#end-a-block)). A
-run that has met two blocks of a host (`data.collector.limits.blocks-per-run`) has ended its work there: each of its
-later requests to the host fails at once, while other runs try the host again.
-
-A block, and what the limiter learned of a host, outlive a restart of the server, in the
-[store of host state](../glossary.md#store-of-host-state) ([Operations](../user/limits.md#what-the-limiter-keeps)
-says how it is deployed). A run that reaches a host whose block still holds fails at
-once and says when the block ends. A host starts where the limiter left it, and its `start with` counts only for a
-host the limiter knows nothing of. The ceiling a block left rises again a week after the host's last block
-(`data.collector.limits.forget`). A `401` that renews the request's login is the login's expiry and not a refusal. A
-`401` after the login was renewed is one.
+A failed attempt is tried again only while the host's [retry budget](../glossary.md#retry-budget) allows
+([The retry budget](../user/limits.md#the-retry-budget)). A [block](../glossary.md#block) is an answer with a
+`blocked when` status, a `2xx` under the `blocked when body under` size, a challenge (`cf-mitigated`), an HTML page to
+a request whose `Accept`, as the text writes it, takes only JSON or XML, or the third `401` or `403` in a short while.
+A block fails the request, and the host's requests fail at once until its cool-down ends
+([A block](../user/limits.md#a-block)). `DELETE /limits/<host>` ends it
+([End a block](../user/rest-api.md#end-a-block)).
 
 ### Requests
 
@@ -436,10 +394,10 @@ fails ends the function there, and the steps after it do not run.
 - **`accept`** says which answers pass. Without it, only a `200` passes. With it, each status code of its list and
   ranges passes, any whole number from 100 to 599 (`accept 200, 429`, `accept 200..299`). With
   `when query is "a", "b"`, a code passes only when the query of the body gives one of the values. A code that one
-  `accept` line takes without `when` passes whatever another line says. Any other answer fails the attempt. The
-  failure's message masks the query of the URL and the secret headers, and gives the body by its size and type only.
-  `accept` acts only on an answer with a status. A fetch without one, which a fetcher of a provider may give
-  ([Fetchers](#fetchers)), passes.
+  `accept` line takes without `when` passes whatever another line says.
+- **An answer `accept` refuses** fails the attempt. The failure's message masks the query of the URL and the secret
+  headers, and gives the body by its size and type only. `accept` acts only on an answer with a status: a fetch
+  without one, which a fetcher of a provider may give ([Fetchers](#fetchers)), passes.
 - **Attempts.** An attempt fails when no answer comes within `data.collector.http.request-timeout` (`PT15S`), when
   the connection is refused, or when `accept` does not take the answer. A failed attempt is tried again after
   `data.collector.http.retry-wait` (`PT0.15S`), up to
@@ -450,11 +408,10 @@ fails ends the function there, and the steps after it do not run.
 - **`retry while status every duration`** sends a `get` again after the wait while its answer has that status, any
   from 100 to 599, with no limit to the count. The wait is a [duration](core.md) such as `5s`, and
   `lower.out-of-range` in [Codes](#codes) says which waits dc refuses. `retry while` on any other method is refused
-  (`lower.retry-not-taken`).
-  A `retry while 429` or `retry while 503` takes that status out of the rules of a busy source, and each time the
-  request is sent again it also waits for any pause of the host. Every request under a `get` with `retry while`, to
-  any depth and whatever its method, follows the rule of the nearest such `get`. Like `accept`, it acts only on an
-  answer with a status.
+  (`lower.retry-not-taken`). Like `accept`, it acts only on an answer with a status.
+- **Under a `retry while`**, every request of the `get`'s steps, to any depth and whatever its method, follows the
+  rule of the nearest such `get`. A `retry while 429` or `retry while 503` takes that status out of the rules of a
+  busy source, and each time the request is sent again it also waits for any pause of the host.
 - **`signed by`** gives the request a signer of its own in place of the source's ([Signers](#signers)). Such a
   request goes to the origin of the source's URL.
 - **`fetch with`** names the fetcher that the request goes through, with its options, in place of `http`, dc's own
@@ -486,13 +443,13 @@ read an answer are the splits of `items` and `each`, the arguments of a `call` o
 request. A query of an item or of an element of `each` reads no answer. `body` reads the answer wherever it stands, and
 `regex` reads what the query before it reads.
 
-| What reads the answer | `Accept` |
+| Reader | `Accept` |
 |---|---|
 | `jq` | `application/json` |
 | `xpath` | `application/xml, text/xml;q=0.9` |
 | `css` | `text/html, application/xhtml+xml;q=0.9` |
-| a query language of a provider | the type the language accepts ([the SDK](../developer/sdk.md#the-media-type-a-query-language-accepts)) |
-| nothing (the answer is only stored), more than one of the above, `body`, a `process` step, `json-items` or `xml-items` | `*/*` |
+| a plug-in's language | the type the language accepts ([the SDK](../developer/sdk.md#the-media-type-a-query-language-accepts)) |
+| anything else | `*/*`: nothing reads the answer (it is only stored), more than one of the above does, or `body`, a `process` step, `json-items` or `xml-items` does |
 
 A source that answers `406` to the type dc chose, such as one that gives its JSON only under a media type of its own,
 is given its type with a `header Accept = "..."` line. An item stream reads a file, which a source often serves under
@@ -517,11 +474,10 @@ it is, and only `json-items` and `xml-items` unzip it to read it.
 **The most of a body.** dc counts the decoded bytes as they arrive. A body over the most fails the request at once
 (`response.too-large`), is not tried again, and stores nothing.
 
-| Answer | Most |
-|---|---|
-| a body dc holds or stores whole | `data.collector.http.max-body-bytes`, 256 MiB |
-| the file that `json-items` or `xml-items` reads, a gzip file unzipped | `data.collector.http.max-stream-bytes`, 8 GiB |
-| the answer to a request of a login, an `oauth` login's too | 1 MiB |
+- A body dc holds or stores whole: `data.collector.http.max-body-bytes`, 256 MiB.
+- The file that `json-items` or `xml-items` reads, a gzip file unzipped: `data.collector.http.max-stream-bytes`,
+  8 GiB.
+- The answer to a request of a login, an `oauth` login's too: 1 MiB.
 
 Each hop of a redirect is held to the same most, and so is what a fetcher of a provider gives.
 
@@ -532,17 +488,21 @@ HTML, XML (`<?xml`), JSON (`{` or `[`), other text, and else takes it as unknown
 
 | Kind | Which |
 |---|---|
-| `html`, `xml`, `json`, `text` | HTML and XHTML; XML and `+xml`; JSON, `+json` and lines of JSON; any other `text/*` |
+| `html` | HTML and XHTML |
+| `xml` | XML and `+xml` |
+| `json` | JSON, `+json` and lines of JSON |
+| `text` | any other `text/*` |
 | `other` | any other media type, which a query reads as it is |
-| `pdf`, `docx`, `xlsx`, `pptx`, `png`, `jpeg`, `gif`, `webp`, `gzip`, `zip` | those formats, binary |
+| `pdf`, `docx`, `xlsx` | those formats, binary; and so `pptx`, `png`, `jpeg`, `gif`, `webp`, `gzip` and `zip` |
 | `binary` | other images, audio, video, fonts, the older Office and OpenDocument formats, and unknown binary content |
 
 A query does not read a binary document. A split, a value, `body`, `accept ... when`, `json-items` and `xml-items` of
-one fail before they run (`query.binary-document`), with a message that names the kind and never the content. `store`
-keeps a binary document as it is. The manifest of a stored answer (not of an item, which is written anew) has its
-`kind`, `size` and `sha-256`, and the answer's `Last-Modified`, `ETag` and `Content-Encoding` when it gave them. The
-stored content is always decoded. Its `Content-Encoding` says how the answer travelled, so the content is never
-decoded again.
+one fail before they run (`query.binary-document`), with a message that names the kind and never the content.
+
+`store` keeps a binary document as it is. The manifest of a stored answer (not of an item, which is written anew)
+has its `kind`, `size` and `sha-256`, and the answer's `Last-Modified`, `ETag` and `Content-Encoding` when it gave
+them. The stored content is always decoded. Its `Content-Encoding` says how the answer travelled, so the content is
+never decoded again.
 
 ### Feeds
 
@@ -550,14 +510,15 @@ A `feed` asks for a source page by page. It sends one request for each [page](..
 each page's answer, and moves its [paging value](../glossary.md#paging-value), which its URL reads, from page to page.
 A feed is a function, and it is called as any function is.
 
+<!-- fragment -->
 ```dc
-feed enheter "/enheter/?page=${page}&size=${pageSize}" {
+feed orders "/orders?page=${page}&size=${pageSize}" {
   start page = 0
-  items jq '._embedded.enheter[]' key jq '.organisasjonsnummer' {
-    store enhet
+  items jq '.orders[]' key jq '.id' {
+    store order
   }
-  next page = jq '.page.number' + 1
-  stop when jq '.page.number + 1' >= jq '.page.totalPages'
+  next page = jq '.page' + 1
+  stop when jq '.page + 1' >= jq '.totalPages'
 }
 ```
 
@@ -618,14 +579,15 @@ A feed's pass ends where its paging ends. A run after it reads the feed's last p
 grew ([Resuming](#resuming)), which suits a source whose last page grows. A source that gives a link or a time to ask
 for what changed since needs the next pass to start from a value the pass before ended with. `carry` says which:
 
+<!-- fragment -->
 ```dc
 feed changes "${link}" {
-  start link = "https://graph.microsoft.com/v1.0/drives/${drive}/root/delta"
-  items jq '.value[]' key jq '.id + "@" + (.eTag // "deleted")' {
-    store item
+  start link = "https://api.example.com/orders/delta"
+  items jq '.orders[]' key jq '.id + "@" + (.version // "deleted")' {
+    store order
   }
-  next link = jq '."@odata.nextLink"'
-  carry link = jq '."@odata.deltaLink"'
+  next link = jq '.nextLink'
+  carry link = jq '.deltaLink'
 }
 ```
 
@@ -650,8 +612,11 @@ feed changes "${link}" {
 
 A source that lists what changed since a time needs the next pass to ask from when the pass before started:
 
+<!-- fragment -->
 ```dc
 parameter since = "2026-12-01T00:00:00Z"
+
+source "https://api.example.com"
 
 feed changed "/records?changed-since=${since}&page=${page}" {
   start page = 1
@@ -681,8 +646,8 @@ feed changed "/records?changed-since=${since}&page=${page}" {
 
 #### Starting over
 
-A source may no longer have what an earlier pass left: a delta link that expired (Microsoft Graph answers `410`), a
-page it dropped. `restart when status 410` names such refusals, each a 4xx or a 5xx, each once
+A source may no longer have what an earlier pass left: a delta link that expired, which it answers `410`, or a page
+it dropped. `restart when status 410` names such refusals, each a 4xx or a 5xx, each once
 (`check.restart-status`). It cannot name what dc answers itself: a `401` runs the login again, and a `429` or a `503`
 makes the host's limiter wait and ask again ([A busy source](#a-busy-source)), so neither is a sign that what the
 pass started from is gone.
@@ -709,42 +674,52 @@ caller's document, and they are the same on every page. A feed that is the start
 
 ### Steps
 
-- **`items split key query { ... }`** splits the answer into items. Each item gets its key, read by `key` from the
-  item and seen as the name `key`, and its own `var` lines, read from the item, each seeing those before it. The items
-  are counted first. Then the steps of each item run on a thread of their own, at most
-  `data.collector.worker.threads` items at once (the number of processors plus two by default). The items of an
-  answer split by a query are waited for after every `data.collector.worker.item-batch` items when that
-  key is set, and those of `json-items` or `xml-items` after every thousand. An answer without items runs no item: the
-  function's later steps do not run, and in a feed the feed ends. Once an item has failed, or the task's entry limit
-  has ended the stream, no more items start, and the rest of the answer is not read. A request has at most one
-  `items` step directly in it (`check.more-than-one-items`), and an `items` step never stands inside another `items`
-  or an `each`, in its function or through calls (`check.nested-items`).
-- **`store key`** buffers content under the position of the item it is in, with the
-  [content key](../glossary.md#content-key) `key`. A name is the key as written (`store entry` stores under `entry`),
-  and a string is a template that the item's values fill in. Directly in `items`, it stores the item itself, with the
-  state of its `with` block, each value a template. In an `each`, or in a function called from the item, it stores the
-  answer of its function, without state. An item that stores nothing is no message and holds nothing back. A `store`
-  must be inside `items` on every call path from the start function (`check.store-outside-items`).
-- **`call function(name = query, ...)`** runs another function. The function says what it takes:
-  `get person(id) "/personer/${id}"`. A call gives each parameter of the function and nothing else
-  (`check.missing-argument`, `check.unknown-argument`). Each argument is read from the document of the step the call
-  is in (its function's answer, the item, or the element of an `each`), with the names the step sees. A name alone,
-  `call person(id)`, passes the value of that name, as `id = id` does, and `id = key` passes the item's key. The called
-  function sees its parameters, the specification's, its paging value when it is a feed, and what its login gives. It
-  sees nothing of its caller and gives nothing back. A request function fetches its own answer, and its steps read
-  that answer. So a call nested to any depth reads what its own function fetched, and a step after a call reads its
-  own function's answer.
-- **`each split { ... }`** runs its steps for each element of the document of its step, one after the other, on the
-  thread it is on. Its split, and every query under it, runs without the step's names, so it takes no binding
-  (`query.binding-out-of-scope`).
-- **`process "name" yields names`** runs a [processor](../glossary.md#processor) of the deployment, found by its name.
-  A new processor is made for each step. No class is loaded by a name from a specification. The processor is given
-  the answer of the step's function and the names the step sees. The names it gives back are seen by the later steps
-  of the function, and by the arguments of their calls. The step fails when a name it `yields` is not among them.
-  A processor can give back any name, so the check of names reads nothing after a `process` step in its function as
-  unset. Such a read is neither refused nor warned about, and it fails the run when the processor did not set the
-  name. A function that the step's function calls sees only what the call gives it. How a processor is written and
-  installed is in [A processor](../developer/plugins.md#a-processor).
+A request or a feed runs its steps in order on its answer: `items`, `store`, `call`, `each` and `process`.
+
+**`items split key query { ... }`** splits the answer into items. Each item gets its key, read by `key` from the item
+and seen as the name `key`, and its own `var` lines, read from the item, each seeing those before it. An answer
+without items runs no item: the function's later steps do not run, and in a feed the feed ends. A request has at most
+one `items` step directly in it (`check.more-than-one-items`), and an `items` step never stands inside another `items`
+or an `each`, in its function or through calls (`check.nested-items`).
+
+The items are counted first. Then the steps of each item run on a thread of their own, at most
+`data.collector.worker.threads` items at once (the number of processors plus two by default). The items of an answer
+split by a query are waited for after every `data.collector.worker.item-batch` items when that key is set, and those
+of `json-items` or `xml-items` after every thousand. Once an item has failed, or the task's entry limit has ended the
+stream, no more items start, and the rest of the answer is not read.
+
+**`store key`** buffers content under the position of the item it is in, with the
+[content key](../glossary.md#content-key) `key`. A name is the key as written (`store entry` stores under `entry`),
+and a string is a template that the item's values fill in. Directly in `items`, it stores the item itself, with the
+state of its `with` block, each value a template. In an `each`, or in a function called from the item, it stores the
+answer of its function, without state. An item that stores nothing is no message and holds nothing back.
+
+A `store` must be inside `items` on every call path from the start function (`check.store-outside-items`).
+
+**`call function(name = query, ...)`** runs another function. The function says what it takes:
+`get customer(id) "/customers/${id}"`. A call gives each parameter of the function and nothing else
+(`check.missing-argument`, `check.unknown-argument`). Each argument is read from the document of the step the call is
+in (its function's answer, the item, or the element of an `each`), with the names the step sees. A name alone,
+`call customer(id)`, passes the value of that name, as `id = id` does, and `id = key` passes the item's key.
+
+The called function sees its parameters, the specification's, its paging value when it is a feed, and what its login
+gives. It sees nothing of its caller and gives nothing back. A request function fetches its own answer, and its steps
+read that answer. So a call nested to any depth reads what its own function fetched, and a step after a call reads its
+own function's answer.
+
+**`each split { ... }`** runs its steps for each element of the document of its step, one after the other, on the
+thread it is on. Its split, and every query under it, runs without the step's names, so it takes no binding
+(`query.binding-out-of-scope`).
+
+**`process "name" yields names`** runs a [processor](../glossary.md#processor) of the deployment, found by its name.
+A new processor is made for each step, and no class is loaded by a name from a specification. The processor is given
+the answer of the step's function and the names the step sees. The names it gives back are seen by the later steps of
+the function, and by the arguments of their calls. The step fails when a name it `yields` is not among them.
+
+A processor can give back any name, so the check of names reads nothing after a `process` step in its function as
+unset. Such a read is neither refused nor warned about, and it fails the run when the processor did not set the name.
+A function that the step's function calls sees only what the call gives it. How a processor is written and installed
+is in [A processor](../developer/plugins.md#a-processor).
 
 The example below shows the steps together. A `post` searches for open orders and splits them into items. Each order
 is stored with a value of its state, its lines are fetched by a call, and each attachment of the order is fetched by
@@ -756,7 +731,7 @@ specification ORDERS "Orders and their lines" {
   topic "orders"
   parameter token = secret 'orders.token'
 
-  source "https://api.example.no/v1" {
+  source "https://api.example.com/v1" {
     header Authorization = "Bearer ${token}"
   }
 
@@ -814,46 +789,51 @@ the language with its version, `uses api 1, jq 1`, and a query of a language the
 query (`spec.not-in-uses`). The name is looked up among the query languages of dc and those a deployment adds as
 [plug-ins](../glossary.md#plug-in). A specification never names a class. A language that dc does not have is refused
 at the `uses` line (`spec.unknown-feature`), and a text the language cannot read is refused at the query
-(`query.syntax`). A language reads the document at hand (the answer, the item, or the element of an `each`), or, as
-`regex` does, the text of the query before it in the pipeline. An item that one language split is read by another from
-the bytes the first wrote for it. An item of `css` read by `jq` is its HTML read as JSON, and it fails.
+(`query.syntax`).
+
+A language reads the document at hand (the answer, the item, or the element of an `each`), or, as `regex` does, the
+text of the query before it in the pipeline. An item that one language split is read by another from the bytes the
+first wrote for it. An item of `css` read by `jq` is its HTML read as JSON, and it fails.
 
 The terms of `api`:
 
 - **A name** alone gives the value of that name, with its type (`id = key`). **A whole number, `true` or `false`**
   alone gives itself. Neither takes an input, so neither stands after a `|` (`model.misplaced-term`).
 - **`body`** gives the body of the function's answer as text, such as a token that a login's request is answered
-  with: `next altinnToken = body`.
+  with: `next token = body`.
 - **`json-items`** and **`xml-items`** split a large body without holding it in memory. They stand only as the split
   of an `items` step directly in a request or a feed (`check.misplaced-stream-items`). `json-items` gives each object
   of a JSON array at the top of the body; query the items with jq. `xml-items` gives each child element of the root as
   a document of its own, read without namespaces as XPath reads a body, with the namespace declarations of the root.
-  `<hendelser><hendelse>...</hendelse></hendelser>` gives each `hendelse`, queried as `/hendelse/sekvensnummer`.
+  `<orders><order>...</order></orders>` gives each `order`, queried as `/order/id`.
 
 **A value keeps its type.** Each query language says what it gives, with which type. A paging value, a call's
-argument, an item's `var` line and a binding hold a value with its type. A number read as text (by XPath, regex or
-CSS) is compared as a number by `stop when` and added to by a `next`, since both read a text that reads as a number as
-one. An item's key, its position, is the text of its value, and so are the input of a regex and the value an
-`accept ... when` compares. [The core](core.md) says how a value is written into a text.
+argument, an item's `var` line and a binding hold a value with its type. `stop when` and a `next` read a number that
+XPath, regex or CSS gives as text as a number. An item's key, its position, is the text of its value, and so are the
+input of a regex and the value that the `when` of an `accept` compares. [The core](core.md) says how a value is
+written into a text.
 
 **Bindings.** A query's text is never a template. A `${` in the text of a query that reads the document is refused
 (`query.template`). A value of the run reaches a query through a **binding**, `with { name }` or
 `with { name = other }`, which the query reads as `$name`. A binding on a query of a language that takes none is
 refused (`lower.bindings-not-taken`), and so is a binding the query cannot read as `$name` (`query.binding-name`). A
-binding of a name that the function does not see is refused before the run (`variable.unset`). A query whose bound
-name the run has not set, after a `process` step, fails the step with a message that names the binding and the name,
-never a value. Here the folder to list is a parameter of the specification, and the query that finds its id binds it:
+binding of a name that the function does not see is refused before the run (`variable.unset`).
+
+A query whose bound name the run has not set, after a `process` step, fails the step with a message that names the
+binding and the name, never a value.
+
+Here the folder to list, `root`, is a parameter of the specification, and the query that finds its id binds it:
 
 ```dc
 specification FILES "Files of a folder" {
   uses api 1, jq 1
   topic "files"
-  parameter rootFolder = "/inbox"
+  parameter root = "/inbox"
 
-  source "https://files.example.no/api"
+  source "https://files.example.com/api"
 
   get folders "/folders" {
-    call files(folderId = jq '.items[] | select(.path == $rootFolder) | .id' with { rootFolder })
+    call files(folderId = jq '.[] | select(.path == $root).id' with { root })
   }
 
   feed files(folderId) "/folders/${folderId}/files?page=${page}" {
@@ -887,15 +867,15 @@ A request with a `null` in its URL, a header or its body is never sent, and a co
 
 **When a value is filled in.**
 
-| Value | Filled in |
+| When | What is filled in |
 |---|---|
-| the defaults of the parameters, the topic, the source's URL | once, when the worker is built |
-| the source's headers, a request's URL, headers, body and `part` lines, the options of its fetcher | for each request, once before its attempts |
-| the arguments of a signer | before each attempt |
-| the origins a login lists, the lines of an `oauth` login | when a request first needs them |
-| a feed's `start` | when the feed starts without a page mark to resume from |
-| a feed's `next` and `stop when` | on each page |
-| the key and the state of a `store` | at each `store` |
+| the worker is built | the defaults of the parameters, the topic and the source's URL, once |
+| each request | the source's headers, the request's URL, headers, body and `part` lines, and its fetcher's options, once before its attempts |
+| each attempt | the arguments of a signer |
+| a login is needed | the origins a login lists and the lines of an `oauth` login, when a request first needs them |
+| a feed starts | the feed's `start`, when it starts without a page mark to resume from |
+| each page | a feed's `next` and `stop when` |
+| each `store` | the key and the state of the `store` |
 
 **What a value sees.** A value sees the names of the step it is in: the parameters of the specification and of its
 function, a feed's paging value, an item's `key` and `var` lines, and what a `process` step before it in its function
@@ -920,50 +900,46 @@ dry run shows writes each secret name, each setting and each call as `****`.
 
 ## Where credentials go
 
-The credentials of a source go only to the hosts they are for. An [origin](../glossary.md#origin) is the scheme, host
-and port of a URL. When the URL names no port, the port is the scheme's default. So `https://api.example.no/v1` and
-`https://api.example.no:443/v2` are one origin, and `http://api.example.no` and `https://files.example.no` are two
-others.
+The credentials of a source go only to the hosts they are for, by [origin](../glossary.md#origin): the scheme, host
+and port of a URL, the port being the scheme's default when the URL names none. So `https://api.example.com/v1` and
+`https://api.example.com:443/v2` are one origin, and `http://api.example.com` and `https://files.example.com` are two
+others. [Where credentials go](../user/security.md#where-credentials-go) has the rule of each credential, and the
+operator's bindings of secrets, keys and logins. In short:
 
-| What | Goes to |
-|---|---|
-| the source's `header` lines, or the worker's headers in their place | requests of functions to the origin of the source's URL; without a source, the worker's headers go with every request |
-| the source's `signed by` | requests of functions to the origin of the source's URL that have no signer of their own |
-| a login's `header` lines, an `oauth` login's `Authorization` and DPoP proof, the cookies of a login by requests | requests that name the login (`auth`) and go to the origin of the source's URL or to an origin the login lists with `for`; a cookie only where its own `Domain`, `Path` and `Secure` allow too |
-| a request's own `signed by` | that request, which goes to the origin of the source's URL |
-| the key that a signer's argument of the type `key` names | signs only requests to the origins `data.collector.credentials.<name>.origins` binds it to |
-| a request's own `header` lines | that request, wherever it goes, but a secret that a header reads only to an origin the secret is bound to |
-| a secret (`secret 'name'`), directly, through a name or through a call, in a URL, a header or a body, a login's too | requests to the origins `data.collector.credentials.<name>.origins` binds it to |
-| a login's own requests | where their URLs say, with their own lines and the session of the login they name, if any |
-| an `oauth` login's grant | the `https` token endpoint that the issuer's own metadata names, which may be at another origin; see [`auth`](auth.md) |
-| the headers dc adds: `User-Agent`, `Accept`, `Accept-Language` ([The headers dc adds](#the-headers-dc-adds)) | every request |
+- The source's `header` lines (or the worker's headers in their place) and its `signed by` go only to the origin of
+  the source's URL.
+- A login's headers, its session and its cookies go only with a request that names the login (`auth`), to the
+  source's origin or an origin the login lists with `for` ([`auth`](auth.md)).
+- A request's own `signed by` makes it a request to the source's origin.
+- A request's own `header` lines go with it wherever it goes, but a header that reads a secret goes only to an origin
+  the secret is bound to.
+- The headers [dc adds](#the-headers-dc-adds) go with every request.
 
-So a next link to another host is sent with its own headers and those dc adds, and nothing else. A secret or a key
-that is bound to no origin, or to issuers only, refuses the run before it starts. The operator makes the bindings
-([A login's credentials and their issuers](../user/security.md#a-logins-credentials-and-their-issuers),
-[A signer's key](../user/security.md#a-signers-key) and
-[Secrets in a specification](../user/security.md#secrets-in-a-specification)).
+So a next link to another host is sent with its own headers and those dc adds, and nothing else. These requests fail
+before they are sent, with a message that names no URL, header or value:
 
-These requests fail before they are sent, with a message that names no URL, header or value:
-
-- a request that names a login and goes to an origin the login is not for ("The login moveit is not for the host of
-  this request");
+- a request that names a login and goes to an origin the login is not for ("The login session is not for the host
+  of this request");
 - a request with a signer of its own that does not go to the origin of the source's URL;
 - a request that reads a secret its origin is not bound to ("The secret name may not go to https://host").
 
 When the text itself says the URL's origin, the check refuses the first two before the run (`check.not-for-host`, at
 the URL). The text says the origin when the URL has no `${`, starts with `/`, or has its scheme, host and port before
-its first `${`. A URL whose origin a value gives is checked when it is filled in. A request with a signer of its own in
-a specification without a source is refused too (`check.no-source`).
+its first `${`. A URL whose origin a value gives is checked when it is filled in. A request with a signer of its own
+in a specification without a source is refused too (`check.no-source`).
 
-For example, this request names the login `session` and goes to another host than the source's:
+**Without a source**, a request that names a login goes only to an origin the login lists with `for`, and the
+worker's headers go with every request but a login's own.
 
+This request names the login `session` and goes to another host than the source's:
+
+<!-- mistake: check.not-for-host -->
 ```dc
 specification LOGIN "A login to another host" {
   uses api 1, jq 1, auth 1
   topic "login"
 
-  source "https://api.example.no"
+  source "https://api.example.com"
 
   auth session {
     post "/login" {
@@ -973,7 +949,7 @@ specification LOGIN "A login to another host" {
     header Authorization = "Bearer ${token}"
   }
 
-  get list "https://other.example.no/list" {
+  get list "https://api.example.org/list" {
     auth session
     items jq '.items[]' key jq '.id' {
       store item
@@ -1000,69 +976,37 @@ specification LOGIN "A login to another host" {
 }
 ```
 
-**Without a source**, a request that names a login goes only to an origin that the login lists with `for`. A
-specification without a source lists each origin its logins' requests go to, or each such request is refused. The
-worker's headers, which go with every request when there is no source, never go with a login's own requests. A `for`
-line is an origin and nothing more: `http://` or `https://`, a host and an optional port, with no path, query,
-fragment or user ([`auth`](auth.md)).
-
-**Redirects** carry only what may go to the origin they lead to ([Redirects](#redirects)). [`auth`](auth.md) says
-where a login's session goes from the login's side.
-
 ## Redirects
 
-The HTTP client follows no [redirect](../glossary.md#redirect). dc follows each one itself, one hop at a time, so
-that every hop is under the host limiter, the origins of the credentials and the
-[address guard](../glossary.md#address-guard).
+The HTTP client follows no [redirect](../glossary.md#redirect). dc follows each one itself, one hop at a time, and
+each hop goes through the host limiter of its own host, carries only the credentials that may go to its origin, and
+passes the [address guard](../glossary.md#address-guard).
+[Redirects and credentials](../user/security.md#redirects-and-credentials) has what a hop carries, and
+[The address guard](../user/security.md#the-address-guard) which hosts a hop may reach.
 
 - **What is followed.** An answer `301`, `302`, `303`, `307` or `308` with a `Location`, which neither the request's
-  `accept` nor its `retry while` takes, is followed to its `Location`, resolved against the URL of the hop it answered
-  (RFC 9110, section 15.4). A `303`, and a `301` or `302` after a `post`, becomes a `get` without the body. A `307`
-  and a `308` keep the method and the body. Any other `3xx`, a `3xx` without a `Location`, a `304`, and a `3xx` that
-  `accept` takes are answers, which `accept` takes or refuses. With `data.collector.http.redirects.max` set to `0`, no
-  redirect is followed, and a redirect is the answer.
-- **What fails the request.** These fail the request at once, without another attempt, with a message that names
-  origins and never a path or a query: a hop past the most (`data.collector.http.redirects.max`, 10;
-  `redirect.too-many`), a hop back to a URL the request was sent to before with the same method (`redirect.loop`), a
-  hop from `https` to `http` (`redirect.https-to-http`), a `Location` that is not an `http` or `https` URL with a host
-  (`redirect.bad-location`), a hop that would carry a secret where it may not go (`redirect.secret`, below), and a hop
-  to an address dc must not reach (`address.refused`).
-- **Each hop is an exchange of its own.** It takes a place at the gate of its own host, with the run's
-  [limits](#limits) for that host. Its answer is read with that host's signals and told to that host's limiter, and a
-  busy answer pauses that host. A hop that fails fails the attempt, and the next attempt starts again at the request's
-  own URL, within the retry budget of the host that failed.
-- **What a hop carries.** A hop carries what the hop before it carried that may go to its origin, by the rules of
-  [Where credentials go](#where-credentials-go). The source's headers (or the worker's) and the signer go only to the
-  origin of the request's own URL, and the signer signs each hop anew. A login's session (its headers, its DPoP proof,
-  its cookies) goes to the origins the login is for. A header line of the request's own that is secret by its name
-  goes only to the request's origin, one that reads a secret only to an origin the secret is bound to, and one that
-  holds a setting or a call and reads no secret only to the request's origin. Other header lines of the request's own
-  go wherever it goes. What is left out is never sent, as the Fetch standard strips `Authorization` on a redirect to
-  another origin, and it stays out for the hops after. One INFO line for each hop names what was left out, by name,
-  with the origin, never a value.
-- **A secret that cannot be left out.** A hop fails the request before it is sent (`redirect.secret`) when it would
-  carry a secret in a body that a `307` or `308` keeps, in a URL that repeats the request's path and query, or in the
-  options of a fetcher, and the hop's origin is not bound to that secret. A login by requests keeps the cookies each
-  hop of its own requests is given.
-- **The address guard** checks the addresses of the host of each hop before it is sent, the first hop included. The
-  rules are in [The address guard](../user/security.md#the-address-guard). In short, a host that the text writes is
-  the author's choice, and only a metadata service is refused there. Any other host is the source's data, and a
-  loopback, link-local, private, shared, unspecified, multicast or broadcast address, or a cloud's metadata service,
-  is refused for it unless the operator allows it in `data.collector.http.allowed-addresses`. The text writes the
-  source's host, a `limits for` block's, an origin a login lists, an `oauth` login's issuer, and the host of a
-  request's URL whose scheme and host come before its first `${`. `https://api.example.no/v1/${id}` writes
-  `api.example.no`. `${link}` and `https://${host}/v1` write none.
-- **On the stream.** The manifest keeps the URL the request asked for (`url`). When a redirect was followed, it also
-  has `final-url`, the URL of the last hop, and `redirects`, how many hops there were. A last hop at another origin
-  than the request's is kept by its origin alone, `https://files.example/****`: a pre-signed download's URL carries a
-  signature that works as a credential while it lasts. The logs and a failure show it the same way; a crawl keeps it
-  whole ([crawl 1](crawl.md)). The status, the headers given and the body are the last hop's, and the request headers
-  are those of the request's own URL. A page's `next` and the queries read the last hop's answer.
-- **A fetcher** follows no redirect of its own. dc follows one it gives with the same fetcher, under the same rules
-  ([Fetchers](#fetchers)).
-- The requests that dc makes for an `oauth` login follow no redirect. A redirect fails the login ([`auth`](auth.md)).
-- A **dry run** sends nothing and follows nothing. A saved answer that is a redirect a run would follow is told by the
-  origin it leads to, and the steps do not run ([A dry run of one page](#a-dry-run-of-one-page)).
+  `accept` nor its `retry while` takes, is followed to its `Location`, resolved against the URL of the hop it
+  answered. A `303`, and a `301` or `302` after a `post`, becomes a `get` without the body. A `307` and a `308` keep
+  the method and the body.
+- **What is an answer.** Any other `3xx`, a `3xx` without a `Location`, a `304`, and a `3xx` that `accept` takes are
+  answers. With `data.collector.http.redirects.max` set to `0`, a redirect is the answer.
+- **What fails the request** at once, without another attempt: a hop past the most
+  (`data.collector.http.redirects.max`, 10; `redirect.too-many`), a hop back to a URL the request was sent to before
+  with the same method (`redirect.loop`), a hop from `https` to `http` (`redirect.https-to-http`), a `Location` that
+  is not an `http` or `https` URL with a host (`redirect.bad-location`), a hop that would carry a secret where it may
+  not go (`redirect.secret`), and a hop to an address dc must not reach (`address.refused`). The message names
+  origins, never a path or a query.
+- **Each hop** takes a place at the gate of its own host, with the run's limits for that host, and its answer is read
+  with that host's signals. A hop that fails fails the attempt, and the next attempt starts again at the request's
+  own URL.
+- **On the stream.** The manifest keeps the URL the request asked for (`url`), and after a redirect `final-url`, the
+  URL of the last hop, and `redirects`, the number of hops. A last hop at another origin than the request's is kept
+  by its origin alone, `https://files.example.com/****`, since a pre-signed URL's signature is a credential while it
+  lasts; a crawl keeps it whole ([crawl 1](crawl.md)). The status, the headers and the body are the last hop's, and a
+  page's `next` and the queries read the last hop's answer.
+- **A fetcher** follows no redirect of its own. dc follows one it gives with the same fetcher
+  ([Fetchers](#fetchers)). The requests of an `oauth` login follow none, and a redirect fails the login
+  ([`auth`](auth.md)). A dry run follows none either ([A dry run of one page](#a-dry-run-of-one-page)).
 
 ## Signers
 
@@ -1073,7 +1017,8 @@ signers, their arguments and the headers each adds. The server image has no prov
 [A provider of request signers](../developer/plugins.md#a-provider-of-request-signers) says how one is written,
 and [Adding plug-ins](../user/operations.md#adding-plug-ins) how one is installed.
 
-A source whose requests a provider named `hmac` signs:
+A source whose requests a provider named `hmac` signs. The server image has no such provider, so the block is not
+checked as dc text:
 
 ```text
 specification SIGNED "A signed API" {
@@ -1081,7 +1026,7 @@ specification SIGNED "A signed API" {
   topic "signed"
   parameter hmacSecret = secret 'api.secret'
 
-  source "https://api.example.no" {
+  source "https://api.example.com" {
     signed by hmac.sha256(keyId = 'collector', secret = hmacSecret)
   }
 
@@ -1104,11 +1049,12 @@ specification SIGNED "A signed API" {
   the login sees.
 - **An argument of the type `key`** is the name of a private key in the worker's secrets provider, written as
   `'text'`. The signer gets a key that signs bytes and never gives the key itself. The key signs only for the origins
-  the operator binds it to, `data.collector.credentials.<name>.origins`. A key bound to no origin, or to issuers only
-  (as a login's client key is), refuses the run before anything is sent ("The key 'name' in the argument key of the
-  signer jws.sign is bound to no origin"). A request to another origin fails before it is signed or sent ("The key
-  name may not sign a request to https://host"). So a text cannot have a stored key sign for an origin of its own
-  choosing.
+  the operator binds it to, `data.collector.credentials.<name>.origins`, so a text cannot have a stored key sign for
+  an origin of its own choosing.
+- **A key's refusals.** A key bound to no origin, or to issuers only (as a login's client key is), refuses the run
+  before anything is sent ("The key 'name' in the argument key of the signer jws.sign is bound to no origin"). A
+  request to another origin fails before it is signed or sent ("The key name may not sign a request to
+  https://host").
 - **Before the run** the check refuses a missing or unknown argument (`signer.arguments`), a signer the provider does
   not give (`signer.unknown`), and a provider that the `uses` line does not name (`spec.not-in-uses`).
 - **When it is called.** Before each attempt, once the attempt has its place at the gate, with the request as it will
@@ -1122,8 +1068,9 @@ specification SIGNED "A signed API" {
 ## Fetchers
 
 A [fetcher](../glossary.md#fetcher) gets the answer to a request. `http`, dc's own, sends the request with the JDK's
-HTTP client. It is part of `api 1`, is the fetcher of every request without a `fetch with` line, and is never named. A
-deployment may add others as plug-ins, each a feature of the language. The `uses` line names it with its version, and
+HTTP client. It is part of `api 1`, is the fetcher of every request without a `fetch with` line, and is never named.
+
+A deployment may add others as plug-ins, each a feature of the language. The `uses` line names it with its version, and
 its document lists its options, their types and which are required. A fetcher reaches what `http` cannot, such as a
 page that a browser renders. The server image has the fetcher `browser`, which renders a page in Lightpanda
 ([Crawling](../user/crawling.md#pages-made-by-scripts-the-browser)).
@@ -1133,7 +1080,7 @@ specification RENDERED "Pages a browser renders" {
   uses api 1, css 1, browser 1
   topic "rendered"
 
-  source "https://www.example.no"
+  source "https://www.example.com"
 
   get page "/products" {
     fetch with browser(wait = 'load', selector = 'ul.products')
@@ -1151,10 +1098,11 @@ specification RENDERED "Pages a browser renders" {
   `http`. A crawl takes the line too, for its HTML pages ([`crawl`](crawl.md)).
 - **Before the run** the check refuses `fetch with http(...)`, since `http` is never named, and a name on the `uses`
   line that is no fetcher dc has (`fetch.unknown`). It refuses a fetcher that the `uses` line does not name
-  (`spec.not-in-uses`) or that dc does not have (`spec.unknown-feature`). It refuses an option the fetcher requires and
-  the text leaves out, an option it does not take, and a value of another type than the option's. Then the fetcher
-  checks the options the text writes. Every problem is in one diagnostic (`fetch.options`). An option given as a name
-  or a setting is checked by the fetcher in the run.
+  (`spec.not-in-uses`) or that dc does not have (`spec.unknown-feature`).
+- **Its options** are checked before the run: an option the fetcher requires and the text leaves out, an option it
+  does not take, and a value of another type than the option's are refused. Then the fetcher checks the options the
+  text writes. Every problem is in one diagnostic (`fetch.options`). An option given as a name or a setting is checked
+  by the fetcher in the run.
 - **No credential goes through another fetcher.** A fetcher may make requests of its own (a browser fetches a page's
   scripts and images), which dc cannot sign and whose origins dc does not choose. So a request through another fetcher
   than `http` that names a login (`auth`) or a signer (`signed by`) is refused before the run (`fetch.credentials`).
@@ -1173,19 +1121,20 @@ specification RENDERED "Pages a browser renders" {
 - **Its own requests.** A request a fetcher makes of its own for a page, such as a script or an image a browser asks
   for, goes only where the [address guard](../user/security.md#the-address-guard) lets it, and waits for its place at
   the [host limiter](#limits) as dc's own requests do. To the page's host it runs under the place the page holds there,
-  and to another host it takes a place of its own. It counts against the host's spacing
-  (`at most n per second` or `per minute`) and its [budgets](#budgets-and-costs), by the cost line of its method and
-  path. It waits for a pause of the host, and its answer is read for a busy source and a block. It is never tried
-  again. A request the limiter refuses (a block, a spent budget, or a start later than the time left of the attempt)
-  is not sent, and the page goes on without it.
+  and to another host it takes a place of its own.
+- **The limits of its own requests.** Such a request counts against the host's spacing (`at most n per second` or
+  `per minute`) and its [budgets](#budgets-and-costs), by the cost line of its method and path. It waits for a pause
+  of the host, and its answer is read for a busy source and a block. It is never tried again. A request the limiter
+  refuses (a block, a spent budget, or a start later than the time left of the attempt) is not sent, and the page goes
+  on without it.
 - **Around the fetch nothing changes.** The headers and where they go, the limits of the host, the attempts and their
   waits, a busy source, `accept` and `retry while` are dc's, and act on what any fetcher gives. A fetcher is given
-  each attempt with the request's method, URL, own headers and body, and the values of its options. An attempt that
-  takes longer than `data.collector.http.request-timeout` is cancelled and counts as failed, as one that
-  throws does. A file of an answer that still comes after is deleted. A fetcher that its provider cannot open fails
-  the request at once, without more attempts, and so does every later request of the run through it. A fetch without
-  a status is a success: `accept`, `retry while`, a busy source's wait and a login's `401` act only on a fetch with
-  one.
+  each attempt with the request's method, URL, own headers and body, and the values of its options. A fetch without a
+  status is a success: `accept`, `retry while`, a busy source's wait and a login's `401` act only on a fetch with one.
+- **A fetch that fails.** An attempt that takes longer than `data.collector.http.request-timeout` is cancelled and
+  counts as failed, as one that throws does. A file of an answer that still comes after is deleted. A fetcher that its
+  provider cannot open fails the request at once, without more attempts, and so does every later request of the run
+  through it.
 - **The body.** A fetcher gives the body decoded, since it negotiates and decodes content codings itself. What it
   gives is held to the same [most](#the-body-of-an-answer) as `http`'s. dc tells the fetcher the most, and a fetcher
   that stops at it fails the request as `http`'s body over the most does (`response.too-large`, no retry).
@@ -1224,12 +1173,12 @@ What each part sees, as the engine runs it:
 | the topic and the source | the parameters of the specification |
 | a function | the parameters of the specification and its own, nothing of its caller |
 | a feed's `start` | the parameters, the specification's and its own |
-| a feed's page, its steps, `next` and `stop when` | the parameters and the paging value, under the start's name |
+| a feed's page | the parameters and the paging value, under the start's name, in its steps, `next` and `stop when` |
 | a call's arguments | the names its step sees |
 | an item | its `key` and its `var` lines, each seeing those before it |
 | a step after a `process` step | anything: what a processor gives back cannot be known before the run |
 | a login | the parameters of the specification; its requests also the `next` values of the requests before them ([`auth`](auth.md)) |
-| a login's `for` lines and the lines of an `oauth` login | the parameters of the specification |
+| a login's other lines | the parameters of the specification: its `for` lines, and the lines of an `oauth` login |
 | a signer's arguments | the names the request it signs sees; the source's signer the parameters |
 | a fetcher's options | the names the request it fetches sees |
 
@@ -1237,12 +1186,13 @@ A setting is never a finding, nor is the provider or the function of a call, sin
 names the name and where it is read, and says what a function sees, never a value or a text. This feed reads a name
 that nothing sets in its start, and its URL does not read its paging value:
 
+<!-- mistake: variable.paging-unread -->
 ```dc
 specification LOOP "A feed with two mistakes" {
   uses api 1, jq 1
   topic "loop"
 
-  feed loop "https://source.test/items" {
+  feed loop "https://api.example.com/items" {
     start from = "${never}"
     items jq '.items[]' key jq '.id' {
       store item
@@ -1296,13 +1246,14 @@ A split that does not compile is a `query.syntax` error only, and each query is 
 lists the codes it gives in its document. In this specification the split writes a template and the key has a stray
 `]`:
 
-```text
+<!-- mistake: query.template -->
+```dc
 specification FILES "Files of a folder" {
   uses api 1, jq 1
   topic "files"
   parameter rootFolder = "/inbox"
 
-  get start "https://files.example.no/api/folders" {
+  get start "https://files.example.com/api/folders" {
     items jq '.items[] | select(.path == "${rootFolder}")' key jq '.id ]' {
       store item
     }
@@ -1376,30 +1327,26 @@ is in [Codes](#codes). Some say more than their line there:
   not for ([Where credentials go](#where-credentials-go)).
 - `check.too-large`: more than 100 000 steps along the call paths of the model, or an address more than 1 000 segments
   deep.
-- `limits.*`: a block of limits that starts above its cap, names one status both busy and blocked, names a `2xx` or
-  `3xx`, a `401`, `404` or `410` as either, or `429` or `503` as busy; a `limits for`, written in full, that is not
-  for an origin, or is for the host of the source's URL or of another `limits for`. The check compares hosts, as the
-  limiter does: `limits for "http://files.example.no"` holds for requests to `https://files.example.no:8443/...`. A
-  `limits for` may name a host that no URL of the text goes to, such as one a [redirect](#redirects) leads to. A host
-  the run never sends to is limited in nothing. A `limits for` whose origin reads a value is checked when the run
-  fills it in, and fails the run before its first request when it is not an origin or names a host another block has.
+- `limits.*`: a block of limits that breaks a rule of [Limits](#limits) or [Budgets and costs](#budgets-and-costs).
 
 A finding that depends on the call path (a cycle, a `store` outside `items`, an `items` inside `items` through a call)
 is reported once, at the first path that reaches it. Every other finding is found in every function, reached or not.
 A login is checked as a request function is: the names of its headers and of its requests' headers, the `when` queries
-of its `accept` lines, and a `json-items` or `xml-items` in a `next` or an `expires`. A message names ids and names
-only, never the text of a string or a query. The checks never throw, and they are bounded: a cycle is not followed,
-and past their limits they stop with `check.too-large`. The checks as code are in
+of its `accept` lines, and a `json-items` or `xml-items` in a `next` or an `expires`.
+
+A message names ids and names only, never the text of a string or a query. The checks never throw, and they are
+bounded: a cycle is not followed, and past their limits they stop with `check.too-large`. The checks as code are in
 [The engine](../developer/engine.md#the-compile).
 
 This source claims statuses that dc reads itself, and starts above its cap:
 
-```text
+<!-- mistake: limits.built-in-busy -->
+```dc
 specification RULES "Limits a text cannot claim" {
   uses api 1, jq 1
   topic "rules"
 
-  source "https://api.example.no" {
+  source "https://api.example.com" {
     limits {
       at most 2 at once
       start with 4 at once
@@ -1534,7 +1481,9 @@ section says how the words of `api` decide what is written.
 Each item of `items` has its place in the stream, in the order its page gives the items, and pages in the order they
 come. What an item stores is buffered at its position at once, and the item is done when its steps are. An item is
 released when it and every item before it are done. So positions are published in the order of the source, while
-items run at the same time. Several `store` steps with different keys add several documents to one position, which
+items run at the same time.
+
+Several `store` steps with different keys add several documents to one position, which
 become one message. A position that stands twice, in a page or across pages, is published twice.
 
 ### Page documents
@@ -1550,18 +1499,19 @@ holds no value ([pages, page marks and resume](../user/concepts.md#pages-page-ma
 `{"layout":1,"n":7,"kind":"page","key":"3f2a9c41d07e5b18"}`. The page mark is a JSON object; of the feed it holds:
 
 ```
-{"function":"enheter","values":"eb5f171d84bbe62d","page":4,"next":5}
+{"function":"orders","values":"eb5f171d84bbe62d","page":4,"next":5}
 ```
 
 - `function` is the id of the feed.
 - `values` is a hash (16 hexadecimal digits of a SHA-256) of the values of the parameters the feed declares
   (`feed files(folderId) ...`), each by its name and its value as text, in order. So the same feed for another folder
-  or another account is another feed. A parameter whose name is secret is left out: one that holds `key`, `token`,
-  `secret`, `signature` or `password`, or is the name of a secret header, a header a login gives among them. No digest
-  of a secret is written to the stream, and a new key or token resumes the feed instead of starting it over. Nothing
-  else counts: not the paging value, not a parameter of the specification, not a setting and not a header. A run with
-  other values of the specification's parameters writes to another topic when its topic reads them
-  (`topic "sirius-person-${event}"`). One whose topic does not read them resumes the feed as the same feed.
+  or another account is another feed. Nothing else counts: not the paging value, not a parameter of the
+  specification, not a setting and not a header.
+- A parameter whose name is secret is left out of `values`: one that holds `key`, `token`, `secret`, `signature` or
+  `password`, or is the name of a secret header, a header a login gives among them. No digest of a secret is written
+  to the stream, and a new key or token resumes the feed instead of starting it over.
+- A run with other values of the specification's parameters writes to another topic when its topic reads them
+  (`topic "acme-${kind}"`). One whose topic does not read them resumes the feed as the same feed.
 - `page` is the paging value of the page, with its type: a number is a number, a text a text.
 - `next` is the paging value of the page after it, or `null` when the feed ended at the page.
 - `last` is the page's last position. The state beside it holds `released`, a hash of each of its positions: a later
@@ -1607,75 +1557,33 @@ position a source gives again in a new pass is written again, which a key with a
 
 ## Configuration keys that affect a specification
 
-These keys of the server's configuration change how a specification runs. A text cannot set them.
-[Configuration](../user/configuration.md) gives each with its default and its form.
+Some keys of the server's configuration change how a specification runs, and a text cannot set them. They are in
+[Configuration](../user/configuration.md), each with its default and its form:
 
-| Key | What it changes |
-|---|---|
-| `data.collector.http.request-timeout` | how long an attempt waits for its answer |
-| `data.collector.http.connect-timeout` | how long the HTTP client waits for a connection |
-| `data.collector.http.attempts` | the attempts of a request |
-| `data.collector.http.retry-wait` | the pause after a failed attempt |
-| `data.collector.http.retry-after.max` | the longest wait a `Retry-After` may ask for |
-| `data.collector.http.backoff.first`, `data.collector.http.backoff.max` | the back-off of a busy source without `Retry-After` |
-| `data.collector.limits.block-cool-down` | how long a block of a host lasts |
-| `data.collector.limits.wait-for-block` | whether a request to a blocked host waits for the cool-down instead of failing at once |
-| `data.collector.limits.blocks-per-run` | the blocks of a host that end a run's work on it |
-| `data.collector.limits.budget-wait` | the longest a request waits for the units of a host's budget |
-| `data.collector.limits.idle` | how long the limiter keeps a host that no run uses in memory |
-| `data.collector.limits.forget` | how long after a host's last block the ceiling it left holds |
-| `data.collector.http.user-agent`, `data.collector.http.contact` | the `User-Agent` dc adds |
-| `data.collector.http.accept-language` | the `Accept-Language` dc adds |
-| `data.collector.http.max-body-bytes`, `data.collector.http.max-stream-bytes` | the most of a body ([The body of an answer](#the-body-of-an-answer)) |
-| `data.collector.http.version` | `HTTP_1_1` or `HTTP_2` |
-| `data.collector.http.redirects.max` | the most redirects a request follows ([Redirects](#redirects)) |
-| `data.collector.http.allowed-addresses` | the addresses the address guard lets a request reach for a host the text does not write |
-| `data.collector.secret-headers` | the headers that are secret by their name, besides dc's own |
-| `data.collector.worker.item-batch` | how many items of an answer split by a query start before they are waited for |
-| `data.collector.worker.threads` | the most items a run works on at once |
-| `data.collector.task.limit`, `data.collector.task.read-ahead`, `data.collector.task.debug` | the task settings of a task that gives none ([Task settings](#task-settings)) |
-| `data.collector.credentials.<name>.origins` | the origins a secret may go to and a key may sign for ([Security](../user/security.md)) |
-| `data.collector.content.store` | the content store the topics are written to |
+- the HTTP client's timeouts, attempts and waits, the most of a body, the headers dc adds and the HTTP version
+  ([The HTTP client](../user/configuration.md#the-http-client));
+- the most redirects a request follows and the addresses the guard lets it reach
+  ([Redirects and the address guard](../user/configuration.md#redirects-and-the-address-guard));
+- the blocks, budgets and memory of the host limiter ([Limits per host](../user/configuration.md#limits-per-host));
+- the items a run works on at once, and the task settings of a task that gives none
+  ([Tasks](../user/configuration.md#tasks));
+- the origins a secret may go to and a key may sign for
+  ([Credentials and secrets](../user/configuration.md#credentials-and-secrets)).
 
 ## Further examples
 
-The examples of core's tests, in [`data-collector-core/src/test/specs`](../../data-collector-core/src/test/specs),
-collect from made-up sources; the tests of dc read, check and run every one.
+The tests of dc read, check and run each of these made-up specifications, in
+[`data-collector-core/src/test/specs`](../../data-collector-core/src/test/specs):
 
 | File | Shows |
 |---|---|
-| [`extract-job-spec.dc`](../../data-collector-core/src/test/specs/extract-job-spec.dc) | an extract job: a [journey by requests](journey.md#a-journey-by-requests) starts it, reads its id (`next jobId`) and hands it over to a feed (`call batches(jobId)`), the feed counts its batches itself (`next batch = batch + 1`) and asks again while a batch is not ready (`retry while 404`), each item's key is given to a call (`call customer(id = key)`), and the empty batch ends it |
-| [`html-list-spec.dc`](../../data-collector-core/src/test/specs/html-list-spec.dc) | an HTML list read with CSS selectors: each element an item, its text and an attribute, the next page from a link; the limits of a source (`at most 2 at once`, `at most 10 per second`) |
-| [`changed-records-spec.dc`](../../data-collector-core/src/test/specs/changed-records-spec.dc) | the records changed since the pass before started, with an overlap of ten minutes (`carry since = started minus 10m ...`), whose positions the next pass skips |
+| [`extract-job-spec.dc`](../../data-collector-core/src/test/specs/extract-job-spec.dc) | A [journey by requests](journey.md#a-journey-by-requests) that starts a job and hands its id to a feed of its batches, with `retry while 404`. |
+| [`html-list-spec.dc`](../../data-collector-core/src/test/specs/html-list-spec.dc) | An HTML list read with CSS selectors, the next page from a link, and the limits of a source. |
+| [`changed-records-spec.dc`](../../data-collector-core/src/test/specs/changed-records-spec.dc) | The records changed since the pass before started, with an overlap (`carry since = started minus 10m ...`). |
 
-The [collectors](../../collectors/README.md) hold the specifications of one source each, run by their own golden
-runs against recordings or a simulator of their source. `altinn3`, `freg`, `sirius` and `toll-tvinn` are deprecated
-and kept for reference; their golden runs run on every build.
-
-| File | Shows |
-|---|---|
-| [`enhetsregisteret-test-spec.dc`](../../collectors/brreg/specs/enhetsregisteret-test-spec.dc) | a feed of a JSON API paged with jq, the next page one more than the page (`+ 1`) |
-| [`enhetsregisteret-updates-spec.dc`](../../collectors/brreg/specs/enhetsregisteret-updates-spec.dc) | a feed whose start is a request: the first update of a page of one |
-| [`enhetsregisteret-download-spec.dc`](../../collectors/brreg/specs/enhetsregisteret-download-spec.dc) | one large JSON array streamed with `json-items` |
-| [`drive-delta-spec.dc`](../../collectors/graph/specs/drive-delta-spec.dc) | the changes of a drive by its delta, as Microsoft Graph gives them: pages linked by a full URL, and the delta link the last page gives, which the feed carries (`carry link = ...`), so the next pass asks only what changed; a delta link that expired is answered `410`, and the feed lists the drive again (`restart when status 410`) |
-| [`altinn3-test-spec.dc`](../../collectors/altinn3/specs/altinn3-test-spec.dc) | an `oauth` login to Maskinporten (`grant jwt bearer`), whose token a login by requests exchanges for an Altinn token (`auth` in a login's request, `body`); `each`, the state of a `store` |
-| [`confluence-spec.dc`](../../collectors/confluence/specs/confluence-spec.dc) | an `oauth` login by the client credentials grant with a client secret; feeds paged by a next link the body gives (`next link = jq '._links.next'`), whose items are cut by a time each listing carries from its run before (`select(...) with { since }`, `carry since = started minus 10m ...`), six listings in one topic, each resuming by its own records; a detail request and a download called from each item into its message; a download whose `302` leads to another host, which the login's token never reaches; an `each` that downloads only a file of the size a body may have; the scoped token as a source header in `confluence-token-spec.dc` |
-| [`moveit-test-spec.dc`](../../collectors/moveit/specs/moveit-test-spec.dc) | a login whose token expires (`auth`, `expires after`), a text body built from parameters that read a setting and a secret, a `stop when` that compares two numbers, a binding |
-| [`ske-freg-konsument-test-spec.dc`](../../collectors/freg/specs/ske-freg-konsument-test-spec.dc) | an XML feed with a business certificate (`certificate`), several documents for each position; a parameter, `base`, for the source's URL |
-| [`ske-freg-bulk-uttrekk-spec.dc`](../../collectors/freg/specs/ske-freg-bulk-uttrekk-spec.dc) | `retry while` |
-| [`ske-sirius-person-spec.dc`](../../collectors/sirius/specs/ske-sirius-person-spec.dc) | one text for two events: a parameter (`event`, `utkast` by default, `fastsatt` given by the task) in the topic and the source; `accept ... when` |
-| [`toll-tvinn-test-spec.dc`](../../collectors/toll-tvinn/specs/toll-tvinn-test-spec.dc) | an `oauth` login to Maskinporten and an XML feed |
-
-The connector `sharepoint 1` keeps its example beside its code:
-[`sharepoint.dc`](../../plugins/connector-sharepoint/specs/sharepoint.dc) has the budgets and costs of Microsoft
-Graph (`budget 1250 per 1m`, `cost 5 for get "/v1.0/drives/*/items/*/permissions"`, `cost 2` last), and an `oauth`
-login by client secret.
-
-[`page-test.dc`](../../data-collector-server/src/test/resources/page-test.dc) is the specification the server's tests
-run against the test server. It pages through an XML feed, stores each entry and the event document it calls under the
-entry's position, and keeps the pages. The default of its parameter `base`, the source's URL, holds the placeholder
-`PORT`, which a test of the image replaces before it sends the file to `PUT /tasks`. A task gives another URL with
-`PUT /tasks?base=...`.
+The texts of the Acme stand-in are in [`examples/compose/acme`](../../examples/compose/acme/README.md), and the
+guides of Using dc run them. dc runs `api` for real sources too: the
+[collectors](../../collectors/README.md) hold those specifications, each with its golden runs.
 
 ## Blocks, slots and words
 

@@ -84,7 +84,9 @@ A binding gives a query a value of the run. `with { name }` binds the name `name
 
 A bound value keeps its type. A text is an XPath string, a number an XPath number and a boolean an XPath boolean. Any
 other value is given as its text. XPath has no null, so a query whose bound variable holds nothing fails the step.
-The message names the binding and the variable, never a value. A secret is never bound: a binding whose variable
+The message names the binding and the variable, never a value.
+
+A secret is never bound: a binding whose variable
 holds one (a `secret '...'`, or a text or a call that reads one) fails the step when it runs, since a secret goes only
 into a request. The check before the run does not catch it.
 
@@ -120,21 +122,21 @@ specification EVENTS "The events of an Atom feed" {
     header accept = "application/atom+xml"
   }
 
-  feed events "/feed?seq=${sequence}" {
-    start sequence = 1
+  feed events "/feed?seq=${seq}" {
+    start seq = 1
     items xpath '/feed/entry' key xpath '/entry/content/event/sequence' {
       var kind = xpath '/entry/content/event/@kind'
       store event with {
         kind = "${kind}"
       }
     }
-    next sequence = xpath '/feed/link[@rel="next"]/@href' | regex '(?<=[?&]seq=)[^&]*'
+    next seq = xpath '//link[@rel="next"]/@href' | regex '(?<=[?&]seq=)[^&]*'
   }
 }
 ```
 
 On this page the feed has two items, with the positions `1` and `2` and the kinds `moved` and `born`, and its next
-sequence is `3`:
+`seq` is `3`:
 
 ```xml
 <?xml version="1.0" encoding="UTF-8"?>
@@ -145,8 +147,7 @@ sequence is `3`:
 </feed>
 ```
 
-[`ske-freg-konsument-test-spec.dc`](../../collectors/freg/specs/ske-freg-konsument-test-spec.dc) of the FREG
-collector, which is deprecated and kept for reference, reads a feed of the same form.
+The [collectors](../../collectors/README.md) read XML feeds of real sources with XPath.
 
 ## Words
 

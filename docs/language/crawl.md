@@ -32,29 +32,29 @@ of `api`, `fetch with`, and [`auth`](auth.md) adds one line to it, `auth name`.
 
 ## An example
 
-A site and its file server. The crawl takes the sitemaps that the site's `robots.txt` lists and one more, follows the
-links of its pages to depth 2, keeps four kinds of document, stops at 5000 URLs, lets a recrawl leave a URL unasked
-for a week, and overrides `robots.txt` for one folder:
+Acme's web site and its file server. The crawl takes the sitemaps that the site's `robots.txt` lists and one more,
+follows the links of its pages to depth 2, and keeps four kinds of document. It stops at 5000 URLs, lets a recrawl
+leave a URL unasked for a week, and overrides `robots.txt` for one folder:
 
 ```dc
-specification SITE "Example site" {
+specification AcmeSite "The web site of Acme" {
   uses api 1, crawl 1
-  topic "example-site-${run}"
+  topic "acme-site-${run}"
   parameter run = "1"
 
-  source "https://www.example.no" {
+  source "https://www.example.com" {
     limits {
       at most 2 at once
       blocked when body under 2 KB
     }
-    limits for "https://filer.example.no" {
+    limits for "https://files.example.com" {
       at most 1 at once
     }
   }
 
   crawl site "/" {
-    within "/" except "/logg-inn", "/sok"
-    within "https://filer.example.no/"
+    within "/" except "/sign-in", "/search"
+    within "https://files.example.com/"
     sitemaps from robots, "/sitemap-extra.xml"
     follow links to depth 2
     keep html, pdf, docx, xlsx
@@ -68,11 +68,11 @@ specification SITE "Example site" {
 A site whose `robots.txt` lists no sitemap names its sitemap itself:
 
 ```dc
-specification SITE "A site with sitemaps of its own" {
+specification AcmeSite "A site with sitemaps of its own" {
   uses api 1, crawl 1
-  topic "site"
+  topic "acme-site"
 
-  source "https://www.example.no"
+  source "https://www.example.com"
 
   crawl site "/" {
     within "/"
@@ -86,11 +86,11 @@ the links inside the page's `main` element, so the links of its menus are not fo
 [`css`](../../plugins/query-css/docs/css.md), so the uses line names `css 1`:
 
 ```dc
-specification SITE "A site without sitemaps" {
+specification AcmeSite "A site without sitemaps" {
   uses api 1, crawl 1, css 1
-  topic "site"
+  topic "acme-site"
 
-  source "https://www.example.no"
+  source "https://www.example.com"
 
   crawl site "/" {
     within "/"
@@ -99,7 +99,7 @@ specification SITE "A site without sitemaps" {
 }
 ```
 
-The server checked each of these texts with `POST /specifications/validate` and found them valid.
+Each of these texts passes the check.
 
 ## Grammar
 
@@ -137,12 +137,13 @@ lines, then `sitemaps` and `follow` (in either order), then `keep`, then `pages 
 the `robots allow` lines. A line before one that belongs before it is an error, `syntax.out-of-order`, and the text is
 not valid. This crawl writes `follow` before `within`:
 
+<!-- mistake: syntax.out-of-order -->
 ```dc
-specification SITE "Out of order" {
+specification AcmeSite "Out of order" {
   uses api 1, crawl 1
-  topic "site"
+  topic "acme-site"
 
-  source "https://www.example.no"
+  source "https://www.example.com"
 
   crawl site "/" {
     follow links to depth 2
@@ -151,38 +152,15 @@ specification SITE "Out of order" {
 }
 ```
 
+The image's check of the file, saved as `order.dc`, gives one [diagnostic](../glossary.md#diagnostic):
+
 ```console
-$ curl -i -H "Authorization: Bearer $DC_TOKEN" -X POST 'http://localhost:9990/specifications/validate' \
-    --data-binary @order.dc
+$ docker run --rm -v "$PWD/order.dc:/order.dc:ro" \
+    --entrypoint java data-collector:dev @/opt/dc/check.args /order.dc
+/order.dc: ERROR syntax.out-of-order (specification) [170-176] at /order.dc:9:5: 'within' belongs before where URLs come from of the crawl
 ```
 
-```http
-HTTP/1.1 200 OK
-Content-Type: application/json
-
-{
-  "valid": false,
-  "diagnostics": [
-    {
-      "severity": "ERROR",
-      "code": "syntax.out-of-order",
-      "address": null,
-      "field": null,
-      "range": {
-        "start": 160,
-        "end": 166
-      },
-      "line": 9,
-      "column": 5,
-      "message": "'within' belongs before where URLs come from of the crawl"
-    }
-  ]
-}
-```
-
-The server ran on another port of its own; nothing else differs.
-[The REST API](../user/rest-api.md#check-a-specification) tells more of the check and its
-[diagnostics](../glossary.md#diagnostic).
+[Check a specification](../user/specifications.md#check-a-specification) tells more of the check.
 
 **What a crawl must have, and what stands once.** A crawl has at least one `within`, and at least one source of URLs
 besides its own URL: a `sitemaps` line, a `follow` line, or both. A crawl without them is refused with
@@ -191,45 +169,25 @@ besides its own URL: a `sitemaps` line, a `follow` line, or both. A crawl withou
 `syntax.repeated`. `within` and `robots allow` repeat. The [table of words](#words) says it for each word.
 
 **One rule for `/`.** A value of a crawl that starts with `/` (its URL, a `within`, an `except`, a sitemap or a
-`robots allow`) is the source's URL followed by it, as a URL of `api` is. Under the source `"https://www.example.no"`,
-`"/sok"` is `https://www.example.no/sok`. A specification without a source has no such value (`check.no-source`). A
-crawl without a source writes each URL whole.
+`robots allow`) is the source's URL followed by it, as a URL of `api` is. Under the source
+`"https://www.example.com"`, `"/search"` is `https://www.example.com/search`. A specification without a source has no
+such value (`check.no-source`), and its crawl writes each URL whole.
 
 **A crawl is the only function of its specification** (`crawl.not-alone`). A crawl decides the order of its topic
 and of its page topic, and a feed beside it would mix them. A site and an API are collected by two specifications.
 One function may stand beside it: a [journey](journey.md) in a browser, the specification's start, with no steps on
-its page, that gives the crawl's login its session (`auth site from signin`, and `auth site` in the crawl):
+its page, that gives the crawl's login its session. [A site behind a login](../user/crawling.md#a-site-behind-a-login)
+shows such a text. These rules hold for it:
 
-```dc
-specification INTRANET "An intranet a person logs in to" {
-  uses api 1, crawl 1, journey 1, auth 1, css 1, browser 1
-  topic "intranet"
-
-  source "https://intranet.example.org"
-
-  auth site from signin
-
-  journey signin "/logg-inn" {
-    fetch with browser(engine = 'chromium')
-    click css '#bankid'
-    wait for url "/start" up to 2m
-  }
-
-  crawl pages "/" {
-    auth site
-    within "/"
-    follow links to depth 2
-    keep html, pdf
-  }
-}
-```
-
-The journey only logs in and writes nothing. The crawl then runs with the session's cookies, which go to the login's
-origins only. The rules of a journey's browser hold: the operator's allowed origins and an encrypted topic
-([A login from a journey](journey.md#a-login-from-a-journey)). Each run, a resume too, runs the journey again, so it
-needs the person again. A crawl that outlives the session ends with `login.expired`. The crawl's fingerprint counts
-the name of its login. A crawl with a login has no `fetch with` (`fetch.credentials`), so it fetches through `http`.
-A dry run of the crawl tries its entry alone, and the journey does not run.
+- The journey only logs in and writes nothing. The crawl runs with the session's cookies, which go to the login's
+  origins only.
+- The rules of a journey's browser hold: the operator's allowed origins and an encrypted topic
+  ([A login from a journey](journey.md#a-login-from-a-journey)).
+- Each run, a resume too, runs the journey again, so it needs the person again. A crawl that outlives the session
+  ends with `login.expired`.
+- The crawl's fingerprint counts the name of its login. A crawl with a login has no `fetch with`
+  (`fetch.credentials`), so it fetches through `http`.
+- A dry run of the crawl tries its entry alone, and the journey does not run.
 
 Not finished: when a journey stands beside the crawl, the check does not reach the crawl, so its values, its queries
 and its fetcher are not checked, by `POST /specifications/validate` nor by `PUT /tasks`. A query with a mistake, such
@@ -238,7 +196,7 @@ a text of its own, without the journey and its login.
 
 **Parameters.** A crawl takes no parameters of its own. The specification's parameters fill its values, and a task
 gives them their values ([Start a task](../user/rest-api.md#start-a-task)). A topic that a parameter fills, as
-`"example-site-${run}"`, lets each crawl of a site have a topic of its own, which a recrawl needs
+`"acme-site-${run}"`, lets each crawl of a site have a topic of its own, which a recrawl needs
 ([A recrawl](#a-recrawl)).
 
 **Conformance.** A word of `crawl` needs `crawl` on the uses line (`spec.not-in-uses`, at the first such word), and a
@@ -253,13 +211,16 @@ Every record of a crawl names the rule it was written by (`"rule": 1`). The rule
    does.
 2. A reference is resolved against its base by RFC 3986 section 5.2.
 3. The scheme is in lower case. Only `http` and `https` are URLs of a crawl. A URL with user information is not one.
-4. The host is in lower case, an internationalised domain name is its A-label (`blåbær.no` is `xn--blbr-roah.no`), and
-   a trailing dot is dropped. dc maps names by IDNA2003, which maps the deviation characters of UTS 46 (`ß`, `ς`, the
-   zero width joiner U+200D and the zero width non-joiner U+200C) to other letters and so to another domain. A host
-   with one of them has no canonical form, and is no URL of a crawl. Nor is a host name written with more than 8192
-   characters, escapes counted as written. A host whose last label is a number (digits, or `0x` and hex digits) is an
-   IPv4 address, and only the form of four decimal numbers from 0 to 255 without leading zeros is one (`127.0.0.1`;
-   not `0x7f.0.0.1`, `2130706433` or `127.1`). An IPv6 address is written as RFC 5952 says. No name is looked up.
+4. The host is in lower case, an internationalised domain name is its A-label (`blåbær.example` is
+   `xn--blbr-roah.example`), and a trailing dot is dropped. No name is looked up. These hosts have no canonical form,
+   so a URL with one is no URL of a crawl:
+   - a host with a deviation character of UTS 46 (`ß`, `ς`, the zero width joiner U+200D or the zero width non-joiner
+     U+200C), which dc's IDNA2003 maps to other letters and so to another domain;
+   - a host name written with more than 8192 characters, escapes counted as written;
+   - a host whose last label is a number (digits, or `0x` and hex digits) and that is not four decimal numbers from 0
+     to 255 without leading zeros (`127.0.0.1` is one; `0x7f.0.0.1`, `2130706433` and `127.1` are not).
+
+   An IPv6 address is written as RFC 5952 says.
 5. The default port (80, 443) is dropped, and an empty path is `/`.
 6. In the path and the query, percent-encoding is normalised (hex digits in upper case, an encoded unreserved
    character decoded, RFC 3986 section 6.2.2). What a URI cannot hold is percent-encoded as UTF-8: a space,
@@ -273,11 +234,15 @@ The canonical form of a canonical form is itself. dc does not read `<link rel="c
 
 ## The words
 
+Each word of a crawl, in the order its lines stand. The [table of words](#words) gives the same in short.
+
 ### `crawl`
 
+<!-- fragment -->
 ```dc
 crawl site "/" {
-  ...
+  within "/"
+  follow links to depth 2
 }
 ```
 
@@ -287,6 +252,7 @@ function's id must be unique in the specification (`model.duplicate-function`).
 
 ### `within`
 
+<!-- fragment -->
 ```dc
 within "/docs/" except "/docs/old/", "/docs/draft/"
 within "/docs-archive/"
@@ -306,6 +272,7 @@ dc fetches nothing outside the scope: no entry, no link and no hop of a redirect
 
 ### `sitemaps from`
 
+<!-- fragment -->
 ```dc
 sitemaps from robots, "/sitemap-extra.xml"
 ```
@@ -319,7 +286,7 @@ The rules of the text:
 
 - A source stands once in the line (`model.duplicate-sitemap`): `robots` once, and a URL once. Two URLs written the same
   way are found when the text is read, and two written whole whose canonical forms are the same (`"/sitemap.xml"` and
-  `"https://WWW.example.no:443/sitemap.xml"` under the source `"https://www.example.no"`) when the specification is
+  `"https://WWW.example.com:443/sitemap.xml"` under the source `"https://www.example.com"`) when the specification is
   checked.
 - A sitemap's URL is of an origin of the scope (`crawl.out-of-scope`, when the text writes the URL and every `within`
   whole).
@@ -344,6 +311,7 @@ When the crawl runs:
 
 ### `follow links`
 
+<!-- fragment -->
 ```dc
 follow links to depth 2
 follow links in css 'main' to depth 3
@@ -387,18 +355,22 @@ document; the entry's outcome is `noindex`, and its links are still read. `nofol
 
 ### `keep`
 
+<!-- fragment -->
 ```dc
 keep html, pdf, docx, xlsx
 ```
 
 `keep` names the kinds of document the crawl stores. A document of another kind is fetched and not stored. Without
 `keep`, every kind is stored. dc tells the kind of a document from its `Content-Type`, and from its first bytes when
-that is missing or `application/octet-stream`, never from its URL. The kinds are `html`, `xml`, `json`, `text`,
-`other`, `pdf`, `docx`, `xlsx`, `pptx`, `png`, `jpeg`, `gif`, `webp`, `gzip`, `zip` and `binary`. Another name is
-refused (`crawl.unknown-kind`), and a kind written twice is refused too (`model.duplicate-kind`).
+that is missing or `application/octet-stream`, never from its URL.
+
+The kinds are `html`, `xml`, `json`, `text`, `other`, `pdf`, `docx`, `xlsx`, `pptx`, `png`, `jpeg`, `gif`, `webp`,
+`gzip`, `zip` and `binary`. Another name is refused (`crawl.unknown-kind`), and so is a kind written twice
+(`model.duplicate-kind`).
 
 ### `pages at most`
 
+<!-- fragment -->
 ```dc
 pages at most 5000
 ```
@@ -410,6 +382,7 @@ when its frontier holds as many and each is fetched. Without the line, the opera
 
 ### `revisit after`
 
+<!-- fragment -->
 ```dc
 revisit after 7 days
 ```
@@ -422,6 +395,7 @@ then ([A recrawl](#a-recrawl)).
 
 ### `robots allow`
 
+<!-- fragment -->
 ```dc
 robots allow "/data/"
 ```
@@ -434,10 +408,10 @@ do not hold there. The record of an entry that the override let through, or whos
 - The prefix is written as a `within` is (`crawl.not-a-prefix`), and reaches part of the scope
   (`crawl.out-of-scope`).
 - The override applies only on a host that the operator lists in `data.collector.crawl.robots-override-hosts` (exact
-  hosts, or `*.example.no`; none by default). At the start of a run every host a `robots allow` applies on must be
+  hosts, or `*.example.com`; none by default). At the start of a run every host a `robots allow` applies on must be
   listed, or the run fails before it sends anything. A text alone never overrides `robots.txt`.
 - **A whole origin.** A `robots allow` of an origin's root (`robots allow "/"`, or
-  `robots allow "https://filer.example.no/"`) bypasses that origin's `robots.txt`. One that cannot be read does not
+  `robots allow "https://files.example.com/"`) bypasses that origin's `robots.txt`. One that cannot be read does not
   fail the run, and the sitemaps the crawl names are read whatever it says.
 - The override never lifts the `crawl-delay` of a `robots.txt` that can be read, nor the limits of a host.
 
@@ -446,11 +420,11 @@ do not hold there. The record of an entry that the override let through, or whos
 ### `fetch with`
 
 ```dc
-specification SITE "Through a browser" {
+specification AcmeSite "Through a browser" {
   uses api 1, crawl 1, browser 1
-  topic "site"
+  topic "acme-site"
 
-  source "https://www.example.no"
+  source "https://www.example.com"
 
   crawl site "/" {
     fetch with browser(wait = 'networkidle', selector = 'main a')
@@ -463,9 +437,10 @@ specification SITE "Through a browser" {
 `fetch with` is `api`'s word, which the block of a crawl takes. It names the [fetcher](../glossary.md#fetcher) of the
 crawl's HTML pages and its options. Without it, a crawl fetches everything through `http`, dc's own client. The
 fetcher is a plug-in, such as `browser`, which renders a page in Lightpanda
-([Pages made by scripts](../user/crawling.md#pages-made-by-scripts-the-browser)). Its name is on the uses line. A
-feature the server does not have is refused there (`spec.unknown-feature`), and a name that is no fetcher, such as
-`css`, is refused with `fetch.unknown`.
+([Pages made by scripts](../user/crawling.md#pages-made-by-scripts-the-browser)).
+
+Its name is on the uses line. A feature the server does not have is refused there (`spec.unknown-feature`), and a
+name that is no fetcher, such as `css`, is refused with `fetch.unknown`.
 
 - **A `HEAD` first.** dc asks for each entry with a `HEAD` through `http`, with the rules of a `GET`: the host
   limiter, each redirect in the scope and where `robots.txt` allows it, and the address guard. An answer of HTML (a
@@ -484,12 +459,10 @@ feature the server does not have is refused there (`spec.unknown-feature`), and 
   with both `auth` and `fetch with` is refused before it runs (`fetch.credentials`), since a fetcher may make requests
   of its own, which dc cannot sign.
 - **The limiter** counts the `HEAD` and the fetch, each an attempt at the host's [gate](../glossary.md#gate).
-- **What the fetcher asks for on its own**, such as a page's scripts and images, waits for the host limiter of its
-  host too, when the fetcher asks dc first, as `browser` does. Such a request counts against the host's rate, its
-  budgets, a pause and a block, and dc never tries it again. A request to the page's own host runs under the place the
-  page holds there. A request the limiter refuses is not sent, and the page goes on without it. Such a request is not
-  held to the scope or to `robots.txt`. It goes to the page's origin, or where the address guard allows.
-  [`browser 1`](../../plugins/fetcher-browser/docs/browser.md#a-pages-requests-and-the-host-limiter) gives its bounds.
+- **What the fetcher asks for on its own**, such as a page's scripts and images, waits for the host limiter as dc's
+  own requests do, when the fetcher asks dc first, as `browser` does. It is not held to the scope or to `robots.txt`,
+  and goes to the page's origin or where the address guard allows
+  ([`browser 1`](../../plugins/fetcher-browser/docs/browser.md#a-pages-requests-and-the-host-limiter)).
 - **A page, not a session.** A crawl's fetcher renders pages. `browser` renders them with its default engine,
   Lightpanda. Its engine `chromium` opens a [journey](journey.md#the-fetcher-of-a-journey)'s session and fails every
   page a crawl gives it, although the text passes the check.
@@ -499,13 +472,13 @@ feature the server does not have is refused there (`spec.unknown-feature`), and 
 ### `auth`
 
 ```dc
-specification SHOP "A shop behind a login" {
+specification AcmeCustomers "The customer pages of Acme" {
   uses api 1, crawl 1, auth 1, jq 1
-  topic "shop"
+  topic "acme-customers"
 
-  source "https://shop.example.no"
+  source "https://www.example.com"
 
-  auth shop {
+  auth customer {
     post "/login" {
       body form "user=reader"
       next token = jq '.token'
@@ -514,7 +487,7 @@ specification SHOP "A shop behind a login" {
   }
 
   crawl site "/" {
-    auth shop
+    auth customer
     within "/"
     follow links to depth 2
   }
@@ -599,15 +572,23 @@ a directive of its page; and `links`, of a page whose links the crawl read: `tot
 
 | `outcome` | What came of the entry |
 |---|---|
-| `stored` | A document of a kind the crawl keeps. The message holds it too, under the content key `document`, with its manifest entry: URL, kind, size, SHA-256, the answer's headers and the final URL after redirects. |
+| `stored` | A document of a kind the crawl keeps. The message holds it too, under the content key `document`, with its manifest entry. |
 | `unchanged` | Only in a recrawl: the document an earlier crawl stored. The message does not hold it, and the record says where it is. |
 | `not-kept` | A document of another kind, fetched and not stored. |
 | `noindex` | A document whose page or `X-Robots-Tag` says `noindex`, fetched and not stored. Its links are read. |
 | `gone` | An answer 404 or 410. |
-| `refused` | Another 4xx (a 401 after the login was renewed too), a 1xx, a 3xx dc does not follow, or an answer dc cannot decode, with its `code`. |
+| `refused` | Another 4xx (a 401 after the login was renewed too), a 1xx, a 3xx dc does not follow, or a body dc cannot decode. |
 | `failed` | A 5xx, a 429 or no answer, after the attempts the host's retry budget allows. |
 | `too-large` | A body over the most a body may be (`response.too-large`). |
-| `redirect` | A redirect dc does not follow, with its `code`: `crawl.left-scope` (a hop out of the scope), `crawl.disallowed` (a hop to a URL its origin's `robots.txt` disallows), `redirect.loop`, `redirect.too-many`, `redirect.https-to-http`, `redirect.bad-location` or `address.refused`. |
+| `redirect` | A redirect dc does not follow, with its `code` (below). |
+
+The manifest entry of a `stored` document has its URL, kind, size, SHA-256, the answer's headers and the final URL
+after redirects. A `refused` entry with a body dc cannot decode has its `code`. The `code` of a `redirect` is one of
+these:
+
+- `crawl.left-scope`, a hop out of the scope;
+- `crawl.disallowed`, a hop to a URL its origin's `robots.txt` disallows;
+- `redirect.loop`, `redirect.too-many`, `redirect.https-to-http`, `redirect.bad-location` or `address.refused`.
 
 The manifest entry of a record has the resource type `record` and no URL, kind or HTTP information, since the record
 is dc's and not the site's.
@@ -641,7 +622,7 @@ it reads its page topic back. The `discarding` store keeps nothing to read.
 
 The run fails, and writes nothing of the entry it was at, when:
 
-- a host blocks it, by the signals of its `limits` ([`api`](api.md));
+- a host blocks it ([A block](../user/limits.md#a-block));
 - a `robots.txt` or a sitemap cannot be read;
 - the tenth entry in a row fails (`data.collector.crawl.failures-in-a-row`). An entry fails on a 5xx, a 429 or no
   answer.
@@ -652,20 +633,22 @@ not ask for in a recrawl neither counts as a failure nor ends the count.
 
 ### Limits per host
 
-A host of the scope that the text gives no `limits` has the crawl's defaults: at most 2 at once
-(`data.collector.limits.crawl-default.at-once`) and a start every half second (`.spacing`), starting with one at once.
-The size of the answer to a `robots.txt`, a sitemap or a `HEAD` is never read for `blocked when body under`; that of
-a document is. The task's `limit` counts the entries started: at it no entry starts, and the batch it cut does not
-commit, so a later run fetches that batch again. A crawl does not read the task setting `read-ahead`.
+Every request of a crawl waits for dc's host limiter, as a request of `api` does
+([Being gentle with hosts](../user/limits.md)). A host of the scope that the text gives no `limits` has the crawl's
+defaults: at most 2 at once (`data.collector.limits.crawl-default.at-once`) and a start every half second
+(`.spacing`), starting with one at once. The size of the answer to a `robots.txt`, a sitemap or a `HEAD` is never read
+for `blocked when body under`; that of a document is. [How fast a crawl asks](../user/crawling.md#how-fast-a-crawl-asks)
+shows them at work, and [Configuration](../user/configuration.md#crawls) has the keys.
 
-The keys and their defaults are in [Configuration](../user/configuration.md#crawls). [How fast a crawl
-asks](../user/crawling.md#how-fast-a-crawl-asks) shows them at work.
+Of the [task settings](../user/rest-api.md#task-settings), a crawl reads `limit`, `debug` and `previous`, never
+`read-ahead`. The `limit` counts the entries started: at it no entry starts, and the batch it cut does not commit, so
+a later run fetches that batch again.
 
 ## A recrawl
 
 A recrawl is a crawl into a new topic that is told the topic of an earlier crawl, and stores only what changed. The
-earlier topic is the task setting `previous` (`PUT /tasks?previous=<topic>`), never a word of the text. A recrawl
-writes a topic of its own, so the text's topic takes a parameter (`topic "site-${run}"`). A task with `previous` on a
+earlier topic is the task setting `previous` (`PUT /tasks?previous=<topic>`), never a word of the text. A recrawl writes
+a topic of its own, so the text's topic takes a parameter (`topic "acme-site-${run}"`). A task with `previous` on a
 specification without a crawl, or with `previous` equal to its own topic, is refused.
 
 Before it sends anything, the run reads the earlier topic and its page topic from its content store. They must hold an
@@ -749,18 +732,35 @@ specification has once it is read, which tools and embedding applications use
 
 | Record | Holds |
 |---|---|
-| `Crawl` | `id`; `url`, the first entry; `login`, or none; `fetch`, the fetcher of its HTML pages, or none for `http`; `within`, at least one; `sitemaps`, at least one unless the crawl follows links; `follow`, or none; `keep`, the kinds, empty for every kind; `pages`, the most entries, or none for the operator's most; `revisit`, the days of `revisit after`, or none; `robotsAllow`, the prefixes of the override |
+| `Crawl` | the crawl's id, its URL and each of its lines, below |
 | `FollowLinks` | `depth`, 1 or more; `region`, the query whose matches hold the links read, or none for the whole page |
 | `Within` | `prefix`, and `except`, the prefixes it leaves out |
-| `SitemapSource` | `RobotsSitemaps`, the `Sitemap:` lines of the `robots.txt` of each origin of the scope, or `SitemapUrl` with its `url` |
+| `SitemapSource` | `RobotsSitemaps`, the `Sitemap:` lines of each `robots.txt` of the scope, or `SitemapUrl` with its `url` |
+
+A `Crawl` holds:
+
+- `id`, and `url`, the first entry;
+- `login`, or none, and `fetch`, the fetcher of its HTML pages, or none for `http`;
+- `within`, at least one, and `sitemaps`, at least one unless the crawl follows links;
+- `follow`, or none, and `keep`, the kinds, empty for every kind;
+- `pages`, the most entries, or none for the operator's most, and `revisit`, the days of `revisit after`, or none;
+- `robotsAllow`, the prefixes of the override.
 
 A diagnostic of a check has an address, which the places of the text turn into a line and a column. The address of a
-crawl is its id (`site`), and its `auth` line is the field `login` there. The parts under it are these: the `fetch with`
-line `fetch`, each of its options under it as a request's are; each `within` line `within[i]` (`site:within[0]`), its
-prefix the field `prefix`, and each except `except[j]` under it (`site:within[0]:except[0]`); each source of
-`sitemaps from` `sitemaps[k]`; the `follow links` line `follow`, with its depth `depth` and its query, the field
-`region`; each kind of `keep` `keep[k]`; the number of `pages at most` `pages`; the number of `revisit after`
-`revisit`; and each `robots allow` `robotsAllow[i]`. The indexes count from 0.
+crawl is its id (`site`), and the parts under it are these, with indexes that count from 0:
+
+| Line | Address or field |
+|---|---|
+| `auth` | the field `login` of the crawl |
+| `fetch with` | `fetch`, each of its options under it as a request's are |
+| `within` | `within[i]` (`site:within[0]`), its prefix the field `prefix` |
+| `except` | `except[j]` under its `within` (`site:within[0]:except[0]`) |
+| `sitemaps from` | `sitemaps[k]`, each source |
+| `follow links` | `follow`, with the fields `depth` and `region` |
+| `keep` | `keep[k]`, each kind |
+| `pages at most` | `pages` |
+| `revisit after` | `revisit` |
+| `robots allow` | `robotsAllow[i]` |
 
 ## Checks before a run
 
@@ -789,17 +789,18 @@ fault may show only once the first is mended.
 A check of this crawl, whose scope is `/docs/` and whose sitemap and `robots allow` are of another origin, gives three
 diagnostics:
 
+<!-- mistake: crawl.out-of-scope -->
 ```dc
-specification SITE "Out of scope" {
+specification AcmeSite "Out of scope" {
   uses api 1, crawl 1
-  topic "site"
+  topic "acme-site"
 
-  source "https://www.example.no"
+  source "https://www.example.com"
 
   crawl site "/" {
     within "/docs/"
-    sitemaps from "https://filer.example.no/sitemap.xml"
-    robots allow "https://filer.example.no/"
+    sitemaps from "https://files.example.com/sitemap.xml"
+    robots allow "https://files.example.com/"
   }
 }
 ```
@@ -807,10 +808,12 @@ specification SITE "Out of scope" {
 | Code | Address | Message |
 |---|---|---|
 | `crawl.out-of-scope` | `site`, field `url` | The URL of the crawl site is not in its scope |
-| `crawl.out-of-scope` | `site:sitemaps[0]` | The sitemap 1 of the crawl site is of the origin https://filer.example.no, which is none of the scope's: https://www.example.no |
+| `crawl.out-of-scope` | `site:sitemaps[0]` | The sitemap 1 of the crawl site is of the origin https://files.example.com, which is none of the scope's: https://www.example.com |
 | `crawl.out-of-scope` | `site:robotsAllow[0]` | The robots allow 1 of the crawl site reaches nothing of the scope: it overrides robots only where the crawl fetches |
 
 ## Blocks and words
+
+The tables below are written from the tables the parser reads, as the JSON document of `crawl` is.
 
 ### Blocks
 

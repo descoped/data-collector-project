@@ -11,7 +11,7 @@ and versioned features, how those are governed, what each document of the langua
 documents for tools contain. It is for people who write [specifications](../glossary.md#specification) and for those
 who build tools that read them, such as an editor or a language server.
 
-[Writing specifications](../user/specifications.md) shows how to write one, step by step. The documents listed here
+[Collecting from an API](../user/specifications.md) shows how to write one, step by step. The documents listed here
 are the reference: they give the rules of every word.
 
 ## The core and the features
@@ -23,18 +23,21 @@ document for people, listed below, and a JSON document for tools, written from t
 
 | Feature | Version | What it is | For tools |
 |---|---|---|---|
-| [core](core.md) | 1 | What every text is: the characters and tokens, the file, statements and blocks, values, parameters, the topic, the `uses` line, conformance, mistakes and the layout | [`core-1.json`](core-1.json) |
-| [api](api.md) | 1 | Collecting from an API: the source, requests and feeds, the steps that split a response into items and store them, the terms of a query, the checks, the content stream | [`api-1.json`](api-1.json) |
-| [crawl](crawl.md) | 1 | Crawling a web site: a function that starts at a URL and the sitemaps it names, follows the links of its pages to a depth, keeps to a declared scope, obeys `robots.txt` and a page's directives, and stores the kinds of document it keeps. Builds on `api` | [`crawl-1.json`](crawl-1.json) |
-| [journey](journey.md) | 1 | What prepares what `api` reads: steps in a browser (a session opened at a URL through a fetcher that offers sessions, which goes to pages, types a secret, clicks, selects and waits), or requests sent one after the other, each reading values from its answer (a journey by requests); then `api`'s steps on the page or the answer it ends on. Builds on `api` | [`journey-1.json`](journey-1.json) |
-| [auth](auth.md) | 1 | Logins: by requests the text writes, `oauth`, a standard OAuth 2.0 login (the client credentials, JWT bearer, refresh token and authorization code grants), or the session a journey ends with (`auth name from journey`); the `auth` line of a request, a feed, a crawl, a journey's request and a login's request. Builds on `api`, `crawl` and `journey` | [`auth-1.json`](auth-1.json) |
+| [core](core.md) | 1 | What every text is: tokens, statements and blocks, values, parameters, the topic, the `uses` line, mistakes and the layout | [`core-1.json`](core-1.json) |
+| [api](api.md) | 1 | Collecting from an API: the source, requests and feeds, the steps that split an answer into items and store them, queries | [`api-1.json`](api-1.json) |
+| [crawl](crawl.md) | 1 | Crawling a web site from a URL and its sitemaps, by links to a depth, within a scope and `robots.txt`. Builds on `api` | [`crawl-1.json`](crawl-1.json) |
+| [journey](journey.md) | 1 | Steps in a browser, or requests one after the other, then `api`'s steps on the page or answer they end on. Builds on `api` | [`journey-1.json`](journey-1.json) |
+| [auth](auth.md) | 1 | Logins: by requests, `oauth` (OAuth 2.0), or from a journey; the `auth` line. Builds on `api`, `crawl` and `journey` | [`auth-1.json`](auth-1.json) |
 | [jq](jq.md) | 1 | Queries in jq, on JSON | [`jq-1.json`](jq-1.json) |
 | [xpath](xpath.md) | 1 | Queries in XPath, on XML | [`xpath-1.json`](xpath-1.json) |
 | [regex](regex.md) | 1 | Regular expressions, on the text of the query before | [`regex-1.json`](regex-1.json) |
-| a provider of functions | its own | The functions a deployment adds, called as `name.function(...)` ([core](core.md#functions-of-a-deployment)) | from the server, `GET /language/<name>/<version>` |
-| a provider of signers | its own | The signers a deployment adds, named as `signed by name.signer(...)` ([api](api.md#signers)) | from the server, `GET /language/<name>/<version>` |
-| a fetcher | its own | A way to fetch a request that a deployment adds, named as `fetch with name(...)` ([api](api.md#fetchers)) | from the server, `GET /language/<name>/<version>` |
-| a connector | its own | The words of one product's API that a deployment adds: a function `name id { ... }` whose lines are words of its own ([Connectors](#connectors)). Builds on `api`, and on `auth` when its block takes `auth`'s login line or a word of it names a login | from the server, `GET /language/<name>/<version>` |
+| functions | its own | The functions a provider adds, called as `name.function(...)` ([core](core.md#functions-of-a-deployment)) | `GET /language/<name>/<version>` |
+| signers | its own | The signers a provider adds, as `signed by name.signer(...)` ([api](api.md#signers)) | `GET /language/<name>/<version>` |
+| a fetcher | its own | Another way to fetch a request, as `fetch with name(...)` ([api](api.md#fetchers)) | `GET /language/<name>/<version>` |
+| a connector | its own | One product's words, in a function `name id { ... }` ([Connectors](#connectors)). Builds on `api`, and on `auth` when it names a login | `GET /language/<name>/<version>` |
+
+The last four are added by a deployment's plug-ins, and a server gives their JSON documents
+([From the server](#from-the-server)).
 
 A plug-in that adds a feature keeps the feature's documents in its own module, in its `docs` folder, written from its
 own tables as dc's are: its reference, its JSON document, and its TextMate grammar, `<name>.tmLanguage.json`, which an
@@ -54,15 +57,19 @@ The language is governed as a set of specifications, as a standard is. These rul
 
 ### The core and the domains
 
-The core knows no HTTP, no feed and no query language. Every other word belongs to a feature. `api`, `crawl` and
-`journey` are the three [collection modes](../glossary.md#collection-mode), which differ in how a run decides its
-next request: `api` reads (the text writes each request and how it pages), `crawl` discovers (dc follows the links and
-sitemaps of a web site within a scope) and `journey` prepares (steps in a browser, or requests, one after the other,
-before `api`'s steps read the page or the answer they end on). `auth` is logging in, which is not a mode: it says how
-a request is allowed, not how it is chosen. Each query language is a feature of its own, and so is each provider of
-functions, of signers or of a fetcher that a deployment adds, and so is each connector, which reads one product in
-its own words. A crawl is never part of `api`. `crawl` builds on `api`, whose source, headers and limits it uses, and
-has words of its own.
+The core knows no HTTP, no feed and no query language. Every other word belongs to a feature. The
+[collection modes](../user/concepts.md#collection-modes) differ in how a run decides its next request, and each is a
+feature:
+
+- `api` reads: the text writes each request and how it pages.
+- `crawl` discovers: dc follows the links and sitemaps of a web site within a scope. A crawl is never part of `api`.
+  `crawl` builds on `api`, whose source, headers and limits it uses, and has words of its own.
+- `journey` prepares: steps in a browser, or requests, one after the other, before `api`'s steps read the page or
+  the answer they end on.
+- A connector reads one product in its own words, with a feature of its own for each connector.
+
+`auth` is logging in, which is not a mode: it says how a request is allowed, not how it is chosen. Each query language
+is a feature of its own, and so is each provider of functions, of signers or of a fetcher that a deployment adds.
 
 ### Every word has one owner
 
@@ -114,53 +121,29 @@ exception.
 
 A connector is a feature a plug-in brings to read one product's API in that product's words. Its name is the word of
 its function, which stands where the other functions do, and the lines of its block are words of its own. The server
-image ships the connector `sharepoint 1`, which reads SharePoint Online through Microsoft Graph
-([sharepoint 1](../../plugins/connector-sharepoint/docs/sharepoint.md)).
-[Collecting with a connector](../user/connectors.md) shows how an operator runs one.
+image ships the connector `sharepoint 1` ([sharepoint 1](../../plugins/connector-sharepoint/docs/sharepoint.md)).
+[Collecting with a connector](../user/connectors.md) shows how a text uses one, with `catalog 1`, a made-up connector
+of a catalog of books that dc's own tests register. These lines are the connector's function from that guide's text
+with two logins:
 
+<!-- fragment -->
 ```dc
-specification SHAREPOINT "The sites of a tenant" {
-  uses api 1, auth 1, sharepoint 1
-  topic "sharepoint-${tenant}"
-  parameter tenant = "00000000-0000-0000-0000-000000000000"
-
-  source "https://graph.microsoft.com/v1.0"
-
-  auth graph oauth {
-    issuer "https://login.microsoftonline.com/${tenant}/v2.0"
-    client id setting 'entra.clientId'
-    client secret "sharepoint-client-secret"
-    grant client credentials
-    scope "https://graph.microsoft.com/.default"
+catalog books {
+  auth library
+  shelves "fiction", "history" {
+    pages with auth reader at "https://pages.example.com"
   }
-
-  auth rest oauth {
-    issuer "https://login.microsoftonline.com/${tenant}/v2.0"
-    client id setting 'entra.clientId'
-    client certificate "sharepoint-certificate"
-    audience token endpoint
-    grant client credentials
-    scope "https://contoso.sharepoint.com/.default"
-    for "https://contoso.sharepoint.com"
-  }
-
-  sharepoint contoso {
-    auth graph
-    sites all except personal
-    drives all
-    files up to 100 MB
-    site-permissions sites with auth rest
-  }
+  files up to 10 MB
 }
 ```
 
-Here `sharepoint` is the connector's function word and `contoso` the function's id. `sites`, `drives`, `files` and
-`site-permissions` are the connector's own words, in its own block. The block takes the `auth` line of `auth`, so the
-uses line names `auth` too. A word of a connector may also name another login, in a slot of the kind `login` of
-`auth`: `site-permissions sites with auth rest` reads the role assignments of the sites with the login `rest`, and
-everything else goes with `graph`, the block's own login. A login beside the block's own goes only to the origins it
-lists with `for`, never to the source's, so it lists at least one. A connector whose block takes the `auth` line, or
-with such a slot, builds on `auth`.
+Here `catalog` is the connector's function word and `books` the function's id. `shelves`, `pages` and `files` are the
+connector's own words, in its own block. The block takes the `auth` line of `auth`, so the uses line names `auth` too.
+A word of a connector may also name another login, in a slot of the kind `login` of `auth`: `pages with auth reader`
+reads the pages with the login `reader`, and everything else goes with `library`, the block's own login.
+
+A login beside the block's own goes only to the origins it lists with `for`, never to the source's, so it lists at
+least one. A connector whose block takes the `auth` line, or with such a slot, builds on `auth`.
 
 A text that does not name the connector on its uses line reads as if the server did not have it: its name is no word
 there, and a line that starts with it is refused (`spec.not-in-uses`). A text that names a connector the server does
@@ -239,18 +222,35 @@ against it. The members, in order:
 
 | Member | What it holds |
 |---|---|
-| `feature`, `version`, `kind`, `title`, `meaning` | The name, the version as a `uses` line writes it (`1`, `1.2`), the kind (`core`, `domain`, `query-language`, `functions`, `signers`, `fetcher` or `connector`), a title, and one or two sentences of what it is |
+| `feature` | The name |
+| `version` | The version as a `uses` line writes it: `1`, `1.2` |
+| `kind` | `core`, `domain`, `query-language`, `functions`, `signers`, `fetcher` or `connector` |
+| `title` | A title |
+| `meaning` | One or two sentences of what it is |
 | `buildsOn` | Only for a feature that builds on others: their names |
-| `blocks` | Each block it defines: `name`, `noun`, `meaning`, `sections` (the sections of its lines, in order), `atLeastOne` (the group of words it has at least one of, or `null`), `entry` (what a line is when its lines are entries) |
+| `blocks` | Each block it defines, with its `sections`, `atLeastOne` and `entry` (below) |
 | `slots` | Each kind of slot it defines, what an author writes in a part of a statement: `kind`, `meaning` |
-| `words` | Each word where it stands: `word`, `in` (its block, or `query` or `value`), `group`, `order` (the index of its section in its block), `follows` (the parts after it, in order; a slot of a connector's word has its `name` too), `required`, `repeats`, `excludes`, `default`, `meaning`, `codes`, and `since`, the minor it came in, when it is not the feature's first |
-| `takes` | Only for a feature whose blocks take words of a feature it builds on: each such word as `words` has it, with its `owner` |
+| `words` | Each word where it stands, with what follows it and its rules (below) |
+| `takes` | Only for a feature whose blocks take words of a feature it builds on: each such word, with its `owner` |
 | `reserved` | The words kept for a later version |
 | `queries` | A query language only: `gives` (what a query gives, with its type), `readsInput`, `takesBindings`, `splits` |
-| `functions` | A provider of functions only: each function's `name`, `meaning`, `arguments` (`name`, `type`, `meaning`) and `gives`. The type is `text`, `whole number`, `boolean` or `any` |
-| `signers` | A provider of signers only: each signer's `name`, `meaning`, `arguments` (as a function's, with the type `key` too) and `headers`, the names of the headers it adds. An argument of type `key` is the name of a private key in the secrets provider; the signer can sign with it and never gets its bytes |
+| `functions` | A provider of functions only: each function's `name`, `meaning`, `arguments` and `gives` |
+| `signers` | A provider of signers only: each signer's `name`, `meaning`, `arguments` and `headers` |
 | `options` | A fetcher only: each option's `name`, `type` (as an argument's), `meaning` and `required` |
 | `codes` | Each code of a diagnostic it can give: `code`, `meaning` |
+
+Some members hold more:
+
+- A block has `name`, `noun`, `meaning`, `sections` (the sections of its lines, in order), `atLeastOne` (the group of
+  words it has at least one of, or `null`) and `entry` (what a line is when its lines are entries).
+- A word has `word`, `in` (its block, or `query` or `value`), `group`, `order` (the index of its section in its
+  block), `follows` (the parts after it, in order; a slot of a connector's word has its `name` too), `required`,
+  `repeats`, `excludes`, `default`, `meaning`, `codes`, and `since`, the minor it came in, when it is not the
+  feature's first. A word in `takes` has the same members.
+- An argument of a function has `name`, `type` and `meaning`. The type is `text`, `whole number`, `boolean` or `any`.
+- An argument of a signer is as a function's, with the type `key` too: the name of a private key in the secrets
+  provider, which the signer signs with and never gets the bytes of. A signer's `headers` are the names of the headers
+  it adds.
 
 A part of what follows a word is an object with one member, which names its kind: `{"keyword": "jwt"}`,
 `{"sign": "="}`, `{"slot": "name", "role": "the id of the function"}`, `{"option": [...]}`,
@@ -327,10 +327,11 @@ provider of functions has a document of the same form. The test provider `sign` 
 [`dc.tmLanguage.json`](dc.tmLanguage.json) is a TextMate grammar of the language. Editors such as VS Code and
 highlighters such as Shiki use it to colour a text, and this site colours its examples with it. A code block of
 Markdown names the language `dc`, as the extension of a specification's file, or `dcl`. The grammar is written from
-the same tables as the documents, so a word a feature adds is coloured as the others are. A TextMate grammar reads a
-line by patterns, not by the grammar of the language, so it colours a word by where it stands. A word that starts a
-statement is coloured at the start of a line. The name of a query language is coloured before its query. A name that
-is also a word may now and then be coloured as the word.
+the same tables as the documents, so a word a feature adds is coloured as the others are.
+
+A TextMate grammar reads a line by patterns, not by the grammar of the language, so it colours a word by where it
+stands. A word that starts a statement is coloured at the start of a line. The name of a query language is coloured
+before its query. A name that is also a word may now and then be coloured as the word.
 
 A plug-in's grammar, `<name>.tmLanguage.json`, is injected into `source.dc`, the scope of this grammar, so a
 highlighter that has both colours the plug-in's words too. dc's extension of VS Code colours `.dc` files and Markdown
