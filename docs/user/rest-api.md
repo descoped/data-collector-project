@@ -190,7 +190,7 @@ parameter of the specification. This table lists them:
 | `limit` | a whole number from 1 | Ends the stream early, once the run's count reaches it. |
 | `read-ahead` | a whole number from 0 | How many positions a feed may count and not yet write while it asks for its next page. |
 | `debug` | `true` or `false` | Logs each answer the run fetches, at `INFO`, with secret values masked. |
-| `previous` | a topic name | Of a crawl only: the topic of an earlier crawl to compare with, which makes the run a [recrawl](../glossary.md#recrawl). |
+| `previous` | a topic name of at most 94 characters | Of a crawl only: the topic of an earlier crawl to compare with, which makes the run a [recrawl](../glossary.md#recrawl). |
 | any other name | text | The value of the specification's parameter of that name. |
 
 A setting the task does not give takes the server's default: `data.collector.task.limit` (no limit when it is not

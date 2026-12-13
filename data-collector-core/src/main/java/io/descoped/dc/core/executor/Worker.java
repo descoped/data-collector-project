@@ -877,9 +877,11 @@ public class Worker {
                         null);
             }
             try {
+                // the earlier crawl's page topic is read too, so it must be a topic name as well
+                ContentTopics.requireValid(TopicState.pageTopic(previous));
                 ContentTopics.requireValid(previous);
             } catch (IllegalArgumentException _) {
-                throw new ParameterException("The setting previous is not a topic name: 1 to 100 of A-Z a-z 0-9 _ . -,"
+                throw new ParameterException("The setting previous is not a topic name: 1 to 94 of A-Z a-z 0-9 _ . -,"
                         + " starting with a letter or a digit", null);
             }
             if (previous.equals(runTopic)) {

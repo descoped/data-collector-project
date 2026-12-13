@@ -737,6 +737,7 @@ A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2
 
 ### Fixed
 
+- A `previous` setting of 95 to 100 characters is refused when the task starts, as a topic of that length is: the earlier crawl's page topic, six characters longer, is read too and is not a topic name, so the recrawl used to fail after it was accepted.
 - The failure of a plug-in's fetcher, browser session or connector walk reaches `GET /health` (`failure-cause`) and
   the server's log by its class, and by the reason of a `FetchFailedException` or a `WalkFailedException`, as the
   plug-in API says. It carried the message of every cause, which may hold a URL's query, a value or a part of a
