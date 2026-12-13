@@ -1,0 +1,153 @@
+# Examples, tables and figures in dc's docs
+
+How an example, a table and a figure are made, so each one helps the reader and stays true.
+
+## Contents
+
+- [Fictional examples](#fictional-examples)
+- [What examples run against](#what-examples-run-against)
+- [Checked examples](#checked-examples)
+- [Tables](#tables)
+- [Figures](#figures)
+
+## Fictional examples
+
+A reader learns dc better from an example about nothing in particular than from one about a real register they do
+not know. A fictional example also never goes stale when a real source changes, and never shows a real organisation's
+data.
+
+- **The organisation is Acme.** A second organisation, where one is needed, is Example Organization.
+- **Hosts** are under the domains reserved for examples (RFC 2606 and RFC 6761):
+
+  | Host | Stands for |
+  |---|---|
+  | `api.example.com` | Acme's API: orders, customers, an export job |
+  | `www.example.com` | Acme's web site, for a crawl |
+  | `login.example.com` | Acme's OAuth issuer |
+  | `files.example.com` | where a download or a redirect leads |
+  | `api.example.org` | a second organisation's API |
+  | `*.test` | a host that exists only in a compose setup |
+
+  Not `example.no`, `example-bank.no` or any other name that someone could register.
+  The docs use these hosts even where a test's specification names another (core's `extract-job` uses
+  `api.acme.example.com`): a test is not a reader's example.
+- **Addresses** are from the ranges reserved for documentation: `192.0.2.0/24`, `198.51.100.0/24`, `203.0.113.0/24`
+  and `2001:db8::/32`. Loopback (`127.0.0.1`, `localhost`) where a command runs on the reader's machine.
+- **Names in the data** describe the data: topics such as `acme-orders`, specification ids such as `AcmeOrders`,
+  fields such as `id`, `status`, `updatedAt`. No person's name, no real identity number, no real company.
+- **One example grows through the docs.** The Acme orders feed of Getting started is the one Concepts explains. The
+  guides add to it: a login at `login.example.com`, a carried value, an export job by a journey, a crawl of
+  `www.example.com`.
+- **Real sources stay in their place.** A real register, company, tenant or issuer appears in an example only in the
+  Collectors section and in the reference of a product-bound plug-in such as SharePoint, whose real hosts its
+  readers need. Even there, a tenant is fictional (`contoso`, Microsoft's own example name, is fine).
+- **The specification at the hero of the landing page is fictional too:** a whole Acme specification that passes the
+  check.
+
+## What examples run against
+
+Every command and request a page shows was run, and the answer shown is the answer it gave. An example host does not
+answer, so the docs run against a stand-in:
+
+- **The Acme stand-in** is a small service in `examples/compose/` that answers as `api.example.com` and
+  `www.example.com` would: an orders feed in pages, an export job, a login. It is served beside dc in the compose
+  setup, which points the example origins at it (`data.collector.http.host-mapping`; a mapped origin passes the
+  address guard without being resolved, so no address needs allowing). The specification keeps
+  `https://api.example.com`, so what the reader sees is what they would write.
+- **Getting started runs against it,** and so does every guide that shows an answer. A reader can repeat each step on
+  their own machine.
+- **A page that shows output** names the command that made it, once, and links to "How the examples were run" in
+  Getting started for the rest.
+- **Not finished:** the stand-in does not exist yet. It is the first piece of the upgrade
+  ([SKILL.md](../SKILL.md#how-to-work)). Until it exists, an output is taken from a run of the test kit against a
+  simulated source that answers as the stand-in will.
+
+## Checked examples
+
+An example that stops working misleads more than no example. So every ` ```dc ` block in `docs/`, `plugins/*/docs/`
+and the landing page is read by a test, the way `SpecificationTexts` holds a collector's `specs`:
+
+- **A whole specification** (it starts with `specification`) must read without an error, pass the check, and be in
+  the formatter's layout.
+- **A fragment** shows a few lines of a larger text. It is marked with the HTML comment `<!-- fragment -->` on the
+  line before the block, which the site and GitHub do not show. The test only checks that it parses as lines of a
+  specification. A fragment never leaves something out with `...`. It shows whole lines, and a comment says what is
+  left out (`// the source and the login as above`).
+- **A block that shows a mistake on purpose** (for a diagnostic) is marked `<!-- mistake: <code> -->`. The test checks
+  that reading it gives that code.
+- **Not finished:** the test does not exist yet. Today only `FormatterTest` (core.md's formatting example) and
+  `JourneyExampleTest` (journey.md's journey by requests) read blocks of the docs. The test comes with the upgrade, in
+  data-collector-core, next to `LanguageDocumentsTest`.
+
+Other examples are checked the same way where they can be: a `console` session is copied from a real run; a JSON
+answer is the answer the server gave, trimmed only where a comment or the text says so.
+
+## Tables
+
+A table helps when the reader compares rows that share the same three or four attributes. For a list of terms with
+long meanings, it gets in the way.
+
+- **Use a table** for two-dimensional data: each row has the same columns and each cell is a value, a word or one
+  sentence. Otherwise use a list, a definition list, or headings.
+- **Introduce every table** with a sentence that says what it lists.
+- **The left column is a short key** (a word of the language, a mode, a key, a field), at most about three words or
+  30 characters, and it does not wrap.
+- **Why keys wrap on the site today:** the stylesheet lets inline code break at any character (`.prose :not(pre) >
+  code { overflow-wrap: anywhere }` in `site/app/globals.css`). The browser then gives a code-only column almost no
+  width and hands the rest to the column of sentences, so a key breaks mid-word whatever the page does. The fix is in
+  the stylesheet, not in each page: keep the first column's code whole (`.prose td:first-child code { overflow-wrap:
+  normal; white-space: nowrap; }`), and let a table too wide for a phone scroll in its own box, which the stylesheet
+  already allows. It is part of the ground work ([SKILL.md](../SKILL.md#how-to-work)). Until it lands, a page cannot
+  be measured as passing, however short its keys.
+- **Long keys are shortened by their group.** A configuration key such as `data.collector.http.max-body-bytes` sits
+  under a heading for `data.collector.http.*` and appears in the table as `max-body-bytes`. The full key is in the
+  heading and in the text, so a search still finds it.
+- **Cells hold a phrase or one sentence,** at most about 25 words. Anything longer goes below the table or on the
+  topic's home.
+- **Split a table** of more than about 12 rows or more than 4 columns by topic, under headings.
+- **Sort rows** in the product's order (the order the tables of the language give) or alphabetically, and say which.
+- **No merged cells** and no empty first cells.
+
+## Figures
+
+A figure is worth drawing where a structure or a flow is hard to follow in words. Examples:
+
+- the path of a specification from the text to the stream;
+- the four collection modes;
+- resume after a stop;
+- the host limiter's gate;
+- where credentials may go;
+- the boundary of a plug-in;
+- the layers of the modules.
+
+A figure that only repeats a sentence is left out.
+
+### SVG, made by hand, for the concepts
+
+The figures of the concept pages are hand-made SVG files, because they must read well at the text's width, in light
+and dark, on the site and on GitHub.
+
+- **Place:** `docs/user/images/<name>.svg` or `docs/developer/images/<name>.svg`, linked from the Markdown as an
+  image: `![The four collection modes](images/collection-modes.svg)`. The site puts the SVG into the page itself
+  (`site/lib/html.ts`, `inlineFigure`) and leaves out its `<style>`, so the site's theme colours it. GitHub shows it as
+  an image, coloured by the SVG's own `<style>`.
+- **Classes:** the site's stylesheet styles a figure by its classes under `.diagram` in `site/app/globals.css`. Today
+  they are `bg`, `box`, `part`, `api`, `edge`, `dash`, `head`, `title`, `small`, `mono` and `frame`, plus `lds`, a
+  name inherited from the LDS site. In dc's figures, use `.dc` for dc's own box. Add `.dc` to the stylesheet with the
+  upgrade and drop `lds`. A new class is added there too, in both themes, never as an inline colour.
+- **Its own `<style>`** gives the same classes light colours and dark ones under
+  `@media (prefers-color-scheme: dark)`, for GitHub.
+- **Accessible:** `role="img"`, a `<title>` and a `<desc>` referenced by `aria-labelledby`. The alt text of the
+  Markdown image says what the figure shows in under 155 characters. The text around the figure says everything the
+  figure says.
+- **Readable:** the `viewBox` is about 720 units wide, the text column's width. Text is at least 13 units, labels are
+  one to four words, and meaning is never carried by colour alone. Contrast is 4.5:1 for text and 3:1 for lines in
+  both themes.
+- **Plain:** boxes, arrows and words. No shadows, no gradients, no icons that need explaining, no paragraphs inside
+  the figure.
+
+### Mermaid, for quick flows
+
+Mermaid stays for sequence diagrams and small flows in the developer pages, where a hand-made figure is not worth it.
+Each Mermaid block has `accTitle` and `accDescr`. The site pins Mermaid's layout settings (see the krantho skill), so a
+new Mermaid version does not change the figures unseen.

@@ -1,0 +1,74 @@
+{
+  "skill_name": "data-collector-site",
+  "evals": [
+    {
+      "id": 1,
+      "name": "concepts-page",
+      "prompt": "The Concepts page (docs/user/concepts.md) is far too long and hard to follow for someone new to dc. Rewrite it so a newcomer understands dc's model, with the collection modes early. Keep it correct.",
+      "expected_output": "A rewritten concepts.md: a short opening, what dc is, the modes table and a figure in the first screens, one idea per section with a fictional Acme example, links to guides and reference, no brreg, well under 4,000 words; plus any SVG figure it references.",
+      "files": [
+        "docs/user/concepts.md"
+      ],
+      "assertions": [
+        "The page exists",
+        "Under 4,000 words of prose",
+        "No real source (brreg, Enhetsregisteret, Maskinporten, .no hosts)",
+        "Uses the Acme / example.com example",
+        "The modes table comes within the first three ## sections",
+        "Has at least one SVG figure, each with role, title and desc",
+        "No hype words"
+      ]
+    },
+    {
+      "id": 2,
+      "name": "getting-started",
+      "prompt": "getting started uses the brreg register as its example, which makes no sense for people outside Norway. Redo docs/user/getting-started.md with a made-up example a newcomer can follow end to end.",
+      "expected_output": "A rewritten getting-started.md as a tutorial: the result named first, one path, each step with a visible result, a whole Acme specification on api.example.com, 'What you did' and 'Next' at the end, and what the local stand-in must answer; no real sources.",
+      "files": [
+        "docs/user/getting-started.md"
+      ],
+      "assertions": [
+        "The page and a .dc file exist",
+        "No real source in the page or the spec",
+        "The spec is a whole specification on api.example.com",
+        "Ends with 'What you did' and 'Next'",
+        "Opens by naming the result",
+        "Notes say what the local stand-in must answer",
+        "Under 3,000 words of prose"
+      ]
+    },
+    {
+      "id": 3,
+      "name": "landing-page-tour",
+      "prompt": "Review our landing page (site/content/landing/home.md). It should show what dc can really do, not read like an ad. Give me the section list you'd build, with draft text for each section.",
+      "expected_output": "A review of home.md and a proposed list of sections, each with a heading naming a capability, 2-3 factual sentences, the snippet or figure it shows and its owner page; covering modes, paging and later runs, guarantees, queries, logins, limits, security, checks, drafts, server, building on dc; no AI in the hero, SharePoint not promoted, fictional examples.",
+      "files": [
+        "site/content/landing/home.md"
+      ],
+      "assertions": [
+        "review.md and sections.md exist",
+        "The hero names neither AI nor a product",
+        "At least 10 sections",
+        "Covers modes, logins, limits, security, drafts, queries, resume, server, extending",
+        "No real source in the proposed sections",
+        "SharePoint is not promoted as a section",
+        "No hype words"
+      ]
+    },
+    {
+      "id": 4,
+      "name": "configuration-tables",
+      "prompt": "The configuration page is unreadable on the site: the keys in the tables wrap in the middle of words. Fix docs/user/configuration.md so the tables read well, without losing any key.",
+      "expected_output": "A revised configuration.md where every table's left column is a short key that does not wrap (keys shortened under a heading of their prefix), cells of a sentence, every key of the original still documented.",
+      "files": [
+        "docs/user/configuration.md"
+      ],
+      "assertions": [
+        "Every key of the original page is still documented",
+        "No long key in a table's left column (check-docs)",
+        "No table cell over about 25 words (check-docs)",
+        "No table over about 12 rows (check-docs)"
+      ]
+    }
+  ]
+}
