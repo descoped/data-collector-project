@@ -71,7 +71,8 @@ The stand-in also answers on `http://localhost:9980`, so you can see what dc wil
 first page of orders and the number of the next page. This command shows the next page and the ids of the orders:
 
 ```console
-$ curl -s "http://localhost:9980/orders?page=1" | jq '{nextPage, orders: [.orders[].id]}'
+$ curl -s "http://localhost:9980/orders?page=1" \
+    | jq '{nextPage, orders: [.orders[].id]}'
 {
   "nextPage": 2,
   "orders": [
@@ -116,8 +117,10 @@ specification AcmeOrders "Collect the orders of the Acme API" {
 `POST /specifications/validate` checks a specification and runs nothing. It sends no request to the source:
 
 ```console
-$ curl -s -H "Authorization: Bearer $DC_TOKEN" -X POST "$DC/specifications/validate" \
-       -H "Content-Type: text/plain; charset=utf-8" --data-binary @examples/compose/acme/acme-orders.dc
+$ curl -s -X POST "$DC/specifications/validate" \
+       -H "Authorization: Bearer $DC_TOKEN" \
+       -H "Content-Type: text/plain; charset=utf-8" \
+       --data-binary @examples/compose/acme/acme-orders.dc
 {
   "valid" : true,
   "diagnostics" : [ ]
@@ -128,14 +131,17 @@ Now check a text with a mistake. This command makes a copy without `jq 1` on the
 ignores:
 
 ```sh
-sed 's/uses api 1, jq 1/uses api 1/' examples/compose/acme/acme-orders.dc > data-collector-server/local/no-jq.dc
+sed 's/uses api 1, jq 1/uses api 1/' examples/compose/acme/acme-orders.dc \
+  > data-collector-server/local/no-jq.dc
 ```
 
 dc refuses the copy, because its queries are in jq and its uses line does not name jq:
 
 ```console
-$ curl -s -H "Authorization: Bearer $DC_TOKEN" -X POST "$DC/specifications/validate" \
-       -H "Content-Type: text/plain; charset=utf-8" --data-binary @data-collector-server/local/no-jq.dc
+$ curl -s -X POST "$DC/specifications/validate" \
+       -H "Authorization: Bearer $DC_TOKEN" \
+       -H "Content-Type: text/plain; charset=utf-8" \
+       --data-binary @data-collector-server/local/no-jq.dc
 {
   "valid" : false,
   "diagnostics" : [ {
@@ -162,8 +168,10 @@ Each mistake is a [diagnostic](../glossary.md#diagnostic): a code, a message, an
 `PUT /tasks` checks the specification again and starts it as a [task](../glossary.md#task):
 
 ```console
-$ curl -si -H "Authorization: Bearer $DC_TOKEN" -X PUT "$DC/tasks" \
-       -H "Content-Type: text/plain; charset=utf-8" --data-binary @examples/compose/acme/acme-orders.dc
+$ curl -si -X PUT "$DC/tasks" \
+       -H "Authorization: Bearer $DC_TOKEN" \
+       -H "Content-Type: text/plain; charset=utf-8" \
+       --data-binary @examples/compose/acme/acme-orders.dc
 HTTP/1.1 201 Created
 Content-Length: 0
 ```
@@ -179,8 +187,10 @@ $ curl -s -H "Authorization: Bearer $DC_TOKEN" "$DC/tasks"
 `GET /health` keeps a report of each task that ended. This command shows the main fields of the latest report:
 
 ```console
-$ curl -s -H "Authorization: Bearer $DC_TOKEN" "$DC/health" | jq '."worker-history"[0] | {status, specificationId,
-       started, ended, requests: ."request-info"."request-count", published: ."content-stream"."published-position-count"}'
+$ curl -s -H "Authorization: Bearer $DC_TOKEN" "$DC/health" \
+    | jq '."worker-history"[0] | {status, specificationId, started, ended,
+          requests: ."request-info"."request-count",
+          published: ."content-stream"."published-position-count"}'
 {
   "status": "COMPLETED",
   "specificationId": "AcmeOrders",
@@ -238,7 +248,8 @@ $ jq . data-collector-server/local/rawdata/dump/acme-orders/A-1001/order.json
 order is stored under. The URL is the one the specification asked for, not the stand-in's:
 
 ```console
-$ jq '.[0].metadata' data-collector-server/local/rawdata/dump/acme-orders/A-1001/manifest.json
+$ jq '.[0].metadata' \
+    data-collector-server/local/rawdata/dump/acme-orders/A-1001/manifest.json
 {
   "resource-type": "entry",
   "correlation-id": "",
@@ -262,8 +273,10 @@ The task wrote a second topic, `acme-orders-pages`, with a record of each page i
 Send the same request again:
 
 ```console
-$ curl -si -H "Authorization: Bearer $DC_TOKEN" -X PUT "$DC/tasks" \
-       -H "Content-Type: text/plain; charset=utf-8" --data-binary @examples/compose/acme/acme-orders.dc
+$ curl -si -X PUT "$DC/tasks" \
+       -H "Authorization: Bearer $DC_TOKEN" \
+       -H "Content-Type: text/plain; charset=utf-8" \
+       --data-binary @examples/compose/acme/acme-orders.dc
 HTTP/1.1 201 Created
 Content-Length: 0
 ```
@@ -272,8 +285,10 @@ The new task does not start from page 1. It reads `acme-orders-pages`, sees that
 page 3 again to see whether it has gained orders. It has not, so the task writes nothing:
 
 ```console
-$ curl -s -H "Authorization: Bearer $DC_TOKEN" "$DC/health" | jq '."worker-history"[0] | {status, specificationId,
-       started, ended, requests: ."request-info"."request-count", published: ."content-stream"."published-position-count"}'
+$ curl -s -H "Authorization: Bearer $DC_TOKEN" "$DC/health" \
+    | jq '."worker-history"[0] | {status, specificationId, started, ended,
+          requests: ."request-info"."request-count",
+          published: ."content-stream"."published-position-count"}'
 {
   "status": "COMPLETED",
   "specificationId": "AcmeOrders",

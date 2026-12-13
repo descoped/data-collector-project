@@ -10,7 +10,7 @@ landing page, and the SVG figures of docs/*/images. It reports, per file:
 
   errors    a real source in an example (a host or a name outside the allowed ones, in code), a run stamp (when,
             where or on which commit something was run), an SVG figure without role="img", <title> or <desc>
-  warnings  an unmarked dc fragment, hype words and TED-talk habits, tables that break the table rules, a heading
+  warnings  a command or specification line over 78 characters, an unmarked dc fragment, hype words and TED-talk habits, tables that break the table rules, a heading
             straight after a heading, headings deeper than ####, paragraphs of more than five sentences, pages of
             more than 4,000 words (not reference pages)
 
@@ -135,6 +135,7 @@ def check_markdown(name, text):
         if opener and not in_code:
             flush_paragraph(); flush_table()
             in_code, fence, lang, block_start, code_lines = True, opener.group(1), opener.group(2), number, []
+            pending = ""
             prev_heading = None
             continue
         if in_code:
@@ -147,6 +148,20 @@ def check_markdown(name, text):
                         problems.append(("warning", block_start, "a dc fragment not marked <!-- fragment -->"))
             else:
                 code_lines.append(line)
+                if lang == "console":
+                    # a command starts with "$ " and goes on while its line ends in \ or a quote is open
+                    if line.startswith("$ "):
+                        pending = line
+                        command = True
+                    elif pending and (pending.rstrip().endswith("\\") or pending.count("'") % 2 == 1):
+                        pending += "\n" + line
+                        command = True
+                    else:
+                        pending, command = "", False
+                else:
+                    command = lang in ("sh", "shell", "bash", "dc", "dcl")
+                if command and len(line) > 78:
+                    problems.append(("warning", number, f"a code line of {len(line)} characters wraps at 1280 px"))
                 if not real_ok:
                     for netloc in URL_HOST.findall(line):
                         host = host_of(netloc)

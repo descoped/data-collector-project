@@ -1,4 +1,4 @@
-specification AcmeOrders "Collect every order of the Acme API with its customer" {
+specification AcmeOrders "Every order of the Acme API, with its customer" {
   uses api 1, jq 1
   topic "acme-orders"
 

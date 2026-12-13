@@ -7,6 +7,7 @@ How an example, a table and a figure are made, so each one helps the reader and 
 - [Fictional examples](#fictional-examples)
 - [What examples run against](#what-examples-run-against)
 - [Checked examples](#checked-examples)
+- [Code blocks](#code-blocks)
 - [Tables](#tables)
 - [Figures](#figures)
 
@@ -90,6 +91,16 @@ and the landing page is read by a test, the way `SpecificationTexts` holds a col
 Other examples are checked the same way where they can be: a `console` session is copied from a real run; a JSON
 answer is the answer the server gave, trimmed only where a comment or the text says so.
 
+## Code blocks
+
+- **A line fits the block at 1280 px:** about 78 characters. A longer line wraps in the middle of a word, which
+  reads as a broken command. Break a command with `\` before an option or a pipe, and indent what follows by four
+  spaces. A specification is in the formatter's layout and keeps its lines short; a long description string is made
+  shorter, not wrapped.
+- **Output stays as it was printed,** even when a line is long: a reader compares it with their own.
+- **Each command block runs as shown** in a shell (`bash -n` reads it), with `$ ` before each command in a `console`
+  block and none in a `sh` block.
+
 ## Tables
 
 A table helps when the reader compares rows that share the same three or four attributes. For a list of terms with
@@ -150,9 +161,10 @@ and dark, on the site and on GitHub.
 - **Readable:** the `viewBox` is about 720 units wide, the text column's width. Text is at least 13 units, labels are
   one to four words, and meaning is never carried by colour alone. Contrast is 4.5:1 for text and 3:1 for lines in
   both themes.
-- **On a phone:** the site scales a figure to the screen, so a figure of 720 units shows its text at about 9 px at
-  390 px. Keep a figure to three columns at most, or lay it out top to bottom, and check it at 390 px. The site
-  puts the Enlarge button in a strip above the drawing, so the drawing's corners stay free.
+- **On a phone:** the site keeps a figure at a size its text can be read at and lets it scroll sideways in its own
+  box; Enlarge shows the whole. So put what the reader must see first at the figure's left, keep a figure to three or
+  four columns, and check it at 390 px. The Enlarge button sits in a strip above the drawing, so the drawing's corners
+  stay free.
 - **Plain:** boxes, arrows and words. No shadows, no gradients, no icons that need explaining, no paragraphs inside
   the figure.
 

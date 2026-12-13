@@ -46,7 +46,7 @@ the next request:
 |---|---|---|---|
 | api | an API lists its data in pages | the text: each request, and the next page it reads from the answer | the Acme orders API at `api.example.com` |
 | crawl | the data is a web site | the links and sitemaps of the pages already fetched, within a scope | the Acme web site at `www.example.com` |
-| journey | steps must happen in order before there is data | the steps of the journey, in order | an export job at `api.example.com/exports` |
+| journey | steps must happen in order before there is data | the steps of the journey, in order | an export job of the Acme API |
 | connector | the source is one product that a plug-in knows | the connector, in the product's own terms | a connector of the deployment |
 
 ![The four modes, each with its start and its next request, all ending in one topic](images/collection-modes.svg)
@@ -103,7 +103,7 @@ page, and stores each order with its customer. It is the file `examples/compose/
 grows the specification of [Getting started](getting-started.md) by one request for each order:
 
 ```dc
-specification AcmeOrders "Collect every order of the Acme API with its customer" {
+specification AcmeOrders "Every order of the Acme API, with its customer" {
   uses api 1, jq 1
   topic "acme-orders"
 
@@ -265,7 +265,8 @@ After a run of the specification above, the metadata of the manifest of the orde
 Acme setup ([how the examples were run](getting-started.md#how-the-examples-were-run)):
 
 ```console
-$ jq 'map(.metadata)' data-collector-server/local/rawdata/dump/acme-orders/A-1001/manifest.json
+$ jq 'map(.metadata)' \
+    data-collector-server/local/rawdata/dump/acme-orders/A-1001/manifest.json
 [
   {
     "resource-type": "entry",
