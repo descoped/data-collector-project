@@ -899,6 +899,9 @@ jobs:
           echo "::add-mask::$url"
           echo "::add-mask::$origin"
           export SNAPSHOTS_ORIGIN="$origin"
+          # The role's keys were needed for the token and the endpoint only: the build that follows runs every
+          # plugin, so it gets the token alone, which lives 15 minutes and goes to one origin
+          unset AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY AWS_SESSION_TOKEN
           mkdir -p ~/.m2
           cat > ~/.m2/settings.xml <<'XML'
           <settings>
