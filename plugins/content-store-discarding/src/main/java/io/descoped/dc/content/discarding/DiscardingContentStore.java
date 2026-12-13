@@ -2,6 +2,8 @@ package io.descoped.dc.content.discarding;
 
 import io.descoped.dc.api.content.BufferingContentStore;
 import io.descoped.dc.api.content.ContentStoreLimits;
+import io.descoped.rawdata.api.RawdataTopics;
+import io.descoped.rawdata.api.spi.RawdataLimits;
 import io.descoped.dc.api.content.ContentStream;
 
 /**
@@ -19,20 +21,32 @@ public class DiscardingContentStore extends BufferingContentStore {
     private final DiscardingContentStream contentStream;
 
     /**
-     * Creates the store with the default limits ({@link ContentStoreLimits#DEFAULT}).
+     * Creates the store with the rawdata client's default limits ({@link RawdataLimits#DEFAULT}).
      */
     public DiscardingContentStore() {
-        this(ContentStoreLimits.DEFAULT);
+        this(RawdataLimits.DEFAULT);
     }
 
     /**
      * Creates the store with the given limits.
      *
-     * @param limits the limits a publish is checked against
+     * @param limits the limits a publish is checked against, the rawdata client's, as its provider is configured
+     *               ({@link RawdataLimits#of})
      */
-    public DiscardingContentStore(ContentStoreLimits limits) {
-        super(limits);
+    public DiscardingContentStore(RawdataLimits limits) {
+        super(new ContentStoreLimits(limits.maxPositionBytes(), limits.maxPublishBytes()));
         this.contentStream = new DiscardingContentStream(limits);
+    }
+
+    // the store behaves as the rawdata store does, with the names its client takes
+    @Override
+    public boolean isTopic(String topic) {
+        return RawdataTopics.isValid(topic);
+    }
+
+    @Override
+    public String requireTopic(String topic) {
+        return RawdataTopics.requireValid(topic);
     }
 
     @Override

@@ -157,8 +157,8 @@ class TaskSettingsTest {
                 """.formatted(EventFeed.url(feed, "/api/events?position=1&pageSize=1"));
 
         JsonNode invalid = JSON.readTree(client.put("/tasks?event=a/b", specification).expect400BadRequest().body());
-        assertEquals("The topic, filled in with the values of the parameters, is not a topic name: 1 to 94 of"
-                + " A-Z a-z 0-9 _ . -, starting with a letter or a digit", invalid.get("message").textValue());
+        assertEquals("The topic, filled in with the values of the parameters, is not a topic name the content store"
+                + " takes, or its page topic (the topic with \"-pages\" after it) is not", invalid.get("message").textValue());
         assertFalse(invalid.toString().contains("a/b"), invalid::toString);
 
         // a run writes the page topic too, six characters more: 95 characters are refused as 101 would be (dup-2)

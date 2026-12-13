@@ -623,10 +623,13 @@ A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2
   can be changed. Each ciphertext names its key and is bound to its topic, position and content name
   ([encryption]).
 
-- The names a topic may have and the limits of a publish are rawdata-client's, read from it and no longer copied: the
-  API's `ContentTopics` and `ContentStoreLimits` hold no rule of their own, so a change of the client's rules reaches
-  every content store at once. The API requires `io.descoped.rawdata.api` (in no exported signature), and the `rawdata`
-  content store counts a message with the client's `RawdataLimits.size`.
+- The topic name rule and the limits of a publish are each content store's own, so that a store for another backend
+  brings its backend's rules: `ContentStore` has `isTopic` and `requireTopic` (`ContentTopics` is gone), and
+  `ContentStoreLimits` holds no number, key or default, only the split of a publish into writes and its refusal. The
+  `rawdata` store reads its rules from rawdata-client and no longer copies them (it counts a message with
+  `RawdataLimits.size`), and so does the `discarding` store, which behaves as `rawdata` does. The server's own rule for
+  what reaches a path (the name of an index directory, a dump or a copy) is `SequenceDbHelper.isDirectoryName`.
+  `Worker.topic` takes the store whose rule decides, and `ContentStoreContract` has hooks for the rules of a backend.
 
 **The server** ([REST API])
 

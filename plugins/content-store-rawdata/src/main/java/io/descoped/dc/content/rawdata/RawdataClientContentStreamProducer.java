@@ -38,6 +38,8 @@ public class RawdataClientContentStreamProducer implements ContentStreamProducer
     private final AtomicBoolean failed = new AtomicBoolean(false);
     // in the order produced, so what is left when the producer closes is written in that order; guarded by itself
     private final Map<String, List<RawdataMessage>> bufferMap = new LinkedHashMap<>();
+    // the client's limits, which check a message and name the keys that configure them
+    private final RawdataLimits limits;
     private final ContentStoreLimits contentStoreLimits;
     private final BiConsumer<String, String> lastPosition;
 
@@ -80,6 +82,7 @@ public class RawdataClientContentStreamProducer implements ContentStreamProducer
     public RawdataClientContentStreamProducer(RawdataProducer producer, Left left, ContentKeys keys,
                                               RawdataLimits limits, BiConsumer<String, String> lastPosition) {
         Objects.requireNonNull(limits, "limits");
+        this.limits = limits;
         this.contentStoreLimits = new ContentStoreLimits(limits.maxPositionBytes(), limits.maxPublishBytes());
         this.producer = producer;
         this.left = Objects.requireNonNull(left, "left");
@@ -146,7 +149,8 @@ public class RawdataClientContentStreamProducer implements ContentStreamProducer
     private void publishInCalls(List<RawdataMessage> messages) {
         for (List<RawdataMessage> call : contentStoreLimits.calls(messages, RawdataLimits::size)) {
             for (RawdataMessage message : call) {
-                contentStoreLimits.requirePublishable(message.position(), RawdataLimits.size(message));
+                // the client's own check, which refuses in its words, with the keys of the limits it names
+                limits.requirePublishable(message);
             }
             try {
                 producer.publish(call.toArray(new RawdataMessage[0]));

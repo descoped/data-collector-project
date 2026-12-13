@@ -425,11 +425,19 @@ process, as the server's recovery does, with what the two may not share kept apa
 
 Both content stores extend `BufferingContentStore` (the API), which holds what stores do the same way: the buffers,
 the manifest (`manifest.json`, one entry per content), the page topic `<topic>-pages`, the limits and the rule of
-topic names. The limits (`ContentStoreLimits`: a position of at most 2,000 bytes, a write of at most 256 MiB) and the
-name rule (`ContentTopics`) are rawdata-client's, read from it (`RawdataLimits`, `RawdataTopics`) and never copied: the
-API requires the client's API module for that, in no signature. dc counts the size of a position itself only for the
-`discarding` store, which has no message of the client's to count; `LimitsAgreeWithRawdataClientTest` holds that count to
-the client's.
+topic names. The rules are the store's own, so that a store for another backend brings the rules of its backend and the
+API names none: a store says which names it takes (`ContentStore.isTopic`) and reports its limits (`limits()`), and
+`ContentStoreLimits` holds only what every store does with them, the split of a publish into writes and the refusal of
+what no write can hold. The `rawdata` store reads both from rawdata-client (`RawdataTopics`, `RawdataLimits`, and
+`RawdataLimits.size` for the size of a message): a position of at most 2,000 bytes and a write of at most 256 MiB by
+default, 1 to 100 characters of `A-Z a-z 0-9 _ . -` for a topic. The `discarding` store behaves as `rawdata` does, so it
+requires rawdata-client's API module for the same rules and counts a position with the client's overheads, since it has
+the lengths of what it drops and no message to count. Both refuse a position that is too long or a write that is too
+large with an `IllegalArgumentException` in the client's words, which name the keys that set the limits: `rawdata` by the
+client's own check, `discarding` by asking the client about the position and wording the write as the client does,
+held to it by `RefusesAsRawdataTest`. The server keeps a rule of its own for what reaches a path
+(`SequenceDbHelper.isDirectoryName`): the name of a topic's index directory, a dump or a copy is one plain segment of
+a path, whatever names the store takes, and a topic with another name cannot be checked, dumped or recovered.
 
 Every content store behaves the same from the caller's view, held by `ContentStoreContract`, which each store's tests
 extend. A caller can tell the stores apart only by the contract's hooks (`keepsContent`, `keepsPositionsAfterClose`,

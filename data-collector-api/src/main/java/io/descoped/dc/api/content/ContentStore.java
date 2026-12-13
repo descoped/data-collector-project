@@ -3,6 +3,7 @@ package io.descoped.dc.api.content;
 import io.descoped.dc.api.fetch.FetchInfo;
 
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.BiConsumer;
@@ -16,9 +17,9 @@ import java.util.function.Function;
  * Every store behaves the same from the caller's view; {@code ContentStoreContract} in data-collector-testutils is the
  * test of it, and every provider runs it. In short:
  * <ul>
- *     <li>A topic has a name {@link ContentTopics} takes. Another name is refused with an
- *     {@link IllegalArgumentException}, a missing one with a {@link NullPointerException}, wherever the store reads
- *     or writes the topic.</li>
+ *     <li>A topic has a name the store takes ({@link #isTopic}): the rule is the store's own, as its backend has it.
+ *     Another name is refused with an {@link IllegalArgumentException}, a missing one with a
+ *     {@link NullPointerException}, wherever the store reads or writes the topic.</li>
  *     <li>A document is buffered under a position with a content key, in the order given; buffering a content key
  *     again replaces the content and adds a manifest entry. A missing position, content key or content is refused
  *     with a {@link NullPointerException}, and nothing is buffered; so is an entry without its request. A document or a
@@ -200,6 +201,33 @@ public interface ContentStore extends AutoCloseable {
      * @param topic the topic
      */
     void discard(String topic);
+
+    /**
+     * Whether a name is a topic name of this store. The rule is the store's own, the one its backend has, so a store
+     * for another backend takes the names that backend takes; dc assumes no rule of its own for it.
+     *
+     * @param topic the name
+     * @return {@code true} if the store takes it; {@code false} for {@code null}
+     */
+    boolean isTopic(String topic);
+
+    /**
+     * Checks a topic name against the store's rule.
+     *
+     * @param topic the name
+     * @return the name
+     * @throws NullPointerException     if the name is null
+     * @throws IllegalArgumentException if the store does not take it; the message shows no more than the start of the
+     *                                  name
+     */
+    default String requireTopic(String topic) {
+        Objects.requireNonNull(topic, "topic");
+        if (!isTopic(topic)) {
+            throw new IllegalArgumentException("Invalid topic name for the content store: '"
+                    + (topic.length() > 100 ? topic.substring(0, 100) + "..." : topic) + "'");
+        }
+        return topic;
+    }
 
     /**
      * The limits the store checks when it publishes: the longest position, and the most one write carries. A publish

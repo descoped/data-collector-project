@@ -190,7 +190,7 @@ parameter of the specification. This table lists them:
 | `limit` | a whole number from 1 | Ends the stream early, once the run's count reaches it. |
 | `read-ahead` | a whole number from 0 | How many positions a feed may count and not yet write while it asks for its next page. |
 | `debug` | `true` or `false` | Logs each answer the run fetches, at `INFO`, with secret values masked. |
-| `previous` | a topic name of at most 94 characters | Of a crawl only: the topic of an earlier crawl to compare with, which makes the run a [recrawl](../glossary.md#recrawl). |
+| `previous` | a topic name of the content store, with a page topic that is one too (with `rawdata`, at most 94 characters) | Of a crawl only: the topic of an earlier crawl to compare with, which makes the run a [recrawl](../glossary.md#recrawl). |
 | any other name | text | The value of the specification's parameter of that name. |
 
 A setting the task does not give takes the server's default: `data.collector.task.limit` (no limit when it is not
@@ -230,7 +230,7 @@ a `process` step and a certificate bundle. A task that is refused opens no topic
 | Status | Body | When |
 |---|---|---|
 | `201` | none | The task is started. The answer has no `Location`: `GET /tasks` gives the task's id. |
-| `400` | `{"message": ...}` | A setting has a value it does not take, a name is given twice, `previous` does not fit, or the parameters give no topic name: a task's topic has at most 94 characters, since its page topic, six more, is a topic name too. |
+| `400` | `{"message": ...}` | A setting has a value it does not take, a name is given twice, `previous` does not fit, or the parameters give no topic name: a task's topic is a topic name the content store takes, and so is its page topic, six characters more (with `rawdata`, a topic has at most 94 characters). |
 | `400` | `{"diagnostics": [...]}` | The text does not read or does not pass the check, or it names a processor or certificate bundle the server does not have. |
 | `409` | none | A running task, an integrity check or a recovery works on the topic or on its page topic, or on the topic `previous` names. |
 | `413` | `{"message": ...}` | The body is larger than `data.collector.server.max-body-bytes`. |

@@ -1,8 +1,6 @@
 package io.descoped.dc.server.db;
 
 import io.descoped.config.DynamicConfiguration;
-import io.descoped.dc.api.content.ContentTopics;
-import io.descoped.dc.api.content.ContentTopics;
 import io.descoped.dc.api.ids.TimeOrderedIds;
 import io.descoped.dc.core.util.CommonUtils;
 import io.descoped.dc.server.recovery.PositionAndIdVersion;
@@ -22,6 +20,7 @@ import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.SortedSet;
 import java.util.TreeSet;
 import java.util.UUID;
@@ -29,6 +28,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
+import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
 /**
@@ -84,22 +84,45 @@ public class SequenceDbHelper {
     }
 
     /**
-     * The directory of a topic's index under the directory of the indexes. The topic must be a valid rawdata topic
-     * name ({@link ContentTopics}), so it is never spliced into the path as anything but one plain directory name.
+     * The directory of a topic's index under the directory of the indexes. The topic must be a name of a
+     * directory ({@link #isDirectoryName}), so it is never spliced into the path as anything but one plain directory
+     * name.
      *
      * @param location the directory of the indexes
      * @param topic    the topic
      * @return the topic's directory, inside {@code location}
-     * @throws IllegalArgumentException if the topic is not a valid topic name
+     * @throws NullPointerException     if the topic is null
+     * @throws IllegalArgumentException if the topic is not a name of a directory ({@link #isDirectoryName})
      */
     public static Path topicDirectory(Path location, String topic) {
-        // a valid name is one segment of letters, digits, '_', '.' and '-' that starts with a letter or digit
-        return location.resolve(ContentTopics.requireValid(topic));
+        Objects.requireNonNull(topic, "topic");
+        if (!isDirectoryName(topic)) {
+            throw new IllegalArgumentException("Invalid topic name for a directory of the indexes: '"
+                    + (topic.length() <= 100 ? topic : topic.substring(0, 100) + "...") + "'");
+        }
+        return location.resolve(topic);
+    }
+
+    // dc's own rule, whatever the content store's: a name that is one segment of a path, of letters, digits, '_', '.'
+    // and '-', starting with a letter or digit, so a name from a request never reaches a path as '..' or with a '/'
+    private static final Pattern DIRECTORY_NAME = Pattern.compile("[A-Za-z0-9][A-Za-z0-9_.-]{0,199}");
+
+    /**
+     * Whether a name can be the name of a topic's directory of the indexes, a dump or a copy: one segment of a path,
+     * of letters, digits, {@code _}, {@code .} and {@code -}, starting with a letter or a digit, at most 200
+     * characters. It is dc's rule for what reaches a path, whatever names the content store takes: a topic with
+     * another name cannot be checked, dumped or recovered.
+     *
+     * @param name the name
+     * @return {@code true} if it is; {@code false} for {@code null}
+     */
+    public static boolean isDirectoryName(String name) {
+        return name != null && DIRECTORY_NAME.matcher(name).matches();
     }
 
     /**
-     * The directories of the topics' indexes under the directory of the indexes: those whose name is a topic name
-     * ({@link ContentTopics}). A directory of another kind there, such as the store of host state
+     * The directories of the topics' indexes under the directory of the indexes: those whose name is a name of a
+     * directory ({@link #isDirectoryName}). A directory of another kind there, such as the store of host state
      * ({@code _host-limits}), whose name no topic can have, is not one. A directory of the indexes that is not there yet
      * holds none: a server whose store of host state is elsewhere makes it with its first integrity check.
      *
@@ -113,7 +136,7 @@ public class SequenceDbHelper {
         }
         try (Stream<Path> paths = Files.list(location)) {
             return paths.filter(path -> path.toFile().isDirectory())
-                    .filter(path -> ContentTopics.isValid(path.getFileName().toString()))
+                    .filter(path -> isDirectoryName(path.getFileName().toString()))
                     .toList();
         } catch (IOException e) {
             throw new UncheckedIOException(e);

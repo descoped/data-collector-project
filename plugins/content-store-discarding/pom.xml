@@ -30,6 +30,12 @@
             <artifactId>data-collector-api</artifactId>
             <version>${project.version}</version>
         </dependency>
+        <!-- the store behaves as the rawdata store does, so the rules it keeps are the client's: topic names, limits -->
+        <dependency>
+            <groupId>io.descoped.rawdata</groupId>
+            <artifactId>rawdata-client-api</artifactId>
+            <version>${rawdata-client.version}</version>
+        </dependency>
         <dependency>
             <groupId>io.descoped.dc</groupId>
             <artifactId>data-collector-testkit-base</artifactId>

@@ -1,5 +1,7 @@
 package io.descoped.dc.core;
 
+import io.descoped.dc.api.content.ContentStore;
+import io.descoped.dc.api.content.ContentStoreProvider;
 import io.descoped.dc.api.model.Specification;
 import io.descoped.dc.api.plan.Diagnostic;
 import io.descoped.dc.api.plan.PlanException;
@@ -28,6 +30,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * scripted source, which answers /items-w and /first with two items, 1001 and 1002, and anything else with no items.
  */
 class RunStartVariablesTest {
+
+    // the store whose rule decides what a topic name is: the discarding store takes the names the rawdata client takes
+    private static final ContentStore STORE = ContentStoreProvider.open("discarding", Map.of());
 
     static final String TOPIC = "variables";
     static final String SECRET = "s3cr3t";
@@ -178,20 +183,20 @@ class RunStartVariablesTest {
                   }
                 }
                 """;
-        assertEquals("events-utkast", Worker.topic(EngineCase.read(text), Map.of(), Map.of()));
-        assertEquals("events-fastsatt", Worker.topic(EngineCase.read(text), Map.of("event", "fastsatt"), Map.of()));
+        assertEquals("events-utkast", Worker.topic(EngineCase.read(text), Map.of(), Map.of(), STORE));
+        assertEquals("events-fastsatt", Worker.topic(EngineCase.read(text), Map.of("event", "fastsatt"), Map.of(), STORE));
 
         Specification model = EngineCase.read(text);
         Map<String, String> notATopic = Map.of("event", "a/b");
         ParameterException invalid = assertThrows(ParameterException.class,
-                () -> Worker.topic(model, notATopic, Map.of()));
+                () -> Worker.topic(model, notATopic, Map.of(), STORE));
         assertTrue(invalid.getMessage().startsWith("The topic, filled in with the values of the parameters, is not a"
                 + " topic name"), invalid.getMessage());
         assertFalse(invalid.getMessage().contains("a/b"), invalid.getMessage());
 
         Specification unset = EngineCase.read(text.replace("${event}", "${none}"));
         ParameterException nothing = assertThrows(ParameterException.class,
-                () -> Worker.topic(unset, Map.of(), Map.of()));
+                () -> Worker.topic(unset, Map.of(), Map.of(), STORE));
         assertEquals("The name none in topic is null: a null cannot be written into a text",
                 nothing.getMessage());
     }
@@ -213,10 +218,10 @@ class RunStartVariablesTest {
                 """;
         Specification model = EngineCase.read(text);
 
-        assertEquals("a".repeat(94), Worker.topic(model, Map.of("name", "a".repeat(94)), Map.of()));
+        assertEquals("a".repeat(94), Worker.topic(model, Map.of("name", "a".repeat(94)), Map.of(), STORE));
         ParameterException tooLong = assertThrows(ParameterException.class,
-                () -> Worker.topic(model, Map.of("name", "a".repeat(95)), Map.of()));
-        assertTrue(tooLong.getMessage().contains("1 to 94"), tooLong.getMessage());
+                () -> Worker.topic(model, Map.of("name", "a".repeat(95)), Map.of(), STORE));
+        assertTrue(tooLong.getMessage().contains("page topic"), tooLong.getMessage());
     }
 
     // two feeds start in one run, the second after the first published 1001 and 1002: both start from the variable

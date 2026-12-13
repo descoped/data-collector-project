@@ -54,7 +54,6 @@ public abstract class ContentStoreContract {
     private static final String DOCUMENT = "document";
     private static final String MANIFEST = "manifest.json";
     private static final String LONG_POSITION = "12345678901";
-    private static final List<String> NOT_TOPICS = List.of("", "bad name", "-starts-with-a-dash", "a/b", "../up", "x".repeat(101));
 
     /**
      * Creates the contract's tests.
@@ -66,12 +65,43 @@ public abstract class ContentStoreContract {
     /**
      * Makes a store, through its provider.
      *
-     * @param limits the limits to configure, by {@link ContentStoreLimits#MAX_POSITION_BYTES} and
-     *               {@link ContentStoreLimits#MAX_PUBLISH_BYTES}; empty for the defaults
+     * @param limits the limits to configure, as {@link #limitsConfiguration} gave them; empty for the defaults
      * @return a new store; a second call in one test gives a store on what the first one wrote, where the store keeps
      * anything
      */
     protected abstract ContentStore store(Map<String, String> limits);
+
+    /**
+     * The configuration that gives a store limits: the keys its backend reads them by.
+     *
+     * @param maxPositionBytes the longest position, in UTF-8 bytes
+     * @param maxPublishBytes  the most one write carries, counted as the store counts a position
+     * @return the configuration, to pass to {@link #store(Map)}
+     */
+    protected abstract Map<String, String> limitsConfiguration(int maxPositionBytes, int maxPublishBytes);
+
+    /**
+     * The limits of a store made with no limits configured.
+     *
+     * @return the limits its backend gives
+     */
+    protected abstract ContentStoreLimits defaultLimits();
+
+    /**
+     * Names the store refuses as topics, among them a name that would reach a path as one ({@code ../up}) and one
+     * that is empty.
+     *
+     * @return the names
+     */
+    protected abstract List<String> notTopics();
+
+    /**
+     * The longest name the store takes as a topic, whose page topic ({@code <topic>-pages}) it does not take, or
+     * {@code null} if its backend has no such name.
+     *
+     * @return the name, or {@code null}
+     */
+    protected abstract String longestTopic();
 
     /**
      * Whether what is published can be read again. A store that drops the content has no last message and its
@@ -93,10 +123,7 @@ public abstract class ContentStoreContract {
     }
 
     private ContentStore store(int maxPositionBytes, int maxPublishBytes) {
-        Map<String, String> limits = new LinkedHashMap<>();
-        limits.put(ContentStoreLimits.MAX_POSITION_BYTES, String.valueOf(maxPositionBytes));
-        limits.put(ContentStoreLimits.MAX_PUBLISH_BYTES, String.valueOf(maxPublishBytes));
-        return store(limits);
+        return store(limitsConfiguration(maxPositionBytes, maxPublishBytes));
     }
 
     private static FetchInfo request() {
@@ -273,7 +300,7 @@ public abstract class ContentStoreContract {
     public void thatATopicNameIsCheckedWhereverATopicIsReadOrWritten() {
         try (ContentStore store = store()) {
             ContentStream stream = store.contentStream();
-            for (String name : NOT_TOPICS) {
+            for (String name : notTopics()) {
                 String shown = "'" + (name.length() > 20 ? name.substring(0, 20) + "..." : name) + "'";
                 refused(IllegalArgumentException.class, "lastPosition " + shown, () -> store.lastPosition(name));
                 refused(IllegalArgumentException.class, "bufferDocument " + shown, () -> store.bufferDocument(name, "1", DOCUMENT, bytes("x"), request()));
@@ -292,11 +319,13 @@ public abstract class ContentStoreContract {
             refused(NullPointerException.class, "publish without a topic", () -> store.publish(null, "1"));
 
             // the longest name is a topic, and its page topic, six characters longer, is not
-            String longest = "x".repeat(100);
-            store.bufferDocument(longest, "1", DOCUMENT, bytes("x"), request());
-            store.publish(longest, "1");
-            assertEquals("1", store.lastPosition(longest));
-            refused(IllegalArgumentException.class, "a page of the longest topic", () -> store.addPaginationDocument(longest, "1", null, null, "page", bytes("x"), request()));
+            String longest = longestTopic();
+            if (longest != null) {
+                store.bufferDocument(longest, "1", DOCUMENT, bytes("x"), request());
+                store.publish(longest, "1");
+                assertEquals("1", store.lastPosition(longest));
+                refused(IllegalArgumentException.class, "a page of the longest topic", () -> store.addPaginationDocument(longest, "1", null, null, "page", bytes("x"), request()));
+            }
 
             assertEquals(0, store.monitor().build().activePositionCount, "nothing is left of what was refused");
         }
@@ -436,7 +465,7 @@ public abstract class ContentStoreContract {
     @Test
     public void thatAStoreReportsItsLimits() {
         try (ContentStore store = store()) {
-            assertEquals(ContentStoreLimits.DEFAULT, store.limits());
+            assertEquals(defaultLimits(), store.limits());
         }
         try (ContentStore store = store(10, 600)) {
             assertEquals(new ContentStoreLimits(10, 600), store.limits());

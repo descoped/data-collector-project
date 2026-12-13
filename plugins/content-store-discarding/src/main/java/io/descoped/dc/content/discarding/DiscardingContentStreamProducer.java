@@ -6,6 +6,9 @@ import io.descoped.dc.api.content.ContentStreamBuffer;
 import io.descoped.dc.api.content.ContentStreamProducer;
 import io.descoped.dc.api.content.MetadataContent;
 
+import io.descoped.rawdata.api.RawdataMessage;
+import io.descoped.rawdata.api.spi.RawdataLimits;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -28,7 +31,9 @@ public class DiscardingContentStreamProducer implements ContentStreamProducer {
     private final String topic;
     private final BiConsumer<String, String> lastPosition;
     private final Consumer<String> closeAndRemoveProducer;
-    private final ContentStoreLimits limits;
+    // the client's limits, which a publish is refused by, and the same numbers as the store reports them
+    private final RawdataLimits limits;
+    private final ContentStoreLimits writes;
     // in the order produced, so what is left when the producer closes is written in that order; guarded by itself
     private final Map<String, List<Produced>> bufferMap = new LinkedHashMap<>();
     private final AtomicBoolean closed = new AtomicBoolean(false);
@@ -42,11 +47,12 @@ public class DiscardingContentStreamProducer implements ContentStreamProducer {
      * @param limits                 the limits a publish is checked against
      */
     public DiscardingContentStreamProducer(String topic, BiConsumer<String, String> lastPosition, Consumer<String> closeAndRemoveProducer,
-                                           ContentStoreLimits limits) {
+                                           RawdataLimits limits) {
         this.topic = topic;
         this.lastPosition = lastPosition;
         this.closeAndRemoveProducer = closeAndRemoveProducer;
         this.limits = Objects.requireNonNull(limits, "limits");
+        this.writes = new ContentStoreLimits(limits.maxPositionBytes(), limits.maxPublishBytes());
     }
 
     @Override
@@ -81,10 +87,24 @@ public class DiscardingContentStreamProducer implements ContentStreamProducer {
         if (buffer.position() == null) {
             throw new IllegalArgumentException("position cannot be null");
         }
-        Produced produced = new Produced(buffer.position(), ContentStoreLimits.size(buffer.position(), lengths(buffer)));
+        Produced produced = new Produced(buffer.position(), size(buffer.position(), lengths(buffer)));
         synchronized (bufferMap) {
             bufferMap.computeIfAbsent(buffer.position(), k -> new ArrayList<>()).add(produced);
         }
+    }
+
+    // what a position counts toward a write, as the rawdata client counts a message (RawdataLimits.size, from the
+    // client's own overheads): this store has no message, only the lengths of what it was given
+    private static long size(String position, Map<String, Integer> lengths) {
+        long size = RawdataLimits.MESSAGE_OVERHEAD_BYTES + utf8Length(position);
+        for (Map.Entry<String, Integer> content : lengths.entrySet()) {
+            size += RawdataLimits.CONTENT_OVERHEAD_BYTES + utf8Length(content.getKey()) + content.getValue();
+        }
+        return size;
+    }
+
+    private static long utf8Length(String value) {
+        return value.getBytes(StandardCharsets.UTF_8).length;
     }
 
     // a buffer of this store knows its lengths; a buffer copied from another store has its content
@@ -116,11 +136,22 @@ public class DiscardingContentStreamProducer implements ContentStreamProducer {
 
     // in order, in as many writes as the publish limit needs; a write is checked before its last position is kept
     private void publishInCalls(List<Produced> produced) {
-        for (List<Produced> call : limits.calls(produced, Produced::size)) {
+        for (List<Produced> call : writes.calls(produced, Produced::size)) {
             for (Produced one : call) {
-                limits.requirePublishable(one.position(), one.size());
+                requirePublishable(one);
             }
             lastPosition.accept(topic, call.getLast().position());
+        }
+    }
+
+    // refuses as the rawdata store does, in the client's words, which name the keys that set the limits. A position
+    // too long is the client's own refusal, of a message that has the position and nothing else; a write too large is
+    // worded as the client words it, which LimitsAgreeWithRawdataClientTest holds to the client's
+    private void requirePublishable(Produced one) {
+        limits.requirePublishable(RawdataMessage.builder().position(one.position()).build());
+        if (one.size() > limits.maxPublishBytes()) {
+            throw new IllegalArgumentException("A publish call carries at most " + limits.maxPublishBytes() + " bytes ('"
+                    + RawdataLimits.MAX_PUBLISH_BYTES + "'): more in 1 message(s)");
         }
     }
 

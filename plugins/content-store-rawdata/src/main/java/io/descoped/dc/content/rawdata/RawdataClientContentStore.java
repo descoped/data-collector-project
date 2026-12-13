@@ -4,6 +4,7 @@ import io.descoped.dc.api.content.BufferingContentStore;
 import io.descoped.dc.api.content.ContentStoreLimits;
 import io.descoped.dc.api.content.ContentStream;
 import io.descoped.rawdata.api.RawdataClient;
+import io.descoped.rawdata.api.RawdataTopics;
 import io.descoped.rawdata.api.spi.RawdataLimits;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -51,6 +52,17 @@ public class RawdataClientContentStore extends BufferingContentStore {
             }
             throw e;
         }
+    }
+
+    // the names the rawdata client takes
+    @Override
+    public boolean isTopic(String topic) {
+        return RawdataTopics.isValid(topic);
+    }
+
+    @Override
+    public String requireTopic(String topic) {
+        return RawdataTopics.requireValid(topic);
     }
 
     /**

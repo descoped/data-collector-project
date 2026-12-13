@@ -5,9 +5,9 @@ import io.descoped.dc.api.content.ContentStore;
 import io.descoped.dc.api.content.ContentStream;
 import io.descoped.dc.api.content.ContentStreamBuffer;
 import io.descoped.dc.api.content.ContentStreamConsumer;
-import io.descoped.dc.api.content.ContentTopics;
 import io.descoped.dc.core.util.CommonUtils;
 import io.descoped.dc.core.util.OwnThread;
+import io.descoped.dc.server.db.SequenceDbHelper;
 import io.descoped.dc.server.base.spi.Service;
 import org.apache.tika.detect.DefaultDetector;
 import org.apache.tika.detect.Detector;
@@ -83,7 +83,7 @@ public class TopicDumpService implements Service {
         }
 
         String topic = configuration.find("data.collector.dump.topic").orElse(null);
-        if (!ContentTopics.isValid(topic)) {
+        if (!SequenceDbHelper.isDirectoryName(topic)) {
             LOG.warn("Unable to start file exporter. No valid topic is defined");
             return;
         }

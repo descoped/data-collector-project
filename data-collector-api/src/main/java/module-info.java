@@ -5,9 +5,7 @@
  * the plain values they take and give, among them the model of a specification and the checks of a model with their
  * diagnostics ({@code plan}). Each of these packages is stable:
  * from the first SDK release a minor version only adds to it. No type of another library is in an exported signature, so a plug-in needs this module
- * and its own libraries only (see {@code docs/developer/sdk.md}); the module reads the rules of the content stream, the
- * names of a topic and the limits of a publish, from rawdata-client ({@code io.descoped.rawdata.api}), which it requires
- * and never shows in a signature.
+ * and its own libraries only (see {@code docs/developer/sdk.md}).
  */
 // module: the qualified export names dc's modules that are built after this one
 @SuppressWarnings("module")
@@ -15,8 +13,6 @@ module io.descoped.dc.api {
     // used inside this module only: no exported signature has a type of them
     requires org.slf4j;
     requires com.fasterxml.jackson.databind;
-    // the rules of the content stream (topic names, the limits of a publish) are rawdata-client's, in no exported signature
-    requires io.descoped.rawdata.api;
 
     // every service of the plug-in API, which dc loads in one place (io.descoped.dc.api.internal.Providers): a provider
     // module on the module path resolves without being required

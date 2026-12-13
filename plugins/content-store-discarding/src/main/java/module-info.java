@@ -6,6 +6,8 @@
 module io.descoped.dc.content.discarding {
 
     requires io.descoped.dc.api;
+    // the store behaves as the rawdata store does, so its topic names and limits are the client's
+    requires io.descoped.rawdata.api;
 
     provides io.descoped.dc.api.content.ContentStoreProvider with io.descoped.dc.content.discarding.DiscardingContentStoreProvider;
 }

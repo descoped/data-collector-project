@@ -1,6 +1,5 @@
 package io.descoped.dc.server.db;
 
-import io.descoped.dc.api.content.ContentStoreLimits;
 import io.descoped.dc.api.ids.TimeOrderedIds;
 import org.junit.jupiter.api.Test;
 
@@ -26,7 +25,7 @@ class SequenceKeyTest {
     void thatAPositionIsReadBackAsItWasWritten() {
         UUID id = TimeOrderedIds.generate();
         for (String position : new String[]{"1", "p".repeat(127), "p".repeat(128), "å".repeat(200), "p".repeat(MAX_KEY_SIZE),
-                "p".repeat(ContentStoreLimits.DEFAULT_MAX_POSITION_BYTES), "å".repeat(ContentStoreLimits.DEFAULT_MAX_POSITION_BYTES / 2)}) {
+                "p".repeat(2000), "å".repeat(1000)}) {
             SequenceKey written = new SequenceKey(id, position);
 
             assertEquals(written, SequenceKey.fromByteBuffers(key(written), written.positionToByteBuffer()), position.length() + " characters");

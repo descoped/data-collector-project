@@ -122,7 +122,7 @@ public abstract class BufferingContentStore implements ContentStore {
                                       String contentKey, byte[] content, FetchInfo fetchInfo) {
         long past = System.currentTimeMillis();
         requireOpen();
-        String paginationDocumentTopic = ContentTopics.requireValid(ContentTopics.requireValid(topic) + PAGES_SUFFIX);
+        String paginationDocumentTopic = requireTopic(requireTopic(topic) + PAGES_SUFFIX);
         Objects.requireNonNull(position, POSITION);
         if (recordKey == null && recordContent == null) {
             Objects.requireNonNull(contentKey, CONTENT_KEY);
@@ -195,7 +195,7 @@ public abstract class BufferingContentStore implements ContentStore {
     private byte[] buffer(String topic, String position, String contentKey, byte[] content, MetadataContent.ResourceType resourceType,
                           FetchInfo fetchInfo, Map<String, Object> state) {
         requireOpen();
-        ContentTopics.requireValid(topic);
+        requireTopic(topic);
         requireDocument(position, contentKey, content);
         MetadataContent manifest = metadata(topic, position, contentKey, content, resourceType, fetchInfo, state);
         byte[] stored = stored(topic, position, contentKey, content);
@@ -286,7 +286,7 @@ public abstract class BufferingContentStore implements ContentStore {
     public void read(String topic, String position, BiConsumer<String, Function<String, byte[]>> each)
             throws InterruptedException {
         requireOpen();
-        ContentTopics.requireValid(topic);
+        requireTopic(topic);
         Objects.requireNonNull(position, POSITION);
         Objects.requireNonNull(each, "each");
         // one read of a topic at a time, and no publish to it meanwhile: the read sees the topic as it was closed
@@ -322,7 +322,7 @@ public abstract class BufferingContentStore implements ContentStore {
     @Override
     public boolean last(String topic, Consumer<StoredMessage> each) throws InterruptedException {
         requireOpen();
-        ContentTopics.requireValid(topic);
+        requireTopic(topic);
         Objects.requireNonNull(each, "each");
         Lock lock = topicLock(topic);
         lock.lockInterruptibly();
@@ -343,7 +343,7 @@ public abstract class BufferingContentStore implements ContentStore {
     @Override
     public void read(String topic, UUID from, UUID to, Consumer<StoredMessage> each) throws InterruptedException {
         requireOpen();
-        ContentTopics.requireValid(topic);
+        requireTopic(topic);
         Objects.requireNonNull(to, "to");
         Objects.requireNonNull(each, "each");
         if (from != null && TimeOrderedIds.ORDER.compare(to, from) < 0) {
@@ -422,7 +422,7 @@ public abstract class BufferingContentStore implements ContentStore {
     public void publish(String topic, String... positions) {
         long past = System.currentTimeMillis();
         requireOpen();
-        ContentTopics.requireValid(topic);
+        requireTopic(topic);
         List<ContentStreamBuffer.Builder> buffers = takeBuffers(topic, positions);
         ContentStreamProducer producer = contentStream().producer(topic);
         for (ContentStreamBuffer.Builder bufferBuilder : buffers) {

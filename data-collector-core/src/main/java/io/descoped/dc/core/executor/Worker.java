@@ -3,7 +3,6 @@ package io.descoped.dc.core.executor;
 import io.descoped.dc.api.Processor;
 import io.descoped.dc.api.content.ContentStore;
 import io.descoped.dc.api.content.ContentStoreProvider;
-import io.descoped.dc.api.content.ContentTopics;
 import io.descoped.dc.api.ids.TimeOrderedIds;
 import io.descoped.dc.api.model.Specification;
 import io.descoped.dc.api.model.crawl.Crawl;
@@ -138,13 +137,14 @@ public class Worker {
      * @throws ParameterException when the default of a parameter cannot be evaluated, or the topic filled in is null
      *                            somewhere or is not a topic name
      */
-    public static String topic(Specification model, Map<String, String> parameters, Map<String, String> configuration) {
+    public static String topic(Specification model, Map<String, String> parameters, Map<String, String> configuration,
+                               ContentStore store) {
         SpecificationCheck check = SpecificationCheck.of(model, parameters);
         if (check.hasErrors()) {
             throw new PlanException(check.diagnostics());
         }
         Values values = Values.of(new ConfigurationMap(new LinkedHashMap<>(configuration)));
-        return filledTopic(model, values, parameterValues(model, values, parameters));
+        return requireTopicName(store, filledTopic(model, values, parameterValues(model, values, parameters)));
     }
 
     // the values of the parameters: those given, read as the types of their defaults, and the others' defaults, each
@@ -166,13 +166,19 @@ public class Worker {
         } catch (EvaluationException e) {
             throw new ParameterException(e.getMessage(), e);
         }
+        return topic;
+    }
+
+    // the topic a store takes, and so does its page topic, which a run writes too: the rule is the store's own. The
+    // message does not show the name, which may hold the values of the parameters
+    static String requireTopicName(ContentStore store, String topic) {
         try {
-            // a run also writes the topic's page topic, which is a topic name too
-            ContentTopics.requireValid(TopicState.pageTopic(topic));
-            return ContentTopics.requireValid(topic);
+            store.requireTopic(TopicState.pageTopic(topic));
+            return store.requireTopic(topic);
         } catch (IllegalArgumentException _) {
-            throw new ParameterException("The topic, filled in with the values of the parameters, is not a topic name:"
-                    + " 1 to 94 of A-Z a-z 0-9 _ . -, starting with a letter or a digit", null);
+            throw new ParameterException("The topic, filled in with the values of the parameters, is not a topic name"
+                    + " the content store takes, or its page topic (the topic with \"" + TopicState.pageTopic("")
+                    + "\" after it) is not", null);
         }
     }
 
@@ -843,11 +849,23 @@ public class Worker {
             Values read = Values.of(configurationMap).withSecrets(credentials);
             Map<String, Object> values = parameterValues(model, read, parameters);
             String runTopic = topicName != null ? topicName : filledTopic(model, read, values);
-            if (previous != null) {
-                requirePrevious(runTopic);
-            }
 
             boolean madeContentStore = contentStore();
+            try {
+                // the store's own rule decides what a topic name is
+                ContentStore store = services.get(ContentStore.class);
+                if (topicName == null) {
+                    requireTopicName(store, runTopic);
+                }
+                if (previous != null) {
+                    requirePrevious(store, runTopic);
+                }
+            } catch (RuntimeException e) {
+                if (madeContentStore) {
+                    services.get(ContentStore.class).close();
+                }
+                throw e;
+            }
 
             // the task's settings, or the configuration's defaults. A process step gets a new processor of its name,
             // created with the worker's services; the events are given when the run starts
@@ -871,18 +889,18 @@ public class Worker {
         }
 
         // the earlier topic of a recrawl: of a crawl, a topic name, and not the run's own; the message shows no name
-        private void requirePrevious(String runTopic) {
+        private void requirePrevious(ContentStore store, String runTopic) {
             if (model.functions().values().stream().noneMatch(Crawl.class::isInstance)) {
                 throw new ParameterException("The setting previous is a crawl's: the specification crawls nothing",
                         null);
             }
             try {
                 // the earlier crawl's page topic is read too, so it must be a topic name as well
-                ContentTopics.requireValid(TopicState.pageTopic(previous));
-                ContentTopics.requireValid(previous);
+                store.requireTopic(TopicState.pageTopic(previous));
+                store.requireTopic(previous);
             } catch (IllegalArgumentException _) {
-                throw new ParameterException("The setting previous is not a topic name: 1 to 94 of A-Z a-z 0-9 _ . -,"
-                        + " starting with a letter or a digit", null);
+                throw new ParameterException("The setting previous is not a topic name the content store takes, and its"
+                        + " page topic must be one too", null);
             }
             if (previous.equals(runTopic)) {
                 throw new ParameterException("The setting previous is the run's own topic: a recrawl writes a new"

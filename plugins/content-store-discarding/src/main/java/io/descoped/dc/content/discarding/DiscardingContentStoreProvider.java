@@ -2,7 +2,7 @@ package io.descoped.dc.content.discarding;
 
 import io.descoped.dc.api.content.ContentStore;
 import io.descoped.dc.api.content.ContentStoreProvider;
-import io.descoped.dc.api.content.ContentStoreLimits;
+import io.descoped.rawdata.api.spi.RawdataLimits;
 
 import java.util.HashSet;
 import java.util.Map;
@@ -10,7 +10,7 @@ import java.util.Set;
 
 /**
  * Creates the {@code discarding} content store. It requires no configuration; it reads the limits of a publish
- * ({@link ContentStoreLimits#MAX_POSITION_BYTES}, {@link ContentStoreLimits#MAX_PUBLISH_BYTES}) when they are set.
+ * ({@link RawdataLimits#MAX_POSITION_BYTES}, {@link RawdataLimits#MAX_PUBLISH_BYTES}, the rawdata client's) when they are set.
  */
 public class DiscardingContentStoreProvider implements ContentStoreProvider {
 
@@ -33,6 +33,6 @@ public class DiscardingContentStoreProvider implements ContentStoreProvider {
 
     @Override
     public ContentStore initialize(Map<String, String> configuration) {
-        return new DiscardingContentStore(ContentStoreLimits.of(configuration));
+        return new DiscardingContentStore(RawdataLimits.of(configuration));
     }
 }

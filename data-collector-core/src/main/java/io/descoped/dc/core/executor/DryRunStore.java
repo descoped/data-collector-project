@@ -152,9 +152,16 @@ final class DryRunStore implements ContentStore {
         // nothing is stored
     }
 
+    // nothing is stored, so no backend's rule applies: any name is a label
+    @Override
+    public boolean isTopic(String topic) {
+        return topic != null && !topic.isBlank();
+    }
+
+    // nothing is stored, so nothing is too long
     @Override
     public ContentStoreLimits limits() {
-        return ContentStoreLimits.DEFAULT;
+        return new ContentStoreLimits(Integer.MAX_VALUE, Integer.MAX_VALUE);
     }
 
     @Override
