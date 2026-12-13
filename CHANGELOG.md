@@ -828,6 +828,9 @@ A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2
 - `ContentStoreContract` reads a reopened store through the calls a resumed run makes (the last message of a topic and
   of its page topic, and the page topic read to a position), where the store keeps its last positions. A store whose
   `last` or `read` forgot what an earlier store wrote passed, and a restart then published positions again.
+- The test kit's `Capacity.burst(count, span, header)` challenges more than `count` requests within a `span` longer
+  than a second, as its Javadoc says. It kept the starts of only the last second, so spread-out requests were never
+  challenged.
 
 ### Security
 
