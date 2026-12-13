@@ -1,0 +1,47 @@
+# The setup postgres: the topics in PostgreSQL 18 (rawdata's provider postgres) instead of Avro files, and adminer to
+# look at them on http://localhost:8980 (system PostgreSQL, server postgres, user dc, password dc, database rawdata).
+# With compose.yaml: just up postgres. The database is kept in the volume postgres; just clean removes it.
+# For development only: the password is the one written here.
+services:
+
+  dc:
+    environment:
+      DC_rawdata.client.provider: postgres
+      DC_postgres.driver.host: postgres
+      DC_postgres.driver.port: "5432"
+      DC_postgres.driver.user: dc
+      DC_postgres.driver.password: dc
+      DC_postgres.driver.database: rawdata
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  # PostgreSQL stays at 18 (Renovate holds it there)
+  postgres:
+    image: postgres:18.7-alpine
+    environment:
+      POSTGRES_USER: dc
+      POSTGRES_PASSWORD: dc
+      POSTGRES_DB: rawdata
+    volumes:
+      - postgres:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "dc", "-d", "rawdata"]
+      start_period: 60s
+      start_interval: 1s
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  adminer:
+    image: adminer:6.3.2
+    ports:
+      - "127.0.0.1:${ADMINER_PORT:-8980}:8080"
+    environment:
+      ADMINER_DEFAULT_SERVER: postgres
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+volumes:
+  postgres:

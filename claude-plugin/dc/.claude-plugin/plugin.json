@@ -1,0 +1,11 @@
+{
+  "name": "dc",
+  "description": "Skills for Data Collector (dc): run it in Docker with compose, compose a specification in dc's language (api, crawl, journey, auth, connectors, jq, xpath, regex, css), check it, try one page, run it as a task and read what it collected, and operate the server.",
+  "author": {
+    "name": "Descoped"
+  },
+  "homepage": "https://dc.descoped.io/",
+  "repository": "https://github.com/descoped/data-collector-project",
+  "license": "Apache-2.0",
+  "keywords": ["data-collector", "dc", "crawler", "http", "specification", "docker-compose", "jq", "xpath"]
+}

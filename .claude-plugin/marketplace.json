@@ -1,0 +1,14 @@
+{
+  "name": "dc",
+  "owner": {
+    "name": "Descoped"
+  },
+  "description": "Agent skills for Data Collector (dc), the specification-driven HTTP crawler.",
+  "plugins": [
+    {
+      "name": "dc",
+      "source": "./claude-plugin/dc",
+      "description": "Skills that run dc in Docker on your machine, write specifications in dc's language, run them as tasks and operate the server."
+    }
+  ]
+}

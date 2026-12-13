@@ -1,0 +1,57 @@
+name: Claude Code plug-in
+
+# The plug-in dc of Claude Code (claude-plugin/dc, listed by .claude-plugin/marketplace.json) is installed without the
+# rest of this repository, so its documents, its compose files and its example specifications are copies, made by
+# claude-plugin/sync.py. This job fails when a copy is not what the script makes of its source: a pull request that
+# changes a document, the Acme stand-in or a compose file runs `python3 claude-plugin/sync.py` and commits the copies.
+# Nothing of the Maven build runs here, and CI does not run for a change of the plug-in alone.
+on:
+  push:
+    branches: [master]
+    paths:
+      - 'claude-plugin/**'
+      - '.claude-plugin/**'
+      - 'docs/**'
+      - 'plugins/*/docs/**'
+      - 'examples/compose/acme/**'
+      - 'examples/compose/crawl/crawl.dc'
+      - 'examples/compose/journey/journey.dc'
+      - 'data-collector-server/compose.yaml'
+      - 'data-collector-server/compose.acme.yaml'
+      - 'data-collector-server/compose.postgres.yaml'
+      - '.github/workflows/plugin.yml'
+  pull_request:
+    branches: [master]
+    paths:
+      - 'claude-plugin/**'
+      - '.claude-plugin/**'
+      - 'docs/**'
+      - 'plugins/*/docs/**'
+      - 'examples/compose/acme/**'
+      - 'examples/compose/crawl/crawl.dc'
+      - 'examples/compose/journey/journey.dc'
+      - 'data-collector-server/compose.yaml'
+      - 'data-collector-server/compose.acme.yaml'
+      - 'data-collector-server/compose.postgres.yaml'
+      - '.github/workflows/plugin.yml'
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: plugin-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  copies:
+    name: Plug-in copies
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - name: The copies are what the script makes of their sources
+        run: python3 -I claude-plugin/sync.py --check

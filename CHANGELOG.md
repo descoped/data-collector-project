@@ -517,6 +517,13 @@ A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2
 
 **Operating**
 
+- A plug-in for Claude Code, `dc`, with a marketplace of this repository (`.claude-plugin/marketplace.json`,
+  `claude-plugin/dc`): the skills `dc:start` (dc and its browser in Docker with compose, beside the Acme stand-in or with
+  PostgreSQL), `dc:specify` (compose, check and try a specification with the grammar of every feature at hand), `dc:run`
+  (run a task, read how it ended and what it stored) and `dc:operate` (configuration, secrets and their bindings, limits,
+  health, the integrity check). Its documents, compose files and examples are copies of this repository's, made by
+  `claude-plugin/sync.py` and checked by the workflow `plugin.yml`.
+
 - The rawdata provider `s3` (Amazon S3 and compatible stores), beside `filesystem`, `gcs` and `postgres`.
 - Secrets come from `mounted` files, Google Secret Manager, AWS Secrets Manager or a local file (`safe-configuration`).
 - `data.collector.http.contact` puts your address in dc's `User-Agent`. Set it for any crawl.

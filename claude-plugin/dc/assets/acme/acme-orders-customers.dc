@@ -1,0 +1,21 @@
+specification AcmeOrders "Every order of the Acme API, with its customer" {
+  uses api 1, jq 1
+  topic "acme-orders"
+
+  source "https://api.example.com" {
+    header accept = "application/json"
+  }
+
+  feed orders "/orders?page=${page}" {
+    start page = 1
+    items jq '.orders[]' key jq '.id' {
+      store order
+      call customer(id = jq '.customer')
+    }
+    next page = jq '.nextPage'
+  }
+
+  get customer(id) "/customers/${id}" {
+    store customer
+  }
+}

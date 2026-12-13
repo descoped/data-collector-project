@@ -1,0 +1,70 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A made-up OData $metadata of the Acme API, which Drafting from an API document (docs/user/drafts.md) drafts from
+     with the OData reader. The stand-in does not serve it: dc reads only the file it is given. -->
+<edmx:Edmx Version="4.01" xmlns:edmx="http://docs.oasis-open.org/odata/ns/edmx">
+  <edmx:Reference Uri="https://oasis-tcs.github.io/odata-vocabularies/vocabularies/Org.OData.Core.V1.xml">
+    <edmx:Include Namespace="Org.OData.Core.V1" Alias="Core"/>
+  </edmx:Reference>
+  <edmx:Reference Uri="https://oasis-tcs.github.io/odata-vocabularies/vocabularies/Org.OData.Capabilities.V1.xml">
+    <edmx:Include Namespace="Org.OData.Capabilities.V1" Alias="Capabilities"/>
+  </edmx:Reference>
+  <edmx:Reference Uri="https://oasis-tcs.github.io/odata-vocabularies/vocabularies/Org.OData.Authorization.V1.xml">
+    <edmx:Include Namespace="Org.OData.Authorization.V1" Alias="Auth"/>
+  </edmx:Reference>
+  <edmx:DataServices>
+    <Schema Namespace="example.acme" Alias="acme" xmlns="http://docs.oasis-open.org/odata/ns/edm">
+      <EntityType Name="Order">
+        <Key>
+          <PropertyRef Name="Id"/>
+        </Key>
+        <Property Name="Id" Type="Edm.String" Nullable="false"/>
+        <Property Name="Status" Type="Edm.String"/>
+        <Property Name="UpdatedAt" Type="Edm.DateTimeOffset" Nullable="false"/>
+        <NavigationProperty Name="Customer" Type="acme.Customer"/>
+      </EntityType>
+      <EntityType Name="Customer">
+        <Key>
+          <PropertyRef Name="Id"/>
+        </Key>
+        <Property Name="Id" Type="Edm.String" Nullable="false"/>
+        <Property Name="Segment" Type="Edm.String"/>
+      </EntityType>
+      <EntityContainer Name="Acme">
+        <EntitySet Name="Orders" EntityType="acme.Order">
+          <NavigationPropertyBinding Path="Customer" Target="Customers"/>
+          <Annotation Term="Capabilities.ChangeTracking">
+            <Record>
+              <PropertyValue Property="Supported" Bool="true"/>
+            </Record>
+          </Annotation>
+          <Annotation Term="Core.OptimisticConcurrency">
+            <Collection>
+              <PropertyPath>UpdatedAt</PropertyPath>
+            </Collection>
+          </Annotation>
+        </EntitySet>
+        <EntitySet Name="Customers" EntityType="acme.Customer"/>
+        <Annotation Term="Auth.SecuritySchemes">
+          <Collection>
+            <Record>
+              <PropertyValue Property="Authorization" String="AcmeLogin"/>
+              <PropertyValue Property="RequiredScopes">
+                <Collection>
+                  <String>orders:read</String>
+                </Collection>
+              </PropertyValue>
+            </Record>
+          </Collection>
+        </Annotation>
+        <Annotation Term="Auth.Authorizations">
+          <Collection>
+            <Record Type="Auth.OpenIDConnect">
+              <PropertyValue Property="Name" String="AcmeLogin"/>
+              <PropertyValue Property="IssuerUrl" String="https://login.example.com"/>
+            </Record>
+          </Collection>
+        </Annotation>
+      </EntityContainer>
+    </Schema>
+  </edmx:DataServices>
+</edmx:Edmx>

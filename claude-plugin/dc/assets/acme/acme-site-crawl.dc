@@ -1,0 +1,13 @@
+specification AcmeSite "Crawl the web site of Acme" {
+  uses api 1, crawl 1
+  topic "acme-site"
+
+  source "https://www.example.com"
+
+  crawl site "/" {
+    within "/"
+    sitemaps from robots
+    follow links to depth 2
+    keep html
+  }
+}

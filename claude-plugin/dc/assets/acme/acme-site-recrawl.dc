@@ -1,0 +1,14 @@
+specification AcmeSiteRecrawl "Crawl the web site of Acme again" {
+  uses api 1, crawl 1
+  topic "acme-site-${run}"
+  parameter run = "2"
+
+  source "https://www.example.com"
+
+  crawl site "/" {
+    within "/"
+    sitemaps from robots
+    follow links to depth 2
+    keep html
+  }
+}

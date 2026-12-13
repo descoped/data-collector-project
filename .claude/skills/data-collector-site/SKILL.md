@@ -160,4 +160,6 @@ Record each step's state in the dossier's site plan.
    stylesheet change that has not landed yet), at 1280 px and 390 px, light and dark. A table's
    left column does not wrap, and nothing scrolls sideways except a table or a figure in its own box. Playwright's
    `browser_run_code_unsafe` has no `require`: paste the script's function into the code and call it.
-8. The landing page measured with krantho's `measure.js` at 1657, 1280 and 820 px and a phone width, in light and dark.
+8. A change to a page of `docs/user`, `docs/language` or a plug-in's `docs` is copied into the Claude Code plug-in:
+   `python3 claude-plugin/sync.py`, committed with the page (the workflow `plugin.yml` fails otherwise).
+9. The landing page measured with krantho's `measure.js` at 1657, 1280 and 820 px and a phone width, in light and dark.

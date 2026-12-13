@@ -1,0 +1,45 @@
+{
+  "orders": [
+    {
+      "id": "A-1005",
+      "status": "paid",
+      "customer": "C-102",
+      "total": {
+        "amount": "195.00",
+        "currency": "EUR"
+      },
+      "updatedAt": "2026-11-05T09:05:00Z"
+    },
+    {
+      "id": "A-1006",
+      "status": "shipped",
+      "customer": "C-103",
+      "total": {
+        "amount": "32.00",
+        "currency": "EUR"
+      },
+      "updatedAt": "2026-11-06T09:18:00Z"
+    },
+    {
+      "id": "A-1007",
+      "status": "delivered",
+      "customer": "C-101",
+      "total": {
+        "amount": "69.00",
+        "currency": "EUR"
+      },
+      "updatedAt": "2026-11-07T09:31:00Z"
+    },
+    {
+      "id": "A-1008",
+      "status": "placed",
+      "customer": "C-102",
+      "total": {
+        "amount": "106.00",
+        "currency": "EUR"
+      },
+      "updatedAt": "2026-11-08T09:44:00Z"
+    }
+  ],
+  "nextPage": 3
+}

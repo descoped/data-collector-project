@@ -1,0 +1,49 @@
+# The setup acme: a stand-in for Acme, the made-up company the examples collect from (see ./acme/README.md).
+# With compose.yaml: scripts/dc-up.sh acme
+services:
+
+  dc:
+    environment:
+      # every request for the three origins goes to the stand-in; the manifest keeps the URL the text asked for
+      DC_data.collector.http.host-mapping: >-
+        https://api.example.com=http://acme;https://www.example.com=http://acme:8081;https://login.example.com=http://acme:8082
+      # each message of one topic as files: a folder for each position
+      DC_data.collector.dump.enabled: "true"
+      DC_data.collector.dump.topic: ${ACME_DUMP_TOPIC:-acme-orders}
+      DC_data.collector.dump.directory: /rawdata/dump
+      # the secrets of the runs: the client secret of the login of acme-orders-oauth.dc, a made-up one that the
+      # stand-in's token endpoint takes, which may go to the issuer https://login.example.com only
+      DC_data.collector.secrets.provider: mounted
+      DC_data.collector.secrets.mounted.directory: /run/secrets/acme
+      DC_data.collector.credentials.acme-client-secret.issuers: https://login.example.com
+    secrets:
+      - source: acme-client-secret
+        target: /run/secrets/acme/acme-client-secret
+    depends_on:
+      acme:
+        condition: service_healthy
+
+  acme:
+    image: nginx:1.30.8-alpine@sha256:8eb04fe3b385090e9aa02961f77398ad09b6bf33ab07f6669a5bb7acce22c0d3
+    volumes:
+      - ./acme/api:/srv/acme/api:ro
+      - ./acme/www:/srv/acme/www:ro
+      - ./acme/login:/srv/acme/login:ro
+      - ./acme/exports.js:/etc/nginx/acme/exports.js:ro
+      - ./acme/limits.js:/etc/nginx/acme/limits.js:ro
+      - ./acme/nginx.conf:/etc/nginx/nginx.conf:ro
+    ports:
+      - "127.0.0.1:${ACME_PORT:-9980}:80"
+      - "127.0.0.1:${ACME_WWW_PORT:-9981}:8081"
+      - "127.0.0.1:${ACME_LOGIN_PORT:-9982}:8082"
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1/orders?page=1"]
+      start_period: 30s
+      start_interval: 1s
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+secrets:
+  acme-client-secret:
+    file: ./acme/acme-client-secret
