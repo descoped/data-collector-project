@@ -299,7 +299,7 @@ the command line wins:
 | `GeneratedWalksTest` (integration tests) | `connector.walks` | 20 | 200 |
 | `GeneratedGrammarTest` (dsl-model) | `grammar.cases` | 20 | 200 |
 | `GeneratedDraftsTest` (dsl-model) | `draft.cases` | 20 | 200 |
-| `SharePointWalksTest` (`connector-sharepoint`) | `sharepoint.walks` | 10 | 100 |
+| `SharePointWalksTest` (sharepoint) | `sharepoint.walks` | 10 | 100 |
 
 The full counts are the tests' own defaults, so a test run from an IDE is full. Case n is made from the seed and n
 alone, so it is the same case in either tier: a case that fails in a full run runs again alone with its
