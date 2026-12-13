@@ -831,6 +831,9 @@ A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2
 - A resumed crawl no longer fetches the entries of its frontier that `robots.txt` now disallows. Each run reads the
   file anew and held only new links, sitemap entries and redirects to it, so the rest of a crawl was fetched from a
   site that had since disallowed it. Such an entry is one message with the new outcome `disallowed`, with no request.
+- A crawl beside its browser journey is checked as any crawl is. Its `fetch with` beside its login
+  (`fetch.credentials`), a `follow links in` region that does not compile and a name nothing sets passed the check
+  and the worker, and the run failed at the first page, after the person had logged in.
 
 ### Security
 
