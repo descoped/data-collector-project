@@ -525,12 +525,12 @@ public final class CrawlLoop implements StartRun {
             writer.document(slots.getFirst(), DOCUMENT, fetch.body(), fetch.info());
         }
         writer.done(slots.getFirst());
-        Links links = crawlRecord.links();
+        Links read = crawlRecord.links();
         rehearsal.crawled(new Rehearsal.Crawled(crawlRecord.entry().url(), crawlRecord.entry().depth(),
                 crawlRecord.outcome().label(), crawlRecord.status(), crawlRecord.kind(), crawlRecord.code(),
                 fetch.directives().noindex(), fetch.directives().nofollow(), crawlRecord.overridden(),
-                links == null ? null : links.total(),
-                links == null ? List.of() : links.listed().stream()
+                read == null ? null : read.total(),
+                read == null ? List.of() : read.listed().stream()
                         .map(link -> new Rehearsal.Crawled.Link(link.url(), link.fate().label())).toList()));
     }
 
