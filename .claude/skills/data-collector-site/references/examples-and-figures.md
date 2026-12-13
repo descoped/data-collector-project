@@ -49,18 +49,22 @@ data.
 Every command and request a page shows was run, and the answer shown is the answer it gave. An example host does not
 answer, so the docs run against a stand-in:
 
-- **The Acme stand-in** is a small service in `examples/compose/` that answers as `api.example.com` and
-  `www.example.com` would: an orders feed in pages, an export job, a login. It is served beside dc in the compose
-  setup, which points the example origins at it (`data.collector.http.host-mapping`; a mapped origin passes the
-  address guard without being resolved, so no address needs allowing). The specification keeps
-  `https://api.example.com`, so what the reader sees is what they would write.
+- **The Acme stand-in** is `examples/compose/acme/` (nginx serving files, with its README), started beside dc by
+  `just up acme` (`data-collector-server/compose.acme.yaml`). It answers as `api.example.com` would: the orders feed
+  in three pages and the customers. The setup points the origin at it (`data.collector.http.host-mapping`; a mapped
+  origin passes the address guard without being resolved, so no address needs allowing). The specification keeps
+  `https://api.example.com`, so what the reader sees is what they would write. Its specifications are files there,
+  and a page shows them byte for byte.
 - **Getting started runs against it,** and so does every guide that shows an answer. A reader can repeat each step on
-  their own machine.
+  their own machine. When a guide needs more of Acme (a login at `login.example.com`, an export job, the web site at
+  `www.example.com` for a crawl), add it to the stand-in first, then write the page from what it answers.
 - **A page that shows output** names the command that made it, once, and links to "How the examples were run" in
   Getting started for the rest.
-- **Not finished:** the stand-in does not exist yet. It is the first piece of the upgrade
-  ([SKILL.md](../SKILL.md#how-to-work)). Until it exists, an output is taken from a run of the test kit against a
-  simulated source that answers as the stand-in will.
+- **Real output, shown honestly:** an answer is shown as it was printed. Leave out what would mislead or go stale,
+  with a command that does it in plain sight (`jq 'map(.metadata)'`) or a sentence that says what was left out:
+  headers such as `Date` and `Connection`, and fields that carry dc's own version (`User-Agent: data-collector/...`),
+  since a page names no version of dc. Validators such as `etag` and `last-modified` differ from run to run; say so
+  once, in "How the examples were run".
 
 ## Checked examples
 
@@ -77,7 +81,11 @@ and the landing page is read by a test, the way `SpecificationTexts` holds a col
   that reading it gives that code.
 - **Not finished:** the test does not exist yet. Today only `FormatterTest` (core.md's formatting example) and
   `JourneyExampleTest` (journey.md's journey by requests) read blocks of the docs. The test comes with the upgrade, in
-  data-collector-core, next to `LanguageDocumentsTest`.
+  data-collector-core, next to `LanguageDocumentsTest`. Until then, check each block by hand: the server's check
+  command (`CheckSpecifications`, as `just check` runs it) for whether it reads and passes, and the formatter
+  (`SpecificationFormatter` of data-collector-dsl) for its layout, since the check command does not look at layout. A
+  fragment is checked inside a whole text that adds what it lacks; a `store` needs an `items` step around it, or the
+  check refuses it (`check.store-outside-items`).
 
 Other examples are checked the same way where they can be: a `console` session is copied from a real run; a JSON
 answer is the answer the server gave, trimmed only where a comment or the text says so.
@@ -95,10 +103,11 @@ long meanings, it gets in the way.
 - **Why keys wrap on the site today:** the stylesheet lets inline code break at any character (`.prose :not(pre) >
   code { overflow-wrap: anywhere }` in `site/app/globals.css`). The browser then gives a code-only column almost no
   width and hands the rest to the column of sentences, so a key breaks mid-word whatever the page does. The fix is in
-  the stylesheet, not in each page: keep the first column's code whole (`.prose td:first-child code { overflow-wrap:
-  normal; white-space: nowrap; }`), and let a table too wide for a phone scroll in its own box, which the stylesheet
-  already allows. It is part of the ground work ([SKILL.md](../SKILL.md#how-to-work)). Until it lands, a page cannot
-  be measured as passing, however short its keys.
+  the stylesheet, not in each page: keep the first column whole, the cell and its code both (`.prose :is(th,
+  td):first-child, .prose :is(th, td):first-child code { white-space: nowrap; overflow-wrap: normal; }`), or a
+  plain-text key or a key of several code spans still wraps; and let a table too wide for a phone scroll in its own
+  box, which the stylesheet already allows. It is part of the ground work ([SKILL.md](../SKILL.md#how-to-work)). Until
+  it lands, a page cannot be measured as passing, however short its keys.
 - **Long keys are shortened by their group.** A configuration key such as `data.collector.http.max-body-bytes` sits
   under a heading for `data.collector.http.*` and appears in the table as `max-body-bytes`. The full key is in the
   heading and in the text, so a search still finds it.
@@ -143,6 +152,9 @@ and dark, on the site and on GitHub.
 - **Readable:** the `viewBox` is about 720 units wide, the text column's width. Text is at least 13 units, labels are
   one to four words, and meaning is never carried by colour alone. Contrast is 4.5:1 for text and 3:1 for lines in
   both themes.
+- **On a phone:** the site scales a figure to the screen, so a figure of 720 units shows its text at about 9 px at
+  390 px. Keep a figure to three columns at most, or lay it out top to bottom, and check it at 390 px. Keep the
+  top-right corner clear: the site's Enlarge button sits there.
 - **Plain:** boxes, arrows and words. No shadows, no gradients, no icons that need explaining, no paragraphs inside
   the figure.
 

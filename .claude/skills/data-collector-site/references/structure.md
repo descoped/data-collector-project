@@ -4,8 +4,10 @@ Which pages exist, in what order a reader meets them, and which page is the home
 that a reader never needs a page they have not reached yet: the model first, then one result, then the tasks, then the
 reference.
 
-This is the target. The dossier's `docs-audit-2026-12-13.md` says how far each page is from it. A page may be added,
-merged or renamed when the dry run shows the need; record that change here.
+This is the target. Until a page is renamed or made, its current title and file stand (today "Writing a specification"
+for `specifications.md`; `overview.md` does not exist yet, so its `order` stays free). The dossier's
+`docs-audit-2026-12-13.md` says how far each page is from it. A page may be added, merged or renamed when the dry run
+shows the need; record that change here.
 
 ## Contents
 
