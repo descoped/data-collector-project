@@ -476,11 +476,12 @@ Each server that holds a lease is owed a small floor of every budget: a sixtieth
 left among the servers and one more, if that is less. The servers that renew leave those units free, so a server that
 starts, or has been idle, can send its first requests at once, without waiting for a busy server to give units back.
 
-An allotment is at most what the budget allows on average in two lease periods, plus a sixtieth of it, or more when
-one request costs more. What is left is divided by what each server wants. An idle server keeps its floor until its
-gate is dropped after `data.collector.limits.idle`, so with k idle servers a busy one holds about the units left less
-k + 1 floors. With 600 units a minute and 20 servers, 19 of them idle, each floor is 10 units, and the busy server has
-about 400 of the 600. A budget too small for a floor for each server goes to the servers that renew first.
+The allotments of all the servers together are at most what the budget allows on average in two lease periods, plus a
+sixtieth of it, or more when one request costs more. What is left of that is divided by what each server wants. An
+idle server keeps its floor until its gate is dropped after `data.collector.limits.idle`, so with k idle servers a
+busy one holds about the units left of that less k + 1 floors. With 600 units a minute and 20 servers, 19 of them
+idle, the servers hold 210 units together and each floor is 10, so the busy server has 10 of the 600, and renews as
+often as it spends them. A budget too small for a floor for each server goes to the servers that renew first.
 
 What a server spent reaches the store at its renewal. A request whose allotment is spent waits for a renewal, which
 comes about a second after the last, and for the units within `data.collector.limits.budget-wait`.
@@ -542,7 +543,9 @@ $ curl -s -H "Authorization: Bearer $DC_TOKEN" "$DC/limits/api.example.com" \
 ```
 
 The last renewal granted this server 19 units, and it has spent 4 of them. The store has counted 15 units spent by
-both servers, the other server holds 2, and 24 are free for the next renewal. Read it in this order:
+both servers, and the other server holds 2. The 24 left are not counted and not held, but a renewal grants only up to
+21 units to all the servers together (two lease periods of the budget's rate, and a burst), which the two allotments
+already hold, so no renewal can raise the units the servers hold together. Read it in this order:
 
 1. **`allotment.left` is above 0.** The server does not wait for units. Look at `waiting`, `limit` and `share` for
    the requests at once, and at `block` and `pauseMillis`.
@@ -552,7 +555,9 @@ both servers, the other server holds 2, and 24 are free for the next renewal. Re
    the store, the section `host-state-store` of `/health`, and the warnings in the log.
 3. **`allotment.left` is 0, and the lease is live.** The server spent what it was granted, or was granted none. A
    server granted less than its floor is on a budget with no unit left to give: spent, held, or all in the
-   allotments. `store.unallotted` is what a renewal may grant; at 0 the units are held. `store.counted` is what every
+   allotments. `store.unallotted` is what the count and the allotments leave of the budget; a renewal grants from it
+   only up to the cap of two lease periods for all servers together, so a server with `allotment.left` 0 can wait
+   although `store.unallotted` is above 0, and at 0 the units are held. `store.counted` is what every
    server spent in the window, and `store.othersGranted` what the other servers hold now. A budget that `counted` has
    used up renews as `renewsInMillis` says. One the others hold is divided again at their next renewals, so a server
    that spends nothing gives its part up, down to its floor, within a few lease periods.

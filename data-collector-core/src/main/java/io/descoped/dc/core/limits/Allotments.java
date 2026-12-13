@@ -36,11 +36,11 @@ import java.util.Map;
  * kept one and the reported one. Then the instance is granted its allotment of each budget it declares: what is left
  * (the budget, less the count, less the live allotments of the others) divided max-min fairly by what each instance
  * wants ({@link Leases#divide}; what none wants goes to the instance that renews), each grant at most the budget's mean
- * rate for two lease periods and a burst (so the instances together spend evenly), or what one attempt needs when that
- * is more. An instance whose first attempt waits for more units than are free of a budget is granted none of any, and
- * one whose fair part is less than that attempt needs is granted what it needs when that is free: a part too small to
- * start an attempt is of no use to it, and of use to the others. So in every window the count and every live allotment
- * never pass the budget.
+ * rate for two lease periods and a burst, counted over every live allotment together, not one instance's (so the
+ * instances together spend evenly), or what one attempt needs when that is more. An instance whose first attempt waits
+ * for more units than are free of a budget is granted none of any, and one whose fair part is less than that attempt
+ * needs is granted what it needs when that is free: a part too small to start an attempt is of no use to it, and of
+ * use to the others. So in every window the count and every live allotment never pass the budget.
  * <p>
  * <b>The owed part.</b> Units that no instance holds are what an instance that gets work can start on at once, whoever
  * renews next: so every live lease is owed a part of each budget it declares (the operator's documents call it the
@@ -52,8 +52,9 @@ import java.util.Map;
  * A renewal never takes the instance's own owed part, or what its first attempt needs, from itself, and never grants
  * past what the others' allotments leave free: a budget too small for an owed part for each is granted as before, to
  * the instances that renew first. A lease holds its owed part while it lives, idle or not (until its gate is dropped
- * after {@code data.collector.limits.idle}), so with k idle leases a busy instance holds about the units left less
- * k + 1 owed parts, which are each at most an equal part of them among k + 2.
+ * after {@code data.collector.limits.idle}), so with k idle leases a busy instance holds about what that cap leaves
+ * (two lease periods of mean rate and a burst, for all instances together) less k + 1 owed parts, which are each at
+ * most an equal part of it among k + 2.
  * <p>
  * <b>A release</b> ({@link #release}): what the instance spent is added and its lease dropped, its allotment's unspent
  * units free for the others at once.

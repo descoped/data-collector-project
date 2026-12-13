@@ -826,6 +826,9 @@ A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2
 - An outage of a shared store of host state no longer raises a server whose share of a host was nothing to one request
   at once. With more servers than a host's `at most n at once`, the servers together sent more than the cap while the
   store could not be reached.
+- The documents of the units a server gets on a shared store no longer say that a busy server holds most of the budget
+  or that `store.unallotted` is what a renewal may grant: the allotments of all servers together are at most two lease
+  periods of the budget's rate and a burst.
 
 ### Security
 
