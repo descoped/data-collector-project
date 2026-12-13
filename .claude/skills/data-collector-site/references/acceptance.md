@@ -77,7 +77,8 @@ you have looked at it in the browser. The owner reviews it once it is published.
   to the guide and the reference. On Concepts, the table of the collection modes comes right after "what dc is", in the
   first screens of the page.
 - **Reference:** every entry has the same shape (meaning, syntax, example, rules, codes). The generated tables match
-  the code (`LanguageDocumentsTest`). A reader finds a word from the page's outline in seconds.
+  the code (`LanguageDocumentsTest`). A reader finds a word from the page's outline in seconds. A page of a feature
+  of the language opens with `## An example` and then `## Grammar` ([structure.md](structure.md#a-page-of-a-feature)).
 
 ## Every section
 
@@ -121,4 +122,5 @@ you have looked at it in the browser. The owner reviews it once it is published.
 | Figures: title, description, role (16) | `scripts/check-docs.py` (reads each SVG of `docs/*/images`) |
 | Links and anchors (17) | `check-md.py`, `pnpm check-links` |
 | Generated tables (reference) | `LanguageDocumentsTest` and the plug-ins' documents tests |
+| A page of a feature: an example, then the grammar | `GrammarTest` (data-collector-dsl) |
 | Truth, order, one kind, no duplication (1 to 5, 14) | a reviewer, with the audit and the homes table |

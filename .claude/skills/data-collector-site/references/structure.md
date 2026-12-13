@@ -55,13 +55,40 @@ In reading order:
 
 `README.md` (what a feature is, how the language is governed), then `core.md`, `api.md`, `crawl.md`, `journey.md`,
 `auth.md`, `jq.md`, `xpath.md`, `regex.md`. Reference pages: their tables are generated, their prose is short, and
-each example is fictional and checked.
+each example is fictional and checked. Each has the shape of [a page of a feature](#a-page-of-a-feature).
 
 ### Extension languages (`docs/extensions/README.md` and `plugins/*/docs/*.md`)
 
 What an extension language is, then each plug-in's reference (today `browser 1`, `css 1`, `sharepoint 1`), shown
 from the plug-in's own folder. A reference of a product-bound plug-in, such as SharePoint, may name the product's
-real hosts. Its examples still use a fictional tenant.
+real hosts. Its examples still use a fictional tenant. Each reference has the shape of
+[a page of a feature](#a-page-of-a-feature), and so has the plug-in template's (`examples/plugin-template/docs`).
+
+### A page of a feature
+
+Every page of a feature of the language, built-in or an extension, has one shape (owner's decision, 2026-12-13: "each
+language dcl must have example of use, and grammar must be documented. Consistently."):
+
+1. **The title** (`# <feature> <version>: <what it is>`), the generated table `about`, and a short opening: what the
+   feature is, when to use it, and the `uses` line that names it.
+2. **`## An example`**, the first section: a whole specification that uses the feature, as a reader would write it,
+   on the Acme hosts (`api.example.com`, `www.example.com`, `login.example.com`; a product-bound plug-in's real
+   service with a made-up tenant). A query language's example is a text whose queries are in that language. Then a
+   few sentences on what it does. A page may show its output from the Acme stand-in (`just up acme`), and says where a
+   text that the stand-in cannot run is run instead. A page whose example is a file of `examples/compose/acme/` or a
+   module's `specs/` names the file.
+3. **`## Grammar`**, the second section: the feature's productions in the notation of the core's grammar
+   (`docs/language/core.md#grammar`), in an `ebnf` block, then what the names in them are and which feature owns
+   each. The grammar of a query language, a fetcher or a connector writes each of its words, and each word it takes,
+   as one alternative, token for token as the "Written" column of its generated words table.
+4. **Then the page's other sections:** its rules, what it does when a text runs, its mistakes, and at the end its
+   generated tables of words and codes.
+
+`GrammarTest` (data-collector-dsl) holds the shape of every page that has a generated `about` table, in
+`docs/language`, in `plugins/*/docs` and in the template's `docs`: the first two `##` headings are `An example`, with
+a `dc` block, and `Grammar`. For a query language, a fetcher or a connector it also holds the grammar to the words
+table: a word the tables change fails the test until the grammar is changed with it. `DocsExamplesTest` checks the
+example as every `dc` block is checked.
 
 ### Collectors (`collectors/README.md` and `collectors/<name>/README.md`)
 

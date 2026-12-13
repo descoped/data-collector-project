@@ -26,22 +26,48 @@ for crawls of such sites. What changes in a crawl with the browser is in the gui
 the browsers beside dc is in [Operations](../../../docs/user/operations.md#the-browsers).
 
 The fetcher is a [plug-in](../../../docs/glossary.md#plug-in) that the server image ships. A text that uses it names it
-on its `uses` line, as in `uses api 1, crawl 1, browser 1`, and names it where a request or a crawl is fetched:
+on its `uses` line, as in `uses api 1, crawl 1, browser 1`, and names it where a request or a crawl is fetched.
 
-<!-- fragment -->
+## An example
+
+This specification crawls the Acme web site and renders each HTML page in the browser before dc reads its links:
+
 ```dc
-crawl site "/" {
-  fetch with browser(wait = 'networkidle', selector = 'main a')
-  within "/"
-  follow links to depth 2
+specification AcmeSiteRendered "The web site of Acme, rendered in a browser" {
+  uses api 1, crawl 1, browser 1
+  topic "acme-site-rendered"
+
+  source "https://www.example.com" {
+    limits {
+      at most 4 at once
+    }
+  }
+
+  crawl site "/" {
+    fetch with browser(wait = 'networkidle', selector = 'main a')
+    within "/"
+    sitemaps from robots
+    follow links to depth 2
+    keep html
+  }
 }
 ```
 
+The crawl starts at `/` and follows the links of each page to depth 2, within the site. Each page is asked for with
+`HEAD` first, and an HTML page is fetched through the browser, which takes it when no request of the page has been open
+for half a second and the page has a link in its `main` element. The links dc follows are those of the rendered page.
+
 `fetch with` is a word of [`api 1`](../../../docs/language/api.md#fetchers), which a request, a feed and a crawl
 ([crawl 1](../../../docs/language/crawl.md#fetch-with)) take. A journey opens its browser session through the same
-fetcher, with `engine = 'chromium'` ([journey 1](../../../docs/language/journey.md#the-fetcher-of-a-journey)).
+fetcher, with `engine = 'chromium'` ([journey 1](../../../docs/language/journey.md#the-fetcher-of-a-journey)). The
+Acme stand-in cannot run this text: it answers dc's own requests, and a browser would ask the internet.
+`examples/compose/crawl` crawls a small site through the browser, and
+[Crawling](../../../docs/user/crawling.md#a-crawl-through-the-browser) shows its run.
 
 ## Grammar
+
+In the notation of [the core's grammar](../../../docs/language/core.md#grammar). `browser 1` gives the name and the
+options that follow `fetch with` in [`api`'s `fetch`](../../../docs/language/api.md#grammar):
 
 ```ebnf
 fetcher    = "browser" "(" [ fetch-option { "," fetch-option } ] ")" ;

@@ -209,6 +209,10 @@ and its codes. Such a table stands between a line `<!-- generated NAME -->` and 
 and is never edited by hand. dc's tests fail when a document and the tables differ.
 [The language in code](../developer/language.md) tells how a feature is changed and its documents written again.
 
+Every document of a feature, a plug-in's too, has the same two sections first, after a short opening: "An example", a
+whole specification that uses the feature, and then "Grammar", its productions in the notation of
+[the core's grammar](core.md#grammar).
+
 A word's "Written" column uses the notation of [the core's grammar](core.md#grammar). Its "Rules" column says
 whether the word is required, whether it stands once in its block, which words it excludes, its default, and the
 version it came in when that is not the feature's first.
