@@ -167,5 +167,5 @@ current from run to run, with where each entry came from.
 ## When it does not
 
 Data Collector stores what a source gives and converts nothing, so splitting, cleaning and embedding the data is the
-next step, and yours. Its first release is still to come, and embedding it or writing a plug-in takes JDK
-27.
+next step, and yours. Its first release is still to come, and embedding it or writing a plug-in takes
+JDK 27.
