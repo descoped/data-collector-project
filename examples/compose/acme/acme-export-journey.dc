@@ -1,0 +1,25 @@
+specification AcmeExport "Export the orders of the Acme API and collect the file" {
+  uses api 1, journey 1, jq 1
+  topic "acme-export"
+
+  source "https://api.example.com"
+
+  journey export {
+    post "/exports" {
+      accept 202
+      next exportId = jq '.id'
+    }
+    get "/exports/${exportId}" {
+      next file = jq '.file'
+      wait for jq '.status' = jq '"done"' every 1s up to 1m
+    }
+    restart when status 404
+    call orders(file = file)
+  }
+
+  get orders(file) "${file}" {
+    items json-items key jq '.id' {
+      store order
+    }
+  }
+}
