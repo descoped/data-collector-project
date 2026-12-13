@@ -69,6 +69,11 @@ text `data-collector-server/src/test/resources/page-test.dc` are read by the tes
 data-collector-dsl-model and data-collector-core (each finds the repository root by
 `.mvn/wrapper/maven-wrapper.properties`), and core runs its golden runs from them, so a change that breaks one fails
 the build. The specifications of a collector are in `collectors/<name>/specs`, which only the collector's tests read.
+`claude-plugin/dc` is the plug-in `dc` of Claude Code (four skills, scripts, and copies of the documents, the Acme
+stand-in and the compose files, which `claude-plugin/sync.py` makes and the workflow `plugin.yml` checks; never edit
+`claude-plugin/dc/docs` or `assets` by hand), and `.claude-plugin/marketplace.json` lists it. A change to a user document, the
+Acme stand-in or a compose file runs `python3 claude-plugin/sync.py` and commits the copies. It is in `claude-plugin/`, not
+`plugins/`, which is dc's own plug-ins. `claude plugin validate .` checks both.
 `CHANGELOG.md` (Keep a Changelog) records every user-visible change: a pull request that changes behaviour,
 configuration, the image or the API adds its entry under the unreleased version. Documentation that a change makes
 wrong is updated in the same pull request.

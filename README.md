@@ -52,6 +52,21 @@ The documentation is at https://dc.descoped.io and in [`docs/`](docs/README.md).
 [docs home](docs/README.md) maps every page by task; [`examples/`](examples/README.md) has the compose setups, the
 plug-in template and the embedding example, and [the changelog](CHANGELOG.md) what changed.
 
+## Use dc with Claude Code
+
+The repository is also a Claude Code marketplace. Its plug-in `dc` has four skills: run dc in Docker with compose
+(`dc:start`), write a specification and check it (`dc:specify`, which knows the grammar of every feature of the
+language), run it as a task and read what it collected (`dc:run`), and operate the server (`dc:operate`). It brings dc's
+documentation, the Acme stand-in and the compose files with it, so it works without a checkout of this repository.
+
+```sh
+claude plugin marketplace add descoped/data-collector-project
+claude plugin install dc@dc
+```
+
+[`claude-plugin/dc`](claude-plugin/dc/README.md) tells what is in it. Until dc is released its image is not on Docker Hub:
+build it with `just image` and point the plug-in's scripts at it with `DC_IMAGE=data-collector:regular`.
+
 ## Modules
 
 Every module has one version, under the Maven group `io.descoped.dc`. A release is the jars on

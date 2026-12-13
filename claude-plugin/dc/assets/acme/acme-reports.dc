@@ -1,0 +1,24 @@
+specification AcmeReports "The daily reports of the Acme API, with the partner of each" {
+  uses api 1, jq 1
+  topic "acme-reports"
+
+  source "https://api.example.com" {
+    header accept = "application/json"
+
+    limits {
+      at most 4 at once
+      blocked when status 451
+    }
+  }
+
+  get reports "/reports" {
+    items jq '.reports[]' key jq '.id' {
+      store report
+      call partner(id = jq '.partner')
+    }
+  }
+
+  get partner(id) "/partners/${id}" {
+    store partner
+  }
+}
