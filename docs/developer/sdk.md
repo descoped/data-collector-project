@@ -61,9 +61,9 @@ flowchart BT
 Every artifact has the group `io.descoped.dc`, and every module of the reactor has one version. A plug-in or an
 application builds against one version of dc, and every artifact it uses has that version.
 
-No jar of dc is released. CI publishes SNAPSHOTs to <https://maven.descoped.io/> ([The build](build.md#snapshots)).
-How released versions of the libraries will be distributed is not decided yet. A release of dc is the server image,
-`descoped/data-collector` on Docker Hub, which holds the server and every plug-in of `plugins/`
+Released versions are on <https://maven.descoped.io/releases/>, and SNAPSHOTs, from CI, on
+<https://maven.descoped.io/> ([The build](build.md#snapshots)). dc is not on Maven Central. The server and every
+plug-in of `plugins/` run from the image, `descoped/data-collector` on Docker Hub
 ([Running dc](../user/operations.md#the-image)).
 
 ### The SDK's artifacts
@@ -91,7 +91,7 @@ whether they are stable, and no test holds their signatures. The test kit's pack
 
 ### The plug-ins' artifacts
 
-The plug-ins of this repository are published as SNAPSHOTs too. The BOM does not manage them, so a project gives
+The plug-ins of this repository are published too. The BOM does not manage them, so a project gives
 their version itself. Each exports nothing and is found as a provider.
 
 | Artifact | What it gives |
@@ -104,12 +104,20 @@ their version itself. Each exports nothing and is found as a provider.
 | `data-collector-apidoc-odata` | the OData reader of API documents, `odata` |
 | `data-collector-apidoc-openapi` | the OpenAPI reader of API documents, `openapi` |
 
-The server, `data-collector-server`, is no part of the SDK. It reaches users only in the image.
+The server, `data-collector-server`, is no part of the SDK. Its jar is published with the others, and it runs
+from the image.
 
 ## Depending on the SDK
 
 A project that builds on dc adds Descoped's repository, imports the BOM and names each artifact without a version.
-This is the POM of the plug-in template, `examples/plugin-template`:
+Anyone can read the two repositories without credentials:
+
+- **Releases**, `X.Y.Z`, at <https://maven.descoped.io/releases/>. A version there never changes
+  ([Releasing](../releasing.md)).
+- **SNAPSHOTs** at <https://maven.descoped.io/>: `X.Y.Z-SNAPSHOT` on every push to `master`, and
+  `X.Y.Z-<branch>-SNAPSHOT` on a run started by hand on another branch ([The build](build.md#snapshots)).
+
+This is the POM of the plug-in template, `examples/plugin-template`, which builds against a SNAPSHOT:
 
 ```xml
 <properties>
@@ -157,8 +165,21 @@ This is the POM of the plug-in template, `examples/plugin-template`:
 </dependencies>
 ```
 
-Use the repository id `descoped-snapshots-public`, as dc's own POM does. In CI the id `descoped-snapshots` holds the
-publishing token, and Maven sends a repository the credentials that a `settings.xml` keeps for its id.
+To build against a release, add the repository of releases beside it, or in its place:
+
+```xml
+<repository>
+    <id>descoped-releases-public</id>
+    <url>https://maven.descoped.io/releases/</url>
+    <snapshots>
+        <enabled>false</enabled>
+    </snapshots>
+</repository>
+```
+
+Use the ids `descoped-releases-public` and `descoped-snapshots-public`. In CI the ids `descoped-releases` and
+`descoped-snapshots` hold the publishing tokens, and Maven sends a repository the credentials that a `settings.xml`
+keeps for its id.
 
 - **A plug-in** depends on the API and, in its tests, on the kit. A plug-in whose tests run no specification may take
   `data-collector-testkit-base` instead.

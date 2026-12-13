@@ -14,9 +14,12 @@ gives is in [What's new](whats-new.md).
 
 ## Next
 
-- **The first release.** dc is built from this repository and runs, but no release is out: there is no image on
-  Docker Hub, and you build it yourself ([Getting started](user/getting-started.md)). A release is the server image
-  on Docker Hub, in three variants for amd64 and arm64 ([Releasing](releasing.md)).
+These come first.
+
+- **The first release.** dc is built from this repository and runs, but no release is out. There is no image on
+  Docker Hub, so you build it yourself ([Getting started](user/getting-started.md)). A release is the server image on
+  Docker Hub, in three variants for amd64 and arm64, and dc's jars on `https://maven.descoped.io/releases/`
+  ([Releasing](releasing.md)).
 - **Keys in guarded memory while they sign.** Every other secret stays in guarded memory until dc uses it. Today a
   signing key (`client key`, a signer's `key`) is parsed on the Java heap for each signature, the DPoP key is made on
   the heap for the run, and the private key of a client certificate is on the heap for as long as the worker
@@ -27,20 +30,21 @@ gives is in [What's new](whats-new.md).
 
 ## Later
 
+These come after the items above.
+
 - **Runs on a schedule.** The server runs a task only when it is asked to, with `PUT /tasks`
-  ([The REST API](user/rest-api.md#start-a-task)). A scheduler would start a specification at the times it is given,
+  ([Start a task](user/rest-api.md#start-a-task)). A scheduler would start a specification at the times it is given,
   one task per topic as now.
 - **The VS Code extension on a marketplace.** CI builds the extension as a file that you install by hand
   ([Editing in VS Code](user/specifications.md#editing-in-vs-code)). It is to be published once dc is released.
 
 ## To be evaluated
 
-- **How the SDK's jars are released.** The SDK's jars (the plug-in API, the language, the engine, the test kit and
-  the BOM) are SNAPSHOTs on maven.descoped.io ([The SDK](developer/sdk.md#the-artifacts)). A release is the server
-  image alone, and how released versions of the jars reach those who build plug-ins or embed dc is not decided.
-- **What a real tenant answers.** The connector `sharepoint 1` and the collector of Confluence Cloud are written from
-  Microsoft's and Atlassian's public documentation and tested against simulators. Where the documentation is silent,
-  each says what it does until a tenant answers: the connector's
+These need an answer that only a real source gives.
+
+- **What a real tenant answers.** The connector `sharepoint 1` and one collector are written from their vendors'
+  public documentation and tested against simulators. Where that documentation is silent, each says what it does
+  until a tenant answers: the connector's
   [open questions](../plugins/connector-sharepoint/docs/sharepoint.md#open-questions), and the items to verify in the
   [Confluence collector](../collectors/confluence/README.md), whose later runs are not to be relied on before two of
   them are answered.

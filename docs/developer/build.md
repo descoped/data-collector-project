@@ -18,8 +18,9 @@ The build makes every module of dc from one repository, with one version, on one
 named module with every compiler warning as an error. It runs the tests against sources simulated on localhost. It
 puts together the jars the server image is made of.
 
-A build publishes nothing. CI publishes the SNAPSHOTs ([SNAPSHOTs](#snapshots)), `release.yml` publishes a release,
-and `pages.yml` publishes the documentation site.
+A build publishes nothing. CI publishes the SNAPSHOTs ([SNAPSHOTs](#snapshots)), `release.yml` publishes a release
+(the jars on <https://maven.descoped.io/releases/> and the images on Docker Hub), and `pages.yml` publishes the
+documentation site.
 
 ## What is needed
 
@@ -61,7 +62,7 @@ DSL, the DSL model, the test kit's base, the simulators, the server base, testut
 and the coverage. The integration tests come after every module of dc, so they have each one on their class path, and
 `SdkBoundaryTest` runs there.
 
-Every module is published as a SNAPSHOT, except the simulators, the collectors, the integration tests and the
+Every module is published, as SNAPSHOTs and in releases, except the simulators, the collectors, the integration tests and the
 coverage, which set `maven.deploy.skip`. The collectors have their own parent, `collectors/pom.xml`. It gives them
 their group, `io.descoped.dc.collectors`, and nothing else: each collector declares its own dependencies.
 
@@ -616,13 +617,16 @@ Otherwise it takes short-lived AWS credentials by OpenID Connect, for the role t
 ```
 
 The account and the endpoint are never written in the repository. `-DaltSnapshotDeploymentRepository` applies to
-SNAPSHOTs only, and **the POM has no `<distributionManagement>`**, so a release version has nowhere to deploy to and
-fails. Never add one.
+SNAPSHOTs only, and **the POM has no `<distributionManagement>`**, so this job cannot deploy a release version. Never
+add one: a release deploys only from `release.yml`, with a target for release versions only.
 
 ## How a release is made
 
-A release is the server's images on Docker Hub and a release on GitHub, made only on the owner's word. No jar is
-released. [Releasing](../releasing.md) has the steps.
+A release, `X.Y.Z`, is made only on the owner's word, from `master`, by `release.yml`. It deploys the modules that
+are published to Descoped's CodeArtifact repository `maven-releases` (read at <https://maven.descoped.io/releases/>,
+never Maven Central), pushes the server's images to Docker Hub, and makes a release on GitHub. Its deploy is the one
+of [SNAPSHOTs](#snapshots), with the role of the organisation secret `CODEARTIFACT_RELEASES_ROLE_ARN` and
+`-DaltReleaseDeploymentRepository`, a target for release versions only. [Releasing](../releasing.md) has the steps.
 
 ## The documentation site
 

@@ -342,8 +342,9 @@ These are dc's rules, one line each. New and changed code meets every one; the l
 - **One reactor, one version:** modules depend on each other with `${project.version}`, dependency versions are
   properties of the root POM, and the BOM manages dc's modules and safe-buffers only.
 - **The Descoped libraries move together:** a new major of one moves all of them in one pull request.
-- **A release is the image on Docker Hub:** no jar is released, SNAPSHOTs go to maven.descoped.io from CI only, and
-  the POM has no `<distributionManagement>` ([Releasing](../releasing.md), [the build](build.md#snapshots)).
+- **A release is the jars on maven.descoped.io and the image on Docker Hub:** the jars go to
+  `https://maven.descoped.io/releases/`, never to Maven Central; SNAPSHOTs go to `https://maven.descoped.io/` from CI
+  only; the POM has no `<distributionManagement>` ([Releasing](../releasing.md), [the build](build.md#snapshots)).
 
 ### Security
 

@@ -110,6 +110,9 @@ and the landing page is read by a test, the way `SpecificationTexts` holds a col
 Other examples are checked the same way where they can be: a `console` session is copied from a real run; a JSON
 answer is the answer the server gave, trimmed only where a comment or the text says so.
 
+- **A caption and a fragment together:** the caption first, then the marker, then the block
+  (`<!-- label: ... -->`, `<!-- fragment -->`, the fence); the site reads the caption past the marker.
+
 ## Code blocks
 
 - **A line fits the block at 1280 px:** about 78 characters. A longer line wraps in the middle of a word, which

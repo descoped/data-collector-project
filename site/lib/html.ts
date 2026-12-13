@@ -234,11 +234,14 @@ export async function inlineFigures(html: string): Promise<string> {
   )
 }
 
-/** The code blocks of a piece of HTML, coloured by `highlight`; for the documentation pages and the landing page */
+/**
+ * The code blocks of a piece of HTML, coloured by `highlight`; for the documentation pages and the landing page. A
+ * block's caption is a `<!-- label: ... -->` before it, and a `<!-- fragment -->` may stand between the two
+ */
 export async function highlightCode(html: string): Promise<string> {
   return replaceAsync(
     html,
-    /(?:<!--\s*label:\s*([^<>]*?)\s*-->\s*)?<pre><code(?: class="language-([\w-]+)")?>([\s\S]*?)<\/code><\/pre>/g,
+    /(?:<!--\s*label:\s*([^<>]*?)\s*-->\s*)?(?:<!--\s*fragment\s*-->\s*)?<pre><code(?: class="language-([\w-]+)")?>([\s\S]*?)<\/code><\/pre>/g,
     (_, title = '', lang = '', code = '') => highlight(lang, code, title || undefined),
   )
 }
