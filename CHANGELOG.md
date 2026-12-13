@@ -400,6 +400,13 @@ A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2
   from the plug-in's module at `/docs/extensions/<feature>/`, so a new plug-in's reference joins it with no change to
   dc's documents. A plug-in's reference starts with front matter (`title`, `description`): `FeatureTables.skeleton`
   writes it, and `FeatureDocuments` fails a reference without it.
+- The documentation site has search (Pagefind: the built site's index, loaded when the search opens, with Cmd-K or
+  `/`, and a filter by group), a section Collectors (each collector's README, and the deprecated ones in a group of
+  their own, kept for reference since their sources answer only organisations given access), and a sidebar of flat
+  lists, one for each group, in reading order.
+- Every `dc` code block of the documentation is checked by a test (`DocsExamplesTest`): a whole specification reads,
+  passes the check and is in the formatter's layout, a fragment parses where its first word stands, and a mistake
+  gives exactly the codes its marker names.
 - The repository is laid out so that each unit is read in one folder, and what units share is in the test kit and
   `simulators/` alone. `examples/` holds how to run and extend dc (the compose setups, the plug-in template and the
   embedding example); `examples/specs` is gone.
@@ -561,6 +568,15 @@ A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2
   s3` adds a setup of its own each (PostgreSQL 18 with Adminer, encrypted content, Prometheus and Grafana, buckets);
   `just run`, `just tasks` and `just health` talk to the server, `just check` checks specification files, and
   `just dev` runs the server without Docker ([administration]).
+- `just up acme` starts a stand-in for the made-up Acme beside dc (`examples/compose/acme`, nginx with its JavaScript
+  module): its API at `https://api.example.com` (orders, customers, an export job, reports that answer `429` and
+  partners that answer `451`), its web site at `https://www.example.com` (robots.txt, a sitemap, a redirect, a
+  `noindex` page) and its OAuth issuer at `https://login.example.com`, with a specification of each mode and login
+  beside it. Every example of the guides runs against it, with the output it gave; no guide names a real source.
+- The user documentation is rewritten to one standard, simple first: What dc can do (every capability, each with a
+  link), Key concepts with the collection modes first, Getting started, a guide for each mode (Collecting from an
+  API, Crawling a site, Walking a journey, Collecting with a connector), Logins, Being gentle with hosts (the host
+  limiter in one place), Drafting from an API document, Running dc, Security, Configuration and The REST API.
 - The configuration is read once, at startup. `io.descoped.dc` logs at `INFO`.
 
 **Requests**

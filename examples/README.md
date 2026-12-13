@@ -1,9 +1,12 @@
 # Examples
 
-Two setups that show what runs beside dc, a crawl through a browser and a journey through a browser, two builds that
-use dc as someone outside this repository does, and where the specifications are. The server itself, with its setups for PostgreSQL, encryption, metrics and buckets, is started from
-the root of the repository with [`just up`](../docs/user/operations.md#the-stack).
+The stand-in for the Acme API that the documentation's examples run against, two setups that show what runs beside
+dc, a crawl through a browser and a journey through a browser, two builds that use dc as someone outside this
+repository does, and where the specifications are. The server itself, with its setups for the Acme stand-in,
+PostgreSQL, encryption, metrics and buckets, is started from the root of the repository with
+[`just up`](../docs/user/operations.md#the-stack).
 
+- [The Acme stand-in](#the-acme-stand-in)
 - [A crawl through a browser](#a-crawl-through-a-browser)
 - [A journey through a browser](#a-journey-through-a-browser)
 - [Builds outside the repository](#builds-outside-the-repository)
@@ -11,6 +14,21 @@ the root of the repository with [`just up`](../docs/user/operations.md#the-stack
 
 For how the server is configured, see [Configuration](../docs/user/configuration.md). For the text of a specification, see
 [Specification language](../docs/language/README.md).
+
+## The Acme stand-in
+
+[`compose/acme`](compose/acme/README.md) answers as the made-up Acme API at `https://api.example.com` would: its
+orders, page by page, and its customers, served by nginx from files. The setup `acme` of the server's compose file
+starts it beside dc and sends dc's requests for `https://api.example.com` to it, so the documentation's examples run on
+your machine. From the root of the repository:
+
+```sh
+just up acme
+just run examples/compose/acme/acme-orders.dc
+just down acme
+```
+
+[Getting started](../docs/user/getting-started.md) goes through a run step by step.
 
 ## A crawl through a browser
 
@@ -127,10 +145,9 @@ modules of the reactor; CI builds each against the branch's build. Copy one to s
 
 The specifications of real sources are [the collectors](../collectors/README.md), one source each, with its
 specifications in its `specs/`, its tests and the recordings or simulator of its source. The first run of
-[Getting started](../docs/user/getting-started.md) is the Brreg collector's: Brønnøysundregistrene's Enhetsregisteret,
-a public register that needs nothing (`just run collectors/brreg/specs/enhetsregisteret-test-spec.dc limit=499`;
-without the task setting `limit` the task fails after 10 000 organisations, where the API stops paging). The
-specifications that show what dc can do against made-up sources are core's examples, in
+[Getting started](../docs/user/getting-started.md) is the Acme stand-in's
+[`acme-orders.dc`](compose/acme/acme-orders.dc). The other specifications that show what dc can do against made-up
+sources are core's examples, in
 [`data-collector-core/src/test/specs`](../data-collector-core/src/test/specs), which core's golden runs run.
 
 Each collector's README says what its source needs: the agreement with its owner, the client certificate or login,

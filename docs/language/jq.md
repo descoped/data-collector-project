@@ -101,24 +101,24 @@ takes no input.
 
 ## Examples
 
-This specification pages through the units of Enhetsregisteret. The split gives each unit of a page, the key is its
-organisation number, and the next page is the number of this one plus one:
+This specification pages through the orders of the Acme API. The split gives each order of a page, the key is its
+`id`, and the next page is the page's `nextPage`:
 
 ```dc
-specification Enhetsregisteret "Collect enhetsregiseret" {
+specification AcmeOrders "Collect the orders of the Acme API" {
   uses api 1, jq 1
-  topic "enhetsregister"
+  topic "acme-orders"
 
-  source "https://data.brreg.no/enhetsregisteret/api" {
+  source "https://api.example.com" {
     header accept = "application/json"
   }
 
-  feed enheter "/enheter/?page=${page}&size=20" {
-    start page = 0
-    items jq '._embedded.enheter[]' key jq '.organisasjonsnummer' {
-      store enhet
+  feed orders "/orders?page=${page}" {
+    start page = 1
+    items jq '.orders[]' key jq '.id' {
+      store order
     }
-    next page = jq '.page.number' + 1
+    next page = jq '.nextPage'
   }
 }
 ```
@@ -130,12 +130,12 @@ that folder with their names:
 specification FOLDERS "The files of one folder" {
   uses api 1, jq 1
   topic "folders"
-  parameter rootFolder = "/Home/reports"
+  parameter root = "/Home/reports"
 
-  source "https://files.example.org/api"
+  source "https://files.example.com/api"
 
   get folders "/folders" {
-    call files(folderId = jq '.items[] | select(.path == $rootFolder) | .id' with { rootFolder })
+    call files(folderId = jq '.[] | select(.path == $root).id' with { root })
   }
 
   get files(folderId) "/folders/${folderId}/files" {
@@ -149,9 +149,8 @@ specification FOLDERS "The files of one folder" {
 }
 ```
 
-The first is [`enhetsregisteret-test-spec.dc`](../../collectors/brreg/specs/enhetsregisteret-test-spec.dc), the
-Brreg collector's, and the binding is the one of
-[`moveit-test-spec.dc`](../../collectors/moveit/specs/moveit-test-spec.dc), the MOVEit collector's.
+The first is `examples/compose/acme/acme-orders.dc`, which [Getting started](../user/getting-started.md) runs. The
+[collectors](../../collectors/README.md) read real sources with jq.
 
 ## Words
 

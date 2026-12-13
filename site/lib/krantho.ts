@@ -2,6 +2,7 @@ import { createStaticSite } from '@krantho/static'
 import { initServerLoader } from '@krantho/ui-react/server'
 import config from '../krantho.config'
 import { collections } from '../krantho.collections'
+import { type Collector, collectors } from '../collectors'
 import { extensions } from '../extensions'
 
 // Pages read the markdown in ../docs through the site's loader. A link to another file of docs/
@@ -27,6 +28,8 @@ const folderOf: Record<string, string> = {
   extensions: 'docs/extensions',
   developer: 'docs/developer',
   ...Object.fromEntries(extensions().map((extension) => [extension.name, extension.folder])),
+  collectors: 'collectors',
+  ...Object.fromEntries(collectors().map((collector) => [collector.name, collector.folder])),
 }
 const documentFolders = new Set(Object.values(folderOf))
 
@@ -57,7 +60,28 @@ function resolveRepositoryUrl(url: string, source: { collection: string; slug: s
  * home page of the section and the reference of each plug-in, stand beside the specification language
  */
 export const extensionCollections = ['extensions', ...extensions().map((extension) => extension.name)]
-export const docCollections = ['docs', 'user', 'language', ...extensionCollections, 'developer']
+
+/** The collectors of collectors/, each with its README */
+const collectorList = collectors()
+
+/**
+ * The collections of the collectors: the home page of the section, the README of each active collector, then of each
+ * deprecated one, which the sidebar shows as a group of its own
+ */
+export const collectorCollections = [
+  'collectors',
+  ...collectorList.filter((collector) => !collector.deprecated).map((collector) => collector.name),
+  ...collectorList.filter((collector) => collector.deprecated).map((collector) => collector.name),
+]
+
+export const docCollections = [
+  'docs',
+  'user',
+  'language',
+  ...extensionCollections,
+  ...collectorCollections,
+  'developer',
+]
 export type DocCollection = string
 
 /** The sidebar's heading of each collection of docs/ */
@@ -68,9 +92,27 @@ const groups: Record<string, string> = {
   developer: 'Developing with dc',
 }
 
-/** The sidebar's heading of a collection: the extension languages are one group */
+/**
+ * The sidebar's heading of a collection: the extension languages are one group, the collectors another, and the
+ * deprecated collectors a third
+ */
 const groupOf = (collection: DocCollection): string =>
-  extensionCollections.includes(collection) ? 'Extension languages' : (groups[collection] ?? collection)
+  extensionCollections.includes(collection)
+    ? 'Extension languages'
+    : collectorList.some((collector) => collector.name === collection && collector.deprecated)
+      ? 'Deprecated collectors'
+      : collectorCollections.includes(collection)
+        ? 'Collectors'
+        : (groups[collection] ?? collection)
+
+/** The collector of a collection of collectors/<name>/, or none */
+const collectorOf = (collection: DocCollection): Collector | undefined =>
+  collectorList.find((collector) => collector.name === collection)
+
+/** The collection of a collector's page, by the last part of its address, its folder under collectors/ */
+export function collectorCollectionOf(slug: string): DocCollection | undefined {
+  return collectorList.find((collector) => collector.slug === slug)?.name
+}
 
 /** A docs page as the sidebar and the pager list it */
 export interface DocLink {
@@ -83,16 +125,19 @@ export interface DocLink {
   order: number
   /** What the page is, from its front matter */
   description?: string
-  /** The sidebar's subgroup the page is indented under, from its front matter; none for a page on its own */
-  section?: string
 }
 
 /**
  * The address of a docs page: docs/README.md is the documentation's home page, and docs/language/README.md the
- * language's
+ * language's; collectors/README.md is the collectors' home page, and collectors/<name>/README.md a collector's page
  */
 export function docHref(collection: DocCollection, slug: string): string {
   if (collection === 'docs') return slug === 'index' ? '/docs/' : `/docs/${slug}/`
+  const collector = collectorOf(collection)
+  if (collector) {
+    const page = `/docs/collectors/${collector.slug}/`
+    return slug === 'index' ? page : `${page}${slug}/`
+  }
   const folder = extensionCollections.includes(collection) ? 'extensions' : collection
   return slug === 'index' ? `/docs/${folder}/` : `/docs/${folder}/${slug}/`
 }
@@ -121,7 +166,6 @@ export async function docLinks(): Promise<DocLink[]> {
         group: groupOf(collection),
         order: orderOf(doc.fields),
         ...(typeof doc.fields.description === 'string' ? { description: doc.fields.description } : {}),
-        ...(typeof doc.fields.section === 'string' ? { section: doc.fields.section } : {}),
       })
     }
   }

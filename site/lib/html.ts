@@ -116,7 +116,8 @@ async function highlight(lang: string, escaped: string, title?: string): Promise
   // commands and their answers, and a block of text (a message, a log) wrap their long lines; code keeps its lines
   // and scrolls sideways.
   const kind = lang === 'http' ? ' code-answer code-wrap' : !label || lang === 'console' ? ' code-wrap' : ''
-  return `<div class="code-block${kind}"><div class="code-head"><span class="code-lang">${title ? escape(decode(title)) : (label ?? 'Text')}</span></div>${pre}</div>`
+  // The bar's label and copy button are the site's, not the document's: the search index leaves them out
+  return `<div class="code-block${kind}"><div class="code-head" data-pagefind-ignore><span class="code-lang">${title ? escape(decode(title)) : (label ?? 'Text')}</span></div>${pre}</div>`
 }
 
 /** Replaces each match of a pattern by what an async function makes of it */
@@ -166,14 +167,39 @@ async function inlineFigure(name: string): Promise<string | undefined> {
   return `<figure class="diagram">${drawing}</figure>`
 }
 
+/** The longest text of a table's first cell that is a key, which the stylesheet keeps on one line */
+const KEY_LENGTH = 40
+
+/** The longest first cell of code alone (`a.b.c`, `.d`), a key however long, whose code no line could break */
+const CODE_KEY_LENGTH = 80
+
+/**
+ * The first cell of each row of a table, marked `key` when it is a key (`<td class="key">`): a short text, or code
+ * alone, as dc's standard wants a table's first column to hold. The stylesheet keeps a key on one line, and the code
+ * of any first cell whole, so a key column never breaks mid-word; a first cell of a longer sentence still wraps.
+ */
+function markKeys(html: string): string {
+  const firstCell = /(<tr>\s*<td)((?: [^>]*)?>)([\s\S]*?<\/td>)/g
+  return html.replace(firstCell, (whole, open: string, rest: string, cell: string) => {
+    if (/\bclass=/.test(rest)) return whole
+    const inner = cell.slice(0, -'</td>'.length).trim()
+    const text = decode(inner.replace(/<[^>]+>/g, ''))
+    const codeAlone = /^(?:<code>[^<]*<\/code>,?\s*)+$/.test(inner)
+    const isKey = text.length <= KEY_LENGTH || (codeAlone && text.length <= CODE_KEY_LENGTH)
+    return isKey ? `${open} class="key"${rest}${cell}` : whole
+  })
+}
+
 /**
  * The HTML of a page as krantho renders its markdown, made ready to show:
  *
  * - every heading gets the id GitHub gives it (github-slugger, the algorithm GitHub uses), so a link such as
- *   `concepts.md#the-stream-and-its-guarantees` leads to the same place on the site as on GitHub;
+ *   `concepts.md#the-stream-and-its-guarantees` leads to the same place on the site as on GitHub, and a search result
+ *   in a section leads to its heading (its `#` is left out of the search index);
  * - a ```mermaid block becomes a `<pre class="mermaid">` with its source, which the page draws in the browser;
  * - every other code block is coloured by its language when the site is built (`highlight`);
- * - an SVG figure of docs/ is put into the page itself (`inlineFigure`);
+ * - an SVG figure of docs/ is put into the page itself (`inlineFigures`);
+ * - the first cell of a table's row that is a key is marked so (`markKeys`);
  * - the `##` and `###` headings are listed as the page's contents.
  */
 export async function prepareHtml(source: string): Promise<{ html: string; toc: TocEntry[]; hasFigures: boolean }> {
@@ -183,7 +209,7 @@ export async function prepareHtml(source: string): Promise<{ html: string; toc: 
     const text = decode(inner.replace(/<[^>]+>/g, ''))
     const id = slugger.slug(text)
     if (level === '2' || level === '3') toc.push({ id, text, level: Number(level) as 2 | 3 })
-    return `<h${level} id="${id}"><a class="anchor" href="#${id}" aria-hidden="true" tabindex="-1">#</a>${inner}</h${level}>`
+    return `<h${level} id="${id}"><a class="anchor" href="#${id}" aria-hidden="true" tabindex="-1" data-pagefind-ignore>#</a>${inner}</h${level}>`
   })
   let hasFigures = false
   html = html.replace(/<pre><code class="language-mermaid">([\s\S]*?)<\/code><\/pre>/g, (_, code: string) => {
@@ -191,19 +217,31 @@ export async function prepareHtml(source: string): Promise<{ html: string; toc: 
     return `<pre class="mermaid">${code}</pre>`
   })
   html = await highlightCode(html)
-  html = await replaceAsync(
+  html = await inlineFigures(html)
+  html = markKeys(html)
+  return { html, toc, hasFigures }
+}
+
+/**
+ * The figures of a piece of HTML put into it (`inlineFigure`): each paragraph of an image alone whose file is an SVG
+ * of docs/; for the documentation pages and the landing page
+ */
+export async function inlineFigures(html: string): Promise<string> {
+  return replaceAsync(
     html,
     /<p>\s*<img src="[^"]*\/([\w-]+\.svg)" alt="[^"]*"\s*\/?>\s*<\/p>/g,
     async (whole = '', name = '') => (await inlineFigure(name)) ?? whole,
   )
-  return { html, toc, hasFigures }
 }
 
-/** The code blocks of a piece of HTML, coloured by `highlight`; for the documentation pages and the landing page */
+/**
+ * The code blocks of a piece of HTML, coloured by `highlight`; for the documentation pages and the landing page. A
+ * block's caption is a `<!-- label: ... -->` before it, and a `<!-- fragment -->` may stand between the two
+ */
 export async function highlightCode(html: string): Promise<string> {
   return replaceAsync(
     html,
-    /(?:<!--\s*label:\s*([^<>]*?)\s*-->\s*)?<pre><code(?: class="language-([\w-]+)")?>([\s\S]*?)<\/code><\/pre>/g,
+    /(?:<!--\s*label:\s*([^<>]*?)\s*-->\s*)?(?:<!--\s*fragment\s*-->\s*)?<pre><code(?: class="language-([\w-]+)")?>([\s\S]*?)<\/code><\/pre>/g,
     (_, title = '', lang = '', code = '') => highlight(lang, code, title || undefined),
   )
 }

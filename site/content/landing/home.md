@@ -3,7 +3,7 @@ title: "Data Collector"
 description: >-
   Data Collector collects data from APIs and web sites, as a short specification describes, and stores each entry
   once and in order. Open source under the Apache License 2.0.
-eyebrow: "Open source, Apache License 2.0"
+eyebrow: "Checked before it runs, resumed after it stops"
 headline: "Collect data from APIs and web sites"
 subline: >-
   Describe an API or a web site in a short specification. Data Collector reads it, stores each entry once and in
@@ -16,156 +16,270 @@ secondary-href: "/docs/user/concepts/"
 
 ## A whole specification
 
-<!-- label: Every unit of Norway's public register of companies -->
+<!-- label: Every order of the Acme orders API, page by page -->
 ```dc
-specification Enhetsregisteret "Collect enhetsregiseret" {
+specification AcmeOrders "Collect the orders of the Acme API" {
   uses api 1, jq 1
-  topic "enhetsregister"
+  topic "acme-orders"
 
-  source "https://data.brreg.no/enhetsregisteret/api" {
+  source "https://api.example.com" {
     header accept = "application/json"
   }
 
-  feed enheter "/enheter/?page=${page}&size=20" {
-    start page = 0
-    items jq '._embedded.enheter[]' key jq '.organisasjonsnummer' {
-      store enhet
+  feed orders "/orders?page=${page}" {
+    start page = 1
+    items jq '.orders[]' key jq '.id' {
+      store order
     }
-    next page = jq '.page.number' + 1
+    next page = jq '.nextPage'
   }
 }
 ```
 
-## Every source becomes one stream of entries
+## Four ways to collect
 
-What an organisation knows is spread over systems that each page, log in and limit in their own way. Data Collector
-reads them all into one form, a topic of entries, each stored once and in the order the source gave it.
-[Read the concepts](/docs/user/concepts/)
+Data Collector collects in four modes, which differ in what decides the next request. In **api** the text says each
+request and how to page. A **crawl** follows the links and sitemaps of a web site, within the scope the text
+declares. A **journey** does steps in order before there is data, such as an export job or a person's login in a
+browser. A **connector** is a plug-in that knows one product and decides each request itself.
 
-### APIs
+All four write to a topic in the same form, with the same guarantees.
 
-Page through JSON or XML by page number, by position or by the link to the next page. Pick the entries with jq,
-XPath, regular expressions or CSS selectors, and ask for more about each one when you need it.
+[The collection modes](/docs/user/concepts/#collection-modes)
 
-### Web sites
+![The four modes, each with its start and its next request, all ending in one topic](/docs/user/images/collection-modes.svg)
 
-Crawl from sitemaps and links within the part of a site you choose, as robots.txt allows. Pages that need a browser
-to show their content are rendered in one.
+## Paging and later runs
 
-### Behind a login
+A feed asks for a source page by page, by a page number, a position, a cursor or the whole next link. A later run
+stores only what changed when the text says how: a carried value such as the time the last pass started, a delta
+link, or a recrawl that compares with an earlier crawl. When the source has forgotten where a pass was,
+`restart when status 410` starts the feed over.
 
-Log in with OAuth, with a series of requests, or in a real browser when a person must sign in.
+[Collecting from an API](/docs/user/specifications/)
 
-## Keep the raw answer, and decide later what it means
-
-Data Collector stores what the source sent and converts nothing. Beside each entry goes its manifest, which tells the
-address it came from, its topic and position, its type and length, and the headers of the request and the answer,
-with secrets masked. A whole document also gets its size and its SHA-256 hash. When your models or your way of reading
-the data change, you work from the same copy again without asking the source twice.
-
-<!-- label: The metadata of one stored entry, from its manifest, trimmed -->
-```json
-{
-  "resource-type": "entry",
-  "url": "https://data.brreg.no/enhetsregisteret/api/enheter/?page=0&size=20",
-  "topic": "enhetsregister",
-  "position": "818365012",
-  "content-key": "enhet",
-  "content-type": "application/json",
-  "content-length": 1544
+<!-- fragment -->
+```dc
+// the orders changed since the last pass started, less ten minutes
+// (the parameter since and the source are left out)
+feed orders "/orders?page=${page}&updatedSince=${since}" {
+  start page = 1
+  items jq '.orders[]' key jq '.id + "@" + .updatedAt' {
+    store order
+  }
+  next page = jq '.nextPage'
+  carry since = started minus 10m as "uuuu-MM-dd'T'HH:mm:ss'Z'" in "UTC"
 }
 ```
 
-## Every entry once, in order, after any stop
+## Every entry once, in order
 
-A page counts only once all of its entries are stored, and Data Collector then notes where the next page starts. When
-a run stops for any reason, the next run of the same specification goes on after the last complete page, so each
-entry is stored once, whatever stopped the run.
+Each entry is one message, at its position in the topic, in the order the source gave it. A position Data Collector
+stored is never stored again, also after a resume. A run that stopped asks again for the page it stopped in, and skips
+the entries it already stored. A position the source itself lists twice is stored twice.
 
-## Each run brings it up to date
+[What the stream guarantees](/docs/user/concepts/#what-the-stream-guarantees)
 
-A later run collects what changed since the one before. It follows a source's own record of changes, such as a
-delta link. A feed can carry the time its last pass started into the next one, and a recrawl stores again only the
-pages that changed since the crawl it names.
+![Run 1 marks pages 1 to 3 and stops in page 4; run 2 reads mark 3 and asks for page 4 again](/docs/user/images/resume.svg)
 
-## Checked before a single request is sent
+## The raw answer and its manifest
 
-A specification is short enough for a person, or an assistant, to write and read. Data Collector checks it before
-anything leaves, and a mistake comes back with its line, its column and a code. Every feature of the language is
-published as a JSON document that tools can read. From an OpenAPI or OData description of an API, Data Collector
-drafts a first specification for you to review.
-[Writing a specification](/docs/user/specifications/)
+Data Collector stores what the source gave and converts nothing. Beside each entry goes its manifest: the URL it came
+from, the status and headers of the answer with secret values masked, and the type and length. A document stored
+whole also gets its kind, size and SHA-256.
 
-<!-- label: A text with a mistake, checked by POST /specifications/validate, trimmed -->
-```json
+[Topic, position and the content stream](/docs/user/concepts/#topic-position-and-the-content-stream)
+
+<!-- label: From the manifest of the order A-1001 -->
+```console
+$ jq '.[0].metadata' \
+    data-collector-server/local/rawdata/dump/acme-orders/A-1001/manifest.json
 {
-  "valid": false,
-  "diagnostics": [
-    {
-      "severity": "ERROR",
-      "code": "syntax.expected",
-      "line": 16,
-      "column": 3,
-      "message": "expected a comparison (=, !=, <, <=, >, >=) after the query, found '}'"
-    }
-  ]
+  "resource-type": "entry",
+  "correlation-id": "",
+  "url": "https://api.example.com/orders?page=1",
+  "topic": "acme-orders",
+  "position": "A-1001",
+  "content-key": "order",
+  "content-type": "application/json",
+  "content-length": 129,
+  "request-duration-nano-time": 42843583
+}
+```
+
+## Queries in jq, XPath, regex and CSS
+
+A query reads a value or a list of entries from an answer: jq for JSON (`jq '.orders[]'`), XPath for XML
+(`xpath '/feed/entry'`), CSS selectors for HTML (`css 'li.order'`) and regular expressions for text
+(`regex '[0-9]+$'`). A query chains with `|`, and a plug-in can add another language. Data Collector compiles every
+query when it checks the text, and a failed query never shows the document.
+
+[Queries](/docs/user/specifications/#queries-in-jq-xpath-regex-and-css)
+
+<!-- fragment -->
+```dc
+// an Atom feed, paged by the number at the end of its next link
+feed entries "/feed?page=${page}" {
+  start page = 1
+  items xpath '/feed/entry' key xpath '/entry/id' {
+    store entry
+  }
+  next page = xpath '/feed/link[@rel="next"]/@href' | regex '[0-9]+$'
+}
+```
+
+## Logins by requests, OAuth and a browser
+
+A login gets the credentials a source asks for, by requests the text writes or as an OAuth 2.0 client. Data Collector
+does the client credentials, JWT bearer, refresh token and authorization code grants, with DPoP or certificate-bound
+tokens and the FAPI 2.0 profile. When a person must sign in, a journey does it in a real browser. A login runs again
+after a `401`, and before its token expires.
+
+[Logins](/docs/user/logins/)
+
+<!-- fragment -->
+```dc
+// a login at the Acme issuer, by the client credentials grant
+auth acme oauth {
+  issuer "https://login.example.com"
+  client id "dc-collector"
+  client secret "acme-client-secret"
+  grant client credentials
+  scope "orders:read"
 }
 ```
 
 ## Gentle with every host
 
-Each host gets a gate that decides how many requests run at once and how far apart they are. Data Collector slows
-down when a host answers 429 or 503, waits as long as its Retry-After asks, and spends a source's quota as the source
-counts it. Servers that share one store share a host's budget.
+Every request waits at the gate of its host, which learns how many requests at once the host takes and spaces them
+evenly. A text states what the source allows: caps, budgets of units with the cost of each request, and the answers
+that mean busy or blocked. A `429` or `503` pauses the host for its `Retry-After`, up to a bound the operator sets,
+and servers that share one store share each host's budget.
+
+[Being gentle with hosts](/docs/user/limits/)
+
+<!-- fragment -->
+```dc
+// what the Acme API allows, written in its source
+limits {
+  at most 4 at once
+  at most 10 per second
+  blocked when status 451
+  budget 60 per 1m
+  budget 10000 per 24h fixed
+  cost 2 for get "/customers/*"
+}
+```
 
 ## Secrets go only where you send them
 
-A secret is read from your secret store when a request needs it, and goes only to the addresses you bind it to. Data
-Collector refuses private and cloud metadata addresses that a specification does not name, keeps secrets out of its
-logs and answers, and can encrypt what it stores.
+A secret is read from your secret store when a request needs it, into guarded memory, and goes only to
+the origins or issuers the operator binds it to. A run that names an unbound secret is refused before anything is
+sent. Data Collector refuses a cloud metadata address even for a host the text writes, keeps secrets out of its logs
+and answers, and can encrypt what it stores.
+
 [Security](/docs/user/security/)
+
+<!-- label: The request headers kept in an order's manifest, without the User-Agent -->
+```json
+{
+  "accept": "application/json",
+  "Accept-Encoding": "gzip, deflate",
+  "Authorization": "****"
+}
+```
+
+## Checked before a request is sent
+
+Data Collector checks a specification before it sends anything, and reports each mistake with a code, a line and a
+column. The check alone is `POST /specifications/validate`, or a command of the image. A dry run tries one page of a
+function on an answer you saved, and sends and stores nothing.
+
+[Check a specification](/docs/user/specifications/#check-a-specification)
+
+<!-- label: The orders specification without jq on its uses line -->
+```console
+$ curl -s -X POST "http://localhost:9990/specifications/validate" \
+       -H "Authorization: Bearer $DC_TOKEN" \
+       -H "Content-Type: text/plain; charset=utf-8" \
+       --data-binary @data-collector-server/local/no-jq.dc \
+    | jq '.diagnostics[] | {severity, code, line, column}'
+{
+  "severity": "ERROR",
+  "code": "spec.not-in-uses",
+  "line": 11,
+  "column": 11
+}
+```
+
+## Drafts from an API document
+
+The OpenAPI reader and the OData reader turn an API's own document into a first specification. The command checks
+the draft it prints, with a comment at each place where a person must decide, such as an issuer the document does not
+name. It reads only the file it is given and fetches nothing the document names.
+
+[Drafting from an API document](/docs/user/drafts/)
+
+<!-- label: The resources of Acme's OpenAPI document that can be drafted -->
+```console
+$ docker run --rm \
+    -v "$PWD/examples/compose/acme/acme-openapi.yaml:/document:ro" \
+    --entrypoint java data-collector:dev @/opt/dc/draft.args /document
+/orders
+/v2/orders
+```
 
 ## Run it as a server
 
-Start the image and send a specification to `PUT /tasks`. The server reports its health and Prometheus metrics, ships
-every plug-in of this repository, and stores topics in a folder, Google Cloud Storage, Amazon S3 or PostgreSQL.
-[Running Data Collector](/docs/user/operations/)
+The server runs each specification as a task, started with `PUT /tasks`, one task on a topic at a time. It reports
+health and Prometheus metrics, and stores topics in a folder, PostgreSQL, Google Cloud Storage or Amazon S3. The
+image comes in a regular, a distroless and a debug variant, and holds every plug-in of the repository.
+
+[Running dc](/docs/user/operations/)
 
 ## Build on it in Java
 
-Run specifications inside your own application, or add what a source needs as a plug-in: a query language, a
-function, a request signer, a fetcher, a connector for a product, or a place to store topics. A test kit runs a
-specification against a source you simulate.
+Ten kinds of plug-in add to Data Collector, among them query languages, fetchers, connectors, content stores and
+readers of API documents. A Java application can check, dry-run and run a specification itself. The test kit runs a
+specification against a source you simulate, and a VS Code extension colours the language.
+
 [The SDK](/docs/developer/sdk/)
 
 ## Run it on your machine
 
-Build the image, start it with a token of its own, and send it the specification above. You need Docker, Compose,
-JDK 27 and [`just`](https://just.systems).
-[Getting started](/docs/user/getting-started/) goes further.
+Build the image and start it beside a stand-in for the Acme API, then send it the specification above. You need
+Docker with Compose, JDK 27, [`just`](https://just.systems) and `curl`. The task stores the 12 orders of the Acme
+API, and a second run stores none again.
 
-<!-- label: Build the image and start it -->
+[Getting started](/docs/user/getting-started/)
+
+<!-- label: Build the image and start it beside the Acme stand-in -->
 ```sh
 git clone https://github.com/descoped/data-collector-project.git
 cd data-collector-project
-just up
+just up acme
 ```
 
 <!-- label: Run the specification as a task -->
-```sh
-curl -X PUT 'localhost:9990/tasks?limit=40' \
-  -H "Authorization: Bearer $(cat data-collector-server/local/secrets/bearer-token)" \
-  -H 'Content-Type: text/plain; charset=utf-8' \
-  --data-binary @collectors/brreg/specs/enhetsregisteret-test-spec.dc
+```console
+$ export DC_TOKEN="$(cat data-collector-server/local/secrets/bearer-token)"
+$ curl -si -X PUT "http://localhost:9990/tasks" \
+       -H "Authorization: Bearer $DC_TOKEN" \
+       -H "Content-Type: text/plain; charset=utf-8" \
+       --data-binary @examples/compose/acme/acme-orders.dc
+HTTP/1.1 201 Created
+Content-Length: 0
 ```
 
 ## When it fits
 
-Data Collector fits when an assistant, a search index or an analysis needs the full contents of APIs or web sites, kept
-current from run to run, with where each entry came from.
+Data Collector fits when an analysis, a search index or an assistant needs the full contents of APIs or web sites,
+kept current from run to run, with where each entry came from.
 
 ## When it does not
 
-Data Collector stores what a source gives and converts nothing, so splitting, cleaning and embedding the data is the
-next step, and yours. Its first release is still to come, and embedding it or writing a plug-in takes
-JDK 27.
+Data Collector stores what a source gives and converts nothing, so cleaning and shaping the data is the next step,
+and yours. It runs a task only when asked to, with no schedule of its own. It is not released yet, so you build the
+image yourself, and embedding it or writing a plug-in takes JDK 27.
+
+[Roadmap](/docs/roadmap/)

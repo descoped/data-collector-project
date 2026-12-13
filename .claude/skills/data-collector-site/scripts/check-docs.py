@@ -10,7 +10,7 @@ landing page, and the SVG figures of docs/*/images. It reports, per file:
 
   errors    a real source in an example (a host or a name outside the allowed ones, in code), a run stamp (when,
             where or on which commit something was run), an SVG figure without role="img", <title> or <desc>
-  warnings  an unmarked dc fragment, hype words and TED-talk habits, tables that break the table rules, a heading
+  warnings  a command or specification line over 78 characters, an unmarked dc fragment, hype words and TED-talk habits, tables that break the table rules, a heading
             straight after a heading, headings deeper than ####, paragraphs of more than five sentences, pages of
             more than 4,000 words (not reference pages)
 
@@ -32,6 +32,8 @@ ALLOWED_HOST = re.compile(
     r"|^10\.\d+\.\d+\.\d+$|^192\.168\.\d+\.\d+$|^172\.(1[6-9]|2\d|3[01])\.\d+\.\d+$"
     # a service of a compose setup, which has no dot, and Docker's name for the machine
     r"|^[a-z][a-z0-9-]*$|^host\.docker\.internal$"
+    # the metadata address, which a page shows refused
+    r"|^169\.254\.169\.254$"
     # dc's own places and the standards an example names (a namespace, a repository)
     r"|^(github\.com|dc\.descoped\.io|maven\.descoped\.io|repo\.maven\.apache\.org|"
     r"token\.actions\.githubusercontent\.com|www\.w3\.org|docs\.oasis-open\.org|www\.sitemaps\.org|json-schema\.org)$",
@@ -116,7 +118,9 @@ def check_markdown(name, text):
             if cols > 4:
                 problems.append(("warning", table_start, f"a table of {cols} columns (at most about 4)"))
             for i, row in enumerate(body):
-                if row and len(re.sub(r"[`*\[\]]|\(.*?\)", "", row[0])) > 30:
+                key = row[0].strip() if row else ""
+                code_only = re.fullmatch(r"`[^`]+`", key) and len(key) <= 82
+                if key and not code_only and len(re.sub(r"[`*\[\]]|\(.*?\)", "", key)) > 30:
                     problems.append(("warning", table_start + 2 + i, f"a long key in the left column: {row[0][:50]}"))
                 for cell in row[1:]:
                     n = len(re.sub(r"`[^`]*`", "x", cell).split())
@@ -130,11 +134,13 @@ def check_markdown(name, text):
         if stripped.startswith("<!-- generated"):
             generated = True
         if stripped.startswith("<!-- /generated") or stripped.startswith("<!-- end generated"):
+            flush_table()  # the generated table ends here, before the flag is cleared
             generated = False
         opener = re.match(r"^(`{3,}|~{3,})\s*([\w+-]*)", stripped)
         if opener and not in_code:
             flush_paragraph(); flush_table()
             in_code, fence, lang, block_start, code_lines = True, opener.group(1), opener.group(2), number, []
+            pending = ""
             prev_heading = None
             continue
         if in_code:
@@ -147,6 +153,20 @@ def check_markdown(name, text):
                         problems.append(("warning", block_start, "a dc fragment not marked <!-- fragment -->"))
             else:
                 code_lines.append(line)
+                if lang == "console":
+                    # a command starts with "$ " and goes on while its line ends in \ or a quote is open
+                    if line.startswith("$ "):
+                        pending = line
+                        command = True
+                    elif pending and (pending.rstrip().endswith("\\") or pending.count("'") % 2 == 1):
+                        pending += "\n" + line
+                        command = True
+                    else:
+                        pending, command = "", False
+                else:
+                    command = lang in ("sh", "shell", "bash", "dc", "dcl")
+                if command and len(line) > 78:
+                    problems.append(("warning", number, f"a code line of {len(line)} characters wraps at 1280 px"))
                 if not real_ok:
                     for netloc in URL_HOST.findall(line):
                         host = host_of(netloc)
@@ -197,7 +217,8 @@ def check_markdown(name, text):
                     if host and not ALLOWED_HOST.match(host) and "${" not in netloc:
                         problems.append(("error", number, f"a real host in an example: {host}"))
             m = REAL_NAMES.search(prose)
-            if m:
+            # the one sentence allowed: it links to the collector that meets the source
+            if m and not re.search(r"\]\([^)]*collectors/[\w-]+/README\.md", line):
                 problems.append(("warning", number, f"a real source named: {m.group(0)} (one sentence and a link at most)"))
     flush_paragraph(); flush_table()
     if words > 4000 and not REFERENCE.search(name):

@@ -27,46 +27,30 @@ You can use dc in two ways:
 You need JDK 27, Docker with Compose v2, and [`just`](https://just.systems).
 
 ```sh
-# Build the server and its image, and start it with a browser for crawls; the topics are written as Avro files to
-# data-collector-server/local/rawdata. Every endpoint requires the bearer token, which just makes once in
-# data-collector-server/local/secrets
-just up
+# Build the server and its image, and start it with a browser for crawls and a stand-in for the made-up Acme API at
+# https://api.example.com; the topics are written as Avro files to data-collector-server/local/rawdata. Every
+# endpoint requires the bearer token, which just makes once in data-collector-server/local/secrets
+just up acme
 
-# Run a specification: the public Enhetsregisteret API (data.brreg.no). The task's setting limit ends the run early;
-# without it, the task fails after 10 000 organisations, where the API stops paging
-just run collectors/brreg/specs/enhetsregisteret-test-spec.dc limit=499
+# Run a specification: every order of the Acme API, page by page, into the topic acme-orders
+just run examples/compose/acme/acme-orders.dc
 just tasks
 just health
 
-just down
+just down acme
 ```
 
-`just` lists every recipe: the build, the tests, the image, the stack and its setups (PostgreSQL, encryption,
-metrics, buckets), and the requests to the server.
+`just` lists every recipe: the build, the tests, the image, the stack and its setups (the Acme stand-in, PostgreSQL,
+encryption, metrics, buckets), and the requests to the server.
 
-[Getting started](docs/user/getting-started.md) walks through this step by step, including the integrity check.
+[Getting started](docs/user/getting-started.md) walks through this step by step.
 
 ## Documentation
 
-| Guide | Contents |
-|---|---|
-| [Getting started](docs/user/getting-started.md) | A first run, end to end |
-| [Specification language](docs/language/README.md) | The text language of specifications, a core and versioned features, each a spec of its own (`core 1`, `api 1`, `crawl 1`, `journey 1`, `auth 1`, `jq 1`, `xpath 1`, `regex 1`, `css 1`): its rules, grammar, codes and examples, what each part does when it runs, and a JSON document of each feature for tools |
-| [VS Code extension](editors/vscode/README.md) | Colours specifications in VS Code; built by CI as a `.vsix` to install, not published until 4.0.0 |
-| [Crawling a site](docs/user/crawling.md) | Write and run a crawl, through a browser when a site needs one |
-| [Drafting from an API document](docs/user/drafts.md) | A first specification from an API's own document, to review before it runs |
-| [Architecture](docs/developer/architecture.md) | Modules, the path of a specification, the server, the rules a change keeps |
-| [REST API](docs/user/rest-api.md) | Every endpoint of the server |
-| [Configuration](docs/user/configuration.md) | Every configuration key |
-| [Running dc](docs/user/operations.md) | The image, plug-ins, the browsers, health, metrics, operations |
-| [Security](docs/user/security.md) | The server's token, secrets and where they may go, the address guard, encryption |
-| [The build](docs/developer/build.md) | Building and testing dc, CI and releases |
-| [Embedding dc](docs/developer/embedding.md) | Running specifications in your own Java application |
-| [The SDK](docs/developer/sdk.md) | The plug-in API and its stable packages |
-| [Writing a plug-in](docs/developer/plugins.md) | Each kind of plug-in and the contract its tests extend |
-| [Examples](examples/README.md) | Compose setups, configuration profiles and real-world specifications |
-| [Changelog](CHANGELOG.md) | What changed in each release |
-| [Roadmap](docs/roadmap.md) | What comes next |
+The documentation is at https://dc.descoped.io and in [`docs/`](docs/README.md). Start with
+[What dc can do](docs/user/overview.md), then [Getting started](docs/user/getting-started.md). The
+[docs home](docs/README.md) maps every page by task; [`examples/`](examples/README.md) has the compose setups, the
+plug-in template and the embedding example, and [the changelog](CHANGELOG.md) what changed.
 
 ## Modules
 

@@ -19,83 +19,87 @@ order: 4
 
 This document is the reference of `journey 1`, the [feature](../glossary.md#feature) that walks a path through a
 source step by step: through a web site in a real browser, as a person does, or through an API by a few requests in
-order, each reading the answer of the one before. It covers the journey and its rules, each step in the browser, a
-journey by requests, the fetcher a journey in a browser runs in, the two logins that use a journey's browser, how dc
-handles a typed secret, what a run of a journey does, and every code. It is for people who write specifications. The
-guide [Logins](../user/logins.md#a-login-in-a-browser) shows how a journey is used to log in, and what the operator
-must set up before one can run.
+order, each reading the answer of the one before. It gives each word with its rules, what a run of a journey does,
+and every code. It is for people who write specifications. [Walking a journey](../user/journeys.md) is the guide: it
+shows how to write and run each kind, and what the operator sets up for a journey in a browser.
 
 A [journey](../glossary.md#journey) is a function, and it walks in one of two ways.
 
 - **In a browser.** It opens a browser session at its URL, runs its steps in the browser one at a time (`go to`,
   `type`, `click`, `select`, `wait for`), and then runs the steps of [`api`](api.md) on the page the browser ends on.
 - **By requests.** It has no URL and no fetcher. It sends its requests one at a time, in order, each as a request of
-  `api` is sent. Each reads values from its answer (`next`), which the requests after it see, and may send itself again
-  until its answer says it is ready (`wait for`). Then the steps of `api` run on the answer to the last request, and
-  see the journey's values. This is the way to start a job at an API, wait for it, and hand its id over to the
-  functions that read what it made ([A journey by requests](#a-journey-by-requests)).
+  `api` is sent. Each reads values from its answer (`next`) and may send itself again until its answer says it is
+  ready (`wait for`). Then the steps of `api` run on the answer to the last request, and see the journey's values
+  ([A journey by requests](#a-journey-by-requests)).
 
 A request of `api` asks a source for one document, a crawl of [`crawl`](crawl.md) explores a site, and a journey walks
 one path through it: often a login where a person approves in an app, or a job an API runs before it has anything to
 give.
 
 `journey` builds on `api`. The source, its headers and its `limits` are `api`'s. The block of a journey takes these
-words of `api`, which stay `api`'s: `fetch with`, the fetcher of the browser session, the request words `get`, `post`,
-`put` and `delete` with the lines of a request (`header`, `body`, `part`, `signed by`, `retry while`, `accept`) and
-`next`, `restart when status`, and the steps `call`, `items`, `each`, `store` and `process`. A text with a journey
-therefore names `api` too. One in a browser names the fetcher and `css` for the selectors,
-`uses api 1, journey 1, css 1, browser 1`, and one by requests the query languages it reads its answers with, such as
-`uses api 1, journey 1, jq 1`. [`auth`](auth.md) adds two logins that use a journey's browser: a login from a journey,
-whose session is the cookies the browser holds when the steps end, and a login of the authorization code grant through
-a journey, in whose browser a person logs in at an [issuer](../glossary.md#issuer). It also adds the line `auth name`
-to a request of a journey by requests.
+words of `api`, which stay `api`'s:
+
+- `fetch with`, the fetcher of the browser session;
+- the request words `get`, `post`, `put` and `delete`, with the lines of a request (`header`, `body`, `part`,
+  `signed by`, `retry while`, `accept`) and `next`;
+- `restart when status`;
+- the steps `call`, `items`, `each`, `store` and `process`.
+
+A text with a journey therefore names `api` too. One in a browser names the fetcher and `css` for the selectors,
+`uses api 1, journey 1, css 1, browser 1`. One by requests names the query languages it reads its answers with, such
+as `uses api 1, journey 1, jq 1`.
+
+[`auth`](auth.md) adds two logins that use a journey's browser: a login from a journey, whose session is the cookies
+the browser holds when the steps end, and a login of the authorization code grant through a journey, in whose browser
+a person logs in at an [issuer](../glossary.md#issuer). It also adds the line `auth name` to a request of a journey by
+requests.
 
 ## An example
 
-A bank's web site. The person's national identity number is typed from the secrets provider, the person approves the
-login in the BankID app, the accounts on the page the browser ends on are stored, and the transactions are read from
-the bank's API with the cookies the login left in the browser.
+The customer pages of Acme's web site. The customer number is typed from the secrets provider, and a person approves
+the login in an app. The invoices on the page the browser ends on are stored, and the orders are read from Acme's API
+with the cookies the login left in the browser.
 
 ```dc
-specification BANK "Accounts of a bank" {
+specification AcmeAccount "The account of an Acme customer" {
   uses api 1, journey 1, auth 1, css 1, jq 1, browser 1
-  topic "bank"
+  topic "acme-account"
   parameter month = "2026-12"
 
-  source "https://www.example-bank.no"
+  source "https://www.example.com"
 
-  auth bank from login {
-    for "https://api.example-bank.no"
+  auth customer from signin {
+    for "https://api.example.com"
   }
 
-  journey login "/logg-inn" {
+  journey signin "/sign-in" {
     fetch with browser(engine = 'chromium')
-    click css '#bankid'
-    type css '#ssn' from secret 'bank.ssn'
+    click css '#app-login'
+    type css '#customer' from secret 'acme.customer'
     click css 'button[type=submit]'
-    wait for url "/oversikt" up to 2m
-    items css '.account' key css '.number' {
-      store item
+    wait for url "/account/" up to 2m
+    items css '.invoice' key css '.number' {
+      store invoice
     }
-    call transactions()
+    call orders()
   }
 
-  get transactions "https://api.example-bank.no/transaksjoner?month=${month}" {
-    auth bank
+  get orders "https://api.example.com/orders?month=${month}" {
+    auth customer
     items jq '.[]' key jq '.id' {
-      store item
+      store order
     }
   }
 }
 ```
 
 The journey is the first function, where the run starts. Its four steps in the browser run first. The `wait for url`
-gives the person two minutes to approve the login. Then its `items` read the accounts from the rendered page, and its
-`call` runs `transactions`, whose request sends the session of `auth bank`: the cookies the browser held for the
-source's origin and for `https://api.example-bank.no`.
+gives the person two minutes to approve the login. Then its `items` read the invoices from the rendered page, and its
+`call` runs `orders`, whose request sends the session of `auth customer`: the cookies the browser held for the
+source's origin and for `https://api.example.com`.
 
-This text passes `POST /specifications/validate`. A run of it needs what the operator provides for a journey (see
-[The fetcher of a journey](#the-fetcher-of-a-journey)).
+This text passes the check. A run of it needs what the operator provides for a journey
+([What the operator provides](../user/journeys.md#what-the-operator-provides)).
 
 ## Grammar
 
@@ -164,6 +168,8 @@ The [table of words](#words) gives, for each word, where it stands and how often
 
 ## The steps in the browser
 
+A journey in a browser runs these steps, each on the page as it stands:
+
 | Step | What the browser does |
 |---|---|
 | `go to value` | Opens the URL in the session and waits until the page has loaded. |
@@ -173,33 +179,32 @@ The [table of words](#words) gives, for each word, where it stands and how often
 | `wait for url value up to d` | Waits until the URL of the page starts with the URL. |
 | `wait for text value up to d` | Waits until the page shows the text. |
 | `wait for query up to d` | Waits until the page has an element the selector matches. |
-| `wait for redirect up to d` | Waits until the issuer sends the browser to the redirect URI of the login that goes through the journey. It is the last step in the browser of such a journey, and of no other. |
+| `wait for redirect up to d` | Waits until the issuer sends the browser to the redirect URI of the login through the journey; its last step. |
 
-The steps run one at a time, in the order written, each under a deadline of dc's (see [A run](#a-run)). A selector
-that matches nothing fails the step, and a failed step fails the run. A `wait for` that the page has not matched
-within its bound fails the run with `journey.timeout`. dc never automates an approval, such as BankID, a one-time code
-or a CAPTCHA. It waits for the person, at most the bound.
+The steps run one at a time, in the order written, each under a deadline of dc's ([A run](#a-run)). A selector that
+matches nothing fails the step, and a failed step fails the run. A `wait for` that the page has not matched within its
+bound fails the run with `journey.timeout`. dc never automates an approval in an app, a one-time code or a CAPTCHA. It
+waits for the person, at most the bound.
 
-In a journey the browser follows its own redirects, since a login through a bank, BankID, OpenID Connect or SAML goes
-through many. In a crawl dc follows each redirect itself, one hop at a time. A journey's browser still reaches no
-loopback, private or metadata address. dc checks every URL the journey opens itself against its
-[address guard](../glossary.md#address-guard), and the browser runs behind the operator's
-[egress proxy](../glossary.md#egress-proxy), which refuses those addresses and allows only the hosts it lists.
-Without the proxy no session opens.
+In a journey the browser follows its own redirects, since a login through OpenID Connect or SAML goes through many.
+dc checks every URL the journey opens itself against its [address guard](../glossary.md#address-guard). The browser
+runs behind the operator's [egress proxy](../glossary.md#egress-proxy), which refuses loopback, private and metadata
+addresses and allows only the hosts it lists. Without the proxy no session opens
+([A journey's network](../user/security.md#a-journeys-network)).
 
 This journey uses every step but `type`, `wait for url` and `wait for redirect`:
 
 ```dc
-specification STEPS "Every step in the browser" {
+specification AcmeSearch "Every step in the browser" {
   uses api 1, journey 1, css 1, browser 1
-  topic "steps"
+  topic "acme-search"
 
-  source "https://www.example.org"
+  source "https://www.example.com"
 
   journey tour "/start" {
     fetch with browser(engine = 'chromium')
     go to "/search"
-    select css '#county' option "Oslo"
+    select css '#region' option "North"
     click css 'button.search'
     wait for css '.results' up to 30s
     wait for text "results" up to 10s
@@ -212,10 +217,11 @@ specification STEPS "Every step in the browser" {
 
 ## A journey by requests
 
-A journey by requests has no URL and no `fetch with`. Its block holds its requests, then its steps:
+A journey by requests has no URL and no `fetch with`. Its block holds its requests, then its steps. This one makes an
+extract job at Acme's API, waits until it is done, and reads its batches of customers:
 
 ```dc
-specification EXTRACT "An extract of the customer register" {
+specification AcmeCustomers "An extract of the Acme customers" {
   uses api 1, journey 1, jq 1
   topic "customers"
   parameter since = 0
@@ -232,7 +238,10 @@ specification EXTRACT "An extract of the customer register" {
       wait for jq '.status' = jq '"done"' every 5s up to 30m
     }
     restart when status 404, 410
-    call batches(jobId = jobId, parts = parts)
+    call batches(
+      jobId = jobId,
+      parts = parts
+    )
   }
 
   feed batches(jobId, parts) "/v1/extracts/${jobId}/batches/${batch}" {
@@ -246,37 +255,44 @@ specification EXTRACT "An extract of the customer register" {
 }
 ```
 
+[A journey by requests](../user/journeys.md#a-journey-by-requests) in the guide runs such a journey against the Acme
+stand-in. The words:
+
 - **A request.** `get`, `post`, `put` or `delete`, its URL, and a block. It has no name. Its URL and its lines see the
-  specification's parameters and the values of the requests before it. It is sent as a request of `api` is: with the
-  source's headers and signer when it goes to the source, through the limiter of its host, its redirects followed one
-  hop at a time, each credential only to the origins it is bound to. Its lines are those of a login's request:
-  `auth name` (of [`auth`](auth.md)), `header`, `body`, `part`, `signed by`, `retry while` and `accept`. Its
-  answer must have a status its `accept` lines take, `200` when it has none, or the run fails at it.
+  specification's parameters and the values of the requests before it. Its lines are those of a login's request:
+  `auth name` (of [`auth`](auth.md)), `header`, `body`, `part`, `signed by`, `retry while` and `accept`. Its answer
+  must have a status its `accept` lines take, `200` when it has none, or the run fails at it.
+- **How it is sent.** As a request of `api` is: with the source's headers and signer when it goes to the source,
+  through the limiter of its host, its redirects followed one hop at a time, each credential only to the origins it is
+  bound to.
 - **`next name = query`.** A value of the journey, read from the answer. The requests after it and the steps of the
   journey see it by its name. A name is given once in a journey (`model.duplicate-next`), is not a parameter of the
-  specification (`check.name-taken`), and is not `key` (`check.reserved-name`). The value reads the answer only: a
-  `next` that reads a name that reads a secret, a setting or a call is `journey.secret`, since a value of a journey is
-  what its later requests and steps are given. The page topic keeps each value ([A later run](#a-later-run)), so a
-  value is at most 64 KiB as text in UTF-8, and a longer one fails the run (`carry.too-long`).
+  specification (`check.name-taken`), and is not `key` (`check.reserved-name`).
+- **A value reads the answer only.** A `next` that reads a name that reads a secret, a setting or a call is
+  `journey.secret`, since a value of a journey is what its later requests and steps are given. The page topic keeps
+  each value ([A later run](#a-later-run)), so a value is at most 64 KiB as text in UTF-8, and a longer one fails the
+  run (`carry.too-long`).
 - **`wait for left comparison right every d up to d`.** The request is sent again, every `d`, until the two values of
-  its answer compare as the sign says, compared as a feed's `stop when` compares ([`api`](api.md)). Its `next` lines
-  read the answer that matched. When an answer does not match and the next look would start past the bound, the run
-  fails with `journey.timeout`. A text is a query too: `jq '"done"'` is the text `done`. Each look is a request of its
-  own, which passes the limiter of its host. A request has one `wait for` at most, and only a `get` waits
-  (`journey.wait-method`), as only a `get` has `retry while`: a `post`, `put` or `delete` sent again would do again
-  what it does, such as make another job, so the job is made by its own request and waited for on a `get` of it. The
-  wait between two looks is no longer than the longest wait (`journey.wait-every`).
+  its answer compare as the sign says, as a feed's `stop when` compares ([`api`](api.md)). Its `next` lines read the
+  answer that matched. A text is a query too: `jq '"done"'` is the text `done`. Each look is a request of its own,
+  which passes the limiter of its host.
+- **The bounds of a wait.** When an answer does not match and the next look would start past the bound, the run
+  fails with `journey.timeout`. The wait between two looks is no longer than the longest wait
+  (`journey.wait-every`).
+- **Only a `get` waits** (`journey.wait-method`), as only a `get` has `retry while`, and a request has one `wait for`
+  at most. A `post`, `put` or `delete` sent again would do again what it does, such as make another job. So the job
+  is made by its own request and waited for on a `get` of it.
 - **`restart when status n, ...`.** Once in the journey, after its requests: the statuses with which the source
-  refuses what an earlier run left, such as a job that expired ([what a later run does](#a-later-run)). Each status is
-  a 4xx or a 5xx, named once, and never one dc answers itself: a `401` runs the login again, and a `429` or a `503`
-  makes the host limiter wait and ask again (`check.restart-status`). In the example a job the source no longer has
-  is answered `404` or `410`.
-- **The hand-over.** The steps after the requests run on the answer to the last request, as a request function's steps
-  run on its response, and see the journey's values beside the specification's parameters. A `call` hands the values
-  over to the functions that read what the job made. In the example the batches count from 0, so the feed stops on
-  the batch whose number plus one is `parts`, the last one; `stop when batch = parts` would ask for a batch the job
-  does not have. The sum is a query's, `jq '$batch + 1' with { batch }`, since `stop when` compares two values as
-  they are.
+  refuses what an earlier run left, such as a job that expired ([A later run](#a-later-run)). Each status is a 4xx or
+  a 5xx, named once, and never one dc answers itself: a `401` runs the login again, and a `429` or a `503` makes the
+  host limiter wait and ask again (`check.restart-status`).
+- **The hand-over.** The steps after the requests run on the answer to the last request, as a request function's
+  steps run on its response, and see the journey's values beside the specification's parameters. A `call` hands the
+  values over to the functions that read what the job made.
+
+In the example the batches count from 0, so the feed stops on the batch whose number plus one is `parts`, the last
+one. `stop when batch = parts` would ask for a batch the job does not have. The sum is a query's,
+`jq '$batch + 1' with { batch }`, since `stop when` compares two values as they are.
 
 A journey by requests writes nothing to the stream; its steps store what they store, as a request function's steps do.
 None of the rules of a browser hold: it opens no browser, needs no origin of the operator's list and no encrypted
@@ -285,18 +301,25 @@ topic. A login from or through a journey needs a journey in a browser (`auth.not
 ### A later run
 
 A journey by requests keeps what it has done in the page topic, `<topic>-pages`, as `journey` records under one key,
-the hash of `journey` and its name ([pages and resume](../user/concepts.md#pages-page-marks-and-resume)). Each record
-holds a hash of the parameters its requests read (a secret name left out), the last request done (`step`), the
-values read so far (`journeyValues`), how the run came to the pass (`from`: `start`, `resumed` or `restart`, with the
-`status`) and where the pass is:
+the hash of `journey` and its name ([Pages, page marks and resume](../user/concepts.md#pages-page-marks-and-resume)).
+Each record holds:
+
+- a hash of the parameters its requests read, a secret name left out;
+- the last request done (`step`) and the values read so far (`journeyValues`);
+- how the run came to the pass (`from`: `start`, `resumed` or `restart`, with the `status`);
+- where the pass is, as below.
+
+A run writes these records:
 
 - after each request's answer is read, and before the next request is sent, a record of that request;
-- the last request's record is the hand-over (`handedOver`), written before the steps start, with the answer to the
-  last request beside it: its body, and in its manifest its URLs as the stream keeps them (a secret, a setting or a
-  call masked, a hop to another origin by its origin alone), its status, type, duration and validators (`ETag`,
-  `Last-Modified`, `Content-Encoding`); no header sent and no other header of the answer;
+- after the last request, the hand-over (`handedOver`), written before the steps start, with the answer to the last
+  request beside it (below);
 - once the steps are done and every listing they reached has its `end`, the record that ends the pass (`ended`). A run
   that the task's `limit` stops writes none.
+
+The hand-over keeps the answer's body, and in its manifest its URLs as the stream keeps them (a secret, a setting or a
+call masked, a hop to another origin by its origin alone), its status, type, duration and validators (`ETag`,
+`Last-Modified`, `Content-Encoding`). It keeps no header sent and no other header of the answer.
 
 A later run with the same values of the parameters goes on from the last record:
 
@@ -304,29 +327,31 @@ A later run with the same values of the parameters goes on from the last record:
 |---|---|
 | none, or `ended` | a new pass, from the first request |
 | a request done | the requests after it, with the values read: a request whose record was not written is sent again |
-| `handedOver` | no request: the steps run on the answer the hand-over kept, and each listing goes on by its own records; a `store` of that answer writes the manifest an undisturbed run writes, but the headers the hand-over does not keep |
+| `handedOver` | no request: the steps run on the answer the hand-over kept, and each listing goes on by its own records |
 
-Other values of the parameters start a new pass from the first request, and the listings of the steps replace the
-passes they did not end, as other values make them. So a job is made once, even when a run stops after it.
+A `store` of the kept answer writes the manifest an undisturbed run writes, but the headers the hand-over does not
+keep. Other values of the parameters start a new pass from the first request, and the listings of the steps replace
+the passes they did not end, as other values make them. So a job is made once, even when a run stops after it.
 
-With `restart when status n`, the first request a run sends after a request an earlier run did is also taken with
-those statuses, and so is, in a run that goes on after the hand-over, the first request the steps send: a job the
-hand-over left may have expired since. Such an answer starts the journey over at its first request, in a new pass
-(`from` `restart`), whose hand-over the steps then run on; each listing they reach replaces the pass it did not end,
-as other values make it. A second refusal in the run fails it.
+With `restart when status n`, two requests are also taken with those statuses: the first request a run sends after a
+request an earlier run did, and, in a run that goes on after the hand-over, the first request the steps send. A job
+the hand-over left may have expired since. Such an answer starts the journey over at its first request, in a new pass
+(`from` `restart`), whose hand-over the steps then run on. Each listing they reach replaces the pass it did not end,
+and a second refusal in the run fails it.
 
 ## The fetcher of a journey
 
 A journey runs in the browser session of a [fetcher](../glossary.md#fetcher). The fetcher `browser`, which the image
 ships, opens one with the option `engine = 'chromium'`:
 
+<!-- fragment -->
 ```dc
-    fetch with browser(engine = 'chromium')
+fetch with browser(engine = 'chromium')
 ```
 
 - **`engine = 'chromium'` is required.** The default engine of `browser` is Lightpanda, which renders pages for a crawl
-  and opens no session. `fetch with browser()` passes `POST /specifications/validate`, since the check knows only that
-  the fetcher `browser` offers sessions, and the run then fails when it opens the session. Write the option.
+  and opens no session. `fetch with browser()` passes the check, since the check knows only that the fetcher `browser`
+  offers sessions, and the run then fails when it opens the session. Write the option.
 - **No page options.** The options `wait` and `selector` of `browser` are a page's, for a crawl. A session refuses
   them when it opens, and the journey's own `wait for` steps take their place.
 - **A fetcher that offers sessions.** A fetcher without browser sessions is `journey.no-sessions`. `fetch with http()`,
@@ -335,26 +360,25 @@ ships, opens one with the option `engine = 'chromium'`:
   refused when the secret is not bound to it.
 - **No login and no signer.** A journey in a browser has no `auth` line and no `signed by`. Its session is its own.
 
-The operator gives the browser: a Chromium of its own (`data.collector.browser.chromium.endpoints`), used once and
-ended with the session, and the egress proxy it goes out through (`data.collector.browser.chromium.egress-proxy`).
-[Logins](../user/logins.md#what-the-operator-provides) lists what a journey needs, and
-[Security](../user/security.md#a-journeys-network) says why the browser's network is closed. What the browser does in
-a session is in [browser 1](../../plugins/fetcher-browser/docs/browser.md#the-browser-session-of-a-journey).
+The operator gives the browser and the egress proxy it goes out through
+([What the operator provides](../user/journeys.md#what-the-operator-provides)). What the browser does in a session is
+in [browser 1](../../plugins/fetcher-browser/docs/browser.md#the-browser-session-of-a-journey).
 
 ## A login from a journey
 
-`auth bank from login` is a [login](../glossary.md#login) of [`auth`](auth.md) whose session is the journey's. When
+`auth customer from signin` is a [login](../glossary.md#login) of [`auth`](auth.md) whose session is the journey's. When
 the journey's steps in the browser end, dc reads the browser's cookies, once, for the origin of the source's URL and
-for the origins the login lists with `for`. A request, a feed or a crawl names the login with `auth bank`, as any
+for the origins the login lists with `for`. A request, a feed or a crawl names the login with `auth customer`, as any
 other login.
 
+<!-- fragment -->
 ```dc
-  auth bank from login {
-    for "https://api.example-bank.no"
-  }
+auth customer from signin {
+  for "https://api.example.com"
+}
 ```
 
-- **The block is optional.** `auth bank from login` alone takes the cookies of the source's origin. The block holds
+- **The block is optional.** `auth customer from signin` alone takes the cookies of the source's origin. The block holds
   only `for` lines.
 - **The cookies are kept as a login by requests keeps its own.** They stay in memory for the run. They are never
   stored and never logged, and each goes only where both its own rules (domain, path, `Secure`, its end) and the
@@ -378,21 +402,22 @@ person's login at the issuer in the journey's browser. [The authorization code
 grant](auth.md#the-authorization-code-grant) describes the requests dc makes. The journey it goes through follows
 these rules.
 
+<!-- fragment -->
 ```dc
-  journey login {
-    fetch with browser(engine = 'chromium')
-    wait for redirect up to 5m
-    call records()
-  }
+journey login {
+  fetch with browser(engine = 'chromium')
+  wait for redirect up to 5m
+  call records()
+}
 ```
 
 - **The journey has no URL.** Its session opens at the issuer's `authorization_endpoint`, with the `client_id` and the
   `request_uri` of the request the login pushed, and nothing else of the request. A journey with a URL that such a login
   goes through, or a journey without a URL that no such login goes through, is `journey.url`.
 - **One login.** One login goes through the journey, and no login is from it (`auth.journey-taken`).
-- **It ends with `wait for redirect up to d`**, its last step in the browser. Steps before it may help the person
-  along, such as a `click` that picks BankID. The session catches the navigation to the login's redirect URI whose query
-  holds the state of the pushed request, before that request leaves the browser. The code in it never reaches the
+- **It ends with `wait for redirect up to d`**, its last step in the browser. Steps before it may help the person along,
+  such as a `click` that picks a way to log in. The session catches the navigation to the login's redirect URI whose
+  query holds the state of the pushed request, before that request leaves the browser. The code in it never reaches the
   redirect URI, and dc serves nothing there. A redirect with another state is not caught, and the wait ends at its bound
   with `journey.timeout`. A `wait for redirect` anywhere else, or such a journey that does not end with one, is
   `journey.redirect`.
@@ -443,22 +468,26 @@ by requests sends its requests and hands over, as [A journey by requests](#a-jou
    `go to`, each `wait for url`, and the issuer's authorization endpoint of a login through the journey, before its
    request is pushed. Each origin must be one the operator allows in `data.collector.journey.allowed-origins`, the
    sites and their identity providers separated by commas. An origin that is not listed, or a list that is not set,
-   refuses the run (`journey.origin-not-allowed`). A journey that gives a login its session, or types a secret, requires
-   an encrypted topic (`journey.not-encrypted`), and the secret of each `type` must be bound to origins.
+   refuses the run (`journey.origin-not-allowed`).
+
+   A journey that gives a login its session, or types a secret, requires an encrypted topic
+   (`journey.not-encrypted`), and the secret of each `type` must be bound to origins.
 2. **The session opens** at the journey's URL, and the steps in the browser run one at a time on a thread of the
-   journey's own. Each runs under a deadline. The opening of the session has twice the time of an attempt
-   (`data.collector.http.request-timeout`), a `wait for` its bound and the time of an attempt, and every other
-   step the time of an attempt. A step past its deadline, or a `wait for` the page did not match within its bound,
-   fails the run with `journey.timeout`. Any other failure of a step fails the run too. A failure names the step by its
-   number and kind, never a URL, a selector or a value.
+   journey's own. Each runs under a deadline: the opening of the session twice the time of an attempt
+   (`data.collector.http.request-timeout`), a `wait for` its bound and the time of an attempt, and every other step
+   the time of an attempt.
+
+   A step past its deadline, or a `wait for` the page did not match within its bound, fails the run with
+   `journey.timeout`. Any other failure of a step fails the run too. A failure names the step by its number and kind,
+   never a URL, a selector or a value.
 3. **The page and the cookies are read.** dc reads the page the browser ends on, then the cookies of each login from
    the journey, and closes the session, however the journey ended. A login with no cookie for its origins fails the run
    there (`journey.no-session`). A page larger than `data.collector.http.max-body-bytes` fails the run with
    `response.too-large`.
 4. **The steps on the page run** on that page as a request's steps run on its response. Its `items` store their
    items, and its calls run, with the session of a login from the journey. The manifest keeps the journey's URL, and
-   the URL of the page in `final-url`: by its origin alone, `https://portal.example/****`, when the browser ended at
-   another origin than the journey's, as a redirect of a request to another origin is kept.
+   the URL of the page in `final-url`. When the browser ended at another origin than the journey's, the URL is kept by
+   its origin alone, `https://login.example.com/****`, as a redirect of a request to another origin is.
 
 A [dry run](../glossary.md#dry-run) of a journey is refused: one in a browser would open a browser, and one by
 requests sends more than the one page a dry run tries, each request reading the one before.
@@ -466,18 +495,18 @@ requests sends more than the one page a dry run tries, each request reading the 
 ## Where a diagnostic points
 
 A [diagnostic](../glossary.md#diagnostic) gives a line and a column in the text, and an `address` and a `field` in
-the model of the specification. For a journey they are:
+the model of the specification. For a journey they are these, with indexes that count from 0:
 
 | What | `address` | `field` |
 |---|---|---|
-| The journey | its name, `login` | none, `url` for its URL, `browserSteps` for its steps in the browser |
-| A step in the browser | `login:browserSteps[0]`, counted from 0 | `target` (a selector), `url` (of a `go to`), `option` (of a `select`), `until` (what a `wait for` waits for) |
-| A request of a journey by requests | `extract:requests[0]`, counted from 0 | `url`, `login`, `signer`, as for a request's; a header is `extract:requests[0]:headers[name][0]` |
-| A `next` of a request | `extract:requests[0]:next[0]` | `name`, `query` |
-| The `wait for` of a request | `extract:requests[1]:until` | `left`, `right` |
-| The `restart when status` line | `extract:restart` | `statuses` |
-| A step on the page | `login#0`, counted from 0, as for a request's steps | none |
-| A login from the journey | `auth bank` | `journey`; an origin of it is `auth bank:origins[0]` |
+| The journey | its name, `signin` | none, `url` for its URL, `browserSteps` for its steps in the browser |
+| A browser step | `signin:browserSteps[0]` | `target` (a selector), `url` (of a `go to`), `option` (of a `select`), `until` (what a `wait for` waits for) |
+| A request | `extract:requests[0]` | `url`, `login`, `signer`, as for a request's; a header is `extract:requests[0]:headers[name][0]` |
+| A `next` | `extract:requests[0]:next[0]` | `name`, `query` |
+| A `wait for` | `extract:requests[1]:until` | `left`, `right` |
+| `restart when` | `extract:restart` | `statuses` |
+| A page step | `signin#0`, as for a request's steps | none |
+| A login from it | `auth customer` | `journey`; an origin of it is `auth customer:origins[0]` |
 
 A diagnostic of the reading of the text, such as `syntax.*` and `model.*`, has no address and gives the range of the
 text instead.
@@ -510,17 +539,18 @@ journey reaches.
 
 This journey's `select` takes its option from a parameter that reads a setting, and its `click` has an XPath selector:
 
+<!-- mistake: journey.secret, journey.selector-not-css -->
 ```dc
-specification FORM "A form on a page" {
+specification AcmeSearch "A form on a page" {
   uses api 1, journey 1, css 1, xpath 1, browser 1
-  topic "form"
-  parameter county = setting 'form.county'
+  topic "acme-search"
+  parameter region = setting 'acme.region'
 
-  source "https://www.example.org"
+  source "https://www.example.com"
 
   journey search "/search" {
     fetch with browser(engine = 'chromium')
-    select css '#county' option "${county}"
+    select css '#region' option "${region}"
     click xpath '//button[@type="submit"]'
     wait for css '.results' up to 30s
     items css '.result' key css '.id' {
@@ -530,40 +560,19 @@ specification FORM "A form on a page" {
 }
 ```
 
-`POST /specifications/validate` answers:
+The image's check of the file, saved as `form.dc`, gives two diagnostics, one for each step
+([Check a specification](../user/specifications.md#check-a-specification)):
 
-```http
-HTTP/1.1 200 OK
-Content-Type: application/json
-
-{
-  "valid": false,
-  "diagnostics": [
-    {
-      "severity": "ERROR",
-      "code": "journey.secret",
-      "address": "search:browserSteps[0]",
-      "field": "option",
-      "range": null,
-      "line": 10,
-      "column": 33,
-      "message": "The value of the option of the step 1 of the journey search reads a secret, a setting or a call, directly, through a parameter or through the source's URL: a journey types a secret with type only, and its other values go where the browser takes them"
-    },
-    {
-      "severity": "ERROR",
-      "code": "journey.selector-not-css",
-      "address": "search:browserSteps[1]",
-      "field": "target",
-      "range": null,
-      "line": 11,
-      "column": 11,
-      "message": "The selector of the step 2 of the journey search is not one query of css: the browser finds an element of the page by a css query alone"
-    }
-  ]
-}
+```console
+$ docker run --rm -v "$PWD/form.dc:/form.dc:ro" \
+    --entrypoint java data-collector:dev @/opt/dc/check.args /form.dc
+/form.dc: ERROR journey.secret search:browserSteps[0] (option) at /form.dc:10:33: The value of the option of the step 1 of the journey search reads a secret, a setting or a call, directly, through a parameter or through the source's URL: a journey types a secret with type only, and its other values go where the browser takes them
+/form.dc: ERROR journey.selector-not-css search:browserSteps[1] (target) at /form.dc:11:11: The selector of the step 2 of the journey search is not one query of css: the browser finds an element of the page by a css query alone
 ```
 
 ## Blocks and words
+
+The tables below are written from the tables the parser reads, as the JSON document of `journey` is.
 
 ### Blocks
 
@@ -647,9 +656,9 @@ The codes a run fails with, at its start or while the journey runs:
 
 | Code | What happened |
 |---|---|
-| `journey.origin-not-allowed` | A URL the journey opens or waits for, or the issuer's authorization endpoint of a login through it, has an origin that `data.collector.journey.allowed-origins` does not list, or the key is not set. |
+| `journey.origin-not-allowed` | A URL the journey opens or waits for, or a login's authorization endpoint, is at an origin `data.collector.journey.allowed-origins` does not list. |
 | `journey.not-encrypted` | The journey gives a login its session or types a secret, and `data.collector.content.rawdata.encryption.keys` is not set. |
-| `journey.timeout` | A step did not end within its deadline, a `wait for` was not matched within its bound, or a `wait for redirect` caught no redirect within its bound. |
+| `journey.timeout` | A step did not end within its deadline, or a `wait for` (a `wait for redirect` too) was not matched within its bound. |
 | `journey.no-session` | The steps in the browser ended, and the browser held no cookie for the origins of a login from the journey. |
 | `carry.too-long` | A value a request of a journey by requests read is longer than 64 KiB as text in UTF-8. |
-| `login.expired` | The session of a login from the journey, or the token of a login through it, ended, and the login is never run again in the run. |
+| `login.expired` | The session of a login from the journey, or the token of a login through it, ended; it never runs again in the run. |

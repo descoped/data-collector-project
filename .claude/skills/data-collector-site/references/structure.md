@@ -4,8 +4,9 @@ Which pages exist, in what order a reader meets them, and which page is the home
 that a reader never needs a page they have not reached yet: the model first, then one result, then the tasks, then the
 reference.
 
-This is the target. The dossier's `docs-audit-2026-12-13.md` says how far each page is from it. A page may be added,
-merged or renamed when the dry run shows the need; record that change here.
+Every page of Using dc below exists, in this order (its `order` 0 to 13). The dossier's `docs-audit-2026-12-13.md`
+says how far each page was from it before the upgrade. A page may be added, merged or renamed when the dry run
+shows the need; record that change here.
 
 ## Contents
 
@@ -40,10 +41,10 @@ In reading order:
 | `getting-started.md` | tutorial | One run of the Acme orders specification against the local stand-in: start, check, run, read the stream, run again. |
 | `specifications.md`, Collecting from an API | guide | The api mode: requests, feeds and paging, items and keys, carried values, later runs, checking and dry runs. |
 | `crawling.md`, Crawling a site | guide | The crawl mode: scope, robots and sitemaps, links, kinds of documents, pages that need a browser, recrawls. |
-| `journeys.md`, Walking a journey | guide | The journey mode: a journey by requests (an export job) and a journey in a browser (a person's login). New page; today's material is spread over Specifications and Logins. |
+| `journeys.md`, Walking a journey | guide | The journey mode: a journey by requests (an export job) and a journey in a browser (a person's login). |
 | `connectors.md`, Collecting with a connector | guide | The connector mode: what every connector shares, with a fictional example, then links to the connectors' references. |
 | `logins.md` | guide | Logins by requests, OAuth (each grant and proof), from a journey; branching at the top by kind of login. |
-| `limits.md`, Being gentle with hosts | guide | Caps, budgets and costs, busy and blocked signals, shared budgets across servers. New page; today's material is spread over Concepts, Operations and the api reference. |
+| `limits.md`, Being gentle with hosts | guide | Caps, budgets and costs, busy and blocked signals, shared budgets across servers. |
 | `drafts.md`, Drafting from an API document | guide | The OData reader and the OpenAPI reader, the draft command, and reading a draft's comments. |
 | `operations.md`, Running dc | guide | The image, storage, several servers, plug-ins, health and metrics, the integrity check and recovery. |
 | `security.md` | concept | Where credentials and secrets may go, the address guard, encryption, certificates. |
@@ -145,7 +146,7 @@ audit of 2026-12-13 are listed first.
 | The stream's guarantees and resume | `user/concepts.md` | the record layout and page marks in `developer/engine.md` |
 | What a position stores, the manifest | `user/concepts.md`, with one fictional manifest | `rest-api.md` only its fields if an endpoint returns them |
 | Later runs: carry, delta, recrawl | `user/concepts.md` for the idea | the words in `language/api.md` and `language/crawl.md`; how to in the guides |
-| Limits per host, budgets and signals | `user/limits.md` | the words in `language/api.md`; several servers in `operations.md`; keys in `configuration.md`; the classes in `developer/engine.md` |
+| Limits per host, budgets and signals | `user/limits.md` (how several servers share too) | the words in `language/api.md`; setting up the store in `operations.md`; keys in `configuration.md`; the classes in `developer/engine.md` |
 | Where credentials and secrets go, redirects | `user/security.md` | each reference states its rule in one line and links |
 | Settings and secrets in a specification | `language/core.md` (the words) | the operator's bindings in `security.md`; Concepts five lines |
 | Task settings and starting a task | `user/rest-api.md` | keys in `configuration.md` |

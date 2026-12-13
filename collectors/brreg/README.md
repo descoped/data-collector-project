@@ -1,8 +1,17 @@
+---
+title: "Brreg"
+description: >-
+  Norway's public register of legal units, Enhetsregisteret: its units page by page, their updates since a date, and
+  the whole download.
+order: 1
+---
+
 # Brreg
 
 Brønnøysundregistrene's Enhetsregisteret, the public register of Norway's legal units: its units page by page, the
 updates of its units since a date, and its whole download as one large JSON array. The register is open: no login, no
-agreement, no setting. It is the first collection [Getting started](../../docs/user/getting-started.md) runs.
+agreement, no setting. Its specifications run as the Acme example of
+[Getting started](../../docs/user/getting-started.md) does.
 
 | Specification | Collects |
 |---|---|

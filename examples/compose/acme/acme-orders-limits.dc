@@ -1,0 +1,30 @@
+specification AcmeOrdersLimits "The Acme orders, within its limits" {
+  uses api 1, jq 1
+  topic "acme-orders-limits"
+
+  source "https://api.example.com" {
+    header accept = "application/json"
+
+    limits {
+      at most 4 at once
+      at most 10 per second
+      blocked when status 451
+      budget 60 per 1m
+      budget 10000 per 24h fixed
+      cost 2 for get "/customers/*"
+    }
+  }
+
+  feed orders "/orders?page=${page}" {
+    start page = 1
+    items jq '.orders[]' key jq '.id' {
+      store order
+      call customer(id = jq '.customer')
+    }
+    next page = jq '.nextPage'
+  }
+
+  get customer(id) "/customers/${id}" {
+    store customer
+  }
+}

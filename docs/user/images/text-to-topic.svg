@@ -1,0 +1,81 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 280" role="img" aria-labelledby="ttt-title ttt-desc">
+  <title id="ttt-title">From a specification to a topic</title>
+  <desc id="ttt-desc">dc reads and checks a specification, and refuses a text with a mistake. A task runs it. Each request waits at the host limiter before it goes to the source. The steps split each answer into entries, which go to the topic, and topic-pages records where the run got to.</desc>
+  <style>
+    .bg { fill: #fbfbf8; }
+    .box { fill: #f1f3f2; stroke: #74818a; stroke-width: 1.2; }
+    .dc { fill: #e4f1f5; stroke: #1f6f8b; stroke-width: 1.6; }
+    .dash { stroke-dasharray: 5 4; }
+    .edge { fill: none; stroke: #74818a; stroke-width: 1.5; }
+    .head { fill: #74818a; }
+    text { fill: #1b2228; font-family: -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif; font-size: 13px; }
+    .title { font-size: 14px; font-weight: 600; }
+    @media (prefers-color-scheme: dark) {
+      .bg { fill: #0f1417; }
+      .box { fill: #1b2328; stroke: #64727c; }
+      .dc { fill: #15303a; stroke: #7cc4dc; }
+      .edge { stroke: #8a969f; }
+      .head { fill: #8a969f; }
+      text { fill: #e7ecef; }
+    }
+  </style>
+  <defs>
+    <marker id="ttt-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path class="head" d="M0,0 L10,5 L0,10 z"/>
+    </marker>
+  </defs>
+  <rect class="bg" x="0" y="0" width="720" height="280"/>
+
+  <!-- row 1: the text, the check, the task, the host limiter -->
+  <rect class="box" x="10" y="20" width="140" height="60" rx="6"/>
+  <text class="title" x="80" y="45" text-anchor="middle">specification</text>
+  <text x="80" y="65" text-anchor="middle">a text you write</text>
+
+  <rect class="dc" x="185" y="20" width="140" height="60" rx="6"/>
+  <text class="title" x="255" y="45" text-anchor="middle">check</text>
+  <text x="255" y="65" text-anchor="middle">before it runs</text>
+
+  <rect class="dc" x="360" y="20" width="150" height="60" rx="6"/>
+  <text class="title" x="435" y="45" text-anchor="middle">task</text>
+  <text x="435" y="65" text-anchor="middle">one per topic</text>
+
+  <rect class="dc" x="545" y="20" width="165" height="60" rx="6"/>
+  <text class="title" x="627" y="45" text-anchor="middle">host limiter</text>
+  <text x="627" y="65" text-anchor="middle">each request waits</text>
+
+  <path class="edge" d="M150,50 H181" marker-end="url(#ttt-arrow)"/>
+  <path class="edge" d="M325,50 H356" marker-end="url(#ttt-arrow)"/>
+  <path class="edge" d="M510,50 H541" marker-end="url(#ttt-arrow)"/>
+
+  <!-- a mistake is refused -->
+  <path class="edge dash" d="M255,80 V112 H80 V141" marker-end="url(#ttt-arrow)"/>
+  <text x="170" y="106" text-anchor="middle">a mistake</text>
+  <rect class="box dash" x="10" y="145" width="140" height="56" rx="6"/>
+  <text class="title" x="80" y="168" text-anchor="middle">refused</text>
+  <text x="80" y="188" text-anchor="middle">with diagnostics</text>
+
+  <!-- row 2: the source, the steps, the topic and its pages -->
+  <path class="edge" d="M627,80 V176" marker-end="url(#ttt-arrow)"/>
+  <text x="635" y="132">requests</text>
+
+  <rect class="box" x="545" y="180" width="165" height="60" rx="6"/>
+  <text class="title" x="627" y="205" text-anchor="middle">source</text>
+  <text x="627" y="225" text-anchor="middle">an API or a web site</text>
+
+  <path class="edge" d="M545,210 H514" marker-end="url(#ttt-arrow)"/>
+
+  <rect class="dc" x="360" y="180" width="150" height="60" rx="6"/>
+  <text class="title" x="435" y="205" text-anchor="middle">steps</text>
+  <text x="435" y="225" text-anchor="middle">items, call, store</text>
+
+  <path class="edge" d="M360,200 H343 V170 H329" marker-end="url(#ttt-arrow)"/>
+  <path class="edge" d="M360,220 H343 V245 H329" marker-end="url(#ttt-arrow)"/>
+
+  <rect class="box" x="185" y="145" width="140" height="50" rx="6"/>
+  <text class="title" x="255" y="166" text-anchor="middle">topic</text>
+  <text x="255" y="184" text-anchor="middle">the entries</text>
+
+  <rect class="box" x="185" y="220" width="140" height="50" rx="6"/>
+  <text class="title" x="255" y="241" text-anchor="middle">topic-pages</text>
+  <text x="255" y="259" text-anchor="middle">where it got to</text>
+</svg>

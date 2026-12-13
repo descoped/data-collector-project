@@ -16,6 +16,8 @@ on:
     paths:
       - 'docs/**'
       - 'plugins/*/docs/**'
+      - 'collectors/README.md'
+      - 'collectors/*/README.md'
       - 'site/**'
       - '.github/workflows/pages.yml'
   pull_request:
@@ -23,6 +25,8 @@ on:
     paths:
       - 'docs/**'
       - 'plugins/*/docs/**'
+      - 'collectors/README.md'
+      - 'collectors/*/README.md'
       - 'site/**'
       - '.github/workflows/pages.yml'
   workflow_dispatch:

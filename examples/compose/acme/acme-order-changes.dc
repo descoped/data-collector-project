@@ -1,0 +1,18 @@
+specification AcmeOrderChanges "The Acme orders changed since the last run" {
+  uses api 1, jq 1
+  topic "acme-order-changes"
+  parameter since = "2026-11-01T00:00:00Z"
+
+  source "https://api.example.com" {
+    header accept = "application/json"
+  }
+
+  feed orders "/orders?page=${page}&updatedSince=${since}" {
+    start page = 1
+    items jq '.orders[]' key jq '.id + "@" + .updatedAt' {
+      store order
+    }
+    next page = jq '.nextPage'
+    carry since = started minus 10m as "uuuu-MM-dd'T'HH:mm:ss'Z'" in "UTC"
+  }
+}

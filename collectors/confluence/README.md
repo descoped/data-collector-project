@@ -1,11 +1,18 @@
+---
+title: "Confluence"
+description: >-
+  Every space, page, blog post, attachment and comment of a Confluence Cloud site, in full and then by what changed.
+order: 4
+---
+
 # Confluence
 
 Confluence Cloud, a product with a public REST API: every space, page, blog post, attachment and comment that a
 service account can read, collected in full, and then by what changed, into one topic. It serves any Confluence Cloud
-site. It is tested against
-a simulated Atlassian (`simulator.Atlassian`), built from Atlassian's published OpenAPI files for the REST API v2 and v1 and the metadata of
-its issuer, with made-up data. It has not been run against a real site: the list [To verify on a real
-tenant](#to-verify-on-a-real-tenant) says what the simulator had to guess, and it comes first.
+site. It is tested against a simulated Atlassian (`simulator.Atlassian`), built from Atlassian's published OpenAPI
+files for the REST API v2 and v1 and the metadata of its issuer, with made-up data. It has not been run against a
+real site: the list [To verify on a real tenant](#to-verify-on-a-real-tenant) says what the simulator had to guess,
+and it comes first.
 
 The same text runs every time. The first run collects the site in full; every later run reads each listing newest
 change first, from ten minutes before that listing's run before it started, and writes what it has not written. **The
@@ -197,9 +204,9 @@ The simulator's clock (`SimulatedClock`) is the worker's too (`SpecificationCase
 starts at, which it carries, and the time of a change a test makes are on one clock, which a test stands still.
 
 `ConfluenceSite` is the made-up site: 3 spaces, 12 pages (one with three versions, one archived, one trashed, one with
-55 labels), 2 blog posts, 7 attachments (one archived, one that claims 300 MiB, one whose listing gives no size), 5 footer and 3 inline comments. A test
-changes it (edit, status, purge, a new file, a comment, a renamed space), and `ConfluenceSite.reset()` makes it
-again.
+55 labels), 2 blog posts, 7 attachments (one archived, one that claims 300 MiB, one whose listing gives no size), 5
+footer and 3 inline comments. A test changes it (edit, status, purge, a new file, a comment, a renamed space), and
+`ConfluenceSite.reset()` makes it again.
 
 The tests, a package for each feature (`Confluence` holds what they share: the texts and the case of a run against
 the simulated Atlassian, with its secrets and their bindings):
@@ -216,5 +223,5 @@ the simulated Atlassian, with its secrets and their bindings):
 
 The golden files are rewritten with `-Dgolden.update=true`; read their diff.
 
-The manifest of a downloaded file holds the final URL by its origin alone, `https://<file host>/****`, so the file host's
-path and the token in its query are not stored.
+The manifest of a downloaded file holds the final URL by its origin alone, `https://<file host>/****`, so the file
+host's path and the token in its query are not stored.

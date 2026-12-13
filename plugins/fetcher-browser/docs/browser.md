@@ -28,6 +28,7 @@ the browsers beside dc is in [Operations](../../../docs/user/operations.md#the-b
 The fetcher is a [plug-in](../../../docs/glossary.md#plug-in) that the server image ships. A text that uses it names it
 on its `uses` line, as in `uses api 1, crawl 1, browser 1`, and names it where a request or a crawl is fetched:
 
+<!-- fragment -->
 ```dc
 crawl site "/" {
   fetch with browser(wait = 'networkidle', selector = 'main a')
@@ -145,7 +146,7 @@ host: a page on host A whose script is on host B, and a page on B whose script i
 
 A fetch through the browser reports these details. The [manifest](../../../docs/glossary.md#manifest) of a stored
 document keeps them under `fetch-info`, with the fetcher's name, the URL it ended at and the status
-([api 1](../../../docs/language/api.md#fetchers)). [Crawling](../../../docs/user/crawling.md#reading-what-was-collected)
+([api 1](../../../docs/language/api.md#fetchers)). [Crawling](../../../docs/user/crawling.md#what-changes-with-the-browser)
 shows one.
 
 | Detail | What it says |

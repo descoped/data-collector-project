@@ -1,7 +1,16 @@
+---
+title: "FREG"
+description: >-
+  Deprecated: Skatteetaten's population register, Folkeregisteret: its events, persons and complete extracts.
+order: 1
+deprecated: true
+---
+
 # FREG
 
-> **Deprecated.** Prior art, kept for reference: not run against the source since it came with the code dc was built
-> from, for want of access. Its golden runs run against its simulator on every build. See [the collectors](../README.md#active-and-deprecated).
+> **Deprecated.** Kept for reference only: Folkeregisteret's API at Skatteetaten answers only organisations that
+> Skatteetaten has given access, and dc's project has none, so this collector is not run against its source. Its
+> golden runs run against its simulator on every build. See [the collectors](../README.md#active-and-deprecated).
 
 Skatteetaten's Folkeregisteret: the population register's events, persons and complete extracts, under two rights
 packages, *offentlig med hjemmel* and the Svalbard register (BRSV). Access needs an agreement with Skatteetaten.
@@ -40,9 +49,9 @@ A bundle can also be a folder of `secret.properties` and PEM files under the ser
 
 ## The Maskinporten login
 
-A specification with an `oauth` login to Maskinporten needs the settings it reads, each as `data.collector.settings.<name>` in the
-configuration, the certificate bundle whose key signs its grant, and the operator's binding of that bundle to the
-issuer; without the binding it goes to none:
+A specification with an `oauth` login to Maskinporten needs the settings it reads, each as
+`data.collector.settings.<name>` in the configuration, the certificate bundle whose key signs its grant, and the
+operator's binding of that bundle to the issuer; without the binding it goes to none:
 
 ```properties
 data.collector.credentials.ssb-test-certs.issuers=https://test.maskinporten.no/

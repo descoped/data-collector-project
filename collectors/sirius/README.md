@@ -1,7 +1,16 @@
+---
+title: "Sirius"
+description: >-
+  Deprecated: the tax returns Skatteetaten's Sirius shares with a consumer, by their events.
+order: 2
+deprecated: true
+---
+
 # Sirius
 
-> **Deprecated.** Prior art, kept for reference: not run against the source since it came with the code dc was built
-> from, for want of access. Its golden runs run against its simulator on every build. See [the collectors](../README.md#active-and-deprecated).
+> **Deprecated.** Kept for reference only: Skatteetaten's sharing of tax returns answers only the consumers
+> Skatteetaten has given access, and dc's project has none, so this collector is not run against its source. Its
+> golden runs run against its simulator on every build. See [the collectors](../README.md#active-and-deprecated).
 
 Skatteetaten's Sirius: the tax returns shared with a consumer, by their events. One specification serves two events,
 `utkast` by default and `fastsatt` with `PUT /tasks?event=fastsatt`, its parameter `event` in the topic and the
@@ -39,7 +48,8 @@ dc (`SiriusBoundaryTest`).
 
 - `SpecificationTextsTest`: the text is in the formatter's layout, prints back to its model and passes dc's check.
 - `skattemelding.SkattemeldingGoldenRunTest`: the text for each event against the simulated source, `fastsatt` also
-  as a stop and a continue on one store, compared with the streams in `src/test/resources/golden/ske-sirius-person-<event>`;
+  as a stop and a continue on one store, compared with the streams in
+  `src/test/resources/golden/ske-sirius-person-<event>`;
   `-Dgolden.update=true` writes them again; read their diff. The certificate bundle is made by the kit's `TestKey`;
   plain HTTP on the kit's host does not use it. The golden runs hold the stream, not the page topic.
 - `simulator.SiriusSource`: the simulated tax return sharing, from the event lists' OpenAPI 1.0.0 and the archived

@@ -12,7 +12,9 @@ The page's build (fields, `##` sections, pairs, thirds, code beside text) is in 
 - **The hero** says in one plain sentence what dc does and shows one whole fictional specification beside it. Today:
   "Collect data from APIs and web sites" and "Describe an API or a web site in a short specification. Data Collector
   reads it, stores each entry once and in order, and picks up what changed on each run." It names neither AI nor any
-  product. Its actions are Get started and Read the concepts.
+  product. Its actions are Get started and Read the concepts. The line above the headline (`eyebrow`) names what sets
+  dc apart, today "Checked before it runs, resumed after it stops", never the license, which the footer carries
+  (owner's decision, 2026-12-13).
 - **Then the tour,** one row for each capability or pair of capabilities. Each row has:
   - a heading that names the capability;
   - two or three factual sentences: what it does and what dc guarantees;

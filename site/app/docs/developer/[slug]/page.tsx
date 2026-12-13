@@ -2,11 +2,11 @@ import type { Metadata } from 'next'
 import { DocPage, docMetadata } from '../../../../components/doc-page'
 import { site } from '../../../../lib/krantho'
 
-// One page for each file in docs/developer; any other address is not found
+// One page for each file in docs/developer but its README.md, the home page; any other address is not found
 export const dynamicParams = false
 
 export async function generateStaticParams(): Promise<{ slug: string }[]> {
-  return site.params('developer')
+  return (await site.params('developer')).filter((page) => page.slug !== 'index')
 }
 
 interface Props {
