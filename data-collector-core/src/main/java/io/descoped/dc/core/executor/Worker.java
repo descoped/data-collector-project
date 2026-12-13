@@ -217,7 +217,8 @@ public class Worker {
         return services;
     }
 
-    // the producers of the worker's topic, and of its page topic when a feed keeps its pages
+    // the producers of the worker's topic and of its page topic, where every listing, crawl, walk and journey keeps
+    // its records
     private void openTopics() {
         String topic = engine.topic();
         ContentStore contentStore = engine.contentStore();
@@ -225,10 +226,8 @@ public class Worker {
             return;
         }
         contentStore.contentStream().producer(topic);
-        if (engine.keepsPages()) {
-            pageTopic = TopicState.pageTopic(topic);
-            contentStore.contentStream().producer(pageTopic);
-        }
+        pageTopic = TopicState.pageTopic(topic);
+        contentStore.contentStream().producer(pageTopic);
     }
 
     // the run's failure is the first one; a later one is suppressed under it

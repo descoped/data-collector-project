@@ -38,12 +38,12 @@ import java.util.concurrent.atomic.AtomicReference;
  * before anything is sent: give the run a new topic. A store that keeps no content gives neither, and every run on it
  * starts from nothing.
  * <p>
- * Each listing resumes by the summary of its own key ({@link #summary}, {@link Listing}). The topic may hold entries
- * after the last record for one page only, the <em>open page</em>: the page after the last record of a listing in a
- * pass, which the last record names. Its key gets the last committed entry as its {@code open} entry in the state the
- * run starts with ({@link #initialState}), and keeps it until it writes a record, so a later run that writes other
- * listings first still knows it. A listing that replaces a pass an earlier run did not end reads back what that pass
- * wrote ({@link #writtenSince}).
+ * Each listing resumes by the summary of its own key ({@link #summary}, {@link Listing}). A listing in a pass may have
+ * written entries after its own last record for one page only, its <em>open page</em>, which other listings' records
+ * and entries may follow, in the same run or in later ones. A listing that goes on in its pass reads back what the
+ * topic holds after its own last record, where its summary says that record is ({@link #writtenSince}), and its open
+ * page skips those positions; a listing that replaces a pass an earlier run did not end reads back what that pass
+ * wrote the same way.
  * <p>
  * The positions a run does not write again are committed ({@link #commit}) when a page meets them, and each is taken
  * once by the entry that would publish it ({@link #take}): when the entry is skipped without running, or when one
@@ -62,11 +62,6 @@ public final class TopicState {
     public static String pageTopic(String topic) {
         return topic + PageTopic.SUFFIX;
     }
-
-    /**
-     * The field of a summary that holds the open entry of its key.
-     */
-    static final String OPEN = "open";
 
     private static final ObjectMapper JSON = new ObjectMapper()
             .enable(DeserializationFeature.USE_LONG_FOR_INTS)
@@ -238,7 +233,8 @@ public final class TopicState {
      * The hashes of the positions a key's {@code page} records released after a place in the page topic, to its last
      * record as the worker read it: what a pass listed, written or skipped, which an overlapping pass after it skips.
      * The place is where the pass's {@code pass} record was written ({@code passAt}): the messages after the message
-     * {@code after} (all, when it is {@code null}), less the first {@code count} of them. A page of more than
+     * {@code after} (all, when it is {@code null}), less the first {@code count} of them; the reading ends at the key's
+     * next {@code pass} record, that of the pass after it, which may have gone on since. A page of more than
      * {@value Listing#MOST_RELEASED} positions lists none.
      *
      * @param passAt the place
@@ -257,12 +253,20 @@ public final class TopicState {
             return released;
         }
         AtomicLong skip = new AtomicLong(passAt.path(PageTopic.COUNT).asLong());
+        // the pass's own pass record, then the next pass of the key, where reading ends
+        AtomicLong passes = new AtomicLong();
         now.contentStore().read(now.topic() + PageTopic.SUFFIX, after, now.lastRecordId(), message -> {
             if (skip.getAndDecrement() > 0) {
                 return;
             }
             RecordPosition written = RecordPosition.parse(message.position());
-            if (written == null || !key.equals(written.key()) || !RecordPosition.PAGE.equals(written.kind())) {
+            if (written == null || !key.equals(written.key())) {
+                return;
+            }
+            if (RecordPosition.PASS.equals(written.kind())) {
+                passes.incrementAndGet();
+            }
+            if (passes.get() > 1 || !RecordPosition.PAGE.equals(written.kind())) {
                 return;
             }
             ObjectNode mark = mark(message.content(PageTopic.MARK));
@@ -355,20 +359,12 @@ public final class TopicState {
     }
 
     /**
-     * The state the run starts with: the summary of every key, as the last record holds it, and the open entry of the
-     * key whose page the last record leaves open: a listing in a pass whose last record is its {@code pass}, or a
-     * feed's {@code page} with a next page. Its open entry is the topic's last entry.
+     * The state the run starts with: the summary of every key, as the last record holds it.
      *
      * @return a copy of the state
      */
     ObjectNode initialState() {
-        Read now = read.get();
-        ObjectNode initial = now.state().deepCopy();
-        if (now.lastRecord() != null && initial.get(now.lastRecord().key()) instanceof ObjectNode summary
-                && !summary.has(OPEN) && Listing.isOpen(summary)) {
-            summary.put(OPEN, now.lastEntry());
-        }
-        return initial;
+        return read.get().state().deepCopy();
     }
 
     /**

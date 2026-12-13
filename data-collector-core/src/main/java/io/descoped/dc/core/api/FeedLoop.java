@@ -130,6 +130,9 @@ public final class FeedLoop implements Page.Listener {
         }
         try {
             pass(variables, null);
+        } catch (Restarted restarted) {
+            // the pass's start was refused: no page started
+            restart(variables, restarted.status());
         } catch (CompletionException e) {
             if (!(e.getCause() instanceof Restarted restarted)) {
                 throw e;
@@ -188,8 +191,12 @@ public final class FeedLoop implements Page.Listener {
             }
         });
         Object first = firstPage(restartAt, carried);
+        // the pass's first request may be refused with a restart status: its start's, when it asks for its first page
+        boolean fromEarlierPass = feed.restart() != null && listing.fromEarlierPass()
+                && listing.from() != Listing.From.RESTART;
         if (first == null) {
-            first = functions.start(feed, feedVariables, caller);
+            first = functions.start(feed, feedVariables, caller, fromEarlierPass);
+            fromEarlierPass = false;
         }
         if (first == null) {
             return;
@@ -198,7 +205,7 @@ public final class FeedLoop implements Page.Listener {
             writer.writeRecord(listing.pass(first));
         }
         firstAsked = first;
-        restartable = feed.restart() != null && listing.fromEarlierPass() && listing.from() != Listing.From.RESTART;
+        restartable = fromEarlierPass;
         try (TaskGroup group = TaskGroup.independent()) {
             start(group, feedVariables, first);
             while (!step(group)) {

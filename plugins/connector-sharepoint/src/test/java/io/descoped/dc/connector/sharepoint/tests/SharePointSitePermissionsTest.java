@@ -267,6 +267,43 @@ class SharePointSitePermissionsTest {
         }
     }
 
+    // more items' role assignments gone from one list in a pass than dc takes places in a batch (10,000): each bucket's
+    // records are committed with its change, so the pass ends with a record for each; and so does the pass that finds
+    // the list removed
+    @Test
+    void moreRoleAssignmentsGoneFromAListThanABatchTakesEndThePass() throws InterruptedException {
+        int items = 10_500;
+        tenant.pageSize(1000).restPageSize(500).list("hr", "big", "Big");
+        for (int n = 0; n < items; n++) {
+            tenant.listItem("big", "b" + n, "Item " + n).itemAccess("big", "b" + n, Grant.user("lee", "Read"));
+        }
+        String text = text("items").replace("budget 25000 per 1m", "budget 2500000 per 1m")
+                .replace("budget 200000 per 24h", "budget 20000000 per 24h")
+                .replace("budget 1250 per 1m", "budget 125000 per 1m");
+        String big = "listitem:" + tenant.siteId("hr") + "/" + tenant.listId("big") + "/";
+        try (SpecificationCase engineCase = engineCase()) {
+            engineCase.run(text).assertCompleted();
+
+            for (int n = 0; n < items; n++) {
+                tenant.inheritItem("big", "b" + n);
+            }
+            int first = engineCase.messages(TOPIC).size();
+            engineCase.run(text).assertCompleted();
+            assertEquals(items, access(since(engineCase.messages(TOPIC), first)).stream()
+                    .filter(position -> position.startsWith(big) && position.endsWith("gone:2")).count());
+
+            for (int n = 0; n < items; n++) {
+                tenant.itemAccess("big", "b" + n, Grant.user("lee", "Read"));
+            }
+            engineCase.run(text).assertCompleted();
+            tenant.removeList("big");
+            int third = engineCase.messages(TOPIC).size();
+            engineCase.run(text).assertCompleted();
+            assertEquals(items, access(since(engineCase.messages(TOPIC), third)).stream()
+                    .filter(position -> position.startsWith(big) && position.endsWith("gone:4")).count());
+        }
+    }
+
     @Test
     void aListItemDeletedOrAListRemovedHasARecordThatItsRoleAssignmentsAreGone() throws InterruptedException {
         try (SpecificationCase engineCase = engineCase()) {

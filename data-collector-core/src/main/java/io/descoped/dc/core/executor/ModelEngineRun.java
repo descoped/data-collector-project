@@ -49,7 +49,6 @@ final class ModelEngineRun {
     private final String startId;
     private final Map<String, List<String>> specificationHeaders;
     private final int threads;
-    private final boolean keepsPages;
     // the setup of the next run, and the engine of the run that runs now, which a stop reaches
     private volatile ModelEngine.Setup setup;
     private volatile ModelEngine engine;
@@ -71,7 +70,6 @@ final class ModelEngineRun {
         this.startId = start.id();
         this.specificationHeaders = texts(model.sourceHeaders());
         this.threads = threads;
-        this.keepsPages = keepsPages(model);
     }
 
     /**
@@ -108,16 +106,6 @@ final class ModelEngineRun {
             }
         }).function(model.start());
         return names;
-    }
-
-    // whether the start function reaches a feed, which keeps its pages, or the specification has a crawl, the start
-    // or beside its journey, which keeps its commit records
-    private static boolean keepsPages(Specification model) {
-        Set<String> reached = new LinkedHashSet<>();
-        new Walk(model, _ -> {
-        }, reached).function(model.start());
-        return reached.stream().map(model.functions()::get).anyMatch(Feed.class::isInstance)
-                || model.functions().values().stream().anyMatch(Crawl.class::isInstance);
     }
 
     // a function's kind as the event of the run's start names it: Feed, or the method of a request (Get, Post, Put or
@@ -182,16 +170,6 @@ final class ModelEngineRun {
     }
 
     /**
-     * Whether the run reaches a feed, which keeps its pages, or runs a crawl, which keeps its commit records, so that
-     * the worker opens the page topic too.
-     *
-     * @return {@code true} when it does
-     */
-    boolean keepsPages() {
-        return keepsPages;
-    }
-
-    /**
      * Tells the engine observers that the run starts, and what it is set up with: the headers the worker was given, or
      * else the specification's as written, masked. The engine tells its events to the engine observers as this
      * worker's.
@@ -249,13 +227,9 @@ final class ModelEngineRun {
         private final Set<String> reached;
 
         Walk(Specification model, Consumer<Step> visitor) {
-            this(model, visitor, new LinkedHashSet<>());
-        }
-
-        Walk(Specification model, Consumer<Step> visitor, Set<String> reached) {
             this.model = model;
             this.visitor = visitor;
-            this.reached = reached;
+            this.reached = new LinkedHashSet<>();
         }
 
         void function(String id) {

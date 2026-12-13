@@ -16,8 +16,10 @@ import java.util.stream.IntStream;
  * with a new id each run, and a feed that carries a delta from one pass to the next. Each case is made from a {@link SplittableRandom} of its own, of the seed and the case's
  * number, apart from the random of {@link CaseGenerator}, so the made-up cases it makes stay as they are.
  * <p>
- * A case is run three times on one topic ({@link ListingOracle}): once with a fault, a publish its store refuses at
- * one position of the stream (or none), then again without it, and once more after the source has grown: each
+ * In some cases the two listings' positions are the same numbers, as two resources keyed by a numeric id have. A case
+ * is run three times on one topic ({@link ListingOracle}): once with a fault, a publish its store refuses at one
+ * position of the stream (or none), in some cases once more with a second fault later in the same listing, then again
+ * without one, and once more after the source has grown: each
  * listing gains an entry on its last page, after its last entry, before its first, or in place of its last
  * ({@link Growth}); a carried delta gives that entry alone.
  */
@@ -88,11 +90,16 @@ final class ListingGenerator {
      * @param shape     its shape
      * @param pages     the entries of each page of each listing, by listing: a list has one page
      * @param fault     the index in the stream of the position whose publish the first run's store refuses, or -1 for
-     *                  none
+     *                  none: the first index of that position, which a store refuses at its first publish
      * @param readAhead the task's read-ahead
      * @param growth    how each listing's last page grows
+     * @param shared    whether the listings' positions are the same numbers, as two resources keyed by a numeric id
+     *                  have, rather than each listing's own
+     * @param again     the index in the stream, after the fault and in its page or its listing, of the position whose
+     *                  publish the run after it refuses too, or -1 for none: that listing stops twice in one pass
      */
-    record ListingCase(int number, Shape shape, List<List<Integer>> pages, int fault, int readAhead, Growth growth) {
+    record ListingCase(int number, Shape shape, List<List<Integer>> pages, int fault, int readAhead, Growth growth,
+                       boolean shared, int again) {
 
         /**
          * The text of the case's specification.
@@ -165,9 +172,13 @@ final class ListingGenerator {
         List<String> positions(int listing, int page, boolean grown) {
             List<Integer> sizes = pages.get(listing);
             int first = sizes.subList(0, page).stream().mapToInt(Integer::intValue).sum();
-            String prefix = String.valueOf((char) ('a' + listing));
+            String prefix = prefix(listing);
+            // shared positions: the second listing gives its numbers from its highest down, so its first entries may
+            // be its own while the first listing's last entry comes later in it
+            int count = sizes.stream().mapToInt(Integer::intValue).sum();
+            boolean down = shared && listing == 1;
             List<String> positions = new ArrayList<>(IntStream.rangeClosed(first + 1, first + sizes.get(page))
-                    .mapToObj(n -> prefix + n).toList());
+                    .map(n -> down ? count + 1 - n : n).mapToObj(n -> prefix + n).toList());
             if (grown && page == sizes.size() - 1) {
                 String gained = prefix + "new";
                 switch (growth) {
@@ -186,7 +197,12 @@ final class ListingGenerator {
          * @return its position
          */
         String gained(int listing) {
-            return (char) ('a' + listing) + "new";
+            return prefix(listing) + "new";
+        }
+
+        // what a listing's positions start with: its own letter, or one all listings share
+        private String prefix(int listing) {
+            return shared ? "n" : String.valueOf((char) ('a' + listing));
         }
 
         /**
@@ -211,8 +227,8 @@ final class ListingGenerator {
          */
         String describe() {
             return "listing case " + number + " (-D" + LISTING_PROPERTY + "=" + number + "): " + shape + ", pages "
-                    + pages + ", fault at " + fault + ", read-ahead " + readAhead + ", growth " + growth + "\n"
-                    + text();
+                    + pages + ", fault at " + fault + (again < 0 ? "" : " and again at " + again) + ", read-ahead "
+                    + readAhead + ", growth " + growth + (shared ? ", positions shared" : "") + "\n" + text();
         }
     }
 
@@ -313,7 +329,33 @@ final class ListingGenerator {
         int total = pages.stream().flatMap(List::stream).mapToInt(Integer::intValue).sum();
         int fault = random.nextInt(8) == 0 ? -1 : random.nextInt(total);
         int readAhead = random.nextInt(4);
-        return new ListingCase(number, shape, List.copyOf(pages), fault, readAhead,
-                Growth.values()[random.nextInt(Growth.values().length)]);
+        Growth growth = Growth.values()[random.nextInt(Growth.values().length)];
+        boolean shared = listings > 1 && random.nextInt(3) == 0;
+        ListingCase made = new ListingCase(number, shape, List.copyOf(pages), fault, readAhead, growth, shared, -1);
+        if (fault < 0) {
+            return made;
+        }
+        // a store refuses a position at its first publish: with shared positions, that may be in a listing before
+        List<String> whole = ListingOracle.whole(made, false);
+        int first = whole.indexOf(whole.get(fault));
+        // the end of the page the fault is in, and of its listing: the second fault is after it in one of them
+        int pageEnd = 0;
+        int listingEnd = 0;
+        for (List<Integer> sizes : pages) {
+            listingEnd += sizes.stream().mapToInt(Integer::intValue).sum();
+            if (listingEnd > first) {
+                for (int size : sizes) {
+                    pageEnd += size;
+                    if (pageEnd > first) {
+                        break;
+                    }
+                }
+                break;
+            }
+            pageEnd = listingEnd;
+        }
+        int end = first + 1 < pageEnd && random.nextBoolean() ? pageEnd : listingEnd;
+        int again = random.nextInt(3) == 0 && first + 1 < end ? random.nextInt(first + 1, end) : -1;
+        return new ListingCase(number, shape, List.copyOf(pages), first, readAhead, growth, shared, again);
     }
 }

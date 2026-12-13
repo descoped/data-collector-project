@@ -295,6 +295,11 @@ public final class WalkLoop implements StartRun {
             throw ConnectorRefusedException.of(ConnectorCodes.OPEN_SLOT, "The walk of " + connector.id()
                     + " ended with " + (expected.get() - finished.get()) + " places of the stream not done");
         }
+        if (!batch.isEmpty()) {
+            // the places asked for after the walk's last commit go in a walk record of their own, so a run that goes
+            // on in the pass after a stop before its end writes none of them again
+            new Context().commitBatch(PartChanges.none());
+        }
         checkpoint();
         writer.writeRecord(new PageRecord(RecordPosition.END, key, fields(), summary(RecordPosition.END, true), null,
                 null, null));
@@ -734,15 +739,17 @@ public final class WalkLoop implements StartRun {
                         + " asks for more than " + ConnectorRefusedException.MOST_IN_BATCH + " places in a batch:"
                         + " it commits too seldom");
             }
-            if (limit.isReached()) {
-                throw stopWith(new LimitReached());
-            }
-            limit.itemStarted();
-            asked.add(hash);
-            batch.add(position);
+            // a place an earlier run of the pass wrote is asked for again and not written: no entry of the limit
             if (writtenBefore.remove(hash)) {
                 state.commit(List.of(position));
+            } else {
+                if (limit.isReached()) {
+                    throw stopWith(new LimitReached());
+                }
+                limit.itemStarted();
             }
+            asked.add(hash);
+            batch.add(position);
             Slot slot = writer.expect(List.of(position), null).getFirst();
             expected.incrementAndGet();
             return new Place(slot);

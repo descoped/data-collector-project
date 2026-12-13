@@ -276,16 +276,19 @@ class RequestBodyPinsTest {
 
     // ---- the streamed splits ----
 
-    // F23: json-items reads a top-level array of objects and stops at the first element that is not an object
+    // F23: json-items reads a top-level array of objects and fails the step at the first element that is not an
+    // object, by its index and kind, before any item is written
     @Test
     @Timeout(60)
-    void thatJsonItemsStopsAtTheFirstElementThatIsNotAnObject() throws Exception {
+    void thatJsonItemsFailsAtTheFirstElementThatIsNotAnObject() throws Exception {
         try (EngineCase engineCase = EngineCase.of()) {
             Ending ending = run(engineCase, JSON, utf8("""
                     [{"id": "1"}, 2, {"id": "3"}]"""), JSON_ITEMS, ID);
 
-            assertEquals(RunStatus.COMPLETED, ending.status(), ending.causes()::toString);
-            assertEquals(List.of("1"), engineCase.positions(TOPIC));
+            assertEquals(RunStatus.FAILED, ending.status(), ending.causes()::toString);
+            assertEquals(List.of("QueryException: json-items gives each object of a JSON array: the element at index 1"
+                    + " is a number"), ending.causes());
+            assertEquals(List.of(), engineCase.positions(TOPIC));
         }
     }
 

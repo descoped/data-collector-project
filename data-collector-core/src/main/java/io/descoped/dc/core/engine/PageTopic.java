@@ -18,10 +18,11 @@ import java.util.UUID;
  * run started ({@code null} for a topic that had none), and {@code count}, the messages the run has published to the
  * topic since, so the record's place in the stream is known exactly, by a message id and not by a position, which a
  * topic may hold twice; then the fields of its kind; and {@code state}, the latest summary of every key, so the last
- * record holds the whole state and a run reads no other ({@link TopicState}). A key's summary holds, from its
- * {@code pass} record on, where its pass started ({@value #SINCE}, the {@code streamAt} of that record), so a later
- * pass that replaces it knows what it wrote; the summary a record gives its key replaces the one before, the open
- * entry of the key with it. The summary of a walk's key holds, from the last record of its latest checkpoint on, where
+ * record holds the whole state and a run reads no other ({@link TopicState}). A key's summary holds where its last
+ * record is in the stream ({@value #STREAM_AT}), so a listing that goes on in its pass knows what its open page wrote,
+ * and, from its {@code pass} record on, where its pass started ({@value #SINCE}, the {@code streamAt} of that record),
+ * so a later pass that replaces it knows what it wrote; the summary a record gives its key replaces the one before.
+ * The summary of a walk's key holds, from the last record of its latest checkpoint on, where
  * that checkpoint starts ({@value #CHECKPOINT}: {@code after}, the id of the page topic's last message before its
  * first record, which the page topic asks the store for when it writes that record, and {@code n}, the number of that
  * record), so a run reads the records of the walk from there and no earlier; a checkpoint of several records is named
@@ -44,6 +45,12 @@ public final class PageTopic {
      * {@code pass} record.
      */
     static final String SINCE = "since";
+
+    /**
+     * The field of a summary that holds where its key's last record is in the stream: the {@code streamAt} of that
+     * record, after which the topic holds the entries of the key's open page.
+     */
+    static final String STREAM_AT = "streamAt";
 
     /**
      * The field of a summary that holds where its pass started in the page topic, for a pass that carries the time it
@@ -138,13 +145,16 @@ public final class PageTopic {
         return position;
     }
 
-    // the key's summary: where its pass started, from its pass record on; its open entry goes with its record
+    // the key's summary: where its last record is in the stream, and where its pass started, from its pass record on
     private ObjectNode summary(PageRecord pageRecord, ObjectNode streamAt, ObjectNode opening) {
         ObjectNode summary = pageRecord.summary().deepCopy();
-        summary.remove(TopicState.OPEN);
+        summary.set(STREAM_AT, streamAt.deepCopy());
         ObjectNode before = state.get(pageRecord.key()) instanceof ObjectNode earlier ? earlier : null;
         if (RecordPosition.PASS.equals(pageRecord.kind())) {
-            summary.set(SINCE, streamAt.deepCopy());
+            if (!summary.has(SINCE)) {
+                // a pass that replaces another keeps where that one started (Listing)
+                summary.set(SINCE, streamAt.deepCopy());
+            }
             if (summary.has("started")) {
                 pagesAt(summary, PASS_AT);
             }

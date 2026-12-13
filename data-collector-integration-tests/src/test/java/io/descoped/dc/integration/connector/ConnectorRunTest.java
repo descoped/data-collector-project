@@ -9,6 +9,7 @@ import io.descoped.dc.api.connector.PartChanges;
 import io.descoped.dc.api.connector.StreamSlot;
 import io.descoped.dc.api.connector.Walk;
 import io.descoped.dc.api.connector.WalkTasks;
+import io.descoped.dc.api.content.ContentStore;
 import io.descoped.dc.api.fetch.FetchInfo;
 import io.descoped.dc.api.model.Template;
 import io.descoped.dc.testkit.RunStatus;
@@ -24,6 +25,8 @@ import org.junit.jupiter.api.Test;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.lang.reflect.InvocationTargetException;
+import java.lang.reflect.Proxy;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
@@ -441,6 +444,64 @@ class ConnectorRunTest {
             // the pass goes on in the next run: no checkpoint, no end
             assertEquals(List.of("pass"), kinds);
         }
+    }
+
+    // a run under the limit after one that reached it goes on: the places of the batch an earlier run of the pass
+    // wrote, which the walk asks for again before its first commit, are no entries of the limit, so the second run
+    // writes c and d, which the first did not reach
+    @Test
+    void aLimitedRunAfterALimitedRunWritesWhatFollows() throws InterruptedException {
+        Walk walk = context -> {
+            for (String position : List.of("a", "b", "c", "d")) {
+                note(context.expect(position), position);
+            }
+            context.commit(PartChanges.none());
+        };
+        try (ConnectorCase engineCase = ConnectorCase.of()) {
+            engineCase.limit(2);
+            probe(engineCase, walk).assertCompleted();
+            assertEquals(List.of("a", "b"), engineCase.positions("probe"));
+
+            probe(engineCase, walk).assertCompleted();
+
+            assertEquals(List.of("a", "b", "c", "d"), engineCase.positions("probe"));
+        }
+    }
+
+    // a stop after the pass's last checkpoint and before its end: the places the walk asked for after its last commit
+    // are in the stream, and the run that goes on in the pass asks for them again and writes none of them twice
+    @Test
+    void aStopBeforeTheEndOfAPassWritesNoPlaceTwice() throws InterruptedException {
+        try (ConnectorCase engineCase = ConnectorCase.of()) {
+            ProbeConnector.walk(context -> {
+                note(context.expect("a"), "a");
+                note(context.expect("b"), "b");
+            });
+            engineCase.source().script(request -> ScriptedSource.Answer.json("{}"));
+            Ending stopped = engineCase.run(PROBE, refusingTheEnd(engineCase.store()));
+            assertEquals(RunStatus.FAILED, stopped.status(), stopped.causes()::toString);
+            assertEquals(List.of("a", "b"), engineCase.positions("probe"));
+
+            engineCase.run(PROBE).assertCompleted();
+
+            assertEquals(List.of("a", "b"), engineCase.positions("probe"));
+        }
+    }
+
+    // a store that refuses to write the end record of a pass to the page topic
+    private static ContentStore refusingTheEnd(ContentStore store) {
+        return (ContentStore) Proxy.newProxyInstance(ContentStore.class.getClassLoader(),
+                new Class<?>[]{ContentStore.class}, (proxy, method, args) -> {
+                    if ("addPaginationDocument".equals(method.getName()) && args[1] instanceof String position
+                            && position.contains("\"kind\":\"end\"")) {
+                        throw new IllegalStateException("refused the end record");
+                    }
+                    try {
+                        return method.invoke(store, args);
+                    } catch (InvocationTargetException e) {
+                        throw e.getCause();
+                    }
+                });
     }
 
     @Test

@@ -782,6 +782,32 @@ A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2
   until the server restarted (#314); a check of the topic counted no position and ended `CLOSED`.
 - A later run no longer stalls when the server writes its page topic as files. Its read of the page topic waited on
   the consumer the files had read to the end, and the run sent no request (#315).
+- A listing that goes on in its pass skips what the topic holds after its own last record, read back from the topic.
+  It guessed its open entry from the topic's last message, which could be another listing's: a run stopped twice in
+  the same page of a feed after a list wrote that page's entries twice, a feed whose page calls a list wrote its page
+  again after a stop in that list, and a list stopped before its first entry skipped its entries up to the position
+  the listing before it ended at, so they were lost. An entry the source puts on the open page before those a run
+  wrote is now written; it was lost (an odd behaviour, *Entry before the mark*).
+- A pass that replaces one that replaced another, such as a job created again by two runs stopped in a row, skips
+  what both wrote. It skipped only what the pass it replaced wrote, so the first run's entries were written twice.
+- A pass from a carried time with an overlap that a run stopped in still skips, when it goes on, what the pass before
+  it listed. It wrote those positions again.
+- A feed whose start is a request and whose pass starts from a carried parameter starts over at a refused start with
+  a status of its `restart when status` line. The refusal failed this run and every later one.
+- The page topic is opened before every run and closed after it, as the topic is. A run of a list, a connector or a
+  journey by requests, after a process that died uncleanly, failed for good or resumed from an older state.
+- `json-items` fails the step at an element of the array that is no object, with its index and kind. It ended the
+  items there, as if the array did, and the listing ended as complete.
+- A connector's walk resumed under the task's limit counts only the places it writes. The places an earlier run of
+  the pass wrote, asked for again, counted too, so a walk whose batch held more than the limit never got past it.
+- A pass of a connector stopped after its last checkpoint and before its end no longer writes again the places its
+  walk asked for after its last commit.
+- A recovery stops after the duplicate position that sorts last in the index too. It missed it, so the target held
+  that position twice, or the recovery failed when it was the only one.
+- A recovery refuses a target topic that is its source (`400`) or that holds messages (`409`). Run again into the
+  same target after a stop, it put every position it had copied there twice.
+- SharePoint's `site-permissions items` commits the records of each bucket of gone items with the bucket. More than
+  10,000 gone from one list in a pass failed every run with `connector.batch`.
 
 ### Security
 

@@ -1,5 +1,5 @@
 content-stream.avg-entry-document-size-bytes = 0
-content-stream.avg-page-document-size-bytes = 416
+content-stream.avg-page-document-size-bytes = 452
 content-stream.avg-page-document-write-duration-millis = *
 content-stream.avg-page-entry-size-bytes = 28
 content-stream.avg-published-position-write-duration-millis = *

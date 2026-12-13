@@ -240,12 +240,15 @@ public final class Functions {
      * The paging value of the first page of a feed that does not resume: its start's value, or what its start's query
      * reads from the answer to the start's request: the start's value as {@link Values#value} gives it.
      *
-     * @param feed      the feed
-     * @param variables the feed's variables
-     * @param caller    the frame the feed was called in
+     * @param feed        the feed
+     * @param variables   the feed's variables
+     * @param caller      the frame the feed was called in
+     * @param restartable whether the start's request is the first of a pass from what an earlier pass left, which the
+     *                    source may refuse with a status of the feed's restart line
      * @return the value, or {@code null} when the start gives nothing
+     * @throws Restarted when the source refused a restartable start with a status of the feed's restart line
      */
-    public Object start(Feed feed, Map<String, Object> variables, Frame caller) {
+    public Object start(Feed feed, Map<String, Object> variables, Frame caller, boolean restartable) {
         Start start = feed.start();
         if (!start.isRequest()) {
             return values.value(start.value(), variables, "start");
@@ -253,9 +256,16 @@ public final class Functions {
         control.check();
         Restart journey = handOverRestart.getAndSet(null);
         Request request = journey == null ? starts.get(feed.id()) : restarting(starts.get(feed.id()), journey);
+        if (restartable) {
+            request = restarting(request, feed.restart());
+        }
         Retry retry = request.retry() != null ? request.retry() : caller.retry();
         Fetched fetched = sender.send(request, startAccepts.get(feed.id()), variables, retry, false);
         refusedAfterHandOver(journey, fetched);
+        if (restartable && feed.restart().statuses().contains(fetched.response().statusCode())) {
+            fetched.deleteFile();
+            throw new Restarted(fetched.response().statusCode());
+        }
         try {
             debug(feed.id(), caller.function(variables, fetched, retry));
             return queries.value(start.query(), fetched.document(), fetched.document(), variables);
@@ -637,7 +647,7 @@ public final class Functions {
             case Feed feed -> feed.start().isRequest()
                     ? sender.request(starts.get(feed.id()), startAccepts.get(feed.id()), arguments)
                     : sender.request(pages.get(feed.id()), accepts.get(feed.id()), FeedLoop.pageVariables(feed,
-                    arguments, start(feed, arguments, Frame.start(arguments, parameters))));
+                    arguments, start(feed, arguments, Frame.start(arguments, parameters), false)));
             case Crawl function -> throw new IllegalStateException("The crawl " + function.id() + " is the only"
                     + " function of its specification: nothing calls it");
             case Journey function -> throw new IllegalStateException("The journey " + function.id() + " is the"

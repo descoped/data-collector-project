@@ -263,6 +263,11 @@ final class ListItems {
             } else if (!gone.isEmpty()) {
                 commits.put(key, bucket.toString());
             }
+            if (!gone.isEmpty()) {
+                // a bucket's records, up to a thousand, in a commit with its change: dc takes at most 10,000 places
+                // in a batch
+                commits.flush();
+            }
         }
         commits.flush();
     }

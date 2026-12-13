@@ -803,7 +803,8 @@ The terms of `api`:
   with: `next token = body`.
 - **`json-items`** and **`xml-items`** split a large body without holding it in memory. They stand only as the split
   of an `items` step directly in a request or a feed (`check.misplaced-stream-items`). `json-items` gives each object
-  of a JSON array at the top of the body; query the items with jq. `xml-items` gives each child element of the root as
+  of a JSON array at the top of the body; query the items with jq. An element that is no object, such as a `null`,
+  fails the step, by its index and its kind. `xml-items` gives each child element of the root as
   a document of its own, read without namespaces as XPath reads a body, with the namespace declarations of the root.
   `<orders><order>...</order></orders>` gives each `order`, queried as `/order/id`.
 
@@ -1544,8 +1545,9 @@ or after it in the text:
   release, wherever the source puts them now. A list of more than 10,000 entries (an item stream) writes only its
   entries after the last one it ended at.
 - The listing the run stopped in goes on: a feed from the page after its last kept page, a list from its start. The
-  first page it reads is the open page, the one the topic may hold entries of; its entries up to and including the
-  topic's last position are not written again.
+  first page it reads is the open page, the one the topic may hold entries of after the listing's last record; the
+  positions the topic holds since that record are not written again, read back from the topic, those another listing
+  wrote since too.
 - A feed whose values are new while its pass was not ended (a start that creates a job again, with a new id) starts a
   new pass that replaces the one not ended: it skips every position written to the topic since that pass started,
   read back from the topic, those of other listings in that window too.
