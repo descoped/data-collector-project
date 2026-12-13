@@ -65,7 +65,7 @@ and the audit before revising a page. The code is the truth: the inventory and t
   and then for those who change it (architecture, engine, language in code, server, build). The language reference
   stays in `docs/language/`, at the path the code and its tests read.
 - **The sidebar's order:** Start here (the root), Using dc, The specification language, Extension languages,
-  Collectors, Developing with dc (`docCollections` in `site/lib/krantho.ts`). Within a group, by `order`, then title, in
+  Collectors, Deprecated collectors, Developing with dc (`docCollections` in `site/lib/krantho.ts`). Within a group, by `order`, then title, in
   one flat list: no subgroups (owner's decision, 2026-12-13: titles that explain themselves, the order as the
   structure, less is more), so no page has a `section` in its front matter. [references/structure.md](references/structure.md) has the pages of each group.
 - **Collectors** are documented only in their own section: `collectors/README.md` and `collectors/<name>/README.md`,

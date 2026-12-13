@@ -1,15 +1,16 @@
 ---
-title: "Toll Tvinn (deprecated)"
+title: "Toll Tvinn"
 description: >-
   Deprecated: Tolletaten's Tvinn, the clearance feed of customs declarations.
-order: 7
+order: 3
+deprecated: true
 ---
 
 # Toll Tvinn
 
-> **Deprecated.** Prior art, kept for reference: not run against the source since it came with the code dc was built
-> from, for want of access. Its golden runs run against its simulator on every build. See [the
-> collectors](../README.md#active-and-deprecated).
+> **Deprecated.** Kept for reference only: Tolletaten's Tvinn answers only the organisations Tolletaten has given
+> access, and dc's project has none, so this collector is not run against its source. Its golden runs run against its
+> simulator on every build. See [the collectors](../README.md#active-and-deprecated).
 
 Tolletaten's Tvinn: the clearance feed of customs declarations. Access needs an agreement with Tolletaten.
 

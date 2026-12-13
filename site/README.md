@@ -40,7 +40,8 @@ reference joins the site with no change here. So is each folder of `../collector
 site the same way. The sidebar shows them in the order of `docCollections` in `lib/krantho.ts`, under the headings
 "Start here", "Using dc", "The specification language", "Extension languages" (`docs/extensions/` and the plug-ins'
 references, by `order`, then title), "Collectors" (`collectors/README.md` and each collector's README, by `order`,
-then title) and "Developing with dc". Every page starts
+then title), "Deprecated collectors" (a collector whose README's front matter says `deprecated: true`, kept for
+reference only) and "Developing with dc". Every page starts
 with front matter (a plug-in's reference too: the test kit's `FeatureDocuments` fails a reference without it): `title` (the name in the sidebar
 and the browser tab), `description` (the page's description for search engines, `llms.txt` and the sitemap), `order`
 (its place in the sidebar's group). A group is one flat list: the sidebar has no subgroups, so a page's title says
@@ -80,7 +81,7 @@ writes it to `out/pagefind/`, so the Pages workflow publishes it with the pages.
   word of the language such as `carry` is found. Not the sidebar, the header, the footer, the pager, the label and copy
   button of a code block, or a heading's `#`. The landing page has no such article and is not indexed.
 - Each page under its sidebar group (Start here, Using dc, The specification language, Extension languages,
-  Collectors, Developing with dc), the filter `group`, which the dialog's select narrows the results by.
+  Collectors, Deprecated collectors, Developing with dc), the filter `group`, which the dialog's select narrows the results by.
 - Each `##` and `###` heading as a section of its page: a result shows the page (its title, its group and an excerpt
   with the match marked) and its best sections, each leading to its heading's anchor.
 
