@@ -828,6 +828,9 @@ A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2
 - A crawl whose login fails part way through fails the run with the login's own message. It wrote `failed` for each
   entry the login failed at, up to the tenth in a row, and a resume kept those records, so their pages never reached
   the topic.
+- A resumed crawl no longer fetches the entries of its frontier that `robots.txt` now disallows. Each run reads the
+  file anew and held only new links, sitemap entries and redirects to it, so the rest of a crawl was fetched from a
+  site that had since disallowed it. Such an entry is one message with the new outcome `disallowed`, with no request.
 
 ### Security
 
