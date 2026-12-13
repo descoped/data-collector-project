@@ -39,8 +39,9 @@ green build on `master`. The commits of a release start no CI, so after a releas
   release checks it.
 - No dependency is a SNAPSHOT: the Descoped libraries dc needs (service-provider-api, dynamic-configuration,
   secrets-client, encryption-util, safe-buffers, rawdata-client) are released, and the root POM names their releases.
-  The root POM now names rawdata-client at a SNAPSHOT (`rawdata-client.version`), so a release first needs a release
-  of rawdata-client.
+
+  Not finished: the root POM names rawdata-client at a SNAPSHOT (`rawdata-client.version`), so a release first needs
+  a release of rawdata-client.
 - `CHANGELOG.md` has the version's section with its date, `## [X.Y.Z] - YYYY-MM-DD`, which becomes the GitHub
   release's notes. Write it for the people who use dc: what the release brings, the highlights and why they matter,
   what to do when upgrading, and the main fixes in a line each. GitHub takes at most 125,000 characters, and the

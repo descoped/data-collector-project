@@ -61,22 +61,20 @@ browser when a person must sign in.
 ## Keep the raw answer, and decide later what it means
 
 Data Collector stores what the source sent and converts nothing. Beside each entry goes its manifest, which tells the
-address it came from, the answer's status and type, and the headers, with secrets masked. A whole document gets its
-size and its SHA-256 hash as well. When your models or your way of reading the data change, you work from the same
-copy again without asking the source twice.
+address it came from, its topic and position, its type and length, and the headers of the request and the answer,
+with secrets masked. A whole document also gets its size and its SHA-256 hash. When your models or your way of reading
+the data change, you work from the same copy again without asking the source twice.
 
-<!-- label: The metadata of one stored entry, from its manifest -->
+<!-- label: The metadata of one stored entry, from its manifest, trimmed -->
 ```json
 {
   "resource-type": "entry",
-  "correlation-id": "",
   "url": "https://data.brreg.no/enhetsregisteret/api/enheter/?page=0&size=20",
   "topic": "enhetsregister",
   "position": "818365012",
   "content-key": "enhet",
   "content-type": "application/json",
-  "content-length": 1544,
-  "request-duration-nano-time": 29511643722
+  "content-length": 1544
 }
 ```
 
@@ -89,8 +87,8 @@ entry is stored once, whatever stopped the run.
 ## Each run brings it up to date
 
 A later run collects what changed since the one before. It follows a source's own record of changes, such as the
-delta links of SharePoint, carries the time a feed last ran into the next run, and in a crawl stores again only the
-pages that changed.
+delta links of SharePoint. A feed can carry the time its last pass started into the next one, and a recrawl stores
+again only the pages that changed since the crawl it names.
 
 ## Collect who may see each document
 
