@@ -29,12 +29,13 @@ class ContentTopicsTest {
         assertThrows(NullPointerException.class, () -> ContentTopics.requireValid(null));
     }
 
-    // a name is input: the message shows at most its first hundred characters
+    // a name is input: the message shows only the start of it (how much is rawdata-client's rule)
     @Test
     void thatTheMessageShowsOnlyTheStartOfALongName() {
         String name = "x".repeat(5000);
         IllegalArgumentException refused = assertThrows(IllegalArgumentException.class, () -> ContentTopics.requireValid(name));
         assertTrue(refused.getMessage().length() < 250, refused.getMessage());
-        assertTrue(refused.getMessage().endsWith("'" + "x".repeat(100) + "...'"), refused.getMessage());
+        assertTrue(refused.getMessage().contains("'" + "x".repeat(100)), refused.getMessage());
+        assertFalse(refused.getMessage().contains("x".repeat(1000)), refused.getMessage());
     }
 }

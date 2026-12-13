@@ -426,7 +426,10 @@ process, as the server's recovery does, with what the two may not share kept apa
 Both content stores extend `BufferingContentStore` (the API), which holds what stores do the same way: the buffers,
 the manifest (`manifest.json`, one entry per content), the page topic `<topic>-pages`, the limits and the rule of
 topic names. The limits (`ContentStoreLimits`: a position of at most 2,000 bytes, a write of at most 256 MiB) and the
-name rule (`ContentTopics`) are rawdata-client's.
+name rule (`ContentTopics`) are rawdata-client's, read from it (`RawdataLimits`, `RawdataTopics`) and never copied: the
+API requires the client's API module for that, in no signature. dc counts the size of a position itself only for the
+`discarding` store, which has no message of the client's to count; `LimitsAgreeWithRawdataClientTest` holds that count to
+the client's.
 
 Every content store behaves the same from the caller's view, held by `ContentStoreContract`, which each store's tests
 extend. A caller can tell the stores apart only by the contract's hooks (`keepsContent`, `keepsPositionsAfterClose`,

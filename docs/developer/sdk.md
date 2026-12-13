@@ -305,7 +305,7 @@ Two tests of this repository and one assertion of the kit hold the boundary. A b
 
 - the module exports a package to all modules that is not one of the twenty-two, or exports
   `io.descoped.dc.api.internal` to a module other than core, the server and the kit's base;
-- the module `requires transitive` any module (it requires SLF4J and Jackson's databind plainly, for its own code);
+- the module `requires transitive` any module (it requires SLF4J, Jackson's databind and rawdata-client's API plainly, for its own code: the rules of the content stream are the client's);
 - a public or protected signature of a stable package has a type that is neither of `java.*` nor of a stable package;
 - an annotation on what a plug-in sees is of another library.
 

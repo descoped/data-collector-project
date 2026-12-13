@@ -193,8 +193,8 @@ Each plug-in gets a module layer of its own, whose parent is dc's layer, with on
 JDK's platform class loader. So:
 
 - Two plug-ins can bring two versions of one library.
-- A module dc has is taken from dc, and the plug-in's copy of it is not read: the plug-in API, SLF4J, Jackson and the
-  secrets client among others.
+- A module dc has is taken from dc, and the plug-in's copy of it is not read: the plug-in API, SLF4J, Jackson, rawdata-client's
+  API and the secrets client among others.
 - A plug-in sees only the modules it reads. It never sees what dc has on its class path, and brings its own copy of
   such a library.
 

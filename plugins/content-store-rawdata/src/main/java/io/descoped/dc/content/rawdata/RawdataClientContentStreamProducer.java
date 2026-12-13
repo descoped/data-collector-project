@@ -144,9 +144,9 @@ public class RawdataClientContentStreamProducer implements ContentStreamProducer
     // in order, in as many calls as the publish limit needs; a message the limit cannot hold is refused alone. The
     // store checks each call itself, as every content store does, before the client is given it
     private void publishInCalls(List<RawdataMessage> messages) {
-        for (List<RawdataMessage> call : contentStoreLimits.calls(messages, RawdataClientContentStreamProducer::size)) {
+        for (List<RawdataMessage> call : contentStoreLimits.calls(messages, RawdataLimits::size)) {
             for (RawdataMessage message : call) {
-                contentStoreLimits.requirePublishable(message.position(), size(message));
+                contentStoreLimits.requirePublishable(message.position(), RawdataLimits.size(message));
             }
             try {
                 producer.publish(call.toArray(new RawdataMessage[0]));
@@ -156,16 +156,6 @@ public class RawdataClientContentStreamProducer implements ContentStreamProducer
             }
             lastPosition.accept(producer.topic(), call.getLast().position());
         }
-    }
-
-    // what a message counts toward the publish limit, as every content store counts it; the same number as
-    // RawdataLimits.size for a message without an ordering group, and the store sets none
-    static long size(RawdataMessage message) {
-        Map<String, Integer> storedLengths = new LinkedHashMap<>();
-        for (String key : message.keys()) {
-            storedLengths.put(key, message.length(key));
-        }
-        return ContentStoreLimits.size(message.position(), storedLengths);
     }
 
     private ContentStreamBuffer prepareContentBuffer(ContentStreamBuffer.Builder bufferBuilder) {

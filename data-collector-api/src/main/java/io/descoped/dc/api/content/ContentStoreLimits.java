@@ -1,16 +1,16 @@
 package io.descoped.dc.api.content;
 
+import io.descoped.rawdata.api.spi.RawdataLimits;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.function.ToLongFunction;
 
 /**
  * The limits of a publish, the same in every content store: the longest position and the most one write carries.
  * A store reports its limits with {@link ContentStore#limits()} and checks them itself when it publishes, before
- * anything of that write is stored. The keys, the defaults and the way a size is counted are those of rawdata-client,
- * so one configuration means one thing in every store.
+ * anything of that write is stored. The keys, the defaults, the checks and the way a size is counted are
+ * rawdata-client's ({@link RawdataLimits}), read from it, so one configuration means one thing in every store.
  * <ul>
  *     <li>{@value #MAX_POSITION_BYTES}: the longest position, in UTF-8 bytes (default
  *     {@value #DEFAULT_MAX_POSITION_BYTES}).</li>
@@ -27,38 +27,38 @@ public record ContentStoreLimits(int maxPositionBytes, int maxPublishBytes) {
     /**
      * The configuration key of the longest position.
      */
-    public static final String MAX_POSITION_BYTES = "rawdata.limits.max-position-bytes";
+    public static final String MAX_POSITION_BYTES = RawdataLimits.MAX_POSITION_BYTES;
 
     /**
      * The configuration key of the most one write carries.
      */
-    public static final String MAX_PUBLISH_BYTES = "rawdata.limits.max-publish-bytes";
+    public static final String MAX_PUBLISH_BYTES = RawdataLimits.MAX_PUBLISH_BYTES;
 
     /**
      * The longest position by default, in UTF-8 bytes.
      */
-    public static final int DEFAULT_MAX_POSITION_BYTES = 2000;
+    public static final int DEFAULT_MAX_POSITION_BYTES = RawdataLimits.DEFAULT_MAX_POSITION_BYTES;
 
     /**
      * The most one write carries by default: 256 MiB.
      */
-    public static final int DEFAULT_MAX_PUBLISH_BYTES = 256 * 1024 * 1024;
+    public static final int DEFAULT_MAX_PUBLISH_BYTES = RawdataLimits.DEFAULT_MAX_PUBLISH_BYTES;
 
     /**
      * The highest publish limit that can be configured: 512 MiB.
      */
-    public static final int MAX_PUBLISH_BYTES_CEILING = 512 * 1024 * 1024;
+    public static final int MAX_PUBLISH_BYTES_CEILING = RawdataLimits.MAX_PUBLISH_BYTES_CEILING;
 
     /**
      * What a position counts beyond its own bytes and its content: its id, its sequence number and the framing a
      * store adds.
      */
-    public static final int MESSAGE_OVERHEAD_BYTES = 32;
+    public static final int MESSAGE_OVERHEAD_BYTES = RawdataLimits.MESSAGE_OVERHEAD_BYTES;
 
     /**
      * What each content key counts beyond its name and its content: the framing a store adds.
      */
-    public static final int CONTENT_OVERHEAD_BYTES = 10;
+    public static final int CONTENT_OVERHEAD_BYTES = RawdataLimits.CONTENT_OVERHEAD_BYTES;
 
     /**
      * The limits when none are configured.
@@ -75,15 +75,10 @@ public record ContentStoreLimits(int maxPositionBytes, int maxPublishBytes) {
      *                                  above {@value #MAX_PUBLISH_BYTES_CEILING}
      */
     public ContentStoreLimits {
-        if (maxPublishBytes > MAX_PUBLISH_BYTES_CEILING) {
-            throw new IllegalArgumentException("Configuration '" + MAX_PUBLISH_BYTES + "' must be at most "
-                    + MAX_PUBLISH_BYTES_CEILING + ": " + maxPublishBytes);
-        }
-        if (maxPositionBytes < 1 || (long) maxPositionBytes + MESSAGE_OVERHEAD_BYTES > maxPublishBytes) {
-            throw new IllegalArgumentException("Configuration '" + MAX_POSITION_BYTES + "' must be at least 1, and '"
-                    + MAX_PUBLISH_BYTES + "' (" + maxPublishBytes + ") must hold the longest position, "
-                    + MESSAGE_OVERHEAD_BYTES + " bytes more: " + maxPositionBytes);
-        }
+        // rawdata-client holds the rules, and refuses with its own message
+        RawdataLimits checked = new RawdataLimits(maxPositionBytes, maxPublishBytes);
+        maxPositionBytes = checked.maxPositionBytes();
+        maxPublishBytes = checked.maxPublishBytes();
     }
 
     /**
@@ -95,21 +90,8 @@ public record ContentStoreLimits(int maxPositionBytes, int maxPublishBytes) {
      * @throws IllegalArgumentException if a value is not a whole number or out of range; the message names the key
      */
     public static ContentStoreLimits of(Map<String, String> configuration) {
-        Objects.requireNonNull(configuration, "configuration");
-        return new ContentStoreLimits(number(configuration, MAX_POSITION_BYTES, DEFAULT_MAX_POSITION_BYTES),
-                number(configuration, MAX_PUBLISH_BYTES, DEFAULT_MAX_PUBLISH_BYTES));
-    }
-
-    private static int number(Map<String, String> configuration, String key, int defaultValue) {
-        String value = configuration.get(key);
-        if (value == null) {
-            return defaultValue;
-        }
-        try {
-            return Integer.parseInt(value);
-        } catch (NumberFormatException e) {
-            throw new IllegalArgumentException("Configuration '" + key + "' must be a whole number: '" + value + "'", e);
-        }
+        RawdataLimits read = RawdataLimits.of(configuration);
+        return new ContentStoreLimits(read.maxPositionBytes(), read.maxPublishBytes());
     }
 
     /**

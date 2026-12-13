@@ -201,7 +201,7 @@ plan and its order of work are in the owner's notes; the work goes PR by PR.
   What stores do the same way is in `BufferingContentStore` (data-collector-api), which both content stores extend. A store
 reads a topic back with `ContentStore.read` (each message's contents by key, the manifest among them), which a crawl resumes and a recrawl compares with (`discarding` keeps no content, by design); what
 dc writes of its own has no request and the resource type `record`. The
-  limits and the topic name rule are dc's (`ContentStoreLimits`, `ContentTopics`) and equal rawdata-client's. Every
+  limits and the topic name rule are rawdata-client's, read from it (`ContentStoreLimits`, `ContentTopics` hold no rule of their own; the API requires `io.descoped.rawdata.api`, in no signature). Every
   store of host state (`memory`, `local`, `postgres`) passes `HostStateStoreContract`, its
   leases included, in the same way.
 - **Ids are UUIDv7** (`io.descoped.dc.api.ids.TimeOrderedIds`), as rawdata-client 3 gives messages. They are ordered
