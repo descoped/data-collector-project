@@ -1,3 +1,10 @@
+---
+title: "Collectors"
+description: >-
+  dc's real specifications for real sources: the collectors, active and deprecated, and how to run one.
+order: 0
+---
+
 # Collectors
 
 A collector is the work of collecting from one domain: its specifications in `specs/`, its tests, and a simulator of

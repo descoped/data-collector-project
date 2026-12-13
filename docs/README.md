@@ -74,6 +74,14 @@ reference of its own that the plug-in keeps in its module.
 | [browser 1](../plugins/fetcher-browser/docs/browser.md) | The fetcher `browser`: a page rendered in a headless browser before its steps read it, its options, the page's own requests under dc's guard and host limiter, and the browser session of a journey. |
 | [sharepoint 1](../plugins/connector-sharepoint/docs/sharepoint.md) | The connector `sharepoint`: the sites, document libraries, files, lists and pages of SharePoint Online through Microsoft Graph, who has access to them, how to set it up, and its words. |
 
+## Collectors
+
+dc's real specifications for real sources, each with its tests and a simulator of its source.
+
+| Document | What it is |
+|---|---|
+| [Collectors](../collectors/README.md) | The collectors this repository keeps, active and deprecated, each with what it collects and how to run it against its source. |
+
 ## For those who build on dc or change it
 
 You write a plug-in or a collector, run dc inside your own application, or change dc's code. Start with

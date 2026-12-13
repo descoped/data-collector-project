@@ -5,7 +5,7 @@ import { getCMSContent, resolveSeoContent, SeoJsonLd } from '@krantho/ui-react/s
 import { collections } from '../krantho.collections'
 import { CodeCopy } from '../components/code-copy'
 import { SectionHash } from '../components/section-hash'
-import { highlightCode } from '../lib/html'
+import { highlightCode, inlineFigures } from '../lib/html'
 import { site } from '../lib/krantho'
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -15,12 +15,15 @@ export async function generateMetadata(): Promise<Metadata> {
 
 const idOf = (name: string): string => name.toLowerCase().replace(/[^a-z0-9]+/g, '-')
 
-/** A section's HTML cut in two: its text, and its code blocks (as `highlightCode` makes them) */
-function codeOf(html: string): { text: string; code: string } {
-  const blocks = html.match(/<div class="code-block[^"]*">[\s\S]*?<\/pre><\/div>/g) ?? []
+/** What a row shows beside its text: a code block (from `highlightCode`) or a figure (from `inlineFigures`) */
+const SIDE = /<div class="code-block[^"]*">[\s\S]*?<\/pre><\/div>|<figure class="diagram">[\s\S]*?<\/figure>/g
+
+/** A section's HTML cut in two: its text, and its code blocks and figures, in their order */
+function sideOf(html: string): { text: string; side: string } {
+  const blocks = html.match(SIDE) ?? []
   let text = html
   for (const block of blocks) text = text.replace(block, '')
-  return { text, code: blocks.join('') }
+  return { text, side: blocks.join('') }
 }
 
 /** A section's HTML cut at its `###` headings: the text before the first, and a column for each */
@@ -61,8 +64,8 @@ function Part({ name, html, children }: { name: string; html: string; children?:
  * (`collections.landing.sections`), in that order, each a row of one of three kinds (globals.css, "The landing
  * page"):
  *
- * - 40/60: a section's heading and text, beside its code (a section with neither code nor columns has its text
- *   alone, in the left part of the row);
+ * - 40/60: a section's heading and text, beside its code and its figures (a section with none of them and no
+ *   columns has its text alone, in the left part of the row);
  * - 50/50: two sections of a pair, side by side;
  * - thirds: a section whose `###` headings are columns, under its heading and text.
  *
@@ -74,9 +77,11 @@ export default async function Home(): Promise<React.ReactElement> {
   if (!doc) notFound()
   const f = doc.fields as Record<string, string>
   const { sections: raw } = await getCMSContent('landing', 'home')
-  // The code blocks coloured as on the documentation pages
+  // The code blocks coloured, and the figures put into the page, as on the documentation pages
   const sections = Object.fromEntries(
-    await Promise.all(Object.entries(raw).map(async ([name, html]) => [name, await highlightCode(html)] as const)),
+    await Promise.all(
+      Object.entries(raw).map(async ([name, html]) => [name, await inlineFigures(await highlightCode(html))] as const),
+    ),
   )
   // A second section of a pair is shown in the row of the first, when the document has the first
   const shownWithFirst = new Set(
@@ -109,13 +114,13 @@ export default async function Home(): Promise<React.ReactElement> {
         </section>
       )
     }
-    const { text, code } = codeOf(html)
+    const { text, side } = sideOf(html)
     return (
       <section key={name} className="row row-wide">
         <Part name={name} html={text} />
-        {code && (
+        {side && (
           <div className="row-side">
-            <div className="prose" dangerouslySetInnerHTML={{ __html: code }} />
+            <div className="prose" dangerouslySetInnerHTML={{ __html: side }} />
           </div>
         )}
       </section>
@@ -139,7 +144,7 @@ export default async function Home(): Promise<React.ReactElement> {
           </p>
         </div>
         <div className="row-side">
-          <div className="prose" dangerouslySetInnerHTML={{ __html: codeOf(sections[HERO_SIDE] ?? '').code }} />
+          <div className="prose" dangerouslySetInnerHTML={{ __html: sideOf(sections[HERO_SIDE] ?? '').side }} />
         </div>
       </section>
       {(collections.landing.sections ?? [])

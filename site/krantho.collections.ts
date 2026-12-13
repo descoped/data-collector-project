@@ -1,14 +1,17 @@
 import { join } from 'node:path'
 import { defineCollection, defineDocumentArchetype } from '@krantho/schema'
 import { z } from 'zod'
+import { collectors, collectorsDirectory } from './collectors'
 import { extensions } from './extensions'
 
 // The documentation is the markdown in the repository's docs/ folder, the same files GitHub shows. A collection reads
 // one folder, so each folder of docs/ is a collection of its own: docs/ itself (README.md is the documentation's home
 // page, glossary.md the glossary), docs/user/, docs/language/ (README.md its home page), docs/extensions/ (README.md
 // the home page of the extension languages) and docs/developer/. The reference of each plug-in's language is in its
-// module, plugins/<kind>-<name>/docs/<feature>.md, a collection of its own under /docs/extensions/ (extensions.ts). Each
-// path ends in a slash: every page is a folder in the static output.
+// module, plugins/<kind>-<name>/docs/<feature>.md, a collection of its own under /docs/extensions/ (extensions.ts).
+// The collectors are the README.md of collectors/ (the home page of the section, /docs/collectors/) and of each
+// collectors/<name>/, a collection of its own whose one page is /docs/collectors/<name>/ (collectors.ts). Each path
+// ends in a slash: every page is a folder in the static output.
 const fields = z.object({
   title: z.string(),
   description: z.string(),
@@ -36,6 +39,13 @@ const plugins = Object.fromEntries(
   extensions().map((extension) =>
     [extension.name, docsCollection(extension.name, extension.directory, '/docs/extensions/:slug/')],
   ),
+)
+const collectorsHome = docsCollection('collectors', collectorsDirectory(), '/docs/collectors/:slug/', 'README.md')
+const collectorPages = Object.fromEntries(
+  collectors().map((collector) => [
+    collector.name,
+    docsCollection(collector.name, collector.directory, `/docs/collectors/${collector.slug}/:slug/`, 'README.md'),
+  ]),
 )
 
 // The landing page, one document (home), rendered at /: its fields are the hero, and the `##` sections of its body
@@ -78,4 +88,14 @@ const landing = defineCollection({
   }),
 })
 
-export const collections = { docs, user, language, extensions: extensionsHome, ...plugins, developer, landing }
+export const collections = {
+  docs,
+  user,
+  language,
+  extensions: extensionsHome,
+  ...plugins,
+  collectors: collectorsHome,
+  ...collectorPages,
+  developer,
+  landing,
+}
