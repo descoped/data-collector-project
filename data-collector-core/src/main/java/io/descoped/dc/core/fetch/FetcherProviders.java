@@ -1,6 +1,5 @@
 package io.descoped.dc.core.fetch;
 
-import io.descoped.dc.api.fetch.FetchInfo;
 import io.descoped.dc.api.fetch.FetcherOption;
 import io.descoped.dc.api.fetch.FetcherProvider;
 import io.descoped.dc.api.internal.Providers;
@@ -23,10 +22,11 @@ import java.util.TreeMap;
  * The fetchers deployments give specifications: the providers of {@link FetcherProvider}, dc's own and those of the
  * installed plug-ins, loaded once, each found by its name. A {@code fetch with} is looked up among them only, so a specification
  * never names a class and nothing is called by reflection. Each provider is a feature of the language, with its
- * version. Two providers of one name, a name of a provider or an option that the text cannot write as a name, the name
- * {@code http} (dc's own fetcher, part of {@code api 1}), a name that is a word of the language or the name of one of
- * its features ({@code BuiltIn.LANGUAGE.taken}), and an option named twice, are refused: {@link #installed()} throws, with an
- * error that names it, every time it is asked, so no specification is checked or run with the providers in that state.
+ * version. Two providers of one name, a name of a provider or an option that the text cannot write as a name, a name
+ * that is a word of the language or the name of one of its features ({@code BuiltIn.LANGUAGE.taken}), and an option
+ * named twice, are refused: {@link #installed()} throws, with an error that names it, every time it is asked, so no
+ * specification is checked or run with the providers in that state. The name {@code http}, dc's own fetcher, is
+ * refused where a fetcher becomes a feature ({@code ProvidedFeatures.fetcher}).
  */
 public final class FetcherProviders {
 
@@ -96,7 +96,7 @@ public final class FetcherProviders {
      */
     public static FetcherProviders of(List<FetcherProvider> providers) {
         Map<String, Provider> byName = new TreeMap<>();
-        ProviderReader reader = new ProviderReader("fetcher", FetchInfo.HTTP);
+        ProviderReader reader = new ProviderReader("fetcher");
         for (FetcherProvider provider : providers) {
             ProviderReader.Read<List<FetcherOption>> read = reader.read(provider, provider::name, provider::version,
                     provider::meaning, provider::options);

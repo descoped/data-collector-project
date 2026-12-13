@@ -109,6 +109,47 @@ class DiagnosticsTest {
                 }));
     }
 
+    @TestFactory
+    Stream<DynamicTest> anEscapedPlaceholderBeforeABraceIsAnErrorAndNeverAThrow() {
+        return Stream.of(
+                new String[] {"header X = \"a \\${{ b }}\"", "model.escaped-placeholder"},
+                new String[] {"header X = \"a \\${{b\"", "model.escaped-placeholder"},
+                new String[] {"header X = f.g('${{x')", "model.not-plain-text"}).map(line ->
+                DynamicTest.dynamicTest(line[0], () -> {
+                    ReadResult result = SpecificationReader.read(TEST_FILE, """
+                            specification S "s" {
+                              uses api 1, f 1
+                              topic "t"
+                              source "https://example.org" {
+                                %s
+                              }
+                              get page "https://example.org/a" {
+                                store a
+                              }
+                            }
+                            """.formatted(line[0]));
+                    assertNull(result.specification());
+                    assertEquals(List.of(line[1]), result.diagnostics().stream().map(Diagnostic::code).toList());
+                }));
+    }
+
+    @Test
+    void aParameterWithAnEscapedPlaceholderBeforeABraceIsAnErrorAndNeverAThrow() {
+        ReadResult result = SpecificationReader.read(TEST_FILE, """
+                specification S "s" {
+                  uses api 1
+                  topic "t"
+                  parameter p = "\\${{"
+                  get page "https://example.org/a" {
+                    store a
+                  }
+                }
+                """);
+        assertNull(result.specification());
+        assertEquals(List.of("model.escaped-placeholder"),
+                result.diagnostics().stream().map(Diagnostic::code).toList());
+    }
+
     @Test
     void aTextWithASyntaxMistakeIsNotReadFurther() {
         ReadResult result = SpecificationReader.read(TEST_FILE, """

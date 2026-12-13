@@ -693,7 +693,22 @@
       "follows": [
         {"slot": "name", "role": "the name of the value"},
         {"sign": "="},
-        {"slot": "query", "role": "the value, read from the response"}
+        {"slot": "query", "role": "the value, read from the response"},
+        {
+          "option": [
+            {
+              "choice": [
+                [
+                  {"sign": "+"}
+                ],
+                [
+                  {"sign": "-"}
+                ]
+              ]
+            },
+            {"slot": "number", "role": "a whole number of 0 or more"}
+          ]
+        }
       ],
       "required": false,
       "repeats": true,

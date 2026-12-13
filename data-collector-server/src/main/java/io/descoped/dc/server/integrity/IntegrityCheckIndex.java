@@ -21,11 +21,9 @@ import java.util.function.BiConsumer;
 public class IntegrityCheckIndex implements AutoCloseable {
 
     static int BUFFER_POOL_SIZE = 1001;
-    static int CONTENT_LENGTH = 0;
 
     private final LmdbEnvironment lmdbEnvironment;
     private final DirectByteBufferPool keyBufferPool;
-    private final DirectByteBufferPool contentBufferPool;
     private final Dbi<ByteBuffer> sequenceDb;
     private final Queue<Tuple<ByteBuffer, ByteBuffer>> bufferQueue;
 
@@ -36,8 +34,7 @@ public class IntegrityCheckIndex implements AutoCloseable {
      */
     public IntegrityCheckIndex(LmdbEnvironment lmdbEnvironment) {
         this.lmdbEnvironment = lmdbEnvironment;
-        this.keyBufferPool = new DirectByteBufferPool(BUFFER_POOL_SIZE, lmdbEnvironment.maxKeySize());
-        this.contentBufferPool = new DirectByteBufferPool(BUFFER_POOL_SIZE, CONTENT_LENGTH);
+        this.keyBufferPool = new DirectByteBufferPool(BUFFER_POOL_SIZE, SequenceKey.KEY_BYTES);
         this.bufferQueue = new LinkedBlockingDeque<>(BUFFER_POOL_SIZE - 1);
         this.sequenceDb = lmdbEnvironment.open();
     }
@@ -62,7 +59,6 @@ public class IntegrityCheckIndex implements AutoCloseable {
                     sequenceDb.put(txn, buffer.getKey(), buffer.getValue());
                 } finally {
                     keyBufferPool.release(buffer.getKey());
-                    contentBufferPool.release(buffer.getValue());
                 }
             }
             txn.commit();
@@ -70,27 +66,20 @@ public class IntegrityCheckIndex implements AutoCloseable {
     }
 
     /**
-     * Queues a position and its message id.
+     * Queues a position and its message id: the key is the position's hash and the id, the value the position, so a
+     * position of any length the store accepts is indexed.
      *
      * @param id       the message id
      * @param position the position
      */
     public void writeSequence(UUID id, String position) {
-        ByteBuffer keyBuffer = keyBufferPool.acquire();
         SequenceKey sequenceKey = new SequenceKey(id, position);
-        try {
-            sequenceKey.toByteBuffer(keyBuffer);
-        } catch (IllegalArgumentException e) {
-            // a position the key cannot hold: the buffer goes back to the pool
-            keyBufferPool.release(keyBuffer);
-            throw e;
-        }
-        ByteBuffer contentBuffer = contentBufferPool.acquire();
-        contentBuffer.flip();
-        if (!bufferQueue.offer(new Tuple<>(keyBuffer, contentBuffer))) {
+        ByteBuffer keyBuffer = sequenceKey.toByteBuffer(keyBufferPool.acquire());
+        ByteBuffer valueBuffer = sequenceKey.positionToByteBuffer();
+        if (!bufferQueue.offer(new Tuple<>(keyBuffer, valueBuffer))) {
             commitQueue();
             // try to re-offer buffer after queue reach max capacity
-            if (!bufferQueue.offer(new Tuple<>(keyBuffer, contentBuffer))) {
+            if (!bufferQueue.offer(new Tuple<>(keyBuffer, valueBuffer))) {
                 throw new IllegalStateException("Buffers was not added to bufferQueue!");
             }
         }
@@ -106,8 +95,7 @@ public class IntegrityCheckIndex implements AutoCloseable {
             Iterator<CursorIterable.KeyVal<ByteBuffer>> it = sequenceDb.iterate(txn).iterator();
             while (it.hasNext()) {
                 CursorIterable.KeyVal<ByteBuffer> next = it.next();
-                ByteBuffer keyBuffer = next.key();
-                SequenceKey sequenceKey = SequenceKey.fromByteBuffer(keyBuffer);
+                SequenceKey sequenceKey = SequenceKey.fromByteBuffers(next.key(), next.val());
                 visit.accept(sequenceKey, it.hasNext());
             }
         }
@@ -117,7 +105,6 @@ public class IntegrityCheckIndex implements AutoCloseable {
     public void close() {
         commitQueue();
         keyBufferPool.close();
-        contentBufferPool.close();
     }
 
 }

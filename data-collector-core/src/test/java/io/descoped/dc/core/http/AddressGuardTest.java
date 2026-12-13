@@ -65,6 +65,8 @@ class AddressGuardTest {
             "https://mixed.test/x | private",
             "http://169.254.169.254/x | metadata",
             "http://[fd00:ec2::254]/x | metadata",
+            "http://[fd20:ce::254]/x | metadata",
+            "http://[fd00:c1::a9fe:a9fe]/x | metadata",
             "http://100.100.100.200/x | metadata",
             "http://metadata.google.internal/x | metadata",
             "http://METADATA.google.internal./x | metadata",
@@ -97,7 +99,8 @@ class AddressGuardTest {
         assertDoesNotThrow(() -> guard.check("http://127.0.0.1:8080/x", true));
         assertDoesNotThrow(() -> guard.check("https://unknown.test/x", true));
         for (String url : List.of("https://sneaky.test/x", "http://169.254.169.254/x",
-                "http://metadata.google.internal/x")) {
+                "http://metadata.google.internal/x", "http://[fd20:ce::254]/x",
+                "http://[fd00:c1::a9fe:a9fe]/x")) {
             assertThrows(AddressGuard.AddressRefusedException.class, () -> guard.check(url, true), url);
         }
     }

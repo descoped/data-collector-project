@@ -295,6 +295,15 @@ class RecoveryTest {
         assertEquals(List.of("1", "2", "10"), recovered("last-b", "1", "2", "10", "10"));
     }
 
+    // the index is in the order of its keys, a hash of each position, not the order of the positions: the stop message
+    // is the oldest message of every duplicate group, whatever the groups' order, so the target holds what came before
+    // the topic first repeated a position (here only "a0"). The hashes of these positions put a2's group before a0's
+    @Test
+    void thatRecoveryStopsAtTheOldestDuplicateWhateverTheOrderOfTheIndex() throws Exception {
+        assertEquals(List.of("a0"), recovered("hash-order", "a0", "a1", "a2", "a3", "a4", "a5",
+                "a0", "a1", "a2", "a3", "a4", "a5"));
+    }
+
     // recovery copies only to a new topic: a target that is its source is refused (400), and so is one that holds
     // messages (409), such as the target of a recovery that ran before, which would then hold its positions twice
     @Test

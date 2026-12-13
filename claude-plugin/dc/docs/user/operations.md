@@ -783,14 +783,20 @@ log.
 
 ## Integrity check and recovery
 
-dc writes each [position](../glossary.md#position) of a topic once. The integrity check reads a topic and tells
-whether a position is in it more than once. Recovery copies a topic with such a position to a new topic, up to the
-duplicate. Both run over HTTP, and [Integrity check](rest-api.md#integrity-check) and
-[Recovery](rest-api.md#recovery) have the endpoints and their fields.
+A specification of the words of `api`, `crawl` and `journey` writes each [position](../glossary.md#position) of a
+topic once. The integrity check reads a topic and tells whether a position is in it more than once. Recovery copies a
+topic with such a position to a new topic, up to the duplicate. Both run over HTTP, and
+[Integrity check](rest-api.md#integrity-check) and [Recovery](rest-api.md#recovery) have the endpoints and their
+fields.
 
 Use the integrity check when a topic must be known to hold each position once: after a crash of the host or of the
 content store, or before a system that requires each position once reads the topic. Use recovery when the check found
-a duplicate.
+a duplicate in a topic of such a specification.
+
+A [connector](connectors.md) is not held to that: a later pass may write a position again, and the latest message of
+a position is the current one. The check reports such a position as a duplicate, which is not a fault, and recovery
+would copy the topic only up to the first position written again and lose every later pass. Never recover a
+connector's topic.
 
 ### Check a topic
 

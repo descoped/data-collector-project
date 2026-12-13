@@ -76,11 +76,51 @@ class AllotmentsTest {
         Allotments.Renewed first = Allotments.renew(Budget.EMPTY, report("one", HOUR, 3600, 0, 0, null), T0, PERIOD);
         assertEquals(40, granted(first, HOUR));
         Lease lease = first.budget().lease("one").orElseThrow();
-        assertEquals(List.of(new Allotment(Duration.ofHours(1), true, 40, 0, null, null, 0)), lease.allotments());
+        assertEquals(List.of(new Allotment(Duration.ofHours(1), true, 3600, 40, 0, null, null, 0)), lease.allotments());
         assertEquals(T0.plus(PERIOD.multipliedBy(3)), lease.expires());
         assertEquals(T0.plus(PERIOD.multipliedBy(3)).toEpochMilli(), first.until());
         assertEquals(List.of(), first.budget().state().spent(), "nothing spent yet");
         assertEquals(1, first.budget().state().limit(), "the units key learns nothing of the host");
+    }
+
+    // two texts on one host declare 100 and 1000 an hour: the lower holds for both, so the count and the live allotments
+    // never pass 100, whoever renews, and each instance is told the units in force
+    @Test
+    void aLowerBudgetAnotherInstanceDeclaresHoldsForTheRenewer() {
+        Allotments.Renewed strict = Allotments.renew(Budget.EMPTY, report("strict", HOUR, 100, 0, 0, null), T0, PERIOD);
+        assertEquals(100, strict.inForce().get(HOUR));
+        Allotments.Renewed loose = Allotments.renew(strict.budget(), report("loose", HOUR, 1000, 0, 0, null),
+                T0.plusSeconds(1), PERIOD);
+        assertEquals(100, loose.inForce().get(HOUR), "the lower budget is in force for the one that declared more");
+        for (int i = 1; i <= 60; i++) {
+            Instant at = T0.plusSeconds(10L * i);
+            long strictHeld = strict.budget().lease("strict").orElseThrow().allotments().getFirst().granted();
+            long looseHeld = loose.budget().lease("loose").orElseThrow().allotments().getFirst().granted();
+            strict = Allotments.renew(loose.budget(), report("strict", HOUR, 100, strictHeld, strictHeld, 10L), at,
+                    PERIOD);
+            loose = Allotments.renew(strict.budget(), report("loose", HOUR, 1000, looseHeld, looseHeld, 10L),
+                    at.plusMillis(500), PERIOD);
+            assertTrue(counted(loose, HOUR, at) + liveAllotted(loose.budget(), at, HOUR) <= 100,
+                    "the count and the allotments pass the lower budget at period " + i + ": "
+                            + counted(loose, HOUR, at) + " and " + liveAllotted(loose.budget(), at, HOUR));
+        }
+    }
+
+    // a budget only another instance declares is in force for an instance that declares none of that window: it is
+    // granted units of it and reports its use of it
+    @Test
+    void aWindowOnlyAnotherInstanceDeclaresIsInForceForTheRenewer() {
+        Allotments.Renewed hourly = Allotments.renew(Budget.EMPTY, report("hourly", HOUR, 100, 0, 0, null), T0, PERIOD);
+        Allotments.Renewed other = Allotments.renew(hourly.budget(), report("other", HOUR, 0, 0, 0, null),
+                T0.plusSeconds(1), PERIOD);
+        assertEquals(100, other.inForce().get(HOUR));
+        assertTrue(granted(other, HOUR) > 0, "units of it are granted");
+        assertEquals(0, other.budget().lease("other").orElseThrow().allotments().getFirst().units(),
+                "and it declares none");
+        Allotments.Renewed left = Allotments.renew(Allotments.release(other.budget(),
+                report("hourly", HOUR, 100, 0, 0, null), T0.plusSeconds(2)), report("other", HOUR, 0, 0, 0, null),
+                T0.plusSeconds(11), PERIOD);
+        assertEquals(Map.of(), left.inForce(), "nothing is in force once the one that declared it has left");
     }
 
     // a second instance is granted at once the floor the first left free; as the first renews it is granted its fair
@@ -325,7 +365,7 @@ class AllotmentsTest {
             assertTrue(granted(east, MINUTE) >= 10, "owed its floor at period " + period + ": "
                     + granted(east, MINUTE));
             assertTrue(liveAllotted(east.budget(), at, MINUTE) + counted(east, MINUTE, at) <= 600);
-            west = new Allotments.Renewed(east.budget(), west.granted(), west.counted(), west.holdUntil(),
+            west = new Allotments.Renewed(east.budget(), west.inForce(), west.granted(), west.counted(), west.holdUntil(),
                     west.until());
         }
     }

@@ -1,5 +1,6 @@
 package io.descoped.dc.test.fetch;
 
+import io.descoped.dc.api.fetch.BodyTooLargeException;
 import io.descoped.dc.api.fetch.FetchRequest;
 import io.descoped.dc.api.fetch.Fetched;
 import io.descoped.dc.api.fetch.Fetcher;
@@ -87,11 +88,17 @@ public final class FilesFetcher implements FetcherProvider {
 
     @Override
     public Fetcher open(FetcherContext context) {
-        return new Files1();
+        return new Files1(context);
     }
 
     // the fetcher of a run: it reads the file under the root that the path of the URL names
     private static final class Files1 implements Fetcher {
+
+        private final FetcherContext context;
+
+        Files1(FetcherContext context) {
+            this.context = context;
+        }
 
         @Override
         public Fetched fetch(FetchRequest request) throws IOException {
@@ -113,6 +120,9 @@ public final class FilesFetcher implements FetcherProvider {
             }
             if (!file.startsWith(root) || !Files.isRegularFile(file)) {
                 throw new IOException("The fetcher files has no file for the path of the request");
+            }
+            if (Files.size(file) > context.maxBodyBytes()) {
+                throw new BodyTooLargeException("The file of the request is over the most of a body");
             }
             String name = file.getFileName().toString();
             String ending = name.contains(".") ? name.substring(name.lastIndexOf('.') + 1).toLowerCase(Locale.ROOT)

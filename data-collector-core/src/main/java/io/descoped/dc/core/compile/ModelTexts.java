@@ -128,6 +128,11 @@ final class ModelTexts {
                              SignerProviders signers, FetcherProviders fetchers, LanguageFeatures features) {
         ModelTexts texts = new ModelTexts(model, languages, functions, signers, fetchers, features);
         texts.reach(model.start());
+        if (model.functions().get(model.start()) instanceof Journey) {
+            // a crawl beside a journey, the start, runs once the journey has ended: ModelChecks and the engine reach
+            // it so, and it is compiled as any crawl is
+            model.functions().values().stream().filter(Crawl.class::isInstance).forEach(crawl -> texts.reach(crawl.id()));
+        }
         // a login of a login is reached through the login that uses it, which may come later in the model
         Set<String> compiled = new LinkedHashSet<>();
         while (compiled.size() < texts.logins.size()) {

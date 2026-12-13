@@ -118,8 +118,8 @@ specification's parameters and its arguments, nothing else of its caller, and gi
   it stores its function's response.
 - **`process`** calls a processor's one method, `process(Processor.Input)`, on plain values (`Processes`). Its output
   sets variables of the later steps.
-- **The entry limit** (`EntryLimit`) counts one for each `items` step that runs and one for each item started, from
-  -1. This is one of [the odd behaviours](architecture.md#the-odd-behaviours-the-engine-keeps).
+- **The entry limit** (`EntryLimit`) counts one for each `items` step that runs and one for each item started that the run writes
+  (an entry an earlier run wrote and this run skips counts nothing), from -1. This is one of [the odd behaviours](architecture.md#the-odd-behaviours-the-engine-keeps).
 
 **Listings.** Every items step a run reaches is a `Listing`, of a feed or of a list, keyed by its kind and its call
 path from the start function (`Frame.path`). A listing that starts a pass writes a `pass` record before its first

@@ -32,6 +32,7 @@ import io.descoped.dc.core.engine.Doc;
 import io.descoped.dc.core.engine.Fetched;
 import io.descoped.dc.core.engine.FetchedResponse;
 import io.descoped.dc.core.engine.Origins;
+import io.descoped.dc.core.engine.PlugInFailure;
 import io.descoped.dc.core.engine.RequestSender;
 import io.descoped.dc.core.engine.RunControl;
 import io.descoped.dc.core.engine.RunFetchers;
@@ -497,13 +498,15 @@ public final class JourneyRun implements StartRun {
             if (cause instanceof BodyTooLargeException) {
                 throw ResponseRefusedException.tooLarge(settings.maxBodyBytes(), Settings.MAX_BODY_BYTES);
             }
-            if (cause instanceof RuntimeException failure && !(cause instanceof UnsupportedOperationException)) {
-                throw failure;
-            }
             if (cause instanceof Error error) {
                 throw error;
             }
-            throw new RunFailedException(capital(what) + " of the journey " + journey.id() + " failed", cause);
+            // what dc's own code throws goes on as it is; a plug-in's failure is told by its class and its reason,
+            // never by its message, which may hold a typed value, a URL's query or a part of the page
+            if (cause instanceof RuntimeException failure && PlugInFailure.dcs(failure)) {
+                throw failure;
+            }
+            throw PlugInFailure.of(capital(what) + " of the journey " + journey.id(), RequestSender.failure(cause));
         }
     }
 

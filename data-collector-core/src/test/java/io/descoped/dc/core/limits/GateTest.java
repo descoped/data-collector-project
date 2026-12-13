@@ -211,6 +211,28 @@ class GateTest {
         }
     }
 
+    // the crawl-delay of a robots.txt is a cap of the run: two starts on the host are at least that far apart
+    @Test
+    @Timeout(30)
+    void thatACrawlDelaySpacesTheStartsOfTheHost() throws Exception {
+        HostLimiters registry = new HostLimiters();
+        try (RunLimits limits = run(registry, null)) {
+            limits.crawlDelay(HOST, Duration.ofMillis(200));
+            long first;
+            try (RunLimits.Pass pass = limits.enter(URL)) {
+                first = System.nanoTime();
+                pass.answered(Answer.of(Outcome.OK, "status 200"));
+            }
+            long second;
+            try (RunLimits.Pass pass = limits.enter(URL)) {
+                second = System.nanoTime();
+                pass.answered(Answer.of(Outcome.OK, "status 200"));
+            }
+            long gap = TimeUnit.NANOSECONDS.toMillis(second - first);
+            assertTrue(gap >= 190, "the second start waits for the crawl-delay: " + gap + " ms");
+        }
+    }
+
     @Test
     @Timeout(30)
     void thatAnAttemptWaitsOutABlockWhenTheSettingsSaySo() throws Exception {

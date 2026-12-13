@@ -8,6 +8,7 @@ import io.descoped.dc.api.connector.Download;
 import io.descoped.dc.api.connector.PartChanges;
 import io.descoped.dc.api.connector.StreamSlot;
 import io.descoped.dc.api.connector.Walk;
+import io.descoped.dc.api.connector.WalkFailedException;
 import io.descoped.dc.api.connector.WalkTasks;
 import io.descoped.dc.api.content.ContentStore;
 import io.descoped.dc.api.fetch.FetchInfo;
@@ -268,6 +269,40 @@ class ConnectorRunTest {
             assertEquals(RunStatus.FAILED, ending.status(), code);
             assertTrue(ending.causes().stream().anyMatch(cause -> cause.contains(code)), ending.causes().toString());
             assertEquals(List.of(), engineCase.positions("probe"));
+        }
+    }
+
+    // the failure of a walk reaches the server's log and GET /health whole, with every cause and its message: a
+    // connector's cause may quote the source's document, so the run's failure tells the class of each, and the reason
+    // of a WalkFailedException alone
+    @Test
+    void theMessageOfAWalksFailureIsNotInTheRunsFailure() throws InterruptedException {
+        String marker = "MARKER-" + java.util.UUID.randomUUID();
+        List<Walk> walks = List.of(
+                context -> {
+                    throw new WalkFailedException("The answer is not JSON", new IllegalArgumentException(marker));
+                },
+                context -> {
+                    throw new IllegalStateException(marker);
+                },
+                context -> {
+                    try {
+                        context.send(Ask.get("https://elsewhere.test/a"));
+                    } catch (RuntimeException refused) {
+                        throw new IllegalStateException(marker, refused);
+                    }
+                });
+        List<String> told = List.of("io.descoped.dc.api.connector.WalkFailedException: The answer is not JSON"
+                + " <- java.lang.IllegalArgumentException", "java.lang.IllegalStateException", "connector.origin");
+        for (int i = 0; i < walks.size(); i++) {
+            try (ConnectorCase engineCase = ConnectorCase.of()) {
+                Ending ending = probe(engineCase, walks.get(i));
+                assertEquals(RunStatus.FAILED, ending.status());
+                java.io.StringWriter trace = new java.io.StringWriter();
+                ending.failure().printStackTrace(new java.io.PrintWriter(trace));
+                assertFalse(trace.toString().contains(marker), trace.toString());
+                assertTrue(trace.toString().contains(told.get(i)), trace.toString());
+            }
         }
     }
 

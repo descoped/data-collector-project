@@ -205,6 +205,10 @@ final class ModelVariables {
     private List<Function> reached() {
         Map<String, Function> reached = new LinkedHashMap<>();
         Deque<String> pending = new ArrayDeque<>();
+        if (model.functions().get(model.start()) instanceof Journey) {
+            // a crawl beside a journey, the start, runs once the journey has ended, whichever way its login names it
+            model.functions().values().stream().filter(Crawl.class::isInstance).forEach(crawl -> pending.push(crawl.id()));
+        }
         pending.push(model.start());
         while (!pending.isEmpty()) {
             Function function = model.functions().get(pending.pop());

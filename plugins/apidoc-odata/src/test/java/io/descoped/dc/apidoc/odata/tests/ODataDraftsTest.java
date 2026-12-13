@@ -1,5 +1,6 @@
 package io.descoped.dc.apidoc.odata.tests;
 
+import io.descoped.dc.api.draft.ApiDocument;
 import io.descoped.dc.api.draft.ApiDocumentException;
 import io.descoped.dc.api.draft.ApiOutline;
 import io.descoped.dc.api.draft.Changes;
@@ -11,6 +12,7 @@ import io.descoped.dc.api.draft.Resource;
 import io.descoped.dc.testkit.draft.Drafts;
 import org.junit.jupiter.api.Test;
 
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -59,6 +61,29 @@ class ODataDraftsTest {
                 OData.reader().resources(OData.document(OData.GRAPH, null)));
         assertEquals(List.of("/Orders", "/Lines", "/Invoices"),
                 OData.reader().resources(OData.document(OData.ANNOTATED, null)));
+    }
+
+    // a set named by a character reference that does not show (a line break, a direction mark, an escape in XML 1.1)
+    // is no resource the command lists to a terminal
+    @Test
+    void anEntitySetWhoseNameDoesNotShowIsNotListed() throws ApiDocumentException {
+        String sets = "<EntitySet Name=\"Users\" EntityType=\"t.E\"/>"
+                + "<EntitySet Name=\"Users&#10;/Admins\" EntityType=\"t.E\"/>"
+                + "<EntitySet Name=\"Users&#x202E;nimdA\" EntityType=\"t.E\"/>"
+                + "<EntitySet Name=\"Items\" EntityType=\"t.E\"/>";
+        String escape = "<EntitySet Name=\"Users&#x1B;[2J\" EntityType=\"t.E\"/>";
+        assertEquals(List.of("/Users", "/Items"), OData.reader().resources(hostile("1.0", sets)));
+        assertEquals(List.of("/Users", "/Items"), OData.reader().resources(hostile("1.1", sets + escape)));
+    }
+
+    private static ApiDocument hostile(String xml, String sets) {
+        String text = "<?xml version=\"" + xml + "\"?>"
+                + "<edmx:Edmx Version=\"4.0\" xmlns:edmx=\"http://docs.oasis-open.org/odata/ns/edmx\">"
+                + "<edmx:DataServices><Schema Namespace=\"t\" xmlns=\"http://docs.oasis-open.org/odata/ns/edm\">"
+                + "<EntityType Name=\"E\"><Key><PropertyRef Name=\"id\"/></Key><Property Name=\"id\""
+                + " Type=\"Edm.String\"/></EntityType><EntityContainer Name=\"C\">" + sets
+                + "</EntityContainer></Schema></edmx:DataServices></edmx:Edmx>";
+        return new ApiDocument("hostile.xml", text.getBytes(StandardCharsets.UTF_8), null);
     }
 
     @Test

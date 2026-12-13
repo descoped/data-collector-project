@@ -586,6 +586,7 @@ a directive of its page; and `links`, of a page whose links the crawl read: `tot
 | `refused` | Another 4xx (a 401 after the login was renewed too), a 1xx, a 3xx dc does not follow, or a body dc cannot decode. |
 | `failed` | A 5xx, a 429 or no answer, after the attempts the host's retry budget allows. |
 | `too-large` | A body over the most a body may be (`response.too-large`). |
+| `disallowed` | A URL that the `robots.txt` this run read disallows, though an earlier run put it in the frontier under its own. Nothing was asked, no document, no links. It neither counts as a failed entry nor ends the count. |
 | `redirect` | A redirect dc does not follow, with its `code` (below). |
 
 The manifest entry of a `stored` document has its URL, kind, size, SHA-256, the answer's headers and the final URL
@@ -621,6 +622,10 @@ after the last commit. It fetches that batch's entries again and writes only tho
 each entry is one message, once, in the frontier's order. A seeding that did not end reads its sitemaps again from the
 start and writes only what it had not.
 
+Every run reads `robots.txt` anew, and the entries the frontier holds from an earlier run are held to it as new links
+are. One that the file now disallows is not asked for: its message is a record with the outcome `disallowed`, in its
+place in the frontier's order, as a redirect to the same URL is refused with `crawl.disallowed`.
+
 A crawl resumes only from a [content store](../glossary.md#content-store) that keeps content, such as `rawdata`, since
 it reads its page topic back. The `discarding` store keeps nothing to read.
 
@@ -630,6 +635,8 @@ The run fails, and writes nothing of the entry it was at, when:
 
 - a host blocks it ([A block](../user/limits.md#a-block));
 - a `robots.txt` or a sitemap cannot be read;
+- the crawl's [login](#auth) fails, at a renewal after a `401` too: the message names the login, and a later run goes on
+  from the last commit;
 - the tenth entry in a row fails (`data.collector.crawl.failures-in-a-row`). An entry fails on a 5xx, a 429 or no
   answer.
 
@@ -698,7 +705,7 @@ such as a PDF, the `HEAD` carries the conditions, and a 304 there ends the entry
 unasked as it does any entry.
 
 **Everything else is asked anew**: an entry the earlier crawl has no document of (`failed`, `gone`, `refused`,
-`redirect`, `too-large`, `noindex`, `not-kept`), and a new one. An entry the site no longer lists or links is not in the
+`redirect`, `too-large`, `disallowed`, `noindex`, `not-kept`), and a new one. An entry the site no longer lists or links is not in the
 frontier, so it has no message.
 
 **Time.** Only `revisit after` reads the clock. A crawl with it keeps its own start in its first commit record

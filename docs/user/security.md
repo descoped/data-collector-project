@@ -382,7 +382,7 @@ one of its addresses is one of these:
 | shared | `100.64.0.0/10` |
 | unspecified | `0.0.0.0/8`, `::` |
 | multicast or broadcast | `224.0.0.0/4`, `ff00::/8`, `255.255.255.255` |
-| cloud metadata | `169.254.169.254`, `fd00:ec2::254`, `100.100.100.200`, and `metadata.google.internal` by its name |
+| cloud metadata | `169.254.169.254`, `fd00:ec2::254`, `fd20:ce::254`, `fd00:c1::a9fe:a9fe`, `100.100.100.200`, and `metadata.google.internal` by its name |
 
 A host the text does not write is one that a value, a setting or a call fills in, such as a link in a source's answer,
 and one a redirect leads to. An IPv4 address inside an IPv6 one (`::ffff:10.0.0.1`, or behind the NAT64 prefix

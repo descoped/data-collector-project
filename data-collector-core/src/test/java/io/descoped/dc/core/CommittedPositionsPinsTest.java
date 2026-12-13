@@ -160,6 +160,23 @@ class CommittedPositionsPinsTest {
         }
     }
 
+    // the entry limit counts the entries a run writes, as the user guide says: a list that an earlier run left at the
+    // limit goes on in the next run under the same limit. The entries the earlier run wrote are skipped, and count
+    // nothing, so each run writes its three more
+    @Test
+    @Timeout(60)
+    void thatARunUnderTheSameLimitGoesOnWhereTheLimitedRunBefore() throws Exception {
+        try (EngineCase engineCase = EngineCase.of()) {
+            engineCase.source().script(request -> list("1", "2", "3", "4", "5", "6", "7"));
+            engineCase.settings().stopAtNumberOfIterations(3);
+
+            assertEquals(RunStatus.COMPLETED, engineCase.run(SPECIFICATION).status());
+            assertEquals(List.of("1", "2", "3"), engineCase.positions(TOPIC));
+            assertEquals(RunStatus.COMPLETED, engineCase.run(SPECIFICATION).status());
+            assertEquals(List.of("1", "2", "3", "4", "5", "6"), engineCase.positions(TOPIC));
+        }
+    }
+
     // the publishes and discards, sorted: the entries of a list run on the pool, in any order
     static List<String> sorted(List<String> calls) {
         return calls.stream().sorted().toList();

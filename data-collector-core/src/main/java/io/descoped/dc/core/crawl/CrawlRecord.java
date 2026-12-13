@@ -74,6 +74,11 @@ public record CrawlRecord(CrawlEntry entry, Outcome outcome, Integer status, Str
          */
         FAILED("failed"),
         /**
+         * The {@code robots.txt} of this run disallows its URL, which an earlier run put in the frontier under its own
+         * {@code robots.txt}: nothing was asked, as for a redirect to the same URL.
+         */
+        DISALLOWED("disallowed"),
+        /**
          * A body larger than the most dc reads ({@code response.too-large}).
          */
         TOO_LARGE("too-large"),

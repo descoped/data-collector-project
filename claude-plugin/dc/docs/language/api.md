@@ -186,9 +186,6 @@ parser goes on reading the text after it.
 
 The [table of words](#words) gives the rule of each word.
 
-Not finished: a second `restart` line in a feed is not refused, and dc reads only the first. Write every status on
-one line.
-
 **Values and names in a statement.** In a `store`, `true` and `false` are values: `store true` stores under the key
 `true`. A name followed by `.` starts a call of a function wherever a value is expected. So `sign.hmac(x)` after
 `body text`, and `get.first()` after `start name =`, are calls and not requests.
@@ -692,7 +689,9 @@ stream, no more items start, and the rest of the answer is not read.
 [content key](../glossary.md#content-key) `key`. A name is the key as written (`store entry` stores under `entry`),
 and a string is a template that the item's values fill in. Directly in `items`, it stores the item itself, with the
 state of its `with` block, each value a template. In an `each`, or in a function called from the item, it stores the
-answer of its function, without state. An item that stores nothing is no message and holds nothing back.
+answer of its function, without state. An item that stores nothing is no message and holds nothing back. The content
+key `manifest.json` is the store's own, for the message's manifest: a `store` whose key is `manifest.json` fails the run
+instead of replacing the manifest.
 
 A `store` must be inside `items` on every call path from the start function (`check.store-outside-items`).
 
@@ -1674,7 +1673,7 @@ Besides [the core's](core.md#slots):
 | `next` | `feed`, the next line | `"next" name "=" query [ ( "+" \| "-" ) number ]` | required; once | The paging value of the next page; when it gives nothing the feed ends. |
 | `stop` | `feed`, the stop line | `"stop" "when" query comparison query` | once | Ends the feed at a page when the comparison of two of its values holds. |
 | `carry` | `feed`, the carry lines | `"carry" name "=" ( query \| "started" [ "minus" duration ] [ "as" string ] [ "in" string ] )` |  | A value a pass ends with, read on the page where it ends (its next gives nothing, its stop holds, or it has no items), or the time the pass started (from the worker's clock, kept across the runs of the pass) less an overlap, as text in a pattern of one width and a zone; kept when every entry of the pass is written. The next pass of the same values starts from it: at the paging value it names, its start not asked, or with the parameter it names in the parameter's place, also one the feed does not read. A value a task gives the parameter wins for that run. A pass from a time with an overlap skips the positions the pass before it listed. |
-| `restart` | `feed`, the restart line | `"restart" "when" "status" number "," number { "," "," number }` |  | The statuses with which the source refuses where a pass starts from what an earlier pass left (a carried delta that expired). Such an answer to the first request of the pass starts a new pass, which replaces it and skips what it wrote: from the start of the pass, or from the start of the feed without carried values when the refused request was the pass's first. A second refusal in a run fails it. |
+| `restart` | `feed`, the restart line | `"restart" "when" "status" number { "," number }` | once | The statuses with which the source refuses where a pass starts from what an earlier pass left (a carried delta that expired). Such an answer to the first request of the pass starts a new pass, which replaces it and skips what it wrote: from the start of the pass, or from the start of the feed without carried values when the refused request was the pass's first. A second refusal in a run fails it. |
 | `var` | `items`, the variables | `"var" name "=" query` |  | A value of the item, which its steps see. |
 | `call` | `items`, the steps | `"call" name "(" [ argument { "," argument } ] ")"` |  | Runs another function, which gives back nothing; each of its parameters is given, read from the document of the step. |
 | `items` | `items`, the steps | `"items" query "key" query "{" items-block "}"` |  | Splits the response into items, each with its key, and runs the block's steps for each item; the items are published in the order of the source. |

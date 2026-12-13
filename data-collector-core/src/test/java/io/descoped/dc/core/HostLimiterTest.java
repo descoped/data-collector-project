@@ -1,5 +1,6 @@
 package io.descoped.dc.core;
 
+import io.descoped.dc.api.error.RunFailedException;
 import io.descoped.dc.api.observer.EngineObserver;
 import io.descoped.dc.api.observer.HostEvent;
 import io.descoped.dc.api.observer.LimitWindow;
@@ -270,6 +271,16 @@ class HostLimiterTest {
         }
     }
 
+    // the embedding API's promise: a failed run holds a RunFailedException among its causes, whichever class of a
+    // package core does not export the run ended with
+    static void assertRunFailure(Ending ending) {
+        boolean found = false;
+        for (Throwable cause = ending.failure(); cause != null; cause = cause.getCause()) {
+            found |= cause instanceof RunFailedException;
+        }
+        assertTrue(found, () -> "no RunFailedException among " + ending.causes());
+    }
+
     // a document answers a challenge (status 200 with cf-mitigated): the run on that host ends FAILED, saying which
     // host and why, with no URL; no request of it starts after the challenge but those already on their way, and a run
     // on another host at the same time completes
@@ -299,6 +310,7 @@ class HostLimiterTest {
             assertTrue(ending.causes().stream().anyMatch(cause -> cause.startsWith("HostBlockedException: The host"
                     + " source.test blocked dc (a cf-mitigated header): its requests are not sent while the block"
                     + " holds")), ending.causes()::toString);
+            assertRunFailure(ending);
             assertFalse(ending.causes().toString().contains("/docs/"), "no URL in why");
             Instant challenge = documentRequests(engineCase, "/docs/4").getFirst().at();
             long later = documentRequests(engineCase, "/docs/").stream()

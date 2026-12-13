@@ -882,6 +882,7 @@ the manifest ([What the stream holds](#what-the-stream-holds)). The outcome of a
 | `refused` | Another `4xx`, a `1xx`, a `3xx` dc does not follow, or an answer dc cannot decode. |
 | `failed` | A `5xx`, a `429` or no answer, after the attempts. |
 | `too-large` | A body over the most a body may be. |
+| `disallowed` | A URL that the `robots.txt` of this run disallows, though an earlier run queued it: not asked for. |
 | `redirect` | A redirect dc did not follow, with its code ([Redirects](#redirects)). |
 
 Read the topics with [rawdata-client](https://github.com/descoped/rawdata-client-project), or have the server write

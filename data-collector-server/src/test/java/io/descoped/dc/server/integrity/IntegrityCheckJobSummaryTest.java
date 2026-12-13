@@ -2,6 +2,8 @@ package io.descoped.dc.server.integrity;
 
 import org.junit.jupiter.api.Test;
 
+import java.util.Locale;
+
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -13,7 +15,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class IntegrityCheckJobSummaryTest {
 
     static IntegrityCheckJobSummary.Summary summary(boolean running, long started, long ended, long checked) {
-        return new IntegrityCheckJobSummary.Summary("topic", running, started, ended, "1", "100", "100", checked, 0, 0,
+        return new IntegrityCheckJobSummary.Summary("topic", running, false, started, ended, "1", "100", "100", checked, 0, 0,
                 null, null);
     }
 
@@ -24,6 +26,20 @@ class IntegrityCheckJobSummaryTest {
         assertEquals("CLOSED", summary.status);
         assertEquals("0 days, 0 hours, 0 minutes, 2 seconds, 500 millis", summary.since);
         assertEquals(40.0f, summary.averageCheckedPositionsPerSecond);
+    }
+
+    // server-stores-3: the rate was written in the JVM's language and read back as a float, so a decimal comma
+    // (nb_NO, de_DE) failed every summary with a NumberFormatException
+    @Test
+    void thatTheSummaryIsBuiltUnderADecimalCommaLocale() {
+        Locale before = Locale.getDefault();
+        try {
+            Locale.setDefault(Locale.of("nb", "NO"));
+
+            assertEquals(1714.29f, summary(false, 1_000, 1_007, 12).averageCheckedPositionsPerSecond);
+        } finally {
+            Locale.setDefault(before);
+        }
     }
 
     @Test

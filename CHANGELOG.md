@@ -737,6 +737,39 @@ A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2
 
 ### Fixed
 
+- A `previous` setting of 95 to 100 characters is refused when the task starts, as a topic of that length is: the earlier crawl's page topic, six characters longer, is read too and is not a topic name, so the recrawl used to fail after it was accepted.
+- The failure of a plug-in's fetcher, browser session or connector walk reaches `GET /health` (`failure-cause`) and
+  the server's log by its class, and by the reason of a `FetchFailedException` or a `WalkFailedException`, as the
+  plug-in API says. It carried the message of every cause, which may hold a URL's query, a value or a part of a
+  document.
+- A connector's `Ask.head` is signed and proven as the `HEAD` it is: a signer's `SignedRequest.method()` and a DPoP
+  proof's `htm` said `GET`, so a signed source or a `bind dpop` resource refused every one. A `HEAD` answer is not read
+  for its size either, so `blocked when body under` no longer blocks the host on a `200` with no body.
+- A worker with a certificate bundle, and an `oauth` login that proves its client by `tls_client_auth`, offer TLS 1.3
+  as well as TLS 1.2; the bundle's context offered TLS 1.2 only, so a source or issuer that takes TLS 1.3 only failed
+  every handshake.
+- The address guard refuses the IPv6 metadata addresses of Google Cloud (`fd20:ce::254`) and Oracle Cloud
+  (`fd00:c1::a9fe:a9fe`) for a host the text writes too, as it refuses `169.254.169.254`.
+- The store of host state `postgres` no longer fails an update (SQL state 24000) when another instance deletes the key's
+  row while it waits for the row's lock: a run waiting for a refresh token's renewal lock failed with "cannot renew its
+  token" when the holder gave the lock back at that moment, and a host fell to the safe share after an operator's
+  `DELETE /limits/<host>`.
+- A document stored under the content key `manifest.json` is refused (a `store` whose key is that, an item named so)
+  and fails the run: before, the manifest dc writes under that key replaced the document in both content stores, and
+  the position was published without it and with no error.
+- `PUT /tasks` answers 400 for a topic of 95 to 100 characters: before, it started the task and every run of it failed,
+  because its page topic (the topic and `-pages`) is not a topic name. A task's topic has at most 94 characters.
+- An integrity check that fails ends `FAILED` and its topic can be checked again: before, it ended `CLOSED` with the
+  counts of what it had indexed, or stayed `RUNNING` until the server restarted (the index's database full).
+- The integrity check indexes every position a store takes, up to 2000 bytes: before, a topic with a position over 493
+  bytes could not be checked.
+- The summaries of an integrity check, a recovery and a worker's `/health` no longer fail under a language that writes
+  a decimal comma (`nb_NO`, `de_DE`), which failed every check with a `NumberFormatException`.
+- The operations guide no longer tells an operator to recover a connector's topic: a connector may write a position
+  again in a later pass, and recovery would cut the topic at the first repeat.
+- A task is refused (409) on a topic that an integrity check or a recovery holds, and a check or a recovery on a topic
+  that a running task writes or compares with: before, the task could write to a recovery's target beside it, or a
+  recrawl could close the consumer a check reads the topic with.
 - The test kit's simulated sources answer at once on Linux: an answer's head and body went out as two small
   writes, and the second waited for the client's delayed ACK, 40 ms, which the host limiter took for a slow host.
 - A feed that a list calls after its items, read ahead, no longer fails the run when its first page is complete while
@@ -819,6 +852,78 @@ A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2
   same target after a stop, it put every position it had copied there twice.
 - SharePoint's `site-permissions items` commits the records of each bucket of gone items with the bucket. More than
   10,000 gone from one list in a pass failed every run with `connector.batch`.
+- A fetcher named `http`, which is dc's own, is refused where the kit builds its feature (`PluginCheck.assertLoads`,
+  `FeatureDocuments`) as the server refuses it at start. A plug-in's tests passed it before, and the server would not
+  start.
+- `FetcherContract` reads the requests of a fetcher's own, and whether each was answered, when its fetch returns,
+  not after the fetcher is closed. A fetcher that gave a place back only at its close passed, and held places at the
+  hosts of a page's scripts and styles after the page was done.
+- `ContentStoreContract` reads a reopened store through the calls a resumed run makes (the last message of a topic and
+  of its page topic, and the page topic read to a position), where the store keeps its last positions. A store whose
+  `last` or `read` forgot what an earlier store wrote passed, and a restart then published positions again.
+- The test kit's `Capacity.burst(count, span, header)` challenges more than `count` requests within a `span` longer
+  than a second, as its Javadoc says. It kept the starts of only the last second, so spread-out requests were never
+  challenged.
+- `FetcherContract` holds `FetcherContext.maxBodyBytes()` (`thatABodyOverTheMostIsRefused`): a fetcher that reads a body
+  over the most must throw a `BodyTooLargeException`. A fetcher that read the body whole passed, and held an answer of
+  any size in the server's heap before dc refused it. The test fetchers `files` and `scripted` stop at the most.
+- A string that writes an escaped `${` before a `{` (`"\${{ x }}"`), or a quoted argument of a call or a signer that
+  holds `${{`, is refused with `model.escaped-placeholder` or `model.not-plain-text` at its place. It threw, so
+  `POST /specifications/validate` and `PUT /tasks` answered 500 and the check command stopped with no place.
+- A second `restart` line in a feed is refused with `syntax.repeated`. It read without a diagnostic and dropped its
+  statuses, so a pass the source refused with one of them was not started over.
+- The tables of `restart` (feed and journey) and of the `next` of a login's and a journey's request, and so
+  `docs/language` and `GET /language`, give the syntax the grammar reads: `restart when status n { , n }` takes one
+  status or more, and `next` may add or take a number (`+ n`, `- n`).
+- A draft whose API document has a no-break space, a thin space or another character that does not show in an
+  enumerated value, a name or a path is printed, with the character written as its code (`U+00A0`) in the comments.
+  It failed with `print.note-line` and the draft command ended with status 3 and no text.
+- A draft no longer names a parameter `key`, `limit`, `read-ahead`, `debug` or `previous`, nor after the paging value
+  (`link`, `page`, `offset`) of a feed it drafted: a path parameter such as `{key}`, or a security scheme named `key`,
+  is renamed with a `draft.renamed` warning. The draft failed its own check with `check.reserved-name` or
+  `check.name-taken`.
+- The `odata` reader lists no entity set whose name does not show (a line break, an escape sequence in an XML 1.1
+  document, a direction mark), as the `openapi` reader lists no such path. The draft command printed such a name to the
+  terminal as it was, and a line break in it listed a resource the document does not have. The contract of a reader of
+  API documents holds the list of resources to the same rule as the outline.
+- A crawl keeps the `crawl-delay` of a site's robots.txt: the host limiter ignored it and started requests at the
+  crawl's default spacing, or at once.
+- A request a fetcher makes of its own, under its page's place, starts as soon as a renewal of the lease on a host's
+  units ends, a block or a hold is cleared or a share changes. It waited out its whole time and was refused.
+- An outage of a shared store of host state no longer raises a server whose share of a host was nothing to one request
+  at once. With more servers than a host's `at most n at once`, the servers together sent more than the cap while the
+  store could not be reached.
+- The documents of the units a server gets on a shared store no longer say that a busy server holds most of the budget
+  or that `store.unallotted` is what a renewal may grant: the allotments of all servers together are at most two lease
+  periods of the budget's rate and a burst.
+- A budget one server's text declares now holds for the tasks of the other servers on the same shared store: of two
+  texts that declare the same window, the lower budget holds for both, and a window only one of them declares holds for
+  both. Each took only its own budget, so the host received the highest one. `Allotment` has a new component `units`,
+  which the form and the contract keep.
+- A host's spent budget units are no longer forgotten while their window lasts. With `data.collector.limits.forget`
+  under 12 hours, a host idle for twice that time started the next run with nothing spent, and a daily budget could be
+  spent again in the same window. A store keeps a state until the later of its block, its hold and its last spent
+  units' window has ended (`StoredHost.keptUntil()`).
+- The fetcher `browser` gives a sub-request's place at the host limiter back when the fetch is interrupted while the
+  answer's body is read for its cost line. The place stayed taken, so a host kept one place less for good.
+- A run that a host's block or a spent budget ended fails with a `RunFailedException` among its causes, as the
+  embedding guide says every failure of a run does. The class it failed with, in a package core does not export,
+  extended `RuntimeException`, so an application that looked for `RunFailedException` found none.
+- Each `build()` of a `WorkerBuilder` makes the worker's services anew. Workers built from one builder shared one
+  registry: each closed the secrets client of the last worker built, never necessarily its own, and a second model
+  was built with the certificate bundle the first one named.
+- A crawl whose login fails part way through fails the run with the login's own message. It wrote `failed` for each
+  entry the login failed at, up to the tenth in a row, and a resume kept those records, so their pages never reached
+  the topic.
+- A resumed crawl no longer fetches the entries of its frontier that `robots.txt` now disallows. Each run reads the
+  file anew and held only new links, sitemap entries and redirects to it, so the rest of a crawl was fetched from a
+  site that had since disallowed it. Such an entry is one message with the new outcome `disallowed`, with no request.
+- A crawl beside its browser journey is checked as any crawl is. Its `fetch with` beside its login
+  (`fetch.credentials`), a `follow links in` region that does not compile and a name nothing sets passed the check
+  and the worker, and the run failed at the first page, after the person had logged in.
+- A list or a feed resumed under the task's `limit` counts only the entries it writes. The entries an earlier run
+  wrote, which it skips, counted too, so a run under the limit of the run before it wrote nothing, and so did every
+  run after it.
 
 ### Security
 

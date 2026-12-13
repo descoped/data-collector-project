@@ -167,10 +167,12 @@ public class Worker {
             throw new ParameterException(e.getMessage(), e);
         }
         try {
+            // a run also writes the topic's page topic, which is a topic name too
+            ContentTopics.requireValid(TopicState.pageTopic(topic));
             return ContentTopics.requireValid(topic);
         } catch (IllegalArgumentException _) {
             throw new ParameterException("The topic, filled in with the values of the parameters, is not a topic name:"
-                    + " 1 to 100 of A-Z a-z 0-9 _ . -, starting with a letter or a digit", null);
+                    + " 1 to 94 of A-Z a-z 0-9 _ . -, starting with a letter or a digit", null);
         }
     }
 
@@ -472,7 +474,8 @@ public class Worker {
         private Specification model;
         private ConfigurationMap configurationMap;
         private final Headers headers = new Headers();
-        private final Services services = Services.create();
+        // each build() makes its own, so a worker closes and hands its processors what is its own alone
+        private Services services;
         // the values given for the specification's parameters, as text
         private final Map<String, String> parameters = new LinkedHashMap<>();
         // the settings of the task, or null for the configuration's default
@@ -791,6 +794,7 @@ public class Worker {
          *                                  opened
          */
         public Worker build() {
+            services = Services.create();
             if (configurationMap == null) {
                 configurationMap = new ConfigurationMap(new LinkedHashMap<>());
             }
@@ -818,12 +822,14 @@ public class Worker {
             services.register(ProcessorRegistry.class,
                     ProcessorRegistry.resolve(ModelEngineRun.processorNames(model), processors));
 
-            if ((sslFactoryScanDirectory != null && sslFactoryBundleName == null) || (businessSSLResourceSupplier != null && sslFactoryBundleName == null)) {
-                // a model that names no certificate has no bundle, and a client without one
-                sslFactoryBundleName = model.certificate();
+            String bundleName = sslFactoryBundleName;
+            if ((sslFactoryScanDirectory != null && bundleName == null) || (businessSSLResourceSupplier != null && bundleName == null)) {
+                // a model that names no certificate has no bundle, and a client without one; the next build reads
+                // its own model's
+                bundleName = model.certificate();
             }
 
-            configureClient();
+            configureClient(bundleName);
             // the guard against addresses dc must not reach: a configuration it cannot read fails the build
             AddressGuard guard = AddressGuard.of(configurationMap.asMap(), addressResolver);
             if (destinationCheck != null) {
@@ -871,9 +877,11 @@ public class Worker {
                         null);
             }
             try {
+                // the earlier crawl's page topic is read too, so it must be a topic name as well
+                ContentTopics.requireValid(TopicState.pageTopic(previous));
                 ContentTopics.requireValid(previous);
             } catch (IllegalArgumentException _) {
-                throw new ParameterException("The setting previous is not a topic name: 1 to 100 of A-Z a-z 0-9 _ . -,"
+                throw new ParameterException("The setting previous is not a topic name: 1 to 94 of A-Z a-z 0-9 _ . -,"
                         + " starting with a letter or a digit", null);
             }
             if (previous.equals(runTopic)) {
@@ -967,7 +975,7 @@ public class Worker {
             return madeContentStore;
         }
 
-        private void configureClient() {
+        private void configureClient(String bundleName) {
             Client.Builder clientBuilder = Client.newClientBuilder();
             if (configurationMap.contains("data.collector.http.version")) {
                 Client.Version httpVersion = Client.Version.valueOf(configurationMap.get("data.collector.http.version").toUpperCase());
@@ -978,12 +986,12 @@ public class Worker {
             if (sslFactory != null) {
                 services.register(CertificateFactory.class, sslFactory);
             }
-            if (sslFactory != null && sslFactoryBundleName != null) {
-                if (!sslFactory.getBundleNames().contains(sslFactoryBundleName)) {
+            if (sslFactory != null && bundleName != null) {
+                if (!sslFactory.getBundleNames().contains(bundleName)) {
                     throw new UnresolvedNameException(UnresolvedNameException.UNKNOWN_BUNDLE,
-                            "Unable to resolve certificate bundle: " + sslFactoryBundleName);
+                            "Unable to resolve certificate bundle: " + bundleName);
                 }
-                CertificateContext certificateContext = sslFactory.getCertificateContext(sslFactoryBundleName);
+                CertificateContext certificateContext = sslFactory.getCertificateContext(bundleName);
                 clientBuilder.sslContext(certificateContext.sslContext());
                 clientBuilder.x509TrustManager(certificateContext.trustManager());
             }

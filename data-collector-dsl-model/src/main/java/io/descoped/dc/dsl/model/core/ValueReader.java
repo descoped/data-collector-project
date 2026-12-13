@@ -63,7 +63,8 @@ public final class ValueReader {
                     if (textPart.text().contains(PLACEHOLDER_START)) {
                         reading.report(ModelCodes.ESCAPED_PLACEHOLDER, textPart.span(), "a string holds an escaped"
                                 + " '${', which a template cannot hold yet");
-                        text.append(textPart.text().replace(PLACEHOLDER_START, "$"));
+                        // the model is dropped once an error is reported; this only has to be a text a Template holds
+                        text.append(textPart.text().replace("$", ""));
                     } else {
                         text.append(textPart.text());
                     }
@@ -117,7 +118,7 @@ public final class ValueReader {
         if (raw.text().contains(PLACEHOLDER_START)) {
             reading.report(ModelCodes.NOT_PLAIN_TEXT, raw.span(), "a text argument of a call or a signer is plain"
                     + " text and cannot hold a '${'");
-            return new Template(raw.text().replace(PLACEHOLDER_START, "$"));
+            return new Template(raw.text().replace("$", ""));
         }
         return new Template(raw.text());
     }

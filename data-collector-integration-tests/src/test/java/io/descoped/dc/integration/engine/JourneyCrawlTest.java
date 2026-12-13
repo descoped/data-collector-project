@@ -184,6 +184,18 @@ class JourneyCrawlTest {
         assertEquals(List.of("crawl.not-alone statements"), errors(STATEMENTS.replace("    auth bank\n", "")));
     }
 
+    // the crawl beside its journey is checked as any crawl is: a fetcher beside its login is refused, a region that does
+    // not compile is a syntax error, and a name that nothing sets is unset, each before anything is sent
+    @Test
+    void theCrawlBesideItsJourneyIsCompiledAsAnyCrawlIs() {
+        assertEquals(List.of("fetch.credentials statements"), errors(STATEMENTS.replace(
+                "    within \"/statements/\"\n", "    fetch with browser()\n    within \"/statements/\"\n")));
+        assertEquals(List.of("query.syntax statements:follow:region"), errors(STATEMENTS.replace("follow links to depth 1",
+                "follow links in css 'a[' to depth 1")));
+        assertEquals(List.of("variable.unset statements:within[0]"), errors(STATEMENTS.replace("within \"/statements/\"",
+                "within \"/statements/${missing}\"")));
+    }
+
     private static List<String> errors(String text) {
         return SpecificationCheck.of(SpecificationCase.read(text)).diagnostics().stream()
                 .filter(diagnostic -> diagnostic.severity() == Diagnostic.Severity.ERROR)

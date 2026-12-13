@@ -335,6 +335,29 @@ public abstract class ContentStoreContract {
     }
 
     /**
+     * {@code manifest.json} is the store's own content key: the store writes its manifest there at publish. A
+     * document under that key is refused in every store, with nothing buffered, and never replaced by the manifest
+     * with no error.
+     */
+    @Test
+    public void thatTheManifestsContentKeyIsRefusedForADocument() {
+        try (ContentStore store = store()) {
+            byte[] content = bytes("x");
+            FetchInfo request = request();
+            refused(IllegalArgumentException.class, "a document under the manifest's key", () -> store.bufferDocument(TOPIC, "1", MANIFEST, content, request));
+            refused(IllegalArgumentException.class, "a record under the manifest's key", () -> store.bufferDocument(TOPIC, "1", MANIFEST, content, null));
+            refused(IllegalArgumentException.class, "an entry under the manifest's key", () -> store.bufferPaginationEntryDocument(TOPIC, "1", MANIFEST, content, request, Map.of()));
+            refused(IllegalArgumentException.class, "a page under the manifest's key", () -> store.addPaginationDocument(TOPIC, "1", null, null, MANIFEST, content, request));
+            refused(IllegalArgumentException.class, "a record of a page under the manifest's key", () -> store.addPaginationDocument(TOPIC, "1", MANIFEST, content, null, null, null));
+            refused(IllegalArgumentException.class, "a document of a page under the manifest's key", () -> store.addPaginationDocument(TOPIC, "1", "record", content, MANIFEST, content, request));
+
+            assertEquals(List.of(), keys(store, "1"));
+            assertEquals(0, store.monitor().build().activePositionCount, "nothing is buffered");
+            assertNull(store.lastPosition(PAGES), "and no page is written");
+        }
+    }
+
+    /**
      * An entry's state holds strings, integers and booleans. Another value fails the entry in every store, and
      * nothing is buffered.
      *
@@ -962,10 +985,14 @@ public abstract class ContentStoreContract {
 
     /**
      * The last positions outlive the store only where the store keeps them: a second store made in the same test
-     * sees them, or sees nothing.
+     * sees them, or sees nothing. Where it does, and keeps the content, it also reads what the first one wrote
+     * through the calls a resumed run makes: the last message of a topic and of its page topic, and the page topic
+     * read to a position.
+     *
+     * @throws InterruptedException if a topic cannot be read
      */
     @Test
-    public void thatTheLastPositionsOutliveTheStoreOnlyWhereItKeepsThem() {
+    public void thatTheLastPositionsOutliveTheStoreOnlyWhereItKeepsThem() throws InterruptedException {
         try (ContentStore store = store()) {
             document(store, "1");
             store.publish(TOPIC, "1");
@@ -974,6 +1001,20 @@ public abstract class ContentStoreContract {
         try (ContentStore again = store()) {
             assertEquals(keepsPositionsAfterClose() ? "1" : null, again.lastPosition(TOPIC));
             assertEquals(keepsPositionsAfterClose() ? "1" : null, again.lastPosition(PAGES));
+            if (!keepsPositionsAfterClose() || !keepsContent()) {
+                return;
+            }
+            // a resume reads the last message and the page topic, which a store may keep apart from the positions
+            List<String> read = new ArrayList<>();
+            assertTrue(again.last(TOPIC, message -> read.add(described(message, DOCUMENT))),
+                    "the last message of a topic an earlier store wrote");
+            assertTrue(again.last(PAGES, message -> read.add(described(message, "page"))),
+                    "the last record of a page topic an earlier store wrote");
+            assertEquals(List.of("1 content of 1 true", "1 a page true"), read);
+            read.clear();
+            again.read(PAGES, "1", (position, contents) -> read.add(position + " "
+                    + new String(contents.apply("page"), StandardCharsets.UTF_8)));
+            assertEquals(List.of("1 a page"), read, "the page topic read to a position an earlier store wrote");
         }
     }
 }

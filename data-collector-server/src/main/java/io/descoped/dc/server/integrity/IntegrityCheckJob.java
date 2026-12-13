@@ -97,6 +97,7 @@ public class IntegrityCheckJob {
             ContentStreamBuffer peekBuffer = null;
             boolean test = true;
             int timeout = (int) Math.min(Integer.MAX_VALUE, timeout(configuration).toMillis());
+            Exception failure = null;
             try {
                 LOG.info("Check integrity for topic: {}", topic);
                 while (!terminated.get() && (buffer = consumer.receive(timeout, TimeUnit.MILLISECONDS)) != null) {
@@ -118,18 +119,18 @@ public class IntegrityCheckJob {
                 }
 
                 LOG.info("Exited stream consumer for topic: {}", topic);
-            } finally {
-                if (lastPosition == null && peekBuffer != null) {
-                    summary.setLastPosition(peekBuffer.position());
-                }
-
-                index.commitQueue();
-
-                generateReport();
-
-                summary.setEnded();
-
-                generateSummary(summary.build());
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                failure = e;
+            } catch (Exception e) {
+                failure = e;
+            }
+            if (lastPosition == null && peekBuffer != null) {
+                summary.setLastPosition(peekBuffer.position());
+            }
+            failure = end(failure);
+            if (failure != null) {
+                throw failure;
             }
 
         } catch (InterruptedException e) {
@@ -138,6 +139,54 @@ public class IntegrityCheckJob {
         } catch (Exception e) {
             throw new RuntimeException(e);
         }
+    }
+
+    // commits what is queued, writes the report and the summary, and ends the summary, each step even when one before
+    // it failed, so that a check that fails ends FAILED and never stays RUNNING; returns the first failure, the later
+    // ones added to it as suppressed
+    private Exception end(Exception failure) {
+        // the thread's interrupt flag is held back while this runs, as an interruptible write would fail at once with
+        // it set, and given back after: the check ended by an interrupt still ends its index, report and summary
+        boolean interrupted = Thread.interrupted();
+        try {
+            return ended(failure);
+        } finally {
+            if (interrupted) {
+                Thread.currentThread().interrupt();
+            }
+        }
+    }
+
+    private Exception ended(Exception failure) {
+        Exception first = failure;
+        try {
+            index.commitQueue();
+        } catch (RuntimeException e) {
+            first = first(first, e);
+        }
+        try {
+            generateReport();
+        } catch (RuntimeException e) {
+            first = first(first, e);
+        }
+        if (first != null) {
+            summary.setFailed();
+        }
+        summary.setEnded();
+        try {
+            generateSummary(summary.build());
+        } catch (RuntimeException e) {
+            first = first(first, e);
+        }
+        return first;
+    }
+
+    private static Exception first(Exception first, Exception later) {
+        if (first == null) {
+            return later;
+        }
+        first.addSuppressed(later);
+        return first;
     }
 
     /**

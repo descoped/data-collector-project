@@ -121,17 +121,17 @@ public class SequenceDbHelper {
     }
 
     /**
-     * The index's first position.
+     * The position of the oldest message of the index.
      *
      * @return the position and its message id
      */
     public PositionAndIdVersion findFirstPosition() {
+        // the keys stand in the order of a hash of the position, so the first key is no position in particular: the
+        // first position is the one of the oldest message
         final PositionAndIdVersion positionAndIdVersion = new PositionAndIdVersion();
         try (Txn<ByteBuffer> txn = lmdbEnvironment.env().txnRead()) {
-            Iterator<CursorIterable.KeyVal<ByteBuffer>> it = dbi.iterate(txn).iterator();
-            if (it.hasNext()) {
-                CursorIterable.KeyVal<ByteBuffer> next = it.next();
-                SequenceKey sequenceKey = SequenceKey.fromByteBuffer(next.key());
+            for (CursorIterable.KeyVal<ByteBuffer> next : dbi.iterate(txn)) {
+                SequenceKey sequenceKey = SequenceKey.fromByteBuffers(next.key(), next.val());
                 positionAndIdVersion.compareAndSet(sequenceKey.id(), sequenceKey.position());
             }
         }
@@ -145,7 +145,12 @@ public class SequenceDbHelper {
      */
     public PositionAndIdVersion findLastPosition() {
         final PositionAndIdVersion positionAndIdVersion = new PositionAndIdVersion();
-        handlePositionDuplicates(event -> positionAndIdVersion.compareAndSet(event.idSet().iterator().next(), event.sequenceKey().position()));
+        // the groups come in the order of the keys' hash, not of the messages: every group is visited, and the oldest
+        // message of all stays
+        handlePositionDuplicates(event -> {
+            positionAndIdVersion.compareAndSet(event.idSet().iterator().next(), event.sequenceKey().position());
+            return true;
+        });
         return positionAndIdVersion;
     }
 
@@ -157,8 +162,7 @@ public class SequenceDbHelper {
             Iterator<CursorIterable.KeyVal<ByteBuffer>> it = dbi.iterate(txn).iterator();
             while (!canceled.get() && it.hasNext()) {
                 CursorIterable.KeyVal<ByteBuffer> next = it.next();
-                ByteBuffer keyBuffer = next.key();
-                SequenceKey sequenceKey = SequenceKey.fromByteBuffer(keyBuffer);
+                SequenceKey sequenceKey = SequenceKey.fromByteBuffers(next.key(), next.val());
 
                 // mark first position
                 if (prevSequenceKey.get() == null) {

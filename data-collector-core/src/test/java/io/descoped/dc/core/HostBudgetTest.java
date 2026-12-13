@@ -75,6 +75,7 @@ class HostBudgetTest {
             assertEquals(RunStatus.FAILED, ending.status());
             assertTrue(ending.causes().toString().contains("data.collector.limits.budget-wait"),
                     ending.causes()::toString);
+            HostLimiterTest.assertRunFailure(ending);
             assertEquals(0, host.throttled(), "the quota refused nothing");
             assertTrue(host.unitsSpent() <= 3, "no request after the budget was spent: " + host.unitsSpent());
         }

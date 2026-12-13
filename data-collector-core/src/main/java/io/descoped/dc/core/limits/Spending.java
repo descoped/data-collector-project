@@ -318,17 +318,19 @@ final class Spending {
         }
         for (Map.Entry<Key, Count> each : budgets.entrySet()) {
             Count count = each.getValue();
-            long declared = units.getOrDefault(each.getKey(), 0L);
-            if (count.units == 0 && declared > 0) {
+            long declared = Math.max(0, units.getOrDefault(each.getKey(), 0L));
+            count.declared = declared;
+            long inForce = inForce(count);
+            if (count.units == 0 && inForce > 0) {
                 // a budget that comes in force starts with a full rate clock
-                count.tokens = (double) burst(declared);
+                count.tokens = (double) burst(inForce);
                 count.tokensAt = now;
             }
             if (shared && count.allotted < 0) {
                 // shared: no units until a renewal grants some
                 count.allotted = 0;
             }
-            count.units = Math.max(0, declared);
+            count.units = inForce;
         }
     }
 
@@ -338,7 +340,16 @@ final class Spending {
      * @return {@code true} when a run declares one
      */
     boolean budgeted() {
-        return budgets.values().stream().anyMatch(count -> count.units > 0);
+        return budgets.values().stream().anyMatch(count -> count.declared > 0);
+    }
+
+    // the units in force of a budget: the lowest of what a run on this instance declares and what the renewal last
+    // took in of the leases of every instance (0 for none)
+    private long inForce(Count count) {
+        if (count.declared > 0) {
+            return count.stored > 0 ? Math.min(count.declared, count.stored) : count.declared;
+        }
+        return count.stored;
     }
 
     /**
@@ -535,6 +546,11 @@ final class Spending {
         for (Count count : budgets.values()) {
             count.allotted = on ? 0 : -1;
             count.allotSpent = 0;
+            if (!on) {
+                // no lease of any instance holds a unit of it any more
+                count.stored = 0;
+                count.units = inForce(count);
+            }
         }
         allotUntil = on ? NONE : Long.MAX_VALUE;
         prepaid = 0;
@@ -591,7 +607,7 @@ final class Spending {
             // a word read since the last renewal, reported until a renewal takes it
             boolean said = count.sourceLeft >= 0 && count.counted != null && count.sourceAt >= allottedAt
                     && now < count.sourceEnds;
-            uses.add(new Use(each.getKey(), count.units, spent, granted, wants, need,
+            uses.add(new Use(each.getKey(), count.declared, spent, granted, wants, need,
                     said ? new Word(count.sourceLeft, count.sourceAt, count.sourceEnds, count.counted) : null,
                     count.renewed));
         }
@@ -609,11 +625,13 @@ final class Spending {
      * @param reported  what was reported
      * @param granted   the units granted, by the budget's window
      * @param counted   the units every instance spent that count, by the budget's window
+     * @param inForce   the units of each budget in force on the host, by its window: the lowest any instance declares
      * @param holdUntil until when a hold stops every start, or {@link Long#MIN_VALUE}
      * @param until     until when the allotments hold (the lease's end), in milliseconds since the epoch
      * @param now       the time
      */
-    void allot(Units reported, Map<Key, Long> granted, List<Kept> counted, long holdUntil, long until, long now) {
+    void allot(Units reported, Map<Key, Long> granted, List<Kept> counted, Map<Key, Long> inForce, long holdUntil,
+               long until, long now) {
         if (!shared) {
             return;
         }
@@ -624,8 +642,19 @@ final class Spending {
         for (Kept kept : counted) {
             budgets.computeIfAbsent(kept.key(), key -> new Count(new UnitWindow(key.window(), key.fixed())));
         }
+        for (Key key : inForce.keySet()) {
+            budgets.computeIfAbsent(key, k -> new Count(new UnitWindow(k.window(), k.fixed())));
+        }
         for (Map.Entry<Key, Count> each : budgets.entrySet()) {
             Count count = each.getValue();
+            count.stored = inForce.getOrDefault(each.getKey(), 0L);
+            long was = count.units;
+            count.units = inForce(count);
+            if (was == 0 && count.units > 0) {
+                // a budget that another instance's text brings in force starts with a full rate clock
+                count.tokens = (double) burst(count.units);
+                count.tokensAt = now;
+            }
             count.allotSpent += reported.open() - spentNow.getOrDefault(each.getKey(), reported.open());
             count.allotted = granted.getOrDefault(each.getKey(), 0L);
             count.window.clear();
@@ -927,7 +956,12 @@ final class Spending {
     // one budget's count: its window, its units in force (0 for none), its rate clock and the source's word
     private static final class Count {
         private final UnitWindow window;
+        // the units in force: the lowest of declared and stored, whichever is above 0
         private long units;
+        // the units a run of this instance declares (0 for none), and the lowest any instance declared at the last
+        // renewal of the lease on the host's units (0 for none)
+        private long declared;
+        private long stored;
         private double tokens;
         private long tokensAt;
         private long sourceLeft = -1;

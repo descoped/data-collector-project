@@ -578,6 +578,9 @@ class CrawlRecrawlTest {
             assertThrows(ParameterException.class, () -> crawl.build(following));
             crawl.settings().previous("not a topic");
             assertThrows(ParameterException.class, () -> crawl.build(following));
+            // the earlier crawl's page topic is read too, six characters longer, and must be a topic name as well
+            crawl.settings().previous("p".repeat(95));
+            assertThrows(ParameterException.class, () -> crawl.build(following));
             crawl.settings().previous("two");
             assertThrows(ParameterException.class, () -> crawl.build("""
                     specification S "s" {

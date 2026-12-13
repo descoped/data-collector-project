@@ -396,9 +396,8 @@ public final class ApiFeature {
                         + " the pass before it listed.")
                 .codes("check.carry-name", "check.carry-secret", "check.carry-pattern", "check.carry-zone")
                 .build());
-        words.add(word("restart", FEED, "paging line", 6)
-                .follows(keyword("when"), keyword("status"), slot("number", "a status, a 4xx or a 5xx"),
-                        repeat(sign(","), slot("number", "another status")))
+        words.add(word("restart", FEED, "paging line", 6).once()
+                .follows(keyword("when"), keyword("status"), repeat(slot("number", "a status, a 4xx or a 5xx")))
                 .means("The statuses with which the source refuses where a pass starts from what an earlier pass"
                         + " left (a carried delta that expired). Such an answer to the first request of the pass"
                         + " starts a new pass, which replaces it and skips what it wrote: from the start of the pass,"

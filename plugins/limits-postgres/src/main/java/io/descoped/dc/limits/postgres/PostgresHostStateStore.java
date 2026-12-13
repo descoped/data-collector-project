@@ -204,16 +204,14 @@ final class PostgresHostStateStore implements HostStateStore {
     @Override
     public Budget update(String key, UnaryOperator<Budget> change) {
         return transaction(connection -> {
-            try (PreparedStatement insert = connection.prepareStatement("INSERT INTO " + BUDGETS
-                    + " (budget_key) VALUES (?) ON CONFLICT (budget_key) DO NOTHING")) {
-                insert.setString(1, key);
-                insert.executeUpdate();
-            }
+            // the row is made and locked in one statement: a row another instance deletes meanwhile (the key given back)
+            // is made again, where a lock taken after an insert that did nothing found no row
             byte[] form;
-            try (PreparedStatement select = connection.prepareStatement(
-                    "SELECT form FROM " + BUDGETS + " WHERE budget_key = ? FOR UPDATE")) {
-                select.setString(1, key);
-                try (ResultSet row = select.executeQuery()) {
+            try (PreparedStatement lock = connection.prepareStatement("INSERT INTO " + BUDGETS
+                    + " (budget_key) VALUES (?) ON CONFLICT (budget_key) DO UPDATE SET budget_key = EXCLUDED.budget_key"
+                    + " RETURNING form")) {
+                lock.setString(1, key);
+                try (ResultSet row = lock.executeQuery()) {
                     row.next();
                     form = row.getBytes(1);
                 }

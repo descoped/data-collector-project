@@ -190,7 +190,7 @@ parameter of the specification. This table lists them:
 | `limit` | a whole number from 1 | Ends the stream early, once the run's count reaches it. |
 | `read-ahead` | a whole number from 0 | How many positions a feed may count and not yet write while it asks for its next page. |
 | `debug` | `true` or `false` | Logs each answer the run fetches, at `INFO`, with secret values masked. |
-| `previous` | a topic name | Of a crawl only: the topic of an earlier crawl to compare with, which makes the run a [recrawl](../glossary.md#recrawl). |
+| `previous` | a topic name of at most 94 characters | Of a crawl only: the topic of an earlier crawl to compare with, which makes the run a [recrawl](../glossary.md#recrawl). |
 | any other name | text | The value of the specification's parameter of that name. |
 
 A setting the task does not give takes the server's default: `data.collector.task.limit` (no limit when it is not
@@ -200,8 +200,8 @@ parameter that is not given keeps the default its text gives.
 The rules of the settings:
 
 - **`limit`** is the [entry limit](../glossary.md#entry-limit). The count starts at -1 and adds one for each `items`
-  step that runs and one for each item started. No item starts once the count has reached the limit, so a limit of 26
-  on pages of 10 writes 24 entries. The page the limit cuts is not kept, and a later run writes the rest of it. A walk
+  step that runs and one for each item started that the run writes, never one an earlier run wrote and this run skips.
+  No item starts once the count has reached the limit, so a limit of 26 on pages of 10 writes 24 entries. The page the limit cuts is not kept, and a later run writes the rest of it. A walk
   of a [connector](connectors.md) ends at the limit without ending its pass.
 - **`read-ahead`** of 0 asks for the next page once a page is complete. A higher value lets pages be fetched while
   items run.
@@ -230,9 +230,9 @@ a `process` step and a certificate bundle. A task that is refused opens no topic
 | Status | Body | When |
 |---|---|---|
 | `201` | none | The task is started. The answer has no `Location`: `GET /tasks` gives the task's id. |
-| `400` | `{"message": ...}` | A setting has a value it does not take, a name is given twice, `previous` does not fit, or the parameters give no topic name. |
+| `400` | `{"message": ...}` | A setting has a value it does not take, a name is given twice, `previous` does not fit, or the parameters give no topic name: a task's topic has at most 94 characters, since its page topic, six more, is a topic name too. |
 | `400` | `{"diagnostics": [...]}` | The text does not read or does not pass the check, or it names a processor or certificate bundle the server does not have. |
-| `409` | none | A running task writes to the topic or compares with it, or holds the topic `previous` names. |
+| `409` | none | A running task, an integrity check or a recovery works on the topic or on its page topic, or on the topic `previous` names. |
 | `413` | `{"message": ...}` | The body is larger than `data.collector.server.max-body-bytes`. |
 
 A task that starts can still fail at the start of its run, for example for a credential the operator has not bound.
@@ -1001,7 +1001,7 @@ The fields of `store`, read with one read of the host's units, which renews, gra
 | `ended` | The units of allotments whose lease ended, which the next renewal counts as spent. |
 | `others` | The live allotments of the other instances. |
 | `othersGranted` | The units those allotments hold together. |
-| `unallotted` | `units` less `counted`, `ended` and every live allotment, never below 0: what a renewal may grant. |
+| `unallotted` | `units` less `counted`, `ended` and every live allotment, never below 0. A renewal grants from it only up to two lease periods of the budget's rate for all servers together. |
 
 A store that cannot be read gives `"storeRead": false`, each `store` as `null`, and the `allotment` this instance
 still holds. The answer is still `200`.
@@ -1248,7 +1248,7 @@ default).
 |---|---|---|
 | `201` | none | The check starts. |
 | `400` | none | The name is not a topic name. |
-| `409` | none | A check of the topic runs, or a recovery holds the topic. |
+| `409` | none | A check of the topic runs, or a recovery or a task holds the topic. |
 
 ```console
 $ curl -si -X PUT -H "Authorization: Bearer $DC_TOKEN" \
@@ -1267,7 +1267,7 @@ until the server restarts.
 
 | Status | Body | When |
 |---|---|---|
-| `200` | a JSON array | Always. Each check has its `topic` and its `status`, `RUNNING` or `CLOSED`. |
+| `200` | a JSON array | Always. Each check has its `topic` and its `status`, `RUNNING`, `CLOSED` or `FAILED`. |
 
 ```console
 $ curl -si -H "Authorization: Bearer $DC_TOKEN" "$DC/check-integrity"
@@ -1319,7 +1319,7 @@ The fields of the summary:
 | Field | What it holds |
 |---|---|
 | `topic` | The topic. |
-| `status` | `RUNNING` or `CLOSED`. |
+| `status` | `RUNNING`, `CLOSED`, or `FAILED` when the check ended before it indexed the topic's last message or could not write its report: its counts are of what it indexed, and the topic can be checked again. |
 | `started` | When the check started. |
 | `ended` | When it ended. |
 | `since` | The time it ran, to its end or to now. |
@@ -1400,7 +1400,7 @@ written through the content store that `data.collector.content.store` names, as 
 |---|---|---|
 | `201` | none | The recovery starts. |
 | `400` | none | `toTopic` is missing, a name is not a topic name, or `toTopic` is the topic itself. |
-| `409` | none | A recovery of the topic runs, a check or another recovery holds one of the two topics, or the target topic holds messages: a recovery copies to a new topic, so run one that was stopped again to another target. |
+| `409` | none | A recovery of the topic runs, a check, a task or another recovery holds one of the two topics, or the target topic holds messages: a recovery copies to a new topic, so run one that was stopped again to another target. |
 
 ```console
 $ curl -si -X PUT -H "Authorization: Bearer $DC_TOKEN" \

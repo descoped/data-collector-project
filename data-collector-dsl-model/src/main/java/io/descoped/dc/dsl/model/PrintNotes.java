@@ -51,6 +51,43 @@ public record PrintNotes(Map<Place, List<String>> lines) {
     }
 
     /**
+     * Whether a character shows: a control, a format character, a lone surrogate, a character with no meaning, and a
+     * space or a line separator other than the plain space do not. The one rule of what a comment and a message may
+     * hold.
+     *
+     * @param codePoint the character
+     * @return whether it shows
+     */
+    public static boolean shows(int codePoint) {
+        return switch (Character.getType(codePoint)) {
+            case Character.CONTROL, Character.FORMAT, Character.SURROGATE, Character.UNASSIGNED,
+                 Character.PRIVATE_USE, Character.LINE_SEPARATOR, Character.PARAGRAPH_SEPARATOR -> false;
+            case Character.SPACE_SEPARATOR -> codePoint == ' ';
+            default -> true;
+        };
+    }
+
+    /**
+     * A text as a line of a note may hold it: each character that does not show (a line end, a no-break space, a
+     * private-use character) written as its code, such as {@code U+00A0}. A note of a draft is written so, since an
+     * outline holds characters that a comment cannot.
+     *
+     * @param text the text
+     * @return the text, or the same text when every character shows
+     */
+    public static String written(String text) {
+        StringBuilder written = new StringBuilder(text.length());
+        text.codePoints().forEach(codePoint -> {
+            if (codePoint == ' ' || shows(codePoint)) {
+                written.appendCodePoint(codePoint);
+            } else {
+                written.append(String.format("U+%04X", codePoint));
+            }
+        });
+        return written.toString();
+    }
+
+    /**
      * These notes with more lines at a place, after the lines it has.
      *
      * @param place the place

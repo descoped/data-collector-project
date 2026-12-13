@@ -342,33 +342,39 @@ final class PageFetch {
     // through, or failed when the limiter takes it for a block
     private void ownAnswered(String id, AdmittedRequest admitted, JsonNode params)
             throws IOException, InterruptedException {
-        if (params.has(RESPONSE_ERROR_REASON)) {
-            if (CONNECTION_FAILED.contains(params.path(RESPONSE_ERROR_REASON).asText())) {
-                admitted.failed();
-            } else {
-                admitted.close();
-            }
-            refuse(id);
-            return;
-        }
-        int answered = params.path(RESPONSE_STATUS_CODE).asInt();
-        Map<String, List<String>> given = answerHeaders(params.path("responseHeaders"));
-        byte[] read = null;
-        if (admitted.readsBody()) {
-            try {
-                read = body(id);
-            } catch (FetchFailedException _) {
-                // a body the browser does not give, or one over the most, is not read: its cost adds nothing
-            }
-        }
-        if (!admitted.answered(answered, given, read)) {
-            refuse(id);
-            return;
-        }
+        // however this ends (an interrupt while the body is read among them), the place is given back; a close after
+        // answered() or failed() does nothing
         try {
-            cdp.call("Fetch.continueResponse", Cdp.params().put(REQUEST_ID, id), session, deadline);
-        } catch (Cdp.Refused _) {
-            // the page went on without it
+            if (params.has(RESPONSE_ERROR_REASON)) {
+                if (CONNECTION_FAILED.contains(params.path(RESPONSE_ERROR_REASON).asText())) {
+                    admitted.failed();
+                } else {
+                    admitted.close();
+                }
+                refuse(id);
+                return;
+            }
+            int answered = params.path(RESPONSE_STATUS_CODE).asInt();
+            Map<String, List<String>> given = answerHeaders(params.path("responseHeaders"));
+            byte[] read = null;
+            if (admitted.readsBody()) {
+                try {
+                    read = body(id);
+                } catch (FetchFailedException _) {
+                    // a body the browser does not give, or one over the most, is not read: its cost adds nothing
+                }
+            }
+            if (!admitted.answered(answered, given, read)) {
+                refuse(id);
+                return;
+            }
+            try {
+                cdp.call("Fetch.continueResponse", Cdp.params().put(REQUEST_ID, id), session, deadline);
+            } catch (Cdp.Refused _) {
+                // the page went on without it
+            }
+        } finally {
+            admitted.close();
         }
     }
 

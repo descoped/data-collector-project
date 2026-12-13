@@ -127,12 +127,15 @@ public abstract class BufferingContentStore implements ContentStore {
         if (recordKey == null && recordContent == null) {
             Objects.requireNonNull(contentKey, CONTENT_KEY);
             Objects.requireNonNull(content, CONTENT);
+            requireNotTheManifest(contentKey);
         } else {
             Objects.requireNonNull(recordKey, "recordKey");
             Objects.requireNonNull(recordContent, "recordContent");
+            requireNotTheManifest(recordKey);
             if (contentKey != null || content != null) {
                 Objects.requireNonNull(contentKey, CONTENT_KEY);
                 Objects.requireNonNull(content, CONTENT);
+                requireNotTheManifest(contentKey);
                 if (recordKey.equals(contentKey)) {
                     throw new IllegalArgumentException("A record and a document of one message have one key: "
                             + recordKey);
@@ -206,6 +209,15 @@ public abstract class BufferingContentStore implements ContentStore {
         Objects.requireNonNull(position, POSITION);
         Objects.requireNonNull(contentKey, CONTENT_KEY);
         Objects.requireNonNull(content, CONTENT);
+        requireNotTheManifest(contentKey);
+    }
+
+    // the store writes its manifest under this key at publish, so a document under it would be replaced, with no error
+    private static void requireNotTheManifest(String contentKey) {
+        if (MetadataContent.CONTENT_KEY.equals(contentKey)) {
+            throw new IllegalArgumentException("The content key " + MetadataContent.CONTENT_KEY
+                    + " is the store's own, for the manifest of a position");
+        }
     }
 
     // content-length is the length the store was given, whatever it stores; a fetch through http has its http-info, a

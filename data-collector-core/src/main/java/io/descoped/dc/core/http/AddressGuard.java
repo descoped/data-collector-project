@@ -21,7 +21,8 @@ import java.util.function.Function;
  * The guard against addresses dc must not reach: after name resolution, a URL whose host is a loopback, link-local,
  * private ({@code 10.0.0.0/8}, {@code 172.16.0.0/12}, {@code 192.168.0.0/16}, {@code fc00::/7}), shared
  * ({@code 100.64.0.0/10}), unspecified ({@code 0.0.0.0/8}, {@code ::}), multicast or broadcast address, or a cloud's
- * metadata address ({@code 169.254.169.254}, {@code fd00:ec2::254}, {@code 100.100.100.200}, and
+ * metadata address ({@code 169.254.169.254}, {@code fd00:ec2::254}, {@code fd20:ce::254},
+ * {@code fd00:c1::a9fe:a9fe}, {@code 100.100.100.200}, and
  * {@code metadata.google.internal} by its name), is refused before anything is sent to it. An IPv4 address inside an
  * IPv6 one (mapped, compatible, or the NAT64 prefix {@code 64:ff9b::/96}) is read as the IPv4 address, and an IPv6
  * literal is read in its canonical form, whatever its spelling.
@@ -77,6 +78,8 @@ public final class AddressGuard {
     private static final List<InetAddress> METADATA = List.of(
             InetAddress.ofLiteral("169.254.169.254"),
             InetAddress.ofLiteral("fd00:ec2::254"),
+            InetAddress.ofLiteral("fd20:ce::254"),
+            InetAddress.ofLiteral("fd00:c1::a9fe:a9fe"),
             InetAddress.ofLiteral("100.100.100.200"));
     private static final Block PRIVATE_10 = Block.of("10.0.0.0/8");
     private static final Block PRIVATE_172 = Block.of("172.16.0.0/12");
