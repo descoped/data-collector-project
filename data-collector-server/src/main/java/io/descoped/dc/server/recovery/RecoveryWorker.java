@@ -101,9 +101,8 @@ public class RecoveryWorker {
             ContentStream contentStream = contentStore.contentStream();
             ContentStream recoveryContentStream = recoveryContentStore.contentStream();
             AtomicLong lastTimestamp = new AtomicLong(0);
-            try {
+            try (ContentStreamConsumer consumer = contentStream.consumer(sourceTopic)) {
                 ContentStreamProducer producer = recoveryContentStream.producer(targetTopic);
-                ContentStreamConsumer consumer = contentStream.consumer(sourceTopic);
                 ContentStreamBuffer buffer;
                 ContentStreamBuffer peekBuffer = null;
                 while (!closed.get() && (buffer = consumer.receive(15, TimeUnit.SECONDS)) != null) {
@@ -138,9 +137,8 @@ public class RecoveryWorker {
                 monitor.setEnded();
                 throw new RuntimeException(e);
             } finally {
-                // the producer writes the target topic and the consumer reads the source topic
+                // the producer writes the target topic; the consumer of the source topic is the recovery's own
                 recoveryContentStream.closeAndRemoveProducer(targetTopic);
-                contentStream.closeAndRemoveConsumer(sourceTopic);
             }
 
             if (closed.get()) {
@@ -191,7 +189,7 @@ public class RecoveryWorker {
         } catch (Exception e) {
             throw new RuntimeException(e);
         } finally {
-            contentStream.closeAndRemoveConsumer(targetTopic);
+            consumer.close();
         }
     }
 

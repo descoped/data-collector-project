@@ -3,9 +3,14 @@ package io.descoped.dc.core;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import io.descoped.dc.api.content.ClosedContentStreamException;
+import io.descoped.dc.api.content.ContentStore;
+import io.descoped.dc.api.content.ContentStreamBuffer;
+import io.descoped.dc.api.content.ContentStreamConsumer;
 import io.descoped.dc.testkit.Ending;
 import io.descoped.dc.testkit.Message;
 import io.descoped.dc.testkit.RunStatus;
+import io.descoped.dc.testkit.StreamGuarantees;
 import io.descoped.dc.testkit.content.RefusingContentStore;
 import io.descoped.dc.testkit.simulator.ScriptedSource.Answer;
 import io.descoped.dc.testkit.simulator.ScriptedSource.Received;
@@ -22,6 +27,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -460,6 +468,188 @@ class ApiJourneyResumeTest {
             List<String> records = journeyRecords(engineCase);
             assertEquals(List.of("start 0 handedOver", "restart -1", "restart 0 handedOver",
                     "restart 0 handedOver ended"), records);
+        }
+    }
+
+    // an export job: made in the journey, its file read by a list
+    static final String EXPORT = """
+            specification EXPORT "an export job" {
+              uses api 1, journey 1, jq 1
+              topic "jobs"
+              source "https://source.test"
+
+              journey export {
+                post "/exports" {
+                  accept 202
+                  next exportId = jq '.id'
+                }
+                get "/exports/${exportId}" {
+                  next file = jq '.file'
+                }
+                restart when status 404
+                call orders(file = file)
+              }
+
+              get orders(file) "${file}" {
+                items json-items key jq '.id' {
+                  store order
+                }
+              }
+            }
+            """;
+
+    static final int ORDERS = 40;
+    static final int STOPPED_AFTER = 30;
+
+    // the export source: each post a new job, whose file holds the same orders; the jobs made so far can expire
+    static final class Exports {
+        final AtomicInteger jobs = new AtomicInteger();
+        final AtomicInteger expired = new AtomicInteger();
+
+        void expire() {
+            expired.set(jobs.get());
+        }
+
+        Answer answer(Received request) {
+            String path = request.path();
+            if ("/exports".equals(path)) {
+                return Answer.json(202, "{\"id\": \"E-" + jobs.incrementAndGet() + "\"}");
+            }
+            String[] parts = path.split("/");
+            int job = Integer.parseInt(parts[2].substring(2));
+            if (job > jobs.get() || job <= expired.get()) {
+                return Answer.json(404, "{}");
+            }
+            if (parts.length == 3) {
+                return Answer.json("{\"id\": \"E-" + job + "\", \"file\": \"/exports/E-" + job + "/orders.json\"}");
+            }
+            List<String> orders = new ArrayList<>();
+            for (int n = 1; n <= ORDERS; n++) {
+                orders.add("{\"id\": \"A-" + (1000 + n) + "\"}");
+            }
+            return Answer.json("[\n" + String.join(",\n", orders) + "\n]");
+        }
+    }
+
+    // a reader of a topic in the same process as the runs, as the server's dump of a topic to files is: it receives
+    // the topic's messages from its start through a consumer of its own, and is behind: it holds after a number of
+    // them until it is closed
+    static final class Dump implements AutoCloseable {
+        final List<String> received = new CopyOnWriteArrayList<>();
+        final CountDownLatch closed = new CountDownLatch(1);
+        final Thread thread;
+
+        Dump(ContentStore store, String topic, int holdsAfter) {
+            thread = Thread.ofVirtual().start(() -> {
+                try (ContentStreamConsumer consumer = store.contentStream().consumer(topic)) {
+                    while (received.size() < holdsAfter) {
+                        ContentStreamBuffer message = consumer.receive(1, TimeUnit.SECONDS);
+                        if (message != null) {
+                            received.add(message.position());
+                        }
+                    }
+                    closed.await();
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                } catch (ClosedContentStreamException _) {
+                    // its consumer was closed under it
+                }
+            });
+        }
+
+        // waits until it holds
+        void awaitHolding(int count) throws InterruptedException {
+            long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+            while (received.size() < count && System.nanoTime() < deadline) {
+                Thread.sleep(10);
+            }
+            assertEquals(count, received.size(), "the dump has read as far as it holds");
+        }
+
+        @Override
+        public void close() {
+            closed.countDown();
+            try {
+                thread.join();
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+        }
+    }
+
+    // a run stopped by the task's limit after the hand-over, whose job is then gone: the run that goes on from the
+    // hand-over is refused the job's file, starts the journey over with a new job and replaces the pass the stopped
+    // run did not end, writing each order that pass did not write, once and in order (#313). The topic holds two
+    // passes that ended before or none, and a dump of the topic, behind it, reads it meanwhile or none does
+    @ParameterizedTest
+    @CsvSource({"0, false", "2, false", "0, true", "2, true"})
+    @Timeout(60)
+    void aJobGoneAfterALimitedRunStartsOverAndWritesEachPositionOnce(int endedBefore, boolean dumped)
+            throws Exception {
+        List<Message> reference;
+        try (EngineCase engineCase = EngineCase.of()) {
+            engineCase.source().script(new Exports()::answer);
+            engineCase.run(EXPORT).assertCompleted();
+            reference = engineCase.messages(TOPIC);
+        }
+        assertEquals(ORDERS, reference.size());
+        try (EngineCase engineCase = EngineCase.of()) {
+            Exports source = new Exports();
+            engineCase.source().script(source::answer);
+            for (int n = 0; n < endedBefore; n++) {
+                engineCase.run(EXPORT).assertCompleted();
+            }
+            int before = endedBefore * ORDERS;
+            engineCase.limit(STOPPED_AFTER);
+            engineCase.run(EXPORT);
+            List<Message> stopped = engineCase.messages(TOPIC);
+            assertEquals(before + STOPPED_AFTER, stopped.size());
+
+            source.expire();
+            engineCase.noLimit();
+            int sent = engineCase.source().lines().size();
+            Ending resumed;
+            if (dumped) {
+                try (Dump dump = new Dump(engineCase.store(), TOPIC, 10)) {
+                    dump.awaitHolding(10);
+                    resumed = engineCase.run(EXPORT);
+                }
+            } else {
+                resumed = engineCase.run(EXPORT);
+            }
+            assertEquals(RunStatus.COMPLETED, resumed.status(), resumed.causes()::toString);
+            String gone = "E-" + (endedBefore + 1);
+            String made = "E-" + (endedBefore + 2);
+            assertEquals(List.of("GET /exports/" + gone + "/orders.json", "POST /exports", "GET /exports/" + made,
+                    "GET /exports/" + made + "/orders.json"), since(engineCase, sent));
+            List<Message> written = engineCase.messages(TOPIC);
+            assertEquals(List.of(), StreamGuarantees.broken(reference, stopped.subList(before, stopped.size()),
+                    written.subList(before, written.size())));
+        }
+    }
+
+    // the same for a feed: a run stopped by the task's limit in the feed after the hand-over, whose job then expires,
+    // while a dump of the topic, behind it, reads it: the new job's feed replaces the pass the stopped run did not end
+    // and writes what that pass did not, each position once and in order (#313)
+    @Test
+    @Timeout(60)
+    void aJobThatExpiredWhileTheTopicIsDumpedWritesEachPositionOfItsFeedOnce() throws Exception {
+        try (EngineCase engineCase = EngineCase.of()) {
+            Source source = scripted(engineCase);
+            engineCase.limit(2);
+            engineCase.run(EXPIRING);
+            assertEquals("a b", positions(engineCase));
+            source.gone.addAll(List.of("/jobs/j1/batches/0", "/jobs/j1/batches/1"));
+            engineCase.noLimit();
+
+            Ending resumed;
+            try (Dump dump = new Dump(engineCase.store(), TOPIC, 1)) {
+                dump.awaitHolding(1);
+                resumed = engineCase.run(EXPIRING);
+            }
+            assertEquals(RunStatus.COMPLETED, resumed.status(), resumed.causes()::toString);
+            assertEquals(2, source.jobs.get());
+            assertEquals("a b c", positions(engineCase));
         }
     }
 

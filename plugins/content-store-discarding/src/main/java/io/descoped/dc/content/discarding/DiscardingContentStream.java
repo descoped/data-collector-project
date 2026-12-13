@@ -8,8 +8,10 @@ import io.descoped.dc.api.content.ContentStreamConsumer;
 import io.descoped.dc.api.content.ContentStreamProducer;
 import io.descoped.dc.api.content.ContentTopics;
 
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
 
@@ -22,7 +24,8 @@ public class DiscardingContentStream implements ContentStream {
     private final ContentStoreLimits limits;
     private final Map<String, String> lastPositions = new ConcurrentHashMap<>();
     private final Map<String, DiscardingContentStreamProducer> producerMap = new ConcurrentHashMap<>();
-    private final Map<String, DiscardingContentStreamConsumer> consumerMap = new ConcurrentHashMap<>();
+    // the consumers open, each its caller's own, as the rawdata store gives them
+    private final Set<DiscardingContentStreamConsumer> consumers = ConcurrentHashMap.newKeySet();
     private final AtomicBoolean closed = new AtomicBoolean(false);
 
     /**
@@ -78,7 +81,14 @@ public class DiscardingContentStream implements ContentStream {
             throw new ClosedContentStreamException();
         }
         ContentTopics.requireValid(topic);
-        return consumerMap.computeIfAbsent(topic, t -> new DiscardingContentStreamConsumer(t, this::closeAndRemoveConsumer));
+        DiscardingContentStreamConsumer consumer = new DiscardingContentStreamConsumer(topic, consumers::remove);
+        consumers.add(consumer);
+        if (isClosed()) {
+            // the stream closed meanwhile, after it closed the consumers it had
+            consumer.close();
+            throw new ClosedContentStreamException();
+        }
+        return consumer;
     }
 
     @Override
@@ -86,14 +96,6 @@ public class DiscardingContentStream implements ContentStream {
         DiscardingContentStreamProducer producer = producerMap.remove(topic);
         if (producer != null) {
             producer.close();
-        }
-    }
-
-    @Override
-    public void closeAndRemoveConsumer(String topic) {
-        DiscardingContentStreamConsumer consumer = consumerMap.remove(topic);
-        if (consumer != null) {
-            consumer.close();
         }
     }
 
@@ -112,11 +114,11 @@ public class DiscardingContentStream implements ContentStream {
             for (DiscardingContentStreamProducer producer : producerMap.values()) {
                 producer.close();
             }
-            for (DiscardingContentStreamConsumer consumer : consumerMap.values()) {
+            for (DiscardingContentStreamConsumer consumer : List.copyOf(consumers)) {
                 consumer.close();
             }
             producerMap.clear();
-            consumerMap.clear();
+            consumers.clear();
         }
     }
 }

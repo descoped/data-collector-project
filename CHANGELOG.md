@@ -772,6 +772,11 @@ A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2
   writer of topic … failed` until the server was restarted, since the rawdata client kept the topic's failed writer.
   Now a new task on the topic goes on once there is room, after its last complete page, and while the disk is still
   full it fails the same way ([administration]).
+- A pass that replaces one an earlier run did not end, such as a journey's after it started over at a job that was
+  gone, no longer writes again what that pass wrote while another reader of the topic in the server, such as its dump
+  to files, reads it. Every consumer of a topic shared one, so the dump took some of the messages the run read back
+  and the run wrote them again (#313). `ContentStream.consumer` gives a consumer of its own on each call, which its
+  caller closes; `ContentStream.closeAndRemoveConsumer` is gone.
 
 ### Security
 
