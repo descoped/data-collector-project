@@ -1,0 +1,512 @@
+import * as React from 'react'
+import { AlertCircle, FlaskConical, Info, Loader2 } from 'lucide-react'
+import { dryRunSpecification } from '@/api/endpoints'
+import { DcApiError, type Diagnostic, type DryRunRequestBody, type DryRunResult } from '@/api/types'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
+import { Switch } from '@/components/ui/switch'
+import { Textarea } from '@/components/ui/textarea'
+import type { AcmeSavedAnswer } from '@/generated/acme-gallery'
+import { getDryRunRefusalReason, type ParsedFunction, type ParsedSpecification } from '@/lib/spec-parser'
+import { DryRunDiagnosticsList, DryRunResultView } from './DryRunResultView'
+
+export interface DryRunPanelProps {
+  text: string
+  parsed: ParsedSpecification
+  savedAnswers: AcmeSavedAnswer[]
+  defaultFunction?: string | null
+  defaultArguments?: Record<string, string | number | boolean>
+}
+
+interface DryRunFormState {
+  sourceAnswers: AcmeSavedAnswer[]
+  sourceDefaultArgs: Record<string, string | number | boolean> | undefined
+  selectedFunctionId: string | null
+  selectedAnswerId: string
+  statusText: string
+  headersText: string
+  bodyText: string
+  useBase64: boolean
+  argOverrides: Record<string, string>
+  paramOverrides: Record<string, string>
+  result: DryRunResult | null
+  serverError: string | null
+  errorDiagnostics: Diagnostic[]
+}
+
+function makeInitialDryRunState(
+  savedAnswers: AcmeSavedAnswer[],
+  defaultArguments: Record<string, string | number | boolean> | undefined,
+): DryRunFormState {
+  const first = savedAnswers[0]
+  const argOverrides: Record<string, string> = {}
+  if (defaultArguments) {
+    for (const [k, v] of Object.entries(defaultArguments)) {
+      argOverrides[k] = String(v)
+    }
+  }
+  return {
+    sourceAnswers: savedAnswers,
+    sourceDefaultArgs: defaultArguments,
+    selectedFunctionId: null,
+    selectedAnswerId: first?.id ?? '',
+    statusText: String(first?.status ?? 200),
+    headersText: first?.contentType
+      ? `Content-Type: ${first.contentType}`
+      : 'Content-Type: application/json',
+    bodyText: first?.body ?? '',
+    useBase64: false,
+    argOverrides,
+    paramOverrides: {},
+    result: null,
+    serverError: null,
+    errorDiagnostics: [],
+  }
+}
+
+function parseHeadersText(raw: string): Record<string, string> {
+  const headers: Record<string, string> = {}
+  for (const line of raw.split(/\r?\n/)) {
+    const trimmed = line.trim()
+    if (!trimmed) continue
+    const idx = trimmed.indexOf(':')
+    if (idx <= 0) continue
+    const key = trimmed.slice(0, idx).trim()
+    const val = trimmed.slice(idx + 1).trim()
+    if (key) {
+      headers[key] = val
+    }
+  }
+  return headers
+}
+
+function encodeUtf8ToBase64(text: string): string {
+  const bytes = new TextEncoder().encode(text)
+  let binary = ''
+  for (const byte of bytes) {
+    binary += String.fromCharCode(byte)
+  }
+  return btoa(binary)
+}
+
+function coerceScalarValue(raw: string): string | number | boolean {
+  const trimmed = raw.trim()
+  if (trimmed === 'true') return true
+  if (trimmed === 'false') return false
+  if (/^-?\d+$/.test(trimmed)) return Number(trimmed)
+  return raw
+}
+
+function getExpectedArgNames(fn: ParsedFunction | undefined): string[] {
+  if (!fn) return []
+  const names = new Set<string>(fn.params)
+  if (fn.kind === 'feed') {
+    names.add(fn.startPagingVar || 'page')
+  }
+  if (fn.kind === 'crawl') {
+    names.add('url')
+    names.add('depth')
+  }
+  return Array.from(names)
+}
+
+export function DryRunPanel({
+  text,
+  parsed,
+  savedAnswers,
+  defaultFunction,
+  defaultArguments,
+}: DryRunPanelProps) {
+  const [form, setForm] = React.useState<DryRunFormState>(() =>
+    makeInitialDryRunState(savedAnswers, defaultArguments),
+  )
+  const [running, setRunning] = React.useState(false)
+
+  const activeForm =
+    form.sourceAnswers === savedAnswers && form.sourceDefaultArgs === defaultArguments
+      ? form
+      : makeInitialDryRunState(savedAnswers, defaultArguments)
+
+  const updateForm = (updater: (current: DryRunFormState) => DryRunFormState) => {
+    setForm((prev) => {
+      const base =
+        prev.sourceAnswers === savedAnswers && prev.sourceDefaultArgs === defaultArguments
+          ? prev
+          : makeInitialDryRunState(savedAnswers, defaultArguments)
+      return updater(base)
+    })
+  }
+
+  // Derive active function cleanly without effects
+  const selectedFunctionId =
+    activeForm.selectedFunctionId && parsed.functions.some((f) => f.id === activeForm.selectedFunctionId)
+      ? activeForm.selectedFunctionId
+      : defaultFunction && parsed.functions.some((f) => f.id === defaultFunction)
+        ? defaultFunction
+        : parsed.functions[0]?.id ?? ''
+
+  const selectedFn = parsed.functions.find((f) => f.id === selectedFunctionId)
+  const expectedArgNames = React.useMemo(() => getExpectedArgNames(selectedFn), [selectedFn])
+
+  const effectiveArgs = React.useMemo(() => {
+    const out: Record<string, string> = {}
+    for (const name of expectedArgNames) {
+      const val = activeForm.argOverrides[name]
+      if (val !== undefined) {
+        out[name] = val
+      } else if (
+        selectedFn?.kind === 'feed' &&
+        selectedFn.startPagingVar === name &&
+        selectedFn.startPagingDefault
+      ) {
+        out[name] = selectedFn.startPagingDefault
+      }
+    }
+    return out
+  }, [activeForm.argOverrides, expectedArgNames, selectedFn])
+
+  const refusalReason = getDryRunRefusalReason(parsed, selectedFunctionId || null, effectiveArgs)
+
+  const handleSelectSavedAnswer = (answerId: string) => {
+    const found = savedAnswers.find((a) => a.id === answerId)
+    if (!found) return
+    updateForm((curr) => ({
+      ...curr,
+      selectedAnswerId: answerId,
+      statusText: String(found.status),
+      headersText: `Content-Type: ${found.contentType}`,
+      bodyText: found.body,
+      useBase64: false,
+    }))
+  }
+
+  const handleRun = async (event: React.FormEvent) => {
+    event.preventDefault()
+    if (refusalReason || !selectedFunctionId) return
+
+    setRunning(true)
+    updateForm((curr) => ({
+      ...curr,
+      result: null,
+      serverError: null,
+      errorDiagnostics: [],
+    }))
+
+    const parsedStatus = /^\d{3}$/.test(activeForm.statusText.trim())
+      ? Number(activeForm.statusText.trim())
+      : 200
+    const headers = parseHeadersText(activeForm.headersText)
+
+    const responseInput: DryRunRequestBody['response'] = {
+      status: parsedStatus,
+      ...(Object.keys(headers).length > 0 ? { headers } : {}),
+      ...(activeForm.useBase64
+        ? { bodyBase64: activeForm.bodyText }
+        : { body: activeForm.bodyText }),
+    }
+
+    const parametersPayload: Record<string, string | number | boolean> = {}
+    for (const param of parsed.parameters) {
+      const val = activeForm.paramOverrides[param.name] ?? param.defaultValue
+      if (val !== undefined && val !== '') {
+        parametersPayload[param.name] = coerceScalarValue(val)
+      }
+    }
+
+    const argumentsPayload: Record<string, string | number | boolean | null> = {}
+    for (const name of expectedArgNames) {
+      const val = effectiveArgs[name]
+      if (val !== undefined && val.trim() !== '') {
+        argumentsPayload[name] = coerceScalarValue(val)
+      }
+    }
+
+    const body: DryRunRequestBody = {
+      specification: text,
+      response: responseInput,
+      ...(Object.keys(parametersPayload).length > 0 ? { parameters: parametersPayload } : {}),
+      ...(Object.keys(argumentsPayload).length > 0 ? { arguments: argumentsPayload } : {}),
+    }
+
+    try {
+      const res = await dryRunSpecification(selectedFunctionId, body)
+      updateForm((curr) => ({ ...curr, result: res }))
+    } catch (error) {
+      if (error instanceof DcApiError) {
+        if (error.kind === 'diagnostics' && error.diagnostics.length > 0) {
+          updateForm((curr) => ({
+            ...curr,
+            errorDiagnostics: error.diagnostics,
+            serverError: 'The specification has errors that prevent dry run.',
+          }))
+        } else {
+          updateForm((curr) => ({
+            ...curr,
+            serverError: error.serverMessage ?? error.message,
+          }))
+        }
+      } else {
+        updateForm((curr) => ({
+          ...curr,
+          serverError: 'Dry run failed. Check that dc is reachable and try again.',
+        }))
+      }
+    } finally {
+      setRunning(false)
+    }
+  }
+
+  return (
+    <div className="space-y-4">
+      <form onSubmit={handleRun} className="space-y-4" noValidate>
+        {/* Function picker */}
+        <div className="space-y-1">
+          <Label htmlFor="dry-run-function">Function to try</Label>
+          {parsed.functions.length === 0 ? (
+            <p className="text-xs text-muted-foreground">
+              No functions found in the current specification text.
+            </p>
+          ) : (
+            <select
+              id="dry-run-function"
+              value={selectedFunctionId}
+              onChange={(event) => {
+                const nextFn = event.target.value
+                updateForm((curr) => ({
+                  ...curr,
+                  selectedFunctionId: nextFn,
+                  result: null,
+                  serverError: null,
+                  errorDiagnostics: [],
+                }))
+              }}
+              className="flex h-9 w-full rounded-md border border-input bg-card px-3 py-1 text-sm text-foreground shadow-xs focus-visible:outline-2 focus-visible:outline-ring"
+            >
+              {parsed.functions.map((fn) => (
+                <option key={fn.id} value={fn.id}>
+                  {fn.id} ({fn.kind})
+                </option>
+              ))}
+            </select>
+          )}
+        </div>
+
+        {/* Function arguments */}
+        {expectedArgNames.length > 0 ? (
+          <fieldset className="space-y-2 rounded-md border border-border p-3">
+            <legend className="px-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+              Arguments
+            </legend>
+            {expectedArgNames.map((argName) => (
+              <div key={argName} className="space-y-1">
+                <Label htmlFor={`dry-run-arg-${argName}`} className="font-mono text-xs">
+                  {argName}
+                </Label>
+                <Input
+                  id={`dry-run-arg-${argName}`}
+                  value={effectiveArgs[argName] ?? ''}
+                  onChange={(event) => {
+                    const nextVal = event.target.value
+                    updateForm((curr) => ({
+                      ...curr,
+                      argOverrides: { ...curr.argOverrides, [argName]: nextVal },
+                    }))
+                  }}
+                  placeholder={
+                    selectedFn?.kind === 'feed' &&
+                    selectedFn.hasRequestStart &&
+                    selectedFn.startPagingVar === argName
+                      ? 'Required paging value'
+                      : `Value for ${argName}`
+                  }
+                />
+              </div>
+            ))}
+          </fieldset>
+        ) : null}
+
+        {/* Specification parameters */}
+        {parsed.parameters.length > 0 ? (
+          <fieldset className="space-y-2 rounded-md border border-border p-3">
+            <legend className="px-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+              Parameters
+            </legend>
+            {parsed.parameters.map((param) => (
+              <div key={param.name} className="space-y-1">
+                <Label htmlFor={`dry-run-param-${param.name}`} className="font-mono text-xs">
+                  {param.name}
+                </Label>
+                <Input
+                  id={`dry-run-param-${param.name}`}
+                  value={activeForm.paramOverrides[param.name] ?? param.defaultValue}
+                  onChange={(event) => {
+                    const nextVal = event.target.value
+                    updateForm((curr) => ({
+                      ...curr,
+                      paramOverrides: { ...curr.paramOverrides, [param.name]: nextVal },
+                    }))
+                  }}
+                />
+              </div>
+            ))}
+          </fieldset>
+        ) : null}
+
+        {/* Saved response */}
+        <fieldset className="space-y-3 rounded-md border border-border p-3">
+          <legend className="px-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+            Saved answer
+          </legend>
+
+          {savedAnswers.length > 0 ? (
+            <div className="space-y-1">
+              <Label htmlFor="dry-run-saved-answer">Paired Acme answer</Label>
+              <select
+                id="dry-run-saved-answer"
+                value={activeForm.selectedAnswerId}
+                onChange={(event) => handleSelectSavedAnswer(event.target.value)}
+                className="flex h-9 w-full rounded-md border border-input bg-card px-3 py-1 text-sm text-foreground shadow-xs focus-visible:outline-2 focus-visible:outline-ring"
+              >
+                {savedAnswers.map((ans) => (
+                  <option key={ans.id} value={ans.id}>
+                    {ans.label} ({ans.path})
+                  </option>
+                ))}
+              </select>
+            </div>
+          ) : (
+            <div
+              role="note"
+              className="flex items-start gap-2 rounded-md border border-border bg-muted/60 p-2.5 text-xs text-muted-foreground"
+            >
+              <Info className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+              <span>No saved answer is paired with this specification. Enter a status, headers, and body below.</span>
+            </div>
+          )}
+
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+            <div className="space-y-1">
+              <Label htmlFor="dry-run-status">HTTP status</Label>
+              <Input
+                id="dry-run-status"
+                type="text"
+                inputMode="numeric"
+                value={activeForm.statusText}
+                onChange={(event) => {
+                  const nextVal = event.target.value
+                  updateForm((curr) => ({ ...curr, statusText: nextVal }))
+                }}
+              />
+            </div>
+            <div className="space-y-1 sm:col-span-2">
+              <Label htmlFor="dry-run-headers">Response headers (one per line)</Label>
+              <Textarea
+                id="dry-run-headers"
+                rows={2}
+                value={activeForm.headersText}
+                onChange={(event) => {
+                  const nextVal = event.target.value
+                  updateForm((curr) => ({ ...curr, headersText: nextVal }))
+                }}
+                placeholder="Content-Type: application/json"
+                className="min-h-9 font-mono text-xs"
+              />
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <Switch
+                id="dry-run-base64"
+                checked={activeForm.useBase64}
+                onCheckedChange={(checked) =>
+                  updateForm((curr) => ({ ...curr, useBase64: checked }))
+                }
+              />
+              <Label htmlFor="dry-run-base64" className="text-xs">
+                Send as base64 (bodyBase64)
+              </Label>
+            </div>
+            {activeForm.useBase64 ? (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() =>
+                  updateForm((curr) => ({ ...curr, bodyText: encodeUtf8ToBase64(curr.bodyText) }))
+                }
+              >
+                Encode current text
+              </Button>
+            ) : null}
+          </div>
+
+          <div className="space-y-1">
+            <Label htmlFor="dry-run-body">
+              {activeForm.useBase64 ? 'Response body (base64)' : 'Response body'}
+            </Label>
+            <Textarea
+              id="dry-run-body"
+              rows={6}
+              value={activeForm.bodyText}
+              onChange={(event) => {
+                const nextVal = event.target.value
+                updateForm((curr) => ({ ...curr, bodyText: nextVal }))
+              }}
+              spellCheck={false}
+              placeholder={activeForm.useBase64 ? 'Base64-encoded bytes...' : '{"orders": []}'}
+              className="font-mono text-xs"
+            />
+          </div>
+        </fieldset>
+
+        {/* Client-side refusal explanation (FR-12) */}
+        {refusalReason ? (
+          <div
+            role="status"
+            className="flex items-start gap-2 rounded-md border border-amber-700/40 bg-amber-50 p-3 text-xs text-amber-950 dark:border-amber-400/40 dark:bg-amber-950/40 dark:text-amber-100"
+          >
+            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+            <span>{refusalReason}</span>
+          </div>
+        ) : null}
+
+        <Button
+          type="submit"
+          disabled={running || Boolean(refusalReason) || !text.trim()}
+          className="w-full"
+        >
+          {running ? (
+            <>
+              <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+              <span>Running dry run...</span>
+            </>
+          ) : (
+            <>
+              <FlaskConical className="h-4 w-4" aria-hidden="true" />
+              <span>Run dry run</span>
+            </>
+          )}
+        </Button>
+      </form>
+
+      {/* Server refusal or diagnostics */}
+      {activeForm.serverError ? (
+        <div
+          role="alert"
+          className="space-y-2 rounded-md border border-red-700/40 bg-red-50 p-3 text-xs text-red-950 dark:border-red-400/40 dark:bg-red-950/40 dark:text-red-100"
+        >
+          <div className="flex items-start gap-2">
+            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+            <p className="break-words">{activeForm.serverError}</p>
+          </div>
+          <DryRunDiagnosticsList diagnostics={activeForm.errorDiagnostics} />
+        </div>
+      ) : null}
+
+      {/* Result view */}
+      {activeForm.result ? <DryRunResultView result={activeForm.result} /> : null}
+    </div>
+  )
+}
