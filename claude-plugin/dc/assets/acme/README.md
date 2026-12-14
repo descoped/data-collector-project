@@ -125,6 +125,7 @@ layout.
 | [`acme-orders-oauth.dc`](acme-orders-oauth.dc) | request functions, `oauth` login | The orders of `/v2/orders`, with the token of the client credentials grant. | `acme-orders-oauth` |
 | [`acme-orders-limits.dc`](acme-orders-limits.dc) | request functions, limits | The orders with their customers, within caps and budgets. [Being gentle with hosts](../../docs/user/limits.md) runs it. | `acme-orders-limits` |
 | [`acme-reports.dc`](acme-reports.dc) | request functions, limits | The reports and the partner of each: a busy answer, then a block. | `acme-reports` |
+| [`acme-slow.dc`](acme-slow.dc) | request functions, limits | The orders at two pages a minute, starting from `first`, slow enough to watch and stop. | `acme-orders-from` |
 
 Beside them are two API documents of Acme, made up for [Drafting from an API document](../../docs/user/drafts.md):
 [`acme-openapi.yaml`](acme-openapi.yaml), an OpenAPI document of `/orders`, `/v2/orders` and `/customers/{id}`, and

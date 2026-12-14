@@ -38,6 +38,7 @@ on:
       - '.github/renovate.json'
       - '.gitignore'
       - 'site/**'
+      - 'ui/**'
   pull_request:
     branches: [master]
     # labeled: the label full-tests runs the full tier on the pull request
@@ -56,6 +57,7 @@ on:
       - '.github/renovate.json'
       - '.gitignore'
       - 'site/**'
+      - 'ui/**'
   # The full tier on master every night, at 02:17 UTC; no SNAPSHOTs and no SonarCloud
   schedule:
     - cron: '17 2 * * *'

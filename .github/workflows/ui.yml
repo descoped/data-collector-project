@@ -1,0 +1,170 @@
+name: Operator UI
+
+# Builds, checks, tests and verifies the browser operator UI (ui/) whenever the UI, its compose setup, the Acme
+# fixtures or the TextMate grammars change. Nothing is published: ui/ stays at version 0.0.0.
+on:
+  push:
+    branches: [master]
+    paths:
+      - 'ui/**'
+      - 'data-collector-server/compose.ui.yaml'
+      - 'examples/compose/acme/**'
+      - 'docs/language/dc.tmLanguage.json'
+      - 'plugins/*/docs/*.tmLanguage.json'
+      - '.github/workflows/ui.yml'
+  pull_request:
+    branches: [master]
+    paths:
+      - 'ui/**'
+      - 'data-collector-server/compose.ui.yaml'
+      - 'examples/compose/acme/**'
+      - 'docs/language/dc.tmLanguage.json'
+      - 'plugins/*/docs/*.tmLanguage.json'
+      - '.github/workflows/ui.yml'
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: ui-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  check:
+    name: UI checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    defaults:
+      run:
+        working-directory: ui
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115  # v6.1.1
+        with:
+          package_json_file: ui/package.json
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v7.2.0
+        with:
+          node-version: 26
+          cache: pnpm
+          cache-dependency-path: ui/pnpm-lock.yaml
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Lint
+        run: pnpm lint
+
+      - name: Typecheck
+        run: pnpm typecheck
+
+      - name: Unit and component tests
+        run: pnpm test
+
+      - name: Build
+        run: pnpm build
+
+      - name: Verify zero WebAssembly and no Acme secret in build output
+        run: |
+          wasm="$(find dist -name '*.wasm')"
+          if [ -n "$wasm" ]; then
+            echo "$wasm"
+            echo "::error::Unexpected .wasm asset in ui/dist (pure-JS TextMate engine is required)"
+            exit 1
+          fi
+          secret="$(tr -d '\r\n' < ../examples/compose/acme/acme-client-secret)"
+          if [ -n "$secret" ] && grep --recursive --fixed-strings --files-with-matches "$secret" dist; then
+            echo "::error::acme-client-secret value leaked into ui/dist"
+            exit 1
+          fi
+
+  e2e:
+    name: UI end-to-end
+    needs: check
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880  # v6.3.0
+        with:
+          java-version: '27'
+          distribution: temurin
+
+      - name: Restore the Maven cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        with:
+          path: |
+            ~/.m2/repository
+            ~/.m2/wrapper
+          key: maven-${{ hashFiles('**/pom.xml', '.mvn/wrapper/maven-wrapper.properties') }}
+          restore-keys: maven-
+
+      - name: Build server jars
+        run: |
+          rm -rf data-collector-server/target/dependency data-collector-server/target/classpath
+          ./mvnw --batch-mode --no-transfer-progress -pl data-collector-server -am package -DskipTests
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115  # v6.1.1
+        with:
+          package_json_file: ui/package.json
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v7.2.0
+        with:
+          node-version: 26
+          cache: pnpm
+          cache-dependency-path: ui/pnpm-lock.yaml
+
+      - name: Install UI dependencies and Playwright Chromium
+        working-directory: ui
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm exec playwright install --with-deps chromium
+
+      - name: Start dc, Acme stand-in and operator UI stack
+        run: |
+          local=data-collector-server/local
+          mkdir -p "$local/secrets/specs" "$local/conf" "$local/certs" "$local/rawdata"
+          chmod 700 "$local/secrets" "$local/secrets/specs"
+          (umask 077 && openssl rand -hex 32 > "$local/secrets/bearer-token" && openssl rand 32 > "$local/secrets/content-key")
+          stack=(docker compose --project-directory data-collector-server
+            -f data-collector-server/compose.yaml
+            -f data-collector-server/compose.acme.yaml
+            -f data-collector-server/compose.ui.yaml)
+          DC_USER="$(id -u):0"
+          export DC_USER
+          "${stack[@]}" up --build --detach --wait || { "${stack[@]}" logs; exit 1; }
+
+      - name: Run Playwright end-to-end suite
+        working-directory: ui
+        run: pnpm test:e2e
+
+      - name: Tear down stack
+        if: always()
+        run: |
+          stack=(docker compose --project-directory data-collector-server
+            -f data-collector-server/compose.yaml
+            -f data-collector-server/compose.acme.yaml
+            -f data-collector-server/compose.ui.yaml)
+          if [ "${{ job.status }}" = "failure" ]; then
+            "${stack[@]}" logs || true
+          fi
+          "${stack[@]}" down --volumes || true
+
+      - name: Upload Playwright report on failure
+        if: failure() || cancelled()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: ui-playwright-report-${{ github.run_attempt }}
+          path: ui/playwright-report/
+          retention-days: 7
+          if-no-files-found: ignore

@@ -56,7 +56,12 @@ each with front matter, read by the site from there (`site/extensions.ts`), so a
 embedding example; neither is a Maven module. `editors/vscode` is the VS Code extension of the language (Node and
 pnpm, no Maven module): its build copies in `docs/language/dc.tmLanguage.json` and every
 `plugins/*/docs/*.tmLanguage.json`, never a second copy kept here, and CI's job *VS Code extension* builds and tests it
-as a `.vsix` artifact; built, not published, until 4.0.0 (version `0.0.0`). `examples/plugin-template` is a plug-in (the query language `lines`) written as an outsider writes one: no parent,
+as a `.vsix` artifact; built, not published, until 4.0.0 (version `0.0.0`). `ui/` is the browser operator UI (Node and
+pnpm, no Maven module, `docs/user/ui.md`): its build script (`ui/scripts/sync-assets.mjs`) reads
+`examples/compose/acme/` (excluding `acme-client-secret`), `docs/language/dc.tmLanguage.json` and
+`plugins/*/docs/*.tmLanguage.json` into gitignored `ui/src/generated/`, served under `/ui/` behind nginx by
+`data-collector-server/compose.ui.yaml` (`just up acme ui`), and `.github/workflows/ui.yml` checks, tests and builds it
+(version `0.0.0`, not published). `examples/plugin-template` is a plug-in (the query language `lines`) written as an outsider writes one: no parent,
 no module of the reactor, of dc only the plug-in API, the test kit and the BOM at their published coordinates, its
 contract, its documents in its `docs` and a run of a text with the kit; CI builds it on the SDK the job Compile
 installed (job *Plug-in template*), and `docs/developer/plugins.md` starts from it; what it cannot do with the kit alone

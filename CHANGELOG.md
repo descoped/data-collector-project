@@ -517,6 +517,14 @@ A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2
 
 **Operating**
 
+- An operator UI (`ui/`, [operator UI]), built with React, TypeScript, Vite, Tailwind, shadcn/ui, TanStack Router and
+  Query, and Monaco with Shiki's pure-JS TextMate engine (zero WebAssembly): served under `/ui/` behind an nginx
+  reverse proxy (`data-collector-server/compose.ui.yaml`, started with `just up acme ui`, same origin, no CORS, strict
+  CSP). Covers Overview, Tasks, Task detail, Specification editor (bundled `dc` and plug-in grammars, live validation,
+  dry run, Acme gallery including `acme-slow.dc`), Draft, Language reference, Hosts, Metrics, Topics (integrity check
+  and recovery), Server and a ten-step Acme walkthrough. Kept at version `0.0.0`, checked and tested by
+  `.github/workflows/ui.yml` and not published.
+
 - A plug-in for Claude Code, `dc`, with a marketplace of this repository (`.claude-plugin/marketplace.json`,
   `claude-plugin/dc`): the skills `dc:start` (dc and its browser in Docker with compose, beside the Acme stand-in or with
   PostgreSQL), `dc:specify` (compose, check and try a specification with the grammar of every feature at hand), `dc:run`
@@ -993,6 +1001,7 @@ A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2
 [SDK]: https://github.com/descoped/data-collector-project/blob/v4.0.0/docs/developer/sdk.md
 [content stores]: https://github.com/descoped/data-collector-project/blob/v4.0.0/docs/developer/plugins.md#how-dc-calls-it-4
 [REST API]: https://github.com/descoped/data-collector-project/blob/v4.0.0/docs/user/rest-api.md
+[operator UI]: https://github.com/descoped/data-collector-project/blob/v4.0.0/docs/user/ui.md
 [administration]: https://github.com/descoped/data-collector-project/blob/v4.0.0/docs/user/operations.md
 [sdk]: https://github.com/descoped/data-collector-project/blob/v4.0.0/docs/developer/sdk.md#the-artifacts
 [releasing]: https://github.com/descoped/data-collector-project/blob/v4.0.0/docs/releasing.md
