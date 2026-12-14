@@ -118,55 +118,67 @@ export function HostCard({ host, elapsedMs, clearing, onRequestClear }: HostCard
         <dl className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
           <div className="rounded-md border border-border bg-muted/30 p-3">
             <dt className="text-xs text-muted-foreground">Limit</dt>
-            <dd className="mt-1 font-mono text-lg font-semibold tabular-nums">{host.limit}</dd>
-            <p className="text-xs text-muted-foreground">at once</p>
+            <dd className="mt-1">
+              <div className="font-mono text-lg font-semibold tabular-nums">{host.limit}</div>
+              <div className="text-xs text-muted-foreground">at once</div>
+            </dd>
           </div>
 
           <div className="rounded-md border border-border bg-muted/30 p-3">
             <dt className="text-xs text-muted-foreground">In flight</dt>
-            <dd className="mt-1 font-mono text-lg font-semibold tabular-nums">{host.inFlight}</dd>
-            <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-muted" aria-hidden="true">
-              <div
-                className={cn(
-                  'h-full rounded-full transition-all',
-                  host.limit > 0 && host.inFlight >= host.limit ? 'bg-amber-600 dark:bg-amber-400' : 'bg-primary',
-                )}
-                style={{ width: `${inFlightPct}%` }}
-              />
-            </div>
+            <dd className="mt-1">
+              <div className="font-mono text-lg font-semibold tabular-nums">{host.inFlight}</div>
+              <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-muted" aria-hidden="true">
+                <div
+                  className={cn(
+                    'h-full rounded-full transition-all',
+                    host.limit > 0 && host.inFlight >= host.limit ? 'bg-amber-600 dark:bg-amber-400' : 'bg-primary',
+                  )}
+                  style={{ width: `${inFlightPct}%` }}
+                />
+              </div>
+            </dd>
           </div>
 
           <div className="rounded-md border border-border bg-muted/30 p-3">
             <dt className="text-xs text-muted-foreground">Waiting</dt>
-            <dd className="mt-1 font-mono text-lg font-semibold tabular-nums">{host.waiting}</dd>
-            <p className="text-xs text-muted-foreground">queued</p>
+            <dd className="mt-1">
+              <div className="font-mono text-lg font-semibold tabular-nums">{host.waiting}</div>
+              <div className="text-xs text-muted-foreground">queued</div>
+            </dd>
           </div>
 
           <div className="rounded-md border border-border bg-muted/30 p-3">
             <dt className="text-xs text-muted-foreground">Spacing</dt>
-            <dd className="mt-1 font-mono text-lg font-semibold tabular-nums">{formatSpacingMs(host.spacingMillis)}</dd>
-            <p className="text-xs text-muted-foreground">between starts</p>
+            <dd className="mt-1">
+              <div className="font-mono text-lg font-semibold tabular-nums">{formatSpacingMs(host.spacingMillis)}</div>
+              <div className="text-xs text-muted-foreground">between starts</div>
+            </dd>
           </div>
 
           <div className="rounded-md border border-border bg-muted/30 p-3">
             <dt className="text-xs text-muted-foreground">Ceiling</dt>
-            <dd className="mt-1 font-mono text-lg font-semibold tabular-nums">
-              {host.ceiling !== null ? host.ceiling : 'None'}
+            <dd className="mt-1">
+              <div className="font-mono text-lg font-semibold tabular-nums">
+                {host.ceiling !== null ? host.ceiling : 'None'}
+              </div>
+              <div className="text-xs text-muted-foreground">after block</div>
             </dd>
-            <p className="text-xs text-muted-foreground">after block</p>
           </div>
 
           <div className="rounded-md border border-border bg-muted/30 p-3">
             <dt className="text-xs text-muted-foreground">Tasks</dt>
-            <dd className="mt-1 font-mono text-lg font-semibold tabular-nums">{host.tasks}</dd>
-            <p
-              className={cn(
-                'text-xs tabular-nums',
-                host.tasksEnded > 0 ? 'font-medium text-red-700 dark:text-red-300' : 'text-muted-foreground',
-              )}
-            >
-              {host.tasksEnded} ended
-            </p>
+            <dd className="mt-1">
+              <div className="font-mono text-lg font-semibold tabular-nums">{host.tasks}</div>
+              <div
+                className={cn(
+                  'text-xs tabular-nums',
+                  host.tasksEnded > 0 ? 'font-medium text-red-700 dark:text-red-300' : 'text-muted-foreground',
+                )}
+              >
+                {host.tasksEnded} ended
+              </div>
+            </dd>
           </div>
         </dl>
 

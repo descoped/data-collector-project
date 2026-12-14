@@ -15,9 +15,10 @@ import { themeManager, type ResolvedTheme } from '@/lib/theme'
 export interface ConnectPageProps {
   onConnected?: () => void
   redirectTo?: string
+  redirectSearch?: Record<string, unknown>
 }
 
-export function ConnectPage({ onConnected, redirectTo }: ConnectPageProps) {
+export function ConnectPage({ onConnected, redirectTo, redirectSearch }: ConnectPageProps) {
   const navigate = useNavigate()
   const initialAuth = tokenStore.getState()
 
@@ -65,6 +66,8 @@ export function ConnectPage({ onConnected, redirectTo }: ConnectPageProps) {
       setToken('')
       if (onConnected) {
         onConnected()
+      } else if (redirectSearch && Object.keys(redirectSearch).length > 0) {
+        await navigate({ to: (redirectTo || '/') as '/', search: redirectSearch as never })
       } else {
         await navigate({ to: (redirectTo || '/') as '/' })
       }

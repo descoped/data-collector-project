@@ -48,6 +48,8 @@ export default defineConfig({
   build: {
     target: 'es2022',
     sourcemap: false,
+    // Keep every bundled font/asset as a real 'self' file so strict CSP font-src 'self' never blocks data: URIs.
+    assetsInlineLimit: 0,
   },
   test: {
     environment: 'jsdom',

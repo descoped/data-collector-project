@@ -1,3 +1,4 @@
+import * as React from 'react'
 import {
   createRootRoute,
   createRoute,
@@ -21,18 +22,25 @@ import { TopicsPage } from '@/features/topics'
 
 // Kept strictly in memory so unauthenticated redirects preserve destination without touching URLs or storage.
 let pendingRedirectPath = '/'
+let pendingRedirectSearch: Record<string, unknown> | undefined
 
-function consumePendingRedirect(): string {
-  const target = pendingRedirectPath || '/'
+function consumePendingRedirect(): { pathname: string; search?: Record<string, unknown> } {
+  const target = {
+    pathname: pendingRedirectPath || '/',
+    search: pendingRedirectSearch,
+  }
   pendingRedirectPath = '/'
+  pendingRedirectSearch = undefined
   return target
 }
 
-function requireAuth(pathname: string) {
+function requireAuth(pathname: string, search?: Record<string, unknown>) {
   if (!tokenStore.isAuthenticated()) {
     const relative = pathname.replace(/^\/ui/, '') || '/'
     if (relative !== '/connect') {
       pendingRedirectPath = relative
+      pendingRedirectSearch =
+        search && Object.keys(search).length > 0 ? { ...search } : undefined
     }
     throw redirect({ to: '/connect' })
   }
@@ -51,7 +59,8 @@ const connectRoute = createRoute({
     }
   },
   component: function ConnectRouteComponent() {
-    return <ConnectPage redirectTo={consumePendingRedirect()} />
+    const [target] = React.useState(() => consumePendingRedirect())
+    return <ConnectPage redirectTo={target.pathname} redirectSearch={target.search} />
   },
 })
 
@@ -59,7 +68,7 @@ const appLayoutRoute = createRoute({
   getParentRoute: () => rootRoute,
   id: 'app-shell',
   beforeLoad: ({ location }) => {
-    requireAuth(location.pathname)
+    requireAuth(location.pathname, location.search as Record<string, unknown> | undefined)
   },
   component: function AppLayoutComponent() {
     return (
@@ -108,7 +117,10 @@ const languageRoute = createRoute({
   path: '/language',
   validateSearch: (search: Record<string, unknown>): LanguageSearchParams => ({
     feature: typeof search.feature === 'string' ? search.feature : undefined,
-    version: typeof search.version === 'string' ? search.version : undefined,
+    version:
+      typeof search.version === 'string' || typeof search.version === 'number'
+        ? String(search.version)
+        : undefined,
     code: typeof search.code === 'string' ? search.code : undefined,
   }),
   component: function LanguageRouteComponent() {

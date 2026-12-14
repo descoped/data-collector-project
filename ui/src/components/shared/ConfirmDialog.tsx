@@ -1,4 +1,4 @@
-import type * as React from 'react'
+import * as React from 'react'
 import {
   AlertDialog,
   AlertDialogAction,
@@ -35,9 +35,36 @@ export function ConfirmDialog({
   busy = false,
   onConfirm,
 }: ConfirmDialogProps) {
+  const triggerRef = React.useRef<HTMLElement | null>(null)
+  const contentRef = React.useRef<HTMLDivElement | null>(null)
+
+  // Capture the focused trigger synchronously before Radix's FocusScope/HideOthers effects move focus (FR-41).
+  React.useLayoutEffect(() => {
+    if (open) {
+      const active = document.activeElement
+      if (
+        active instanceof HTMLElement &&
+        active !== document.body &&
+        !contentRef.current?.contains(active)
+      ) {
+        triggerRef.current = active
+      }
+    }
+  }, [open])
+
   return (
     <AlertDialog open={open} onOpenChange={onOpenChange}>
-      <AlertDialogContent>
+      <AlertDialogContent
+        ref={contentRef}
+        onCloseAutoFocus={(event) => {
+          const target = triggerRef.current
+          triggerRef.current = null
+          if (target && target.isConnected) {
+            event.preventDefault()
+            target.focus()
+          }
+        }}
+      >
         <AlertDialogHeader>
           <AlertDialogTitle>{title}</AlertDialogTitle>
           <AlertDialogDescription asChild>
