@@ -1,1 +1,2 @@
-export { TasksPage, TaskDetailPage } from './TasksPage'
+export { TasksPage } from './TasksPage'
+export { TaskDetailPage } from './TaskDetailPage'
