@@ -1,0 +1,176 @@
+import { QueryClient, queryOptions } from '@tanstack/react-query'
+import {
+  getHealth,
+  getHealthAlive,
+  getHealthReady,
+  getHostLimits,
+  getIntegrityCheckFullSummary,
+  getIntegrityCheckSummary,
+  getLanguageFeatureDocument,
+  getLanguageFeatures,
+  getMetricsText,
+  getRecoverySummary,
+  getTasks,
+  listIntegrityChecks,
+  listRecoveryIndexes,
+  type HealthQueryOptions,
+} from './endpoints'
+import { DcApiError } from './types'
+
+export const POLL_MS = {
+  healthActive: 3_000,
+  healthIdle: 5_000,
+  limitsActive: 1_000,
+  limitsIdle: 5_000,
+  integrityActive: 1_000,
+  integrityIdle: 10_000,
+  metricsActive: 2_000,
+} as const
+
+export const queryKeys = {
+  health: (options?: HealthQueryOptions) => ['health', options ?? {}] as const,
+  healthAlive: () => ['health', 'alive'] as const,
+  healthReady: () => ['health', 'ready'] as const,
+  tasks: () => ['tasks'] as const,
+  limits: () => ['limits'] as const,
+  languageList: () => ['language'] as const,
+  languageFeature: (feature: string, version: string) => ['language', feature, version] as const,
+  metrics: (names?: string[]) => ['metrics', names ?? []] as const,
+  integrityList: () => ['integrity', 'list'] as const,
+  integritySummary: (topic: string) => ['integrity', 'summary', topic] as const,
+  integrityFull: (topic: string) => ['integrity', 'full', topic] as const,
+  recoveryList: () => ['recovery', 'list'] as const,
+  recoverySummary: (topic: string) => ['recovery', 'summary', topic] as const,
+} as const
+
+export function createQueryClient(): QueryClient {
+  return new QueryClient({
+    defaultOptions: {
+      queries: {
+        retry: (failureCount, error) => {
+          if (error instanceof DcApiError) {
+            if (
+              error.kind === 'unauthorized' ||
+              error.kind === 'origin-refused' ||
+              error.kind === 'cors' ||
+              error.kind === 'not-found' ||
+              error.kind === 'bad-request' ||
+              error.kind === 'conflict' ||
+              error.kind === 'payload-too-large'
+            ) {
+              return false
+            }
+          }
+          return failureCount < 1
+        },
+        refetchOnWindowFocus: false,
+        refetchIntervalInBackground: false,
+        staleTime: 1_000,
+      },
+    },
+  })
+}
+
+export function healthQueryOptions(options?: HealthQueryOptions, refetchInterval: number | false = POLL_MS.healthActive) {
+  return queryOptions({
+    queryKey: queryKeys.health(options),
+    queryFn: ({ signal }) => getHealth(options, signal),
+    refetchInterval,
+  })
+}
+
+export function healthAliveQueryOptions(refetchInterval: number | false = POLL_MS.healthActive) {
+  return queryOptions({
+    queryKey: queryKeys.healthAlive(),
+    queryFn: ({ signal }) => getHealthAlive(signal),
+    refetchInterval,
+  })
+}
+
+export function healthReadyQueryOptions(refetchInterval: number | false = POLL_MS.healthActive) {
+  return queryOptions({
+    queryKey: queryKeys.healthReady(),
+    queryFn: ({ signal }) => getHealthReady(signal),
+    refetchInterval,
+  })
+}
+
+export function tasksQueryOptions(refetchInterval: number | false = POLL_MS.healthActive) {
+  return queryOptions({
+    queryKey: queryKeys.tasks(),
+    queryFn: ({ signal }) => getTasks(signal),
+    refetchInterval,
+  })
+}
+
+export function limitsQueryOptions(refetchInterval: number | false = POLL_MS.limitsIdle) {
+  return queryOptions({
+    queryKey: queryKeys.limits(),
+    queryFn: ({ signal }) => getHostLimits(signal),
+    refetchInterval,
+  })
+}
+
+export function languageListQueryOptions() {
+  return queryOptions({
+    queryKey: queryKeys.languageList(),
+    queryFn: ({ signal }) => getLanguageFeatures(signal),
+    staleTime: 60_000,
+  })
+}
+
+export function languageFeatureQueryOptions(feature: string, version: string) {
+  return queryOptions({
+    queryKey: queryKeys.languageFeature(feature, version),
+    queryFn: ({ signal }) => getLanguageFeatureDocument(feature, version, signal),
+    staleTime: 60_000,
+  })
+}
+
+export function metricsQueryOptions(names?: string[], refetchInterval: number | false = POLL_MS.metricsActive) {
+  return queryOptions({
+    queryKey: queryKeys.metrics(names),
+    queryFn: ({ signal }) => getMetricsText(names, signal),
+    refetchInterval,
+  })
+}
+
+export function integrityListQueryOptions(refetchInterval: number | false = POLL_MS.integrityIdle) {
+  return queryOptions({
+    queryKey: queryKeys.integrityList(),
+    queryFn: ({ signal }) => listIntegrityChecks(signal),
+    refetchInterval,
+  })
+}
+
+export function integritySummaryQueryOptions(topic: string, refetchInterval: number | false = POLL_MS.integrityActive) {
+  return queryOptions({
+    queryKey: queryKeys.integritySummary(topic),
+    queryFn: ({ signal }) => getIntegrityCheckSummary(topic, signal),
+    refetchInterval,
+  })
+}
+
+export function integrityFullQueryOptions(topic: string, enabled: boolean) {
+  return queryOptions({
+    queryKey: queryKeys.integrityFull(topic),
+    queryFn: ({ signal }) => getIntegrityCheckFullSummary(topic, signal),
+    enabled,
+  })
+}
+
+export function recoveryListQueryOptions(refetchInterval: number | false = POLL_MS.integrityIdle) {
+  return queryOptions({
+    queryKey: queryKeys.recoveryList(),
+    queryFn: ({ signal }) => listRecoveryIndexes(signal),
+    refetchInterval,
+  })
+}
+
+export function recoverySummaryQueryOptions(topic: string, refetchInterval: number | false = POLL_MS.integrityActive) {
+  return queryOptions({
+    queryKey: queryKeys.recoverySummary(topic),
+    queryFn: ({ signal }) => getRecoverySummary(topic, signal),
+    refetchInterval,
+  })
+}

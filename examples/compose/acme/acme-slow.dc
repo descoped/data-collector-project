@@ -1,0 +1,21 @@
+specification AcmeOrdersFrom "Acme orders, two pages a minute" {
+  uses api 1, jq 1
+  topic "acme-orders-from"
+  parameter first = 1
+
+  source "https://api.example.com" {
+    header accept = "application/json"
+
+    limits {
+      at most 2 per minute
+    }
+  }
+
+  feed orders "/orders?page=${page}" {
+    start page = "${first}"
+    items jq '.orders[]' key jq '.id' {
+      store order
+    }
+    next page = jq '.nextPage'
+  }
+}

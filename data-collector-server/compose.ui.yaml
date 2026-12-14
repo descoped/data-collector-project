@@ -1,0 +1,26 @@
+# The setup ui: serves the operator UI under /ui/ behind nginx and forwards every dc API prefix
+# (/tasks, /specifications, /language, /limits, /health, /ping, /metrics, /check-integrity, /recovery)
+# to the dc service on the same origin, with no CORS.
+#
+#   just up acme ui
+#   Open http://127.0.0.1:9995/ui/ (change the port with DC_UI_PORT)
+#   just down acme ui
+services:
+
+  ui:
+    build:
+      context: ..
+      dockerfile: ui/Dockerfile
+    image: ${DC_UI_IMAGE:-data-collector-ui:dev}
+    ports:
+      - "127.0.0.1:${DC_UI_PORT:-9995}:80"
+    depends_on:
+      dc:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1/ui/"]
+      start_period: 15s
+      start_interval: 1s
+      interval: 10s
+      timeout: 5s
+      retries: 5

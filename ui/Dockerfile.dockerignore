@@ -1,0 +1,20 @@
+# BuildKit automatically reads <dockerfile>.dockerignore for ui/Dockerfile.
+# Keeps secrets, git history, Maven targets, and local node_modules out of the build context.
+*
+!ui/package.json
+!ui/pnpm-lock.yaml
+!ui/index.html
+!ui/vite.config.ts
+!ui/tsconfig.json
+!ui/nginx.conf
+!ui/scripts/**
+!ui/src/**
+ui/src/generated/**
+!examples/compose/acme/*.dc
+!examples/compose/acme/acme-openapi.yaml
+!examples/compose/acme/acme-metadata.xml
+!examples/compose/acme/api/**
+!examples/compose/acme/www/**
+examples/compose/acme/acme-client-secret
+!docs/language/dc.tmLanguage.json
+!plugins/*/docs/*.tmLanguage.json
