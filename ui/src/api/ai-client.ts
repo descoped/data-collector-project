@@ -1,4 +1,4 @@
-import { isSameConfiguredOrigin, validateServerOrigin } from '@/auth/origin-guard'
+import { isLoopbackHostname, isSameConfiguredOrigin, validateServerOrigin } from '@/auth/origin-guard'
 import { tokenStore } from '@/auth/token-store'
 import { DcApiError, type Diagnostic } from './types'
 
@@ -180,14 +180,17 @@ const ABSENT_HEALTH: AiHealthResponse = {
 }
 
 function resolveAuthenticatedTarget(path: string): { url: string; headers: Headers } | null {
-  const { origin, token } = tokenStore.getState()
-  if (!token) return null
+  const { origin, token, devNoAuth } = tokenStore.getState()
   const originCheck = validateServerOrigin(origin)
   if (!originCheck.ok) return null
+  const allowNoAuth = Boolean(devNoAuth && isLoopbackHostname(new URL(originCheck.origin).hostname))
+  if (!token && !allowNoAuth) return null
   const targetUrl = new URL(path.startsWith('/') ? path : `/${path}`, originCheck.origin).toString()
   if (!isSameConfiguredOrigin(targetUrl, originCheck.origin)) return null
   const headers = new Headers()
-  headers.set('Authorization', `Bearer ${token}`)
+  if (token) {
+    headers.set('Authorization', `Bearer ${token}`)
+  }
   return { url: targetUrl, headers }
 }
 

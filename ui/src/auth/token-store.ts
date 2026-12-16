@@ -1,4 +1,4 @@
-import { validateServerOrigin } from './origin-guard'
+import { isLoopbackHostname, validateServerOrigin } from './origin-guard'
 
 /**
  * Bearer token and server origin store (FR-01, FR-46).
@@ -16,6 +16,8 @@ const SESSION_ORIGIN_KEY = 'dc.ui.tab.origin'
 export interface AuthState {
   origin: string
   token: string | null
+  /** Strictly in-memory loopback dev mode negotiated only when dc itself answers 200 without auth. */
+  devNoAuth: boolean
   rememberInTab: boolean
   notice: string | null
 }
@@ -68,6 +70,7 @@ class TokenStore {
     this.state = {
       origin: initial.origin,
       token: initial.token,
+      devNoAuth: false,
       rememberInTab: initial.rememberInTab,
       notice: null,
     }
@@ -78,7 +81,7 @@ class TokenStore {
   }
 
   isAuthenticated(): boolean {
-    return Boolean(this.state.token && this.state.origin)
+    return Boolean(this.state.origin && (this.state.token || this.state.devNoAuth))
   }
 
   subscribe(listener: Listener): () => void {
@@ -107,6 +110,7 @@ class TokenStore {
     this.state = {
       origin: check.origin,
       token: cleanToken,
+      devNoAuth: false,
       rememberInTab,
       notice: null,
     }
@@ -125,11 +129,32 @@ class TokenStore {
     this.emit()
   }
 
+  setDevNoAuth(originInput: string): void {
+    const check = validateServerOrigin(originInput)
+    if (!check.ok) {
+      throw new Error(check.reason)
+    }
+    const hostname = new URL(check.origin).hostname
+    if (!isLoopbackHostname(hostname)) {
+      throw new Error('Unauthenticated dev mode is allowed on loopback origins only.')
+    }
+    clearSessionStorage()
+    this.state = {
+      origin: check.origin,
+      token: null,
+      devNoAuth: true,
+      rememberInTab: false,
+      notice: null,
+    }
+    this.emit()
+  }
+
   clear(notice: string | null = null): void {
     clearSessionStorage()
     this.state = {
       origin: this.state.origin || defaultPageOrigin(),
       token: null,
+      devNoAuth: false,
       rememberInTab: false,
       notice,
     }
@@ -148,6 +173,7 @@ class TokenStore {
     this.state = {
       origin,
       token: null,
+      devNoAuth: false,
       rememberInTab: false,
       notice: null,
     }

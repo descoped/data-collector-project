@@ -92,4 +92,41 @@ describe('ConnectPage (FR-01, FR-46)', () => {
     expect(window.sessionStorage.length).toBe(0)
     expect(mockNavigate).toHaveBeenCalledWith({ to: '/' })
   })
+
+  it('connects without a token on loopback only when dc itself answers 200', async () => {
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+      new Response(JSON.stringify({ status: 'UP', application: {}, 'worker-history': [] }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      }),
+    )
+    const user = userEvent.setup()
+
+    render(<ConnectPage />)
+
+    await user.click(screen.getByRole('button', { name: /use local dev server without token/i }))
+
+    await waitFor(() => {
+      expect(tokenStore.isAuthenticated()).toBe(true)
+    })
+    expect(tokenStore.getState().devNoAuth).toBe(true)
+    expect(tokenStore.getState().token).toBeNull()
+    const callInit = fetchSpy.mock.calls[0]?.[1]
+    expect(new Headers(callInit?.headers).has('Authorization')).toBe(false)
+    expect(mockNavigate).toHaveBeenCalledWith({ to: '/' })
+  })
+
+  it('refuses unauthenticated dev connect when server answers 401', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+      new Response('', { status: 401, headers: { 'WWW-Authenticate': 'Bearer realm="data-collector"' } }),
+    )
+    const user = userEvent.setup()
+
+    render(<ConnectPage />)
+
+    await user.click(screen.getByRole('button', { name: /use local dev server without token/i }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(/requires a bearer token/i)
+    expect(tokenStore.isAuthenticated()).toBe(false)
+  })
 })

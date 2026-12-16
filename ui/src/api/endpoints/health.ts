@@ -29,12 +29,17 @@ export async function getHealth(options?: HealthQueryOptions, signal?: AbortSign
   return res.data
 }
 
-export async function probeConnection(origin: string, token: string, signal?: AbortSignal): Promise<HealthReport> {
+export async function probeConnection(
+  origin: string,
+  token: string | null,
+  signal?: AbortSignal,
+  devNoAuth = false,
+): Promise<HealthReport> {
   const res = await dcFetch<HealthReport>({
     method: 'GET',
     path: '/health',
     accept: 'application/json',
-    overrideAuth: { origin, token },
+    overrideAuth: { origin, token, devNoAuth },
     signal,
   })
   return res.data

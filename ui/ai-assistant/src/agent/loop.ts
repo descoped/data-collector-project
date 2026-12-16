@@ -56,7 +56,7 @@ export interface IncomingChatTurn {
 }
 
 export interface ChatRunRequest {
-  readonly bearerToken: string
+  readonly bearerToken: string | null
   readonly model?: string
   readonly reasoning?: ReasoningEffort
   readonly turns: readonly IncomingChatTurn[]

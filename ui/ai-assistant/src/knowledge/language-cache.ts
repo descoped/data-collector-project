@@ -34,7 +34,7 @@ export class LiveLanguageCache {
     this.#dc = dc
   }
 
-  async getIndex(bearerToken: string, signal?: AbortSignal): Promise<readonly DcLanguageFeatureSummary[]> {
+  async getIndex(bearerToken: string | null, signal?: AbortSignal): Promise<readonly DcLanguageFeatureSummary[]> {
     const now = Date.now()
     if (this.#index && now - this.#index.fetchedAt < TTL_MS) {
       return this.#index.features
@@ -45,7 +45,7 @@ export class LiveLanguageCache {
   }
 
   async getFeature(
-    bearerToken: string,
+    bearerToken: string | null,
     feature: string,
     version?: string,
     signal?: AbortSignal,
@@ -66,7 +66,7 @@ export class LiveLanguageCache {
   }
 
   async queryFeature(
-    bearerToken: string,
+    bearerToken: string | null,
     feature: string,
     options?: {
       readonly version?: string
@@ -152,7 +152,7 @@ export class LiveLanguageCache {
   }
 
   async lookupDiagnostic(
-    bearerToken: string,
+    bearerToken: string | null,
     code: string,
     signal?: AbortSignal,
   ): Promise<DiagnosticCodeInfo | null> {

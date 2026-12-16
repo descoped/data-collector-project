@@ -181,6 +181,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               </SheetContent>
             </Sheet>
             <StatusBadge tone={statusTone} label={statusLabel} />
+            {tokenStore.getState().devNoAuth ? (
+              <StatusBadge tone="warning" label="Dev · No auth" />
+            ) : null}
           </div>
 
           <div className="flex items-center gap-2">

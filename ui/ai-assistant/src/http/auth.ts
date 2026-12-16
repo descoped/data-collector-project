@@ -12,17 +12,22 @@ export function extractBearerToken(req: IncomingMessage): string | null {
   return match?.[1] ?? null
 }
 
+export interface VerifiedDcAuth {
+  readonly authorized: boolean
+  readonly bearerToken: string | null
+}
+
 /**
- * Validates the caller's dc bearer token by calling dc's own authenticated `GET /ping`.
- * Guarantees unauthenticated callers cannot inspect AI config or trigger LLM calls.
+ * Validates access by forwarding the caller's credentials to dc's own `GET /ping`.
+ * - When dc requires Bearer auth (default): tokenless or wrong-token requests get 401.
+ * - When dc itself runs a dev-only unauthenticated authenticator: `dc.ping(null)` answers 200.
  */
-export async function verifyDcBearerToken(
+export async function verifyDcAuth(
   req: IncomingMessage,
   dc: DcClient,
   signal?: AbortSignal,
-): Promise<string | null> {
+): Promise<VerifiedDcAuth> {
   const token = extractBearerToken(req)
-  if (!token) return null
   const ok = await dc.ping(token, signal)
-  return ok ? token : null
+  return { authorized: ok, bearerToken: ok ? token : null }
 }

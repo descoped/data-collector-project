@@ -57,7 +57,7 @@ export interface UiActionProposal {
 export type AssistantProposal = SpecEditProposal | DryRunFixtureProposal | UiActionProposal
 
 export interface ToolRunContext {
-  readonly bearerToken: string
+  readonly bearerToken: string | null
   readonly dc: DcClient
   readonly kb: KnowledgeBase
   readonly languageCache: LiveLanguageCache

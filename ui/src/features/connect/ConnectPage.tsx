@@ -3,7 +3,7 @@ import { useNavigate } from '@tanstack/react-router'
 import { Activity, AlertCircle, Lock, Moon, ShieldCheck, Sun } from 'lucide-react'
 import { probeConnection } from '@/api/endpoints/health'
 import { DcApiError } from '@/api/types'
-import { validateServerOrigin } from '@/auth/origin-guard'
+import { isLoopbackHostname, validateServerOrigin } from '@/auth/origin-guard'
 import { tokenStore } from '@/auth/token-store'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader } from '@/components/ui/card'
@@ -79,6 +79,48 @@ export function ConnectPage({ onConnected, redirectTo, redirectSearch }: Connect
         } else {
           setErrorMessage(error.message)
         }
+      } else {
+        setErrorMessage('Could not connect to the dc server.')
+      }
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
+  const parsedOriginCheck = validateServerOrigin(serverOrigin)
+  const isLoopbackOrigin = Boolean(
+    parsedOriginCheck.ok && isLoopbackHostname(new URL(parsedOriginCheck.origin).hostname),
+  )
+
+  const handleDevNoAuthConnect = async () => {
+    setErrorMessage(null)
+    tokenStore.clearNotice()
+    const originCheck = validateServerOrigin(serverOrigin)
+    if (!originCheck.ok) {
+      setErrorMessage(originCheck.reason)
+      return
+    }
+    if (!isLoopbackHostname(new URL(originCheck.origin).hostname)) {
+      setErrorMessage('Unauthenticated dev mode is allowed on loopback origins only.')
+      return
+    }
+    setSubmitting(true)
+    try {
+      await probeConnection(originCheck.origin, null, undefined, true)
+      tokenStore.setDevNoAuth(originCheck.origin)
+      setToken('')
+      if (onConnected) {
+        onConnected()
+      } else if (redirectSearch && Object.keys(redirectSearch).length > 0) {
+        await navigate({ to: (redirectTo || '/') as '/', search: redirectSearch as never })
+      } else {
+        await navigate({ to: (redirectTo || '/') as '/' })
+      }
+    } catch (error) {
+      if (error instanceof DcApiError && error.kind === 'unauthorized') {
+        setErrorMessage('This server requires a bearer token. Enter the token above or enable a dev-only authenticator.')
+      } else if (error instanceof DcApiError) {
+        setErrorMessage(error.message)
       } else {
         setErrorMessage('Could not connect to the dc server.')
       }
@@ -187,6 +229,18 @@ export function ConnectPage({ onConnected, redirectTo, redirectSearch }: Connect
                 <Lock className="h-4 w-4" aria-hidden="true" />
                 <span>{submitting ? 'Connecting…' : 'Connect'}</span>
               </Button>
+
+              {isLoopbackOrigin ? (
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="w-full"
+                  disabled={submitting}
+                  onClick={() => void handleDevNoAuthConnect()}
+                >
+                  <span>Use local dev server without token</span>
+                </Button>
+              ) : null}
             </form>
 
             <div className="mt-5 flex items-start gap-2 rounded-md border border-border bg-muted/50 p-3 text-xs text-muted-foreground">

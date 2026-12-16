@@ -6,7 +6,7 @@ import {
   type ChatContextSnapshot,
   type IncomingChatTurn,
 } from '../agent/loop.js'
-import { verifyDcBearerToken } from './auth.js'
+import { verifyDcAuth } from './auth.js'
 import { openSseStream } from './sse.js'
 
 const MAX_REQUEST_BYTES = 18 * 1024 * 1024
@@ -126,13 +126,14 @@ async function handleRequest(
     return
   }
 
-  // Every other /ai/* endpoint requires a valid dc bearer token verified against dc.
-  const token = await verifyDcBearerToken(req, deps.dc)
-  if (!token) {
+  // Every other /ai/* endpoint delegates auth verification to dc via GET /ping.
+  const auth = await verifyDcAuth(req, deps.dc)
+  if (!auth.authorized) {
     res.setHeader('WWW-Authenticate', 'Bearer realm="data-collector"')
     sendJson(res, 401, { message: 'Valid dc bearer token required.' })
     return
   }
+  const token = auth.bearerToken
 
   if (method === 'GET' && pathname === '/ai/health') {
     const dcCapabilities = await deps.dc.probeCapabilities(token)

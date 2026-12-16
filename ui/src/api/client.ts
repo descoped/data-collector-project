@@ -1,4 +1,4 @@
-import { isCrossOriginFromPage, isSameConfiguredOrigin, validateServerOrigin } from '@/auth/origin-guard'
+import { isCrossOriginFromPage, isLoopbackHostname, isSameConfiguredOrigin, validateServerOrigin } from '@/auth/origin-guard'
 import { tokenStore } from '@/auth/token-store'
 import { DcApiError, type Diagnostic } from './types'
 
@@ -18,7 +18,8 @@ export interface DcFetchOptions {
   /** Explicit credentials used only by the Connect probe before storing credentials. */
   overrideAuth?: {
     origin: string
-    token: string
+    token: string | null
+    devNoAuth?: boolean
   }
   /** When true, returns the raw Response without throwing on specific non-2xx statuses handled by callers (e.g. /health/ready 503). */
   allowStatuses?: number[]
@@ -66,9 +67,11 @@ function tryParseJson(text: string): unknown {
 }
 
 export async function dcFetch<T = unknown>(options: DcFetchOptions): Promise<DcFetchResult<T>> {
+  const stored = tokenStore.getState()
   const auth = options.overrideAuth ?? {
-    origin: tokenStore.getState().origin,
-    token: tokenStore.getState().token ?? '',
+    origin: stored.origin,
+    token: stored.token,
+    devNoAuth: stored.devNoAuth,
   }
 
   const originCheck = validateServerOrigin(auth.origin)
@@ -80,7 +83,8 @@ export async function dcFetch<T = unknown>(options: DcFetchOptions): Promise<DcF
     })
   }
 
-  if (!auth.token) {
+  const allowNoAuth = Boolean(auth.devNoAuth && isLoopbackHostname(new URL(originCheck.origin).hostname))
+  if (!auth.token && !allowNoAuth) {
     throw new DcApiError({
       kind: 'unauthorized',
       status: 401,
@@ -92,14 +96,15 @@ export async function dcFetch<T = unknown>(options: DcFetchOptions): Promise<DcF
 
   // Security invariant (FR-46): attach Authorization ONLY when target origin equals configured dc origin.
   const headers = new Headers()
-  if (isSameConfiguredOrigin(targetUrl, originCheck.origin)) {
-    headers.set('Authorization', `Bearer ${auth.token}`)
-  } else {
+  if (!isSameConfiguredOrigin(targetUrl, originCheck.origin)) {
     throw new DcApiError({
       kind: 'origin-refused',
       status: 0,
       message: 'Refused to send the bearer token to a different origin.',
     })
+  }
+  if (auth.token) {
+    headers.set('Authorization', `Bearer ${auth.token}`)
   }
 
   if (options.contentType) {

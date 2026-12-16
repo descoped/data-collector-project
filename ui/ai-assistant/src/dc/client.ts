@@ -62,37 +62,37 @@ function makeDcError(status: number, message: string, diagnostics?: readonly DcD
 
 export interface DcClient {
   readonly upstreamUrl: string
-  ping(bearerToken: string, signal?: AbortSignal): Promise<boolean>
-  getLanguageIndex(bearerToken: string, signal?: AbortSignal): Promise<DcLanguageIndex>
+  ping(bearerToken: string | null, signal?: AbortSignal): Promise<boolean>
+  getLanguageIndex(bearerToken: string | null, signal?: AbortSignal): Promise<DcLanguageIndex>
   getLanguageFeature(
-    bearerToken: string,
+    bearerToken: string | null,
     feature: string,
     version: string,
     signal?: AbortSignal,
   ): Promise<Record<string, unknown>>
   validateSpec(
-    bearerToken: string,
+    bearerToken: string | null,
     specification: string,
     parameters?: Record<string, string | number | boolean>,
     signal?: AbortSignal,
   ): Promise<DcValidateResult>
   dryRunSpec(
-    bearerToken: string,
+    bearerToken: string | null,
     input: DcDryRunInput,
     signal?: AbortSignal,
   ): Promise<Record<string, unknown>>
   formatSpec(
-    bearerToken: string,
+    bearerToken: string | null,
     specification: string,
     signal?: AbortSignal,
   ): Promise<{ readonly available: boolean; readonly specification?: string }>
   draftSpec(
-    bearerToken: string,
+    bearerToken: string | null,
     body: { readonly document: string; readonly filename: string; readonly resource?: string },
     signal?: AbortSignal,
   ): Promise<{ readonly available: boolean; readonly result?: Record<string, unknown> }>
   probeSpec(
-    bearerToken: string,
+    bearerToken: string | null,
     input: {
       readonly specification: string
       readonly functionName: string
@@ -102,20 +102,20 @@ export interface DcClient {
     signal?: AbortSignal,
   ): Promise<{ readonly available: boolean; readonly result?: Record<string, unknown> }>
   getHealth(
-    bearerToken: string,
+    bearerToken: string | null,
     query?: { readonly config?: boolean; readonly contexts?: boolean; readonly all?: boolean },
     signal?: AbortSignal,
   ): Promise<Record<string, unknown>>
-  listTasks(bearerToken: string, signal?: AbortSignal): Promise<readonly Record<string, unknown>[]>
-  getLimits(bearerToken: string, host?: string, signal?: AbortSignal): Promise<Record<string, unknown>>
-  probeCapabilities(bearerToken: string, signal?: AbortSignal): Promise<DcCapabilities>
+  listTasks(bearerToken: string | null, signal?: AbortSignal): Promise<readonly Record<string, unknown>[]>
+  getLimits(bearerToken: string | null, host?: string, signal?: AbortSignal): Promise<Record<string, unknown>>
+  probeCapabilities(bearerToken: string | null, signal?: AbortSignal): Promise<DcCapabilities>
 }
 
 export function createDcClient(upstreamUrl: string): DcClient {
   const base = upstreamUrl.replace(/\/+$/, '')
 
   async function request(
-    bearerToken: string,
+    bearerToken: string | null,
     method: 'GET' | 'POST',
     path: string,
     options?: {
@@ -135,8 +135,10 @@ export function createDcClient(upstreamUrl: string): DcClient {
     }
 
     const headers: Record<string, string> = {
-      Authorization: `Bearer ${bearerToken}`,
       Accept: 'application/json, text/plain;q=0.9',
+    }
+    if (bearerToken) {
+      headers['Authorization'] = `Bearer ${bearerToken}`
     }
     if (options?.contentType) {
       headers['Content-Type'] = options.contentType
