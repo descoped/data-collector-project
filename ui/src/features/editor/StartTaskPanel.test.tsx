@@ -57,13 +57,42 @@ describe('StartTaskPanel (FR-08, FR-09, FR-10, FR-26, FR-27)', () => {
 
     expect(screen.getByLabelText('first')).toHaveValue('1')
     expect(screen.getByText('This run goes on where the last one ended')).toBeInTheDocument()
+    expect(screen.getByText('Paged feed')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Full collection' })).toHaveAttribute('aria-pressed', 'true')
     expect(screen.queryByLabelText(/Compare with earlier crawl/i)).not.toBeInTheDocument()
 
     rerender(
       <StartTaskPanel text={recrawlSpec} parsed={parseSpecification(recrawlSpec)} />,
     )
     expect(screen.getByLabelText('run')).toHaveValue('2')
+    expect(screen.getByText('Web crawl')).toBeInTheDocument()
     expect(screen.getByLabelText(/Compare with earlier crawl/i)).toBeInTheDocument()
+  })
+
+  it('switches cleanly between Full collection and Test run (limit) modes with presets', async () => {
+    const user = userEvent.setup()
+    render(<StartTaskPanel text={slowSpec} parsed={parseSpecification(slowSpec)} />)
+
+    const fullBtn = screen.getByRole('button', { name: 'Full collection' })
+    const testBtn = screen.getByRole('button', { name: 'Test run (limit)' })
+    const limitInput = screen.getByLabelText(/Limit/i)
+
+    expect(fullBtn).toHaveAttribute('aria-pressed', 'true')
+    expect(limitInput).toHaveValue('')
+    expect(screen.getByText(/Will run as full collection/i)).toBeInTheDocument()
+
+    await user.click(testBtn)
+    expect(testBtn).toHaveAttribute('aria-pressed', 'true')
+    expect(limitInput).toHaveValue('20')
+    expect(screen.getByText(/Will run as test run \(limit 20 entries\)/i)).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: '50' }))
+    expect(limitInput).toHaveValue('50')
+
+    await user.click(fullBtn)
+    expect(fullBtn).toHaveAttribute('aria-pressed', 'true')
+    expect(limitInput).toHaveValue('')
+    expect(screen.getByText(/Will run as full collection/i)).toBeInTheDocument()
   })
 
   it('refuses limit 0 and negative read-ahead client-side without calling fetch (FR-08)', async () => {

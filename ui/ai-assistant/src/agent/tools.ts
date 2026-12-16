@@ -380,24 +380,24 @@ export function buildToolDefinitions(
       {
         name: 'ui_configure_task',
         description:
-          'Switch the Operator UI Editor to the Start Task tab and populate limit, read-ahead, debug, previous crawl topic, and specification parameters directly in the live form.',
+          'Switch the Operator UI Editor to the Start Task tab and configure full collection (limit=null) or a limited test run (limit=N), plus read-ahead, debug, previous crawl topic, and specification parameters.',
         input_schema: strictSchema({
-          limit: { ...NULLABLE_INT, description: 'Optional entry limit (1 or more), or null' },
+          limit: { ...NULLABLE_INT, description: 'Entry limit for a test run (1 or more), or null for full collection (no limit)' },
           read_ahead: { ...NULLABLE_INT, description: 'Optional read-ahead pages (0 or more), or null' },
           debug: { ...NULLABLE_BOOL, description: 'Optional debug logging toggle, or null' },
-          previous: { ...NULLABLE_STR, description: 'Optional previous crawl topic name, or null' },
+          previous: { ...NULLABLE_STR, description: 'Optional previous crawl topic name for recrawl mode, or null' },
           parameters_json: { ...NULLABLE_STR, description: 'Optional JSON object string of specification parameter values, or null' },
         }),
       },
       {
         name: 'ui_start_task',
         description:
-          'Prepare a task run in the Operator UI Start Task panel with the given settings and present a 1-click "Start task now" confirmation control so the operator explicitly confirms before live HTTP requests are sent.',
+          'Prepare a task run in the Operator UI Start Task panel (full collection with limit=null, or test run with limit=N) and present a 1-click confirmation button so the operator explicitly confirms before live HTTP requests are sent.',
         input_schema: strictSchema({
-          limit: { ...NULLABLE_INT, description: 'Recommended entry limit (e.g. 10), or null' },
+          limit: { ...NULLABLE_INT, description: 'Entry limit for a test run (e.g. 20), or null for full collection (no limit)' },
           read_ahead: { ...NULLABLE_INT, description: 'Optional read-ahead pages, or null' },
           debug: { ...NULLABLE_BOOL, description: 'Optional debug flag, or null' },
-          previous: { ...NULLABLE_STR, description: 'Optional previous crawl topic, or null' },
+          previous: { ...NULLABLE_STR, description: 'Optional previous crawl topic for recrawl mode, or null' },
           parameters_json: { ...NULLABLE_STR, description: 'Optional JSON object string of specification parameter values, or null' },
           reason: { type: 'string', description: 'Short plain-English summary of what this task run will collect' },
         }),
@@ -998,7 +998,7 @@ export async function dispatchToolCall(
           kind: 'action',
           payload: {
             action: 'confirm_start_task',
-            label: limit ? `Start task (${specId}, limit=${limit})` : `Start task (${specId})`,
+            label: limit ? `Start test run (${specId}, limit=${limit})` : `Start full collection (${specId})`,
             reason,
             target: specId,
             ...(limit !== undefined ? { limit } : {}),

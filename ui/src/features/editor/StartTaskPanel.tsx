@@ -6,6 +6,7 @@ import { findStartedTask, type FoundStartedTask } from '@/api/server-workarounds
 import { DcApiError, type Diagnostic, type TaskSettingsParams } from '@/api/types'
 import { CodeBlock } from '@/components/shared/CodeBlock'
 import { StatusBadge } from '@/components/shared/StatusBadge'
+import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -98,6 +99,60 @@ function sleep(ms: number, signal?: AbortSignal): Promise<void> {
     )
   })
 }
+
+function describeSpecCollectionMode(parsed: ParsedSpecification): {
+  label: string
+  detail: string
+} {
+  if (parsed.hasCrawl) {
+    return {
+      label: 'Web crawl',
+      detail: 'Collects pages in scope; set a previous topic to recrawl only changed pages.',
+    }
+  }
+  if (parsed.hasConnector) {
+    return {
+      label: 'Connector',
+      detail: 'Walks the configured system and stores each entry once by position.',
+    }
+  }
+  if (parsed.hasJourney && parsed.hasBulk) {
+    return {
+      label: 'Journey + bulk stream',
+      detail: 'Runs the job/handshake steps, then streams and splits the bulk file.',
+    }
+  }
+  if (parsed.hasJourney) {
+    return {
+      label: 'Journey',
+      detail: 'Runs the multi-step sequence and stores entries from the collected result.',
+    }
+  }
+  if (parsed.hasBulk) {
+    return {
+      label: 'Bulk stream',
+      detail: 'Streams one large file and splits entries on the fly without loading it whole.',
+    }
+  }
+  if (parsed.hasCarry) {
+    return {
+      label: 'Incremental feed (carry)',
+      detail: 'Pages through changes and carries the cursor so the next run fetches only updates.',
+    }
+  }
+  if (parsed.hasFeed) {
+    return {
+      label: 'Paged feed',
+      detail: 'Pages through the listing to the end, skipping positions already stored on the topic.',
+    }
+  }
+  return {
+    label: 'Single request',
+    detail: 'Fetches one answer and stores its entries on the topic.',
+  }
+}
+
+const TEST_LIMIT_PRESETS = [10, 50, 200] as const
 
 export function StartTaskPanel({
   text,
@@ -395,7 +450,7 @@ export function StartTaskPanel({
       configure: (settings) => {
         setForm((prev) => ({
           ...prev,
-          limitText: settings.limit !== undefined ? String(settings.limit) : prev.limitText,
+          limitText: settings.limit !== undefined ? String(settings.limit) : '',
           readAheadText:
             settings['read-ahead'] !== undefined ? String(settings['read-ahead']) : prev.readAheadText,
           debug: settings.debug !== undefined ? Boolean(settings.debug) : prev.debug,
@@ -417,9 +472,45 @@ export function StartTaskPanel({
 
   const { outcome, fieldErrors } = activeForm
   const busy = outcome.kind === 'starting' || outcome.kind === 'searching'
+  const isLimitedRun = activeForm.limitText.trim() !== ''
+  const specMode = describeSpecCollectionMode(parsed)
+
+  const selectFullCollection = () => {
+    updateForm((curr) => {
+      const nextErrors = { ...curr.fieldErrors }
+      delete nextErrors.limit
+      return { ...curr, limitText: '', fieldErrors: nextErrors }
+    })
+  }
+
+  const selectLimitedRun = (preset = 20) => {
+    updateForm((curr) => {
+      const nextErrors = { ...curr.fieldErrors }
+      delete nextErrors.limit
+      return {
+        ...curr,
+        limitText: curr.limitText.trim() !== '' ? curr.limitText : String(preset),
+        fieldErrors: nextErrors,
+      }
+    })
+  }
 
   return (
     <form onSubmit={handleSubmit} className="space-y-4" noValidate>
+      {text.trim() ? (
+        <div className="space-y-1 rounded-md border border-border bg-muted/40 p-2.5 text-xs">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <Badge variant="secondary" className="text-[11px]">
+              {specMode.label}
+            </Badge>
+            {parsed.topic ? (
+              <span className="font-mono text-[11px] text-muted-foreground">topic: {parsed.topic}</span>
+            ) : null}
+          </div>
+          <p className="text-muted-foreground">{specMode.detail}</p>
+        </div>
+      ) : null}
+
       {resumeNotice ? (
         <div
           role="status"
@@ -473,11 +564,41 @@ export function StartTaskPanel({
         </fieldset>
       ) : null}
 
-      {/* Standard task settings (FR-08) */}
+      {/* Run mode & task settings (FR-08) */}
       <fieldset className="space-y-3 rounded-md border border-border p-3">
         <legend className="px-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-          Task settings
+          Run mode &amp; task settings
         </legend>
+
+        <div className="space-y-1.5">
+          <div role="group" aria-label="Collection run mode" className="grid grid-cols-2 gap-1.5">
+            <Button
+              type="button"
+              size="sm"
+              variant={!isLimitedRun ? 'default' : 'outline'}
+              aria-pressed={!isLimitedRun}
+              onClick={selectFullCollection}
+              className="h-8 text-xs"
+            >
+              Full collection
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant={isLimitedRun ? 'default' : 'outline'}
+              aria-pressed={isLimitedRun}
+              onClick={() => selectLimitedRun(20)}
+              className="h-8 text-xs"
+            >
+              Test run (limit)
+            </Button>
+          </div>
+          <p className="text-xs text-muted-foreground">
+            {isLimitedRun
+              ? 'Stops early after the chosen entry count so you can verify the specification first.'
+              : 'Collects everything the specification reaches; resumes after a stop and skips positions already stored.'}
+          </p>
+        </div>
 
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <div className="space-y-1">
@@ -486,7 +607,7 @@ export function StartTaskPanel({
               id="start-limit"
               type="text"
               inputMode="numeric"
-              placeholder="No limit"
+              placeholder="No limit (full collection)"
               value={activeForm.limitText}
               onChange={(event) => {
                 const nextVal = event.target.value
@@ -499,6 +620,33 @@ export function StartTaskPanel({
               aria-invalid={Boolean(fieldErrors.limit)}
               aria-describedby={fieldErrors.limit ? 'start-limit-error' : undefined}
             />
+            <div className="flex flex-wrap items-center gap-1 pt-0.5">
+              {TEST_LIMIT_PRESETS.map((preset) => (
+                <button
+                  key={preset}
+                  type="button"
+                  onClick={() =>
+                    updateForm((curr) => {
+                      const nextErrors = { ...curr.fieldErrors }
+                      delete nextErrors.limit
+                      return { ...curr, limitText: String(preset), fieldErrors: nextErrors }
+                    })
+                  }
+                  className="rounded border border-border bg-muted/40 px-1.5 py-0.5 font-mono text-[11px] text-muted-foreground hover:bg-muted hover:text-foreground cursor-pointer"
+                >
+                  {preset}
+                </button>
+              ))}
+              {isLimitedRun ? (
+                <button
+                  type="button"
+                  onClick={selectFullCollection}
+                  className="rounded border border-border bg-muted/40 px-1.5 py-0.5 text-[11px] text-muted-foreground hover:bg-muted hover:text-foreground cursor-pointer"
+                >
+                  Clear (full)
+                </button>
+              ) : null}
+            </div>
             {fieldErrors.limit ? (
               <p id="start-limit-error" className="text-xs text-red-800 dark:text-red-300">
                 {fieldErrors.limit}
@@ -512,7 +660,7 @@ export function StartTaskPanel({
               id="start-read-ahead"
               type="text"
               inputMode="numeric"
-              placeholder="Server default"
+              placeholder="Server default (0)"
               value={activeForm.readAheadText}
               onChange={(event) => {
                 const nextVal = event.target.value
@@ -536,7 +684,7 @@ export function StartTaskPanel({
         <div className="flex items-center justify-between gap-3 pt-1">
           <div>
             <Label htmlFor="start-debug">Debug mode</Label>
-            <p className="text-xs text-muted-foreground">Include debug detail in the server log.</p>
+            <p className="text-xs text-muted-foreground">Log every fetched answer in the server log (secrets masked).</p>
           </div>
           <Switch
             id="start-debug"
@@ -561,7 +709,7 @@ export function StartTaskPanel({
               aria-describedby={fieldErrors.previous ? 'start-previous-error' : 'start-previous-hint'}
             />
             <p id="start-previous-hint" className="text-xs text-muted-foreground">
-              Unchanged pages from that topic are skipped without storing the document twice.
+              Recrawl mode: unchanged pages from that topic are skipped without storing the document twice.
             </p>
             {fieldErrors.previous ? (
               <p id="start-previous-error" className="text-xs text-red-800 dark:text-red-300">
@@ -572,19 +720,31 @@ export function StartTaskPanel({
         ) : null}
       </fieldset>
 
-      <Button type="submit" disabled={busy} className="w-full">
-        {busy ? (
-          <>
-            <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-            <span>{outcome.kind === 'searching' ? 'Started — locating task...' : 'Starting task...'}</span>
-          </>
-        ) : (
-          <>
-            <Play className="h-4 w-4" aria-hidden="true" />
-            <span>Start task</span>
-          </>
-        )}
-      </Button>
+      <div className="space-y-2">
+        <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
+          <span>
+            {isLimitedRun
+              ? `Will run as test run (limit ${activeForm.limitText.trim()} entries)`
+              : parsed.hasCrawl && activeForm.previous.trim()
+                ? `Will run as recrawl against ${activeForm.previous.trim()}`
+                : 'Will run as full collection (no limit)'}
+          </span>
+        </div>
+
+        <Button type="submit" disabled={busy} className="w-full">
+          {busy ? (
+            <>
+              <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+              <span>{outcome.kind === 'searching' ? 'Started — locating task...' : 'Starting task...'}</span>
+            </>
+          ) : (
+            <>
+              <Play className="h-4 w-4" aria-hidden="true" />
+              <span>Start task</span>
+            </>
+          )}
+        </Button>
+      </div>
 
       {/* Start outcome & refusals (FR-09, FR-10) */}
       {outcome.kind === 'searching' ? (

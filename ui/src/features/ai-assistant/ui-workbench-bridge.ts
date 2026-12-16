@@ -472,9 +472,14 @@ class UiWorkbenchBridge {
           const parameters = parseJsonStringRecord(strArg(input, 'parameters_json'))
 
           const current = sessionStore.getEditorDraft()
+          const baseSettings: TaskSettingsParams = { ...current.settings }
+          if (limit !== undefined) {
+            baseSettings.limit = limit
+          } else {
+            delete baseSettings.limit
+          }
           const nextSettings: TaskSettingsParams = {
-            ...current.settings,
-            ...(limit !== undefined ? { limit } : {}),
+            ...baseSettings,
             ...(readAhead !== undefined ? { 'read-ahead': readAhead } : {}),
             ...(debug !== undefined ? { debug } : {}),
             ...(previous !== undefined ? { previous } : {}),
@@ -485,19 +490,17 @@ class UiWorkbenchBridge {
 
           const parsed = parseSpecification(current.text)
           const summaryBits = [
-            limit !== undefined ? `limit=${limit}` : null,
+            limit !== undefined ? `test run limit=${limit}` : 'full collection',
             readAhead !== undefined ? `read-ahead=${readAhead}` : null,
             debug ? 'debug=true' : null,
             previous ? `previous=${previous}` : null,
           ].filter(Boolean)
           return {
             ok: true,
-            summary:
-              summaryBits.length > 0
-                ? `Configured Start Task (${summaryBits.join(', ')})`
-                : 'Opened Start Task panel',
+            summary: `Configured Start Task (${summaryBits.join(', ')})`,
             data: {
               specificationId: parsed.specificationId,
+              mode: limit !== undefined ? 'limited' : 'full',
               settings: nextSettings,
             },
           }

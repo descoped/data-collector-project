@@ -44,6 +44,9 @@ export interface ParsedSpecification {
   uses: Array<{ feature: string; version: string }>
   parameters: ParsedParameter[]
   functions: ParsedFunction[]
+  hasFeed: boolean
+  hasCarry: boolean
+  hasBulk: boolean
   hasCrawl: boolean
   hasJourney: boolean
   hasConnector: boolean
@@ -146,6 +149,8 @@ export function parseSpecification(text: string): ParsedSpecification {
   let depth = 0
   let currentFn: ParsedFunction | null = null
   let currentFnBodyDepth = 0
+  let hasCarry = false
+  let hasBulk = false
 
   for (let idx = 0; idx < lines.length; idx++) {
     const lineNo = idx + 1
@@ -223,9 +228,15 @@ export function parseSpecification(text: string): ParsedSpecification {
           currentFnBodyDepth = depth + 1
         }
       } else if (currentFn && depth >= currentFnBodyDepth) {
-        // Inspect function body for `process` step and feed `start`
+        // Inspect function body for `process`, `carry`, bulk `items`, and feed `start`
         if (/^process\b/.test(clean)) {
           currentFn.hasProcessStep = true
+        }
+        if (/^carry\b/.test(clean)) {
+          hasCarry = true
+        }
+        if (/^items\s+(?:json-items|xml-items)\b/.test(clean)) {
+          hasBulk = true
         }
         if (currentFn.kind === 'feed') {
           const startMatch = clean.match(/^start\s+([A-Za-z_][A-Za-z0-9_-]*)\s*=\s*(.+)$/)
@@ -260,6 +271,7 @@ export function parseSpecification(text: string): ParsedSpecification {
     }
   }
 
+  const hasFeed = functions.some((f) => f.kind === 'feed')
   const hasCrawl =
     functions.some((f) => f.kind === 'crawl') || uses.some((u) => u.feature === 'crawl')
   const hasJourney = functions.some((f) => f.kind === 'journey')
@@ -273,6 +285,9 @@ export function parseSpecification(text: string): ParsedSpecification {
     uses,
     parameters,
     functions,
+    hasFeed,
+    hasCarry,
+    hasBulk,
     hasCrawl,
     hasJourney,
     hasConnector,
