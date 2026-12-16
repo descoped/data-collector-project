@@ -116,11 +116,15 @@ restarts ([Integrity check and recovery](operations.md#integrity-check-and-recov
 
 ### AI Assistant (optional sidecar)
 
-To enable the in-browser AI Assistant beside the operator UI, export an OpenAI or Anthropic API key and include the
-`ai` setup ([`data-collector-server/compose.ai.yaml`](../../data-collector-server/compose.ai.yaml)):
+To enable the in-browser AI Assistant beside the operator UI, store your provider key files outside the repository
+under `~/.config/dc/secrets/` (`anthropic-api-key`, `openai-api-key`, or `gemini-api-key`, mode `600`, overridable
+with `DC_AI_SECRETS_DIR`) or export `ANTHROPIC_API_KEY` / `OPENAI_API_KEY`, then include the `ai` setup
+([`data-collector-server/compose.ai.yaml`](../../data-collector-server/compose.ai.yaml)):
 
 ```sh
-OPENAI_API_KEY=... ANTHROPIC_API_KEY=... just up acme ui ai
+mkdir -p ~/.config/dc/secrets && chmod 700 ~/.config/dc/secrets
+# Add anthropic-api-key or openai-api-key (chmod 600), or export *_API_KEY:
+just up acme ui ai
 ```
 
 The `ai` setup starts a Node sidecar (`ui/ai-assistant/`, powered by `@descoped/llm-client`) behind nginx under `/ai/`

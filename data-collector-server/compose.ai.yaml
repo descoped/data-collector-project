@@ -2,6 +2,9 @@
 # Consumes @descoped/llm-client (from sibling ../../llm-client/ts) and keeps all LLM API keys
 # strictly server-side (never in the browser, never in dc Java).
 #
+# Supply keys either via ~/.config/dc/secrets/{anthropic-api-key,openai-api-key,gemini-api-key}
+# (override directory with DC_AI_SECRETS_DIR) or via environment variables:
+#
 #   OPENAI_API_KEY=... ANTHROPIC_API_KEY=... just up acme ui ai
 #   Open http://127.0.0.1:9995/ui/
 #   just down acme ui ai
@@ -37,8 +40,8 @@ services:
       AI_DEFAULT_MODEL: "${AI_DEFAULT_MODEL:-}"
       AI_DEFAULT_REASONING: "${AI_DEFAULT_REASONING:-low}"
     volumes:
-      # Optional local secret files (gitignored under data-collector-server/local/secrets/ai/)
-      - ./local/secrets/ai:/run/secrets/ai:ro
+      # Optional personal LLM API key files outside the repository (override with DC_AI_SECRETS_DIR)
+      - ${DC_AI_SECRETS_DIR:-${HOME}/.config/dc/secrets}:/run/secrets/ai:ro
     depends_on:
       dc:
         condition: service_healthy
