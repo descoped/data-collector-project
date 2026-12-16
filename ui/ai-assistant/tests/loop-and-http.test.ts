@@ -218,6 +218,8 @@ describe('sidecar end-to-end loopback wire & tool loop', () => {
     const json = JSON.parse(text) as Record<string, unknown>
     expect(json['status']).toBe('UP')
     expect(json['defaultModel']).toBe('claude-sonnet-4-6')
+    expect(json['uiBridge']).toBe(true)
+    expect(json['skills']).toEqual(['composing', 'operate', 'run', 'specify', 'start'])
   })
 
   it('runs a real AnthropicProvider SSE tool loop with prompt_caching, dc validation, proposal card, and observer usage', async () => {
@@ -267,15 +269,158 @@ describe('sidecar end-to-end loopback wire & tool loop', () => {
     expect(usageEv?.data['cachedTokens']).toBe(1900)
     expect(events[events.length - 1]?.event).toBe('done')
 
-    // Confirm real @descoped/llm-client wire payload sent top-level cache_control + x-api-key
+    // Confirm real @descoped/llm-client wire payload sent top-level cache_control + x-api-key + embedded DCL specify skill
     expect(anthropicRequests).toHaveLength(2)
     expect(anthropicRequests[0]!.headers['x-api-key']).toBe(FAKE_ANTHROPIC_KEY)
     expect(anthropicRequests[0]!.body['cache_control']).toEqual({ type: 'ephemeral' })
+    expect(String(anthropicRequests[0]!.body['system'])).toContain('Loaded skill: specify (dcl)')
+    expect(String(anthropicRequests[0]!.body['system'])).toContain('Write a specification for dc')
 
     // Confirm LlmObserver logged CallEndEvent.usage with zero secret values
     const callEndLogs = observerLogs.filter((l) => l['event'] === 'llm_call_end')
     expect(callEndLogs).toHaveLength(2)
     expect((callEndLogs[0]!['usage'] as Record<string, unknown>)['cached_tokens']).toBe(800)
     expect(JSON.stringify(observerLogs)).not.toContain(FAKE_ANTHROPIC_KEY)
+  })
+
+  it('executes bidirectional ui_tool_call over SSE and resumes the LLM turn after POST /ai/tool-result', async () => {
+    // Dedicated mock Anthropic server that invokes ui_load_example on round 1 and summarizes on round 2
+    let uiRound = 0
+    const uiAnthropicServer = http.createServer((req, res) => {
+      const chunks: Buffer[] = []
+      req.on('data', (c: Buffer) => chunks.push(c))
+      req.on('end', () => {
+        uiRound += 1
+        res.writeHead(200, { 'Content-Type': 'text/event-stream; charset=utf-8' })
+        const writeEv = (ev: string, data: unknown) => {
+          res.write(`event: ${ev}\ndata: ${JSON.stringify(data)}\n\n`)
+        }
+        if (uiRound === 1) {
+          writeEv('message_start', {
+            type: 'message_start',
+            message: { id: 'msg_ui_1', model: 'claude-sonnet-4-6', usage: { input_tokens: 500, output_tokens: 0 } },
+          })
+          writeEv('content_block_start', {
+            index: 0,
+            content_block: { type: 'tool_use', id: 'toolu_ui_1', name: 'ui_load_example', input: {} },
+          })
+          writeEv('content_block_delta', {
+            index: 0,
+            delta: { type: 'input_json_delta', partial_json: JSON.stringify({ name: 'acme-orders' }) },
+          })
+          writeEv('content_block_stop', { index: 0 })
+          writeEv('message_delta', { delta: { stop_reason: 'tool_use' }, usage: { output_tokens: 25 } })
+          writeEv('message_stop', { type: 'message_stop' })
+          res.end()
+          return
+        }
+        writeEv('message_start', {
+          type: 'message_start',
+          message: { id: 'msg_ui_2', model: 'claude-sonnet-4-6', usage: { input_tokens: 600, output_tokens: 0 } },
+        })
+        writeEv('content_block_start', { index: 0, content_block: { type: 'text', text: '' } })
+        writeEv('content_block_delta', {
+          index: 0,
+          delta: { type: 'text_delta', text: 'Loaded acme-orders.dc directly into your Editor.' },
+        })
+        writeEv('content_block_stop', { index: 0 })
+        writeEv('message_delta', { delta: { stop_reason: 'end_turn' }, usage: { output_tokens: 15 } })
+        writeEv('message_stop', { type: 'message_stop' })
+        res.end()
+      })
+    })
+    await new Promise<void>((resolve) => uiAnthropicServer.listen(0, '127.0.0.1', resolve))
+    const uiAnthropicPort = (uiAnthropicServer.address() as AddressInfo).port
+    const dcPort = (mockDcServer.address() as AddressInfo).port
+
+    const cfg = loadEnvConfig({
+      DC_UPSTREAM_URL: `http://127.0.0.1:${dcPort}`,
+      ANTHROPIC_API_KEY: FAKE_ANTHROPIC_KEY,
+      ANTHROPIC_BASE_URL: `http://127.0.0.1:${uiAnthropicPort}`,
+    })
+    const reg = createProviderRegistry(cfg, createStructuredObserver(() => {}))
+    const dc = createDcClient(cfg.dcUpstreamUrl)
+    const srv = createAssistantHttpServer({
+      registry: reg,
+      dc,
+      kb: loadKnowledgeBase(),
+      languageCache: new LiveLanguageCache(dc),
+      docStore: new EphemeralDocStore(),
+      maxToolRounds: 4,
+      maxOutputTokens: 1024,
+    })
+    await new Promise<void>((resolve) => srv.listen(0, '127.0.0.1', resolve))
+    const baseUrl = `http://127.0.0.1:${(srv.address() as AddressInfo).port}`
+
+    try {
+      const resp = await fetch(`${baseUrl}/ai/chat`, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${DC_TOKEN}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          model: 'claude-sonnet-4-6',
+          uiBridge: true,
+          turns: [{ role: 'user', text: 'Load acme-orders into the editor.' }],
+        }),
+      })
+      expect(resp.status).toBe(200)
+      const reader = resp.body!.getReader()
+      const decoder = new TextDecoder()
+      let buffer = ''
+      const seen: Array<{ event: string; data: Record<string, unknown> }> = []
+
+      while (true) {
+        const { value, done } = await reader.read()
+        if (done) break
+        buffer += decoder.decode(value, { stream: true })
+        let idx = buffer.indexOf('\n\n')
+        while (idx !== -1) {
+          const frame = buffer.slice(0, idx)
+          buffer = buffer.slice(idx + 2)
+          const lines = frame.split('\n')
+          const event = lines.find((l) => l.startsWith('event: '))?.slice(7) ?? ''
+          const dataLine = lines.find((l) => l.startsWith('data: '))?.slice(6) ?? '{}'
+          if (event) {
+            const data = JSON.parse(dataLine) as Record<string, unknown>
+            seen.push({ event, data })
+            if (event === 'ui_tool_call') {
+              const postRes = await fetch(`${baseUrl}/ai/tool-result`, {
+                method: 'POST',
+                headers: {
+                  Authorization: `Bearer ${DC_TOKEN}`,
+                  'Content-Type': 'application/json',
+                },
+                body: JSON.stringify({
+                  callId: data['callId'],
+                  requestId: data['requestId'],
+                  ok: true,
+                  summary: 'Loaded acme-orders.dc into Editor',
+                  data: { file: 'acme-orders.dc', specificationId: 'AcmeOrders' },
+                }),
+              })
+              expect(postRes.status).toBe(200)
+            }
+          }
+          idx = buffer.indexOf('\n\n')
+        }
+      }
+
+      expect(seen.some((e) => e.event === 'ui_tool_call' && e.data['name'] === 'ui_load_example')).toBe(true)
+      expect(
+        seen.some((e) => e.event === 'tool_end' && e.data['summary'] === 'Loaded acme-orders.dc into Editor'),
+      ).toBe(true)
+      expect(
+        seen.some((e) => e.event === 'text_delta' && String(e.data['text']).includes('Loaded acme-orders.dc')),
+      ).toBe(true)
+      expect(seen[seen.length - 1]?.event).toBe('done')
+    } finally {
+      reg.closeAll()
+      await Promise.all([
+        new Promise<void>((r) => srv.close(() => r())),
+        new Promise<void>((r) => uiAnthropicServer.close(() => r())),
+      ])
+    }
   })
 })

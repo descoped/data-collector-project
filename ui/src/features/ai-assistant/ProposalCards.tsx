@@ -10,6 +10,8 @@ import {
   FlaskConical,
   GitCompareArrows,
   KeyRound,
+  Play,
+  Undo2,
 } from 'lucide-react'
 import type {
   AiDryRunFixtureProposal,
@@ -22,11 +24,13 @@ import { Button } from '@/components/ui/button'
 import { sessionStore } from '@/lib/session-store'
 import { aiStore } from './ai-store'
 import { SpecDiffDialog } from './SpecDiffDialog'
+import { uiWorkbenchBridge } from './ui-workbench-bridge'
 
 function SpecEditCard({ proposal }: { proposal: AiSpecEditProposal }) {
   const navigate = useNavigate()
   const [diffOpen, setDiffOpen] = React.useState(false)
-  const [applied, setApplied] = React.useState(false)
+  const [applied, setApplied] = React.useState(Boolean(proposal.payload.applied))
+  const [undone, setUndone] = React.useState(false)
   const [copiedKey, setCopiedKey] = React.useState<string | null>(null)
   const { payload } = proposal
 
@@ -38,8 +42,24 @@ function SpecEditCard({ proposal }: { proposal: AiSpecEditProposal }) {
       sessionStore.setEditorDraft({ text: payload.specification, label: payload.title })
       void navigate({ to: '/editor' })
     }
+    setUndone(false)
     setApplied(true)
-    window.setTimeout(() => setApplied(false), 2500)
+    if (!payload.applied) {
+      window.setTimeout(() => setApplied(false), 2500)
+    }
+  }
+
+  const handleUndo = () => {
+    if (payload.previousSpecification === undefined) return
+    const applyFn = aiStore.getApplyEditHandler()
+    if (applyFn) {
+      applyFn(payload.previousSpecification)
+    } else {
+      sessionStore.setEditorDraft({ text: payload.previousSpecification })
+      void navigate({ to: '/editor' })
+    }
+    setApplied(false)
+    setUndone(true)
   }
 
   const handleCopyProperty = (line: string, key: string) => {
@@ -132,19 +152,26 @@ function SpecEditCard({ proposal }: { proposal: AiSpecEditProposal }) {
       <div className="flex flex-wrap items-center gap-2 pt-0.5">
         <Button type="button" variant="outline" size="sm" onClick={() => setDiffOpen(true)}>
           <GitCompareArrows className="h-3.5 w-3.5" aria-hidden="true" />
-          <span>Preview diff</span>
+          <span>{payload.applied ? 'View diff' : 'Preview diff'}</span>
         </Button>
-        <Button type="button" size="sm" onClick={handleApply}>
-          <Check className="h-3.5 w-3.5" aria-hidden="true" />
-          <span>{applied ? 'Applied' : 'Apply to editor'}</span>
-        </Button>
+        {payload.applied && !undone && payload.previousSpecification !== undefined ? (
+          <Button type="button" variant="outline" size="sm" onClick={handleUndo}>
+            <Undo2 className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>Undo edit</span>
+          </Button>
+        ) : (
+          <Button type="button" size="sm" onClick={handleApply}>
+            <Check className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>{applied ? 'Applied' : undone ? 'Re-apply to editor' : 'Apply to editor'}</span>
+          </Button>
+        )}
       </div>
 
       <SpecDiffDialog
         open={diffOpen}
         onOpenChange={setDiffOpen}
         title={payload.title}
-        original={sessionStore.getEditorDraft().text}
+        original={payload.previousSpecification ?? sessionStore.getEditorDraft().text}
         modified={payload.specification}
         onApply={handleApply}
       />
@@ -197,10 +224,22 @@ function DryRunFixtureCard({ proposal }: { proposal: AiDryRunFixtureProposal }) 
 
 function ActionProposalCard({ proposal }: { proposal: AiUiActionProposal }) {
   const navigate = useNavigate()
+  const [starting, setStarting] = React.useState(false)
+  const [started, setStarted] = React.useState(false)
   const { payload } = proposal
 
-  const handleNavigate = () => {
+  const handleAction = async () => {
     switch (payload.action) {
+      case 'confirm_start_task': {
+        setStarting(true)
+        try {
+          const ok = await uiWorkbenchBridge.submitStartTask()
+          if (ok) setStarted(true)
+        } finally {
+          setStarting(false)
+        }
+        break
+      }
       case 'start_test_run': {
         const current = sessionStore.getEditorDraft()
         sessionStore.setEditorDraft({
@@ -224,12 +263,21 @@ function ActionProposalCard({ proposal }: { proposal: AiUiActionProposal }) {
     }
   }
 
+  const isConfirmStart = payload.action === 'confirm_start_task'
+
   return (
     <div className="space-y-2 rounded-lg border border-border bg-card p-3">
       <p className="text-xs text-muted-foreground">{payload.reason}</p>
-      <Button type="button" variant="outline" size="sm" onClick={handleNavigate}>
-        <span>{payload.label}</span>
-        <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+      <Button
+        type="button"
+        variant={isConfirmStart ? 'default' : 'outline'}
+        size="sm"
+        disabled={starting || started}
+        onClick={() => void handleAction()}
+      >
+        {isConfirmStart ? <Play className="h-3.5 w-3.5" aria-hidden="true" /> : null}
+        <span>{started ? 'Task submitted' : starting ? 'Starting...' : payload.label}</span>
+        {!isConfirmStart ? <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" /> : null}
       </Button>
     </div>
   )

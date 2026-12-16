@@ -65,6 +65,22 @@ export const SpecEditor = React.forwardRef<SpecEditorHandle, SpecEditorProps>(fu
         onChange(nextText)
         textareaRef.current?.focus()
       },
+      getSelectionInfo() {
+        if (!usePlainTextarea && monacoRef.current) {
+          return monacoRef.current.getSelectionInfo()
+        }
+        const el = textareaRef.current
+        if (!el) return null
+        const start = el.selectionStart ?? 0
+        const end = el.selectionEnd ?? start
+        const prefix = value.slice(0, start)
+        const lines = prefix.split('\n')
+        return {
+          line: lines.length,
+          column: (lines[lines.length - 1]?.length ?? 0) + 1,
+          selectedText: end > start ? value.slice(start, end).slice(0, 4000) : '',
+        }
+      },
     }),
     [usePlainTextarea, value, onChange],
   )

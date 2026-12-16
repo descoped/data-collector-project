@@ -8,6 +8,7 @@
 !ui/ai-assistant/src/**
 ui/ai-assistant/src/generated/**
 !claude-plugin/dc/skills/**
+!docs/glossary.md
 !docs/language/**
 !docs/extensions/**
 !docs/user/**

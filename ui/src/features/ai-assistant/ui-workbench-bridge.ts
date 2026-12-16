@@ -1,0 +1,516 @@
+import type { DryRunResult, TaskSettingsParams } from '@/api/types'
+import { ACME_GALLERY } from '@/generated/acme-gallery'
+import { sessionStore } from '@/lib/session-store'
+import { parseSpecification } from '@/lib/spec-parser'
+import { aiStore } from './ai-store'
+
+/**
+ * Strictly in-memory imperative bridge ("arms and hands") allowing the AI Assistant
+ * to read live Operator UI workbench state and drive Editor, Dry Run, Start Task,
+ * Session Library, and Router navigation directly.
+ *
+ * Security invariants:
+ * - Never touches browser storage (localStorage, sessionStorage, cookies).
+ * - Never executes destructive server operations (Stop task, Clear block, Recover).
+ * - Starting a task always goes through explicit 1-click operator confirmation.
+ */
+
+export interface EditorSelectionInfo {
+  readonly line: number
+  readonly column: number
+  readonly selectedText: string
+}
+
+export interface EditorController {
+  applyEdit: (nextSpec: string) => void
+  revealPosition: (line: number, column?: number) => void
+  getSelectionInfo: () => EditorSelectionInfo | null
+  setActiveTab: (tab: 'start' | 'dry-run') => void
+  getActiveTab: () => 'start' | 'dry-run'
+  triggerValidate: (specText: string) => void
+}
+
+export interface DryRunStateSnapshot {
+  readonly selectedFunction: string
+  readonly selectedAnswerId: string
+  readonly status: string
+  readonly headers: string
+  readonly bodyPreview: string
+  readonly bodyLength: number
+  readonly arguments: Record<string, string>
+  readonly parameters: Record<string, string>
+  readonly refusalReason: string | null
+  readonly serverError: string | null
+  readonly lastResultSummary: string | null
+}
+
+export interface DryRunCommandInput {
+  readonly functionName?: string
+  readonly savedAnswerId?: string
+  readonly status?: number
+  readonly headers?: Record<string, string>
+  readonly body?: string
+  readonly arguments?: Record<string, string>
+  readonly parameters?: Record<string, string>
+  readonly run: boolean
+}
+
+export interface DryRunCommandOutcome {
+  readonly ok: boolean
+  readonly summary: string
+  readonly result?: DryRunResult | null
+  readonly error?: string | null
+}
+
+export interface DryRunController {
+  getState: () => DryRunStateSnapshot
+  configureAndRun: (input: DryRunCommandInput) => Promise<DryRunCommandOutcome>
+}
+
+export interface StartTaskStateSnapshot {
+  readonly limit: string
+  readonly readAhead: string
+  readonly debug: boolean
+  readonly previous: string
+  readonly parameters: Record<string, string>
+  readonly outcomeKind: string
+}
+
+export interface StartTaskController {
+  getState: () => StartTaskStateSnapshot
+  configure: (settings: TaskSettingsParams) => void
+  submit: () => Promise<void>
+}
+
+export interface UiToolResult {
+  readonly ok: boolean
+  readonly summary: string
+  readonly data?: unknown
+}
+
+export type WorkbenchNavigateFn = (opts: {
+  to: string
+  params?: Record<string, string>
+  search?: Record<string, string | undefined>
+}) => void | Promise<void>
+
+export interface WorkbenchRouterSnapshot {
+  readonly pathname: string
+  readonly search: Record<string, unknown>
+}
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => window.setTimeout(resolve, ms))
+}
+
+function strArg(input: Record<string, unknown>, key: string): string | undefined {
+  const val = input[key]
+  return typeof val === 'string' && val.trim().length > 0 ? val : undefined
+}
+
+function intArg(input: Record<string, unknown>, key: string): number | undefined {
+  const val = input[key]
+  return typeof val === 'number' && Number.isFinite(val) ? Math.trunc(val) : undefined
+}
+
+function parseJsonStringRecord(raw: string | undefined): Record<string, string> | undefined {
+  if (!raw) return undefined
+  const parsed: unknown = JSON.parse(raw)
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    throw new Error('Expected a JSON object string')
+  }
+  const out: Record<string, string> = {}
+  for (const [k, v] of Object.entries(parsed as Record<string, unknown>)) {
+    if (v !== undefined && v !== null) {
+      out[k] = String(v)
+    }
+  }
+  return out
+}
+
+class UiWorkbenchBridge {
+  private editorCtrl: EditorController | null = null
+  private dryRunCtrl: DryRunController | null = null
+  private startTaskCtrl: StartTaskController | null = null
+  private navigateFn: WorkbenchNavigateFn | null = null
+  private getRouteFn: (() => WorkbenchRouterSnapshot) | null = null
+
+  registerRouter(navigate: WorkbenchNavigateFn, getRoute: () => WorkbenchRouterSnapshot): () => void {
+    this.navigateFn = navigate
+    this.getRouteFn = getRoute
+    return () => {
+      if (this.navigateFn === navigate) {
+        this.navigateFn = null
+        this.getRouteFn = null
+      }
+    }
+  }
+
+  registerEditor(ctrl: EditorController): () => void {
+    this.editorCtrl = ctrl
+    return () => {
+      if (this.editorCtrl === ctrl) this.editorCtrl = null
+    }
+  }
+
+  registerDryRun(ctrl: DryRunController): () => void {
+    this.dryRunCtrl = ctrl
+    return () => {
+      if (this.dryRunCtrl === ctrl) this.dryRunCtrl = null
+    }
+  }
+
+  registerStartTask(ctrl: StartTaskController): () => void {
+    this.startTaskCtrl = ctrl
+    return () => {
+      if (this.startTaskCtrl === ctrl) this.startTaskCtrl = null
+    }
+  }
+
+  private async waitFor<T>(getter: () => T | null, timeoutMs = 1_500): Promise<T | null> {
+    const first = getter()
+    if (first) return first
+    const deadline = Date.now() + timeoutMs
+    while (Date.now() < deadline) {
+      await sleep(30)
+      const val = getter()
+      if (val) return val
+    }
+    return getter()
+  }
+
+  private async ensureEditorMounted(): Promise<EditorController | null> {
+    if (!this.editorCtrl && this.navigateFn) {
+      await this.navigateFn({ to: '/editor' })
+    }
+    return this.waitFor(() => this.editorCtrl)
+  }
+
+  async submitStartTask(): Promise<boolean> {
+    const editor = await this.ensureEditorMounted()
+    if (!editor) return false
+    editor.setActiveTab('start')
+    const startCtrl = await this.waitFor(() => this.startTaskCtrl)
+    if (!startCtrl) return false
+    await startCtrl.submit()
+    return true
+  }
+
+  async executeToolCall(name: string, input: Record<string, unknown>): Promise<UiToolResult> {
+    try {
+      switch (name) {
+        case 'ui_read_state': {
+          const route = this.getRouteFn?.() ?? { pathname: '/unknown', search: {} }
+          const draft = sessionStore.getEditorDraft()
+          const parsed = parseSpecification(draft.text)
+          const aiState = aiStore.getState()
+          const selection = this.editorCtrl?.getSelectionInfo() ?? null
+          const activeTab = this.editorCtrl?.getActiveTab() ?? null
+          const dryRun = this.dryRunCtrl?.getState() ?? null
+          const startTask = this.startTaskCtrl?.getState() ?? null
+          const savedDrafts = sessionStore.listSavedSpecs().map((s) => ({
+            id: s.id,
+            name: s.name,
+            lineCount: s.text.split('\n').length,
+          }))
+
+          return {
+            ok: true,
+            summary: `Read UI state (${route.pathname.replace(/^\/ui/, '') || '/'})`,
+            data: {
+              route: route.pathname.replace(/^\/ui/, '') || '/',
+              search: route.search,
+              editor: {
+                mounted: Boolean(this.editorCtrl),
+                label: draft.label,
+                specificationId: parsed.specificationId,
+                topic: parsed.topic,
+                uses: parsed.uses,
+                functions: parsed.functions.map((f) => ({ id: f.id, kind: f.kind, params: f.params })),
+                parameters: parsed.parameters,
+                lineCount: draft.text ? draft.text.split('\n').length : 0,
+                text: draft.text.slice(0, 32_000),
+                selection,
+                activeTab,
+                diagnostics: aiState.editorDiagnostics,
+                savedAnswers: draft.savedAnswers.map((a) => ({
+                  id: a.id,
+                  label: a.label,
+                  path: a.path,
+                  status: a.status,
+                  contentType: a.contentType,
+                })),
+              },
+              dryRun,
+              startTask,
+              savedDrafts,
+              acmeGalleryIds: ACME_GALLERY.map((e) => ({ id: e.id, mode: e.mode, title: e.title })),
+            },
+          }
+        }
+
+        case 'ui_navigate': {
+          const route = strArg(input, 'route')
+          if (!route || !this.navigateFn) {
+            return { ok: false, summary: 'Could not navigate UI', data: { error: 'route or router unavailable' } }
+          }
+          if (route === '/tasks/$taskId') {
+            const taskId = strArg(input, 'task_id')
+            if (!taskId) {
+              return { ok: false, summary: 'Missing task_id for /tasks/$taskId', data: { error: 'task_id is required' } }
+            }
+            await this.navigateFn({ to: '/tasks/$taskId', params: { taskId } })
+            return { ok: true, summary: `Opened task ${taskId}`, data: { route: `/tasks/${taskId}` } }
+          }
+          if (route === '/language') {
+            const search: Record<string, string | undefined> = {}
+            const feature = strArg(input, 'feature')
+            const version = strArg(input, 'version')
+            const code = strArg(input, 'code')
+            if (feature) search.feature = feature
+            if (version) search.version = version
+            if (code) search.code = code
+            await this.navigateFn({ to: '/language', search })
+            const label = code ? `Language (${code})` : feature ? `Language (${feature})` : 'Language reference'
+            return { ok: true, summary: `Navigated to ${label}`, data: { route, search } }
+          }
+          await this.navigateFn({ to: route })
+          return { ok: true, summary: `Navigated to ${route}`, data: { route } }
+        }
+
+        case 'ui_write_editor': {
+          const specification = typeof input['specification'] === 'string' ? input['specification'] : ''
+          const label = strArg(input, 'label')
+          if (!specification.trim()) {
+            return { ok: false, summary: 'Empty specification', data: { error: 'specification is required' } }
+          }
+          const previousSpecification = sessionStore.getEditorDraft().text
+          const editor = await this.ensureEditorMounted()
+          if (label) {
+            sessionStore.setEditorDraft({ label })
+          }
+          if (editor) {
+            editor.applyEdit(specification)
+            editor.triggerValidate(specification)
+          } else {
+            sessionStore.setEditorDraft({ text: specification, ...(label ? { label } : {}) })
+          }
+          const parsed = parseSpecification(specification)
+          return {
+            ok: true,
+            summary: `Updated Editor (${parsed.specificationId ?? label ?? 'specification'})`,
+            data: {
+              applied: true,
+              previousSpecification,
+              label: label ?? sessionStore.getEditorDraft().label,
+              specificationId: parsed.specificationId,
+              topic: parsed.topic,
+              lineCount: specification.split('\n').length,
+              functions: parsed.functions.map((f) => ({ id: f.id, kind: f.kind })),
+            },
+          }
+        }
+
+        case 'ui_reveal_line': {
+          const line = intArg(input, 'line')
+          const column = intArg(input, 'column') ?? 1
+          if (!line || line < 1) {
+            return { ok: false, summary: 'Invalid line number', data: { error: 'line must be >= 1' } }
+          }
+          const editor = await this.ensureEditorMounted()
+          if (!editor) {
+            return { ok: false, summary: 'Editor not mounted', data: { error: 'Could not open Editor' } }
+          }
+          editor.revealPosition(line, column)
+          return { ok: true, summary: `Jumped to line ${line}:${column}`, data: { line, column } }
+        }
+
+        case 'ui_load_example': {
+          const rawName = strArg(input, 'name')
+          if (!rawName) {
+            return { ok: false, summary: 'Missing example name', data: { error: 'name is required' } }
+          }
+          const needle = rawName.trim().toLowerCase().replace(/\.dc$/, '')
+          const match =
+            ACME_GALLERY.find((e) => e.id.toLowerCase() === needle || e.file.toLowerCase() === `${needle}.dc`) ??
+            ACME_GALLERY.find(
+              (e) =>
+                e.id.toLowerCase().includes(needle) ||
+                e.specificationId.toLowerCase() === needle ||
+                e.title.toLowerCase().includes(needle),
+            )
+          if (!match) {
+            return {
+              ok: false,
+              summary: `Acme example "${rawName}" not found`,
+              data: { available: ACME_GALLERY.map((e) => e.id) },
+            }
+          }
+          sessionStore.loadIntoEditor({
+            text: match.text,
+            label: match.id,
+            resumeNotice: null,
+            settings: {},
+            defaultFunction: match.defaultFunction,
+            defaultArguments: match.defaultArguments,
+            savedAnswers: match.savedAnswers,
+          })
+          const editor = await this.ensureEditorMounted()
+          editor?.triggerValidate(match.text)
+          return {
+            ok: true,
+            summary: `Loaded ${match.file} into Editor`,
+            data: {
+              id: match.id,
+              file: match.file,
+              specificationId: match.specificationId,
+              defaultFunction: match.defaultFunction,
+              defaultArguments: match.defaultArguments,
+              savedAnswers: match.savedAnswers.map((a) => ({
+                id: a.id,
+                label: a.label,
+                status: a.status,
+                contentType: a.contentType,
+              })),
+            },
+          }
+        }
+
+        case 'ui_manage_drafts': {
+          const action = strArg(input, 'action')
+          const name = strArg(input, 'name')
+          if (action === 'list') {
+            const list = sessionStore.listSavedSpecs().map((s) => ({
+              id: s.id,
+              name: s.name,
+              lineCount: s.text.split('\n').length,
+            }))
+            return { ok: true, summary: `${list.length} saved session draft${list.length === 1 ? '' : 's'}`, data: { drafts: list } }
+          }
+          if (action === 'save') {
+            const draft = sessionStore.getEditorDraft()
+            if (!draft.text.trim()) {
+              return { ok: false, summary: 'Editor is empty — nothing to save', data: { error: 'Editor is empty' } }
+            }
+            const parsed = parseSpecification(draft.text)
+            const saved = sessionStore.saveSpec(name ?? parsed.specificationId ?? draft.label, draft.text)
+            return { ok: true, summary: `Saved draft "${saved.name}"`, data: { id: saved.id, name: saved.name } }
+          }
+          if (action === 'open') {
+            if (!name) {
+              return { ok: false, summary: 'Missing draft name', data: { error: 'name is required for open' } }
+            }
+            const needle = name.toLowerCase()
+            const found =
+              sessionStore.listSavedSpecs().find((s) => s.name.toLowerCase() === needle) ??
+              sessionStore.listSavedSpecs().find((s) => s.name.toLowerCase().includes(needle))
+            if (!found) {
+              return {
+                ok: false,
+                summary: `Draft "${name}" not found`,
+                data: { available: sessionStore.listSavedSpecs().map((s) => s.name) },
+              }
+            }
+            sessionStore.loadIntoEditor({ text: found.text, label: found.name })
+            const editor = await this.ensureEditorMounted()
+            editor?.triggerValidate(found.text)
+            return { ok: true, summary: `Opened draft "${found.name}"`, data: { id: found.id, name: found.name } }
+          }
+          return { ok: false, summary: `Unsupported draft action "${String(action)}"` }
+        }
+
+        case 'ui_dry_run': {
+          const editor = await this.ensureEditorMounted()
+          if (!editor) {
+            return { ok: false, summary: 'Could not open Editor for Dry Run', data: { error: 'Editor not mounted' } }
+          }
+          editor.setActiveTab('dry-run')
+          const dryRun = await this.waitFor(() => this.dryRunCtrl)
+          if (!dryRun) {
+            return { ok: false, summary: 'Dry Run panel did not mount', data: { error: 'Dry Run panel unavailable' } }
+          }
+
+          const headers = parseJsonStringRecord(strArg(input, 'headers_json'))
+          const args = parseJsonStringRecord(strArg(input, 'arguments_json'))
+          const params = parseJsonStringRecord(strArg(input, 'parameters_json'))
+          const shouldRun = input['run'] !== false
+
+          const outcome = await dryRun.configureAndRun({
+            functionName: strArg(input, 'function_name'),
+            savedAnswerId: strArg(input, 'saved_answer_id'),
+            status: intArg(input, 'status'),
+            headers,
+            body: typeof input['body'] === 'string' ? input['body'] : undefined,
+            arguments: args,
+            parameters: params,
+            run: shouldRun,
+          })
+
+          return {
+            ok: outcome.ok,
+            summary: outcome.summary,
+            data: {
+              ok: outcome.ok,
+              error: outcome.error ?? null,
+              result: outcome.result ?? null,
+            },
+          }
+        }
+
+        case 'ui_configure_task': {
+          const editor = await this.ensureEditorMounted()
+          if (!editor) {
+            return { ok: false, summary: 'Could not open Editor for Start Task', data: { error: 'Editor not mounted' } }
+          }
+          editor.setActiveTab('start')
+          const startCtrl = await this.waitFor(() => this.startTaskCtrl)
+
+          const limit = intArg(input, 'limit')
+          const readAhead = intArg(input, 'read_ahead')
+          const debug = typeof input['debug'] === 'boolean' ? input['debug'] : undefined
+          const previous = strArg(input, 'previous')
+          const parameters = parseJsonStringRecord(strArg(input, 'parameters_json'))
+
+          const current = sessionStore.getEditorDraft()
+          const nextSettings: TaskSettingsParams = {
+            ...current.settings,
+            ...(limit !== undefined ? { limit } : {}),
+            ...(readAhead !== undefined ? { 'read-ahead': readAhead } : {}),
+            ...(debug !== undefined ? { debug } : {}),
+            ...(previous !== undefined ? { previous } : {}),
+            ...(parameters ? { parameters: { ...(current.settings.parameters ?? {}), ...parameters } } : {}),
+          }
+          sessionStore.setEditorDraft({ settings: nextSettings })
+          startCtrl?.configure(nextSettings)
+
+          const parsed = parseSpecification(current.text)
+          const summaryBits = [
+            limit !== undefined ? `limit=${limit}` : null,
+            readAhead !== undefined ? `read-ahead=${readAhead}` : null,
+            debug ? 'debug=true' : null,
+            previous ? `previous=${previous}` : null,
+          ].filter(Boolean)
+          return {
+            ok: true,
+            summary:
+              summaryBits.length > 0
+                ? `Configured Start Task (${summaryBits.join(', ')})`
+                : 'Opened Start Task panel',
+            data: {
+              specificationId: parsed.specificationId,
+              settings: nextSettings,
+            },
+          }
+        }
+
+        default:
+          return { ok: false, summary: `Unknown UI tool "${name}"`, data: { error: `Unknown UI tool ${name}` } }
+      }
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err)
+      return { ok: false, summary: `${name} failed: ${message.slice(0, 80)}`, data: { error: message } }
+    }
+  }
+}
+
+export const uiWorkbenchBridge = new UiWorkbenchBridge()

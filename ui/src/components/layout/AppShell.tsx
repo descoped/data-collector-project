@@ -24,7 +24,7 @@ import { tokenStore } from '@/auth/token-store'
 import { Button } from '@/components/ui/button'
 import { Sheet, SheetContent, SheetDescription, SheetTitle, SheetTrigger } from '@/components/ui/sheet'
 import { StatusBadge } from '@/components/shared/StatusBadge'
-import { AiAssistantDrawer, aiStore, useAiHealthProbe } from '@/features/ai-assistant'
+import { AiAssistantDrawer, aiStore, uiWorkbenchBridge, useAiHealthProbe } from '@/features/ai-assistant'
 import { cn } from '@/lib/cn'
 import { themeManager, type ResolvedTheme } from '@/lib/theme'
 
@@ -82,7 +82,28 @@ function NavList({ currentPath, onNavigate }: { currentPath: string; onNavigate?
 export function AppShell({ children }: { children: React.ReactNode }) {
   const navigate = useNavigate()
   const queryClient = useQueryClient()
-  const pathname = useRouterState({ select: (s) => s.location.pathname })
+  const location = useRouterState({ select: (s) => s.location })
+  const pathname = location.pathname
+  const locationRef = React.useRef(location)
+
+  React.useEffect(() => {
+    locationRef.current = location
+  }, [location])
+
+  React.useEffect(() => {
+    return uiWorkbenchBridge.registerRouter(
+      (opts) =>
+        navigate({
+          to: opts.to as never,
+          ...(opts.params ? { params: opts.params as never } : {}),
+          ...(opts.search ? { search: opts.search as never } : {}),
+        }),
+      () => ({
+        pathname: locationRef.current.pathname,
+        search: (locationRef.current.search ?? {}) as Record<string, unknown>,
+      }),
+    )
+  }, [navigate])
   const [mobileOpen, setMobileOpen] = React.useState(false)
   const [resolvedTheme, setResolvedTheme] = React.useState<ResolvedTheme>(() => themeManager.getResolved())
 

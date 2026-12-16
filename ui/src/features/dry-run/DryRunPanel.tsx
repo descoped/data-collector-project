@@ -7,6 +7,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
 import { Textarea } from '@/components/ui/textarea'
+import { uiWorkbenchBridge, type DryRunCommandInput, type DryRunCommandOutcome } from '@/features/ai-assistant/ui-workbench-bridge'
 import type { AcmeSavedAnswer } from '@/generated/acme-gallery'
 import { getDryRunRefusalReason, type ParsedFunction, type ParsedSpecification } from '@/lib/spec-parser'
 import { DryRunDiagnosticsList, DryRunResultView } from './DryRunResultView'
@@ -128,15 +129,18 @@ export function DryRunPanel({
       ? form
       : makeInitialDryRunState(savedAnswers, defaultArguments)
 
-  const updateForm = (updater: (current: DryRunFormState) => DryRunFormState) => {
-    setForm((prev) => {
-      const base =
-        prev.sourceAnswers === savedAnswers && prev.sourceDefaultArgs === defaultArguments
-          ? prev
-          : makeInitialDryRunState(savedAnswers, defaultArguments)
-      return updater(base)
-    })
-  }
+  const updateForm = React.useCallback(
+    (updater: (current: DryRunFormState) => DryRunFormState) => {
+      setForm((prev) => {
+        const base =
+          prev.sourceAnswers === savedAnswers && prev.sourceDefaultArgs === defaultArguments
+            ? prev
+            : makeInitialDryRunState(savedAnswers, defaultArguments)
+        return updater(base)
+      })
+    },
+    [savedAnswers, defaultArguments],
+  )
 
   // Derive active function cleanly without effects
   const selectedFunctionId =
@@ -181,80 +185,233 @@ export function DryRunPanel({
     }))
   }
 
-  const handleRun = async (event: React.FormEvent) => {
-    event.preventDefault()
-    if (refusalReason || !selectedFunctionId) return
-
-    setRunning(true)
-    updateForm((curr) => ({
-      ...curr,
-      result: null,
-      serverError: null,
-      errorDiagnostics: [],
-    }))
-
-    const parsedStatus = /^\d{3}$/.test(activeForm.statusText.trim())
-      ? Number(activeForm.statusText.trim())
-      : 200
-    const headers = parseHeadersText(activeForm.headersText)
-
-    const responseInput: DryRunRequestBody['response'] = {
-      status: parsedStatus,
-      ...(Object.keys(headers).length > 0 ? { headers } : {}),
-      ...(activeForm.useBase64
-        ? { bodyBase64: activeForm.bodyText }
-        : { body: activeForm.bodyText }),
-    }
-
-    const parametersPayload: Record<string, string | number | boolean> = {}
-    for (const param of parsed.parameters) {
-      const val = activeForm.paramOverrides[param.name] ?? param.defaultValue
-      if (val !== undefined && val !== '') {
-        parametersPayload[param.name] = coerceScalarValue(val)
-      }
-    }
-
-    const argumentsPayload: Record<string, string | number | boolean | null> = {}
-    for (const name of expectedArgNames) {
-      const val = effectiveArgs[name]
-      if (val !== undefined && val.trim() !== '') {
-        argumentsPayload[name] = coerceScalarValue(val)
-      }
-    }
-
-    const body: DryRunRequestBody = {
-      specification: text,
-      response: responseInput,
-      ...(Object.keys(parametersPayload).length > 0 ? { parameters: parametersPayload } : {}),
-      ...(Object.keys(argumentsPayload).length > 0 ? { arguments: argumentsPayload } : {}),
-    }
-
-    try {
-      const res = await dryRunSpecification(selectedFunctionId, body)
-      updateForm((curr) => ({ ...curr, result: res }))
-    } catch (error) {
-      if (error instanceof DcApiError) {
-        if (error.kind === 'diagnostics' && error.diagnostics.length > 0) {
-          updateForm((curr) => ({
-            ...curr,
-            errorDiagnostics: error.diagnostics,
-            serverError: 'The specification has errors that prevent dry run.',
-          }))
-        } else {
-          updateForm((curr) => ({
-            ...curr,
-            serverError: error.serverMessage ?? error.message,
-          }))
+  const executeDryRunWithState = React.useCallback(
+    async (
+      targetFnId: string,
+      stateToRun: DryRunFormState,
+    ): Promise<DryRunCommandOutcome> => {
+      const targetFn = parsed.functions.find((f) => f.id === targetFnId)
+      const argNames = getExpectedArgNames(targetFn)
+      const resolvedArgs: Record<string, string> = {}
+      for (const name of argNames) {
+        const val = stateToRun.argOverrides[name]
+        if (val !== undefined) {
+          resolvedArgs[name] = val
+        } else if (
+          targetFn?.kind === 'feed' &&
+          targetFn.startPagingVar === name &&
+          targetFn.startPagingDefault
+        ) {
+          resolvedArgs[name] = targetFn.startPagingDefault
         }
-      } else {
+      }
+
+      const refusal = getDryRunRefusalReason(parsed, targetFnId || null, resolvedArgs)
+      if (refusal || !targetFnId) {
+        const msg = refusal ?? 'No function available to dry-run.'
+        return { ok: false, summary: msg, error: msg }
+      }
+
+      setRunning(true)
+      updateForm((curr) => ({
+        ...curr,
+        result: null,
+        serverError: null,
+        errorDiagnostics: [],
+      }))
+
+      const parsedStatus = /^\d{3}$/.test(stateToRun.statusText.trim())
+        ? Number(stateToRun.statusText.trim())
+        : 200
+      const headers = parseHeadersText(stateToRun.headersText)
+
+      const responseInput: DryRunRequestBody['response'] = {
+        status: parsedStatus,
+        ...(Object.keys(headers).length > 0 ? { headers } : {}),
+        ...(stateToRun.useBase64
+          ? { bodyBase64: stateToRun.bodyText }
+          : { body: stateToRun.bodyText }),
+      }
+
+      const parametersPayload: Record<string, string | number | boolean> = {}
+      for (const param of parsed.parameters) {
+        const val = stateToRun.paramOverrides[param.name] ?? param.defaultValue
+        if (val !== undefined && val !== '') {
+          parametersPayload[param.name] = coerceScalarValue(val)
+        }
+      }
+
+      const argumentsPayload: Record<string, string | number | boolean | null> = {}
+      for (const name of argNames) {
+        const val = resolvedArgs[name]
+        if (val !== undefined && val.trim() !== '') {
+          argumentsPayload[name] = coerceScalarValue(val)
+        }
+      }
+
+      const body: DryRunRequestBody = {
+        specification: text,
+        response: responseInput,
+        ...(Object.keys(parametersPayload).length > 0 ? { parameters: parametersPayload } : {}),
+        ...(Object.keys(argumentsPayload).length > 0 ? { arguments: argumentsPayload } : {}),
+      }
+
+      try {
+        const res = await dryRunSpecification(targetFnId, body)
+        updateForm((curr) => ({ ...curr, result: res }))
+        const itemCount = Array.isArray(res.items) ? res.items.length : 0
+        const failure = typeof res.failure === 'string' && res.failure ? res.failure : null
+        return {
+          ok: !failure,
+          summary: failure
+            ? `Dry run '${targetFnId}' failed: ${failure.slice(0, 80)}`
+            : `Dry run '${targetFnId}': ${itemCount} item${itemCount === 1 ? '' : 's'}${res.next !== undefined && res.next !== null ? `, next=${JSON.stringify(res.next)}` : ''}`,
+          result: res,
+          error: failure,
+        }
+      } catch (error) {
+        if (error instanceof DcApiError) {
+          if (error.kind === 'diagnostics' && error.diagnostics.length > 0) {
+            const msg = 'The specification has errors that prevent dry run.'
+            updateForm((curr) => ({
+              ...curr,
+              errorDiagnostics: error.diagnostics,
+              serverError: msg,
+            }))
+            return { ok: false, summary: msg, error: msg }
+          }
+          const msg = error.serverMessage ?? error.message
+          updateForm((curr) => ({
+            ...curr,
+            serverError: msg,
+          }))
+          return { ok: false, summary: msg, error: msg }
+        }
+        const msg = 'Dry run failed. Check that dc is reachable and try again.'
         updateForm((curr) => ({
           ...curr,
-          serverError: 'Dry run failed. Check that dc is reachable and try again.',
+          serverError: msg,
         }))
+        return { ok: false, summary: msg, error: msg }
+      } finally {
+        setRunning(false)
       }
-    } finally {
-      setRunning(false)
+    },
+    [parsed, text, updateForm],
+  )
+
+  const liveSnapshotRef = React.useRef({
+    activeForm,
+    selectedFunctionId,
+    effectiveArgs,
+    refusalReason,
+    savedAnswers,
+    parsed,
+  })
+
+  React.useEffect(() => {
+    liveSnapshotRef.current = {
+      activeForm,
+      selectedFunctionId,
+      effectiveArgs,
+      refusalReason,
+      savedAnswers,
+      parsed,
     }
+  }, [activeForm, selectedFunctionId, effectiveArgs, refusalReason, savedAnswers, parsed])
+
+  React.useEffect(() => {
+    return uiWorkbenchBridge.registerDryRun({
+      getState: () => {
+        const snap = liveSnapshotRef.current
+        const res = snap.activeForm.result
+        const lastResultSummary = res
+          ? `items=${Array.isArray(res.items) ? res.items.length : 0}, next=${JSON.stringify(res.next ?? null)}${res.failure ? `, failure=${res.failure}` : ''}`
+          : null
+        return {
+          selectedFunction: snap.selectedFunctionId,
+          selectedAnswerId: snap.activeForm.selectedAnswerId,
+          status: snap.activeForm.statusText,
+          headers: snap.activeForm.headersText,
+          bodyPreview: snap.activeForm.bodyText.slice(0, 2000),
+          bodyLength: snap.activeForm.bodyText.length,
+          arguments: snap.effectiveArgs,
+          parameters: snap.activeForm.paramOverrides,
+          refusalReason: snap.refusalReason,
+          serverError: snap.activeForm.serverError,
+          lastResultSummary,
+        }
+      },
+      configureAndRun: async (cmd: DryRunCommandInput): Promise<DryRunCommandOutcome> => {
+        const snap = liveSnapshotRef.current
+        let nextState: DryRunFormState = { ...snap.activeForm }
+
+        if (cmd.savedAnswerId) {
+          const needle = cmd.savedAnswerId.toLowerCase()
+          const matched =
+            snap.savedAnswers.find((a) => a.id.toLowerCase() === needle) ??
+            snap.savedAnswers.find(
+              (a) => a.label.toLowerCase().includes(needle) || a.path.toLowerCase().includes(needle),
+            )
+          if (matched) {
+            nextState = {
+              ...nextState,
+              selectedAnswerId: matched.id,
+              statusText: String(matched.status),
+              headersText: `Content-Type: ${matched.contentType}`,
+              bodyText: matched.body,
+              useBase64: false,
+            }
+          }
+        }
+
+        const nextFnId =
+          cmd.functionName && snap.parsed.functions.some((f) => f.id === cmd.functionName)
+            ? cmd.functionName
+            : snap.selectedFunctionId
+
+        if (cmd.functionName) {
+          nextState = { ...nextState, selectedFunctionId: nextFnId }
+        }
+        if (cmd.status !== undefined) {
+          nextState = { ...nextState, statusText: String(cmd.status) }
+        }
+        if (cmd.headers) {
+          const lines = Object.entries(cmd.headers).map(([k, v]) => `${k}: ${v}`)
+          nextState = { ...nextState, headersText: lines.join('\n') }
+        }
+        if (cmd.body !== undefined) {
+          nextState = { ...nextState, bodyText: cmd.body, useBase64: false }
+        }
+        if (cmd.arguments) {
+          nextState = {
+            ...nextState,
+            argOverrides: { ...nextState.argOverrides, ...cmd.arguments },
+          }
+        }
+        if (cmd.parameters) {
+          nextState = {
+            ...nextState,
+            paramOverrides: { ...nextState.paramOverrides, ...cmd.parameters },
+          }
+        }
+
+        setForm(nextState)
+
+        if (!cmd.run) {
+          return {
+            ok: true,
+            summary: `Configured Dry Run form for '${nextFnId}'`,
+          }
+        }
+        return executeDryRunWithState(nextFnId, nextState)
+      },
+    })
+  }, [executeDryRunWithState])
+
+  const handleRun = async (event: React.FormEvent) => {
+    event.preventDefault()
+    await executeDryRunWithState(selectedFunctionId, activeForm)
   }
 
   return (

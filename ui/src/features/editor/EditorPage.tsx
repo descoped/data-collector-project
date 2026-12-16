@@ -6,7 +6,7 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { DryRunPanel } from '@/features/dry-run'
-import { aiStore, useAiAvailability } from '@/features/ai-assistant'
+import { aiStore, uiWorkbenchBridge, useAiAvailability } from '@/features/ai-assistant'
 import type { AcmeGalleryEntry } from '@/generated/acme-gallery'
 import { sessionStore, type EditorDraftState, type SessionSavedSpec } from '@/lib/session-store'
 import { parseSpecification } from '@/lib/spec-parser'
@@ -136,16 +136,38 @@ export function EditorPage({
     aiStore.setEditorDiagnostics(currentDiagnostics)
   }, [currentDiagnostics])
 
+  const activeTabRef = React.useRef<'start' | 'dry-run'>(activeTab)
+
   React.useEffect(() => {
-    aiStore.registerApplyEditHandler((nextSpec) => {
+    activeTabRef.current = activeTab
+  }, [activeTab])
+
+  React.useEffect(() => {
+    const apply = (nextSpec: string) => {
       if (editorRef.current) {
         editorRef.current.applyEdit(nextSpec)
       } else {
         sessionStore.setEditorDraft({ text: nextSpec })
       }
+    }
+    aiStore.registerApplyEditHandler(apply)
+    const unregisterBridge = uiWorkbenchBridge.registerEditor({
+      applyEdit: apply,
+      revealPosition: (line, column = 1) => {
+        editorRef.current?.revealPosition(line, column)
+      },
+      getSelectionInfo: () => editorRef.current?.getSelectionInfo() ?? null,
+      setActiveTab: (tab) => setActiveTab(tab),
+      getActiveTab: () => activeTabRef.current,
+      triggerValidate: (specText) => {
+        void runValidation(specText)
+      },
     })
-    return () => aiStore.registerApplyEditHandler(null)
-  }, [])
+    return () => {
+      aiStore.registerApplyEditHandler(null)
+      unregisterBridge()
+    }
+  }, [runValidation])
 
   const handleTextChange = (nextText: string) => {
     sessionStore.setEditorDraft({ text: nextText })

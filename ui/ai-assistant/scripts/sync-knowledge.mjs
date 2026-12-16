@@ -103,6 +103,7 @@ function loadSkills() {
     composing: 'claude-plugin/dc/skills/specify/references/composing.md',
     run: 'claude-plugin/dc/skills/run/SKILL.md',
     operate: 'claude-plugin/dc/skills/operate/SKILL.md',
+    start: 'claude-plugin/dc/skills/start/SKILL.md',
   }
   const skills = {}
   for (const [key, relPath] of Object.entries(map)) {
@@ -116,6 +117,7 @@ function loadSkills() {
 
 function loadDocs() {
   const relFiles = [
+    'docs/glossary.md',
     ...listMarkdownFiles('docs/language'),
     ...listMarkdownFiles('docs/extensions'),
     ...listMarkdownFiles('docs/user'),

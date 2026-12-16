@@ -30,6 +30,13 @@ export interface KnowledgeBundle {
 
 export interface KnowledgeBase {
   readonly bundle: KnowledgeBundle
+  listSkills(): readonly string[]
+  getSkill(name: string): {
+    readonly found: boolean
+    readonly name?: string
+    readonly content?: string
+    readonly available?: readonly string[]
+  }
   listDocIds(): readonly string[]
   readDoc(docId: string, heading?: string): {
     readonly found: boolean
@@ -64,6 +71,7 @@ export function loadKnowledgeBase(bundlePath: string = defaultKnowledgePath()): 
 }
 
 export function createKnowledgeBase(bundle: KnowledgeBundle): KnowledgeBase {
+  const skillNames = Object.keys(bundle.skills ?? {}).sort()
   const docIds = Object.keys(bundle.docs).sort()
 
   function resolveDocId(input: string): string | null {
@@ -80,6 +88,25 @@ export function createKnowledgeBase(bundle: KnowledgeBundle): KnowledgeBase {
 
   return {
     bundle,
+
+    listSkills() {
+      return skillNames
+    },
+
+    getSkill(name) {
+      const key = name.trim().toLowerCase()
+      const resolved =
+        skillNames.find((s) => s.toLowerCase() === key) ??
+        (key === 'dcl' ? 'specify' : undefined)
+      if (!resolved || !bundle.skills[resolved]) {
+        return { found: false, available: skillNames }
+      }
+      return {
+        found: true,
+        name: resolved,
+        content: bundle.skills[resolved],
+      }
+    },
 
     listDocIds() {
       return docIds

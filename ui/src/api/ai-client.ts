@@ -36,6 +36,8 @@ export interface AiHealthResponse {
   readonly models: readonly AiModelSummary[]
   readonly defaultModel: string | null
   readonly defaultReasoning: ReasoningEffort
+  readonly skills?: readonly string[]
+  readonly uiBridge?: boolean
   readonly dcCapabilities: {
     readonly draft: boolean
     readonly format: boolean
@@ -63,6 +65,8 @@ export interface AiSpecEditProposal {
   readonly kind: 'spec_edit'
   readonly payload: {
     readonly specification: string
+    readonly previousSpecification?: string
+    readonly applied?: boolean
     readonly title: string
     readonly summary: string
     readonly valid: boolean
@@ -96,7 +100,7 @@ export interface AiDryRunFixtureProposal {
 export interface AiUiActionProposal {
   readonly kind: 'action'
   readonly payload: {
-    readonly action: 'start_test_run' | 'open_limits' | 'open_language' | 'open_draft'
+    readonly action: 'start_test_run' | 'confirm_start_task' | 'open_limits' | 'open_language' | 'open_draft'
     readonly label: string
     readonly reason: string
     readonly target: string
@@ -105,6 +109,14 @@ export interface AiUiActionProposal {
 }
 
 export type AiProposal = AiSpecEditProposal | AiDryRunFixtureProposal | AiUiActionProposal
+
+export interface AiUiToolCallEventData {
+  readonly callId: string
+  readonly requestId: string
+  readonly toolUseId: string
+  readonly name: string
+  readonly input: Record<string, unknown>
+}
 
 export type AiStreamEvent =
   | {
@@ -121,6 +133,7 @@ export type AiStreamEvent =
   | { readonly event: 'thinking_delta'; readonly data: { readonly text: string } }
   | { readonly event: 'text_delta'; readonly data: { readonly text: string } }
   | { readonly event: 'tool_start'; readonly data: { readonly id: string; readonly name: string } }
+  | { readonly event: 'ui_tool_call'; readonly data: AiUiToolCallEventData }
   | {
       readonly event: 'tool_end'
       readonly data: {
@@ -147,8 +160,10 @@ export type AiStreamEvent =
 export interface AiChatPayload {
   readonly model?: string
   readonly reasoning?: ReasoningEffort
+  readonly uiBridge?: boolean
   readonly turns: readonly { readonly role: 'user' | 'assistant'; readonly text: string }[]
   readonly context?: {
+    readonly route?: string
     readonly spec?: string
     readonly specLabel?: string
     readonly diagnostics?: readonly Diagnostic[]
@@ -231,6 +246,8 @@ export async function fetchAiHealth(signal?: AbortSignal): Promise<AiHealthRespo
       models: Array.isArray(data.models) ? data.models : [],
       defaultModel: typeof data.defaultModel === 'string' ? data.defaultModel : null,
       defaultReasoning: data.defaultReasoning ?? 'low',
+      skills: Array.isArray(data.skills) ? data.skills : [],
+      uiBridge: Boolean(data.uiBridge),
       dcCapabilities: data.dcCapabilities ?? { draft: false, format: false, probe: false },
     }
   } catch {
@@ -274,6 +291,29 @@ export async function deleteAiDoc(docId: string, signal?: AbortSignal): Promise<
   await fetch(target.url, {
     method: 'DELETE',
     headers: target.headers,
+    credentials: 'omit',
+    cache: 'no-store',
+    signal,
+  }).catch(() => undefined)
+}
+
+export async function sendAiToolResult(
+  payload: {
+    readonly callId: string
+    readonly requestId: string
+    readonly ok: boolean
+    readonly summary: string
+    readonly data?: unknown
+  },
+  signal?: AbortSignal,
+): Promise<void> {
+  const target = resolveAuthenticatedTarget('/ai/tool-result')
+  if (!target) return
+  target.headers.set('Content-Type', 'application/json')
+  await fetch(target.url, {
+    method: 'POST',
+    headers: target.headers,
+    body: JSON.stringify(payload),
     credentials: 'omit',
     cache: 'no-store',
     signal,

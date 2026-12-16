@@ -23,6 +23,7 @@ RUN node -e "const fs=require('fs'),p=JSON.parse(fs.readFileSync('ui/ai-assistan
 
 # Copy non-secret knowledge sources (never acme-client-secret)
 COPY claude-plugin/dc/skills ./claude-plugin/dc/skills
+COPY docs/glossary.md ./docs/glossary.md
 COPY docs/language ./docs/language
 COPY docs/extensions ./docs/extensions
 COPY docs/user ./docs/user

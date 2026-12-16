@@ -48,6 +48,8 @@ const MOCK_AI_HEALTH = {
   ],
   defaultModel: 'claude-sonnet-4-6',
   defaultReasoning: 'low',
+  skills: ['composing', 'operate', 'run', 'specify', 'start'],
+  uiBridge: true,
   dcCapabilities: { draft: false, format: false, probe: false },
 }
 
@@ -75,6 +77,13 @@ function sseFrame(event: string, data: unknown): string {
 
 test.describe('AI Assistant Co-Pilot drawer (mocked /ai/* sidecar)', () => {
   test.beforeEach(async ({ page }) => {
+    await page.route('**/ui/dev-auth.json', async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ enabled: false }),
+      })
+    })
     await page.route('**/health**', async (route) => {
       await route.fulfill({
         status: 200,
@@ -234,5 +243,66 @@ test.describe('AI Assistant Co-Pilot drawer (mocked /ai/* sidecar)', () => {
 
     const scrollWidth = await page.evaluate(() => document.documentElement.scrollWidth)
     expect(scrollWidth).toBeLessThanOrEqual(390)
+  })
+
+  test('executes live ui_tool_call from SSE to load an Acme example into Editor and posts /ai/tool-result', async ({
+    page,
+  }) => {
+    const toolResults: Array<Record<string, unknown>> = []
+    await page.route('**/ai/tool-result', async (route) => {
+      const payload = route.request().postDataJSON() as Record<string, unknown>
+      toolResults.push(payload)
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ accepted: true }),
+      })
+    })
+    await page.route('**/ai/chat', async (route) => {
+      const sseBody = [
+        sseFrame('meta', {
+          callId: 'call-ui-1',
+          providerId: 'anthropic',
+          providerKind: 'anthropic',
+          model: 'claude-sonnet-4-6',
+          reasoning: 'low',
+          promptCaching: true,
+        }),
+        sseFrame('tool_start', { id: 'tui1', name: 'ui_load_example' }),
+        sseFrame('ui_tool_call', {
+          callId: 'call-ui-1',
+          requestId: 'req-ui-1',
+          toolUseId: 'tui1',
+          name: 'ui_load_example',
+          input: { name: 'acme-orders' },
+        }),
+        sseFrame('tool_end', {
+          id: 'tui1',
+          name: 'ui_load_example',
+          ok: true,
+          durationMs: 22,
+          summary: 'Loaded acme-orders.dc into Editor',
+        }),
+        sseFrame('text_delta', { text: 'Loaded **acme-orders.dc** directly into the Specification editor.' }),
+        sseFrame('done', { finishReason: 'end_turn' }),
+      ].join('')
+      await route.fulfill({
+        status: 200,
+        contentType: 'text/event-stream; charset=utf-8',
+        body: sseBody,
+      })
+    })
+
+    // Start on Overview — ui_load_example must navigate to /editor and load AcmeOrders automatically!
+    await page.getByRole('button', { name: /Open dc AI Assistant/i }).click()
+    await expect(page.getByText('DCL skill')).toBeVisible()
+    await page.getByLabel('Message dc AI Assistant').fill('Load acme-orders')
+    await page.getByRole('button', { name: 'Send message' }).click()
+
+    await expect(page.getByRole('heading', { name: /Specification editor/i })).toBeVisible()
+    await expect(page.getByText('AcmeOrders', { exact: true })).toBeVisible()
+    await expect.poll(() => toolResults.length).toBe(1)
+    expect(toolResults[0]?.['ok']).toBe(true)
+    expect(toolResults[0]?.['requestId']).toBe('req-ui-1')
   })
 })

@@ -8,11 +8,14 @@ import {
 import type { EphemeralDocStore } from '../knowledge/doc-inspector.js'
 import type { KnowledgeBase } from '../knowledge/index.js'
 import type { LiveLanguageCache } from '../knowledge/language-cache.js'
+import type { UiToolExecutionResult } from './ui-bridge.js'
 
 export interface SpecEditProposal {
   readonly kind: 'spec_edit'
   readonly payload: {
     readonly specification: string
+    readonly previousSpecification?: string
+    readonly applied?: boolean
     readonly title: string
     readonly summary: string
     readonly valid: boolean
@@ -46,7 +49,7 @@ export interface DryRunFixtureProposal {
 export interface UiActionProposal {
   readonly kind: 'action'
   readonly payload: {
-    readonly action: 'start_test_run' | 'open_limits' | 'open_language' | 'open_draft'
+    readonly action: 'start_test_run' | 'confirm_start_task' | 'open_limits' | 'open_language' | 'open_draft'
     readonly label: string
     readonly reason: string
     readonly target: string
@@ -64,6 +67,7 @@ export interface ToolRunContext {
   readonly docStore: EphemeralDocStore
   readonly capabilities: DcCapabilities
   readonly onProposal: (proposal: AssistantProposal) => void
+  readonly invokeUiTool?: (toolName: string, input: JsonObject) => Promise<UiToolExecutionResult>
   readonly signal?: AbortSignal
 }
 
@@ -95,8 +99,23 @@ const NULLABLE_STR = { anyOf: [{ type: 'string' }, { type: 'null' }] }
 const NULLABLE_INT = { anyOf: [{ type: 'integer' }, { type: 'null' }] }
 const NULLABLE_BOOL = { anyOf: [{ type: 'boolean' }, { type: 'null' }] }
 
-export function buildToolDefinitions(capabilities: DcCapabilities): readonly ToolDefinition[] {
+export function buildToolDefinitions(
+  capabilities: DcCapabilities,
+  options: { readonly uiBridgeEnabled?: boolean } = {},
+): readonly ToolDefinition[] {
   const tools: ToolDefinition[] = [
+    {
+      name: 'read_dc_skill',
+      description:
+        'Read one of the official dc plugin skills in full: "specify" (DCL authoring), "composing" (decision checklist for API/crawl/auth/journey/connector specs), "run" (starting, resuming, incremental passes, topics), "operate" (config keys, secret bindings, limits, integrity, recovery), or "start" (local Compose stack).',
+      input_schema: strictSchema({
+        skill: {
+          type: 'string',
+          enum: ['specify', 'composing', 'run', 'operate', 'start'],
+          description: 'Plugin skill name to load',
+        },
+      }),
+    },
     {
       name: 'get_language_feature',
       description:
@@ -280,6 +299,112 @@ export function buildToolDefinitions(capabilities: DcCapabilities): readonly Too
     })
   }
 
+  if (options.uiBridgeEnabled) {
+    tools.push(
+      {
+        name: 'ui_read_state',
+        description:
+          'Read live state from the Operator UI workbench: current route, Monaco editor text/label/cursor/selection/diagnostics, active side tab, Dry Run form and last result, Start Task settings and outcome, saved session drafts, and available Acme gallery examples.',
+        input_schema: strictSchema({}),
+      },
+      {
+        name: 'ui_navigate',
+        description:
+          'Navigate the Operator UI browser immediately to any screen (Overview, Tasks, Task Detail, Editor, Draft, Language Reference, Hosts, Topics, Metrics, Server, or Acme demo).',
+        input_schema: strictSchema({
+          route: {
+            type: 'string',
+            enum: ['/', '/tasks', '/tasks/$taskId', '/editor', '/draft', '/language', '/hosts', '/topics', '/metrics', '/server', '/demo'],
+            description: 'Target route in the Operator UI',
+          },
+          task_id: { ...NULLABLE_STR, description: 'Task ID when route is "/tasks/$taskId", otherwise null' },
+          feature: { ...NULLABLE_STR, description: 'Optional feature name when route is "/language", otherwise null' },
+          version: { ...NULLABLE_STR, description: 'Optional feature version when route is "/language", otherwise null' },
+          code: { ...NULLABLE_STR, description: 'Optional diagnostic code when route is "/language", otherwise null' },
+        }),
+      },
+      {
+        name: 'ui_write_editor',
+        description:
+          'Validate a complete .dc specification against live dc and write it directly into the Operator UI Monaco editor (undoable via Cmd/Ctrl+Z and inline Undo). Refuses to overwrite the editor if dc validation reports any ERROR.',
+        input_schema: strictSchema({
+          specification: { type: 'string', description: 'Complete validated .dc specification text' },
+          label: { ...NULLABLE_STR, description: 'Optional editor label or filename (e.g. "github-releases.dc"), or null to keep current' },
+          summary: { type: 'string', description: 'Short 1-2 sentence summary of what was written or changed' },
+          notes: {
+            type: 'array',
+            items: { type: 'string' },
+            description: 'Short operator notes (e.g. recommended test limit, dry-run caveats); empty array if none',
+          },
+        }),
+      },
+      {
+        name: 'ui_reveal_line',
+        description: 'Navigate to the Specification Editor and scroll/move the cursor to a specific 1-based line and column.',
+        input_schema: strictSchema({
+          line: { type: 'integer', description: '1-based line number in the editor' },
+          column: { ...NULLABLE_INT, description: 'Optional 1-based column number, or null for column 1' },
+        }),
+      },
+      {
+        name: 'ui_load_example',
+        description:
+          'Load one of the bundled Acme gallery specifications (along with its paired saved answers and default dry-run arguments) directly into the Operator UI Editor.',
+        input_schema: strictSchema({
+          name: { type: 'string', description: 'Acme example id or filename, e.g. acme-orders, acme-slow, acme-orders-oauth, acme-site-crawl' },
+        }),
+      },
+      {
+        name: 'ui_manage_drafts',
+        description: 'List, save the current editor specification to, or open a saved specification from the in-memory Session Library.',
+        input_schema: strictSchema({
+          action: { type: 'string', enum: ['list', 'save', 'open'], description: 'Session library operation' },
+          name: { ...NULLABLE_STR, description: 'Draft name to save or open (null for "list")' },
+        }),
+      },
+      {
+        name: 'ui_dry_run',
+        description:
+          'Open the Dry Run tab in the Operator UI Editor, configure function, saved answer or custom response/arguments/parameters, and execute Dry Run live inside the UI so the operator sees the full result.',
+        input_schema: strictSchema({
+          function_name: { ...NULLABLE_STR, description: 'Target function name, or null to keep default/first function' },
+          saved_answer_id: { ...NULLABLE_STR, description: 'Optional paired Acme saved answer id or label substring, or null' },
+          status: { ...NULLABLE_INT, description: 'Optional HTTP status code override (e.g. 200), or null' },
+          headers_json: { ...NULLABLE_STR, description: 'Optional JSON object string of response headers, or null' },
+          body: { ...NULLABLE_STR, description: 'Optional decoded UTF-8 response body text, or null' },
+          arguments_json: { ...NULLABLE_STR, description: 'Optional JSON object string of function arguments, or null' },
+          parameters_json: { ...NULLABLE_STR, description: 'Optional JSON object string of specification parameters, or null' },
+          run: { ...NULLABLE_BOOL, description: 'True (or null) to execute the dry run immediately in the UI; false to only populate the form' },
+        }),
+      },
+      {
+        name: 'ui_configure_task',
+        description:
+          'Switch the Operator UI Editor to the Start Task tab and populate limit, read-ahead, debug, previous crawl topic, and specification parameters directly in the live form.',
+        input_schema: strictSchema({
+          limit: { ...NULLABLE_INT, description: 'Optional entry limit (1 or more), or null' },
+          read_ahead: { ...NULLABLE_INT, description: 'Optional read-ahead pages (0 or more), or null' },
+          debug: { ...NULLABLE_BOOL, description: 'Optional debug logging toggle, or null' },
+          previous: { ...NULLABLE_STR, description: 'Optional previous crawl topic name, or null' },
+          parameters_json: { ...NULLABLE_STR, description: 'Optional JSON object string of specification parameter values, or null' },
+        }),
+      },
+      {
+        name: 'ui_start_task',
+        description:
+          'Prepare a task run in the Operator UI Start Task panel with the given settings and present a 1-click "Start task now" confirmation control so the operator explicitly confirms before live HTTP requests are sent.',
+        input_schema: strictSchema({
+          limit: { ...NULLABLE_INT, description: 'Recommended entry limit (e.g. 10), or null' },
+          read_ahead: { ...NULLABLE_INT, description: 'Optional read-ahead pages, or null' },
+          debug: { ...NULLABLE_BOOL, description: 'Optional debug flag, or null' },
+          previous: { ...NULLABLE_STR, description: 'Optional previous crawl topic, or null' },
+          parameters_json: { ...NULLABLE_STR, description: 'Optional JSON object string of specification parameter values, or null' },
+          reason: { type: 'string', description: 'Short plain-English summary of what this task run will collect' },
+        }),
+      },
+    )
+  }
+
   return tools
 }
 
@@ -358,6 +483,19 @@ export async function dispatchToolCall(
 ): Promise<ToolDispatchResult> {
   try {
     switch (name) {
+      case 'read_dc_skill': {
+        const skill = strArg(input, 'skill')
+        if (!skill) {
+          return { ok: false, summary: 'Missing skill name', output: JSON.stringify({ error: 'skill is required' }) }
+        }
+        const res = ctx.kb.getSkill(skill)
+        return {
+          ok: res.found,
+          summary: res.found ? `Loaded dc skill "${res.name}"` : `Unknown skill "${skill}"`,
+          output: JSON.stringify(res),
+        }
+      }
+
       case 'get_language_feature': {
         const feature = strArg(input, 'feature')
         if (!feature) return { ok: false, summary: 'Missing feature name', output: JSON.stringify({ error: 'feature is required' }) }
@@ -707,6 +845,173 @@ export async function dispatchToolCall(
           ok: true,
           summary: `Proposed action: ${label}`,
           output: JSON.stringify({ proposed: true, action, label }),
+        }
+      }
+
+      case 'ui_read_state':
+      case 'ui_navigate':
+      case 'ui_reveal_line':
+      case 'ui_load_example':
+      case 'ui_manage_drafts':
+      case 'ui_dry_run':
+      case 'ui_configure_task': {
+        if (!ctx.invokeUiTool) {
+          return {
+            ok: false,
+            summary: `UI bridge unavailable for ${name}`,
+            output: JSON.stringify({ error: 'No live browser UI bridge attached to this chat session.' }),
+          }
+        }
+        const res = await ctx.invokeUiTool(name, input)
+        const serialized = JSON.stringify(res.data ?? { ok: res.ok, summary: res.summary })
+        return {
+          ok: res.ok,
+          summary: res.summary,
+          output: name === 'ui_dry_run' ? fenceUntrusted('ui_dry_run_result', serialized) : serialized,
+        }
+      }
+
+      case 'ui_write_editor': {
+        if (!ctx.invokeUiTool) {
+          return {
+            ok: false,
+            summary: 'UI bridge unavailable for ui_write_editor',
+            output: JSON.stringify({ error: 'No live browser UI bridge attached to this chat session.' }),
+          }
+        }
+        const spec = strArg(input, 'specification')
+        const label = strArg(input, 'label')
+        const summary = strArg(input, 'summary') ?? 'Updated specification in editor'
+        const notes = Array.isArray(input['notes'])
+          ? input['notes'].filter((n): n is string => typeof n === 'string')
+          : []
+        if (!spec) {
+          return { ok: false, summary: 'Empty specification', output: JSON.stringify({ error: 'specification is required' }) }
+        }
+
+        // Server-enforced quality gate: validate against live dc BEFORE touching the user's editor!
+        const validation = await ctx.dc.validateSpec(ctx.bearerToken, spec, undefined, ctx.signal)
+        const errors = validation.diagnostics.filter((d) => d.severity === 'ERROR')
+        const warnings = validation.diagnostics.filter((d) => d.severity !== 'ERROR')
+        if (!validation.valid || errors.length > 0) {
+          const enriched = await Promise.all(
+            validation.diagnostics.map(async (d) => {
+              const info = await ctx.languageCache.lookupDiagnostic(ctx.bearerToken, d.code, ctx.signal).catch(() => null)
+              return { ...d, ...(info ? { codeMeaning: info.meaning, feature: info.feature } : {}) }
+            }),
+          )
+          return {
+            ok: false,
+            summary: `Refused to write invalid spec (${errors.length} error${errors.length === 1 ? '' : 's'})`,
+            output: JSON.stringify({
+              applied: false,
+              valid: false,
+              errorCount: errors.length,
+              warningCount: warnings.length,
+              diagnostics: enriched,
+              hint: 'Fix every ERROR diagnostic and call ui_write_editor again.',
+            }),
+          }
+        }
+
+        let configKeys: ReadonlySet<string> | undefined
+        try {
+          const health = await ctx.dc.getHealth(ctx.bearerToken, { config: true }, ctx.signal)
+          configKeys = extractConfigKeyNames(health)
+        } catch {
+          configKeys = undefined
+        }
+        const operatorRequirements = analyzeOperatorRequirements(spec, configKeys)
+
+        const uiRes = await ctx.invokeUiTool('ui_write_editor', {
+          specification: spec,
+          label: label ?? null,
+          summary,
+        })
+        const prevSpec =
+          uiRes.data && typeof uiRes.data === 'object' && typeof (uiRes.data as Record<string, unknown>)['previousSpecification'] === 'string'
+            ? ((uiRes.data as Record<string, unknown>)['previousSpecification'] as string)
+            : undefined
+
+        // Emit an applied spec card so the operator has 1-click Diff, Undo, and Operator Checklist.
+        ctx.onProposal({
+          kind: 'spec_edit',
+          payload: {
+            specification: spec,
+            ...(prevSpec !== undefined ? { previousSpecification: prevSpec } : {}),
+            applied: uiRes.ok,
+            title: label ?? 'Specification updated in Editor',
+            summary,
+            valid: true,
+            errorCount: 0,
+            warningCount: warnings.length,
+            diagnostics: validation.diagnostics.map((d) => ({
+              severity: d.severity,
+              code: d.code,
+              line: d.line,
+              column: d.column,
+              message: d.message,
+            })),
+            operatorRequirements,
+            notes,
+          },
+        })
+
+        return {
+          ok: uiRes.ok,
+          summary: uiRes.ok
+            ? `Wrote validated spec to Editor${warnings.length > 0 ? ` (${warnings.length} warning${warnings.length === 1 ? '' : 's'})` : ''}`
+            : uiRes.summary,
+          output: JSON.stringify({
+            applied: uiRes.ok,
+            valid: true,
+            errorCount: 0,
+            warningCount: warnings.length,
+            operatorRequirements,
+            uiResult: uiRes.data,
+          }),
+        }
+      }
+
+      case 'ui_start_task': {
+        if (!ctx.invokeUiTool) {
+          return {
+            ok: false,
+            summary: 'UI bridge unavailable for ui_start_task',
+            output: JSON.stringify({ error: 'No live browser UI bridge attached to this chat session.' }),
+          }
+        }
+        const reason = strArg(input, 'reason') ?? 'Run the specification currently loaded in the Editor.'
+        const limit = typeof input['limit'] === 'number' ? input['limit'] : undefined
+        const cfgRes = await ctx.invokeUiTool('ui_configure_task', {
+          limit: input['limit'] ?? null,
+          read_ahead: input['read_ahead'] ?? null,
+          debug: input['debug'] ?? null,
+          previous: input['previous'] ?? null,
+          parameters_json: input['parameters_json'] ?? null,
+        })
+        const specId =
+          cfgRes.data && typeof cfgRes.data === 'object' && typeof (cfgRes.data as Record<string, unknown>)['specificationId'] === 'string'
+            ? ((cfgRes.data as Record<string, unknown>)['specificationId'] as string)
+            : 'current specification'
+        ctx.onProposal({
+          kind: 'action',
+          payload: {
+            action: 'confirm_start_task',
+            label: limit ? `Start task (${specId}, limit=${limit})` : `Start task (${specId})`,
+            reason,
+            target: specId,
+            ...(limit !== undefined ? { limit } : {}),
+          },
+        })
+        return {
+          ok: cfgRes.ok,
+          summary: `Prepared Start Task form for ${specId} (awaiting 1-click confirmation)`,
+          output: JSON.stringify({
+            configured: cfgRes.ok,
+            awaitingOperatorConfirmation: true,
+            uiResult: cfgRes.data,
+          }),
         }
       }
 

@@ -5,10 +5,17 @@ import type { ResolvedTheme } from '@/lib/theme'
 import { DARK_THEME_ID, ensureDcLanguageRegistered, LIGHT_THEME_ID } from './monaco-dc'
 import { isQueryDiagnostic } from './uses-helper'
 
+export interface SpecEditorSelectionInfo {
+  readonly line: number
+  readonly column: number
+  readonly selectedText: string
+}
+
 export interface SpecEditorHandle {
   revealPosition: (line: number, column?: number) => void
   focus: () => void
   applyEdit: (nextText: string) => void
+  getSelectionInfo: () => SpecEditorSelectionInfo | null
 }
 
 export interface MonacoSpecEditorProps {
@@ -100,6 +107,19 @@ export const MonacoSpecEditor = React.forwardRef<SpecEditorHandle, MonacoSpecEdi
           ])
           instance.pushUndoStop()
           instance.focus()
+        },
+        getSelectionInfo() {
+          const instance = editorRef.current
+          if (!instance) return null
+          const pos = instance.getPosition()
+          const model = instance.getModel()
+          const sel = instance.getSelection()
+          const selectedText = model && sel && !sel.isEmpty() ? model.getValueInRange(sel).slice(0, 4000) : ''
+          return {
+            line: pos?.lineNumber ?? 1,
+            column: pos?.column ?? 1,
+            selectedText,
+          }
         },
       }),
       [],

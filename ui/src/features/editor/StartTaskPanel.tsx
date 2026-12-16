@@ -10,6 +10,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
+import { uiWorkbenchBridge } from '@/features/ai-assistant/ui-workbench-bridge'
 import { sessionStore } from '@/lib/session-store'
 import type { ParsedSpecification } from '@/lib/spec-parser'
 import { getUtf8ByteLength, MAX_SPEC_BYTES } from './uses-helper'
@@ -129,8 +130,10 @@ export function StartTaskPanel({
     })
   }
 
-  const handleSubmit = async (event: React.FormEvent) => {
-    event.preventDefault()
+  const submitTaskRef = React.useRef<() => Promise<void>>(async () => {})
+  const liveFormRef = React.useRef(activeForm)
+
+  const executeSubmit = async (formSnap: FormState) => {
     abortRef.current?.abort()
     const controller = new AbortController()
     abortRef.current = controller
@@ -163,8 +166,8 @@ export function StartTaskPanel({
     }
 
     let parsedLimit: number | undefined
-    if (activeForm.limitText.trim() !== '') {
-      const trimmed = activeForm.limitText.trim()
+    if (formSnap.limitText.trim() !== '') {
+      const trimmed = formSnap.limitText.trim()
       if (!/^-?\d+$/.test(trimmed) || Number(trimmed) < 1) {
         errors.limit = 'Limit must be a whole number of 1 or more.'
       } else {
@@ -173,8 +176,8 @@ export function StartTaskPanel({
     }
 
     let parsedReadAhead: number | undefined
-    if (activeForm.readAheadText.trim() !== '') {
-      const trimmed = activeForm.readAheadText.trim()
+    if (formSnap.readAheadText.trim() !== '') {
+      const trimmed = formSnap.readAheadText.trim()
       if (!/^-?\d+$/.test(trimmed) || Number(trimmed) < 0) {
         errors['read-ahead'] = 'Read-ahead must be a whole number of 0 or more.'
       } else {
@@ -200,7 +203,7 @@ export function StartTaskPanel({
 
     const parametersToSend: Record<string, string> = {}
     for (const param of parsed.parameters) {
-      const raw = activeForm.paramOverrides[param.name] ?? param.defaultValue
+      const raw = formSnap.paramOverrides[param.name] ?? param.defaultValue
       if (raw !== undefined && raw.trim() !== '') {
         parametersToSend[param.name] = raw.trim()
       }
@@ -209,9 +212,9 @@ export function StartTaskPanel({
     const settings: TaskSettingsParams = {
       ...(parsedLimit !== undefined ? { limit: parsedLimit } : {}),
       ...(parsedReadAhead !== undefined ? { 'read-ahead': parsedReadAhead } : {}),
-      ...(activeForm.debug ? { debug: true } : {}),
-      ...(parsed.hasCrawl && activeForm.previous.trim() !== ''
-        ? { previous: activeForm.previous.trim() }
+      ...(formSnap.debug ? { debug: true } : {}),
+      ...(parsed.hasCrawl && formSnap.previous.trim() !== ''
+        ? { previous: formSnap.previous.trim() }
         : {}),
       ...(Object.keys(parametersToSend).length > 0 ? { parameters: parametersToSend } : {}),
     }
@@ -306,7 +309,7 @@ export function StartTaskPanel({
 
         if (error.kind === 'conflict') {
           const msg =
-            parsed.hasCrawl && activeForm.previous.trim()
+            parsed.hasCrawl && formSnap.previous.trim()
               ? 'A running task already holds this topic or the earlier crawl topic.'
               : 'A running task already holds this topic.'
           updateForm((curr) => ({
@@ -315,7 +318,7 @@ export function StartTaskPanel({
               kind: 'error',
               code: 'conflict',
               message: msg,
-              field: parsed.hasCrawl && activeForm.previous.trim() ? 'previous' : null,
+              field: parsed.hasCrawl && formSnap.previous.trim() ? 'previous' : null,
             },
           }))
           return
@@ -372,6 +375,44 @@ export function StartTaskPanel({
         },
       }))
     }
+  }
+
+  React.useEffect(() => {
+    liveFormRef.current = activeForm
+    submitTaskRef.current = () => executeSubmit(liveFormRef.current)
+  })
+
+  React.useEffect(() => {
+    return uiWorkbenchBridge.registerStartTask({
+      getState: () => ({
+        limit: liveFormRef.current.limitText,
+        readAhead: liveFormRef.current.readAheadText,
+        debug: liveFormRef.current.debug,
+        previous: liveFormRef.current.previous,
+        parameters: liveFormRef.current.paramOverrides,
+        outcomeKind: liveFormRef.current.outcome.kind,
+      }),
+      configure: (settings) => {
+        setForm((prev) => ({
+          ...prev,
+          limitText: settings.limit !== undefined ? String(settings.limit) : prev.limitText,
+          readAheadText:
+            settings['read-ahead'] !== undefined ? String(settings['read-ahead']) : prev.readAheadText,
+          debug: settings.debug !== undefined ? Boolean(settings.debug) : prev.debug,
+          previous: settings.previous !== undefined ? settings.previous : prev.previous,
+          paramOverrides: settings.parameters
+            ? { ...prev.paramOverrides, ...settings.parameters }
+            : prev.paramOverrides,
+          fieldErrors: {},
+        }))
+      },
+      submit: () => submitTaskRef.current(),
+    })
+  }, [])
+
+  const handleSubmit = async (event: React.FormEvent) => {
+    event.preventDefault()
+    await executeSubmit(activeForm)
   }
 
   const { outcome, fieldErrors } = activeForm

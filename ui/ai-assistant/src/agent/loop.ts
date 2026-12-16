@@ -29,8 +29,10 @@ import {
   fenceUntrusted,
   type AssistantProposal,
 } from './tools.js'
+import { UiToolBroker } from './ui-bridge.js'
 
 export interface ChatContextSnapshot {
+  readonly route?: string
   readonly spec?: string
   readonly specLabel?: string
   readonly diagnostics?: readonly DcDiagnostic[]
@@ -61,6 +63,7 @@ export interface ChatRunRequest {
   readonly reasoning?: ReasoningEffort
   readonly turns: readonly IncomingChatTurn[]
   readonly context?: ChatContextSnapshot
+  readonly uiBridge?: boolean
 }
 
 export type ChatStreamEvent =
@@ -78,6 +81,16 @@ export type ChatStreamEvent =
   | { readonly event: 'thinking_delta'; readonly data: { readonly text: string } }
   | { readonly event: 'text_delta'; readonly data: { readonly text: string } }
   | { readonly event: 'tool_start'; readonly data: { readonly id: string; readonly name: string } }
+  | {
+      readonly event: 'ui_tool_call'
+      readonly data: {
+        readonly callId: string
+        readonly requestId: string
+        readonly toolUseId: string
+        readonly name: string
+        readonly input: Record<string, unknown>
+      }
+    }
   | {
       readonly event: 'tool_end'
       readonly data: {
@@ -110,6 +123,7 @@ export interface AgentLoopDeps {
   readonly kb: KnowledgeBase
   readonly languageCache: LiveLanguageCache
   readonly docStore: EphemeralDocStore
+  readonly uiBroker?: UiToolBroker
   readonly maxToolRounds: number
   readonly maxOutputTokens: number
 }
@@ -117,6 +131,10 @@ export interface AgentLoopDeps {
 function buildContextPreamble(ctx: ChatContextSnapshot | undefined, docStore: EphemeralDocStore): string {
   if (!ctx) return ''
   const parts: string[] = []
+
+  if (ctx.route) {
+    parts.push(`Current Operator UI page: ${ctx.route}`)
+  }
 
   if (ctx.spec && ctx.spec.trim().length > 0) {
     const label = ctx.specLabel ? ` (${ctx.specLabel})` : ''
@@ -238,14 +256,16 @@ export async function runAgentChatTurn(
     },
   })
 
+  const uiBridgeEnabled = Boolean(req.uiBridge && deps.uiBroker)
+
   try {
     const [liveFeatures, capabilities] = await Promise.all([
       deps.languageCache.getIndex(req.bearerToken, signal).catch(() => []),
       deps.dc.probeCapabilities(req.bearerToken, signal),
     ])
 
-    const systemPrompt = buildSystemPrompt(deps.kb, liveFeatures, capabilities)
-    const tools = buildToolDefinitions(capabilities)
+    const systemPrompt = buildSystemPrompt(deps.kb, liveFeatures, capabilities, { uiBridgeEnabled })
+    const tools = buildToolDefinitions(capabilities, { uiBridgeEnabled })
 
     const contextPrefix = buildContextPreamble(req.context, deps.docStore)
     const taggedHistory: TaggedMessage[] = []
@@ -339,6 +359,24 @@ export async function runAgentChatTurn(
           docStore: deps.docStore,
           capabilities,
           onProposal: (proposal) => emit({ event: 'proposal', data: proposal }),
+          ...(uiBridgeEnabled && deps.uiBroker
+            ? {
+                invokeUiTool: async (uiToolName, uiToolInput) => {
+                  const { requestId, promise } = deps.uiBroker!.prepareCall(callId, uiToolName, signal)
+                  emit({
+                    event: 'ui_tool_call',
+                    data: {
+                      callId,
+                      requestId,
+                      toolUseId: toolUse.id,
+                      name: uiToolName,
+                      input: uiToolInput,
+                    },
+                  })
+                  return promise
+                },
+              }
+            : {}),
           signal,
         })
         const durationMs = Math.round(performance.now() - startedAt)
@@ -381,6 +419,8 @@ export async function runAgentChatTurn(
     const info = classifyClientError(err)
     emit({ event: 'error', data: info })
     emit({ event: 'done', data: { finishReason: info.kind } })
+  } finally {
+    deps.uiBroker?.cancelForCall(callId)
   }
 }
 

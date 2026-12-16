@@ -6,6 +6,7 @@ import {
   type ChatContextSnapshot,
   type IncomingChatTurn,
 } from '../agent/loop.js'
+import { UiToolBroker } from '../agent/ui-bridge.js'
 import { verifyDcAuth } from './auth.js'
 import { openSseStream } from './sse.js'
 
@@ -52,6 +53,7 @@ function parseChatRequestBody(raw: unknown): {
   reasoning?: ReasoningEffort
   turns: IncomingChatTurn[]
   context?: ChatContextSnapshot
+  uiBridge: boolean
 } {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
     throw Object.assign(new Error('Request body must be a JSON object'), { status: 400 })
@@ -91,12 +93,17 @@ function parseChatRequestBody(raw: unknown): {
       ? (obj['context'] as ChatContextSnapshot)
       : undefined
 
-  return { model, reasoning, turns, context }
+  const uiBridge = obj['uiBridge'] === true
+
+  return { model, reasoning, turns, context, uiBridge }
 }
 
 export function createAssistantHttpServer(deps: AgentLoopDeps): http.Server {
+  const effectiveDeps: AgentLoopDeps = deps.uiBroker
+    ? deps
+    : { ...deps, uiBroker: new UiToolBroker() }
   return http.createServer((req, res) => {
-    void handleRequest(req, res, deps).catch((err: unknown) => {
+    void handleRequest(req, res, effectiveDeps).catch((err: unknown) => {
       if (res.headersSent) {
         if (!res.writableEnded) res.end()
         return
@@ -146,8 +153,30 @@ async function handleRequest(
       models,
       defaultModel: deps.registry.defaultModel,
       defaultReasoning: deps.registry.defaultReasoning,
+      skills: deps.kb.listSkills(),
+      uiBridge: true,
       dcCapabilities,
     })
+    return
+  }
+
+  if (method === 'POST' && pathname === '/ai/tool-result') {
+    const body = await readJsonBody(req, MAX_REQUEST_BYTES)
+    if (!body || typeof body !== 'object' || Array.isArray(body)) {
+      sendJson(res, 400, { message: 'Expected JSON object { callId, requestId, ok, summary, data }' })
+      return
+    }
+    const obj = body as Record<string, unknown>
+    const callId = typeof obj['callId'] === 'string' ? obj['callId'] : ''
+    const requestId = typeof obj['requestId'] === 'string' ? obj['requestId'] : ''
+    const ok = obj['ok'] === true
+    const summary = typeof obj['summary'] === 'string' ? obj['summary'] : ok ? 'UI action completed' : 'UI action failed'
+    if (!callId || !requestId) {
+      sendJson(res, 400, { message: 'callId and requestId are required' })
+      return
+    }
+    const matched = deps.uiBroker?.completeCall(callId, requestId, { ok, summary, data: obj['data'] }) ?? false
+    sendJson(res, matched ? 200 : 404, { accepted: matched })
     return
   }
 
@@ -198,6 +227,7 @@ async function handleRequest(
           reasoning: parsed.reasoning,
           turns: parsed.turns,
           context: parsed.context,
+          uiBridge: parsed.uiBridge,
         },
         deps,
         (ev) => sse.send(ev),

@@ -1,4 +1,5 @@
 import { createStructuredObserver } from './agent/observer.js'
+import { UiToolBroker } from './agent/ui-bridge.js'
 import { loadEnvConfig } from './config/env.js'
 import { createProviderRegistry } from './config/providers.js'
 import { createDcClient } from './dc/client.js'
@@ -14,6 +15,7 @@ const dc = createDcClient(config.dcUpstreamUrl)
 const kb = loadKnowledgeBase()
 const languageCache = new LiveLanguageCache(dc)
 const docStore = new EphemeralDocStore()
+const uiBroker = new UiToolBroker()
 
 const server = createAssistantHttpServer({
   registry,
@@ -21,6 +23,7 @@ const server = createAssistantHttpServer({
   kb,
   languageCache,
   docStore,
+  uiBroker,
   maxToolRounds: config.maxToolRounds,
   maxOutputTokens: config.maxOutputTokens,
 })
@@ -41,6 +44,7 @@ server.listen(config.port, config.host, () => {
 
 function shutdown(signalName: string): void {
   console.log(JSON.stringify({ event: 'ai_assistant_stopping', signal: signalName }))
+  uiBroker.clearAll()
   server.close(() => {
     docStore.clear()
     registry.closeAll()
