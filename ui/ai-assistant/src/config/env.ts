@@ -27,9 +27,9 @@ const VALID_REASONING = new Set<ReasoningEffort>(['none', 'minimal', 'low', 'med
 
 function readSecret(env: NodeJS.ProcessEnv, varName: string): string | undefined {
   const filePath = env[`${varName}_FILE`]?.trim()
-  if (filePath) {
+  if (filePath && fs.existsSync(filePath)) {
     const raw = fs.readFileSync(filePath, 'utf8').replace(/\r?\n$/, '')
-    return raw.length > 0 ? raw : undefined
+    if (raw.length > 0) return raw
   }
   const direct = env[varName]?.trim()
   return direct && direct.length > 0 ? direct : undefined
