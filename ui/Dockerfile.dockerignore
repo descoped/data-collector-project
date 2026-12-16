@@ -8,6 +8,7 @@
 !ui/tsconfig.json
 !ui/nginx.conf
 !ui/scripts/**
+!ui/public/**
 !ui/src/**
 ui/src/generated/**
 !examples/compose/acme/*.dc

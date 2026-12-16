@@ -231,3 +231,31 @@ export async function dcFetch<T = unknown>(options: DcFetchOptions): Promise<DcF
     data: parsedJson,
   })
 }
+
+/**
+ * Checks `/ui/dev-auth.json` on loopback origins only.
+ * In stock builds and production this static file is `{"enabled":false}` (200 OK, zero console noise).
+ * Only the opt-in local-dev compose overlay (`compose.dev-local.yaml`) serves `{"enabled":true}`
+ * while attaching the server bearer token server-side inside nginx (never exposing it to the browser).
+ */
+export async function detectLoopbackDevProxy(): Promise<boolean> {
+  if (typeof window === 'undefined' || !window.location) return false
+  if (!isLoopbackHostname(window.location.hostname)) return false
+  if (tokenStore.isAuthenticated()) return false
+  try {
+    const resp = await fetch(new URL('/ui/dev-auth.json', window.location.origin).toString(), {
+      method: 'GET',
+      credentials: 'omit',
+      cache: 'no-store',
+    })
+    if (!resp.ok) return false
+    const json = (await resp.json().catch(() => null)) as { enabled?: unknown } | null
+    if (json?.enabled === true) {
+      tokenStore.setDevNoAuth(window.location.origin)
+      return true
+    }
+    return false
+  } catch {
+    return false
+  }
+}
