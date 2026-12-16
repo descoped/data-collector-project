@@ -1,9 +1,11 @@
 import { Link } from '@tanstack/react-router'
-import { AlertCircle, AlertTriangle, ArrowUpRight, ExternalLink, Globe, Shield } from 'lucide-react'
+import { AlertCircle, AlertTriangle, ArrowUpRight, ExternalLink, Globe, Shield, Sparkles } from 'lucide-react'
 import type { Diagnostic, DryRunResult, DryRunSentRequest } from '@/api/types'
 import { CodeBlock } from '@/components/shared/CodeBlock'
 import { StatusBadge } from '@/components/shared/StatusBadge'
 import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
+import { aiStore, useAiAvailability } from '@/features/ai-assistant'
 
 export interface DryRunResultViewProps {
   result: DryRunResult
@@ -110,7 +112,10 @@ export function DryRunDiagnosticsList({ diagnostics }: { diagnostics: Diagnostic
 }
 
 export function DryRunResultView({ result }: DryRunResultViewProps) {
+  const { available: aiAvailable } = useAiAvailability()
   const redirectOrigin = result.redirect ? getOriginDisplay(result.redirect) : null
+  const itemCount = result.items?.length ?? 0
+  const showFixWithAi = aiAvailable && (Boolean(result.failure) || itemCount === 0)
 
   return (
     <div className="space-y-3" aria-label="Dry run result">
@@ -132,6 +137,34 @@ export function DryRunResultView({ result }: DryRunResultViewProps) {
           <Badge variant="secondary" className="font-mono">
             keptPage: {result.keptPage}
           </Badge>
+        ) : null}
+
+        {showFixWithAi ? (
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="ml-auto h-6 px-2 text-xs"
+            onClick={() =>
+              aiStore.openWithPrompt({
+                prompt: `My dry run of function '${result.function}' produced ${itemCount} items${result.failure ? ` and failed with: ${result.failure}` : ''}. Inspect my specification and dry-run result, fix the queries or paging, verify with dry_run_spec, and propose the diff.`,
+                contextOverride: {
+                  dryRun: {
+                    functionName: result.function,
+                    lastResultSummary: JSON.stringify({
+                      items: itemCount,
+                      next: result.next,
+                      ends: result.ends,
+                      failure: result.failure,
+                    }),
+                  },
+                },
+              })
+            }
+          >
+            <Sparkles className="h-3 w-3 text-primary" aria-hidden="true" />
+            <span>Fix queries with AI</span>
+          </Button>
         ) : null}
       </div>
 

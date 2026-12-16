@@ -92,7 +92,7 @@ function ToolTraceList({ items }: { items: readonly AiToolTraceItem[] }) {
           )}
           <span className="min-w-0 flex-1 truncate">{item.summary ?? `Running ${item.name}...`}</span>
           {item.durationMs !== undefined ? (
-            <span className="shrink-0 font-mono text-[10px] opacity-80">{item.durationMs}ms</span>
+            <span className="shrink-0 font-mono text-[11px] text-muted-foreground">{item.durationMs}ms</span>
           ) : null}
         </li>
       ))}

@@ -6,9 +6,11 @@ import {
   FileCode2,
   FilePlus2,
   Info,
+  Sparkles,
   Terminal,
   Upload,
 } from 'lucide-react'
+import { uploadAiDoc } from '@/api/ai-client'
 import { draftSpecification } from '@/api/endpoints'
 import { DcApiError, type DraftResponse } from '@/api/types'
 import { CodeBlock } from '@/components/shared/CodeBlock'
@@ -17,6 +19,7 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Label } from '@/components/ui/label'
+import { aiStore, useAiAvailability } from '@/features/ai-assistant'
 import { ACME_DRAFT_DOCUMENTS, type AcmeDraftDocument } from '@/generated/acme-gallery'
 import { sessionStore } from '@/lib/session-store'
 
@@ -44,8 +47,25 @@ function formatSize(bytes: number): string {
 
 export function DraftPage() {
   const navigate = useNavigate()
+  const { available: aiAvailable } = useAiAvailability()
   const [loadedDoc, setLoadedDoc] = React.useState<LoadedDocument | null>(null)
   const [draftState, setDraftState] = React.useState<DraftState>({ kind: 'idle' })
+  const [aiDrafting, setAiDrafting] = React.useState(false)
+
+  const handleDraftWithAi = async () => {
+    if (!loadedDoc) return
+    setAiDrafting(true)
+    try {
+      const meta = await uploadAiDoc(loadedDoc.filename, loadedDoc.text)
+      aiStore.addAttachedDoc(meta)
+      aiStore.openWithPrompt({
+        prompt: `Inspect my attached API document (${loadedDoc.filename}), list the main collectible resources, and generate a validated dc specification with pagination and stable keys.`,
+        contextOverride: { docIds: [meta.docId] },
+      })
+    } finally {
+      setAiDrafting(false)
+    }
+  }
 
   const requestDraft = async (doc: LoadedDocument, resource?: string) => {
     setDraftState({ kind: 'loading' })
@@ -256,7 +276,13 @@ export function DraftPage() {
                 Run that command in your repository checkout, then paste the drafted text into the Editor.
               </p>
             </div>
-            <div>
+            <div className="flex flex-wrap items-center gap-2">
+              {aiAvailable && loadedDoc ? (
+                <Button type="button" size="sm" disabled={aiDrafting} onClick={() => void handleDraftWithAi()}>
+                  <Sparkles className="h-4 w-4" aria-hidden="true" />
+                  <span>{aiDrafting ? 'Uploading...' : 'Draft with AI'}</span>
+                </Button>
+              ) : null}
               <Button asChild variant="outline" size="sm">
                 <Link to="/editor">
                   <span>Open Specification editor</span>

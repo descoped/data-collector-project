@@ -114,6 +114,30 @@ a host block or budget hold, and starting a topic recovery. Before starting an i
 [topic](../glossary.md#topic), the UI warns that checking the server's dumped topic stops file dumping until the server
 restarts ([Integrity check and recovery](operations.md#integrity-check-and-recovery)).
 
+### AI Assistant (optional sidecar)
+
+To enable the in-browser AI Assistant beside the operator UI, export an OpenAI or Anthropic API key and include the
+`ai` setup ([`data-collector-server/compose.ai.yaml`](../../data-collector-server/compose.ai.yaml)):
+
+```sh
+OPENAI_API_KEY=... ANTHROPIC_API_KEY=... just up acme ui ai
+```
+
+The `ai` setup starts a Node sidecar (`ui/ai-assistant/`, powered by `@descoped/llm-client`) behind nginx under `/ai/`
+on the same origin. When the sidecar is not started, the UI hides all AI controls cleanly without errors.
+
+- **Grounded on live dc:** reads `/language` and `/language/<feature>/<version>` from the running server, uses the
+  bundled `dc` skills and documentation on demand, validates every proposed specification via
+  `POST /specifications/validate`, and runs `POST /specifications/dry-run` on sample answers.
+- **Editor-native workflow:** opens from the top bar (`Cmd+Shift+I` / `Ctrl+Shift+I`), or directly from failing
+  diagnostics (*Fix with AI*), dry-run failures (*Fix queries with AI*), uploaded OpenAPI/OData/AsciiDoc/Markdown docs
+  (*Draft with AI*), failed tasks (*Diagnose with AI*), and restricted hosts (*Explain with AI*). Proposed edits open
+  in a Monaco diff preview with an operator-configuration checklist (cross-checked against `/health?config` key names)
+  and apply as an undoable edit (`Cmd+Z` / `Ctrl+Z` reverts).
+- **Read-only tool boundary & secret isolation:** LLM API keys stay strictly inside the sidecar (never in the browser,
+  never in `dc` Java), every `/ai/*` request verifies the operator's `dc` bearer token via `GET /ping`, chat history
+  stays in memory only, and the assistant never starts/stops tasks or clears host blocks on its own.
+
 ## Security guarantees
 
 The operator UI enforces dc's security boundaries in the browser and the reverse proxy:
@@ -142,8 +166,9 @@ pnpm install --frozen-lockfile
 pnpm dev
 ```
 
-Vite serves the UI on `http://127.0.0.1:5173/ui/` and proxies all nine dc API prefixes to `http://127.0.0.1:9990`. Set
-`DC_PROXY_TARGET` to point the dev proxy at another local server.
+Vite serves the UI on `http://127.0.0.1:5173/ui/` and proxies all nine dc API prefixes to `http://127.0.0.1:9990`
+(plus `/ai` to `http://127.0.0.1:9996`). Set `DC_PROXY_TARGET` or `DC_AI_PROXY_TARGET` to point the dev proxy at
+another local server.
 
 Run the lint, type-check, unit test and production build checks from `ui/`:
 
