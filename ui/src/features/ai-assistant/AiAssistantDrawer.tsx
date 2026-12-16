@@ -22,6 +22,7 @@ import {
   type AiHealthResponse,
   type ReasoningEffort,
 } from '@/api/ai-client'
+import { CodeBlock } from '@/components/shared/CodeBlock'
 import { Button } from '@/components/ui/button'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import {
@@ -352,42 +353,44 @@ export function AiAssistantDrawer({ health }: AiAssistantDrawerProps) {
           </SheetDescription>
 
           {/* Model & reasoning selector */}
-          <div className="grid grid-cols-1 gap-2 sm:grid-cols-[minmax(0,1fr)_8.5rem]">
-            <Select
-              value={activeModelId}
-              onValueChange={(nextId) => {
-                const picked = health.models.find((m) => m.id === nextId)
-                aiStore.setModelSelection(nextId, picked?.defaultReasoning ?? null)
-              }}
-            >
-              <SelectTrigger className="h-8 text-xs" aria-label="Select LLM model">
-                <SelectValue placeholder="Choose model" />
-              </SelectTrigger>
-              <SelectContent>
-                {health.models.map((model) => (
-                  <SelectItem key={model.id} value={model.id} className="text-xs">
-                    {model.displayName} ({model.providerId})
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+          {health.configured ? (
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-[minmax(0,1fr)_8.5rem]">
+              <Select
+                value={activeModelId}
+                onValueChange={(nextId) => {
+                  const picked = health.models.find((m) => m.id === nextId)
+                  aiStore.setModelSelection(nextId, picked?.defaultReasoning ?? null)
+                }}
+              >
+                <SelectTrigger className="h-8 text-xs" aria-label="Select LLM model">
+                  <SelectValue placeholder="Choose model" />
+                </SelectTrigger>
+                <SelectContent>
+                  {health.models.map((model) => (
+                    <SelectItem key={model.id} value={model.id} className="text-xs">
+                      {model.displayName} ({model.providerId})
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
 
-            <Select
-              value={activeReasoning}
-              onValueChange={(next) => aiStore.setModelSelection(activeModelId, next as ReasoningEffort)}
-            >
-              <SelectTrigger className="h-8 text-xs" aria-label="Reasoning effort">
-                <SelectValue placeholder="Reasoning" />
-              </SelectTrigger>
-              <SelectContent>
-                {(activeModel?.supportedReasoning ?? ['low']).map((level) => (
-                  <SelectItem key={level} value={level} className="text-xs">
-                    Reasoning: {level}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
+              <Select
+                value={activeReasoning}
+                onValueChange={(next) => aiStore.setModelSelection(activeModelId, next as ReasoningEffort)}
+              >
+                <SelectTrigger className="h-8 text-xs" aria-label="Reasoning effort">
+                  <SelectValue placeholder="Reasoning" />
+                </SelectTrigger>
+                <SelectContent>
+                  {(activeModel?.supportedReasoning ?? ['low']).map((level) => (
+                    <SelectItem key={level} value={level} className="text-xs">
+                      Reasoning: {level}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          ) : null}
         </div>
 
         {/* Polite screen-reader announcements */}
@@ -397,7 +400,19 @@ export function AiAssistantDrawer({ health }: AiAssistantDrawerProps) {
 
         {/* Conversation feed */}
         <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4 space-y-4">
-          {aiState.messages.length === 0 ? (
+          {!health.configured ? (
+            <div className="space-y-3 rounded-lg border border-amber-700/40 bg-amber-50 p-4 text-sm text-amber-950 dark:border-amber-400/40 dark:bg-amber-950/40 dark:text-amber-100">
+              <div className="font-semibold">AI sidecar is running — no LLM provider key configured yet</div>
+              <p className="text-xs leading-relaxed">
+                Keep API keys strictly server-side (never in the browser). Export <code className="font-mono">OPENAI_API_KEY</code>{' '}
+                and/or <code className="font-mono">ANTHROPIC_API_KEY</code> in your shell and recreate the sidecar container:
+              </p>
+              <CodeBlock
+                text={`OPENAI_API_KEY=... ANTHROPIC_API_KEY=... \\\n  docker compose --project-directory data-collector-server \\\n  -f data-collector-server/compose.yaml \\\n  -f data-collector-server/compose.acme.yaml \\\n  -f data-collector-server/compose.ui.yaml \\\n  -f data-collector-server/compose.ai.yaml \\\n  -f data-collector-server/compose.dev-local.yaml \\\n  up -d ai-assistant`}
+              />
+              <p className="text-xs">Then reload this page — models from your configured provider(s) appear automatically.</p>
+            </div>
+          ) : aiState.messages.length === 0 ? (
             <div className="space-y-4 py-2">
               <div className="rounded-lg border border-border bg-muted/30 p-3.5 text-sm text-muted-foreground">
                 Ask me to generate a specification from an OpenAPI/OData/AsciiDoc/Markdown doc, fix validation or
@@ -565,8 +580,13 @@ export function AiAssistantDrawer({ health }: AiAssistantDrawerProps) {
                   }
                 }
               }}
-              placeholder="Ask dc AI Assistant... (Enter to send, Shift+Enter for newline)"
+              placeholder={
+                health.configured
+                  ? 'Ask dc AI Assistant... (Enter to send, Shift+Enter for newline)'
+                  : 'Configure OPENAI_API_KEY or ANTHROPIC_API_KEY on ai-assistant to chat'
+              }
               aria-label="Message dc AI Assistant"
+              disabled={!health.configured}
               rows={2}
               className="min-h-[3.25rem] max-h-36 flex-1 resize-none text-sm"
             />
@@ -575,7 +595,7 @@ export function AiAssistantDrawer({ health }: AiAssistantDrawerProps) {
                 <Square className="h-4 w-4" aria-hidden="true" />
               </Button>
             ) : (
-              <Button type="submit" size="icon" disabled={!input.trim()} aria-label="Send message">
+              <Button type="submit" size="icon" disabled={!health.configured || !input.trim()} aria-label="Send message">
                 <Send className="h-4 w-4" aria-hidden="true" />
               </Button>
             )}

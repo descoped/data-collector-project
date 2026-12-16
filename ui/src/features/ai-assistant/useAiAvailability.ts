@@ -8,6 +8,7 @@ import { aiStore } from './ai-store'
  * Probes `GET /ai/health` once at the AppShell level and publishes availability into `aiStore`.
  */
 export function useAiHealthProbe(): {
+  readonly reachable: boolean
   readonly available: boolean
   readonly health: AiHealthResponse | undefined
 } {
@@ -27,8 +28,9 @@ export function useAiHealthProbe(): {
     }
   }, [health])
 
+  const reachable = Boolean(health && (health.status === 'UP' || health.status === 'UNCONFIGURED'))
   const available = Boolean(health && health.status === 'UP' && health.configured)
-  return { available, health }
+  return { reachable, available, health }
 }
 
 /**

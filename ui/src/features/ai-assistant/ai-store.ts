@@ -47,6 +47,7 @@ export interface AiTriggerRequest {
 }
 
 export interface AiAssistantState {
+  readonly reachable: boolean
   readonly available: boolean
   readonly health: AiHealthResponse | null
   readonly open: boolean
@@ -64,6 +65,7 @@ type ApplyEditFn = (nextSpec: string) => void
 
 class AiAssistantStore {
   private state: AiAssistantState = {
+    reachable: false,
     available: false,
     health: null,
     open: false,
@@ -96,9 +98,10 @@ class AiAssistantStore {
   }
 
   setHealth(health: AiHealthResponse | null): void {
+    const reachable = Boolean(health && (health.status === 'UP' || health.status === 'UNCONFIGURED'))
     const available = Boolean(health && health.status === 'UP' && health.configured)
-    if (this.state.available === available && this.state.health === health) return
-    this.state = { ...this.state, available, health }
+    if (this.state.reachable === reachable && this.state.available === available && this.state.health === health) return
+    this.state = { ...this.state, reachable, available, health }
     this.emit()
   }
 
@@ -185,6 +188,7 @@ class AiAssistantStore {
 
   resetAll(): void {
     this.state = {
+      reachable: false,
       available: false,
       health: null,
       open: false,

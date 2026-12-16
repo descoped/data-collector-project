@@ -97,10 +97,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     enabled: tokenStore.isAuthenticated(),
   })
 
-  const { available: aiAvailable, health: aiHealth } = useAiHealthProbe()
+  const { reachable: aiReachable, health: aiHealth } = useAiHealthProbe()
 
   React.useEffect(() => {
-    if (!aiAvailable) return
+    if (!aiReachable) return
     const onKeyDown = (event: KeyboardEvent) => {
       if ((event.metaKey || event.ctrlKey) && event.shiftKey && event.key.toLowerCase() === 'i') {
         event.preventDefault()
@@ -109,7 +109,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [aiAvailable])
+  }, [aiReachable])
 
   const statusTone = healthQuery.isError
     ? 'danger'
@@ -187,7 +187,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </div>
 
           <div className="flex items-center gap-2">
-            {aiAvailable ? (
+            {aiReachable ? (
               <Button
                 type="button"
                 variant="outline"
@@ -225,7 +225,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </main>
       </div>
 
-      {aiAvailable && aiHealth ? <AiAssistantDrawer health={aiHealth} /> : null}
+      {aiReachable && aiHealth ? <AiAssistantDrawer health={aiHealth} /> : null}
     </div>
   )
 }
