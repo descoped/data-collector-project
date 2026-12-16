@@ -57,8 +57,16 @@ export const SpecEditor = React.forwardRef<SpecEditorHandle, SpecEditorProps>(fu
         }
         textareaRef.current?.focus()
       },
+      applyEdit(nextText: string) {
+        if (!usePlainTextarea && monacoRef.current) {
+          monacoRef.current.applyEdit(nextText)
+          return
+        }
+        onChange(nextText)
+        textareaRef.current?.focus()
+      },
     }),
-    [usePlainTextarea, value],
+    [usePlainTextarea, value, onChange],
   )
 
   const plainTextarea = (

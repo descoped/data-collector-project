@@ -6,7 +6,7 @@ import tseslint from 'typescript-eslint'
 
 export default tseslint.config(
   {
-    ignores: ['dist/**', 'src/generated/**', 'playwright-report/**', 'test-results/**'],
+    ignores: ['dist/**', 'src/generated/**', 'playwright-report/**', 'test-results/**', 'ai-assistant/**'],
   },
   {
     extends: [js.configs.recommended, ...tseslint.configs.recommended],
@@ -40,7 +40,7 @@ export default tseslint.config(
     },
   },
   {
-    files: ['src/api/client.ts', 'e2e/**/*.ts', '**/*.test.{ts,tsx}'],
+    files: ['src/api/client.ts', 'src/api/ai-client.ts', 'e2e/**/*.ts', '**/*.test.{ts,tsx}'],
     rules: {
       'no-restricted-globals': 'off',
     },

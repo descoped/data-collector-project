@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link } from '@tanstack/react-router'
 import { useQuery } from '@tanstack/react-query'
-import { ArrowLeft, ChevronDown, ChevronRight, Radio, Square } from 'lucide-react'
+import { ArrowLeft, ChevronDown, ChevronRight, Radio, Sparkles, Square } from 'lucide-react'
 import { healthQueryOptions, POLL_MS, tasksQueryOptions } from '@/api/queries'
 import { DcApiError } from '@/api/types'
 import { CodeBlock } from '@/components/shared/CodeBlock'
@@ -10,6 +10,7 @@ import { StatusBadge } from '@/components/shared/StatusBadge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
+import { aiStore, useAiAvailability } from '@/features/ai-assistant'
 import { formatTimestamp } from '@/lib/duration'
 import { RunAgainButton } from './RunAgainButton'
 import { StopTaskDialog, type StopTaskTarget } from './StopTaskDialog'
@@ -42,6 +43,7 @@ export function TaskDetailPage({ taskId }: { taskId: string }) {
   const [threadDumpOpen, setThreadDumpOpen] = useState(false)
   const [feedback, setFeedback] = useState<{ tone: 'info' | 'error'; message: string } | null>(null)
   const [nowMs, setNowMs] = useState(() => Date.now())
+  const { available: aiAvailable } = useAiAvailability()
 
   const resolved = findTaskById(taskId, tasksQuery.data, healthQuery.data)
   const isRunning = resolved?.source === 'running' && resolved.status === 'RUNNING'
@@ -162,6 +164,29 @@ export function TaskDetailPage({ taskId }: { taskId: string }) {
         </div>
 
         <div className="flex flex-wrap items-start gap-2">
+          {aiAvailable && resolved.status === 'FAILED' ? (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() =>
+                aiStore.openWithPrompt({
+                  prompt: `Diagnose why task ${resolved.specificationId} (${resolved.taskId}) failed, check server config keys and host limits if relevant, and tell me the exact fix.`,
+                  contextOverride: {
+                    taskFailure: {
+                      taskId: resolved.taskId,
+                      specificationId: resolved.specificationId,
+                      status: resolved.status,
+                      failureCause: failureCause ?? undefined,
+                    },
+                  },
+                })
+              }
+            >
+              <Sparkles className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
+              <span>Diagnose with AI</span>
+            </Button>
+          ) : null}
           <RunAgainButton
             taskId={resolved.taskId}
             specificationId={resolved.specificationId}

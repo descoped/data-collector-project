@@ -1,0 +1,254 @@
+import * as React from 'react'
+import { useNavigate } from '@tanstack/react-router'
+import {
+  AlertCircle,
+  AlertTriangle,
+  ArrowRight,
+  Check,
+  CheckCircle2,
+  Copy,
+  FlaskConical,
+  GitCompareArrows,
+  KeyRound,
+} from 'lucide-react'
+import type {
+  AiDryRunFixtureProposal,
+  AiProposal,
+  AiSpecEditProposal,
+  AiUiActionProposal,
+} from '@/api/ai-client'
+import { StatusBadge } from '@/components/shared/StatusBadge'
+import { Button } from '@/components/ui/button'
+import { sessionStore } from '@/lib/session-store'
+import { aiStore } from './ai-store'
+import { SpecDiffDialog } from './SpecDiffDialog'
+
+function SpecEditCard({ proposal }: { proposal: AiSpecEditProposal }) {
+  const navigate = useNavigate()
+  const [diffOpen, setDiffOpen] = React.useState(false)
+  const [applied, setApplied] = React.useState(false)
+  const [copiedKey, setCopiedKey] = React.useState<string | null>(null)
+  const { payload } = proposal
+
+  const handleApply = () => {
+    const applyFn = aiStore.getApplyEditHandler()
+    if (applyFn) {
+      applyFn(payload.specification)
+    } else {
+      sessionStore.setEditorDraft({ text: payload.specification, label: payload.title })
+      void navigate({ to: '/editor' })
+    }
+    setApplied(true)
+    window.setTimeout(() => setApplied(false), 2500)
+  }
+
+  const handleCopyProperty = (line: string, key: string) => {
+    void navigator.clipboard?.writeText(line)
+    setCopiedKey(key)
+    window.setTimeout(() => setCopiedKey(null), 1800)
+  }
+
+  return (
+    <div className="space-y-3 rounded-lg border border-border bg-card p-3 shadow-xs">
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <div className="min-w-0 space-y-0.5">
+          <div className="text-sm font-semibold text-foreground">{payload.title}</div>
+          {payload.summary ? <p className="text-xs text-muted-foreground">{payload.summary}</p> : null}
+        </div>
+        {payload.valid && payload.warningCount === 0 ? (
+          <StatusBadge tone="success" label="Valid · 0 errors" />
+        ) : payload.valid ? (
+          <StatusBadge tone="warning" label={`Valid · ${payload.warningCount} warning${payload.warningCount === 1 ? '' : 's'}`} />
+        ) : (
+          <StatusBadge tone="danger" label={`${payload.errorCount} error${payload.errorCount === 1 ? '' : 's'}`} />
+        )}
+      </div>
+
+      {payload.operatorRequirements.length > 0 ? (
+        <div className="space-y-1.5 rounded-md border border-border/80 bg-muted/40 p-2.5">
+          <div className="flex items-center gap-1.5 text-xs font-medium text-foreground">
+            <KeyRound className="h-3.5 w-3.5 text-primary shrink-0" aria-hidden="true" />
+            <span>Operator configuration checklist</span>
+          </div>
+          <ul className="space-y-1">
+            {payload.operatorRequirements.map((req) => {
+              const propLine = `${req.propertyKey}=${req.suggestedValue}`
+              return (
+                <li
+                  key={req.propertyKey}
+                  className="flex flex-wrap items-center justify-between gap-1.5 text-xs"
+                >
+                  <div className="flex min-w-0 items-center gap-1.5">
+                    {req.configured === true ? (
+                      <CheckCircle2
+                        className="h-3.5 w-3.5 shrink-0 text-emerald-700 dark:text-emerald-400"
+                        aria-label="Configured on server"
+                      />
+                    ) : req.configured === false ? (
+                      <AlertTriangle
+                        className="h-3.5 w-3.5 shrink-0 text-amber-700 dark:text-amber-400"
+                        aria-label="Not configured on server"
+                      />
+                    ) : (
+                      <AlertCircle
+                        className="h-3.5 w-3.5 shrink-0 text-muted-foreground"
+                        aria-label="Configuration unknown"
+                      />
+                    )}
+                    <code className="truncate font-mono text-[11px] text-foreground" title={propLine}>
+                      {propLine}
+                    </code>
+                  </div>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    className="h-6 px-1.5 text-[11px]"
+                    onClick={() => handleCopyProperty(propLine, req.propertyKey)}
+                    aria-label={`Copy ${req.propertyKey}`}
+                  >
+                    {copiedKey === req.propertyKey ? (
+                      <Check className="h-3 w-3" aria-hidden="true" />
+                    ) : (
+                      <Copy className="h-3 w-3" aria-hidden="true" />
+                    )}
+                    <span>{copiedKey === req.propertyKey ? 'Copied' : 'Copy'}</span>
+                  </Button>
+                </li>
+              )
+            })}
+          </ul>
+        </div>
+      ) : null}
+
+      {payload.notes.length > 0 ? (
+        <ul className="list-disc space-y-0.5 pl-4 text-xs text-muted-foreground">
+          {payload.notes.map((note, idx) => (
+            <li key={idx}>{note}</li>
+          ))}
+        </ul>
+      ) : null}
+
+      <div className="flex flex-wrap items-center gap-2 pt-0.5">
+        <Button type="button" variant="outline" size="sm" onClick={() => setDiffOpen(true)}>
+          <GitCompareArrows className="h-3.5 w-3.5" aria-hidden="true" />
+          <span>Preview diff</span>
+        </Button>
+        <Button type="button" size="sm" onClick={handleApply}>
+          <Check className="h-3.5 w-3.5" aria-hidden="true" />
+          <span>{applied ? 'Applied' : 'Apply to editor'}</span>
+        </Button>
+      </div>
+
+      <SpecDiffDialog
+        open={diffOpen}
+        onOpenChange={setDiffOpen}
+        title={payload.title}
+        original={sessionStore.getEditorDraft().text}
+        modified={payload.specification}
+        onApply={handleApply}
+      />
+    </div>
+  )
+}
+
+function DryRunFixtureCard({ proposal }: { proposal: AiDryRunFixtureProposal }) {
+  const navigate = useNavigate()
+  const [loaded, setLoaded] = React.useState(false)
+  const { payload } = proposal
+
+  const handleLoad = () => {
+    const current = sessionStore.getEditorDraft()
+    const nextAnswer = {
+      id: `ai-fixture-${Date.now()}`,
+      label: `AI fixture (${payload.functionName}, HTTP ${payload.status})`,
+      path: payload.functionName,
+      status: payload.status,
+      contentType: payload.headers['content-type'] ?? payload.headers['Content-Type'] ?? 'application/json',
+      body: payload.body,
+    }
+    sessionStore.setEditorDraft({
+      defaultFunction: payload.functionName,
+      defaultArguments: payload.arguments,
+      savedAnswers: [nextAnswer, ...current.savedAnswers],
+    })
+    void navigate({ to: '/editor' })
+    setLoaded(true)
+    window.setTimeout(() => setLoaded(false), 2500)
+  }
+
+  return (
+    <div className="space-y-2 rounded-lg border border-border bg-card p-3">
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex items-center gap-1.5 text-sm font-semibold text-foreground">
+          <FlaskConical className="h-4 w-4 text-primary shrink-0" aria-hidden="true" />
+          <span>Dry-run fixture: {payload.functionName}</span>
+        </div>
+        <span className="font-mono text-xs text-muted-foreground">HTTP {payload.status}</span>
+      </div>
+      <p className="text-xs text-muted-foreground">{payload.summary}</p>
+      <Button type="button" variant="outline" size="sm" onClick={handleLoad}>
+        <span>{loaded ? 'Loaded in Dry Run' : 'Load into Dry Run'}</span>
+        <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+      </Button>
+    </div>
+  )
+}
+
+function ActionProposalCard({ proposal }: { proposal: AiUiActionProposal }) {
+  const navigate = useNavigate()
+  const { payload } = proposal
+
+  const handleNavigate = () => {
+    switch (payload.action) {
+      case 'start_test_run': {
+        const current = sessionStore.getEditorDraft()
+        sessionStore.setEditorDraft({
+          settings: {
+            ...current.settings,
+            limit: payload.limit ?? 10,
+          },
+        })
+        void navigate({ to: '/editor' })
+        break
+      }
+      case 'open_limits':
+        void navigate({ to: '/hosts' })
+        break
+      case 'open_language':
+        void navigate({ to: '/language', search: payload.target ? { feature: payload.target } : {} })
+        break
+      case 'open_draft':
+        void navigate({ to: '/draft' })
+        break
+    }
+  }
+
+  return (
+    <div className="space-y-2 rounded-lg border border-border bg-card p-3">
+      <p className="text-xs text-muted-foreground">{payload.reason}</p>
+      <Button type="button" variant="outline" size="sm" onClick={handleNavigate}>
+        <span>{payload.label}</span>
+        <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+      </Button>
+    </div>
+  )
+}
+
+export function ProposalCards({ proposals }: { proposals: readonly AiProposal[] }) {
+  if (proposals.length === 0) return null
+  return (
+    <div className="space-y-2 pt-1">
+      {proposals.map((proposal, idx) => {
+        switch (proposal.kind) {
+          case 'spec_edit':
+            return <SpecEditCard key={idx} proposal={proposal} />
+          case 'dry_run_fixture':
+            return <DryRunFixtureCard key={idx} proposal={proposal} />
+          case 'action':
+            return <ActionProposalCard key={idx} proposal={proposal} />
+        }
+      })}
+    </div>
+  )
+}

@@ -6,6 +6,7 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { DryRunPanel } from '@/features/dry-run'
+import { aiStore, useAiAvailability } from '@/features/ai-assistant'
 import type { AcmeGalleryEntry } from '@/generated/acme-gallery'
 import { sessionStore, type EditorDraftState, type SessionSavedSpec } from '@/lib/session-store'
 import { parseSpecification } from '@/lib/spec-parser'
@@ -114,16 +115,37 @@ export function EditorPage({
     }
   }, [])
 
-  const effectiveValidationState: ValidationViewState = !draft.text.trim()
-    ? { status: 'idle' }
-    : validationState
+  const effectiveValidationState: ValidationViewState = React.useMemo(
+    () => (!draft.text.trim() ? { status: 'idle' } : validationState),
+    [draft.text, validationState],
+  )
 
-  const currentDiagnostics: Diagnostic[] =
-    effectiveValidationState.status === 'valid' ||
-    effectiveValidationState.status === 'valid-with-warnings' ||
-    effectiveValidationState.status === 'invalid'
-      ? effectiveValidationState.diagnostics
-      : []
+  const currentDiagnostics: Diagnostic[] = React.useMemo(
+    () =>
+      effectiveValidationState.status === 'valid' ||
+      effectiveValidationState.status === 'valid-with-warnings' ||
+      effectiveValidationState.status === 'invalid'
+        ? effectiveValidationState.diagnostics
+        : [],
+    [effectiveValidationState],
+  )
+
+  const { available: aiAvailable } = useAiAvailability()
+
+  React.useEffect(() => {
+    aiStore.setEditorDiagnostics(currentDiagnostics)
+  }, [currentDiagnostics])
+
+  React.useEffect(() => {
+    aiStore.registerApplyEditHandler((nextSpec) => {
+      if (editorRef.current) {
+        editorRef.current.applyEdit(nextSpec)
+      } else {
+        sessionStore.setEditorDraft({ text: nextSpec })
+      }
+    })
+    return () => aiStore.registerApplyEditHandler(null)
+  }, [])
 
   const handleTextChange = (nextText: string) => {
     sessionStore.setEditorDraft({ text: nextText })
@@ -293,6 +315,15 @@ export function EditorPage({
             state={effectiveValidationState}
             onJump={handleJumpToDiagnostic}
             panelRef={problemsRef}
+            onFixWithAi={
+              aiAvailable
+                ? () =>
+                    aiStore.openWithPrompt({
+                      prompt:
+                        'Fix the validation diagnostics in my current specification, validate it with dc, and propose the corrected diff.',
+                    })
+                : undefined
+            }
           />
         </div>
 

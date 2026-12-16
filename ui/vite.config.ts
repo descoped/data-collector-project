@@ -4,6 +4,7 @@ import tailwindcss from '@tailwindcss/vite'
 import { fileURLToPath, URL } from 'node:url'
 
 const DC_TARGET = process.env.DC_PROXY_TARGET || 'http://127.0.0.1:9990'
+const AI_TARGET = process.env.DC_AI_PROXY_TARGET || 'http://127.0.0.1:9996'
 
 const API_PREFIXES = [
   '/tasks',
@@ -17,15 +18,21 @@ const API_PREFIXES = [
   '/recovery',
 ]
 
-const proxy = Object.fromEntries(
-  API_PREFIXES.map((prefix) => [
-    prefix,
-    {
-      target: DC_TARGET,
-      changeOrigin: false,
-    },
-  ]),
-)
+const proxy = {
+  ...Object.fromEntries(
+    API_PREFIXES.map((prefix) => [
+      prefix,
+      {
+        target: DC_TARGET,
+        changeOrigin: false,
+      },
+    ]),
+  ),
+  '/ai': {
+    target: AI_TARGET,
+    changeOrigin: false,
+  },
+}
 
 export default defineConfig({
   base: '/ui/',

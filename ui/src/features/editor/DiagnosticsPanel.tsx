@@ -1,6 +1,7 @@
 import { Link } from '@tanstack/react-router'
-import { AlertCircle, AlertTriangle, CheckCircle2, ExternalLink, MapPin } from 'lucide-react'
+import { AlertCircle, AlertTriangle, CheckCircle2, ExternalLink, MapPin, Sparkles } from 'lucide-react'
 import type { Diagnostic } from '@/api/types'
+import { Button } from '@/components/ui/button'
 import { StatusBadge } from '@/components/shared/StatusBadge'
 import { StatePanel } from '@/components/shared/StatePanel'
 import { isQueryDiagnostic } from './uses-helper'
@@ -17,9 +18,10 @@ export interface DiagnosticsPanelProps {
   state: ValidationViewState
   onJump: (line: number, column: number) => void
   panelRef?: React.RefObject<HTMLDivElement | null>
+  onFixWithAi?: () => void
 }
 
-export function DiagnosticsPanel({ state, onJump, panelRef }: DiagnosticsPanelProps) {
+export function DiagnosticsPanel({ state, onJump, panelRef, onFixWithAi }: DiagnosticsPanelProps) {
   const diagnostics =
     state.status === 'valid' || state.status === 'valid-with-warnings' || state.status === 'invalid'
       ? state.diagnostics
@@ -36,19 +38,27 @@ export function DiagnosticsPanel({ state, onJump, panelRef }: DiagnosticsPanelPr
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="text-sm font-semibold">Check result</h2>
-        {state.status === 'checking' ? (
-          <StatusBadge tone="running" label="Checking" />
-        ) : state.status === 'valid' ? (
-          <StatusBadge tone="success" label="Valid" />
-        ) : state.status === 'valid-with-warnings' ? (
-          <StatusBadge tone="warning" label="Valid, with warnings" />
-        ) : state.status === 'invalid' ? (
-          <StatusBadge tone="danger" label="Invalid" />
-        ) : state.status === 'error' ? (
-          <StatusBadge tone="danger" label="Check failed" />
-        ) : (
-          <StatusBadge tone="neutral" label="Not checked yet" />
-        )}
+        <div className="flex flex-wrap items-center gap-2">
+          {onFixWithAi && state.status === 'invalid' ? (
+            <Button type="button" variant="outline" size="sm" className="h-7 px-2 text-xs" onClick={onFixWithAi}>
+              <Sparkles className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
+              <span>Fix with AI</span>
+            </Button>
+          ) : null}
+          {state.status === 'checking' ? (
+            <StatusBadge tone="running" label="Checking" />
+          ) : state.status === 'valid' ? (
+            <StatusBadge tone="success" label="Valid" />
+          ) : state.status === 'valid-with-warnings' ? (
+            <StatusBadge tone="warning" label="Valid, with warnings" />
+          ) : state.status === 'invalid' ? (
+            <StatusBadge tone="danger" label="Invalid" />
+          ) : state.status === 'error' ? (
+            <StatusBadge tone="danger" label="Check failed" />
+          ) : (
+            <StatusBadge tone="neutral" label="Not checked yet" />
+          )}
+        </div>
       </div>
 
       {state.status === 'error' ? (

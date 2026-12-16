@@ -1,9 +1,10 @@
-import { Ban, Database, PauseCircle, ShieldOff } from 'lucide-react'
+import { Ban, Database, PauseCircle, ShieldOff, Sparkles } from 'lucide-react'
 import type { HostLimitStatus } from '@/api/types'
 import { PauseBadge, StatusBadge } from '@/components/shared/StatusBadge'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { aiStore, useAiAvailability } from '@/features/ai-assistant'
 import { cn } from '@/lib/cn'
 import { BudgetSection } from './BudgetSection'
 import {
@@ -23,6 +24,7 @@ export interface HostCardProps {
 }
 
 export function HostCard({ host, elapsedMs, clearing, onRequestClear }: HostCardProps) {
+  const { available: aiAvailable } = useAiAvailability()
   const pauseRemainingMs = computeRemainingMs(host.pauseMillis, elapsedMs)
   const blockRemainingMs = computeRemainingMs(host.block?.endsInMillis, elapsedMs)
   const isPaused = host.pauseMillis > 0 && pauseRemainingMs > 0
@@ -70,7 +72,23 @@ export function HostCard({ host, elapsedMs, clearing, onRequestClear }: HostCard
             </div>
           </div>
 
-          <div className="shrink-0">
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            {aiAvailable && (isBlocked || isPaused || isHeld) ? (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() =>
+                  aiStore.openWithPrompt({
+                    prompt: `Inspect host limits for ${host.host}, explain why it is currently restricted, and suggest any specification limits adjustments.`,
+                    contextOverride: { hostName: host.host },
+                  })
+                }
+              >
+                <Sparkles className="h-4 w-4 text-primary shrink-0" aria-hidden="true" />
+                <span>Explain with AI</span>
+              </Button>
+            ) : null}
             <Button
               type="button"
               variant={canClear ? 'destructive' : 'outline'}

@@ -16,6 +16,7 @@ import {
   PlayCircle,
   Server,
   ShieldAlert,
+  Sparkles,
   Sun,
 } from 'lucide-react'
 import { healthQueryOptions, POLL_MS } from '@/api/queries'
@@ -23,6 +24,7 @@ import { tokenStore } from '@/auth/token-store'
 import { Button } from '@/components/ui/button'
 import { Sheet, SheetContent, SheetDescription, SheetTitle, SheetTrigger } from '@/components/ui/sheet'
 import { StatusBadge } from '@/components/shared/StatusBadge'
+import { AiAssistantDrawer, aiStore, useAiHealthProbe } from '@/features/ai-assistant'
 import { cn } from '@/lib/cn'
 import { themeManager, type ResolvedTheme } from '@/lib/theme'
 
@@ -95,6 +97,20 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     enabled: tokenStore.isAuthenticated(),
   })
 
+  const { available: aiAvailable, health: aiHealth } = useAiHealthProbe()
+
+  React.useEffect(() => {
+    if (!aiAvailable) return
+    const onKeyDown = (event: KeyboardEvent) => {
+      if ((event.metaKey || event.ctrlKey) && event.shiftKey && event.key.toLowerCase() === 'i') {
+        event.preventDefault()
+        aiStore.toggleOpen()
+      }
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [aiAvailable])
+
   const statusTone = healthQuery.isError
     ? 'danger'
     : healthQuery.data?.status === 'UP'
@@ -112,6 +128,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         : 'Server DOWN'
 
   const handleDisconnect = () => {
+    aiStore.resetAll()
     tokenStore.clear()
     queryClient.clear()
     void navigate({ to: '/connect' })
@@ -167,6 +184,18 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </div>
 
           <div className="flex items-center gap-2">
+            {aiAvailable ? (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => aiStore.toggleOpen()}
+                aria-label="Open dc AI Assistant"
+              >
+                <Sparkles className="h-4 w-4 text-primary" aria-hidden="true" />
+                <span className="hidden sm:inline">AI Assistant</span>
+              </Button>
+            ) : null}
             <Button
               type="button"
               variant="outline"
@@ -192,6 +221,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           <div className="mx-auto w-full max-w-6xl min-w-0">{children}</div>
         </main>
       </div>
+
+      {aiAvailable && aiHealth ? <AiAssistantDrawer health={aiHealth} /> : null}
     </div>
   )
 }

@@ -1,19 +1,14 @@
 import * as React from 'react'
 import * as monaco from 'monaco-editor'
-import EditorWorker from 'monaco-editor/editor/editor.worker?worker'
-import { shikiToMonaco } from '@shikijs/monaco'
-import { createHighlighterCore, type HighlighterCore } from 'shiki/core'
-import { createJavaScriptRegexEngine } from 'shiki/engine/javascript'
-import githubDarkHighContrast from 'shiki/themes/github-dark-high-contrast.mjs'
-import githubLightHighContrast from 'shiki/themes/github-light-high-contrast.mjs'
 import type { Diagnostic } from '@/api/types'
-import { DC_GRAMMAR, PLUGIN_GRAMMARS } from '@/generated/grammars'
 import type { ResolvedTheme } from '@/lib/theme'
+import { DARK_THEME_ID, ensureDcLanguageRegistered, LIGHT_THEME_ID } from './monaco-dc'
 import { isQueryDiagnostic } from './uses-helper'
 
 export interface SpecEditorHandle {
   revealPosition: (line: number, column?: number) => void
   focus: () => void
+  applyEdit: (nextText: string) => void
 }
 
 export interface MonacoSpecEditorProps {
@@ -22,58 +17,6 @@ export interface MonacoSpecEditorProps {
   diagnostics: Diagnostic[]
   theme: ResolvedTheme
   ariaLabel?: string
-}
-
-const LIGHT_THEME_ID = 'github-light-high-contrast'
-const DARK_THEME_ID = 'github-dark-high-contrast'
-
-let workerConfigured = false
-function ensureMonacoWorker(): void {
-  if (workerConfigured) return
-  workerConfigured = true
-  const globalScope = globalThis as typeof globalThis & {
-    MonacoEnvironment?: {
-      getWorker: (_moduleId: string, _label: string) => Worker
-    }
-  }
-  globalScope.MonacoEnvironment = {
-    getWorker() {
-      return new EditorWorker()
-    },
-  }
-}
-
-let shikiInitPromise: Promise<HighlighterCore> | null = null
-
-function ensureDcLanguageRegistered(): Promise<HighlighterCore> {
-  if (shikiInitPromise) return shikiInitPromise
-
-  shikiInitPromise = (async () => {
-    ensureMonacoWorker()
-
-    const alreadyRegistered = monaco.languages.getLanguages().some((lang) => lang.id === 'dc')
-    if (!alreadyRegistered) {
-      monaco.languages.register({
-        id: 'dc',
-        extensions: ['.dc'],
-        aliases: ['dc', 'dcl', 'Data Collector'],
-      })
-    }
-
-    const highlighter = await createHighlighterCore({
-      themes: [githubLightHighContrast, githubDarkHighContrast],
-      langs: [
-        DC_GRAMMAR as never,
-        ...PLUGIN_GRAMMARS.map((plugin) => plugin.grammar as never),
-      ],
-      engine: createJavaScriptRegexEngine(),
-    })
-
-    shikiToMonaco(highlighter, monaco)
-    return highlighter
-  })()
-
-  return shikiInitPromise
 }
 
 function toMonacoMarkers(
@@ -139,6 +82,24 @@ export const MonacoSpecEditor = React.forwardRef<SpecEditorHandle, MonacoSpecEdi
         },
         focus() {
           editorRef.current?.focus()
+        },
+        applyEdit(nextText: string) {
+          const instance = editorRef.current
+          const model = instance?.getModel()
+          if (!instance || !model) {
+            onChangeRef.current(nextText)
+            return
+          }
+          instance.pushUndoStop()
+          instance.executeEdits('ai-assistant', [
+            {
+              range: model.getFullModelRange(),
+              text: nextText,
+              forceMoveMarkers: true,
+            },
+          ])
+          instance.pushUndoStop()
+          instance.focus()
         },
       }),
       [],
