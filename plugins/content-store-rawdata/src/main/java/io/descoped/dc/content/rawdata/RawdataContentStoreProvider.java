@@ -66,8 +66,8 @@ public class RawdataContentStoreProvider implements ContentStoreProvider {
      *
      * Without any P.* key the content is not encrypted. Once any is set, encryption fails closed: no provider, an
      * unknown provider, a provider that cannot start, no key named, a name given twice, or a key that is not found or
-     * is not 32 bytes (or 44 characters of Base64 of 32 bytes) stops the store from being created; content is never
-     * written in clear instead. The keys go from the provider's guarded memory to the store's, and are never in dc's
+     * is not 32 bytes (or 44 characters of Base64 of 32 bytes), or a platform whose OpenSSL lacks the random generator
+     * or AES-256-GCM, stops the store from being created; content is never written in clear instead. The keys go from the provider's guarded memory to the store's, and are never in dc's
      * configuration or on the Java heap.
      */
 
