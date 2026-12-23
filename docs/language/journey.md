@@ -164,7 +164,7 @@ URL only when a login with the authorization code grant goes through it, and onl
   (`spec.not-in-uses`, at the first such keyword), and a journey requires `api` there too. The fetcher of `fetch with`
   is a separate feature and is declared on the `uses` line, such as `browser 1`.
 
-The [table of words](#keywords) lists, for each keyword, the blocks where it is allowed and how often.
+The [table of keywords](#keywords) lists, for each keyword, the blocks where it is allowed and how often.
 
 ## The steps in the browser
 

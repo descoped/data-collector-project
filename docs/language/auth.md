@@ -147,7 +147,7 @@ login the request uses. A request of a login has no `fetch with`. The identifier
 - **Conformance.** A keyword of `auth` requires `auth 1` on the `uses` line, and a login by requests requires `api`
   there too (`spec.not-in-uses`, at the first such keyword).
 
-The [table of words](#keywords) lists, for each keyword, the blocks where it is allowed and how often.
+The [table of keywords](#keywords) lists, for each keyword, the blocks where it is allowed and how often.
 
 ## Logins by requests
 

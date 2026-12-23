@@ -138,11 +138,12 @@ instead.
 
 ### Browse a topic
 
-The Content screen lists the server's topics and marks the ones a task is writing to. When you select a topic, it shows
-its stream, oldest first or from a time you enter, one batch at a time (`GET /topics/<topic>/messages`,
-[Topics](rest-api.md#topics)). Each position lists its contents with their type and size. When you select one, it shows
-the content: JSON and XML as a tree, other text as text, and anything else as its first bytes with a download. The page
-topic, where dc stores what a task needs to resume, is shown beside the stream.
+The Content screen lists the server's topics, the ones a task is writing to first and marked *live*. A list of more than
+10 topics has a filter by name. When you select a topic, it shows its stream, oldest first or from a time you enter, one
+batch at a time (`GET /topics/<topic>/messages`, [Topics](rest-api.md#topics)). Each position lists its contents with
+their type and size. When you select one, it shows the content: JSON and XML as a tree, other text as text, and anything
+else as its first bytes with a download. The page topic, where dc stores what a task needs to resume, is shown beside
+the stream.
 
 Three things determine what you see:
 

@@ -14,8 +14,8 @@ import java.util.function.Function;
  * Where the engine buffers each position's documents and publishes them to a topic of the content stream. A
  * content store provider implements it.
  * <p>
- * Every store behaves the same from the caller's view; {@code ContentStoreContract} in data-collector-testutils is the
- * test of it, and every provider runs it. In short:
+ * Every store behaves the same from the caller's view; {@code ContentStoreContract} in data-collector-testkit-base
+ * tests it, and every provider runs it. In short:
  * <ul>
  *     <li>A topic has a name the store takes ({@link #isTopic}): the rule is the store's own, as its backend has it.
  *     Another name is refused with an {@link IllegalArgumentException}, a missing one with a

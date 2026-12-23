@@ -698,8 +698,8 @@ Stream<DynamicTest> eachTextIsHeld() {
 ## Stability
 
 The packages of the kit and its base are stable: from the first SDK release, a minor version only adds to them, and a
-removal or a change needs a new major version ([Stability](sdk.md#the-artifacts)). That applies to the contracts too.
-`data-collector-testutils` is the harness of dc's own tests and may change in any version.
+removal or a change needs a new major version ([Stability and versions](sdk.md#stability-and-versions)). That applies to
+the contracts too. `data-collector-testutils` is the harness of dc's own tests and may change in any version.
 
 `TestKitApiTest` and `TestKitBaseApiTest` verify that every signature a caller sees in the kit and its base names only
 types of the JDK, the plug-in API (not its internal package), JUnit and the kit. So a plug-in's tests name no type of

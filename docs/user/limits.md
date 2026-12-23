@@ -427,7 +427,8 @@ The store is written immediately on a block and on its clearing, and otherwise a
 state changed. A host that has not been written for twice `data.collector.limits.forget`, with no block, no hold of its
 budgets and no units spent in a budget's window that has not ended, is removed from the store. The store contains at
 most `data.collector.limits.hosts-kept` hosts (10,000). The server's default store is `local`, a database beside its
-indexes: [The host state store](limits.md#persisted-host-state) describes where it is and what to do when it is damaged.
+indexes: [The host state store](operations.md#the-host-state-store) describes where it is and what to do when it is
+damaged.
 
 ## Several servers on one store
 

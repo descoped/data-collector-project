@@ -57,6 +57,28 @@ describe('the content of the topics', () => {
     expect(within(topics).getByRole('link', { name: /acme-site/ })).not.toHaveTextContent('live')
   })
 
+  it('filters a long list of topics by name, with the topics a task writes to first', async () => {
+    const names = Array.from({ length: 11 }, (_, index) => `acme-daily-${String(index).padStart(2, '0')}`)
+    serve({
+      'GET /topics': json({ topics: [...names, 'acme-orders', 'acme-orders-pages'].map((name) => ({ name })) }),
+      'GET /health': json(HEALTH),
+    })
+    renderWithQuery(<ContentPage />)
+
+    const topics = await screen.findByRole('navigation', { name: 'Topics' })
+    const filter = await within(topics).findByRole('searchbox', { name: 'Filter topics' })
+    await waitFor(() => expect(within(topics).getAllByRole('link')[0]).toHaveTextContent('acme-orders'))
+    expect(within(topics).getAllByRole('link')).toHaveLength(12)
+
+    await userEvent.type(filter, 'DAILY-1')
+    expect(within(topics).getAllByRole('link').map((link) => link.textContent)).toEqual(['acme-daily-10'])
+    expect(within(topics).getByRole('status')).toHaveTextContent('1 of 12')
+
+    await userEvent.type(filter, 'x')
+    expect(within(topics).queryAllByRole('link')).toHaveLength(0)
+    expect(within(topics).getByText('No topic matches the filter.')).toBeVisible()
+  })
+
   it('reads a topic a page at a time and shows a content as text, never as a page', async () => {
     const body = '{"id":1001,"note":"<img src=x onerror=alert(1)>"}'
     const first = Array.from({ length: 50 }, (_, index) =>

@@ -13,6 +13,9 @@ import { ContentView } from './ContentView'
 
 const PAGE = 50
 
+/** The topic list has a filter when it is longer than this. */
+const FILTER_FROM = 10
+
 /** A topic of dc's own records beside a topic of entries: `<topic>-pages`. */
 function recordsOf(topic: string, all: string[]): string | null {
   const name = `${topic}-pages`
@@ -30,11 +33,22 @@ function clock(instant: string): string {
   return Number.isNaN(date.getTime()) ? '' : date.toLocaleTimeString(undefined, { hour12: false })
 }
 
+/** The topics of entries: a page topic is left out, since its topic of entries leads to it. */
+function topicsOfEntries(topics: string[]): string[] {
+  return topics.filter((topic) => !(topic.endsWith('-pages') && topics.includes(topic.slice(0, -6))))
+}
+
+/** The topics that contain the filter's text, those a task is writing to first. */
+function matching(topics: string[], filter: string, running: Set<string>): string[] {
+  const text = filter.trim().toLowerCase()
+  const found = topics.filter((topic) => topic.toLowerCase().includes(text))
+  return [...found.filter((topic) => running.has(topic)), ...found.filter((topic) => !running.has(topic))]
+}
+
 function Topics({ topics, selected, running }: { topics: string[]; selected: string | null; running: Set<string> }) {
-  const entries = topics.filter((topic) => !(topic.endsWith('-pages') && topics.includes(topic.slice(0, -6))))
   return (
     <ul className="flex flex-col">
-      {entries.map((topic) => (
+      {topics.map((topic) => (
         <li key={topic} className="border-b border-line">
           <Link
             to="/content/$topic"
@@ -252,6 +266,9 @@ export function ContentPage({ topic }: { topic?: string }) {
     }
     return names
   }, [health.data])
+  const [filter, setFilter] = React.useState('')
+  const entries = topicsOfEntries(all)
+  const shown = matching(entries, filter, running)
 
   const base = topic && topic.endsWith('-pages') && all.includes(topic.slice(0, -6)) ? topic.slice(0, -6) : topic
   const listedRecords = base ? recordsOf(base, all) : null
@@ -300,9 +317,27 @@ export function ContentPage({ topic }: { topic?: string }) {
       >
         <div className="flex items-baseline justify-between border-b border-line px-3 py-3">
           <h2 className="eyebrow">Topics</h2>
-          <span className="num text-xs text-ink-faint">{all.filter((name) => !name.endsWith('-pages')).length}</span>
+          <span className="num text-xs text-ink-faint" role="status">
+            {filter.trim() ? `${shown.length} of ${entries.length}` : entries.length}
+          </span>
         </div>
-        <Topics topics={all} selected={topic ?? null} running={running} />
+        {entries.length > FILTER_FROM ? (
+          <div className="sticky top-0 z-10 border-b border-line bg-surface px-3 py-2">
+            <Input
+              type="search"
+              aria-label="Filter topics"
+              placeholder="Filter topics"
+              value={filter}
+              onChange={(event) => setFilter(event.target.value)}
+              className="h-8"
+            />
+          </div>
+        ) : null}
+        {shown.length > 0 ? (
+          <Topics topics={shown} selected={topic ?? null} running={running} />
+        ) : filter.trim() ? (
+          <p className="px-3 py-3 text-sm text-ink-muted">No topic matches the filter.</p>
+        ) : null}
       </nav>
 
       <section className="flex min-h-0 min-w-0 flex-col">

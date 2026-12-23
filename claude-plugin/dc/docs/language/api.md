@@ -184,7 +184,7 @@ parser continues with the text after it.
 - Steps may repeat. Two `items` steps in one request parse, and model validation rejects them
   (`check.more-than-one-items`).
 
-The [table of words](#keywords) gives the rule of each keyword.
+The [table of keywords](#keywords) gives the rule of each keyword.
 
 **Values and names in a statement.** In a `store`, `true` and `false` are values: `store true` stores under the key
 `true`. A name followed by `.` starts a function call wherever a value is expected. So `sign.hmac(x)` after
