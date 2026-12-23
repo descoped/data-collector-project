@@ -19,10 +19,29 @@ case "$TOKEN" in
 esac
 
 cat > /etc/nginx/conf.d/default.conf <<EOF
+# The token is attached to every request, so a request must come from this UI: a page of another origin would act with
+# the token (cross-site request forgery), and so would a host name that resolves to loopback (DNS rebinding).
+map "\$http_origin|\$scheme://\$http_host" \$other_origin {
+    "~^\|"               0;
+    "~^([^|]+)\|\1\$"    0;
+    default             1;
+}
+
 server {
-    listen 80;
+    listen 80 default_server;
     server_name _;
     server_tokens off;
+    return 403;
+}
+
+server {
+    listen 80;
+    server_name 127.0.0.1 localhost;
+    server_tokens off;
+
+    if (\$other_origin) {
+        return 403;
+    }
 
     client_max_body_size 20m;
 

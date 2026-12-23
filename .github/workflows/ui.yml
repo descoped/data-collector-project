@@ -182,6 +182,29 @@ jobs:
         working-directory: ui
         run: pnpm test:e2e
 
+      # The overlay attaches the token to each request, so it must refuse a request that is not from the UI itself.
+      - name: Check that the local development proxy refuses other origins and hosts
+        run: |
+          DC_USER="$(id -u):0"
+          export DC_USER
+          docker compose --project-directory data-collector-server \
+            -f data-collector-server/compose.yaml \
+            -f data-collector-server/compose.acme.yaml \
+            -f data-collector-server/compose.ui.yaml \
+            -f data-collector-server/compose.dev-local.yaml up --detach --no-deps --wait ui
+          expect() {
+            local want="$1" got
+            shift
+            got="$(curl --silent --output /dev/null --write-out '%{http_code}' "$@")"
+            [ "$got" = "$want" ] || { echo "::error::expected $want, got $got: $*"; exit 1; }
+          }
+          url=http://127.0.0.1:9995
+          expect 200 "$url/tasks"
+          expect 200 --header "Origin: $url" --data x "$url/specifications/validate"
+          expect 403 --header 'Origin: https://other.example' --data x "$url/specifications/validate"
+          expect 403 --header 'Origin: null' --data x "$url/specifications/validate"
+          expect 403 --header 'Host: other.example:9995' "$url/tasks"
+
       - name: Tear down stack
         if: always()
         run: |
