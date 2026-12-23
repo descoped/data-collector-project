@@ -88,7 +88,7 @@ describe('HostsPage (FR-14, FR-15, FR-28, FR-48)', () => {
     renderHostsPage()
 
     expect(await screen.findByText('No hosts tracked yet')).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: /open editor/i })).toHaveAttribute('href', '/editor')
+    expect(screen.getByRole('link', { name: /open editor/i })).toHaveAttribute('href', '/author')
     expect(screen.getByRole('link', { name: /view tasks/i })).toHaveAttribute('href', '/tasks')
   })
 

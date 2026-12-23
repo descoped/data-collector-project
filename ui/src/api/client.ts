@@ -14,6 +14,10 @@ export interface DcFetchOptions {
   body?: string
   contentType?: string
   accept?: string
+  /** Extra request headers, such as If-Match. Never Authorization: the client sets that itself. */
+  headers?: Record<string, string>
+  /** Read the answer as bytes (the content of a topic), not as text. */
+  binary?: boolean
   signal?: AbortSignal
   /** Explicit credentials used only by the Connect probe before storing credentials. */
   overrideAuth?: {
@@ -30,6 +34,8 @@ export interface DcFetchResult<T = unknown> {
   headers: Headers
   data: T
   text: string
+  /** The body as bytes, when the request asked for them. */
+  bytes?: Uint8Array
 }
 
 type UnauthorizedHandler = () => void
@@ -113,6 +119,11 @@ export async function dcFetch<T = unknown>(options: DcFetchOptions): Promise<DcF
   if (options.accept) {
     headers.set('Accept', options.accept)
   }
+  for (const [name, value] of Object.entries(options.headers ?? {})) {
+    if (name.toLowerCase() !== 'authorization') {
+      headers.set(name, value)
+    }
+  }
 
   let response: Response
   try {
@@ -155,6 +166,11 @@ export async function dcFetch<T = unknown>(options: DcFetchOptions): Promise<DcF
     })
   }
 
+  if (options.binary && response.ok) {
+    const bytes = new Uint8Array(await response.arrayBuffer())
+    return { status: response.status, headers: response.headers, data: undefined as T, text: '', bytes }
+  }
+
   const text = await response.text()
   const contentType = response.headers.get('content-type') ?? ''
   const parsedJson = contentType.includes('application/json') ? tryParseJson(text) : null
@@ -188,6 +204,26 @@ export async function dcFetch<T = unknown>(options: DcFetchOptions): Promise<DcF
       kind: 'conflict',
       status: 409,
       message: serverMessage ?? 'A running operation already holds this resource.',
+      serverMessage,
+      data: parsedJson,
+    })
+  }
+
+  if (response.status === 403) {
+    throw new DcApiError({
+      kind: 'forbidden',
+      status: 403,
+      message: serverMessage ?? 'The server refuses this.',
+      serverMessage,
+      data: parsedJson,
+    })
+  }
+
+  if (response.status === 412) {
+    throw new DcApiError({
+      kind: 'changed',
+      status: 412,
+      message: serverMessage ?? 'The stored text changed since it was opened.',
       serverMessage,
       data: parsedJson,
     })

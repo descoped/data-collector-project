@@ -1,3 +1,4 @@
+import { getStoredSpecification, listStoredSpecifications, putStoredSpecification } from '@/api/endpoints'
 import type { DryRunResult, TaskSettingsParams } from '@/api/types'
 import { ACME_GALLERY } from '@/generated/acme-gallery'
 import { sessionStore } from '@/lib/session-store'
@@ -6,8 +7,8 @@ import { aiStore } from './ai-store'
 
 /**
  * Strictly in-memory imperative bridge ("arms and hands") allowing the AI Assistant
- * to read live Operator UI workbench state and drive Editor, Dry Run, Start Task,
- * Session Library, and Router navigation directly.
+ * to read the live state of the workbench and drive its text, a page tried against a sample, the start of a task,
+ * the specifications the server stores, and navigation.
  *
  * Security invariants:
  * - Never touches browser storage (localStorage, sessionStorage, cookies).
@@ -181,7 +182,7 @@ class UiWorkbenchBridge {
 
   private async ensureEditorMounted(): Promise<EditorController | null> {
     if (!this.editorCtrl && this.navigateFn) {
-      await this.navigateFn({ to: '/editor' })
+      await this.navigateFn({ to: '/author' })
     }
     return this.waitFor(() => this.editorCtrl)
   }
@@ -208,11 +209,6 @@ class UiWorkbenchBridge {
           const activeTab = this.editorCtrl?.getActiveTab() ?? null
           const dryRun = this.dryRunCtrl?.getState() ?? null
           const startTask = this.startTaskCtrl?.getState() ?? null
-          const savedDrafts = sessionStore.listSavedSpecs().map((s) => ({
-            id: s.id,
-            name: s.name,
-            lineCount: s.text.split('\n').length,
-          }))
 
           return {
             ok: true,
@@ -223,6 +219,8 @@ class UiWorkbenchBridge {
               editor: {
                 mounted: Boolean(this.editorCtrl),
                 label: draft.label,
+                storedAs: draft.stored?.name ?? null,
+                saved: !sessionStore.isDirty(),
                 specificationId: parsed.specificationId,
                 topic: parsed.topic,
                 uses: parsed.uses,
@@ -243,7 +241,6 @@ class UiWorkbenchBridge {
               },
               dryRun,
               startTask,
-              savedDrafts,
               acmeGalleryIds: ACME_GALLERY.map((e) => ({ id: e.id, mode: e.mode, title: e.title })),
             },
           }
@@ -262,17 +259,21 @@ class UiWorkbenchBridge {
             await this.navigateFn({ to: '/tasks/$taskId', params: { taskId } })
             return { ok: true, summary: `Opened task ${taskId}`, data: { route: `/tasks/${taskId}` } }
           }
-          if (route === '/language') {
-            const search: Record<string, string | undefined> = {}
-            const feature = strArg(input, 'feature')
-            const version = strArg(input, 'version')
-            const code = strArg(input, 'code')
-            if (feature) search.feature = feature
-            if (version) search.version = version
-            if (code) search.code = code
-            await this.navigateFn({ to: '/language', search })
-            const label = code ? `Language (${code})` : feature ? `Language (${feature})` : 'Language reference'
-            return { ok: true, summary: `Navigated to ${label}`, data: { route, search } }
+          if (route === '/specifications/$name') {
+            const specName = strArg(input, 'name')
+            if (!specName) {
+              return { ok: false, summary: 'Missing name for /specifications/$name', data: { error: 'name is required' } }
+            }
+            await this.navigateFn({ to: '/specifications/$name', params: { name: specName } })
+            return { ok: true, summary: `Opened specification ${specName}`, data: { route: `/specifications/${specName}` } }
+          }
+          if (route === '/content/$topic') {
+            const topic = strArg(input, 'topic')
+            if (!topic) {
+              return { ok: false, summary: 'Missing topic for /content/$topic', data: { error: 'topic is required' } }
+            }
+            await this.navigateFn({ to: '/content/$topic', params: { topic } })
+            return { ok: true, summary: `Opened topic ${topic}`, data: { route: `/content/${topic}` } }
           }
           await this.navigateFn({ to: route })
           return { ok: true, summary: `Navigated to ${route}`, data: { route } }
@@ -298,7 +299,7 @@ class UiWorkbenchBridge {
           const parsed = parseSpecification(specification)
           return {
             ok: true,
-            summary: `Updated Editor (${parsed.specificationId ?? label ?? 'specification'})`,
+            summary: `Updated the text (${parsed.specificationId ?? label ?? 'specification'})`,
             data: {
               applied: true,
               previousSpecification,
@@ -359,7 +360,7 @@ class UiWorkbenchBridge {
           editor?.triggerValidate(match.text)
           return {
             ok: true,
-            summary: `Loaded ${match.file} into Editor`,
+            summary: `Loaded ${match.file} into the workbench`,
             data: {
               id: match.id,
               file: match.file,
@@ -376,47 +377,46 @@ class UiWorkbenchBridge {
           }
         }
 
-        case 'ui_manage_drafts': {
+        case 'ui_manage_specifications': {
           const action = strArg(input, 'action')
           const name = strArg(input, 'name')
           if (action === 'list') {
-            const list = sessionStore.listSavedSpecs().map((s) => ({
-              id: s.id,
-              name: s.name,
-              lineCount: s.text.split('\n').length,
-            }))
-            return { ok: true, summary: `${list.length} saved session draft${list.length === 1 ? '' : 's'}`, data: { drafts: list } }
+            const list = await listStoredSpecifications()
+            return {
+              ok: true,
+              summary: `${list.length} stored specification${list.length === 1 ? '' : 's'}`,
+              data: { specifications: list.map((spec) => ({ name: spec.name, bytes: spec.bytes, modified: spec.modified })) },
+            }
           }
           if (action === 'save') {
             const draft = sessionStore.getEditorDraft()
             if (!draft.text.trim()) {
-              return { ok: false, summary: 'Editor is empty — nothing to save', data: { error: 'Editor is empty' } }
+              return { ok: false, summary: 'The workbench is empty, nothing to save', data: { error: 'empty text' } }
             }
-            const parsed = parseSpecification(draft.text)
-            const saved = sessionStore.saveSpec(name ?? parsed.specificationId ?? draft.label, draft.text)
-            return { ok: true, summary: `Saved draft "${saved.name}"`, data: { id: saved.id, name: saved.name } }
+            const target = name ?? draft.stored?.name
+            if (!target) {
+              return { ok: false, summary: 'Missing name to save under', data: { error: 'name is required for a text not stored yet' } }
+            }
+            const etag = draft.stored?.name === target ? draft.stored.etag : null
+            const entry = await putStoredSpecification(target, draft.text, etag)
+            sessionStore.setEditorDraft({ stored: { name: entry.name, etag: entry.etag, text: draft.text }, label: entry.name })
+            return { ok: true, summary: `Saved specification "${entry.name}"`, data: { name: entry.name } }
           }
           if (action === 'open') {
             if (!name) {
-              return { ok: false, summary: 'Missing draft name', data: { error: 'name is required for open' } }
+              return { ok: false, summary: 'Missing specification name', data: { error: 'name is required for open' } }
             }
-            const needle = name.toLowerCase()
-            const found =
-              sessionStore.listSavedSpecs().find((s) => s.name.toLowerCase() === needle) ??
-              sessionStore.listSavedSpecs().find((s) => s.name.toLowerCase().includes(needle))
-            if (!found) {
-              return {
-                ok: false,
-                summary: `Draft "${name}" not found`,
-                data: { available: sessionStore.listSavedSpecs().map((s) => s.name) },
-              }
-            }
-            sessionStore.loadIntoEditor({ text: found.text, label: found.name })
+            const found = await getStoredSpecification(name)
+            sessionStore.loadIntoEditor({
+              text: found.text,
+              label: found.name,
+              stored: { name: found.name, etag: found.etag, text: found.text },
+            })
             const editor = await this.ensureEditorMounted()
             editor?.triggerValidate(found.text)
-            return { ok: true, summary: `Opened draft "${found.name}"`, data: { id: found.id, name: found.name } }
+            return { ok: true, summary: `Opened specification "${found.name}"`, data: { name: found.name } }
           }
-          return { ok: false, summary: `Unsupported draft action "${String(action)}"` }
+          return { ok: false, summary: `Unsupported action "${String(action)}"` }
         }
 
         case 'ui_dry_run': {

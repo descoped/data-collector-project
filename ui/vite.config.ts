@@ -9,11 +9,10 @@ const AI_TARGET = process.env.DC_AI_PROXY_TARGET || 'http://127.0.0.1:9996'
 const API_PREFIXES = [
   '/tasks',
   '/specifications',
-  '/language',
+  '/topics',
   '/limits',
   '/health',
   '/ping',
-  '/metrics',
   '/check-integrity',
   '/recovery',
 ]

@@ -37,7 +37,7 @@ export function TasksPage() {
   if (initialLoading) {
     return (
       <div className="space-y-4">
-        <h1 className="text-2xl font-bold tracking-tight">Tasks</h1>
+        <h1 className="text-2xl font-semibold tracking-tight">Tasks</h1>
         <StatePanel variant="loading" title="Loading tasks" description="Reading running tasks and history from dc." />
       </div>
     )
@@ -61,13 +61,13 @@ export function TasksPage() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="min-w-0">
-          <h1 className="text-2xl font-bold tracking-tight">Tasks</h1>
+          <h1 className="text-2xl font-semibold tracking-tight">Tasks</h1>
           <p className="text-sm text-muted-foreground">
             Monitor running tasks, stop active runs, and inspect the last 25 ended tasks.
           </p>
         </div>
         <Button asChild size="sm">
-          <Link to="/editor">
+          <Link to="/author">
             <Play className="h-4 w-4" aria-hidden="true" />
             <span>Start a task</span>
           </Link>
@@ -117,7 +117,7 @@ export function TasksPage() {
               description="Open the editor to write, check, and start a specification."
               action={
                 <Button asChild size="sm">
-                  <Link to="/editor">
+                  <Link to="/author">
                     <Play className="h-4 w-4" aria-hidden="true" />
                     <span>Start a task</span>
                   </Link>

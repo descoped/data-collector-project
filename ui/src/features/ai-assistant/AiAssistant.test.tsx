@@ -75,7 +75,7 @@ describe('AI Assistant components', () => {
     const submitSpy = vi.fn(async () => {})
     const unregisterRouter = uiWorkbenchBridge.registerRouter(
       () => {},
-      () => ({ pathname: '/ui/editor', search: {} }),
+      () => ({ pathname: '/ui/author', search: {} }),
     )
     const unregisterEditor = uiWorkbenchBridge.registerEditor({
       applyEdit: (s) => appliedSpecs.push(s),
@@ -137,7 +137,7 @@ describe('AI Assistant components', () => {
     }
   })
 
-  it('drives Editor, Dry Run, Start Task, drafts, and navigation via uiWorkbenchBridge', async () => {
+  it('drives the text, a page trial, the start of a task and navigation via uiWorkbenchBridge', async () => {
     const navigated: Array<{ to: string; search?: Record<string, string | undefined> }> = []
     let activeTab: 'start' | 'dry-run' = 'start'
     const revealed: Array<{ line: number; col: number }> = []
@@ -150,9 +150,9 @@ describe('AI Assistant components', () => {
 
     const unregRouter = uiWorkbenchBridge.registerRouter(
       (opts) => {
-        navigated.push({ to: opts.to, search: opts.search })
+        navigated.push({ to: opts.to, ...(opts.params ? { params: opts.params } : {}), ...(opts.search ? { search: opts.search } : {}) })
       },
-      () => ({ pathname: '/ui/editor', search: {} }),
+      () => ({ pathname: '/ui/author', search: {} }),
     )
     const unregEditor = uiWorkbenchBridge.registerEditor({
       applyEdit: (s) => sessionStore.setEditorDraft({ text: s }),
@@ -194,7 +194,7 @@ describe('AI Assistant components', () => {
       const stateRes = await uiWorkbenchBridge.executeToolCall('ui_read_state', {})
       expect(stateRes.ok).toBe(true)
       const stateData = stateRes.data as { route: string; editor: { specificationId: string; selection: { line: number } } }
-      expect(stateData.route).toBe('/editor')
+      expect(stateData.route).toBe('/author')
       expect(stateData.editor.specificationId).toBe('AcmeOrders')
       expect(stateData.editor.selection.line).toBe(3)
 
@@ -212,13 +212,12 @@ describe('AI Assistant components', () => {
       expect(activeTab).toBe('start')
       expect(configureTaskSpy).toHaveBeenCalledWith(expect.objectContaining({ limit: 5, debug: true }))
 
-      const saveRes = await uiWorkbenchBridge.executeToolCall('ui_manage_drafts', { action: 'save', name: 'my-orders' })
-      expect(saveRes.ok).toBe(true)
-      expect(sessionStore.listSavedSpecs()[0]?.name).toBe('my-orders')
-
-      const navRes = await uiWorkbenchBridge.executeToolCall('ui_navigate', { route: '/language', feature: 'crawl' })
+      const navRes = await uiWorkbenchBridge.executeToolCall('ui_navigate', { route: '/content/$topic', topic: 'acme-orders' })
       expect(navRes.ok).toBe(true)
-      expect(navigated[0]).toEqual({ to: '/language', search: { feature: 'crawl' } })
+      expect(navigated[0]).toEqual({ to: '/content/$topic', params: { topic: 'acme-orders' } })
+
+      const noName = await uiWorkbenchBridge.executeToolCall('ui_navigate', { route: '/specifications/$name' })
+      expect(noName.ok).toBe(false)
     } finally {
       unregStart()
       unregDryRun()

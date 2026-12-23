@@ -160,81 +160,6 @@ export interface DryRunResult {
 }
 
 // ---------------------------------------------------------------------------
-// Language Reference
-// ---------------------------------------------------------------------------
-
-export type LanguageFeatureKind =
-  | 'core'
-  | 'domain'
-  | 'query-language'
-  | 'functions'
-  | 'signers'
-  | 'fetcher'
-  | 'connector'
-
-export interface LanguageFeatureSummary {
-  feature: string
-  version: string
-  kind: LanguageFeatureKind | string
-  title: string
-  document: string
-}
-
-export interface LanguageListResponse {
-  features: LanguageFeatureSummary[]
-}
-
-export interface LanguageBlockDoc {
-  block?: string
-  name?: string
-  meaning?: string
-  slots?: string[]
-  [key: string]: unknown
-}
-
-export interface LanguageWordDoc {
-  word: string
-  slot?: string
-  syntax?: string
-  meaning?: string
-  example?: string
-  codes?: string[]
-  [key: string]: unknown
-}
-
-export interface LanguageCodeDoc {
-  code: string
-  severity?: DiagnosticSeverity | string
-  meaning?: string
-  [key: string]: unknown
-}
-
-export interface LanguageFeatureDocument {
-  feature: string
-  version: string
-  kind: LanguageFeatureKind | string
-  title: string
-  meaning?: string
-  buildsOn?: Array<{ feature: string; version: string }>
-  blocks?: LanguageBlockDoc[]
-  slots?: Record<string, unknown> | Array<Record<string, unknown>>
-  words?: LanguageWordDoc[]
-  takes?: Record<string, unknown> | Array<Record<string, unknown>>
-  reserved?: string[]
-  queries?: Array<Record<string, unknown>>
-  functions?: Array<Record<string, unknown>>
-  signers?: Array<Record<string, unknown>>
-  options?: Array<Record<string, unknown>>
-  codes?: LanguageCodeDoc[]
-  [key: string]: unknown
-}
-
-export interface LanguageNotFoundPayload {
-  features: LanguageFeatureSummary[]
-  message: string
-}
-
-// ---------------------------------------------------------------------------
 // Host Limits (/limits)
 // ---------------------------------------------------------------------------
 
@@ -497,29 +422,80 @@ export interface RecoverySummary {
 // Optional / Future Backend Endpoints (clean 404 absent states)
 // ---------------------------------------------------------------------------
 
-export interface DraftRequestBody {
-  document: string
-  filename?: string
-  service?: string
-  resource?: string
-  id?: string
+export interface DraftReader {
+  name: string
+  title: string
 }
 
-export interface DraftResourceOption {
-  resource: string
-  description?: string
-}
-
+/** The answer of POST /specifications/draft: the resources of a document, or the draft of the chosen ones. */
 export interface DraftResponse {
-  reader?: string
-  resources?: DraftResourceOption[]
-  specification?: string
-  notes?: Array<{ line?: number; message: string }>
-  warnings?: string[]
+  reader: string
+  resources?: string[]
+  text?: string
+  /** What a person must settle before the draft runs. */
+  warnings?: Diagnostic[]
+  /** The check of the drafted text. */
+  diagnostics?: Diagnostic[]
 }
 
 export interface FormatResponse {
-  specification: string
+  text: string | null
+  diagnostics: Diagnostic[]
+}
+
+/** What the source answered to the one request a probe sent. */
+export interface ProbeAnswer {
+  status: number
+  headers: Record<string, string[]>
+  contentType: string | null
+  /** The size of the whole body. */
+  bytes: number
+  /** Whether the body here is cut to the most a probe gives back. */
+  truncated: boolean
+  /** The body as text, or null when it is not text. */
+  body: string | null
+}
+
+/** The answer of POST /specifications/probe: the request dc sent for a function, and what came back. */
+export interface ProbeResult {
+  function: string
+  request: DryRunSentRequest | null
+  response: ProbeAnswer | null
+  failure: string | null
+  diagnostics: Diagnostic[]
+}
+
+/** A specification the server stores, as the list gives it. */
+export interface StoredSpecification {
+  name: string
+  bytes: number
+  modified: string
+  etag: string
+}
+
+export interface StoredSpecificationText extends StoredSpecification {
+  text: string
+}
+
+export interface TopicContent {
+  key: string
+  type: string | null
+  bytes: number
+}
+
+export interface TopicMessage {
+  id: string
+  position: string
+  timestamp: string
+  contents: TopicContent[]
+}
+
+export interface TopicMessagesPage {
+  topic: string
+  messages: TopicMessage[]
+  end: boolean
+  last: { id: string; position: string; timestamp: string } | null
+  encrypted: boolean
 }
 
 // ---------------------------------------------------------------------------
@@ -534,6 +510,8 @@ export type DcApiErrorKind =
   | 'payload-too-large'
   | 'conflict'
   | 'not-found'
+  | 'forbidden'
+  | 'changed'
   | 'diagnostics'
   | 'bad-request'
   | 'server'

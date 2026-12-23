@@ -6,9 +6,11 @@ import {
   getHostLimits,
   getIntegrityCheckFullSummary,
   getIntegrityCheckSummary,
-  getLanguageFeatureDocument,
-  getLanguageFeatures,
-  getMetricsText,
+  getDraftReaders,
+  getStoredSpecification,
+  getTopicMessages,
+  listStoredSpecifications,
+  listTopics,
   getRecoverySummary,
   getTasks,
   listIntegrityChecks,
@@ -24,7 +26,7 @@ export const POLL_MS = {
   limitsIdle: 5_000,
   integrityActive: 1_000,
   integrityIdle: 10_000,
-  metricsActive: 2_000,
+  topicFollow: 2_000,
 } as const
 
 export const queryKeys = {
@@ -33,9 +35,11 @@ export const queryKeys = {
   healthReady: () => ['health', 'ready'] as const,
   tasks: () => ['tasks'] as const,
   limits: () => ['limits'] as const,
-  languageList: () => ['language'] as const,
-  languageFeature: (feature: string, version: string) => ['language', feature, version] as const,
-  metrics: (names?: string[]) => ['metrics', names ?? []] as const,
+  storedSpecifications: () => ['specifications'] as const,
+  storedSpecification: (name: string) => ['specifications', name] as const,
+  draftReaders: () => ['specifications', 'draft', 'readers'] as const,
+  topics: () => ['topics'] as const,
+  topicHead: (topic: string) => ['topics', topic, 'head'] as const,
   integrityList: () => ['integrity', 'list'] as const,
   integritySummary: (topic: string) => ['integrity', 'summary', topic] as const,
   integrityFull: (topic: string) => ['integrity', 'full', topic] as const,
@@ -111,26 +115,41 @@ export function limitsQueryOptions(refetchInterval: number | false = POLL_MS.lim
   })
 }
 
-export function languageListQueryOptions() {
+export function storedSpecificationsQueryOptions() {
   return queryOptions({
-    queryKey: queryKeys.languageList(),
-    queryFn: ({ signal }) => getLanguageFeatures(signal),
+    queryKey: queryKeys.storedSpecifications(),
+    queryFn: ({ signal }) => listStoredSpecifications(signal),
+  })
+}
+
+export function storedSpecificationQueryOptions(name: string) {
+  return queryOptions({
+    queryKey: queryKeys.storedSpecification(name),
+    queryFn: ({ signal }) => getStoredSpecification(name, signal),
+  })
+}
+
+export function draftReadersQueryOptions() {
+  return queryOptions({
+    queryKey: queryKeys.draftReaders(),
+    queryFn: ({ signal }) => getDraftReaders(signal),
     staleTime: 60_000,
   })
 }
 
-export function languageFeatureQueryOptions(feature: string, version: string) {
+export function topicsQueryOptions(refetchInterval: number | false = POLL_MS.healthIdle) {
   return queryOptions({
-    queryKey: queryKeys.languageFeature(feature, version),
-    queryFn: ({ signal }) => getLanguageFeatureDocument(feature, version, signal),
-    staleTime: 60_000,
+    queryKey: queryKeys.topics(),
+    queryFn: ({ signal }) => listTopics(signal),
+    refetchInterval,
   })
 }
 
-export function metricsQueryOptions(names?: string[], refetchInterval: number | false = POLL_MS.metricsActive) {
+/** The end of a topic: its last message, and whether its content is encrypted. */
+export function topicHeadQueryOptions(topic: string, refetchInterval: number | false = false) {
   return queryOptions({
-    queryKey: queryKeys.metrics(names),
-    queryFn: ({ signal }) => getMetricsText(names, signal),
+    queryKey: queryKeys.topicHead(topic),
+    queryFn: ({ signal }) => getTopicMessages(topic, { limit: 1 }, signal),
     refetchInterval,
   })
 }

@@ -24,6 +24,10 @@ export interface MonacoSpecEditorProps {
   diagnostics: Diagnostic[]
   theme: ResolvedTheme
   ariaLabel?: string
+  /** Fill the height of the parent, which then decides it. */
+  fill?: boolean
+  /** Show the text without letting it be changed. */
+  readOnly?: boolean
 }
 
 function toMonacoMarkers(
@@ -58,7 +62,7 @@ function toMonacoMarkers(
 }
 
 export const MonacoSpecEditor = React.forwardRef<SpecEditorHandle, MonacoSpecEditorProps>(
-  function MonacoSpecEditor({ value, onChange, diagnostics, theme, ariaLabel = 'Specification text' }, ref) {
+  function MonacoSpecEditor({ value, onChange, diagnostics, theme, ariaLabel = 'Specification text', fill, readOnly = false }, ref) {
     const containerRef = React.useRef<HTMLDivElement | null>(null)
     const editorRef = React.useRef<monaco.editor.IStandaloneCodeEditor | null>(null)
     const onChangeRef = React.useRef(onChange)
@@ -150,13 +154,15 @@ export const MonacoSpecEditor = React.forwardRef<SpecEditorHandle, MonacoSpecEdi
           insertSpaces: true,
           fontSize: 13,
           lineHeight: 20,
-          fontFamily: '"JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace',
+          fontFamily: '"IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace',
           // FR-22: completion and hover stay hidden until the backend supports position-aware endpoints.
           quickSuggestions: false,
           suggestOnTriggerCharacters: false,
           wordBasedSuggestions: 'off',
           hover: { enabled: 'on' },
           padding: { top: 10, bottom: 10 },
+          readOnly,
+          domReadOnly: readOnly,
         })
 
         editorRef.current = instance
@@ -183,7 +189,7 @@ export const MonacoSpecEditor = React.forwardRef<SpecEditorHandle, MonacoSpecEdi
           editorRef.current = null
         }
       }
-    }, [ariaLabel])
+    }, [ariaLabel, readOnly])
 
     React.useEffect(() => {
       const instance = editorRef.current
@@ -212,7 +218,11 @@ export const MonacoSpecEditor = React.forwardRef<SpecEditorHandle, MonacoSpecEdi
       <div
         ref={containerRef}
         data-testid="monaco-spec-editor"
-        className="h-[24rem] w-full min-w-0 overflow-hidden rounded-md border border-input bg-card sm:h-[28rem]"
+        className={
+          fill
+            ? 'h-full w-full min-w-0 overflow-hidden bg-card'
+            : 'h-[24rem] w-full min-w-0 overflow-hidden rounded-md border border-input bg-card sm:h-[28rem]'
+        }
       />
     )
   },

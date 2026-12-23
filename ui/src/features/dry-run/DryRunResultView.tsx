@@ -1,5 +1,4 @@
-import { Link } from '@tanstack/react-router'
-import { AlertCircle, AlertTriangle, ArrowUpRight, ExternalLink, Globe, Shield, Sparkles } from 'lucide-react'
+import { AlertCircle, AlertTriangle, ArrowUpRight, Globe, Shield, Sparkles } from 'lucide-react'
 import type { Diagnostic, DryRunResult, DryRunSentRequest } from '@/api/types'
 import { CodeBlock } from '@/components/shared/CodeBlock'
 import { StatusBadge } from '@/components/shared/StatusBadge'
@@ -88,14 +87,7 @@ export function DryRunDiagnosticsList({ diagnostics }: { diagnostics: Diagnostic
                   WARNING
                 </span>
               )}
-              <Link
-                to="/language"
-                search={{ code: diag.code }}
-                className="inline-flex items-center gap-1 rounded bg-muted px-1.5 py-0.5 font-mono text-primary underline-offset-2 hover:underline"
-              >
-                <span>{diag.code}</span>
-                <ExternalLink className="h-3 w-3 shrink-0" aria-hidden="true" />
-              </Link>
+              <span className="rounded bg-muted px-1.5 py-0.5 font-mono">{diag.code}</span>
               {diag.line !== null ? (
                 <span className="font-mono text-muted-foreground">
                   line {diag.line}
@@ -204,71 +196,63 @@ export function DryRunResultView({ result }: DryRunResultViewProps) {
       {/* Outgoing Request */}
       {result.request ? <RequestSummary request={result.request} title="Outgoing request" /> : null}
 
-      {/* Items & Stored Parts (FR-11, FR-47: strictly plain text via CodeBlock) */}
-      <section className="space-y-2 rounded-md border border-border bg-background p-3">
-        <h4 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-          Items ({result.items.length})
-        </h4>
+      {/* What the page would publish: the same rail a topic's stream is drawn with. Text only, never markup. */}
+      <section aria-label="What this page would store">
+        <div className="mb-2 flex items-baseline justify-between gap-3">
+          <h4 className="eyebrow">This page would publish</h4>
+          <span className="num text-xs text-ink-faint">
+            {result.items.length} {result.items.length === 1 ? 'position' : 'positions'}
+          </span>
+        </div>
         {result.items.length === 0 ? (
-          <p className="text-xs text-muted-foreground">No items produced for this page.</p>
+          <p className="text-sm text-ink-muted">Nothing: the query for the entries matched no part of this answer.</p>
         ) : (
-          <ul className="space-y-3">
+          <ol className="stream-rail">
             {result.items.map((item, idx) => (
-              <li
-                key={`${item.position ?? 'item'}-${idx}`}
-                className="space-y-2 rounded-md border border-border bg-card p-3"
-              >
-                <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                  <span className="font-semibold">
-                    Position:{' '}
-                    <span className="font-mono">{item.position ?? '(none)'}</span>
-                  </span>
-                  <span className="text-muted-foreground">
-                    {item.stored.length} stored part{item.stored.length === 1 ? '' : 's'}
-                  </span>
-                </div>
-
-                {item.stored.map((doc, docIdx) => (
-                  <div
-                    key={`${doc.key}-${docIdx}`}
-                    className="space-y-1.5 rounded border border-border bg-background p-2.5 text-xs"
-                  >
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="font-mono font-semibold">{doc.key}</span>
-                      <Badge variant="secondary">{doc.resourceType}</Badge>
-                      {doc.contentType ? (
-                        <span className="font-mono text-muted-foreground">{doc.contentType}</span>
-                      ) : null}
-                      <span className="text-muted-foreground">{doc.size} B</span>
-                    </div>
-                    <p className="break-all font-mono text-[11px] text-muted-foreground">
-                      sha256: {doc.sha256}
-                    </p>
-                    {doc.state && Object.keys(doc.state).length > 0 ? (
-                      <div className="flex flex-wrap gap-1.5">
-                        {Object.entries(doc.state).map(([k, v]) => (
-                          <Badge key={k} variant="outline" className="font-mono text-[11px]">
-                            {k}={v === null ? 'null' : String(v)}
-                          </Badge>
-                        ))}
+              <li key={`${item.position ?? 'item'}-${idx}`} className="relative">
+                <span className="stream-dot" data-kind="would" aria-hidden="true" />
+                <details className="group rounded-sm open:bg-surface open:ring-1 open:ring-line">
+                  <summary className="flex cursor-pointer list-none items-baseline gap-3 rounded-sm px-2 py-1 hover:bg-sunken">
+                    <span className="min-w-0 flex-1 truncate font-mono text-[0.8125rem] text-ink">
+                      {item.position ?? '(no position)'}
+                    </span>
+                    <span className="shrink-0 font-mono text-xs text-ink-faint">
+                      {item.stored.map((doc) => doc.key).join(' · ')}
+                    </span>
+                    {item.calls.length > 0 ? (
+                      <span className="shrink-0 font-mono text-xs text-accent-foreground">
+                        +{item.calls.length} {item.calls.length === 1 ? 'call' : 'calls'}
+                      </span>
+                    ) : null}
+                  </summary>
+                  <div className="space-y-2 px-2 pb-2 pt-1">
+                    {item.stored.map((doc, docIdx) => (
+                      <div key={`${doc.key}-${docIdx}`} className="space-y-1.5 text-xs">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="font-mono font-semibold">{doc.key}</span>
+                          <Badge variant="secondary">{doc.resourceType}</Badge>
+                          {doc.contentType ? (
+                            <span className="font-mono text-muted-foreground">{doc.contentType}</span>
+                          ) : null}
+                          <span className="num text-muted-foreground">{doc.size} B</span>
+                        </div>
+                        <p className="break-all font-mono text-[11px] text-muted-foreground">sha256: {doc.sha256}</p>
+                        {doc.state && Object.keys(doc.state).length > 0 ? (
+                          <div className="flex flex-wrap gap-1.5">
+                            {Object.entries(doc.state).map(([k, v]) => (
+                              <Badge key={k} variant="outline" className="font-mono text-[11px]">
+                                {k}={v === null ? 'null' : String(v)}
+                              </Badge>
+                            ))}
+                          </div>
+                        ) : null}
+                        {doc.text !== null ? (
+                          <CodeBlock label={`Stored text (${doc.key})`} text={doc.text} maxHeightClass="max-h-48" />
+                        ) : null}
                       </div>
-                    ) : null}
-                    {doc.text !== null ? (
-                      <CodeBlock label={`Stored text (${doc.key})`} text={doc.text} maxHeightClass="max-h-48" />
-                    ) : null}
-                  </div>
-                ))}
-
-                {item.calls.length > 0 ? (
-                  <div className="space-y-1.5">
-                    <p className="text-xs font-medium text-muted-foreground">
-                      Item calls ({item.calls.length})
-                    </p>
+                    ))}
                     {item.calls.map((call, callIdx) => (
-                      <div
-                        key={`${call.function}-${callIdx}`}
-                        className="space-y-1 rounded border border-border bg-background p-2 text-xs"
-                      >
+                      <div key={`${call.function}-${callIdx}`} className="text-xs">
                         <div className="font-mono font-semibold">
                           call {call.function}({Object.entries(call.arguments)
                             .map(([k, v]) => `${k}=${String(v)}`)
@@ -282,11 +266,20 @@ export function DryRunResultView({ result }: DryRunResultViewProps) {
                       </div>
                     ))}
                   </div>
-                ) : null}
+                </details>
               </li>
             ))}
-          </ul>
+          </ol>
         )}
+        {result.items.length > 0 ? (
+          <p className="mt-2 pl-6 text-xs text-ink-faint">
+            {result.next !== null && result.next !== undefined
+              ? `then the next page, ${String(result.next)}`
+              : result.ends === true || result.endOfStream
+                ? 'and the stream ends here'
+                : null}
+          </p>
+        ) : null}
       </section>
 
       {/* Top-level reported calls */}

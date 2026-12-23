@@ -100,7 +100,7 @@ export interface AiDryRunFixtureProposal {
 export interface AiUiActionProposal {
   readonly kind: 'action'
   readonly payload: {
-    readonly action: 'start_test_run' | 'confirm_start_task' | 'open_limits' | 'open_language' | 'open_draft'
+    readonly action: 'start_test_run' | 'confirm_start_task' | 'open_limits' | 'open_draft'
     readonly label: string
     readonly reason: string
     readonly target: string

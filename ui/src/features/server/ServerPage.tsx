@@ -1,4 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
+import { Link } from '@tanstack/react-router'
 import { Server } from 'lucide-react'
 import { healthQueryOptions, POLL_MS } from '@/api/queries'
 import { DcApiError } from '@/api/types'
@@ -17,7 +18,7 @@ export function ServerPage() {
   if (healthQuery.isLoading && !healthQuery.data) {
     return (
       <div className="space-y-4">
-        <h1 className="text-2xl font-bold tracking-tight">Server</h1>
+        <h1 className="text-2xl font-semibold tracking-tight">Server</h1>
         <StatePanel
           variant="loading"
           title="Loading server health"
@@ -34,7 +35,7 @@ export function ServerPage() {
         : 'Server not reachable. Check that dc is running.'
     return (
       <div className="space-y-4">
-        <h1 className="text-2xl font-bold tracking-tight">Server</h1>
+        <h1 className="text-2xl font-semibold tracking-tight">Server</h1>
         <StatePanel
           variant="error"
           title="Server not reachable"
@@ -56,12 +57,17 @@ export function ServerPage() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="min-w-0">
-          <h1 className="text-2xl font-bold tracking-tight">Server</h1>
+          <h1 className="text-2xl font-semibold tracking-tight">Server</h1>
           <p className="text-sm text-muted-foreground">
             Host-state store health, loaded modules, credential bindings, and on-demand diagnostics.
           </p>
         </div>
-        <StatusBadge tone={isUp ? 'success' : 'danger'} label={isUp ? 'UP' : health?.status || 'DOWN'} />
+        <div className="flex items-center gap-3">
+          <Link to="/server/topics" className="text-sm text-accent-foreground underline underline-offset-2">
+            Topic maintenance
+          </Link>
+          <StatusBadge tone={isUp ? 'success' : 'danger'} label={isUp ? 'UP' : health?.status || 'DOWN'} />
+        </div>
       </div>
 
       {/* Application summary */}

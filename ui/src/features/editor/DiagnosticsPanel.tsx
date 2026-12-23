@@ -1,5 +1,4 @@
-import { Link } from '@tanstack/react-router'
-import { AlertCircle, AlertTriangle, CheckCircle2, ExternalLink, MapPin, Sparkles } from 'lucide-react'
+import { AlertCircle, AlertTriangle, CheckCircle2, MapPin, Sparkles } from 'lucide-react'
 import type { Diagnostic } from '@/api/types'
 import { Button } from '@/components/ui/button'
 import { StatusBadge } from '@/components/shared/StatusBadge'
@@ -108,15 +107,7 @@ export function DiagnosticsPanel({ state, onJump, panelRef, onFixWithAi }: Diagn
                         </span>
                       )}
 
-                      <Link
-                        to="/language"
-                        search={{ code: diag.code }}
-                        className="inline-flex items-center gap-1 rounded bg-muted px-1.5 py-0.5 font-mono text-xs font-medium text-primary underline-offset-2 hover:underline"
-                        title={`Open ${diag.code} in Language reference`}
-                      >
-                        <span>{diag.code}</span>
-                        <ExternalLink className="h-3 w-3 shrink-0" aria-hidden="true" />
-                      </Link>
+                      <span className="rounded bg-muted px-1.5 py-0.5 font-mono text-xs font-medium">{diag.code}</span>
 
                       {diag.address ? (
                         <span className="truncate font-mono text-xs text-muted-foreground">{diag.address}</span>

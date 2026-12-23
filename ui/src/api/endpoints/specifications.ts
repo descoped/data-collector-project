@@ -1,10 +1,13 @@
 import { dcFetch } from '../client'
 import type {
-  DraftRequestBody,
+  DraftReader,
   DraftResponse,
   DryRunRequestBody,
   DryRunResult,
   FormatResponse,
+  ProbeResult,
+  StoredSpecification,
+  StoredSpecificationText,
   TaskSettingsParams,
   ValidateResponse,
 } from '../types'
@@ -57,41 +60,136 @@ export async function dryRunSpecification(
 }
 
 /**
- * Optional future endpoint (backend item 5, FR-23).
- * Returns 404 DcApiError when the server does not expose formatting yet.
+ * Sends the one request a function starts with to the source, for real, and gives back its answer. Nothing is stored
+ * and no step of the function runs: the answer is a sample to build the rest of the text on.
  */
-export async function formatSpecification(
-  specificationText: string,
+export async function probeSpecification(
+  functionId: string,
+  body: Omit<DryRunRequestBody, 'response'>,
   signal?: AbortSignal,
-): Promise<FormatResponse> {
-  const res = await dcFetch<FormatResponse | string>({
+): Promise<ProbeResult> {
+  const res = await dcFetch<ProbeResult>({
     method: 'POST',
-    path: '/specifications/format',
-    body: specificationText,
-    contentType: 'text/plain; charset=utf-8',
-    signal,
-  })
-  if (typeof res.data === 'string') {
-    return { specification: res.data }
-  }
-  return res.data
-}
-
-/**
- * Optional future endpoint (backend item 5, FR-24).
- * Returns 404 DcApiError when the server does not expose drafting yet.
- */
-export async function draftSpecification(
-  body: DraftRequestBody,
-  signal?: AbortSignal,
-): Promise<DraftResponse> {
-  const res = await dcFetch<DraftResponse>({
-    method: 'POST',
-    path: '/specifications/draft',
+    path: '/specifications/probe',
+    query: { function: functionId },
     body: JSON.stringify(body),
     contentType: 'application/json',
     accept: 'application/json',
     signal,
   })
   return res.data
+}
+
+/** The text in the formatter's layout, or null with the diagnostics when it does not read. */
+export async function formatSpecification(
+  specificationText: string,
+  signal?: AbortSignal,
+): Promise<FormatResponse> {
+  const res = await dcFetch<FormatResponse>({
+    method: 'POST',
+    path: '/specifications/format',
+    body: specificationText,
+    contentType: 'text/plain; charset=utf-8',
+    accept: 'application/json',
+    signal,
+  })
+  return res.data
+}
+
+/** The readers of API documents the server has. */
+export async function getDraftReaders(signal?: AbortSignal): Promise<DraftReader[]> {
+  const res = await dcFetch<{ readers: DraftReader[] }>({
+    path: '/specifications/draft',
+    accept: 'application/json',
+    signal,
+  })
+  return res.data.readers ?? []
+}
+
+export interface DraftOptions {
+  reader?: string
+  service?: string
+  resources?: string[]
+  id?: string
+  topic?: string
+}
+
+/** Lists the resources of an API document, or drafts a specification of the resources named. Nothing is fetched. */
+export async function draftSpecification(
+  document: string,
+  options: DraftOptions = {},
+  signal?: AbortSignal,
+): Promise<DraftResponse> {
+  const res = await dcFetch<DraftResponse>({
+    method: 'POST',
+    path: '/specifications/draft',
+    query: {
+      reader: options.reader,
+      service: options.service,
+      resource: options.resources,
+      id: options.id,
+      topic: options.topic,
+    },
+    body: document,
+    contentType: 'application/octet-stream',
+    accept: 'application/json',
+    signal,
+  })
+  return res.data
+}
+
+/** An entity tag without its quotes: the server writes it quoted, in a header and in an entry alike. */
+function unquote(etag: string | null | undefined): string {
+  return (etag ?? '').replace(/^W\//, '').replace(/^"|"$/g, '')
+}
+
+function entry(stored: StoredSpecification): StoredSpecification {
+  return { ...stored, etag: unquote(stored.etag) }
+}
+
+export async function listStoredSpecifications(signal?: AbortSignal): Promise<StoredSpecification[]> {
+  const res = await dcFetch<{ specifications: StoredSpecification[] }>({
+    path: '/specifications',
+    accept: 'application/json',
+    signal,
+  })
+  return (res.data.specifications ?? []).map(entry)
+}
+
+export async function getStoredSpecification(name: string, signal?: AbortSignal): Promise<StoredSpecificationText> {
+  const res = await dcFetch<string>({
+    path: `/specifications/${encodeURIComponent(name)}`,
+    accept: 'text/plain',
+    signal,
+  })
+  return {
+    name,
+    text: res.text,
+    bytes: new TextEncoder().encode(res.text).length,
+    modified: res.headers.get('last-modified') ?? '',
+    etag: unquote(res.headers.get('etag')),
+  }
+}
+
+/** Stores the text under the name. With the etag it was opened at, a text changed meanwhile is refused (412). */
+export async function putStoredSpecification(
+  name: string,
+  text: string,
+  etag?: string | null,
+  signal?: AbortSignal,
+): Promise<StoredSpecification> {
+  const res = await dcFetch<StoredSpecification>({
+    method: 'PUT',
+    path: `/specifications/${encodeURIComponent(name)}`,
+    body: text,
+    contentType: 'text/plain; charset=utf-8',
+    accept: 'application/json',
+    headers: etag ? { 'If-Match': `"${unquote(etag)}"` } : undefined,
+    signal,
+  })
+  return entry(res.data)
+}
+
+export async function deleteStoredSpecification(name: string, signal?: AbortSignal): Promise<void> {
+  await dcFetch({ method: 'DELETE', path: `/specifications/${encodeURIComponent(name)}`, signal })
 }

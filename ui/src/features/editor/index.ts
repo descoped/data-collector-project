@@ -1,3 +1,5 @@
-export { EditorPage } from './EditorPage'
-export type { EditorPageProps } from './EditorPage'
-export { insertOrUpdateUses, insertWordSnippet } from './uses-helper'
+export { SpecEditor } from './SpecEditor'
+export type { SpecEditorHandle, SpecEditorProps } from './SpecEditor'
+export { DiagnosticsPanel } from './DiagnosticsPanel'
+export type { ValidationViewState } from './DiagnosticsPanel'
+export { StartTaskPanel } from './StartTaskPanel'

@@ -2,12 +2,11 @@ import type { TaskSettingsParams } from '@/api/types'
 import type { AcmeSavedAnswer } from '@/generated/acme-gallery'
 
 /**
- * Strictly in-memory session store (FR-25, FR-27, FR-47).
+ * The text open in the workbench, in memory: what the author is writing, the stored specification it was opened
+ * from or saved as, the samples of the source's answers, and the form of a guided start.
  *
- * Security invariant (FR-47):
- * NEVER writes specification text, parameters, or saved specs to
- * localStorage, sessionStorage, IndexedDB, or cookies.
- * Closing or reloading the tab discards everything held here.
+ * Nothing here is written to localStorage, sessionStorage, IndexedDB or a cookie. A text is kept by saving it to the
+ * server (PUT /specifications/<name>); a reload of the tab drops what was not saved.
  */
 
 export interface RecordedRun {
@@ -18,11 +17,19 @@ export interface RecordedRun {
   startedAtMs: number
 }
 
-export interface SessionSavedSpec {
-  id: string
+/** The stored specification the open text belongs to: its name, and the etag and text it had when last read or saved. */
+export interface StoredIdentity {
   name: string
+  etag: string
   text: string
-  savedAtMs: number
+}
+
+/** The form of a guided start: which way the source gives its data, and what the author has filled in. */
+export interface GuideState {
+  way: string
+  form: Record<string, string | number | boolean>
+  /** The author changed the text by hand: the text is the truth now, and the form no longer writes it. */
+  detached: boolean
 }
 
 export interface EditorDraftState {
@@ -33,6 +40,20 @@ export interface EditorDraftState {
   defaultFunction: string | null
   defaultArguments: Record<string, string | number | boolean>
   savedAnswers: AcmeSavedAnswer[]
+  stored: StoredIdentity | null
+  guide: GuideState | null
+}
+
+const EMPTY_DRAFT: EditorDraftState = {
+  text: '',
+  label: 'Untitled specification',
+  resumeNotice: null,
+  settings: {},
+  defaultFunction: null,
+  defaultArguments: {},
+  savedAnswers: [],
+  stored: null,
+  guide: null,
 }
 
 type Listener = () => void
@@ -40,16 +61,7 @@ type Listener = () => void
 class SessionStore {
   private runsByTaskId = new Map<string, RecordedRun>()
   private runsBySpecId = new Map<string, RecordedRun>()
-  private savedSpecs: SessionSavedSpec[] = []
-  private editorDraft: EditorDraftState = {
-    text: '',
-    label: 'Untitled specification',
-    resumeNotice: null,
-    settings: {},
-    defaultFunction: null,
-    defaultArguments: {},
-    savedAnswers: [],
-  }
+  private editorDraft: EditorDraftState = EMPTY_DRAFT
   private listeners = new Set<Listener>()
 
   subscribe(listener: Listener): () => void {
@@ -83,6 +95,8 @@ class SessionStore {
     defaultFunction?: string | null
     defaultArguments?: Record<string, string | number | boolean>
     savedAnswers?: AcmeSavedAnswer[]
+    stored?: StoredIdentity | null
+    guide?: GuideState | null
   }): void {
     this.editorDraft = {
       text: next.text,
@@ -92,6 +106,24 @@ class SessionStore {
       defaultFunction: next.defaultFunction ?? null,
       defaultArguments: next.defaultArguments ?? {},
       savedAnswers: next.savedAnswers ?? [],
+      stored: next.stored ?? null,
+      guide: next.guide ?? null,
+    }
+    this.emit()
+  }
+
+  /** Whether the open text differs from what the server stores under its name, or was never saved. */
+  isDirty(): boolean {
+    const draft = this.editorDraft
+    if (!draft.text.trim()) return false
+    return draft.stored === null || draft.stored.text !== draft.text
+  }
+
+  /** Adds a sample of the source's answer, newest first, and makes it the one a dry run starts with. */
+  addSample(sample: AcmeSavedAnswer): void {
+    this.editorDraft = {
+      ...this.editorDraft,
+      savedAnswers: [sample, ...this.editorDraft.savedAnswers.filter((answer) => answer.id !== sample.id)],
     }
     this.emit()
   }
@@ -115,49 +147,10 @@ class SessionStore {
     return null
   }
 
-  // In-memory session specification library (FR-25)
-  listSavedSpecs(): SessionSavedSpec[] {
-    return this.savedSpecs
-  }
-
-  saveSpec(name: string, text: string): SessionSavedSpec {
-    const cleanName = name.trim() || 'Untitled'
-    const existing = this.savedSpecs.find((s) => s.name === cleanName)
-    if (existing) {
-      const updated: SessionSavedSpec = { ...existing, text, savedAtMs: Date.now() }
-      this.savedSpecs = [updated, ...this.savedSpecs.filter((s) => s.id !== existing.id)]
-      this.emit()
-      return updated
-    }
-    const created: SessionSavedSpec = {
-      id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
-      name: cleanName,
-      text,
-      savedAtMs: Date.now(),
-    }
-    this.savedSpecs = [created, ...this.savedSpecs]
-    this.emit()
-    return created
-  }
-
-  deleteSavedSpec(id: string): void {
-    this.savedSpecs = this.savedSpecs.filter((s) => s.id !== id)
-    this.emit()
-  }
-
   clearAll(): void {
     this.runsByTaskId.clear()
     this.runsBySpecId.clear()
-    this.savedSpecs = []
-    this.editorDraft = {
-      text: '',
-      label: 'Untitled specification',
-      resumeNotice: null,
-      settings: {},
-      defaultFunction: null,
-      defaultArguments: {},
-      savedAnswers: [],
-    }
+    this.editorDraft = EMPTY_DRAFT
     this.emit()
   }
 }

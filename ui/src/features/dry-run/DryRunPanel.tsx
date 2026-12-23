@@ -513,12 +513,12 @@ export function DryRunPanel({
         {/* Saved response */}
         <fieldset className="space-y-3 rounded-md border border-border p-3">
           <legend className="px-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-            Saved answer
+            The answer to try it on
           </legend>
 
           {savedAnswers.length > 0 ? (
             <div className="space-y-1">
-              <Label htmlFor="dry-run-saved-answer">Paired Acme answer</Label>
+              <Label htmlFor="dry-run-saved-answer">Sample</Label>
               <select
                 id="dry-run-saved-answer"
                 value={activeForm.selectedAnswerId}
@@ -527,7 +527,7 @@ export function DryRunPanel({
               >
                 {savedAnswers.map((ans) => (
                   <option key={ans.id} value={ans.id}>
-                    {ans.label} ({ans.path})
+                    {ans.label}
                   </option>
                 ))}
               </select>
@@ -538,7 +538,7 @@ export function DryRunPanel({
               className="flex items-start gap-2 rounded-md border border-border bg-muted/60 p-2.5 text-xs text-muted-foreground"
             >
               <Info className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-              <span>No saved answer is paired with this specification. Enter a status, headers, and body below.</span>
+              <span>No sample yet. Fetch one under Sample, or enter a status, headers and a body here.</span>
             </div>
           )}
 
@@ -637,12 +637,12 @@ export function DryRunPanel({
           {running ? (
             <>
               <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-              <span>Running dry run...</span>
+              <span>Trying the page...</span>
             </>
           ) : (
             <>
               <FlaskConical className="h-4 w-4" aria-hidden="true" />
-              <span>Run dry run</span>
+              <span>Try this page</span>
             </>
           )}
         </Button>

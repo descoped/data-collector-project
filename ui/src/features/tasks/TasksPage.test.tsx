@@ -73,7 +73,7 @@ describe('TasksPage (FR-03, FR-05, FR-06, FR-27, FR-37, FR-48)', () => {
     expect(await screen.findByText('No task is running')).toBeInTheDocument()
     const startLinks = screen.getAllByRole('link', { name: /Start a task/i })
     expect(startLinks.length).toBeGreaterThanOrEqual(1)
-    expect(startLinks[0]).toHaveAttribute('href', '/editor')
+    expect(startLinks[0]).toHaveAttribute('href', '/author')
     expect(screen.getByText('The server keeps history only until it restarts.')).toBeInTheDocument()
   })
 
@@ -339,7 +339,7 @@ describe('TasksPage (FR-03, FR-05, FR-06, FR-27, FR-37, FR-48)', () => {
     expect(draft.text).toBe('specification acme-slow {}')
     expect(draft.settings).toEqual({ limit: 10, parameters: { since: '2026-01-01' } })
     expect(draft.resumeNotice).toBe('This run goes on where the last one ended')
-    expect(mockNavigate).toHaveBeenCalledWith({ to: '/editor' })
+    expect(mockNavigate).toHaveBeenCalledWith({ to: '/author' })
   })
 
   it('caps history table at 25 newest-first ended tasks', async () => {

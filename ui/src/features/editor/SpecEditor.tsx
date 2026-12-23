@@ -19,10 +19,14 @@ export interface SpecEditorProps {
   diagnostics: Diagnostic[]
   ariaLabel?: string
   forcePlainMode?: boolean
+  /** Fill the height of the parent, which then decides it. */
+  fill?: boolean
+  /** Show the text without letting it be changed. */
+  readOnly?: boolean
 }
 
 export const SpecEditor = React.forwardRef<SpecEditorHandle, SpecEditorProps>(function SpecEditor(
-  { value, onChange, diagnostics, ariaLabel = 'Specification text', forcePlainMode },
+  { value, onChange, diagnostics, ariaLabel = 'Specification text', forcePlainMode, fill, readOnly },
   ref,
 ) {
   const [resolvedTheme, setResolvedTheme] = React.useState<ResolvedTheme>(() => themeManager.getResolved())
@@ -91,9 +95,14 @@ export const SpecEditor = React.forwardRef<SpecEditorHandle, SpecEditorProps>(fu
       aria-label={ariaLabel}
       value={value}
       onChange={(event) => onChange(event.target.value)}
+      readOnly={readOnly}
       spellCheck={false}
       placeholder={'specification MySpec "Collect items" {\n  uses api 1, jq 1\n  topic "my-topic"\n}'}
-      className="h-[24rem] w-full resize-y font-mono text-xs leading-relaxed sm:h-[28rem]"
+      className={
+        fill
+          ? 'h-full w-full resize-none rounded-none border-0 font-mono text-[0.8125rem] leading-relaxed'
+          : 'h-[24rem] w-full resize-y font-mono text-xs leading-relaxed sm:h-[28rem]'
+      }
     />
   )
 
@@ -110,6 +119,8 @@ export const SpecEditor = React.forwardRef<SpecEditorHandle, SpecEditorProps>(fu
         diagnostics={diagnostics}
         theme={resolvedTheme}
         ariaLabel={ariaLabel}
+        fill={fill}
+        readOnly={readOnly}
       />
     </React.Suspense>
   )

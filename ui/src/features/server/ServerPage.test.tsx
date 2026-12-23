@@ -8,6 +8,14 @@ import { tokenStore } from '@/auth/token-store'
 import { ServerPage } from './ServerPage'
 import { extractBoundCredentials } from './credential-bindings'
 
+vi.mock('@tanstack/react-router', () => ({
+  Link: ({ to, children, ...props }: { to: string; children: ReactNode }) => (
+    <a href={to} {...props}>
+      {children}
+    </a>
+  ),
+}))
+
 function jsonResponse(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), {
     status,

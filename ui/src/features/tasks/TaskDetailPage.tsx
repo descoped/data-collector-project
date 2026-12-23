@@ -70,7 +70,7 @@ export function TaskDetailPage({ taskId }: { taskId: string }) {
             </Link>
           </Button>
         </div>
-        <h1 className="text-2xl font-bold tracking-tight">Task detail</h1>
+        <h1 className="text-2xl font-semibold tracking-tight">Task detail</h1>
         <StatePanel variant="loading" title="Loading task metrics" description="Reading worker state from dc." />
       </div>
     )
@@ -89,7 +89,7 @@ export function TaskDetailPage({ taskId }: { taskId: string }) {
             <span>Back to tasks</span>
           </Link>
         </Button>
-        <h1 className="text-2xl font-bold tracking-tight">Task detail</h1>
+        <h1 className="text-2xl font-semibold tracking-tight">Task detail</h1>
         <StatePanel
           variant="error"
           title="Server not reachable"
@@ -121,7 +121,7 @@ export function TaskDetailPage({ taskId }: { taskId: string }) {
             <span>Back to tasks</span>
           </Link>
         </Button>
-        <h1 className="text-2xl font-bold tracking-tight">Task not found</h1>
+        <h1 className="text-2xl font-semibold tracking-tight">Task not found</h1>
         <StatePanel
           variant="empty"
           title="Task not found"
@@ -154,7 +154,7 @@ export function TaskDetailPage({ taskId }: { taskId: string }) {
             </Link>
           </Button>
           <div className="flex flex-wrap items-center gap-2">
-            <h1 className="text-2xl font-bold tracking-tight break-words">{resolved.specificationId}</h1>
+            <h1 className="text-2xl font-semibold tracking-tight break-words">{resolved.specificationId}</h1>
             <StatusBadge tone={getTaskStatusTone(resolved.status)} label={resolved.status} />
           </div>
           {resolved.name && resolved.name !== resolved.specificationId ? (

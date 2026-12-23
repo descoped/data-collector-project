@@ -87,7 +87,7 @@ export function HostsPage() {
     <div className="space-y-5">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="space-y-1">
-          <h1 className="text-2xl font-bold tracking-tight">Hosts</h1>
+          <h1 className="text-2xl font-semibold tracking-tight">Hosts</h1>
           <p className="text-sm text-muted-foreground">
             Per-host concurrency caps, spacing, pauses, blocks, budgets, and shared host-state store status.
           </p>
@@ -169,7 +169,7 @@ export function HostsPage() {
           action={
             <div className="flex flex-wrap items-center gap-2">
               <Button asChild size="sm">
-                <Link to="/editor">Open Editor</Link>
+                <Link to="/author">Open Editor</Link>
               </Button>
               <Button asChild variant="outline" size="sm">
                 <Link to="/tasks">View Tasks</Link>

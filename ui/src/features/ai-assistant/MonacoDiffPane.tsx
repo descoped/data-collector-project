@@ -33,7 +33,7 @@ export default function MonacoDiffPane({ original, modified, theme }: MonacoDiff
         wordWrap: 'on',
         fontSize: 12,
         lineHeight: 19,
-        fontFamily: '"JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace',
+        fontFamily: '"IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace',
       })
       diffEditor.setModel({ original: originalModel, modified: modifiedModel })
       diffRef.current = diffEditor

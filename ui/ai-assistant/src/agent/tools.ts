@@ -49,7 +49,7 @@ export interface DryRunFixtureProposal {
 export interface UiActionProposal {
   readonly kind: 'action'
   readonly payload: {
-    readonly action: 'start_test_run' | 'confirm_start_task' | 'open_limits' | 'open_language' | 'open_draft'
+    readonly action: 'start_test_run' | 'confirm_start_task' | 'open_limits' | 'open_draft'
     readonly label: string
     readonly reason: string
     readonly target: string
@@ -255,7 +255,7 @@ export function buildToolDefinitions(
       input_schema: strictSchema({
         action: {
           type: 'string',
-          enum: ['start_test_run', 'open_limits', 'open_language', 'open_draft'],
+          enum: ['start_test_run', 'open_limits', 'open_draft'],
           description: 'UI action kind',
         },
         label: { type: 'string', description: 'Short button label, e.g. "Open Start Task (limit=10)"' },
@@ -305,23 +305,34 @@ export function buildToolDefinitions(
       {
         name: 'ui_read_state',
         description:
-          'Read live state from the Operator UI workbench: current route, Monaco editor text/label/cursor/selection/diagnostics, active side tab, Dry Run form and last result, Start Task settings and outcome, saved session drafts, and available Acme gallery examples.',
+          'Read live state from the Operator UI workbench: current route, Monaco editor text/label/cursor/selection/diagnostics, active side tab, Dry Run form and last result, Start Task settings and outcome, whether the text is stored on the server and under which name, and the Acme examples.',
         input_schema: strictSchema({}),
       },
       {
         name: 'ui_navigate',
         description:
-          'Navigate the Operator UI browser immediately to any screen (Overview, Tasks, Task Detail, Editor, Draft, Language Reference, Hosts, Topics, Metrics, Server, or Acme demo).',
+          'Navigate the UI at once to one of its pages: Author (the ways to start a specification), the workbench, a draft from an API document, the stored specifications or one of them, the content of the topics or of one topic, Tasks or one task, Hosts, or Server.',
         input_schema: strictSchema({
           route: {
             type: 'string',
-            enum: ['/', '/tasks', '/tasks/$taskId', '/editor', '/draft', '/language', '/hosts', '/topics', '/metrics', '/server', '/demo'],
-            description: 'Target route in the Operator UI',
+            enum: [
+              '/',
+              '/author',
+              '/author/draft',
+              '/specifications',
+              '/specifications/$name',
+              '/content',
+              '/content/$topic',
+              '/tasks',
+              '/tasks/$taskId',
+              '/hosts',
+              '/server',
+            ],
+            description: 'Target route in the UI',
           },
           task_id: { ...NULLABLE_STR, description: 'Task ID when route is "/tasks/$taskId", otherwise null' },
-          feature: { ...NULLABLE_STR, description: 'Optional feature name when route is "/language", otherwise null' },
-          version: { ...NULLABLE_STR, description: 'Optional feature version when route is "/language", otherwise null' },
-          code: { ...NULLABLE_STR, description: 'Optional diagnostic code when route is "/language", otherwise null' },
+          name: { ...NULLABLE_STR, description: 'Name of a stored specification when route is "/specifications/$name", otherwise null' },
+          topic: { ...NULLABLE_STR, description: 'Topic when route is "/content/$topic", otherwise null' },
         }),
       },
       {
@@ -356,11 +367,16 @@ export function buildToolDefinitions(
         }),
       },
       {
-        name: 'ui_manage_drafts',
-        description: 'List, save the current editor specification to, or open a saved specification from the in-memory Session Library.',
+        name: 'ui_manage_specifications',
+        description:
+          'List the specifications the dc server stores, save the text in the workbench on the server under a name, or open a stored specification in the workbench.',
         input_schema: strictSchema({
-          action: { type: 'string', enum: ['list', 'save', 'open'], description: 'Session library operation' },
-          name: { ...NULLABLE_STR, description: 'Draft name to save or open (null for "list")' },
+          action: { type: 'string', enum: ['list', 'save', 'open'], description: 'What to do with the stored specifications' },
+          name: {
+            ...NULLABLE_STR,
+            description:
+              'Name to save under or to open: letters, digits, dots, hyphens and underscores (null for "list", or to save a text again under the name it has)',
+          },
         }),
       },
       {
@@ -853,7 +869,7 @@ export async function dispatchToolCall(
       case 'ui_navigate':
       case 'ui_reveal_line':
       case 'ui_load_example':
-      case 'ui_manage_drafts':
+      case 'ui_manage_specifications':
       case 'ui_dry_run':
       case 'ui_configure_task': {
         if (!ctx.invokeUiTool) {

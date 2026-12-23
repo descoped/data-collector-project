@@ -40,7 +40,7 @@ function SpecEditCard({ proposal }: { proposal: AiSpecEditProposal }) {
       applyFn(payload.specification)
     } else {
       sessionStore.setEditorDraft({ text: payload.specification, label: payload.title })
-      void navigate({ to: '/editor' })
+      void navigate({ to: '/author' })
     }
     setUndone(false)
     setApplied(true)
@@ -56,7 +56,7 @@ function SpecEditCard({ proposal }: { proposal: AiSpecEditProposal }) {
       applyFn(payload.previousSpecification)
     } else {
       sessionStore.setEditorDraft({ text: payload.previousSpecification })
-      void navigate({ to: '/editor' })
+      void navigate({ to: '/author' })
     }
     setApplied(false)
     setUndone(true)
@@ -199,7 +199,7 @@ function DryRunFixtureCard({ proposal }: { proposal: AiDryRunFixtureProposal }) 
       defaultArguments: payload.arguments,
       savedAnswers: [nextAnswer, ...current.savedAnswers],
     })
-    void navigate({ to: '/editor' })
+    void navigate({ to: '/author' })
     setLoaded(true)
     window.setTimeout(() => setLoaded(false), 2500)
   }
@@ -248,17 +248,14 @@ function ActionProposalCard({ proposal }: { proposal: AiUiActionProposal }) {
             limit: payload.limit ?? 10,
           },
         })
-        void navigate({ to: '/editor' })
+        void navigate({ to: '/author' })
         break
       }
       case 'open_limits':
         void navigate({ to: '/hosts' })
         break
-      case 'open_language':
-        void navigate({ to: '/language', search: payload.target ? { feature: payload.target } : {} })
-        break
       case 'open_draft':
-        void navigate({ to: '/draft' })
+        void navigate({ to: '/author/draft' })
         break
     }
   }

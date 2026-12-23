@@ -36,7 +36,7 @@ export function RunAgainButton({
       settings: recorded.settings,
       resumeNotice: RESUME_NOTICE,
     })
-    void navigate({ to: '/editor' })
+    void navigate({ to: '/author' })
   }
 
   if (!recorded) {
