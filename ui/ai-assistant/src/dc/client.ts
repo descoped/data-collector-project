@@ -111,6 +111,9 @@ export interface DcClient {
   probeCapabilities(bearerToken: string | null, signal?: AbortSignal): Promise<DcCapabilities>
 }
 
+/** A call to dc ends after this long, whether or not the caller's signal fires. */
+const DC_CALL_TIMEOUT_MS = 60_000
+
 export function createDcClient(upstreamUrl: string): DcClient {
   const base = upstreamUrl.replace(/\/+$/, '')
 
@@ -149,7 +152,7 @@ export function createDcClient(upstreamUrl: string): DcClient {
       headers,
       body: options?.body,
       redirect: 'manual',
-      signal: options?.signal,
+      signal: options?.signal ? AbortSignal.any([options.signal, AbortSignal.timeout(DC_CALL_TIMEOUT_MS)]) : AbortSignal.timeout(DC_CALL_TIMEOUT_MS),
     })
 
     const text = await resp.text()

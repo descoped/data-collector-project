@@ -1,4 +1,4 @@
-import { isStrictConformant, type JsonObject, type ToolDefinition } from '@descoped/llm-client'
+import { validateDialect, type JsonObject, type ToolDefinition } from '@descoped/llm-client'
 import type { DcCapabilities, DcClient } from '../dc/client.js'
 import {
   analyzeOperatorRequirements,
@@ -79,7 +79,9 @@ export interface ToolDispatchResult {
 
 /** Wrap untrusted external content in explicit XML data delimiters to mitigate prompt injection. */
 export function fenceUntrusted(kind: string, content: string): string {
-  return `<untrusted_source_data kind="${kind}">\n${content}\n</untrusted_source_data>`
+  // A closing tag inside the content would end the fence early, so no `<` of the content survives as one.
+  const safe = content.replaceAll('</untrusted_source_data', '<\\/untrusted_source_data')
+  return `<untrusted_source_data kind="${kind}">\n${safe}\n</untrusted_source_data>`
 }
 
 function strictSchema(properties: Record<string, unknown>): JsonObject {
@@ -89,9 +91,8 @@ function strictSchema(properties: Record<string, unknown>): JsonObject {
     required: Object.keys(properties),
     additionalProperties: false,
   }
-  if (!isStrictConformant(schema)) {
-    throw new Error(`Tool schema failed isStrictConformant check: ${JSON.stringify(schema)}`)
-  }
+  // The tool list goes to every vendor, so it must hold only what OpenAI, Anthropic and Gemini all take.
+  validateDialect(schema)
   return schema
 }
 
@@ -726,7 +727,7 @@ export async function dispatchToolCall(
         return {
           ok: true,
           summary: `${tasks.length} running task${tasks.length === 1 ? '' : 's'}`,
-          output: JSON.stringify({ tasks }),
+          output: fenceUntrusted('dc_tasks', JSON.stringify({ tasks })),
         }
       }
 
@@ -736,7 +737,7 @@ export async function dispatchToolCall(
         return {
           ok: true,
           summary: host ? `Read limits for ${host}` : 'Read all host limits',
-          output: JSON.stringify(limits),
+          output: fenceUntrusted('dc_limits', JSON.stringify(limits)),
         }
       }
 
@@ -867,7 +868,10 @@ export async function dispatchToolCall(
         return {
           ok: res.ok,
           summary: res.summary,
-          output: name === 'ui_dry_run' ? fenceUntrusted('ui_dry_run_result', serialized) : serialized,
+          output:
+            name === 'ui_dry_run' || name === 'ui_read_state'
+              ? fenceUntrusted(`${name}_result`, serialized)
+              : serialized,
         }
       }
 

@@ -1,16 +1,11 @@
 import type { ModelSpec, ChatCapability, ReasoningEffort } from '@descoped/llm-client'
 
-const FULL_CAPS: ReadonlySet<ChatCapability> = new Set([
+// What the model may use; whether the provider's chat sends it is `chat.capabilities()`, checked at run time.
+const MODEL_CAPS: ReadonlySet<ChatCapability> = new Set([
   'streaming',
   'tool_use',
   'structured_outputs',
   'prompt_caching',
-])
-
-const COMPAT_CAPS: ReadonlySet<ChatCapability> = new Set([
-  'streaming',
-  'tool_use',
-  'structured_outputs',
 ])
 
 export interface CatalogEntry extends ModelSpec {
@@ -32,7 +27,7 @@ export const DEFAULT_MODEL_CATALOG: readonly CatalogEntry[] = [
     display_name: 'GPT-6.2 Sol',
     context_window: 1_050_000,
     max_output: 128_000,
-    capabilities: FULL_CAPS,
+    capabilities: MODEL_CAPS,
     supported_reasoning: ['low', 'medium', 'high'],
     default_reasoning: 'low',
     role: 'OpenAI coding & multi-step tool workhorse',
@@ -44,7 +39,7 @@ export const DEFAULT_MODEL_CATALOG: readonly CatalogEntry[] = [
     display_name: 'GPT-6 Luna',
     context_window: 1_050_000,
     max_output: 128_000,
-    capabilities: FULL_CAPS,
+    capabilities: MODEL_CAPS,
     supported_reasoning: ['none', 'low', 'medium', 'high'],
     default_reasoning: 'low',
     role: 'Fast, low-cost OpenAI authoring model',
@@ -56,7 +51,7 @@ export const DEFAULT_MODEL_CATALOG: readonly CatalogEntry[] = [
     display_name: 'GPT-6.1 Terra',
     context_window: 1_050_000,
     max_output: 128_000,
-    capabilities: FULL_CAPS,
+    capabilities: MODEL_CAPS,
     supported_reasoning: ['none', 'low', 'medium', 'high'],
     default_reasoning: 'low',
     role: 'Structured OpenAI authoring model',
@@ -70,7 +65,7 @@ export const DEFAULT_MODEL_CATALOG: readonly CatalogEntry[] = [
     display_name: 'Claude Sonnet 4.6',
     context_window: 200_000,
     max_output: 64_000,
-    capabilities: FULL_CAPS,
+    capabilities: MODEL_CAPS,
     supported_reasoning: ['none', 'low', 'medium', 'high'],
     default_reasoning: 'low',
     role: 'Anthropic fast coding & tool workhorse',
@@ -82,7 +77,7 @@ export const DEFAULT_MODEL_CATALOG: readonly CatalogEntry[] = [
     display_name: 'Claude Opus 4.6',
     context_window: 200_000,
     max_output: 64_000,
-    capabilities: FULL_CAPS,
+    capabilities: MODEL_CAPS,
     supported_reasoning: ['none', 'low', 'medium', 'high'],
     default_reasoning: 'medium',
     role: 'Anthropic deep reasoning for complex journeys & auth',
@@ -94,7 +89,7 @@ export const DEFAULT_MODEL_CATALOG: readonly CatalogEntry[] = [
     display_name: 'Claude Haiku 4.5',
     context_window: 200_000,
     max_output: 64_000,
-    capabilities: FULL_CAPS,
+    capabilities: MODEL_CAPS,
     supported_reasoning: ['none', 'low', 'medium'],
     default_reasoning: 'none',
     role: 'Anthropic ultra-fast authoring & quick fixes',
@@ -108,7 +103,7 @@ export const DEFAULT_MODEL_CATALOG: readonly CatalogEntry[] = [
     display_name: 'Gemini 3.8 Flash',
     context_window: 1_000_000,
     max_output: 64_000,
-    capabilities: FULL_CAPS,
+    capabilities: MODEL_CAPS,
     supported_reasoning: ['low', 'medium', 'high'],
     default_reasoning: 'low',
     role: 'Gemini 1M-context coding & tool workhorse',
@@ -120,7 +115,7 @@ export const DEFAULT_MODEL_CATALOG: readonly CatalogEntry[] = [
     display_name: 'Gemini 3.5 Flash Lite',
     context_window: 1_000_000,
     max_output: 64_000,
-    capabilities: FULL_CAPS,
+    capabilities: MODEL_CAPS,
     supported_reasoning: ['minimal', 'low', 'medium', 'high'],
     default_reasoning: 'minimal',
     role: 'Ultra-fast budget Gemini model',
@@ -130,7 +125,7 @@ export const DEFAULT_MODEL_CATALOG: readonly CatalogEntry[] = [
 export function makeCustomModelSpec(
   provider: 'openai' | 'anthropic' | 'gemini',
   id: string,
-  options?: { compat?: boolean; role?: string },
+  options?: { role?: string },
 ): CatalogEntry {
   return {
     provider,
@@ -139,7 +134,7 @@ export function makeCustomModelSpec(
     display_name: id,
     context_window: 200_000,
     max_output: 32_000,
-    capabilities: options?.compat ? COMPAT_CAPS : FULL_CAPS,
+    capabilities: MODEL_CAPS,
     supported_reasoning: ['none', 'low', 'medium', 'high'],
     default_reasoning: 'low',
     role: options?.role ?? `Custom ${provider} model`,

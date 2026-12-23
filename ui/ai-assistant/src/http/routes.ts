@@ -1,5 +1,5 @@
 import http, { type IncomingMessage, type ServerResponse } from 'node:http'
-import type { ReasoningEffort } from '@descoped/llm-client'
+import { isReasoningEffort, type ReasoningEffort } from '@descoped/llm-client'
 import {
   runAgentChatTurn,
   type AgentLoopDeps,
@@ -82,11 +82,7 @@ function parseChatRequestBody(raw: unknown): {
   }
 
   const model = typeof obj['model'] === 'string' && obj['model'].trim() ? obj['model'].trim() : undefined
-  const reasoning =
-    typeof obj['reasoning'] === 'string' &&
-    ['none', 'minimal', 'low', 'medium', 'high'].includes(obj['reasoning'])
-      ? (obj['reasoning'] as ReasoningEffort)
-      : undefined
+  const reasoning = isReasoningEffort(obj['reasoning']) ? obj['reasoning'] : undefined
 
   const context =
     obj['context'] && typeof obj['context'] === 'object' && !Array.isArray(obj['context'])

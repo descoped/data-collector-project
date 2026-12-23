@@ -9,6 +9,7 @@ import {
   toolResultBlock,
   toolResultsMessage,
   userMessage,
+  type Message,
   type ReasoningEffort,
   type TokenUsage,
 } from '@descoped/llm-client'
@@ -17,11 +18,6 @@ import type { DcClient, DcDiagnostic } from '../dc/client.js'
 import type { EphemeralDocStore } from '../knowledge/doc-inspector.js'
 import type { KnowledgeBase } from '../knowledge/index.js'
 import type { LiveLanguageCache } from '../knowledge/language-cache.js'
-import {
-  compactTaggedHistory,
-  normalizeHistoryForProvider,
-  type TaggedMessage,
-} from './history.js'
 import { buildSystemPrompt } from './prompt.js'
 import {
   buildToolDefinitions,
@@ -205,28 +201,80 @@ function clampReasoning(
   return supported[0] ?? 'low'
 }
 
-function classifyClientError(err: unknown): { kind: string; message: string; retryable: boolean } {
+export function classifyClientError(err: unknown): { kind: string; message: string; retryable: boolean } {
   if (err instanceof LlmClientError) {
-    const kind = err.kind
-    switch (kind) {
+    const e = err.error
+    switch (e.kind) {
       case 'cancelled':
-        return { kind, message: 'Generation stopped.', retryable: false }
+        return { kind: e.kind, message: 'Generation stopped.', retryable: false }
       case 'rate_limited':
-        return { kind, message: 'The LLM provider rate-limited this request. Try again shortly.', retryable: true }
+        return e.reason === 'quota'
+          ? {
+              kind: 'quota',
+              message: 'The LLM account has reached its credit or spending limit. Check billing with the provider.',
+              retryable: false,
+            }
+          : { kind: e.kind, message: 'The LLM provider rate-limited this request. Try again shortly.', retryable: true }
       case 'context_exceeded':
-        return { kind, message: 'The conversation or attached document exceeded the model context limit. Start a new chat or attach a smaller excerpt.', retryable: false }
-      case 'upstream_timeout':
-        return { kind, message: 'The LLM provider timed out before finishing the response.', retryable: true }
+        return { kind: e.kind, message: 'The conversation or attached document exceeded the model context limit. Start a new chat or attach a smaller excerpt.', retryable: false }
+      case 'upstream_timeout': {
+        const what =
+          e.phase === 'awaiting_response'
+            ? 'did not start answering in time'
+            : e.phase === 'stream_idle'
+              ? 'stopped sending in the middle of the answer'
+              : 'took too long to finish'
+        return { kind: e.kind, message: `The LLM provider ${what}.`, retryable: true }
+      }
       case 'transient':
-        return { kind, message: 'The LLM provider returned a temporary server error. Try again.', retryable: true }
+        return { kind: e.kind, message: 'The LLM provider returned a temporary server error. Try again.', retryable: true }
       case 'filtered':
-        return { kind, message: 'The LLM provider filtered the response.', retryable: false }
+        return { kind: e.kind, message: 'The LLM provider filtered the response.', retryable: false }
+      case 'status':
+        if (e.status === 401 || e.status === 403) {
+          return { kind: e.kind, message: 'The LLM provider refused the API key, or the key has no access to this model.', retryable: false }
+        }
+        if (e.status === 404) {
+          return { kind: e.kind, message: 'The LLM provider does not know this model. Check the model id.', retryable: false }
+        }
+        return { kind: e.kind, message: err.message, retryable: false }
       default:
-        return { kind, message: err.message, retryable: false }
+        return { kind: e.kind, message: err.message, retryable: false }
     }
   }
   const msg = err instanceof Error ? err.message : 'Unexpected assistant error'
   return { kind: 'internal', message: msg, retryable: false }
+}
+
+/**
+ * The earlier turns as messages. Consecutive turns of one role are joined, since the drawer can send two user
+ * turns in a row and the vendors want the roles to alternate. The oldest turns go first when the history is over
+ * half of the model's context window (at about 4 characters a token); the last turn always stays, and the first
+ * message left is a user turn.
+ */
+export function historyMessages(turns: readonly IncomingChatTurn[], contextWindow: number, lastText: string): Message[] {
+  const joined: { role: 'user' | 'assistant'; text: string }[] = []
+  turns.forEach((turn, i) => {
+    const text = i === turns.length - 1 ? lastText : turn.text
+    const prev = joined[joined.length - 1]
+    if (prev && prev.role === turn.role) prev.text += `\n\n${text}`
+    else joined.push({ role: turn.role, text })
+  })
+  const messages: Message[] = joined.map((t) =>
+    t.role === 'user' ? userMessage(t.text) : { role: 'assistant', content: [{ kind: 'text', text: t.text }] },
+  )
+  const size = (m: Message): number => JSON.stringify(m.content).length
+  let total = messages.reduce((sum, m) => sum + size(m), 0)
+  let first = 0
+  while (total > contextWindow * 2 && first < messages.length - 1) {
+    total -= size(messages[first]!)
+    first++
+    while (first < messages.length - 1 && messages[first]!.role !== 'user') {
+      total -= size(messages[first]!)
+      first++
+    }
+  }
+  return messages.slice(first)
 }
 
 export async function runAgentChatTurn(
@@ -260,6 +308,14 @@ export async function runAgentChatTurn(
 
   const uiBridgeEnabled = Boolean(req.uiBridge && deps.uiBroker)
 
+  const totalUsage: { inputTokens: number; outputTokens: number; cachedTokens: number } = {
+    inputTokens: 0,
+    outputTokens: 0,
+    cachedTokens: 0,
+  }
+  let finalFinishReason = 'end_turn'
+  let rounds = 0
+
   try {
     const [liveFeatures, capabilities] = await Promise.all([
       deps.languageCache.getIndex(req.bearerToken, signal).catch(() => []),
@@ -270,27 +326,12 @@ export async function runAgentChatTurn(
     const tools = buildToolDefinitions(capabilities, { uiBridgeEnabled })
 
     const contextPrefix = buildContextPreamble(req.context, deps.docStore)
-    const taggedHistory: TaggedMessage[] = []
-    for (let i = 0; i < req.turns.length; i++) {
-      const turn = req.turns[i]!
-      const isLastUser = i === req.turns.length - 1 && turn.role === 'user'
-      const text = isLastUser && contextPrefix ? `${contextPrefix}${turn.text}` : turn.text
-      taggedHistory.push({
-        message:
-          turn.role === 'user'
-            ? userMessage(text)
-            : { role: 'assistant', content: [{ kind: 'text', text }] },
-      })
-    }
-
-    const totalUsage: { inputTokens: number; outputTokens: number; cachedTokens: number } = {
-      inputTokens: 0,
-      outputTokens: 0,
-      cachedTokens: 0,
-    }
-
-    let finalFinishReason = 'end_turn'
-    let rounds = 0
+    const lastTurn = req.turns[req.turns.length - 1]!
+    const messages = historyMessages(
+      req.turns,
+      resolved.catalogEntry.context_window,
+      contextPrefix ? `${contextPrefix}${lastTurn.text}` : lastTurn.text,
+    )
 
     for (let round = 1; round <= deps.maxToolRounds; round++) {
       if (signal?.aborted) {
@@ -298,11 +339,8 @@ export async function runAgentChatTurn(
       }
       rounds = round
 
-      const compacted = compactTaggedHistory(taggedHistory, 180_000)
-      const wireMessages = [
-        systemMessage(systemPrompt),
-        ...normalizeHistoryForProvider(compacted, resolved.profile.kind),
-      ]
+      // The last round has no tools to call, so the model must answer with what it has.
+      const lastRound = round === deps.maxToolRounds
 
       const maxTokens = Math.max(
         resolved.chat.minOutputTokens(),
@@ -311,9 +349,10 @@ export async function runAgentChatTurn(
 
       const llmRequest = createRequest({
         model: resolved.model,
-        messages: wireMessages,
+        messages: [systemMessage(systemPrompt), ...messages],
         max_tokens: maxTokens,
         tools,
+        ...(lastRound ? { tool_choice: { kind: 'none' as const } } : {}),
         reasoning,
         prompt_caching: promptCaching,
       })
@@ -337,10 +376,14 @@ export async function runAgentChatTurn(
 
       addUsage(totalUsage, response.usage)
       finalFinishReason = response.finish_reason.kind
-      taggedHistory.push({
-        message: toAssistantMessage(response),
-        sourceProviderKind: resolved.profile.kind,
-      })
+      messages.push(toAssistantMessage(response))
+
+      if (response.finish_reason.kind === 'max_tokens') {
+        emit({
+          event: 'text_delta',
+          data: { text: '\n\n*(The answer reached the output limit and was cut off. Ask me to continue.)*' },
+        })
+      }
 
       const toolUses = responseToolUses(response)
       if (toolUses.length === 0) {
@@ -395,16 +438,7 @@ export async function runAgentChatTurn(
         resultBlocks.push(toolResultBlock(toolUse, result.output, !result.ok))
       }
 
-      taggedHistory.push({ message: toolResultsMessage(resultBlocks) })
-
-      if (round === deps.maxToolRounds) {
-        emit({
-          event: 'text_delta',
-          data: {
-            text: '\n\n*(Reached the maximum tool verification steps for this turn. Ask me to continue if you want another pass.)*',
-          },
-        })
-      }
+      messages.push(toolResultsMessage(resultBlocks))
     }
 
     emit({
@@ -419,6 +453,10 @@ export async function runAgentChatTurn(
     emit({ event: 'done', data: { finishReason: finalFinishReason } })
   } catch (err) {
     const info = classifyClientError(err)
+    // The rounds that finished were paid for, so their tokens are reported even when a later round failed.
+    if (rounds > 0) {
+      emit({ event: 'usage', data: { ...totalUsage, rounds: rounds - 1 } })
+    }
     emit({ event: 'error', data: info })
     emit({ event: 'done', data: { finishReason: info.kind } })
   } finally {

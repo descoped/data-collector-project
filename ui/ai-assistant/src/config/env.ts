@@ -1,5 +1,5 @@
 import fs from 'node:fs'
-import type { ReasoningEffort } from '@descoped/llm-client'
+import { parseReasoningEffort, type ReasoningEffort } from '@descoped/llm-client'
 
 export interface AssistantEnvConfig {
   readonly host: string
@@ -22,8 +22,6 @@ export interface AssistantEnvConfig {
   readonly maxToolRounds: number
   readonly maxOutputTokens: number
 }
-
-const VALID_REASONING = new Set<ReasoningEffort>(['none', 'minimal', 'low', 'medium', 'high'])
 
 function readSecret(env: NodeJS.ProcessEnv, varName: string): string | undefined {
   const filePath = env[`${varName}_FILE`]?.trim()
@@ -55,11 +53,7 @@ function parsePositiveInt(raw: string | undefined, fallback: number, name: strin
 
 function parseReasoning(raw: string | undefined): ReasoningEffort | undefined {
   if (!raw) return undefined
-  const normalized = raw.trim().toLowerCase() as ReasoningEffort
-  if (!VALID_REASONING.has(normalized)) {
-    throw new Error(`Invalid AI_DEFAULT_REASONING: expected one of none, minimal, low, medium, high`)
-  }
-  return normalized
+  return parseReasoningEffort(raw.trim().toLowerCase())
 }
 
 export function loadEnvConfig(env: NodeJS.ProcessEnv = process.env): AssistantEnvConfig {
@@ -88,6 +82,6 @@ export function loadEnvConfig(env: NodeJS.ProcessEnv = process.env): AssistantEn
     defaultModel: env['AI_DEFAULT_MODEL']?.trim() || undefined,
     defaultReasoning: parseReasoning(env['AI_DEFAULT_REASONING']),
     maxToolRounds: parsePositiveInt(env['AI_MAX_TOOL_ROUNDS'], 8, 'AI_MAX_TOOL_ROUNDS'),
-    maxOutputTokens: parsePositiveInt(env['AI_MAX_OUTPUT_TOKENS'], 8192, 'AI_MAX_OUTPUT_TOKENS'),
+    maxOutputTokens: parsePositiveInt(env['AI_MAX_OUTPUT_TOKENS'], 16384, 'AI_MAX_OUTPUT_TOKENS'),
   }
 }

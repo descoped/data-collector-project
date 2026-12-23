@@ -1,11 +1,13 @@
 import {
   createProvider,
   ProviderCredential,
+  RateLimitRetry,
   ProviderProfile,
   refuseAmbiguousRoutes,
   resolveModelRoute,
   type LlmObserver,
   type Chat,
+  type ClientOptions,
   type Provider,
   type ProviderAuthMode,
   type ProviderKind,
@@ -13,6 +15,15 @@ import {
 } from '@descoped/llm-client'
 import { buildCatalog, makeCustomModelSpec, type CatalogEntry } from './catalog.js'
 import type { AssistantEnvConfig } from './env.js'
+
+// A person waits for each answer: short timeouts and two retries instead of the library's batch defaults
+// (docs/guide/retries-and-timeouts.md, "Timeouts for interactive use"). A stream runs as long as it keeps sending.
+const INTERACTIVE: ClientOptions = {
+  connectTimeoutMs: 5_000,
+  awaitingResponseMs: 60_000,
+  streamIdleMs: 60_000,
+  retryPolicy: new RateLimitRetry({ maxRetries: 2, maxRetryAfterMs: 10_000 }),
+}
 
 export interface PublicProviderSummary {
   readonly id: string
@@ -70,7 +81,6 @@ export function createProviderRegistry(
   if (config.openaiCompatibleBaseUrl && config.openaiCompatibleModel) {
     customModels.push(
       makeCustomModelSpec('openai', config.openaiCompatibleModel, {
-        compat: true,
         role: 'OpenAI-compatible endpoint model',
       }),
     )
@@ -87,7 +97,7 @@ export function createProviderRegistry(
     defaultModel?: string,
   ): void => {
     try {
-      const provider = createProvider(profile, credential, { observer })
+      const provider = createProvider(profile, credential, { ...INTERACTIVE, observer })
       profiles.push(profile)
       if (defaultModel) defaultModels.set(profile.id, defaultModel)
       providersById.set(profile.id, provider)
