@@ -17,8 +17,8 @@
 
     <!-- Manages the modules of the SDK and safe-buffers, and only those: the parent keeps its dependency versions in
          properties, so nothing else is inherited into this dependencyManagement. safe-buffers is the one module of
-         guarded memory (io.descoped.safe) that secrets-client and encryption-util share, and their released versions
-         name an older one: the BOM gives an application and a plug-in's tests the version dc runs with. -->
+         guarded memory (io.descoped.safe) that secrets-client and encryption-util share: the BOM gives an application and a
+         plug-in's tests the version dc runs with, which is the one both are built on. -->
     <dependencyManagement>
         <dependencies>
             <dependency>

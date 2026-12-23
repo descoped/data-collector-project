@@ -178,7 +178,7 @@ plan and its order of work are in the owner's notes; the work goes PR by PR.
 - **One reactor, one version.** Every module inherits the root POM and is released with it; modules depend on each
   other with `${project.version}`, never on released 2.x versions. Dependency versions are properties in the root POM,
   not `dependencyManagement`, so the BOM manages the SDK's modules only, and safe-buffers (its version the property
-  `safe-buffers.version`), which secrets-client and encryption-util share and whose released versions name an older one.
+  `safe-buffers.version`), which secrets-client and encryption-util share (their releases are built on the one dc pins).
 - **The Descoped libraries move together.** service-provider-api, dynamic-configuration, secrets-client and
   rawdata-client are on 3.x, encryption-util on 4.x, and safe-buffers (`io.descoped.safe`, the guarded memory and
   OpenSSL of secrets-client and encryption-util, pinned by `safe-buffers.version` so both get one version, and managed
