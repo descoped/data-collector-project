@@ -1,6 +1,5 @@
 # The setup ai: runs the optional AI Assistant sidecar behind the ui nginx proxy under /ai/.
-# Consumes @descoped/llm-client (from sibling ../../llm-client/ts) and keeps all LLM API keys
-# strictly server-side (never in the browser, never in dc Java).
+# Uses @descoped/llm-client from npm and keeps all LLM API keys strictly server-side (never in the browser, never in dc Java).
 #
 # Supply keys either via ~/.config/dc/secrets/{anthropic-api-key,openai-api-key,gemini-api-key}
 # (override directory with DC_AI_SECRETS_DIR) or via environment variables:
@@ -14,8 +13,6 @@ services:
     build:
       context: ..
       dockerfile: ui/ai-assistant/Dockerfile
-      additional_contexts:
-        llm-client: ../../llm-client/ts
     image: ${DC_AI_IMAGE:-data-collector-ai-assistant:dev}
     environment:
       AI_HOST: "0.0.0.0"

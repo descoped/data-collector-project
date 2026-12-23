@@ -5,7 +5,8 @@ import {
   refuseAmbiguousRoutes,
   resolveModelRoute,
   type LlmObserver,
-  type LlmProvider,
+  type Chat,
+  type Provider,
   type ProviderAuthMode,
   type ProviderKind,
   type ReasoningEffort,
@@ -34,7 +35,8 @@ export interface PublicModelSummary {
 }
 
 export interface ResolvedProviderCall {
-  readonly provider: LlmProvider
+  readonly provider: Provider
+  readonly chat: Chat
   readonly profile: ProviderProfile
   readonly model: string
   readonly catalogEntry: CatalogEntry
@@ -76,12 +78,18 @@ export function createProviderRegistry(
 
   const catalog = buildCatalog(customModels)
   const profiles: ProviderProfile[] = []
-  const providersById = new Map<string, LlmProvider>()
+  const defaultModels = new Map<string, string>()
+  const providersById = new Map<string, Provider>()
 
-  const register = (profile: ProviderProfile, credential: ProviderCredential | null): void => {
+  const register = (
+    profile: ProviderProfile,
+    credential: ProviderCredential | null,
+    defaultModel?: string,
+  ): void => {
     try {
       const provider = createProvider(profile, credential, { observer })
       profiles.push(profile)
+      if (defaultModel) defaultModels.set(profile.id, defaultModel)
       providersById.set(profile.id, provider)
     } finally {
       credential?.close()
@@ -94,10 +102,8 @@ export function createProviderRegistry(
         id: 'anthropic',
         kind: 'anthropic',
         base_url: config.anthropicBaseUrl,
-        default_model: config.anthropicDefaultModel ?? 'claude-sonnet-4-6',
-        default_reasoning: config.defaultReasoning ?? 'low',
       })
-      register(profile, ProviderCredential.apiKey(config.anthropicApiKey))
+      register(profile, ProviderCredential.apiKey(config.anthropicApiKey), config.anthropicDefaultModel ?? 'claude-sonnet-4-6')
     }
 
     if (config.openaiApiKey) {
@@ -105,10 +111,8 @@ export function createProviderRegistry(
         id: 'openai',
         kind: 'openai',
         base_url: config.openaiBaseUrl,
-        default_model: config.openaiDefaultModel ?? 'gpt-6.2-sol',
-        default_reasoning: config.defaultReasoning ?? 'low',
       })
-      register(profile, ProviderCredential.apiKey(config.openaiApiKey))
+      register(profile, ProviderCredential.apiKey(config.openaiApiKey), config.openaiDefaultModel ?? 'gpt-6.2-sol')
     }
 
     if (config.geminiApiKey) {
@@ -116,10 +120,8 @@ export function createProviderRegistry(
         id: 'gemini',
         kind: 'gemini',
         base_url: config.geminiBaseUrl,
-        default_model: config.geminiDefaultModel ?? 'gemini-3.8-flash',
-        default_reasoning: config.defaultReasoning ?? 'low',
       })
-      register(profile, ProviderCredential.apiKey(config.geminiApiKey))
+      register(profile, ProviderCredential.apiKey(config.geminiApiKey), config.geminiDefaultModel ?? 'gemini-3.8-flash')
     }
 
     if (config.openaiCompatibleBaseUrl) {
@@ -129,12 +131,11 @@ export function createProviderRegistry(
         kind: 'openai_compatible',
         base_url: config.openaiCompatibleBaseUrl,
         serves,
-        default_model: config.openaiCompatibleModel,
       })
       const cred = config.openaiCompatibleApiKey
         ? ProviderCredential.apiKey(config.openaiCompatibleApiKey)
         : null
-      register(profile, cred)
+      register(profile, cred, config.openaiCompatibleModel)
     }
 
     // Fail closed at startup if two configured profiles claim the same model ambiguously.
@@ -148,15 +149,23 @@ export function createProviderRegistry(
     throw err
   }
 
-  return buildRegistryFromProviders(profiles, providersById, catalog, config.defaultModel, config.defaultReasoning)
+  return buildRegistryFromProviders(
+    profiles,
+    providersById,
+    catalog,
+    config.defaultModel,
+    config.defaultReasoning,
+    defaultModels,
+  )
 }
 
 export function buildRegistryFromProviders(
   profiles: readonly ProviderProfile[],
-  providersById: ReadonlyMap<string, LlmProvider>,
+  providersById: ReadonlyMap<string, Provider>,
   catalog: readonly CatalogEntry[],
   configuredDefaultModel?: string,
   configuredDefaultReasoning?: ReasoningEffort,
+  defaultModels: ReadonlyMap<string, string> = new Map(),
 ): ProviderRegistry {
   const catalogById = new Map<string, CatalogEntry>()
   for (const entry of catalog) {
@@ -180,7 +189,9 @@ export function buildRegistryFromProviders(
         maxOutput: entry.max_output,
         supportedReasoning: entry.supported_reasoning,
         defaultReasoning: entry.default_reasoning,
-        promptCaching: provider.capabilitiesFor(entry.id).has('prompt_caching'),
+        promptCaching:
+          entry.capabilities.has('prompt_caching') &&
+          (provider.chat?.capabilities().has('prompt_caching') ?? false),
       })
     } catch {
       // Model belongs to an unconfigured provider; skip cleanly.
@@ -189,7 +200,7 @@ export function buildRegistryFromProviders(
 
   const fallbackModel =
     configuredDefaultModel ??
-    profiles[0]?.defaultModel ??
+    (profiles[0] ? defaultModels.get(profiles[0].id) : undefined) ??
     publicModels[0]?.id ??
     null
 
@@ -215,8 +226,12 @@ export function buildRegistryFromProviders(
       if (!provider || !profile || !catalogEntry) {
         throw new Error(`Configured profile '${route.profile_id}' is unavailable`)
       }
+      if (!provider.chat) {
+        throw new Error(`Configured profile '${route.profile_id}' has no chat`)
+      }
       return {
         provider,
+        chat: provider.chat,
         profile,
         model: route.canonical_model,
         catalogEntry,
@@ -230,7 +245,7 @@ export function buildRegistryFromProviders(
           id: p.id,
           kind: p.kind,
           authMode: provider ? provider.authMode() : 'unspecified',
-          defaultModel: p.defaultModel ?? null,
+          defaultModel: defaultModels.get(p.id) ?? null,
         }
       })
     },

@@ -1,7 +1,5 @@
 # Multi-stage build for the optional dc AI Assistant sidecar.
 #
-# Local build with sibling ../llm-client/ts uses additional build context `llm-client`
-# (configured in data-collector-server/compose.ai.yaml).
 # Context: data-collector-project repository root.
 
 FROM node:26-alpine AS build
@@ -10,16 +8,10 @@ WORKDIR /workspace
 
 RUN npm install -g pnpm@12.28.0
 
-# Copy prebuilt @descoped/llm-client TypeScript package from build context `llm-client`
-COPY --from=llm-client package.json tsconfig.json tsconfig.build.json ./llm-client/ts/
-COPY --from=llm-client src ./llm-client/ts/src
-COPY --from=llm-client dist ./llm-client/ts/dist
-
 # Install sidecar dependencies
 WORKDIR /workspace/repo
-COPY ui/ai-assistant/package.json ./ui/ai-assistant/
-RUN node -e "const fs=require('fs'),p=JSON.parse(fs.readFileSync('ui/ai-assistant/package.json','utf8'));p.dependencies['@descoped/llm-client']='file:/workspace/llm-client/ts';fs.writeFileSync('ui/ai-assistant/package.json',JSON.stringify(p,null,2))" \
- && cd ui/ai-assistant && pnpm install
+COPY ui/ai-assistant/package.json ui/ai-assistant/pnpm-lock.yaml ui/ai-assistant/pnpm-workspace.yaml ./ui/ai-assistant/
+RUN cd ui/ai-assistant && pnpm install --frozen-lockfile
 
 # Copy non-secret knowledge sources (never acme-client-secret)
 COPY claude-plugin/dc/skills ./claude-plugin/dc/skills
@@ -47,7 +39,6 @@ ENV NODE_ENV=production
 ENV AI_HOST=0.0.0.0
 ENV AI_PORT=9996
 
-COPY --from=build /workspace/llm-client/ts /workspace/llm-client/ts
 COPY --from=build /workspace/repo/ui/ai-assistant/package.json ./
 COPY --from=build /workspace/repo/ui/ai-assistant/node_modules ./node_modules
 COPY --from=build /workspace/repo/ui/ai-assistant/dist ./dist

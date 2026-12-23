@@ -1,20 +1,16 @@
-import type { ModelSpec, ProviderCapability, ReasoningEffort } from '@descoped/llm-client'
+import type { ModelSpec, ChatCapability, ReasoningEffort } from '@descoped/llm-client'
 
-const FULL_CAPS: ReadonlySet<ProviderCapability> = new Set([
-  'basic_completion',
+const FULL_CAPS: ReadonlySet<ChatCapability> = new Set([
   'streaming',
   'tool_use',
   'structured_outputs',
-  'multi_turn_reasoning',
   'prompt_caching',
 ])
 
-const COMPAT_CAPS: ReadonlySet<ProviderCapability> = new Set([
-  'basic_completion',
+const COMPAT_CAPS: ReadonlySet<ChatCapability> = new Set([
   'streaming',
   'tool_use',
   'structured_outputs',
-  'multi_turn_reasoning',
 ])
 
 export interface CatalogEntry extends ModelSpec {

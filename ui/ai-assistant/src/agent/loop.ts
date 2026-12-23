@@ -242,7 +242,9 @@ export async function runAgentChatTurn(
     resolved.catalogEntry.supported_reasoning,
     resolved.catalogEntry.default_reasoning,
   )
-  const promptCaching = resolved.provider.capabilitiesFor(resolved.model).has('prompt_caching')
+  const promptCaching =
+    resolved.catalogEntry.capabilities.has('prompt_caching') &&
+    resolved.chat.capabilities().has('prompt_caching')
 
   emit({
     event: 'meta',
@@ -303,7 +305,7 @@ export async function runAgentChatTurn(
       ]
 
       const maxTokens = Math.max(
-        resolved.provider.minOutputTokens(),
+        resolved.chat.minOutputTokens(),
         Math.min(deps.maxOutputTokens, resolved.catalogEntry.max_output),
       )
 
@@ -316,7 +318,7 @@ export async function runAgentChatTurn(
         prompt_caching: promptCaching,
       })
 
-      const stream = await resolved.provider.dispatchStream(llmRequest, signal)
+      const stream = await resolved.chat.dispatchStream(llmRequest, signal)
       const response = await collectStream(stream, (chunk) => {
         switch (chunk.kind) {
           case 'text_delta':
