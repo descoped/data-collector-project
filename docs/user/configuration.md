@@ -170,6 +170,7 @@ With these alone, the topics are kept in memory and are gone when the server sto
 data.collector.plugins.directory=/opt/dc/plugins
 data.collector.lmdb.directory=/var/lib/dc/lmdb
 data.collector.dump.directory=/var/lib/dc/storage
+data.collector.specifications.directory=/var/lib/dc/specifications
 ```
 
 A server started from the build, outside the image, has no such file: it loads no plug-ins and keeps its databases in
@@ -195,7 +196,21 @@ These keys are read when the server starts.
 |---|---|---|---|
 | `host` | `0.0.0.0` | The address the server listens on. | `127.0.0.1` |
 | `port` | `9990` | The port the server listens on. In the image, keep 9990 or publish the port you give. | `8080` |
-| `max-body-bytes` | `16777216` (16 MiB) | The largest body of a task, a check or a dry run. A larger one is answered `413` unread. | `1048576` |
+| `max-body-bytes` | `16777216` (16 MiB) | The largest body of a task, a check, a dry run, a formatting, a draft or a stored text. A larger one is answered `413`. | `1048576` |
+
+### Stored specifications and topic content (`data.collector.*`)
+
+These keys are about what the [REST API](rest-api.md#stored-specifications) stores and reads. They are read when the
+server starts.
+
+| Key | Default | Meaning | Example |
+|---|---|---|---|
+| `specifications.directory` | none; `/var/lib/dc/specifications` in the image | The folder of the stored specifications, a file `<name>.dc` each. It is made at the first write. Without it, the endpoints of stored specifications answer `404`. | `/specifications` |
+| `content.browse.encrypted` | `false` | `true` lets `/topics` give out the content of an encrypted content store as plain text. Any value but `true`, in any case, is `false`. | `true` |
+
+In a container, mount the folder to keep the specifications when the container is made anew, and let the server's user
+(uid 10001, or group 0) write it. With more than one instance of dc on one folder, `If-Match` guards a text against
+the writers of one instance only.
 
 ### The server's token (`data.collector.server.authentication.*`)
 

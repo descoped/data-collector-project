@@ -159,6 +159,20 @@ A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2
 - The image checks specification files without a server ([check]):
   `docker run --rm --volume "$PWD/spec.dc:/spec.dc:ro" --entrypoint java <image> @/opt/dc/check.args /spec.dc`.
 
+**An API for an operator's screen** ([REST API])
+
+- `POST /specifications/format` writes a text in the formatter's layout, or gives the mistakes that stop it.
+- `GET /specifications/draft` lists the readers of API documents, and `POST` lists a document's resources or drafts
+  a specification from it, as the image's `draft` command does.
+- Stored specifications: `GET /specifications`, and `GET`, `PUT` (with `If-Match`) and `DELETE
+  /specifications/{name}`, files of the folder `data.collector.specifications.directory`
+  (`/var/lib/dc/specifications` in the image).
+- Topic content: `GET /topics`, `GET /topics/{topic}/messages` and
+  `GET /topics/{topic}/messages/{id}/content/{key}`, read with a content store of their own, which disturbs no
+  running task. The content of an encrypted store is given out only with `data.collector.content.browse.encrypted=true`.
+- The plug-in API's `ContentStore` reads a part of a topic after a message (`read(topic, after, limit, each)`) and says
+  whether it encrypts (`encrypted()`), both held by `ContentStoreContract`.
+
 **Drafting from an API document** ([drafts])
 
 - The image drafts a specification from an API's own document, for a person to review, with

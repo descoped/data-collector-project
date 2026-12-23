@@ -330,6 +330,9 @@ secret of a key in a header) without keeping clear of the names a parameter cann
 `read-ahead`, `debug` and `previous`. Such a draft is refused by its check with `check.reserved-name`, and the command
 ends with `1`. Rename that parameter, and the places that read it, in the draft.
 
+The server drafts as the command does: `POST /specifications/draft` takes the document as its body
+([Draft from an API document](rest-api.md#draft-from-an-api-document)).
+
 ## Draft from an OData document
 
 A `$metadata` describes the entity model, and OData's own rules say how its collections page and change. So the OData

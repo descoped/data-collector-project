@@ -480,6 +480,10 @@ State:
       "id": "A-1001",
       "status": "paid",
 ```
+The [REST API](rest-api.md#topics) gives out what a topic holds, to whoever has the server's token: the positions,
+and each content's bytes, always as a download, so that a source's HTML never runs as a page of the server. The
+content of an encrypted content store is refused unless `data.collector.content.browse.encrypted=true`. The server
+logs none of it, nor the text of a stored specification or an API document.
 
 ## Encryption of content
 

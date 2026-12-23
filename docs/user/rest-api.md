@@ -102,13 +102,14 @@ The server answers an error in one of three forms:
 | Form | When |
 |---|---|
 | a status, no body | an unknown path (`404`), a method or path the endpoint does not take (`400`), no token (`401`), and others this page lists |
-| `{"message": "..."}` | a query parameter or a body the endpoint cannot read, and the answers of `/limits` and `/language` that find nothing |
+| `{"message": "..."}` | a query parameter, a name or a body the endpoint cannot read, and the answers of `/limits`, `/language`, `/specifications` and `/topics` that find nothing |
 | `{"diagnostics": [...]}` | a specification that `PUT /tasks` or the dry run refuses, with one [diagnostic](#the-diagnostic-object) for each finding |
 
 A message names what is wrong, never a value that was sent. A failure of the server itself is answered `500` with no
-body, and logged.
+body, and logged. The endpoints of stored specifications, drafts and topics answer `500` with a message that names
+the class of the failure and nothing else.
 
-The body of `PUT /tasks`, `POST /specifications/validate` and `POST /specifications/dry-run` is at most
+The body of `PUT /tasks`, `PUT /specifications/{name}` and each `POST` under `/specifications` is at most
 `data.collector.server.max-body-bytes`, 16 MiB by default. A larger body is not read. The server answers `413`, closes
 the connection, and writes the message on one line:
 
@@ -140,6 +141,19 @@ The endpoints that run and check specifications:
 | `/tasks/{task-id}` | `DELETE` | [Stops a task](#stop-a-task). |
 | `/specifications/validate` | `POST` | [Checks a specification](#check-a-specification) without running it. |
 | `/specifications/dry-run` | `POST` | [Tries one page](#try-one-page) of a specification against a saved answer. |
+| `/specifications/format` | `POST` | [Formats a specification](#format-a-specification) in the one layout of the language. |
+| `/specifications/draft` | `GET` | [Lists the readers](#draft-from-an-api-document) of API documents. |
+| `/specifications/draft` | `POST` | [Drafts a specification](#draft-from-an-api-document) from an API document. |
+
+The endpoints of the stored specifications and of what topics hold:
+
+| Path | Method | What it does |
+|---|---|---|
+| `/specifications` | `GET` | [Lists the stored specifications](#stored-specifications). |
+| `/specifications/{name}` | `GET`, `PUT`, `DELETE` | [Reads, writes and deletes](#stored-specifications) one. |
+| `/topics` | `GET` | [Lists the topics](#list-the-topics) the server knows. |
+| `/topics/{topic}/messages` | `GET` | [Lists the messages](#list-the-messages) of a topic. |
+| `/topics/{topic}/messages/{id}/content/{key}` | `GET` | [Gives the bytes](#read-one-content) of one content. |
 
 The endpoints that tell what the server has and holds:
 
@@ -395,8 +409,8 @@ failure. It should be `400`.
 
 ## Specifications
 
-The two endpoints under `/specifications` work on a specification without running it. Neither starts a task, opens a
-topic or sends a request to a source, and neither logs the text.
+The endpoints under `/specifications` work on a specification without running it, and keep its text. None starts a
+task, opens a topic or sends a request to a source, and none logs the text.
 
 ### Check a specification
 
@@ -784,6 +798,206 @@ It also refuses a function with a `process` step, a journey, the function of a c
 
 Not finished: the `failure` of a dry run names the classes of the failure and its causes, which mean nothing to a
 reader of the answer.
+
+### Format a specification
+
+`POST /specifications/format` writes a specification in the one layout of the language. The body is the text. It is
+formatted, not checked: [`validate`](#check-a-specification) says whether it can run.
+
+| Status | Body | When |
+|---|---|---|
+| `200` | `{"text": "...", "diagnostics": []}` | The text reads: `text` is the text in the formatter's layout. |
+| `200` | `{"text": null, "diagnostics": [...]}` | It does not: the [diagnostics](#the-diagnostic-object) say why. |
+| `413` | `{"message": "..."}` | The body is larger than the server reads. |
+
+```console
+$ printf 'specification F "f" {\nuses api 1\n    topic "f"\n  get list "https://api.example.com/orders" {\n}\n}\n' \
+    | curl -s -X POST "$DC/specifications/format" \
+        -H "Authorization: Bearer $DC_TOKEN" --data-binary @- \
+    | jq -r .text
+specification F "f" {
+  uses api 1
+  topic "f"
+
+  get list "https://api.example.com/orders" {
+  }
+}
+```
+
+### Draft from an API document
+
+`/specifications/draft` drafts a specification from an API document, as the image's command
+[`draft`](drafts.md) does. The draft is for a person to review before it runs. Nothing the document names is fetched.
+
+`GET /specifications/draft` lists the readers of API documents, by name:
+
+```console
+$ curl -s -H "Authorization: Bearer $DC_TOKEN" "$DC/specifications/draft" | jq -c .
+{"readers":[{"name":"odata","title":"OData CSDL XML 4.0 and 4.01 ($metadata)"},{"name":"openapi","title":"OpenAPI 3.0 and 3.1, JSON or YAML"}]}
+```
+
+`POST /specifications/draft` takes the document as its body and these query parameters:
+
+| Name | What it does |
+|---|---|
+| `reader` | The reader of the document. Without it, the one reader that knows the document by its first bytes. |
+| `resource` | A resource to draft; give it once for each. Without any, the answer lists the document's resources. |
+| `service` | The service the document describes, for a document that does not name it. |
+| `id` | The specification's id, `DRAFT` when not given. |
+| `topic` | The topic; the id in lower case when not given. |
+
+| Status | Body | When |
+|---|---|---|
+| `200` | `{"reader": "...", "resources": [...]}` | No `resource` is given. |
+| `200` | `{"reader": "...", "text": "...", "warnings": [...], "diagnostics": [...]}` | The draft. `warnings` is what a person must act on, `diagnostics` the check of the text, both as [diagnostic objects](#the-diagnostic-object). |
+| `400` | `{"message": "..."}` | A parameter is not one of these or is wrong, no reader or more than one knows the document, or the reader refuses it. |
+| `413` | `{"message": "..."}` | The body is larger than the server reads. |
+
+With `things.json` an OpenAPI file of one resource:
+
+```console
+$ curl -s -X POST -H "Authorization: Bearer $DC_TOKEN" \
+    "$DC/specifications/draft" --data-binary @things.json | jq -c .
+{"reader":"openapi","resources":["/things"]}
+```
+
+## Stored specifications
+
+The server keeps specifications as files `<name>.dc` in the folder
+[`data.collector.specifications.directory`](configuration.md#stored-specifications-and-topic-content-datacollector)
+names, which an operator can read, mount, copy and version. A name is an ASCII letter or digit, then letters, digits,
+`.`, `_` and `-`, at most 100 characters, not ending in `.`, and none of `validate`, `dry-run`, `draft`, `format` and
+`probe`. Any text is stored, a draft in progress too: storing checks nothing and starts nothing.
+
+| Request | Answers |
+|---|---|
+| `GET /specifications` | `200` `{"specifications": [...]}`, an entry for each, by name. |
+| `GET /specifications/{name}` | `200` with the text as `text/plain; charset=utf-8`, `ETag` and `Last-Modified`; `404` when there is none. |
+| `PUT /specifications/{name}` | `200` with the entry and its `ETag`; `412` when `If-Match` names another text than the stored one, and nothing is written; `413` when the body is too large. |
+| `DELETE /specifications/{name}` | `204`; `404` when there is none. |
+
+A name that is none is answered `400`. Without the folder, each of these is answered `404` with a message that names
+the key. An entry has the `name`, the length in `bytes`, when it was `modified`, and the `etag`: the SHA-256 of the
+text in hex, in double quotes. A `PUT` with `If-Match: <etag>` replaces only that text, and `If-Match: *` only a text
+that is there. A text is replaced whole.
+
+```console
+$ curl -s -X PUT -H "Authorization: Bearer $DC_TOKEN" \
+    "$DC/specifications/acme-orders" \
+    --data-binary @examples/compose/acme/acme-orders.dc
+{
+  "name" : "acme-orders",
+  "bytes" : 346,
+  "modified" : "2026-12-23T21:22:18.405645911Z",
+  "etag" : "\"68ada770be9b4e9c5b6906ef65df40f1a6814ea1c48472c46b32ba9499240181\""
+}
+
+$ curl -s -H "Authorization: Bearer $DC_TOKEN" "$DC/specifications" | jq -c .
+{"specifications":[{"name":"acme-orders","bytes":346,"modified":"2026-12-23T21:22:18.405645911Z","etag":"\"68ada770be9b4e9c5b6906ef65df40f1a6814ea1c48472c46b32ba9499240181\""}]}
+```
+
+## Topics
+
+`/topics` shows what topics hold. The server reads them with a content store of its own, so a read does not disturb a
+running task. While a task runs, a topic shows the messages the storage has made readable, which with the `filesystem`,
+`gcs` and `s3` providers is those of the files that are closed. With `rawdata.client.provider=memory`, the default of
+the image, each store has its own memory and there is nothing to read here.
+
+### List the topics
+
+`GET /topics` answers `{"topics": [{"name": "..."}]}`, by name. dc keeps no register of topics, so the list is:
+
+- the topics of the tasks the server has started since it started;
+- the topics of the [stored specifications](#stored-specifications), with their parameters' defaults, that hold a
+  message;
+- the topics an [integrity check](#integrity-check) has an index of.
+
+A topic that is none of these is not listed, and its messages are read all the same when you give its name. The
+[page topic](../glossary.md#page-topic) of a topic is `<topic>-pages`.
+
+```console
+$ curl -s -H "Authorization: Bearer $DC_TOKEN" "$DC/topics" | jq -c .
+{"topics":[{"name":"acme-orders"}]}
+```
+
+### List the messages
+
+`GET /topics/{topic}/messages` lists messages in the topic's order. It never waits for one to be written.
+
+| Name | What it does |
+|---|---|
+| `after` | The id of a message: the list starts after it. Without it, at the first message. |
+| `since` | An instant, such as `2026-12-23T10:15:00Z`: the list starts at the first message written then or later. |
+| `limit` | The most messages, from 1 to 200; 50 when not given. |
+
+The answer has the `topic`, its `messages`, `end`, `last` and `encrypted`. Each message has its `id`, `position`,
+`timestamp` and `contents`, and each content its `key`, `type` (`null` when it has none) and length in `bytes`. `end`
+is `true` when the list reached the message that was the last one when the read started, which `last` gives (`null`
+for an empty topic); give the id of the last message of the list as `after` for the next one. `encrypted` says whether
+the content store encrypts its content.
+
+```console
+$ curl -s -H "Authorization: Bearer $DC_TOKEN" \
+    "$DC/topics/acme-orders/messages?limit=1" | jq .
+{
+  "topic": "acme-orders",
+  "messages": [
+    {
+      "id": "01a2a4c8-95c6-7ea5-a389-7becb13b37d1",
+      "position": "A-1001",
+      "timestamp": "2026-12-23T21:22:18.694Z",
+      "contents": [
+        {
+          "key": "order",
+          "type": "application/json",
+          "bytes": 129
+        }
+      ]
+    }
+  ],
+  "end": false,
+  "last": {
+    "id": "01a2a4c8-95d2-79ba-87aa-cf46d779980f",
+    "position": "A-1012",
+    "timestamp": "2026-12-23T21:22:18.706Z"
+  },
+  "encrypted": false
+}
+```
+
+### Read one content
+
+`GET /topics/{topic}/messages/{id}/content/{key}` gives the bytes of one content. `?bytes=4096` gives at most that
+many of the first ones. The bytes are what the source sent, which may be HTML with a script of anybody's, so the
+answer is always a download a browser does not run at the server's address:
+
+```console
+$ ID=$(curl -s -H "Authorization: Bearer $DC_TOKEN" \
+    "$DC/topics/acme-orders/messages?limit=1" | jq -r '.messages[0].id')
+
+$ curl -si -H "Authorization: Bearer $DC_TOKEN" \
+    "$DC/topics/acme-orders/messages/$ID/content/order"
+HTTP/1.1 200 OK
+X-Content-Type-Options: nosniff
+Content-Type: application/octet-stream
+Content-Length: 129
+Content-Security-Policy: sandbox
+Content-Disposition: attachment
+
+{"id":"A-1001","status":"paid","customer":"C-101","total":{"amount":"47.00","currency":"EUR"},"updatedAt":"2026-11-01T09:13:00Z"}
+```
+
+The content's own type is in the list of messages only.
+
+| Status | Body | When |
+|---|---|---|
+| `200` | the bytes | |
+| `400` | `{"message": "..."}` | The topic name, the id or a parameter is wrong. |
+| `403` | `{"message": "..."}` | The content store [encrypts its content](security.md#encryption-of-content) and `data.collector.content.browse.encrypted` is not `true`. |
+| `404` | `{"message": "..."}` | The topic has no such message with such a content. |
+
+An encrypted topic is listed as any other. Its content is given out only when the operator sets the key, since what is
+encrypted on disk, a journey's login session among it, would else leave the server as plain text.
 
 ## The language
 

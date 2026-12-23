@@ -33,6 +33,8 @@ services:
       # The browser of the fetcher browser: one Lightpanda of 5 pages at once
       DC_data.collector.browser.endpoints: ws://browser:9222/
       DC_data.collector.browser.slots-per-endpoint: "5"
+      # The specifications the server keeps, files of local/specifications
+      DC_data.collector.specifications.directory: /specifications
       JAVA_TOOL_OPTIONS: ${DC_JAVA_TOOL_OPTIONS:-}
     secrets:
       - bearer-token
@@ -44,6 +46,7 @@ services:
       # the secrets of the specifications, as files named by their secrets (data.collector.secrets.mounted.directory);
       # a folder of their own, so the server's token and content key are no names a specification can ask for
       - ./local/secrets/specs:/secrets:ro
+      - ./local/specifications:/specifications
       - ./local/rawdata:/rawdata
     # dc answers /health/ready with 200 while it runs and no task has lost its content stream; it requires the token
     healthcheck:

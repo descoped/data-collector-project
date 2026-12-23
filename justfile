@@ -37,7 +37,7 @@ image target="regular": build
 token:
     #!/usr/bin/env bash
     set -euo pipefail
-    mkdir -p {{ local }}/secrets/specs {{ local }}/conf {{ local }}/certs {{ local }}/rawdata
+    mkdir -p {{ local }}/secrets/specs {{ local }}/conf {{ local }}/certs {{ local }}/rawdata {{ local }}/specifications
     chmod 700 {{ local }}/secrets {{ local }}/secrets/specs
     [ -s {{ token-file }} ] || (umask 077 && openssl rand -hex 32 > {{ token-file }})
     [ -s {{ local }}/secrets/content-key ] || (umask 077 && openssl rand 32 > {{ local }}/secrets/content-key)
@@ -84,7 +84,8 @@ dev: build token
         -e "s|^--class-path .*|--class-path \"$PWD/target/classpath/*\"|" \
         docker/java.args > target/java.args
     exec env 'DC_data.collector.server.authentication.secrets.provider=mounted' "DC_data.collector.server.authentication.secrets.mounted.directory=$PWD/local/secrets" \
-      'DC_data.collector.server.authentication.bearer.secret=bearer-token' java @target/java.args
+      'DC_data.collector.server.authentication.bearer.secret=bearer-token' \
+      "DC_data.collector.specifications.directory=$PWD/local/specifications" java @target/java.args
 
 # Check specification files as PUT /tasks would, in the stack's image, without a server: just check examples/compose/acme/*.dc
 check +files: build
