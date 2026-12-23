@@ -313,7 +313,7 @@ export function ContentPage({ topic }: { topic?: string }) {
     <div className="grid h-full min-h-0 grid-cols-1 lg:grid-cols-[15rem_minmax(0,1fr)]">
       <nav
         aria-label="Topics"
-        className={cn('min-h-0 border-line bg-surface lg:overflow-y-auto lg:border-r', topic ? 'hidden lg:block' : '')}
+        className={cn('min-h-0 flex-col border-line bg-surface lg:border-r', topic ? 'hidden lg:flex' : 'flex')}
       >
         <div className="flex items-baseline justify-between border-b border-line px-3 py-3">
           <h2 className="eyebrow">Topics</h2>
@@ -322,7 +322,7 @@ export function ContentPage({ topic }: { topic?: string }) {
           </span>
         </div>
         {entries.length > FILTER_FROM ? (
-          <div className="sticky top-0 z-10 border-b border-line bg-surface px-3 py-2">
+          <div className="border-b border-line px-3 py-2">
             <Input
               type="search"
               aria-label="Filter topics"
@@ -333,11 +333,13 @@ export function ContentPage({ topic }: { topic?: string }) {
             />
           </div>
         ) : null}
-        {shown.length > 0 ? (
-          <Topics topics={shown} selected={topic ?? null} running={running} />
-        ) : filter.trim() ? (
-          <p className="px-3 py-3 text-sm text-ink-muted">No topic matches the filter.</p>
-        ) : null}
+        <div className="min-h-0 flex-1 lg:overflow-y-auto">
+          {shown.length > 0 ? (
+            <Topics topics={shown} selected={topic ?? null} running={running} />
+          ) : filter.trim() ? (
+            <p className="px-3 py-3 text-sm text-ink-muted">No topic matches the filter.</p>
+          ) : null}
+        </div>
       </nav>
 
       <section className="flex min-h-0 min-w-0 flex-col">

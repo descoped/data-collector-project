@@ -1,5 +1,5 @@
 import * as React from 'react'
-import { createRootRoute, createRoute, createRouter, Outlet, redirect } from '@tanstack/react-router'
+import { createRootRoute, createRoute, createRouter, Outlet, redirect, useParams } from '@tanstack/react-router'
 import { tokenStore } from '@/auth/token-store'
 import { AppShell } from '@/components/layout/AppShell'
 import { Padded } from '@/components/layout/Padded'
@@ -118,21 +118,19 @@ const specificationRoute = createRoute({
   },
 })
 
+// the page is the parent's, so the topic list keeps its filter and its scroll position when a topic is selected
 const contentRoute = createRoute({
   getParentRoute: () => appLayoutRoute,
   path: '/content',
   component: function ContentRouteComponent() {
-    return <ContentPage />
+    const { topic } = useParams({ strict: false })
+    return <ContentPage topic={topic} />
   },
 })
 
 const topicRoute = createRoute({
-  getParentRoute: () => appLayoutRoute,
-  path: '/content/$topic',
-  component: function TopicRouteComponent() {
-    const { topic } = topicRoute.useParams()
-    return <ContentPage topic={topic} />
-  },
+  getParentRoute: () => contentRoute,
+  path: '$topic',
 })
 
 const tasksRoute = createRoute({
@@ -204,8 +202,7 @@ export const routeTree = rootRoute.addChildren([
     draftRoute,
     specificationsRoute,
     specificationRoute,
-    contentRoute,
-    topicRoute,
+    contentRoute.addChildren([topicRoute]),
     tasksRoute,
     taskDetailRoute,
     hostsRoute,

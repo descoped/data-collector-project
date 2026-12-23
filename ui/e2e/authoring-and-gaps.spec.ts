@@ -173,6 +173,24 @@ test.describe('Authoring, start refusals, content as text and reloads', () => {
     await expectInert(page)
   })
 
+  test('the topic list keeps its filter when a topic is selected', async ({ page }) => {
+    const names = Array.from({ length: 12 }, (_, index) => `acme-daily-${String(index).padStart(2, '0')}`)
+    await page.route('**/topics', (route) => route.fulfill({ json: { topics: names.map((name) => ({ name })) } }))
+    await page.route('**/topics/*/messages*', (route) =>
+      route.fulfill({ json: { topic: 'acme-daily-11', messages: [], end: true, last: null, encrypted: false } }),
+    )
+
+    await connectThroughUi(page)
+    await navigate(page, 'Content')
+    const topics = page.getByRole('navigation', { name: 'Topics' })
+    await topics.getByLabel('Filter topics').fill('daily-1')
+    await expect(topics.getByRole('link')).toHaveText(['acme-daily-10', 'acme-daily-11'])
+    await topics.getByRole('link', { name: 'acme-daily-11' }).click()
+    await expect(page.getByRole('heading', { name: 'acme-daily-11', level: 1 })).toBeVisible()
+    await expect(topics.getByLabel('Filter topics')).toHaveValue('daily-1')
+    await expect(topics.getByRole('link')).toHaveCount(2)
+  })
+
   test("HTML in a topic's content, position and manifest is shown as text", async ({ page }) => {
     // the topic is made up: the stand-in gives no hostile document
     const topic = 'e2e-hostile'
