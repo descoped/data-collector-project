@@ -1,11 +1,16 @@
 package io.descoped.dc.server.specification;
 
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.descoped.config.DynamicConfiguration;
 import io.descoped.dc.api.plan.Diagnostic;
 import io.descoped.dc.core.executor.DryRun;
 import io.descoped.dc.core.executor.DryRunRefusedException;
+import io.descoped.dc.core.executor.SpecificationCheck;
 import io.descoped.dc.core.http.HeaderDefaults;
 import io.descoped.dc.core.security.Masking;
+import io.descoped.dc.dsl.SpecificationFormatter;
+import io.descoped.dc.server.JsonAnswers;
+import io.descoped.dc.server.RequestPaths;
 import io.descoped.dc.server.base.spi.Controller;
 import io.descoped.dc.server.base.spi.HttpMethod;
 import io.descoped.dc.server.task.TaskSettings;
@@ -14,36 +19,48 @@ import io.undertow.server.HttpServerExchange;
 import java.util.Deque;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 
 /**
- * Serves {@code /specifications}: {@code POST /specifications/validate} checks the text of a specification without
- * running it, and {@code POST /specifications/dry-run?function=<id>} tries one request function of it against a saved
- * response, with nothing sent and nothing stored ({@link DryRun}). The check is the one {@code PUT /tasks} runs before
- * it starts a task ({@link SpecificationBody#check(String, String)}); neither creates a task, opens a topic or sends a
- * request to a source.
+ * Serves {@code /specifications}:
+ * <ul>
+ *     <li>{@code POST /specifications/validate} checks the text of a specification without running it, and
+ *     {@code POST /specifications/dry-run?function=<id>} tries one request function of it against a saved response,
+ *     with nothing sent and nothing stored ({@link DryRun}). The check is the one {@code PUT /tasks} runs before it
+ *     starts a task ({@link SpecificationBody#check(String, String)});</li>
+ *     <li>{@code POST /specifications/format} prints a text in the one layout of the language;</li>
+ *     <li>{@code GET /specifications/draft} lists the readers of API documents, and {@code POST} drafts a
+ *     specification from one ({@link SpecificationDrafting});</li>
+ *     <li>{@code GET /specifications} lists the stored specifications, and {@code GET}, {@code PUT} and
+ *     {@code DELETE /specifications/<name>} read, write and delete one ({@link StoredSpecifications}).</li>
+ * </ul>
+ * None creates a task, opens a topic or sends a request to a source.
  * <p>
  * A dry run sees none of the server's configuration, so that no configuration value reaches its answer: a
  * {@code setting} reads nothing in it. It sees only the server's secret headers ({@link Masking#SECRET_HEADERS_KEY}),
- * which its answer masks. Neither endpoint logs
+ * which its answer masks. No endpoint logs
  * a body, the text of a specification or the value of a variable.
  */
 public class SpecificationController implements Controller {
 
     private static final String SPECIFICATIONS = "/specifications";
-    private static final String VALIDATE = SPECIFICATIONS + "/validate";
-    private static final String DRY_RUN = SPECIFICATIONS + "/dry-run";
+    private static final String GET = "GET";
+    private static final String POST = "POST";
+    private static final Set<String> POST_ONLY = Set.of("validate", "dry-run", "format");
     private static final String FUNCTION = "function";
 
     private final Map<String, String> dryRunConfiguration;
     private final int maxBodyBytes;
+    private final DraftHandler drafts;
+    private final StoredSpecificationHandler stored;
 
     /**
      * Creates the controller.
      *
      * @param configuration the server's configuration: the largest body ({@value SpecificationBody#MAX_BODY_BYTES}),
-     *                      and the secret headers and the keys of the headers dc adds to a request, the only part a
+     *                      the folder of the stored specifications ({@value StoredSpecifications#DIRECTORY}), and the secret headers and the keys of the headers dc adds to a request, the only part a
      *                      dry run reads
      */
     public SpecificationController(DynamicConfiguration configuration) {
@@ -58,6 +75,8 @@ public class SpecificationController implements Controller {
             }
         }
         this.dryRunConfiguration = Map.copyOf(dryRun);
+        this.drafts = new DraftHandler(maxBodyBytes);
+        this.stored = new StoredSpecificationHandler(new StoredSpecifications(configuration), maxBodyBytes);
     }
 
     @Override
@@ -67,20 +86,67 @@ public class SpecificationController implements Controller {
 
     @Override
     public Set<HttpMethod> allowedMethods() {
-        return Set.of(HttpMethod.POST);
+        return Set.of(HttpMethod.GET, HttpMethod.POST, HttpMethod.PUT, HttpMethod.DELETE);
     }
 
     @Override
     public void handleRequest(HttpServerExchange exchange) {
-        if ("post".equalsIgnoreCase(exchange.getRequestMethod().toString()) && VALIDATE.equals(exchange.getRequestPath())) {
-            validate(exchange);
+        String method = exchange.getRequestMethod().toString().toUpperCase(Locale.ROOT);
+        List<String> path = RequestPaths.below(exchange);
+        if (path != null && path.isEmpty() && GET.equals(method)) {
+            stored.list(exchange);
             return;
         }
-        if ("post".equalsIgnoreCase(exchange.getRequestMethod().toString()) && DRY_RUN.equals(exchange.getRequestPath())) {
-            SpecificationBody.receive(exchange, maxBodyBytes, this::dryRun);
+        if (path == null || path.size() != 1) {
+            exchange.setStatusCode(400);
+            return;
+        }
+        String name = path.getFirst();
+        if (POST.equals(method)) {
+            post(exchange, name);
+            return;
+        }
+        if (POST_ONLY.contains(name)) {
+            exchange.setStatusCode(400);
+            return;
+        }
+        if (GET.equals(method) && "draft".equals(name)) {
+            drafts.readers(exchange);
+            return;
+        }
+        if (GET.equals(method) || "PUT".equals(method) || "DELETE".equals(method)) {
+            stored.one(exchange, method, name);
             return;
         }
         exchange.setStatusCode(400);
+    }
+
+    private void post(HttpServerExchange exchange, String name) {
+        switch (name) {
+            case "validate" -> validate(exchange);
+            case "dry-run" -> SpecificationBody.receive(exchange, maxBodyBytes, this::dryRun);
+            case "format" -> SpecificationBody.receive(exchange, maxBodyBytes, SpecificationController::format);
+            case "draft" -> drafts.draft(exchange);
+            default -> exchange.setStatusCode(400);
+        }
+    }
+
+    // the text in the formatter's layout, or, for a text with a mistake, no text and the mistakes as the check gives
+    // them
+    private static void format(HttpServerExchange exchange, String body) {
+        String formatted = null;
+        List<Diagnostic> diagnostics = List.of();
+        if (!body.isBlank()) {
+            formatted = SpecificationFormatter.format(SpecificationBody.BODY, body, SpecificationCheck.language())
+                    .text();
+        }
+        if (formatted == null) {
+            diagnostics = SpecificationBody.check(SpecificationBody.BODY, body).diagnostics();
+        }
+        ObjectNode answer = JsonAnswers.object();
+        answer.put("text", formatted);
+        answer.set("diagnostics", DiagnosticsAnswer.array(diagnostics));
+        JsonAnswers.send(exchange, 200, answer);
     }
 
     // the query is read as PUT /tasks reads it: limit, read-ahead and debug are settings, every other name a value of

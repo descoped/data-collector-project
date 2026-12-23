@@ -4,16 +4,9 @@ import io.descoped.dc.api.draft.ApiDocument;
 import io.descoped.dc.api.draft.ApiDocumentException;
 import io.descoped.dc.api.draft.ApiDocumentReader;
 import io.descoped.dc.api.internal.PluginException;
-import io.descoped.dc.api.internal.Providers;
 import io.descoped.dc.api.plan.Diagnostic;
-import io.descoped.dc.core.executor.SpecificationCheck;
-import io.descoped.dc.dsl.model.PrintResult;
-import io.descoped.dc.dsl.model.SpecificationPrinter;
-import io.descoped.dc.dsl.model.draft.Draft;
-import io.descoped.dc.dsl.model.draft.DraftChoices;
-import io.descoped.dc.dsl.model.draft.SpecificationDrafts;
 import io.descoped.dc.server.plugins.Plugins;
-import io.descoped.dc.server.specification.SpecificationBody;
+import io.descoped.dc.server.specification.SpecificationDrafting;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -22,21 +15,19 @@ import java.nio.file.Files;
 import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Optional;
 import java.util.ServiceConfigurationError;
-import java.util.ServiceLoader;
 import java.util.function.Supplier;
-import java.util.regex.Pattern;
 
 /**
  * Drafts a specification from an API document, for a person to review: the image's third command, beside
  * {@link Server} and {@link CheckSpecifications}. A reader of the document's format, a plug-in of the plug-in API
  * ({@link ApiDocumentReader}), reads the outline of the resources the person names; dc drafts the specification with
  * a comment wherever the document is silent on what a collection needs, prints it, reads the text back and checks it
- * as {@code POST /specifications/validate} checks a body ({@link SpecificationBody#check(String, String)}).
+ * as {@code POST /specifications/validate} checks a body, all as {@code POST /specifications/draft} does
+ * ({@link SpecificationDrafting}).
  *
  * <pre>
  * DraftSpecification &lt;document&gt; [--service &lt;url&gt;] [--resource &lt;path&gt;]... [--id &lt;ID&gt;] [--topic &lt;topic&gt;]
@@ -55,11 +46,6 @@ import java.util.regex.Pattern;
  * starts no server and opens no port, and no reader fetches what a document names.
  */
 public final class DraftSpecification {
-
-    private static final Pattern ID = Pattern.compile("[A-Za-z_][A-Za-z0-9_-]*");
-    // the first bytes a reader knows its format by
-    private static final int HEAD = 4096;
-    private static final String DEFAULT_ID = "DRAFT";
 
     private DraftSpecification() {
     }
@@ -91,7 +77,7 @@ public final class DraftSpecification {
      * @return the exit status
      */
     public static int draft(List<String> args, PrintStream out, PrintStream err) {
-        return draft(args, out, err, DraftSpecification::readers);
+        return draft(args, out, err, SpecificationDrafting::readers);
     }
 
     // the same with the readers to choose from, so that a test can give its own
@@ -143,20 +129,17 @@ public final class DraftSpecification {
 
     private static int draft(Call call, ApiDocumentReader reader, ApiDocument document, PrintStream out,
                              PrintStream err) throws ApiDocumentException {
-        Draft draft = SpecificationDrafts.draft(reader.read(document, call.resources()),
-                new DraftChoices(call.id(), call.topic()));
-        PrintResult printed = SpecificationPrinter.print(draft.specification(), SpecificationCheck.language(),
-                draft.notes());
-        if (printed.hasErrors()) {
-            printed.diagnostics().forEach(diagnostic -> err.println(call.document() + ": " + diagnostic));
+        SpecificationDrafting.Drafted drafted = SpecificationDrafting.draft(reader, document, call.resources(),
+                call.id(), call.topic());
+        if (drafted.text() == null) {
+            drafted.unprintable().forEach(diagnostic -> err.println(call.document() + ": " + diagnostic));
             return CheckSpecifications.FAILED;
         }
-        List<Diagnostic> checked = SpecificationBody.check(call.document(), printed.text()).diagnostics();
-        out.print(printed.text());
+        out.print(drafted.text());
         out.flush();
-        draft.warnings().forEach(warning -> err.println(call.document() + ": " + warning));
-        checked.forEach(diagnostic -> err.println(call.document() + ": " + diagnostic));
-        return checked.stream().anyMatch(Diagnostic::isError) ? CheckSpecifications.INVALID
+        drafted.warnings().forEach(warning -> err.println(call.document() + ": " + warning));
+        drafted.diagnostics().forEach(diagnostic -> err.println(call.document() + ": " + diagnostic));
+        return drafted.diagnostics().stream().anyMatch(Diagnostic::isError) ? CheckSpecifications.INVALID
                 : CheckSpecifications.VALID;
     }
 
@@ -173,8 +156,7 @@ public final class DraftSpecification {
             err.println("no reader is named " + shown(call.reader()) + "; the readers are " + names);
             return null;
         }
-        byte[] head = Arrays.copyOf(bytes, Math.min(bytes.length, HEAD));
-        List<ApiDocumentReader> reading = readers.stream().filter(reader -> reader.reads(head)).toList();
+        List<ApiDocumentReader> reading = SpecificationDrafting.reading(readers, bytes);
         if (reading.size() != 1) {
             err.println(call.document() + ": " + (reading.isEmpty() ? "no reader knows the document" : "more than"
                     + " one reader knows the document") + "; name one with --reader, of " + names
@@ -182,10 +164,6 @@ public final class DraftSpecification {
             return null;
         }
         return reading.getFirst();
-    }
-
-    private static List<ApiDocumentReader> readers() {
-        return Providers.of(ApiDocumentReader.class).stream().map(ServiceLoader.Provider::get).toList();
     }
 
     // the bytes of the document, at most one past the bound so that a larger one is told, or none after the reason
@@ -231,7 +209,7 @@ public final class DraftSpecification {
         static Call of(List<String> args, PrintStream err) {
             String document = null;
             String service = null;
-            String id = DEFAULT_ID;
+            String id = SpecificationDrafting.DEFAULT_ID;
             String topic = null;
             String reader = null;
             List<String> resources = new ArrayList<>();
@@ -267,7 +245,7 @@ public final class DraftSpecification {
                 err.println(USAGE);
                 return null;
             }
-            if (!ID.matcher(id).matches()) {
+            if (!SpecificationDrafting.isId(id)) {
                 err.println("--id is a name: an ASCII letter or _, then ASCII letters, digits, _ and -");
                 return null;
             }

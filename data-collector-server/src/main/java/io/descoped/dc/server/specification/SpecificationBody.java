@@ -88,8 +88,7 @@ public final class SpecificationBody {
      * @param handler  gets the exchange and the body
      */
     public static void receive(HttpServerExchange exchange, int maxBytes, BiConsumer<HttpServerExchange, String> handler) {
-        Receiver receiver = exchange.getRequestReceiver();
-        receiver.setMaxBufferSize(maxBytes);
+        Receiver receiver = receiver(exchange, maxBytes);
         receiver.receiveFullString((received, body) -> {
             if (received.isInIoThread()) {
                 received.dispatch((HttpHandler) dispatched -> handler.accept(dispatched, body));
@@ -97,6 +96,36 @@ public final class SpecificationBody {
             }
             handler.accept(received, body);
         }, SpecificationBody::notRead, StandardCharsets.UTF_8);
+    }
+
+    /**
+     * Receives the whole body as bytes and hands it to the handler on a worker thread, as {@link #receive} does; a
+     * body larger than {@code maxBytes} is answered 413.
+     *
+     * @param exchange the exchange
+     * @param maxBytes the most bytes of the body ({@link #maxBodyBytes})
+     * @param handler  gets the exchange and the body
+     */
+    public static void receiveBytes(HttpServerExchange exchange, int maxBytes,
+                                    BiConsumer<HttpServerExchange, byte[]> handler) {
+        Receiver receiver = receiver(exchange, maxBytes);
+        receiver.receiveFullBytes((received, body) -> {
+            if (received.isInIoThread()) {
+                received.dispatch((HttpHandler) dispatched -> handler.accept(dispatched, body));
+                return;
+            }
+            handler.accept(received, body);
+        }, SpecificationBody::notRead);
+    }
+
+    // Undertow refuses a body above 2 MiB of its own, as a failure of the server; the most read here is maxBytes
+    private static Receiver receiver(HttpServerExchange exchange, int maxBytes) {
+        if (exchange.getRequestContentLength() <= maxBytes) {
+            exchange.setMaxEntitySize(maxBytes);
+        }
+        Receiver receiver = exchange.getRequestReceiver();
+        receiver.setMaxBufferSize(maxBytes);
+        return receiver;
     }
 
     // a body too large is 413, and the connection is closed so that the rest of the body is not read; any other

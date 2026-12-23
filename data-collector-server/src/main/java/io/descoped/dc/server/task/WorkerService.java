@@ -32,6 +32,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.concurrent.locks.Lock;
 import java.util.concurrent.locks.ReentrantLock;
@@ -53,6 +54,8 @@ public class WorkerService implements Service {
     private final HealthResourceFactory healthResourceFactory;
     private final WorkManager workManager = new WorkManager();
     private final Lock createLock = new ReentrantLock();
+    // the topics of the tasks started since the server started
+    private final Set<String> startedTopics = ConcurrentHashMap.newKeySet();
     private final BusinessSSLResourceComponent businessSSLResourceComponent;
     private final boolean printSpecification;
     private final WorkerObserver workerObserver;
@@ -259,6 +262,7 @@ public class WorkerService implements Service {
 
             String workerId = workManager.run(workerBuilder.build(), settings.previous()).workerId.toString();
             running = true;
+            startedTopics.add(topic);
             return workerId;
         } finally {
             workManager.unlock(specification.id());
@@ -267,6 +271,15 @@ public class WorkerService implements Service {
                 topicClaims.release(held);
             }
         }
+    }
+
+    /**
+     * The topics of the tasks started since the server started, the running ones among them.
+     *
+     * @return the topics
+     */
+    public Set<String> topics() {
+        return Set.copyOf(startedTopics);
     }
 
     /**
