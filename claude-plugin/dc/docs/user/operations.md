@@ -318,6 +318,8 @@ Each setup's file names what it needs: `compose.gcs.yaml` reads the key from `lo
 - **Configuration of your own.** Keys in `local/conf/application.properties` are added to those of the compose file,
   whose `DC_` variables win over the file. `just restart` restarts the server after a change.
 - **Certificates.** `local/certs` is mounted as `/certs`, for specifications that use certificate bundles.
+- **Stored specifications.** `local/specifications` is mounted as `/specifications`, the folder of the
+  [stored specifications](rest-api.md#stored-specifications).
 - **Secrets of specifications.** `local/secrets/specs` is mounted as `/secrets`, read-only. A `secret '...'` is a file
   there, read with `data.collector.secrets.provider=mounted` and `data.collector.secrets.mounted.directory=/secrets`
   in `local/conf/application.properties`, and bound to its origins
