@@ -286,7 +286,7 @@ class ConnectorGrammarTest {
         Word function = catalog.words().getFirst();
         assertEquals(CATALOG, function.word());
         assertEquals("specification", function.in());
-        assertEquals(List.of(Part.slot("name", "the id of the function"), Part.opens(CATALOG)), function.follows());
+        assertEquals(List.of(Part.slot("name", "the function id"), Part.opens(CATALOG)), function.follows());
         String json = FeatureDocument.json(catalog);
         assertTrue(json.contains("\"kind\": \"connector\""), json);
         assertTrue(json.contains("\"name\": \"shelf\""), json);

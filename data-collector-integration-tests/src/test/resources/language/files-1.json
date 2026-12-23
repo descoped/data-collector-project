@@ -2,7 +2,7 @@
   "feature": "files",
   "version": "1",
   "kind": "fetcher",
-  "title": "The fetcher files",
+  "title": "The files fetcher",
   "meaning": "Answers a request from a folder of files by the path of its URL, as a sample of a deployment's own fetcher.",
   "blocks": [],
   "slots": [],
@@ -18,7 +18,7 @@
           "option": [
             {
               "repeat": [
-                {"slot": "fetch-option", "role": "an option by its name"}
+                {"slot": "fetch-option", "role": "a named option"}
               ],
               "separator": ","
             }
@@ -39,6 +39,6 @@
     {"name": "root", "type": "text", "meaning": "the folder the files are read from", "required": true}
   ],
   "codes": [
-    {"code": "fetch.options", "meaning": "A fetch with that misses an option the fetcher requires, gives one it does not take or a value of another type, or gives options the fetcher's own check refuses."}
+    {"code": "fetch.options", "meaning": "A fetch with that omits an option the fetcher requires, passes one it does not accept or a value of the wrong type, or passes options the fetcher's own validation refuses."}
   ]
 }

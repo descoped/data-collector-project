@@ -173,7 +173,7 @@ public final class FeatureTables {
         row(out, "Feature", code(feature.name()));
         row(out, "Version", feature.version().written());
         row(out, "Kind", feature.kind().written());
-        row(out, "Uses line", feature.kind() == Feature.Kind.CORE ? "never named: every text is the core"
+        row(out, "Uses line", feature.kind() == Feature.Kind.CORE ? "never named: every specification uses the core"
                 : code("uses " + feature.use()));
         if (!feature.buildsOn().isEmpty()) {
             StringJoiner bases = new StringJoiner(", ");
@@ -188,7 +188,7 @@ public final class FeatureTables {
     private static String blocks(Feature feature) {
         notEmpty(feature.blocks(), "blocks", feature);
         StringBuilder out = new StringBuilder("""
-                | Block | What it is | Its lines, in order | Has one at least of |
+                | Block | Description | Lines, in order | Requires at least one |
                 |---|---|---|---|
                 """);
         for (Block block : feature.blocks()) {
@@ -201,7 +201,7 @@ public final class FeatureTables {
 
     private static String slots(Feature feature) {
         notEmpty(feature.slots(), "slots", feature);
-        StringBuilder out = new StringBuilder("| Slot | What is written there |\n|---|---|\n");
+        StringBuilder out = new StringBuilder("| Slot | Value |\n|---|---|\n");
         for (SlotKind slot : feature.slots()) {
             row(out, code(slot.kind()), cell(slot.meaning()));
         }
@@ -210,7 +210,7 @@ public final class FeatureTables {
 
     private static String words(Feature feature, Language language) {
         StringBuilder out = new StringBuilder("""
-                | Word | Stands in | Written | Rules | Meaning |
+                | Keyword | Block | Syntax | Rules | Meaning |
                 |---|---|---|---|---|
                 """);
         for (Word word : feature.words()) {
@@ -226,7 +226,7 @@ public final class FeatureTables {
     private static String takes(Feature feature, Language language) {
         notEmpty(feature.takes(), "words of other features", feature);
         StringBuilder out = new StringBuilder("""
-                | Word | Of | Stands in | Written | Rules | Meaning |
+                | Keyword | Feature | Block | Syntax | Rules | Meaning |
                 |---|---|---|---|---|---|
                 """);
         for (Feature.Taken taken : feature.takes()) {
@@ -254,18 +254,18 @@ public final class FeatureTables {
             throw new IllegalArgumentException(feature.name() + " is not a query language");
         }
         StringBuilder out = new StringBuilder("| | |\n|---|---|\n");
-        row(out, "Reads", queries.readsInput() ? "the text of the query before it in a pipeline, which it must have"
-                : "the document at hand: the response, an item or the element of an each");
-        row(out, "Gives", cell(queries.gives()));
+        row(out, "Input", queries.readsInput() ? "the output of the preceding query in a pipeline, which is required"
+                : "the current document: the response, an item or an element of an each");
+        row(out, "Result", cell(queries.gives()));
         row(out, "Bindings", queries.takesBindings() ? "yes: `with { name }`, read as `$name`" : "no");
         row(out, "Splits", queries.splits() ? "yes: it can be the split of `items` and `each`"
-                : "no: it gives one value");
+                : "no: it returns one value");
         return out.toString();
     }
 
     private static String options(Feature feature) {
         notEmpty(feature.options(), "options", feature);
-        StringBuilder out = new StringBuilder("| Option | Type | Required | What it is |\n|---|---|---|---|\n");
+        StringBuilder out = new StringBuilder("| Option | Type | Required | Description |\n|---|---|---|---|\n");
         for (FeatureOption option : feature.options()) {
             row(out, code(option.name()), cell(option.type()), option.required() ? "yes" : "no",
                     cell(option.meaning()));
@@ -275,7 +275,7 @@ public final class FeatureTables {
 
     private static String codes(Feature feature) {
         notEmpty(feature.codes(), "codes", feature);
-        StringBuilder out = new StringBuilder("| Code | What is wrong |\n|---|---|\n");
+        StringBuilder out = new StringBuilder("| Code | Meaning |\n|---|---|\n");
         for (DiagnosticCode code : feature.codes()) {
             row(out, code(code.code()), cell(code.meaning()));
         }
@@ -306,7 +306,7 @@ public final class FeatureTables {
             rules.add(excluded.toString());
         }
         if (word.byDefault() != null) {
-            rules.add("without it: " + code(word.byDefault()));
+            rules.add("default: " + code(word.byDefault()));
         }
         if (word.since() > 0) {
             rules.add("since " + code(feature.name() + " " + new Version(feature.version().major(), word.since())

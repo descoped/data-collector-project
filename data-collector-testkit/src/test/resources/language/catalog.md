@@ -62,32 +62,32 @@ catalog-shelf-line = "books" ( "all" | data-name { "," data-name } )
 <!-- end generated about -->
 
 <!-- generated blocks -->
-| Block | What it is | Its lines, in order | Has one at least of |
+| Block | Description | Lines, in order | Requires at least one |
 |---|---|---|---|
 | `catalog` | What a catalog's function reads. | the login, then the shelves, then the content | a shelves |
 | `catalog-shelf` | What is read of a shelf. | the lines |  |
 <!-- end generated blocks -->
 
 <!-- generated words -->
-| Word | Stands in | Written | Rules | Meaning |
+| Keyword | Block | Syntax | Rules | Meaning |
 |---|---|---|---|---|
 | `catalog` | `specification`, the functions | `"catalog" name "{" catalog-block "}"` |  | Reads a made-up catalog of books, for tests. |
 | `shelves` | `catalog`, the shelves | `"shelves" ( "all" \| string { "," string } ) "{" catalog-shelf-block "}"` |  | The shelves read, and what of them. |
-| `books` | `catalog-shelf`, the lines | `"books" ( "all" \| data-name { "," data-name } )` | once; without it: `all` | The books of a shelf that are read. |
+| `books` | `catalog-shelf`, the lines | `"books" ( "all" \| data-name { "," data-name } )` | once; default: `all` | The books of a shelf that are read. |
 | `pages` | `catalog-shelf`, the lines | `"pages" [ "with" "auth" login "at" string ]` | once | The pages of the books are read too: at the source, or with another login than the block's at an origin that login lists. |
-| `files` | `catalog`, the content | `"files" ( "none" \| "up" "to" number "MB" )` | once; without it: `up to 250 MB` | Which files' content is stored. |
+| `files` | `catalog`, the content | `"files" ( "none" \| "up" "to" number "MB" )` | once; default: `up to 250 MB` | Which files' content is stored. |
 | `every` | `catalog`, the content | `"every" duration [ "from" name ]` | once | How often the catalog is read again. |
 | `tag` | `catalog`, the content | `"tag" "(" value ")"` |  | A tag the catalog's requests send, which may come from the operator's configuration. |
 <!-- end generated words -->
 
 <!-- generated takes -->
-| Word | Of | Stands in | Written | Rules | Meaning |
+| Keyword | Feature | Block | Syntax | Rules | Meaning |
 |---|---|---|---|---|---|
-| `auth` | `auth` | `catalog`, the login | `"auth" name` | once | The login whose session every request of the connector sends, but one its words send with another login of the block, where it goes to the origin of the source's URL or to one the login lists. |
+| `auth` | `auth` | `catalog`, the login | `"auth" name` | once | The login whose session every request of the connector sends, except a request that the connector's keywords send with another login of the block. The request must target the origin of the source's URL or an origin the login lists. |
 <!-- end generated takes -->
 
 <!-- generated codes -->
-| Code | What is wrong |
+| Code | Meaning |
 |---|---|
 | `catalog.out-of-range` | A number of megabytes above 1000. |
 | `catalog.reset` | The catalog refused a link of a shelf: the shelf is listed again from its start. |

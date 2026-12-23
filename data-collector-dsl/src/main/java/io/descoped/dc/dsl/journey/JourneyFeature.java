@@ -146,39 +146,39 @@ public final class JourneyFeature {
     private static Feature feature() {
         List<Word> words = List.of(
                 word(JOURNEY, CoreFeature.SPECIFICATION, CoreFeature.FUNCTION_GROUP, 2)
-                        .follows(slot("name", "the id of the function"), option(slot(VALUE, "the URL the session"
-                                + " of a journey in a browser opens first, which the parameters fill in; one that"
-                                + " starts with / is relative to the source's; none for a journey a login of the"
-                                + " authorization code grant goes through, and none for a journey by requests")),
+                        .follows(slot("name", "the id of the function"), option(slot(VALUE, "the URL a browser "
+                                + "journey's session opens first; parameters are substituted, and a URL that starts "
+                                + "with / is relative to the source's. Omitted for a journey that a login of the "
+                                + "authorization code grant goes through, and for a journey by requests")),
                                 opens(JOURNEY))
-                        .means("A function that prepares what api reads, its steps in the order written, one at a"
-                                + " time, then the hand-over: the steps of api on the page or the answer it ends on."
-                                + " In a browser, with its fetch with: it opens a browser session at its URL, runs"
-                                + " its steps in the browser, then runs its steps on the page as it stands. A"
-                                + " journey that a login of the authorization code grant of auth goes through has"
-                                + " no URL: its session opens at the issuer's authorization endpoint, the person logs"
-                                + " in, and it ends at the issuer's redirect, with no page. By requests, with no URL"
-                                + " and no fetch with: its requests in order, each sent as a request of api is, then"
-                                + " its steps on the last answer, which see the values its requests read beside the"
-                                + " parameters of the specification. It is the start of its specification, its first"
-                                + " function, and a specification has one journey at most. A dry run tries no"
-                                + " journey.")
+                        .means("A function that prepares the data api reads: it runs its steps in the order written, "
+                                + "one at a time, then hands over to api's steps, which run on the final page or "
+                                + "response. A browser journey, with its fetch with line, opens a browser session at "
+                                + "its URL, runs its browser steps, then runs its api steps on the current page. A "
+                                + "journey that a login of the authorization code grant of auth goes through has no "
+                                + "URL: its session opens at the issuer's authorization endpoint, the person logs in, "
+                                + "and it ends at the issuer's redirect, with no page. A journey by requests has no "
+                                + "URL and no fetch with: it sends its requests in order, each as an api request is "
+                                + "sent, then runs its api steps on the last response, which can use the values its "
+                                + "requests read and the parameters of the specification. A journey is the start of "
+                                + "its specification, its first function, and a specification has at most one. A dry "
+                                + "run does not run a journey.")
                         .codes("model.duplicate-function", "check.no-source", NOT_START, SECRET, URL_CODE, NO_PAGE,
                                 MIXED, "syntax.missing")
                         .build(),
                 word(GO, JOURNEY, BROWSER_STEP, 1)
-                        .follows(keyword("to"), slot(VALUE, "the URL, which the parameters fill in; one that starts"
-                                + " with / is relative to the source's"))
-                        .means("Opens the URL in the session, and waits until the page has loaded.")
+                        .follows(keyword("to"), slot(VALUE, "the URL; parameters are substituted, and a URL that "
+                                + "starts with / is relative to the source's"))
+                        .means("Opens the URL in the session and waits until the page has loaded.")
                         .codes("check.no-source", SECRET).build(),
                 word(TYPE, JOURNEY, BROWSER_STEP, 1)
                         .follows(slot(QUERY, A_SELECTOR + ": the field, its first match"), keyword("from"),
                                 keyword("secret"), slot("raw", "the name of the secret in the worker's secrets"
                                         + " provider"))
-                        .means("Types the secret into the first element the selector matches in the top document,"
-                                + " never in a frame, as a person types it; never a literal, a parameter, a setting"
-                                + " or a call. The secret goes only to a page of an origin the operator binds it to"
-                                + " (data.collector.credentials.<name>.origins).")
+                        .means("Types the secret, with keyboard input, into the first element the selector matches in "
+                                + "the top document, never in a frame. The value is never a literal, a parameter, a "
+                                + "setting or a call. dc types the secret only into a page of an origin the operator "
+                                + "binds it to (data.collector.credentials.<name>.origins).")
                         .codes(SELECTOR_NOT_CSS, "model.blank-text").build(),
                 word(CLICK, JOURNEY, BROWSER_STEP, 1)
                         .follows(slot(QUERY, A_SELECTOR + ": the element, its first match"))
@@ -187,41 +187,42 @@ public final class JourneyFeature {
                 word(SELECT, JOURNEY, BROWSER_STEP, 1)
                         .follows(slot(QUERY, A_SELECTOR + ": the select element, its first match"),
                                 keyword("option"), slot(VALUE, "the value of the option; not secret"))
-                        .means("Chooses the option of the value in the first select element the selector matches.")
+                        .means("Selects the option with the value in the first select element the selector matches.")
                         .codes(SELECTOR_NOT_CSS, SECRET).build(),
                 word(WAIT, JOURNEY, BROWSER_STEP, 1)
                         .follows(keyword("for"), choice(List.of(
-                                List.of(keyword(URL), slot(VALUE, "the start of the URL of the page, which the"
-                                        + " parameters fill in; one that starts with / is relative to the source's")),
-                                List.of(keyword(TEXT), slot(VALUE, "a text the page shows; not secret")),
+                                List.of(keyword(URL), slot(VALUE, "the prefix of the page URL; parameters are "
+                                        + "substituted, and a URL that starts with / is relative to the source's")),
+                                List.of(keyword(TEXT), slot(VALUE, "a string the page displays; not secret")),
                                 List.of(keyword(REDIRECT)),
-                                List.of(slot(QUERY, A_SELECTOR + ": an element the page has")))),
-                                keyword("up"), keyword("to"), slot("duration", "the longest wait"))
-                        .means("Waits until the URL of the page starts with the URL, the page shows the text, or"
-                                + " the page has an element the selector matches; or, as the last step in the"
-                                + " browser of a journey a login of the authorization code grant goes through, until"
-                                + " the browser is sent to the login's redirect URI, which dc catches before it"
-                                + " leaves the browser. Past the longest wait the run fails. A person may act"
-                                + " meanwhile: approve a login in an app, or type a code.")
+                                List.of(slot(QUERY, A_SELECTOR + ": an element on the page")))),
+                                keyword("up"), keyword("to"), slot("duration", "the timeout"))
+                        .means("Waits until the page URL starts with the URL, the page displays the string, or the "
+                                + "page contains an element the selector matches. As the last browser step of a "
+                                + "journey that a login of the authorization code grant goes through, wait for "
+                                + "redirect waits until the browser is redirected to the login's redirect URI, which "
+                                + "dc intercepts before it leaves the browser. The run fails when the timeout expires. "
+                                + "A person may act during the wait, such as approving a login in an app or entering a "
+                                + "code.")
                         .codes(SELECTOR_NOT_CSS, SECRET, "check.no-source", "model.out-of-range", REDIRECT_CODE)
                         .build(),
                 word(WAIT, JOURNEY_REQUEST, "wait line", 1).once()
-                        .follows(keyword("for"), slot(QUERY, "a value of the answer"), slot("comparison", "how the"
-                                        + " two compare"), slot(QUERY, "another value of the answer"),
-                                keyword(EVERY), slot("duration", "the wait before the request is sent again"),
-                                keyword("up"), keyword("to"), slot("duration", "the longest wait"))
-                        .means("Sends the request, a get, again after the wait, each time through the limiter of its"
-                                + " host, until the comparison of two values of its answer holds, as a stop when of a"
-                                + " feed compares them; its next lines then read that answer. Past the longest wait,"
-                                + " counted from its first sending, the run fails. The wait is no longer than the"
-                                + " longest wait.")
+                        .follows(keyword("for"), slot(QUERY, "a value from the response"), slot("comparison", "the "
+                                        + "comparison operator"), slot(QUERY, "another value from the response"),
+                                keyword(EVERY), slot("duration", "the interval before the request is sent again"),
+                                keyword("up"), keyword("to"), slot("duration", "the timeout"))
+                        .means("Sends the request, a get, again after each interval, each time through its host's rate "
+                                + "limiter, until the comparison of two values in its response holds, as a feed's stop "
+                                + "when compares them; the next lines then read that response. The run fails when the "
+                                + "timeout, counted from the first request, expires. The interval is at most the "
+                                + "timeout.")
                         .codes("model.out-of-range", WAIT_METHOD, WAIT_EVERY, TIMEOUT).build());
-        return new Feature(NAME, VERSION, Feature.Kind.DOMAIN, "A journey that prepares what api reads",
-                "A journey: a function that prepares what api reads, step by step, each on what the step before"
-                        + " left, in a browser session that walks a path of a web site's pages, logged in, perhaps"
-                        + " with a person there to approve, or by requests that make and wait for what api then"
-                        + " reads, such as an export job; then it hands over to the steps of api, which store from"
-                        + " the page or the answer it ends on.",
+        return new Feature(NAME, VERSION, Feature.Kind.DOMAIN, "A journey that prepares the data api reads",
+                "Journeys: a function that prepares the data api reads, step by step, each step building on the "
+                        + "previous one. It runs either in a browser session, which navigates a web site's pages while "
+                        + "logged in, perhaps with a person present to approve the login, or as requests that create "
+                        + "and wait for the data, such as an export job. It then hands over to api's steps, which "
+                        + "store data from the final page or response.",
                 List.of(ApiFeature.NAME), null, blocks(), List.of(), words, takes(), List.of(),
                 List.of(), List.of(), List.of(), codes());
     }
@@ -231,39 +232,40 @@ public final class JourneyFeature {
     private static List<Feature.Taken> takes() {
         List<Feature.Taken> taken = new ArrayList<>();
         taken.add(new Feature.Taken(ApiFeature.NAME, ApiFeature.fetchWith(JOURNEY, "fetcher", 0)
-                .means("The fetcher whose browser session the journey runs in, with its options: one that offers"
-                        + " sessions; required in a journey in a browser, and none in a journey by requests. It is"
-                        + " given the journey's URL and its steps, one at a time; the browser follows its own"
-                        + " redirects, behind the operator's egress filter. A journey through it has no login and no"
-                        + " signer.")
+                .means("The fetcher that provides the journey's browser session, with its options; it must support "
+                        + "sessions. Required in a browser journey and not allowed in a journey by requests. It "
+                        + "receives the journey's URL and its steps, one at a time. The browser follows its own "
+                        + "redirects, behind the operator's egress filter. A journey with this fetcher has no login "
+                        + "and no signer.")
                 .codes("fetch.unknown", "fetch.options", NO_SESSIONS, "model.duplicate-argument", MIXED).build()));
         for (String method : ApiFeature.METHODS) {
             taken.add(new Feature.Taken(ApiFeature.NAME, word(method, JOURNEY, JOURNEY_REQUEST, 1)
-                    .follows(slot(VALUE, "the URL, which the parameters and the values of the requests before it"
-                            + " fill in; one that starts with / is relative to the source's"), opens(JOURNEY_REQUEST))
-                    .means("A request of a journey by requests, sent in order with the others, as a request of api"
-                            + " is sent: through the limiter of its host, its redirects followed one hop at a time,"
-                            + " each credential only to the origins it is bound to. It has no name. The last request's"
-                            + " answer is the one the steps of the journey run on.")
+                    .follows(slot(VALUE, "the URL; parameters and the values of earlier requests are substituted, and "
+                            + "a URL that starts with / is relative to the source's"), opens(JOURNEY_REQUEST))
+                    .means("A request of a journey by requests, sent in order with the others, as an api request is "
+                            + "sent: through its host's rate limiter, with redirects followed one hop at a time, and "
+                            + "each credential sent only to the origins it is bound to. It has no name. The journey's "
+                            + "api steps run on the last request's response.")
                     .codes(MIXED, "check.no-source", "check.not-for-host").build()));
         }
         for (Word line : ApiFeature.loginRequestLines(JOURNEY_REQUEST)) {
-            taken.add(new Feature.Taken(ApiFeature.NAME, line));
+            taken.add(new Feature.Taken(ApiFeature.NAME,
+                    ApiFeature.SIGNED.equals(line.word()) ? signedByRequests(line) : line));
         }
         taken.add(new Feature.Taken(ApiFeature.NAME, word("next", JOURNEY_REQUEST, "next line", 1)
-                .follows(slot("name", "the name of the value"), sign("="), slot(QUERY, "the value, read from the"
-                        + " answer"), option(choice(List.of(sign("+")), List.of(sign("-"))),
+                .follows(slot("name", "the name of the value"), sign("="), slot(QUERY, "the value, read from the "
+                        + "response"), option(choice(List.of(sign("+")), List.of(sign("-"))),
                         slot("number", "a whole number of 0 or more")))
-                .means("A value of the journey, read from the answer of its request once its wait, if any, holds;"
-                        + " the requests after it and the steps of the journey see it. It is kept with what the"
-                        + " journey has done, so it reads the answer only, never a secret, a setting or a call.")
+                .means("A value of the journey, read from the response of its request after its wait, if any, holds; "
+                        + "the later requests and the journey's steps can use it. dc persists it with the journey's "
+                        + "progress, so it reads only the response, never a secret, a setting or a call.")
                 .codes("model.duplicate-next", "check.name-taken", "check.reserved-name", SECRET).build()));
         taken.add(new Feature.Taken(ApiFeature.NAME, word("restart", JOURNEY, "restart line", 2).once()
-                .follows(keyword("when"), keyword("status"), repeat(slot("number", "a status, a 4xx or a 5xx")))
-                .means("The statuses with which the source refuses the first request a journey by requests sends"
-                        + " after what an earlier run of it left, such as a job that expired. Such an answer starts"
-                        + " the journey over at its first request, in a new pass. A second refusal in a run fails"
-                        + " it.")
+                .follows(keyword("when"), keyword("status"), repeat(slot("number", "a status code, a 4xx or a 5xx")))
+                .means("The status codes with which the source rejects the first request a resumed journey by requests "
+                        + "sends using the state of an earlier run, such as an expired job. Such a response restarts "
+                        + "the journey at its first request, in a new pass. A second rejection in the same run fails "
+                        + "the run.")
                 .codes("check.restart-status").build()));
         for (Word step : ApiFeature.steps(JOURNEY, 3)) {
             taken.add(new Feature.Taken(ApiFeature.NAME, step));
@@ -271,59 +273,68 @@ public final class JourneyFeature {
         return List.copyOf(taken);
     }
 
+    // api's signed line of a login's request, with what it means in a journey's request: that is sent as a function's
+    // request is, so its signer signs for the origin of the source's URL only
+    private static Word signedByRequests(Word line) {
+        return new Word(line.word(), line.in(), line.group(), line.order(), line.follows(), line.required(),
+                line.repeats(), line.excludes(), line.byDefault(), "The request's signer, used instead of the source's;"
+                + " the request must target the origin of the source's URL. It is called before each attempt and adds"
+                + " the headers that sign the request, after every other header.",
+                List.of("check.no-source", "check.not-for-host", "model.duplicate-argument"), line.since());
+    }
+
     private static List<Block> blocks() {
-        return List.of(new Block(JOURNEY, "the journey", "In a browser: the fetcher of the session, then the steps that"
-                        + " run in the browser in the order written; by requests: the requests in the order written;"
-                        + " then the steps of api that run on the page or the answer the journey ends on.",
-                        List.of("the fetcher", "the steps of the browser, or the requests", "the restart line of a"
-                                + " journey by requests", "the steps on the page or the answer"), null, List.of()),
-                new Block(JOURNEY_REQUEST, "the request of the journey", "The lines of a request of a journey, the"
-                        + " login it uses among them, then the values it reads and what its answer is waited for.",
+        return List.of(new Block(JOURNEY, "the journey", "In a browser journey: the session's fetcher, then the "
+                        + "browser steps in the order written. In a journey by requests: the requests in the order "
+                        + "written. Then the api steps that run on the final page or response.",
+                        List.of("the fetcher", "the browser steps or the requests", "the restart line of a"
+                                + " journey by requests", "the steps on the page or response"), null, List.of()),
+                new Block(JOURNEY_REQUEST, "the request of the journey", "The lines of a journey request, including "
+                        + "its login, then the values it reads and the condition its response is polled for.",
                         List.of("the request lines", "the next and wait lines"), null, List.of()));
     }
 
     private static List<DiagnosticCode> codes() {
         return List.of(
                 new DiagnosticCode("model.duplicate-function", "Two functions with the same id."),
-                new DiagnosticCode("model.out-of-range", "A wait for whose longest wait is zero or too long."),
-                new DiagnosticCode("model.blank-text", "The blank name of the secret of a type."),
+                new DiagnosticCode("model.out-of-range", "A wait for whose timeout is zero or too long."),
+                new DiagnosticCode("model.blank-text", "A type with a blank secret name."),
                 new DiagnosticCode("check.no-source", "A URL written with / first in a specification without a"
                         + " source."),
-                new DiagnosticCode(NOT_START, "A journey that is not the start of its specification, its first"
-                        + " function: a run opens one browser, at its start, what a journey by requests does is"
-                        + " where the run starts from, and a specification has one journey at most."),
-                new DiagnosticCode(MIXED, "A journey with both steps in the browser, a URL or a fetch with, and"
-                        + " requests: a journey walks in a browser or by requests."),
-                new DiagnosticCode(WAIT_METHOD, "A wait for on a request of a journey that is not a get: a post, a put"
-                        + " or a delete sent again does again what it does, such as make a job."),
-                new DiagnosticCode(WAIT_EVERY, "A wait for whose wait between two sendings is longer than its longest"
-                        + " wait."),
-                new DiagnosticCode(TIMEOUT, "At the run: a wait for whose comparison does not hold within its longest"
-                        + " wait, or a step in the browser that does not end within its deadline."),
+                new DiagnosticCode(NOT_START, "A journey that is not the start of its specification, its first "
+                        + "function: a run opens one browser, at its start, a journey by requests is where its run "
+                        + "starts, and a specification has at most one journey."),
+                new DiagnosticCode(MIXED, "A journey with both browser steps, a URL or a fetch with, and requests: a "
+                        + "journey runs either in a browser or as requests."),
+                new DiagnosticCode(WAIT_METHOD, "A wait for on a journey request that is not a get: sending a post, a "
+                        + "put or a delete again repeats its side effect, such as creating a job."),
+                new DiagnosticCode(WAIT_EVERY, "A wait for whose interval is longer than its timeout."),
+                new DiagnosticCode(TIMEOUT, "At run time: a wait for whose comparison does not hold before its "
+                        + "timeout, or a browser step that does not finish before its deadline."),
                 new DiagnosticCode("model.duplicate-next", "Two next lines of one journey with the same name."),
-                new DiagnosticCode("check.name-taken", "A next value of a journey named as a parameter of the"
-                        + " specification."),
+                new DiagnosticCode("check.name-taken", "A next value of a journey with the name of a parameter of the "
+                        + "specification."),
                 new DiagnosticCode("check.reserved-name", "key as the name of a next value of a journey."),
-                new DiagnosticCode("check.not-for-host", "A request of a journey whose URL, as its text says, goes"
-                        + " to an origin its login or its signer is not for."),
-                new DiagnosticCode(SELECTOR_NOT_CSS, "A selector of a type, a click, a select or a wait for that is"
-                        + " not one query of css: the browser evaluates it."),
-                new DiagnosticCode(SECRET, "A URL of a journey in a browser, the option of a select or the text of"
-                        + " a wait for that reads a secret, a setting or a call, directly, through a parameter or"
-                        + " through the source's URL: only a type takes a secret, and only from secret. A next of a"
-                        + " journey by requests that reads a name that does: its values are kept."),
-                new DiagnosticCode(NO_SESSIONS, "A journey whose fetcher offers no browser sessions."),
-                new DiagnosticCode(URL_CODE, "A journey in a browser without a URL that no login of the"
-                        + " authorization code grant goes through, or one with a URL that such a login goes through:"
-                        + " its session opens at the issuer's authorization endpoint."),
-                new DiagnosticCode(REDIRECT_CODE, "A wait for redirect that is not the last step in the browser of"
-                        + " a journey a login of the authorization code grant goes through, or such a journey whose"
-                        + " last step in the browser is not one."),
-                new DiagnosticCode(NO_PAGE, "A step on the page other than a call without arguments in a journey"
-                        + " a login of the authorization code grant goes through: it ends at the issuer's redirect,"
-                        + " and has no page."),
-                new DiagnosticCode("fetch.unknown", "A fetch with that names http, or a name that is not a"
-                        + " fetcher dc has."),
-                new DiagnosticCode("fetch.options", "A fetch with whose options its fetcher does not take."));
+                new DiagnosticCode("check.not-for-host", "A journey request whose URL, as written, targets an origin "
+                        + "its login or its signer is not for."),
+                new DiagnosticCode(SELECTOR_NOT_CSS, "A selector of a type, a click, a select or a wait for that is "
+                        + "not a single css query: the browser evaluates it."),
+                new DiagnosticCode(SECRET, "A URL of a browser journey, the option of a select or the string of a wait "
+                        + "for that reads a secret, a setting or a call, directly, through a parameter or through the "
+                        + "source's URL: only a type takes a secret, and only with from secret. Also a next of a "
+                        + "journey by requests that reads such a name: dc persists its values."),
+                new DiagnosticCode(NO_SESSIONS, "A journey whose fetcher does not support browser sessions."),
+                new DiagnosticCode(URL_CODE, "A browser journey without a URL that no login of the authorization code "
+                        + "grant goes through, or one with a URL that such a login goes through: its session opens at "
+                        + "the issuer's authorization endpoint."),
+                new DiagnosticCode(REDIRECT_CODE, "A wait for redirect that is not the last browser step of a journey "
+                        + "that a login of the authorization code grant goes through, or such a journey whose last "
+                        + "browser step is not a wait for redirect."),
+                new DiagnosticCode(NO_PAGE, "A page step other than a call without arguments in a journey that a login "
+                        + "of the authorization code grant goes through: the journey ends at the issuer's redirect and "
+                        + "has no page."),
+                new DiagnosticCode("fetch.unknown", "A fetch with that names http, or a name that is not one of dc's "
+                        + "fetchers."),
+                new DiagnosticCode("fetch.options", "A fetch with line whose options its fetcher does not accept."));
     }
 }

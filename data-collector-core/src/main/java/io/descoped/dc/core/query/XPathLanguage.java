@@ -65,15 +65,15 @@ public final class XPathLanguage implements QueryLanguage {
 
     @Override
     public String meaning() {
-        return "An XPath 1.0 expression that reads the XML document at hand, parsed without namespaces; a"
-                + " document with a DOCTYPE is refused.";
+        return "An XPath 1.0 expression evaluated on the current XML document, parsed without namespaces; a document "
+                + "with a DOCTYPE is refused.";
     }
 
     @Override
     public String gives() {
-        return "As a split, each node found is an item, a document of its own whose root is that node. As"
-                + " a value, text: the text of an element, or the value of an attribute or a text node; a"
-                + " query that finds nothing fails.";
+        return "As a split, each matched node is an item, a separate document whose root is that node. As a value, a "
+                + "string: the text of an element, or the value of an attribute or a text node; a query that matches "
+                + "nothing fails.";
     }
 
     @Override

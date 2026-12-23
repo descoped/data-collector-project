@@ -203,10 +203,10 @@ public record Feature(String name, Version version, Kind kind, String title, Str
     public static Feature queryLanguage(String name, Version version, String title, String meaning, Queries queries,
                                         List<DiagnosticCode> codes) {
         List<Part> follows = queries.takesBindings()
-                ? List.of(Part.slot("raw", "the text of the " + title), Part.option(Part.keyword("with"),
-                        Part.sign("{"), Part.repeat(Part.slot("binding", "a value of the run the query reads as"
+                ? List.of(Part.slot("raw", "the " + title), Part.option(Part.keyword("with"),
+                        Part.sign("{"), Part.repeat(Part.slot("binding", "a run variable the query reads as"
                                 + " $name")), Part.sign("}")))
-                : List.of(Part.slot("raw", "the text of the " + title));
+                : List.of(Part.slot("raw", "the " + title));
         Word word = new Word(name, "query", "query language", 0, follows, false, true, List.of(), null, meaning,
                 codes.stream().map(DiagnosticCode::code).toList(), 0);
         return new Feature(name, version, Kind.QUERY_LANGUAGE, title, meaning, List.of(), queries, List.of(),
@@ -226,11 +226,11 @@ public record Feature(String name, Version version, Kind kind, String title, Str
      */
     public static Feature functions(String name, Version version, String meaning, List<FeatureFunction> functions,
                                     List<DiagnosticCode> codes) {
-        List<Part> follows = List.of(Part.sign("."), Part.slot("function", "the name of a function of " + name),
+        List<Part> follows = List.of(Part.sign("."), Part.slot("function", "the name of a " + name + " function"),
                 Part.sign("("), Part.option(Part.repeat(Part.slot("call-argument", "an argument"))), Part.sign(")"));
         Word word = new Word(name, "value", "functions", 0, follows, false, true, List.of(), null, meaning,
                 codes.stream().map(DiagnosticCode::code).toList(), 0);
-        return new Feature(name, version, Kind.FUNCTIONS, "The functions of " + name, meaning, List.of(), null,
+        return new Feature(name, version, Kind.FUNCTIONS, "The " + name + " functions", meaning, List.of(), null,
                 List.of(), List.of(), List.of(word), List.of(), List.of(), functions, List.of(), List.of(), codes);
     }
 
@@ -247,12 +247,12 @@ public record Feature(String name, Version version, Kind kind, String title, Str
      */
     public static Feature signers(String name, Version version, String meaning, List<FeatureSigner> signers,
                                   List<DiagnosticCode> codes) {
-        List<Part> follows = List.of(Part.sign("."), Part.slot(Language.SIGNER, "the name of a signer of " + name),
-                Part.sign("("), Part.option(Part.repeat(Part.slot("signer-argument", "an argument by its name"))),
+        List<Part> follows = List.of(Part.sign("."), Part.slot(Language.SIGNER, "the name of a " + name + " signer"),
+                Part.sign("("), Part.option(Part.repeat(Part.slot("signer-argument", "a named argument"))),
                 Part.sign(")"));
         Word word = new Word(name, Language.SIGNER, "signers", 0, follows, false, true, List.of(), null, meaning,
                 codes.stream().map(DiagnosticCode::code).toList(), 0);
-        return new Feature(name, version, Kind.SIGNERS, "The signers of " + name, meaning, List.of(), null,
+        return new Feature(name, version, Kind.SIGNERS, "The " + name + " signers", meaning, List.of(), null,
                 List.of(), List.of(), List.of(word), List.of(), List.of(), List.of(), signers, List.of(), codes);
     }
 
@@ -270,10 +270,10 @@ public record Feature(String name, Version version, Kind kind, String title, Str
     public static Feature fetcher(String name, Version version, String meaning, List<FeatureOption> options,
                                   List<DiagnosticCode> codes) {
         List<Part> follows = List.of(Part.sign("("), Part.option(Part.repeat(Part.slot("fetch-option",
-                "an option by its name"))), Part.sign(")"));
+                "a named option"))), Part.sign(")"));
         Word word = new Word(name, Language.FETCHER, "fetchers", 0, follows, false, true, List.of(), null, meaning,
                 codes.stream().map(DiagnosticCode::code).toList(), 0);
-        return new Feature(name, version, Kind.FETCHER, "The fetcher " + name, meaning, List.of(), null,
+        return new Feature(name, version, Kind.FETCHER, "The " + name + " fetcher", meaning, List.of(), null,
                 List.of(), List.of(), List.of(word), List.of(), List.of(), List.of(), List.of(), options, codes);
     }
 
@@ -299,7 +299,7 @@ public record Feature(String name, Version version, Kind kind, String title, Str
                                     List<String> buildsOn, List<Block> blocks, List<Word> words, List<Taken> takes,
                                     List<DiagnosticCode> codes) {
         Word function = new Word(name, CoreFeature.SPECIFICATION, CoreFeature.FUNCTION_GROUP, FUNCTIONS,
-                List.of(Part.slot("name", "the id of the function"), Part.opens(name)), false, true, List.of(), null,
+                List.of(Part.slot("name", "the function id"), Part.opens(name)), false, true, List.of(), null,
                 meaning, List.of(), 0);
         List<Word> all = new ArrayList<>();
         all.add(function);

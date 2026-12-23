@@ -15,7 +15,7 @@ import static org.junit.jupiter.api.Assertions.fail;
 /**
  * The shape of the reference of a feature: it opens with {@value #AN_EXAMPLE}, a text in a {@code dc} block that uses
  * the feature, and then its {@value #GRAMMAR}; the grammar of a query language, a fetcher or a connector writes each
- * word of its generated tables as the column Written writes it, and no other word.
+ * word of its generated tables as the column Syntax writes it, and no other word.
  */
 final class FeaturePage {
 
@@ -87,14 +87,14 @@ final class FeaturePage {
         return headings;
     }
 
-    // the column "Written" of a generated table of a document, each cell in the tokens of the grammar
+    // the column "Syntax" of a generated table of a document, each cell in the tokens of the grammar
     private static List<String> written(String name, String document, String table) {
         String[] parts = document.split(GENERATED + table + " -->\n", 2);
         assertTrue(parts.length == 2, () -> name + ": the generated table " + table + " is missing");
         List<String> lines = parts[1].split("<!-- end generated", 2)[0].lines().toList();
         List<String> header = cells(lines.getFirst());
-        int column = header.indexOf("Written");
-        assertTrue(column > 0, () -> name + ": the table " + table + " has no column Written: " + header);
+        int column = header.indexOf("Syntax");
+        assertTrue(column > 0, () -> name + ": the table " + table + " has no column Syntax: " + header);
         List<String> written = new ArrayList<>();
         for (String row : lines.subList(2, lines.size())) {
             String cell = cells(row).get(column);

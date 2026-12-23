@@ -46,7 +46,7 @@ public final class LinesLanguage implements QueryLanguage {
     @Override
     public String gives() {
         return "As a split, each line that starts with the query is an item; as a value, the rest of the first such"
-                + " line, as text.";
+                + " line, as a string.";
     }
 
     @Override

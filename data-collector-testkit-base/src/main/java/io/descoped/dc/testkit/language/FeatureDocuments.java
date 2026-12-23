@@ -240,7 +240,7 @@ public final class FeatureDocuments {
     /**
      * Checks the shape of a feature's reference: it opens with {@code ## An example}, a text in a {@code dc} block
      * that uses the feature, and then its {@code ## Grammar}; the grammar of a query language, a fetcher or a
-     * connector writes each word of the reference's generated tables as their column Written does, and no word they do
+     * connector writes each word of the reference's generated tables as their column Syntax does, and no word they do
      * not have. {@link #assertMarkdown()} checks it after the tables; dc checks its own references with it too.
      *
      * @param file the reference

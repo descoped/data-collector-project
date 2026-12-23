@@ -3,13 +3,13 @@
   "version": "1",
   "kind": "domain",
   "title": "Logins",
-  "meaning": "The logins: what gives a request the credentials a source asks for, by requests the text writes, by a standard OAuth 2.0 grant dc makes, or from the session a journey ends with, and the line of a request, a feed or a crawl that uses one.",
+  "meaning": "Logins: how a request obtains the credentials a source requires, through requests the specification declares, through a standard OAuth 2.0 grant dc performs, or from the session a journey ends with; and the auth line of a request, a feed or a crawl that uses a login.",
   "buildsOn": ["api", "crawl", "journey"],
   "blocks": [
     {
       "name": "auth",
       "noun": "the login",
-      "meaning": "A login by requests: its requests, at least one, then the headers it gives, then the origins beside the source's that those headers may go to.",
+      "meaning": "A login by requests: its requests, at least one, then the headers it adds, then the additional origins, besides the source's, that those headers may be sent to.",
       "sections": ["the requests", "the headers", "the origins"],
       "atLeastOne": "request",
       "entry": []
@@ -17,7 +17,7 @@
     {
       "name": "auth-request",
       "noun": "the request of the login",
-      "meaning": "The lines of a request of a login, the login it uses among them, then the values it reads and when its headers expire.",
+      "meaning": "The lines of a login request, including the login it uses, then the values it reads and when its headers expire.",
       "sections": ["the request lines", "the next and expires lines"],
       "atLeastOne": null,
       "entry": []
@@ -25,22 +25,22 @@
     {
       "name": "oauth",
       "noun": "the oauth login",
-      "meaning": "A standard OAuth 2.0 login: the issuer and the client, the grant and the audience of what it signs, what the grant asks for, how its token is bound and the profile it meets, then the origins beside the source's that its session may go to.",
-      "sections": ["the issuer and the client", "the grant and the audience", "what the grant asks for", "the binding and the profile", "the origins"],
+      "meaning": "A standard OAuth 2.0 login: the issuer and the client, the grant and the audience of the JWTs it signs, what the grant requests, how its token is sender-constrained and the profile it complies with, then the additional origins, besides the source's, that its session may be sent to.",
+      "sections": ["the issuer and the client", "the grant and the audience", "what the grant requests", "the binding and the profile", "the origins"],
       "atLeastOne": null,
       "entry": []
     },
     {
       "name": "auth-from",
       "noun": "the login from a journey",
-      "meaning": "The origins beside the source's whose cookies of the journey's session the login takes, and that its session may go to.",
+      "meaning": "The additional origins, besides the source's, whose cookies from the journey's session the login takes and to which its session may be sent.",
       "sections": ["the origins"],
       "atLeastOne": null,
       "entry": []
     }
   ],
   "slots": [
-    {"kind": "login", "meaning": "The name of a login the specification declares, in a word of a connector that says what the login is for: the connector's requests for that send its session, where it goes to the origin of the source's URL or to one the login lists."}
+    {"kind": "login", "meaning": "The name of a login the specification declares, in a connector keyword that specifies the login's purpose: the connector's requests for that purpose send its session, where they target the origin of the source's URL or an origin the login lists."}
   ],
   "words": [
     {
@@ -75,7 +75,7 @@
       "repeats": true,
       "excludes": [],
       "default": null,
-      "meaning": "A login: by requests, a block of the requests that get a token and the headers the token gives, with the cookies its own responses set; oauth, a standard OAuth 2.0 login whose token dc gets and sends as Authorization: Bearer, or as DPoP with a new proof for each request, by a grant dc makes alone or by a person's login in a journey's browser; or from a journey, whose session is the cookies the journey's browser holds when its browser steps end, read once and kept as a login by requests keeps its own. Its session goes only to the origin of the source's URL and to those the login lists.",
+      "meaning": "A login, of one of three kinds. A login by requests is a block of requests that obtain a token, and the headers that carry it, with the cookies its own responses set. oauth is a standard OAuth 2.0 login: dc obtains its access token and sends it as Authorization: Bearer, or as DPoP with a new proof for each request, through a grant dc performs without a person or through a person's interactive login in a journey's browser. from takes the session of a journey: the cookies the journey's browser holds when its browser steps end, read once and stored as a login by requests stores its own. The session is sent only to the origin of the source's URL and to the origins the login lists.",
       "codes": ["model.duplicate-auth", "auth.not-a-journey"]
     },
     {
@@ -90,7 +90,7 @@
       "repeats": false,
       "excludes": [],
       "default": null,
-      "meaning": "The login whose session the request sends; the request goes to the origin of the source's URL or to one the login lists.",
+      "meaning": "The login whose session the request sends; the request must target the origin of the source's URL or an origin the login lists.",
       "codes": ["check.unknown-auth", "check.not-for-host"]
     },
     {
@@ -105,7 +105,7 @@
       "repeats": false,
       "excludes": [],
       "default": null,
-      "meaning": "The login whose session the request sends; the request goes to the origin of the source's URL or to one the login lists.",
+      "meaning": "The login whose session the request sends; the request must target the origin of the source's URL or an origin the login lists.",
       "codes": ["check.unknown-auth", "check.not-for-host"]
     },
     {
@@ -120,7 +120,7 @@
       "repeats": false,
       "excludes": [],
       "default": null,
-      "meaning": "The login whose session this request of a journey sends; the request goes to the origin of the source's URL or to one the login lists.",
+      "meaning": "The login whose session this journey request sends; the request must target the origin of the source's URL or an origin the login lists.",
       "codes": ["check.unknown-auth", "check.not-for-host"]
     },
     {
@@ -135,7 +135,7 @@
       "repeats": false,
       "excludes": [],
       "default": null,
-      "meaning": "The login whose session every request of the crawl sends, robots.txt and sitemaps too, where it goes to the origin of the source's URL or to one the login lists.",
+      "meaning": "The login whose session every request of the crawl sends, including robots.txt and sitemap requests, where the request targets the origin of the source's URL or an origin the login lists.",
       "codes": ["check.unknown-auth", "check.not-for-host"]
     },
     {
@@ -144,13 +144,13 @@
       "group": "login origin",
       "order": 2,
       "follows": [
-        {"slot": "value", "role": "an origin, http:// or https://, a host and an optional port, which the parameters fill in"}
+        {"slot": "value", "role": "an origin: http:// or https://, a host and an optional port; parameters are substituted"}
       ],
       "required": false,
       "repeats": true,
       "excludes": [],
       "default": null,
-      "meaning": "An origin beside the source's that the login's session may go to; a request that names the login and goes to any other origin fails before it is sent.",
+      "meaning": "An additional origin, besides the source's, that the login's session may be sent to; a request that names the login and targets any other origin fails before it is sent.",
       "codes": ["check.not-an-origin"]
     },
     {
@@ -165,7 +165,7 @@
       "repeats": false,
       "excludes": [],
       "default": null,
-      "meaning": "The login whose session this request of a login sends: a login may use another, never one that uses it; the request goes to the origin of the source's URL or to one that login lists.",
+      "meaning": "The login whose session this login request sends. A login may use another login, but never one that uses it; the request must target the origin of the source's URL or an origin that login lists.",
       "codes": ["check.unknown-auth", "check.not-for-host", "auth.cycle"]
     },
     {
@@ -175,14 +175,14 @@
       "order": 1,
       "follows": [
         {"keyword": "after"},
-        {"slot": "query", "role": "how many seconds the headers hold"},
+        {"slot": "query", "role": "the lifetime of the headers in seconds"},
         {"keyword": "seconds"}
       ],
       "required": false,
       "repeats": false,
       "excludes": [],
       "default": null,
-      "meaning": "How long the login's headers hold, read from the response; dc renews them a little before that, and the login runs again.",
+      "meaning": "The lifetime of the login's headers, read from the response; dc runs the login again to renew them shortly before they expire.",
       "codes": []
     },
     {
@@ -197,7 +197,7 @@
       "repeats": false,
       "excludes": [],
       "default": null,
-      "meaning": "The authorization server: dc reads its metadata (RFC 8414, else OpenID Connect discovery), requires the metadata's issuer to be this one exactly, and takes the token endpoint from it.",
+      "meaning": "The authorization server. dc reads its metadata (RFC 8414, otherwise OpenID Connect discovery), requires the issuer in the metadata to equal this one exactly, and takes the token endpoint from the metadata.",
       "codes": ["auth.not-an-issuer"]
     },
     {
@@ -214,19 +214,19 @@
             ],
             [
               {"keyword": "certificate"},
-              {"slot": "string", "role": "the name of a certificate bundle; plain text"}
+              {"slot": "string", "role": "the name of a certificate bundle; a plain string"}
             ],
             [
               {"keyword": "key"},
-              {"slot": "string", "role": "the name of a private key in the worker's secrets provider, a JWK or PKCS#8; plain text"}
+              {"slot": "string", "role": "the name of a private key in the worker's secrets provider, a JWK or PKCS#8; a plain string"}
             ],
             [
               {"keyword": "secret"},
-              {"slot": "string", "role": "the name of a shared secret in the worker's secrets provider; plain text"}
+              {"slot": "string", "role": "the name of a shared secret in the worker's secrets provider; a plain string"}
             ],
             [
               {"keyword": "tls"},
-              {"slot": "string", "role": "the name of a certificate bundle; plain text"}
+              {"slot": "string", "role": "the name of a certificate bundle; a plain string"}
             ]
           ]
         }
@@ -235,7 +235,7 @@
       "repeats": true,
       "excludes": [],
       "default": null,
-      "meaning": "The client: its id, once and required, and how it proves itself, once: certificate, the bundle whose key signs and whose certificates go with what it signs (x5c), with the SHA-256 thumbprint of its certificate (x5t#S256); key, a private key that signs, its key id with what it signs (kid); secret, a shared secret, sent as HTTP Basic to the token endpoint only; tls, mutual TLS with the bundle at the issuer's endpoints. The operator binds each credential to the issuers it may go to.",
+      "meaning": "The client: its id, required and specified once, and one client authentication method. certificate: the key of the bundle signs, and the signed JWT carries the bundle's certificates (x5c) and the SHA-256 thumbprint of its certificate (x5t#S256). key: a private key signs, and the signed JWT carries its key id (kid). secret: a shared secret, sent with HTTP Basic authentication to the token endpoint only. tls: mutual TLS with the bundle at the issuer's endpoints. The operator binds each credential to the issuers it may be sent to.",
       "codes": ["auth.missing-line", "auth.client-proof"]
     },
     {
@@ -257,7 +257,7 @@
             [
               {"keyword": "refresh"},
               {"keyword": "token"},
-              {"slot": "string", "role": "the name of the secret that holds the refresh token in the worker's secrets provider, which must be able to write; plain text"}
+              {"slot": "string", "role": "the name of the secret that stores the refresh token in the worker's secrets provider, which must support writes; a plain string"}
             ],
             [
               {"keyword": "authorization"},
@@ -272,7 +272,7 @@
       "repeats": false,
       "excludes": [],
       "default": null,
-      "meaning": "How the login gets its token: jwt bearer, the JWT bearer grant of RFC 7523, a JWT dc signs with the client's key or certificate and posts as the grant, with only iss (the client id), aud (the issuer, or the token endpoint with audience token endpoint), iat, exp (60 seconds after), jti, scope, resource and the claim lines; or client credentials, the grant of RFC 6749 4.4, the client proving itself with its client line: a signed assertion (private_key_jwt, with the client id beside it) for key and certificate, HTTP Basic for secret, mutual TLS for tls; or refresh token, the grant of RFC 6749 6 with the refresh token the worker's secrets provider holds under the name, the client proving itself as for client credentials, and a refresh token the issuer rotates written back before the new access token is used; or authorization code, the grant of RFC 6749 4.1 with a pushed authorization request (RFC 9126) and PKCE (RFC 7636): a person logs in at the issuer in the browser of the journey, dc catches the issuer's redirect there before it leaves the browser, checks its state and iss (RFC 9207), exchanges the code, the client proving itself as for client credentials, and checks the ID token; it is never run again in a run, and a refresh token it gives is held in guarded memory for the run alone.",
+      "meaning": "The grant through which the login obtains its access token. jwt bearer: the JWT bearer grant of RFC 7523. dc signs a JWT with the client's key or certificate and posts it as the grant, with only iss (the client id), aud (the issuer, or the token endpoint with audience token endpoint), iat, exp (60 seconds after iat), jti, scope, resource and the claim lines. client credentials: the grant of RFC 6749 4.4. The client authenticates as its client line specifies: a signed client assertion (private_key_jwt, with the client id beside it) for key and certificate, HTTP Basic for secret, mutual TLS for tls. refresh token: the grant of RFC 6749 6 with the refresh token that the worker's secrets provider stores under the name. The client authenticates as for client credentials, and dc writes a rotated refresh token back before it uses the new access token. authorization code: the grant of RFC 6749 4.1 with a pushed authorization request (RFC 9126) and PKCE (RFC 7636). A person logs in at the issuer in the journey's browser. dc intercepts the issuer's redirect before it leaves the browser, verifies its state and iss (RFC 9207), exchanges the code with the client authentication of client credentials, and verifies the ID token. This grant runs at most once in a run, and dc keeps a refresh token it returns in guarded memory for that run only.",
       "codes": ["auth.client-proof", "auth.fapi-grant", "auth.not-a-journey", "auth.journey-taken"]
     },
     {
@@ -288,7 +288,7 @@
       "repeats": false,
       "excludes": [],
       "default": null,
-      "meaning": "The audience (aud) of what the login signs, its client assertion and its JWT bearer grant, is the token endpoint of the issuer's metadata, as RFC 7523 3 has it, in place of the issuer, as RFC 7523bis and FAPI 2.0 have it; a client assertion is then of typ JWT, in place of client-authentication+jwt. For an issuer that reads that audience alone: no metadata says which one an issuer reads.",
+      "meaning": "Sets the audience (aud) of the JWTs the login signs, its client assertion and its JWT bearer grant, to the token endpoint in the issuer's metadata, as in RFC 7523 3, instead of the issuer, as in RFC 7523bis and FAPI 2.0. A client assertion then has the typ JWT instead of client-authentication+jwt. Use it only for an issuer that requires that audience: no metadata states which audience an issuer expects.",
       "codes": ["auth.audience-unsigned", "auth.audience-fapi"]
     },
     {
@@ -297,13 +297,13 @@
       "group": "oauth line",
       "order": 2,
       "follows": [
-        {"slot": "value", "role": "the redirect URI the client is registered with: https://, or http:// to a loopback host, no fragment, and no state, code, iss or error in its query; not secret"}
+        {"slot": "value", "role": "the client's registered redirect URI: https://, or http:// to a loopback host, with no fragment and no state, code, iss or error in its query; not secret"}
       ],
       "required": false,
       "repeats": false,
       "excludes": [],
       "default": null,
-      "meaning": "The client's redirect URI, of the authorization code grant alone, which it requires: the issuer sends the person's browser there with the code, and dc catches that navigation in the journey's browser before it leaves it; dc serves nothing there.",
+      "meaning": "The client's redirect URI, allowed only with the authorization code grant, which requires it. The issuer redirects the person's browser there with the code, and dc intercepts that navigation in the journey's browser before it leaves the browser; dc serves nothing at that URI.",
       "codes": ["auth.not-for-grant", "auth.not-a-redirect", "auth.redirect-query"]
     },
     {
@@ -318,7 +318,7 @@
       "repeats": false,
       "excludes": [],
       "default": null,
-      "meaning": "The scope the login asks for: in a JWT bearer grant its scope claim, in the other grants its scope parameter; with openid, an authorization code grant requires an ID token.",
+      "meaning": "The scope the login requests: the scope claim of a JWT bearer grant, the scope parameter of the other grants. With openid, an authorization code grant requires an ID token.",
       "codes": []
     },
     {
@@ -333,7 +333,7 @@
       "repeats": false,
       "excludes": [],
       "default": null,
-      "meaning": "The level of the person's login, of the authorization code grant alone: dc asks for it (acr_values) and requires it in the ID token (acr), exactly.",
+      "meaning": "The assurance level of the person's login, allowed only with the authorization code grant: dc requests it (acr_values) and requires exactly that value in the ID token (acr).",
       "codes": ["auth.not-for-grant"]
     },
     {
@@ -348,7 +348,7 @@
       "repeats": true,
       "excludes": [],
       "default": null,
-      "meaning": "A resource the token is for (RFC 8707): in a JWT bearer grant its resource claim, in a client credentials grant a resource parameter.",
+      "meaning": "A resource the token is for (RFC 8707): the resource claim of a JWT bearer grant, a resource parameter of a client credentials grant.",
       "codes": []
     },
     {
@@ -365,7 +365,7 @@
       "repeats": true,
       "excludes": [],
       "default": null,
-      "meaning": "A further claim of a JWT bearer grant, such as consumer_org; never one dc sets, nor scope or resource.",
+      "meaning": "An additional claim of a JWT bearer grant, such as consumer_org; never a claim dc sets, nor scope or resource.",
       "codes": ["auth.duplicate-claim", "auth.reserved-claim", "auth.claim-not-here"]
     },
     {
@@ -389,7 +389,7 @@
       "repeats": false,
       "excludes": [],
       "default": null,
-      "meaning": "Binds the token to dc, so that it is of no use to whoever takes it: dpop, DPoP (RFC 9449), a key dc makes in memory for the run that signs a new proof for every request and every attempt, the token sent as Authorization: DPoP; tls, certificate-bound tokens (RFC 8705), bound to the certificate of client tls, which the source's certificate offers at the resource server too.",
+      "meaning": "Sender-constrains the access token to dc, so that a stolen token cannot be used. dpop: DPoP (RFC 9449). dc generates a key in memory for the run and signs a new proof for every request and every attempt, and sends the token as Authorization: DPoP. tls: certificate-bound access tokens (RFC 8705), bound to the certificate of client tls, which the source's certificate must also present to the resource server.",
       "codes": ["auth.tls-bundle", "auth.fapi-unbound"]
     },
     {
@@ -405,7 +405,7 @@
       "repeats": false,
       "excludes": [],
       "default": null,
-      "meaning": "The login must meet the FAPI 2.0 Security Profile: the grant client credentials, refresh token or authorization code (whose issuer must offer PAR, PKCE with S256 and the iss of RFC 9207), the client proving itself with a key, a certificate or mutual TLS, a bound token, and only PS256, ES256 or EdDSA, for what dc signs and for an ID token; dc checks the text before the run, the issuer's metadata and the key at its start, and every answer.",
+      "meaning": "The login must comply with the FAPI 2.0 Security Profile: the grant client credentials, refresh token or authorization code (whose issuer must support PAR, PKCE with S256 and the iss of RFC 9207), client authentication with a key, a certificate or mutual TLS, a sender-constrained token, and only PS256, ES256 or EdDSA, for what dc signs and for an ID token. dc validates the specification before the run, the issuer's metadata and the key when the run starts, and every response.",
       "codes": ["auth.fapi-grant", "auth.fapi-client-proof", "auth.fapi-unbound"]
     },
     {
@@ -414,13 +414,13 @@
       "group": "login origin",
       "order": 4,
       "follows": [
-        {"slot": "value", "role": "an origin, http:// or https://, a host and an optional port, which the parameters fill in"}
+        {"slot": "value", "role": "an origin: http:// or https://, a host and an optional port; parameters are substituted"}
       ],
       "required": false,
       "repeats": true,
       "excludes": [],
       "default": null,
-      "meaning": "An origin beside the source's that the login's session may go to; a request that names the login and goes to any other origin fails before it is sent.",
+      "meaning": "An additional origin, besides the source's, that the login's session may be sent to; a request that names the login and targets any other origin fails before it is sent.",
       "codes": ["check.not-an-origin"]
     },
     {
@@ -429,13 +429,13 @@
       "group": "login origin",
       "order": 0,
       "follows": [
-        {"slot": "value", "role": "an origin, http:// or https://, a host and an optional port, which the parameters fill in"}
+        {"slot": "value", "role": "an origin: http:// or https://, a host and an optional port; parameters are substituted"}
       ],
       "required": false,
       "repeats": true,
       "excludes": [],
       "default": null,
-      "meaning": "An origin beside the source's whose cookies of the journey's session the login takes and that its session may go to; a request that names the login and goes to any other origin fails before it is sent.",
+      "meaning": "An additional origin, besides the source's, whose cookies from the journey's session the login takes and to which its session may be sent; a request that names the login and targets any other origin fails before it is sent.",
       "codes": ["check.not-an-origin"]
     }
   ],
@@ -447,14 +447,14 @@
       "group": "request",
       "order": 0,
       "follows": [
-        {"slot": "value", "role": "the URL; one that starts with / is relative to the source's"},
+        {"slot": "value", "role": "the URL; a URL that starts with / is relative to the source's"},
         {"opens": "auth-request"}
       ],
       "required": false,
       "repeats": true,
       "excludes": [],
       "default": null,
-      "meaning": "A request of the login, sent in order with the others; it has no name.",
+      "meaning": "A request of the login, sent in order with the other login requests; it has no name.",
       "codes": []
     },
     {
@@ -464,14 +464,14 @@
       "group": "request",
       "order": 0,
       "follows": [
-        {"slot": "value", "role": "the URL; one that starts with / is relative to the source's"},
+        {"slot": "value", "role": "the URL; a URL that starts with / is relative to the source's"},
         {"opens": "auth-request"}
       ],
       "required": false,
       "repeats": true,
       "excludes": [],
       "default": null,
-      "meaning": "A request of the login, sent in order with the others; it has no name.",
+      "meaning": "A request of the login, sent in order with the other login requests; it has no name.",
       "codes": []
     },
     {
@@ -481,14 +481,14 @@
       "group": "request",
       "order": 0,
       "follows": [
-        {"slot": "value", "role": "the URL; one that starts with / is relative to the source's"},
+        {"slot": "value", "role": "the URL; a URL that starts with / is relative to the source's"},
         {"opens": "auth-request"}
       ],
       "required": false,
       "repeats": true,
       "excludes": [],
       "default": null,
-      "meaning": "A request of the login, sent in order with the others; it has no name.",
+      "meaning": "A request of the login, sent in order with the other login requests; it has no name.",
       "codes": []
     },
     {
@@ -498,14 +498,14 @@
       "group": "request",
       "order": 0,
       "follows": [
-        {"slot": "value", "role": "the URL; one that starts with / is relative to the source's"},
+        {"slot": "value", "role": "the URL; a URL that starts with / is relative to the source's"},
         {"opens": "auth-request"}
       ],
       "required": false,
       "repeats": true,
       "excludes": [],
       "default": null,
-      "meaning": "A request of the login, sent in order with the others; it has no name.",
+      "meaning": "A request of the login, sent in order with the other login requests; it has no name.",
       "codes": []
     },
     {
@@ -523,7 +523,7 @@
       "repeats": true,
       "excludes": [],
       "default": null,
-      "meaning": "A header the login gives every request that names it.",
+      "meaning": "A header the login adds to every request that names it.",
       "codes": ["check.header-name", "check.header-case"]
     },
     {
@@ -533,7 +533,7 @@
       "group": "request line",
       "order": 0,
       "follows": [
-        {"slot": "data-name", "role": "the name of the header"},
+        {"slot": "data-name", "role": "the header name"},
         {"sign": "="},
         {"slot": "value", "role": "its value"}
       ],
@@ -541,7 +541,7 @@
       "repeats": true,
       "excludes": [],
       "default": null,
-      "meaning": "A header of the request.",
+      "meaning": "A request header.",
       "codes": ["check.header-name", "check.header-case"]
     },
     {
@@ -552,15 +552,15 @@
       "order": 0,
       "follows": [
         {"keyword": "by"},
-        {"slot": "name", "role": "the name of a provider of signers the uses line names"},
+        {"slot": "name", "role": "the name of a signer provider the uses line names"},
         {"sign": "."},
-        {"slot": "signer", "role": "the name of a signer of the provider"},
+        {"slot": "signer", "role": "the name of one of the provider's signers"},
         {"sign": "("},
         {
           "option": [
             {
               "repeat": [
-                {"slot": "signer-argument", "role": "an argument of the signer"}
+                {"slot": "signer-argument", "role": "a signer argument"}
               ],
               "separator": ","
             }
@@ -572,7 +572,7 @@
       "repeats": false,
       "excludes": [],
       "default": null,
-      "meaning": "The signer of the request of the login, wherever it goes: called before each attempt, it adds the headers that sign the request, after every other header.",
+      "meaning": "The login request's signer, for any destination: called before each attempt, it adds the signature headers after all other headers.",
       "codes": ["model.duplicate-argument"]
     },
     {
@@ -598,7 +598,7 @@
       "repeats": false,
       "excludes": ["part"],
       "default": null,
-      "meaning": "The body of a post or a put: a form or a text, filled in once.",
+      "meaning": "The body of a post or a put: a form or a string, whose placeholders are resolved once.",
       "codes": ["lower.body-not-sent"]
     },
     {
@@ -608,11 +608,11 @@
       "group": "request line",
       "order": 0,
       "follows": [
-        {"slot": "data-name", "role": "the name of the part"},
+        {"slot": "data-name", "role": "the part name"},
         {
           "option": [
             {"keyword": "file"},
-            {"slot": "value", "role": "the name of the file"}
+            {"slot": "value", "role": "the file name"}
           ]
         },
         {"sign": "="},
@@ -620,7 +620,7 @@
         {
           "option": [
             {"keyword": "charset"},
-            {"slot": "string", "role": "the name of a charset; plain text"}
+            {"slot": "string", "role": "a charset name; a plain string"}
           ]
         }
       ],
@@ -628,7 +628,7 @@
       "repeats": true,
       "excludes": ["body"],
       "default": null,
-      "meaning": "A part of a multipart body; the parts of a request make one body.",
+      "meaning": "A part of a multipart body; the parts of a request form one body.",
       "codes": ["lower.unknown-charset", "lower.body-not-sent"]
     },
     {
@@ -641,13 +641,13 @@
         {"keyword": "while"},
         {"slot": "number", "role": "a status code from 100 to 599"},
         {"keyword": "every"},
-        {"slot": "duration", "role": "the wait before the request is sent again"}
+        {"slot": "duration", "role": "the delay before the request is retried"}
       ],
       "required": false,
       "repeats": false,
       "excludes": [],
       "default": null,
-      "meaning": "Sends a get again after the wait while its answer has the status, with no limit; a fetch without a status is not sent again by it.",
+      "meaning": "Retries a get after the delay while its response has the status, with no limit; it does not retry a fetch without a status.",
       "codes": ["lower.retry-not-taken", "lower.out-of-range", "model.out-of-range"]
     },
     {
@@ -670,7 +670,7 @@
             {"keyword": "is"},
             {
               "repeat": [
-                {"slot": "string", "role": "a value it may give; plain text"}
+                {"slot": "string", "role": "an accepted value; a plain string"}
               ],
               "separator": ","
             }
@@ -681,7 +681,7 @@
       "repeats": true,
       "excludes": [],
       "default": "200",
-      "meaning": "The answers that pass: the status codes, whatever the body, or, with when, those whose body gives one of the values; a fetch without a status passes.",
+      "meaning": "The accepted responses: the status codes, regardless of the body, or, with when, those whose body yields one of the values; a fetch without a status passes.",
       "codes": ["model.out-of-range", "model.reversed-range"]
     },
     {
@@ -714,7 +714,7 @@
       "repeats": true,
       "excludes": [],
       "default": null,
-      "meaning": "A value of the login, read from the response of its request; the requests after it and the login's headers see it.",
+      "meaning": "A value of the login, read from the response of its request; the later requests and the login's headers can use it.",
       "codes": ["model.duplicate-next"]
     }
   ],
@@ -722,26 +722,26 @@
   "codes": [
     {"code": "model.duplicate-auth", "meaning": "Two logins with the same name."},
     {"code": "model.duplicate-next", "meaning": "Two next lines of one login with the same name."},
-    {"code": "check.unknown-auth", "meaning": "A request, or a request of a login, names a login the specification does not have."},
-    {"code": "check.not-for-host", "meaning": "A request whose URL, as its text says, goes to an origin its login is not for."},
-    {"code": "check.not-an-origin", "meaning": "An origin a login lists with for that is not one."},
-    {"code": "auth.missing-line", "meaning": "An oauth login without its client id, or with two."},
-    {"code": "auth.client-proof", "meaning": "An oauth login with no proof of its client (certificate, key, secret or tls), with two, or with one its grant cannot use: a JWT bearer grant is signed with a certificate or a key."},
+    {"code": "check.unknown-auth", "meaning": "A request or a login request names a login the specification does not declare."},
+    {"code": "check.not-for-host", "meaning": "A request whose URL, as written, targets an origin its login is not for."},
+    {"code": "check.not-an-origin", "meaning": "A value a login lists with for that is not an origin."},
+    {"code": "auth.missing-line", "meaning": "An oauth login without a client id, or with two."},
+    {"code": "auth.client-proof", "meaning": "An oauth login with no client authentication method (certificate, key, secret or tls), with two, or with one its grant cannot use: a JWT bearer grant is signed with a certificate or a key."},
     {"code": "auth.duplicate-claim", "meaning": "Two claim lines of one login with the same name."},
-    {"code": "auth.reserved-claim", "meaning": "A claim that dc sets itself (iss, aud, iat, exp, jti), or scope or resource, which have lines of their own."},
-    {"code": "auth.claim-not-here", "meaning": "A claim line in a login whose grant is not jwt bearer: only a JWT bearer grant has claims of the text's."},
+    {"code": "auth.reserved-claim", "meaning": "A claim that dc sets itself (iss, aud, iat, exp, jti), or scope or resource, which have their own lines."},
+    {"code": "auth.claim-not-here", "meaning": "A claim line in a login whose grant is not jwt bearer: only a JWT bearer grant takes claims from the specification."},
     {"code": "auth.not-an-issuer", "meaning": "An issuer, written in full, that is not https://, a host, an optional port and path, with no query and no fragment."},
-    {"code": "auth.tls-bundle", "meaning": "bind tls without client tls, or with a source whose certificate is not the bundle of client tls: the resource server would not see the certificate the token is bound to."},
-    {"code": "auth.fapi-grant", "meaning": "A login under profile fapi 2 whose grant FAPI 2.0 does not allow: client credentials, refresh token or authorization code."},
-    {"code": "auth.fapi-client-proof", "meaning": "A login under profile fapi 2 whose client proves itself with a shared secret: FAPI 2.0 takes client key, client certificate or client tls."},
-    {"code": "auth.fapi-unbound", "meaning": "A login under profile fapi 2 whose token is not bound: FAPI 2.0 needs bind dpop or bind tls."},
-    {"code": "auth.audience-unsigned", "meaning": "audience token endpoint in a login that signs nothing: its client proves itself with client secret or client tls."},
-    {"code": "auth.audience-fapi", "meaning": "audience token endpoint in a login under profile fapi 2: FAPI 2.0 takes the issuer as the audience of what a client signs."},
-    {"code": "auth.cycle", "meaning": "Logins that use each other in a ring."},
-    {"code": "auth.not-a-journey", "meaning": "A login from or through a name that is not a journey in a browser of the specification."},
-    {"code": "auth.not-for-grant", "meaning": "A redirect or level line in a login whose grant is not authorization code, or a login of the authorization code grant without its redirect."},
-    {"code": "auth.not-a-redirect", "meaning": "A redirect URI, written in full, that dc cannot catch in the browser: not https://, or http:// to a loopback host, with a host and no fragment."},
-    {"code": "auth.redirect-query", "meaning": "A redirect URI, written in full, whose query names state, code, iss or error, which the issuer's answer adds to it: dc could not tell the client's own from the answer's."},
-    {"code": "auth.journey-taken", "meaning": "A journey that a login of the authorization code grant goes through, and that another login goes through or is from: it gives one login its session."}
+    {"code": "auth.tls-bundle", "meaning": "bind tls without client tls, or with a source whose certificate is not the bundle of client tls: the resource server would not receive the certificate the token is bound to."},
+    {"code": "auth.fapi-grant", "meaning": "A login under profile fapi 2 whose grant FAPI 2.0 does not allow: it allows client credentials, refresh token and authorization code."},
+    {"code": "auth.fapi-client-proof", "meaning": "A login under profile fapi 2 whose client authenticates with a shared secret: FAPI 2.0 allows client key, client certificate or client tls."},
+    {"code": "auth.fapi-unbound", "meaning": "A login under profile fapi 2 whose token is not sender-constrained: FAPI 2.0 requires bind dpop or bind tls."},
+    {"code": "auth.audience-unsigned", "meaning": "audience token endpoint in a login that signs nothing: its client authenticates with client secret or client tls."},
+    {"code": "auth.audience-fapi", "meaning": "audience token endpoint in a login under profile fapi 2: FAPI 2.0 requires the issuer as the audience of the JWTs a client signs."},
+    {"code": "auth.cycle", "meaning": "A cycle of logins that use each other."},
+    {"code": "auth.not-a-journey", "meaning": "A login from or through a name that is not a browser journey of the specification."},
+    {"code": "auth.not-for-grant", "meaning": "A redirect or level line in a login whose grant is not authorization code, or a login of the authorization code grant without a redirect line."},
+    {"code": "auth.not-a-redirect", "meaning": "A redirect URI, written in full, that dc cannot intercept in the browser: it must be https://, or http:// to a loopback host, with a host and no fragment."},
+    {"code": "auth.redirect-query", "meaning": "A redirect URI, written in full, whose query contains state, code, iss or error, which the issuer's response adds to it: dc could not distinguish the client's parameters from the response's."},
+    {"code": "auth.journey-taken", "meaning": "A journey that a login of the authorization code grant goes through, and that another login also goes through or is from: a journey provides its session to one login only."}
   ]
 }

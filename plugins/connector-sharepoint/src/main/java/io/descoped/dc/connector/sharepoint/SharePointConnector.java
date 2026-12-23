@@ -51,8 +51,9 @@ public final class SharePointConnector implements ConnectorProvider {
 
     @Override
     public String meaning() {
-        return "Reads the sites, document libraries and files of SharePoint Online through Microsoft Graph, by their"
-                + " delta links, and who has access to its sites, lists and list items through SharePoint's REST API.";
+        return "Reads the sites, document libraries and files of SharePoint Online through Microsoft Graph, following "
+                + "their delta links, and the permissions on its sites, lists and list items through SharePoint's REST "
+                + "API.";
     }
 
     @Override

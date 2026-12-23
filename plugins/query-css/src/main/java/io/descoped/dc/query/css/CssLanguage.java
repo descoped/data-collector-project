@@ -69,17 +69,17 @@ public final class CssLanguage implements QueryLanguage {
 
     @Override
     public String meaning() {
-        return "A CSS selector, as jsoup reads it, that reads the HTML document at hand, parsed as a"
-                + " browser parses it; nothing in it is run or fetched. A selector that ends in ::attr(name)"
-                + " reads an attribute.";
+        return "A CSS selector, evaluated by jsoup on the current HTML document, parsed as a browser parses it; dc "
+                + "runs no script and fetches nothing from the document. A selector that ends in ::attr(name) reads an "
+                + "attribute.";
     }
 
     @Override
     public String gives() {
-        return "As a split, each element found is an item, stored as its HTML. As a value, text: the text"
-                + " of the first element found, its white space joined as a browser shows it, or with"
-                + " ::attr(name) the attribute; an element or an attribute that is not there gives nothing. A"
-                + " query that gives an attribute splits nothing.";
+        return "As a split, each matched element is an item, stored as its HTML. As a value, a string: the text of the "
+                + "first matched element, with white space collapsed as a browser renders it, or with ::attr(name) the "
+                + "attribute; a missing element or attribute returns no value. A query that returns an attribute "
+                + "cannot split.";
     }
 
     @Override
