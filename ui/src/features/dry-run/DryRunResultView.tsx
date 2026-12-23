@@ -205,7 +205,7 @@ export function DryRunResultView({ result }: DryRunResultViewProps) {
           </span>
         </div>
         {result.items.length === 0 ? (
-          <p className="text-sm text-ink-muted">Nothing: the query for the entries matched no part of this answer.</p>
+          <p className="text-sm text-ink-muted">Nothing: the query for the entries matched nothing in this response.</p>
         ) : (
           <ol className="stream-rail">
             {result.items.map((item, idx) => (
@@ -394,7 +394,7 @@ export function DryRunResultView({ result }: DryRunResultViewProps) {
               <dd className="break-all font-mono font-medium">{result.limits.host}</dd>
             </div>
             <div>
-              <dt className="text-muted-foreground">At once</dt>
+              <dt className="text-muted-foreground">Concurrency</dt>
               <dd className="font-mono">{result.limits.atOnce ?? 'default'}</dd>
             </div>
             <div>

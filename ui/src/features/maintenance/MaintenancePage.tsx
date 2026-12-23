@@ -14,7 +14,7 @@ export function MaintenancePage() {
         <div className="eyebrow">Server</div>
         <h1 className="mt-1 text-2xl font-semibold tracking-tight">Topic maintenance</h1>
         <p className="mt-1.5 max-w-[65ch] text-ink-muted">
-          Check a topic for a position written twice, and recover it into a clean topic.
+          Check a topic for duplicate positions, and recover it into a new topic.
         </p>
       </div>
 

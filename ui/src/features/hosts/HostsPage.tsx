@@ -90,8 +90,8 @@ export function HostsPage() {
           <div className="eyebrow">Operate</div>
           <h1 className="text-2xl font-semibold tracking-tight">Hosts</h1>
           <p className="mt-1.5 max-w-[65ch] text-ink-muted">
-            What the host limiter holds of each host the tasks reach: how many requests at once, the spacing, a pause
-            or a block in force, and what is left of each budget.
+            The host limiter’s state for each host the tasks reach: the concurrency limit, the spacing, an active
+            pause or block, and the remaining budgets.
           </p>
         </div>
 
@@ -171,7 +171,7 @@ export function HostsPage() {
           action={
             <div className="flex flex-wrap items-center gap-2">
               <Button asChild size="sm">
-                <Link to="/author">Open Editor</Link>
+                <Link to="/author">Open the workbench</Link>
               </Button>
               <Button asChild variant="outline" size="sm">
                 <Link to="/tasks">View Tasks</Link>
@@ -216,8 +216,8 @@ export function HostsPage() {
                 <strong className="font-mono text-foreground">{pendingClearHost.host}</strong> now?
               </p>
               <p>
-                The block or hold is cleared in memory and in the host-state store. The next request will probe this
-                host at 1 request at a time.
+                The block or hold is cleared in memory and in the host state store. The next request will probe this
+                host with a concurrency limit of 1.
               </p>
             </>
           ) : null

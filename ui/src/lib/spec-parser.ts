@@ -306,9 +306,9 @@ export function getDryRunRefusalReason(
 ): string | null {
   if (!functionId) {
     if (parsed.functions.length === 0) {
-      return 'Add a request function, feed, or crawl to try a page.'
+      return 'Add a request function, feed or crawl to run a dry run.'
     }
-    return 'Pick a function to try.'
+    return 'Choose a function for the dry run.'
   }
 
   const fn = parsed.functions.find((f) => f.id === functionId)
@@ -317,18 +317,18 @@ export function getDryRunRefusalReason(
   }
 
   if (fn.kind === 'journey') {
-    return 'A journey cannot be tried'
+    return 'A dry run does not support a journey'
   }
   if (fn.kind === 'connector') {
-    return 'A connector cannot be tried'
+    return 'A dry run does not support a connector'
   }
   if (fn.hasProcessStep) {
-    return 'A function with a process step cannot be tried'
+    return 'A dry run does not support a function with a process step'
   }
   if (fn.kind === 'feed' && fn.hasRequestStart && fn.startPagingVar) {
     const val = providedArguments[fn.startPagingVar]
     if (val === undefined || val === null || String(val).trim() === '') {
-      return 'Give the paging value'
+      return 'Enter the paging value'
     }
   }
 

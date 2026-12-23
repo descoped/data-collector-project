@@ -76,7 +76,7 @@ export function HistoryTable({ history, nowMs }: HistoryTableProps) {
       <StatePanel
         variant="empty"
         title="No ended tasks yet"
-        description="The server keeps history only until it restarts."
+        description="The server retains history only until it restarts."
       />
     )
   }

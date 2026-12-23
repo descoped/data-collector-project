@@ -1,35 +1,34 @@
 import { expect, test, type Page } from '@playwright/test'
-import { UI_BASE_URL, connectThroughUi, readAcmeClientSecret, readBearerToken } from './fixtures/stack'
+import {
+  STORAGE_WAIT_MS,
+  UI_BASE_URL,
+  acmeCopy,
+  authHeaders,
+  connectThroughUi,
+  deleteStored,
+  evidenceTab,
+  expectEditor,
+  navigate,
+  openFile,
+  readAcmeClientSecret,
+  readBearerToken,
+  waitForEntries,
+  workerOf,
+} from './fixtures/stack'
 
 const ACME_ACCESS_TOKEN = 'made-up-access-token-of-the-acme-stand-in'
+
+interface Secret {
+  label: string
+  value: string
+}
 
 interface LeakFinding {
   where: string
   secretLabel: string
 }
 
-async function openAcmeFromGallery(page: Page, specId: string): Promise<void> {
-  await page.getByRole('button', { name: 'Acme gallery' }).click()
-  const dialog = page.getByRole('dialog')
-  await expect(dialog).toBeVisible()
-  await dialog.getByLabel('Filter Acme examples').fill(specId)
-  const item = dialog
-    .getByRole('list', { name: 'Acme specifications' })
-    .locator('li')
-    .filter({ has: page.locator('span.font-mono', { hasText: new RegExp(`^${specId}$`) }) })
-    .first()
-  await expect(item).toBeVisible()
-  await item.getByRole('button', { name: 'Open' }).click()
-  await expect(dialog).toBeHidden()
-}
-
-function scanString(
-  haystack: string,
-  where: string,
-  secrets: Array<{ label: string; value: string }>,
-  findings: LeakFinding[],
-): void {
-  if (!haystack) return
+function scanString(haystack: string, where: string, secrets: Secret[], findings: LeakFinding[]): void {
   for (const secret of secrets) {
     if (secret.value && haystack.includes(secret.value)) {
       findings.push({ where, secretLabel: secret.label })
@@ -37,102 +36,77 @@ function scanString(
   }
 }
 
-async function scanPageSurface(
-  page: Page,
-  screenName: string,
-  secrets: Array<{ label: string; value: string }>,
-  findings: LeakFinding[],
-): Promise<void> {
-  const snapshot = await page.evaluate(() => {
-    const ls: Record<string, string> = {}
-    for (let i = 0; i < window.localStorage.length; i++) {
-      const k = window.localStorage.key(i)
-      if (k !== null) ls[k] = window.localStorage.getItem(k) ?? ''
-    }
-    const ss: Record<string, string> = {}
-    for (let i = 0; i < window.sessionStorage.length; i++) {
-      const k = window.sessionStorage.key(i)
-      if (k !== null) ss[k] = window.sessionStorage.getItem(k) ?? ''
-    }
-    return {
-      innerText: document.body.innerText,
-      innerHTML: document.documentElement.innerHTML,
-      href: window.location.href,
-      cookie: document.cookie,
-      localStorage: JSON.stringify(ls),
-      sessionStorage: JSON.stringify(ss),
-    }
-  })
-
-  scanString(snapshot.innerText, `${screenName}:DOM.innerText`, secrets, findings)
-  scanString(snapshot.innerHTML, `${screenName}:DOM.innerHTML`, secrets, findings)
-  scanString(snapshot.href, `${screenName}:URL`, secrets, findings)
-  scanString(snapshot.cookie, `${screenName}:document.cookie`, secrets, findings)
-  scanString(snapshot.localStorage, `${screenName}:localStorage`, secrets, findings)
-  scanString(snapshot.sessionStorage, `${screenName}:sessionStorage`, secrets, findings)
-
-  // FR-47: Never persist specification text in browser storage
-  expect(snapshot.localStorage, `Specification text in localStorage on ${screenName}`).not.toContain(
-    'specification ',
-  )
-  expect(snapshot.sessionStorage, `Specification text in sessionStorage on ${screenName}`).not.toContain(
-    'specification ',
-  )
+async function scanPageSurface(page: Page, screen: string, secrets: Secret[], findings: LeakFinding[]): Promise<void> {
+  const snapshot = await page.evaluate(() => ({
+    innerText: document.body.innerText,
+    innerHTML: document.documentElement.innerHTML,
+    values: Array.from(document.querySelectorAll('input, textarea, select'))
+      // the token is typed into Connect by this test itself
+      .filter((field) => field.id !== 'dc-bearer-token')
+      .map((field) => (field as HTMLInputElement).value)
+      .join('\n'),
+    href: window.location.href,
+    cookie: document.cookie,
+    localStorage: JSON.stringify(Object.entries(window.localStorage)),
+    sessionStorage: JSON.stringify(Object.entries(window.sessionStorage)),
+  }))
+  for (const [where, text] of Object.entries(snapshot)) {
+    scanString(text, `${screen}:${where}`, secrets, findings)
+  }
+  // the text of a specification is never kept in the browser
+  expect(snapshot.localStorage, `specification text in localStorage on ${screen}`).not.toContain('specification ')
+  expect(snapshot.sessionStorage, `specification text in sessionStorage on ${screen}`).not.toContain('specification ')
 }
 
-test.describe('Secret leak audit across every screen after running acme-orders-oauth (FR-45, FR-46, FR-47)', () => {
-  test('zero occurrences of acme-client-secret, Acme access token, or bearer-token across DOM, storage, cookies, URLs, console, and network', async ({
+test.describe('Secrets after a run with a login', () => {
+  let stored: string | undefined
+
+  // here, not in the test: a test that ran out of time can no longer send a request
+  test.afterEach(async ({ request }) => {
+    if (stored) await deleteStored(request, stored)
+  })
+
+  test('no screen, storage, cookie, URL, console line or body shows the client secret, the access token or the bearer token', async ({
     page,
+    request,
   }) => {
-    test.setTimeout(120_000)
+    test.setTimeout(STORAGE_WAIT_MS + 120_000)
 
-    const acmeClientSecret = readAcmeClientSecret()
-    const bearerToken = readBearerToken()
-    const basicAuthEncoded = Buffer.from(`dc-collector:${acmeClientSecret}`, 'utf8').toString('base64')
-    const expectedOrigin = new URL(UI_BASE_URL).origin
-
-    const secrets = [
-      { label: 'acme-client-secret', value: acmeClientSecret },
+    const clientSecret = readAcmeClientSecret()
+    const secrets: Secret[] = [
+      { label: 'acme-client-secret', value: clientSecret },
       { label: 'acme-access-token', value: ACME_ACCESS_TOKEN },
-      { label: 'bearer-token', value: bearerToken },
-      { label: 'acme-basic-auth', value: basicAuthEncoded },
+      { label: 'bearer-token', value: readBearerToken() },
+      { label: 'acme-basic-auth', value: Buffer.from(`dc-collector:${clientSecret}`, 'utf8').toString('base64') },
     ]
-
+    const expectedOrigin = new URL(UI_BASE_URL).origin
+    const oauth = acmeCopy('acme-orders-oauth')
+    stored = oauth.name
     const findings: LeakFinding[] = []
     const badAuthOrigins: string[] = []
-    const responseScans: Promise<void>[] = []
+    const bodyScans: Promise<void>[] = []
+    let bodiesScanned = 0
 
-    page.on('console', (msg) => {
-      scanString(msg.text(), `console.${msg.type()}`, secrets, findings)
-    })
+    page.on('console', (msg) => scanString(msg.text(), `console.${msg.type()}`, secrets, findings))
 
     page.on('request', (req) => {
       const url = new URL(req.url())
       scanString(req.url(), `request.url(${req.method()})`, secrets, findings)
-
-      const headers = req.headers()
-      for (const [name, value] of Object.entries(headers)) {
+      for (const [name, value] of Object.entries(req.headers())) {
         if (name.toLowerCase() === 'authorization') {
-          // Bearer token is allowed ONLY in the Authorization header sent to the dc origin
-          if (url.origin !== expectedOrigin) {
-            badAuthOrigins.push(`${req.method()} ${req.url()}`)
-          }
-          // Even in Authorization header, acmeClientSecret and ACME_ACCESS_TOKEN must never appear
+          // the bearer token may go in this header, to the UI's own origin, and nothing else may
+          if (url.origin !== expectedOrigin) badAuthOrigins.push(`${req.method()} ${req.url()}`)
           scanString(
             value,
             `request.header.authorization(${req.url()})`,
-            secrets.filter((s) => s.label !== 'bearer-token'),
+            secrets.filter((secret) => secret.label !== 'bearer-token'),
             findings,
           )
         } else {
           scanString(value, `request.header.${name}(${req.url()})`, secrets, findings)
         }
       }
-
-      const postData = req.postData()
-      if (postData) {
-        scanString(postData, `request.body(${req.method()} ${req.url()})`, secrets, findings)
-      }
+      scanString(req.postData() ?? '', `request.body(${req.method()} ${req.url()})`, secrets, findings)
     })
 
     page.on('response', (res) => {
@@ -140,135 +114,128 @@ test.describe('Secret leak audit across every screen after running acme-orders-o
       for (const [name, value] of Object.entries(res.headers())) {
         scanString(value, `response.header.${name}(${res.url()})`, secrets, findings)
       }
-      const contentType = res.headers()['content-type'] ?? ''
-      if (
-        contentType.includes('json') ||
-        contentType.includes('text') ||
-        contentType.includes('javascript')
-      ) {
-        responseScans.push(
-          res
-            .text()
-            .then((body) => {
-              scanString(body, `response.body(${res.status()} ${res.url()})`, secrets, findings)
-            })
-            .catch(() => {
-              // Redirects or empty bodies may not have readable response text
-            }),
-        )
-      }
+      // every body, a topic's content too, which is a download type
+      bodyScans.push(
+        res
+          .body()
+          .then((body) => {
+            bodiesScanned++
+            scanString(body.toString('utf8'), `response.body(${res.status()} ${res.url()})`, secrets, findings)
+          })
+          .catch(() => {
+            // a redirect has no body
+          }),
+      )
     })
 
-    // Ensure api.example.com has no leftover block from an earlier spec before running acme-orders-oauth.
-    await page.request
-      .delete('/limits/api.example.com', {
-        headers: { Authorization: `Bearer ${bearerToken}` },
-      })
-      .catch(() => undefined)
+    const scan = (screen: string) => scanPageSurface(page, screen, secrets, findings)
 
-    // Connect without rememberInTab so bearer-token must not exist in sessionStorage either
+    // a block a run of acme-reports left would fail this one
+    await request.delete('/limits/api.example.com', { headers: authHeaders() })
+
+    // without "Remember token for this tab", so the token must not be in sessionStorage either
     await connectThroughUi(page)
-    await scanPageSurface(page, 'Overview (initial)', secrets, findings)
+    await scan('Author home')
 
-    // Open acme-orders-oauth, start it against live Acme OAuth stand-in, and verify it completes
-    await page.getByRole('link', { name: 'Editor', exact: true }).click()
-    await expect(page.getByTestId('monaco-spec-editor').locator('.monaco-editor')).toBeVisible({
-      timeout: 20_000,
-    })
-    await openAcmeFromGallery(page, 'acme-orders-oauth')
-    await page.getByRole('tab', { name: 'Start task' }).click()
-    await page.getByRole('button', { name: 'Start task' }).click()
-    await expect(page.getByRole('status').filter({ hasText: /Started/ }).first()).toBeVisible({
-      timeout: 15_000,
-    })
+    await openFile(page, oauth.name, oauth.text)
+    await scan('Workbench, Problems')
 
-    // Also run a Dry run of acme-orders-oauth
-    await page.getByRole('tab', { name: 'Dry run' }).click()
+    await evidenceTab(page, 'Sample')
+    const probed = page.waitForResponse((res) => res.url().includes('/specifications/probe'))
+    await page.getByRole('button', { name: 'Fetch one response' }).click()
+    expect((await probed).status()).toBe(200)
+    // the function has the login, so this answer was fetched with the access token
+    await expect(page.getByRole('tabpanel').getByText('list of 4')).toBeVisible()
+    await scan('Workbench, Sample')
+
+    await evidenceTab(page, 'Dry run')
     await page.getByRole('button', { name: 'Run dry run' }).click()
-    await expect(page.getByLabel('Dry run result')).toBeVisible({ timeout: 15_000 })
-    await scanPageSurface(page, 'Editor + Dry run (acme-orders-oauth)', secrets, findings)
+    await expect(page.getByLabel('Dry run result')).toBeVisible()
+    await scan('Workbench, Dry run')
 
-    // Visit Tasks and wait for AcmeOrdersOAuth to appear COMPLETED in History
-    await page.getByRole('link', { name: 'Tasks', exact: true }).click()
-    const oauthRow = page
-      .locator('tbody tr')
-      .filter({ hasText: 'AcmeOrdersOAuth' })
-      .filter({ hasText: 'COMPLETED' })
-      .first()
-    await expect(oauthRow).toBeVisible({ timeout: 20_000 })
-    await scanPageSurface(page, 'Tasks', secrets, findings)
+    await page.getByRole('button', { name: 'Save', exact: true }).click()
+    const dialog = page.getByRole('dialog', { name: 'Save on the server' })
+    await dialog.getByLabel('Name').fill(oauth.name)
+    await dialog.getByRole('button', { name: 'Save' }).click()
+    await expect(dialog).toBeHidden()
 
-    // Open Task Detail for the OAuth run
-    await oauthRow.getByRole('link', { name: 'AcmeOrdersOAuth' }).click()
-    await expect(page.getByRole('heading', { name: 'AcmeOrdersOAuth' })).toBeVisible()
-    await expect(page.getByText('acme-orders-oauth', { exact: true })).toBeVisible({ timeout: 10_000 })
-    await scanPageSurface(page, 'Task Detail (AcmeOrdersOAuth)', secrets, findings)
+    await evidenceTab(page, 'Run')
+    await page.getByRole('button', { name: 'Start task' }).click()
+    await expect(page.getByRole('tabpanel').getByRole('status').filter({ hasText: /Started/ })).toBeVisible()
+    await scan('Workbench, Run')
+    await expect
+      .poll(async () => (await workerOf(request, oauth.specificationId))?.status, { timeout: 30_000 })
+      .toBe('COMPLETED')
+    await waitForEntries(request, oauth.topic)
 
-    // Overview after OAuth run
-    await page.getByRole('link', { name: 'Overview', exact: true }).click()
-    await expect(page.getByRole('heading', { name: 'Overview' })).toBeVisible()
-    await scanPageSurface(page, 'Overview (post-OAuth)', secrets, findings)
+    await navigate(page, 'Author')
+    await page.getByRole('button', { name: /^From an API document/ }).click()
+    await expect(page.getByRole('heading', { name: 'Draft from an API document' })).toBeVisible()
+    await scan('Draft')
 
-    // Draft
-    await page.getByRole('link', { name: 'Draft', exact: true }).click()
-    await expect(page.getByRole('heading', { name: 'Draft specification' })).toBeVisible()
-    await scanPageSurface(page, 'Draft', secrets, findings)
+    await navigate(page, 'Specifications')
+    await scan('Specifications')
+    await page
+      .getByRole('navigation', { name: 'Stored specifications' })
+      .getByRole('link', { name: oauth.name })
+      .click()
+    await expect(page.getByRole('button', { name: 'Open in the workbench' })).toBeVisible()
+    await expectEditor(page)
+    await scan('A stored specification')
 
-    // Language
-    await page.getByRole('link', { name: 'Language', exact: true }).click()
-    await expect(page.getByRole('heading', { name: 'Language reference' })).toBeVisible()
-    await expect(page.getByRole('list', { name: 'Language features' })).toBeVisible({ timeout: 10_000 })
-    await scanPageSurface(page, 'Language', secrets, findings)
+    await navigate(page, 'Content')
+    await scan('Content')
+    await page.getByRole('navigation', { name: 'Topics' }).getByRole('link', { name: oauth.topic }).click()
+    const contents = page.getByRole('tablist', { name: 'Contents' })
+    await expect(contents).toBeVisible()
+    await expect(page.getByRole('group', { name: 'Show as' })).toBeVisible()
+    await scan('A topic, an entry')
+    for (const tab of await contents.getByRole('tab').all()) {
+      const key = await tab.innerText()
+      await tab.click()
+      await expect(page.getByRole('button', { name: 'Download' })).toBeVisible()
+      await scan(`A topic, content ${key}`)
+    }
+    await page.getByRole('navigation', { name: 'Stream' }).getByRole('link', { name: 'Run records' }).click()
+    await expect(page.locator('ol.stream-rail li').first()).toBeVisible()
+    await scan('A topic, run records')
 
-    // Hosts (now includes api.example.com and login.example.com)
-    await page.getByRole('link', { name: 'Hosts', exact: true }).click()
-    await expect(page.getByRole('heading', { name: 'Hosts' })).toBeVisible()
-    await scanPageSurface(page, 'Hosts', secrets, findings)
+    await navigate(page, 'Tasks')
+    await expect(page.getByRole('link', { name: oauth.specificationId })).toBeVisible()
+    await scan('Tasks')
+    await page.getByRole('link', { name: oauth.specificationId }).click()
+    await expect(page.getByRole('heading', { name: oauth.specificationId, level: 1 })).toBeVisible()
+    await scan('A task')
 
-    // Metrics
-    await page.getByRole('link', { name: 'Metrics', exact: true }).click()
-    await expect(page.getByRole('heading', { name: 'Metrics' })).toBeVisible()
-    await scanPageSurface(page, 'Metrics', secrets, findings)
+    await navigate(page, 'Hosts')
+    await expect(page.getByText('login.example.com').first()).toBeVisible()
+    await scan('Hosts')
 
-    // Topics (Integrity, Recovery, Content tabs)
-    await page.getByRole('link', { name: 'Topics', exact: true }).click()
-    await expect(page.getByRole('heading', { name: 'Topics' })).toBeVisible()
-    await scanPageSurface(page, 'Topics (Integrity)', secrets, findings)
-    await page.getByRole('tab', { name: 'Recovery' }).click()
-    await scanPageSurface(page, 'Topics (Recovery)', secrets, findings)
-    await page.getByRole('tab', { name: 'Topic content' }).click()
-    await scanPageSurface(page, 'Topics (Content)', secrets, findings)
-
-    // Server (including ?config, ?contexts, ?runtime, ?threads)
-    await page.getByRole('link', { name: 'Server', exact: true }).click()
-    await expect(page.getByRole('heading', { name: 'Server' })).toBeVisible()
-    await expect(page.getByTestId('host-state-store-card')).toBeVisible({ timeout: 10_000 })
-    // Verify Configuration tab (?config) shows acme-client-secret bound name if configured and **** only
+    await navigate(page, 'Server')
+    await expect(page.getByTestId('host-state-store-card')).toBeVisible()
     await expect(page.getByRole('tab', { name: 'Configuration' })).toHaveAttribute('aria-selected', 'true')
-    await expect(page.getByText('every value masked')).toBeVisible({ timeout: 10_000 })
-    await scanPageSurface(page, 'Server (Configuration ?config)', secrets, findings)
-
+    await expect(page.getByText('every value masked')).toBeVisible()
+    await scan('Server, configuration')
     await page.getByRole('tab', { name: 'Contexts' }).click()
-    await expect(page.getByText(/registered controller context/)).toBeVisible({ timeout: 10_000 })
-    await scanPageSurface(page, 'Server (Contexts)', secrets, findings)
-
+    await expect(page.getByText(/registered controller context/)).toBeVisible()
+    await scan('Server, contexts')
     await page.getByRole('tab', { name: 'Runtime' }).click()
-    await expect(page.getByText('Available processors')).toBeVisible({ timeout: 10_000 })
-    await scanPageSurface(page, 'Server (Runtime)', secrets, findings)
-
+    await expect(page.getByText('Available processors')).toBeVisible()
+    await scan('Server, runtime')
     await page.getByRole('tab', { name: 'Threads' }).click()
-    await expect(page.getByText(/groups ·/)).toBeVisible({ timeout: 10_000 })
-    await scanPageSurface(page, 'Server (Threads)', secrets, findings)
+    await expect(page.getByText(/groups ·/)).toBeVisible()
+    await scan('Server, threads')
 
-    // Guided Demo
-    await page.getByRole('link', { name: 'Acme demo', exact: true }).click()
-    await expect(page.getByRole('heading', { name: 'Acme guided demo' })).toBeVisible()
-    await scanPageSurface(page, 'Demo', secrets, findings)
+    await page.getByRole('link', { name: 'Topic maintenance' }).click()
+    await expect(page.getByRole('heading', { name: 'Topic maintenance' })).toBeVisible()
+    await scan('Topic maintenance, integrity')
+    await page.getByRole('tab', { name: 'Recovery' }).click()
+    await scan('Topic maintenance, recovery')
 
-    // Wait for all captured network response body scans to settle
-    await Promise.all(responseScans)
+    await Promise.all(bodyScans)
 
-    expect(badAuthOrigins, 'Authorization header sent to non-dc origin').toEqual([])
-    expect(findings, 'Secret values leaked in DOM, storage, cookies, URLs, console, or network').toEqual([])
+    expect(bodiesScanned).toBeGreaterThan(20)
+    expect(badAuthOrigins, 'Authorization header sent to another origin').toEqual([])
+    expect(findings, 'secrets in the DOM, storage, cookies, URLs, console or network').toEqual([])
   })
 })

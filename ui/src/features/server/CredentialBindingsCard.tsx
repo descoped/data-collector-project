@@ -77,7 +77,7 @@ export function CredentialBindingsCard() {
                       {binding.hasIssuersKey ? <Badge variant="secondary">issuers</Badge> : null}
                     </div>
                   </TableCell>
-                  <TableCell className="text-xs text-muted-foreground">The server does not give this</TableCell>
+                  <TableCell className="text-xs text-muted-foreground">The server does not provide this</TableCell>
                 </TableRow>
               ))}
             </TableBody>
@@ -87,7 +87,7 @@ export function CredentialBindingsCard() {
         <div className="rounded-md border border-border bg-muted/40 p-3 text-xs text-muted-foreground">
           <p className="font-medium text-foreground">Missing bindings and allowed origins</p>
           <p className="mt-1">
-            The server does not give this — allowed origins, issuers, and missing credential checks for a specification
+            The server does not provide this — allowed origins, issuers, and missing credential checks for a specification
             require a read-only server binding endpoint. Only bound credential names are shown here, never secret
             values.
           </p>

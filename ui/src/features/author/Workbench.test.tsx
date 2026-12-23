@@ -47,10 +47,10 @@ describe('the workbench', () => {
 
     await user.type(screen.getByLabelText('Specification text'), '// mine')
     expect(sessionStore.getEditorDraft().guide?.detached).toBe(true)
-    expect(screen.getByText(/the steps no longer write it/i)).toBeInTheDocument()
+    expect(screen.getByText(/the steps no longer update it/i)).toBeInTheDocument()
     expect(screen.getByLabelText('Topic')).toBeDisabled()
 
-    await user.click(screen.getByRole('button', { name: /write it from the steps again/i }))
+    await user.click(screen.getByRole('button', { name: /regenerate from the steps/i }))
     expect(sessionStore.getEditorDraft().text).not.toContain('// mine')
     expect(sessionStore.getEditorDraft().guide?.detached).toBe(false)
   })
@@ -82,7 +82,7 @@ describe('the workbench', () => {
 
     await user.click(screen.getByRole('button', { name: /The entries of a page/ }))
     await user.click(screen.getByRole('tab', { name: /Sample/ }))
-    await user.click(screen.getByRole('button', { name: 'Fetch one answer' }))
+    await user.click(screen.getByRole('button', { name: 'Fetch one response' }))
 
     const probe = await waitFor(() => {
       const found = sent.find((request) => request.path === '/specifications/probe')
@@ -96,7 +96,7 @@ describe('the workbench', () => {
     expect(sessionStore.getEditorDraft().text).toContain("items jq '.orders[]' key")
 
     // the first field of an entry is its id
-    await user.click(screen.getAllByRole('button', { name: 'This tells entries apart' })[0]!)
+    await user.click(screen.getAllByRole('button', { name: 'This is the unique key' })[0]!)
     expect(sessionStore.getEditorDraft().text).toContain("items jq '.orders[]' key jq '.id' {")
 
     await user.click(screen.getByRole('button', { name: 'Next: The next page' }))
@@ -118,7 +118,7 @@ describe('the workbench', () => {
     const user = userEvent.setup()
     renderWithQuery(<Workbench forcePlainEditor validationDebounceMs={5} show="sample" />)
 
-    await user.click(screen.getByRole('button', { name: 'Fetch one answer' }))
+    await user.click(screen.getByRole('button', { name: 'Fetch one response' }))
     const probe = await waitFor(() => {
       const found = sent.find((request) => request.path === '/specifications/probe')
       expect(found).toBeDefined()
@@ -140,9 +140,9 @@ describe('the workbench', () => {
     })
     renderWithQuery(<Workbench forcePlainEditor validationDebounceMs={5} show="sample" />)
 
-    expect(await screen.findByText(/One answer cannot be fetched for a crawl/)).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Fetch one answer' })).not.toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Paste an answer' })).toBeInTheDocument()
+    expect(await screen.findByText(/One response cannot be fetched for a crawl/)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Fetch one response' })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Paste a response' })).toBeInTheDocument()
   })
 
   it('says why there is no sample when the source cannot be asked', async () => {
@@ -160,7 +160,7 @@ describe('the workbench', () => {
     const user = userEvent.setup()
     renderWithQuery(<Workbench forcePlainEditor validationDebounceMs={5} show="sample" />)
 
-    await user.click(screen.getByRole('button', { name: 'Fetch one answer' }))
+    await user.click(screen.getByRole('button', { name: 'Fetch one response' }))
     expect(await screen.findByText(/the host resolves to a private address/)).toBeInTheDocument()
     expect(sessionStore.getEditorDraft().savedAnswers).toHaveLength(0)
   })

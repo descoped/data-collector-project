@@ -54,12 +54,12 @@ describe('DryRunPanel (FR-11, FR-12, FR-13, FR-47)', () => {
         defaultFunction="export"
       />,
     )
-    expect(screen.getByText('A journey cannot be tried')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: /Try this page/i })).toBeDisabled()
+    expect(screen.getByText('A dry run does not support a journey')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /Run dry run/i })).toBeDisabled()
 
-    await user.selectOptions(screen.getByLabelText(/Function to try/i), 'orders')
-    expect(screen.queryByText('A journey cannot be tried')).not.toBeInTheDocument()
-    expect(screen.getByRole('button', { name: /Try this page/i })).toBeEnabled()
+    await user.selectOptions(screen.getByLabelText(/Function/i), 'orders')
+    expect(screen.queryByText('A dry run does not support a journey')).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /Run dry run/i })).toBeEnabled()
 
     // 2. Connector spec
     const connectorSpec = 'specification Sp "SP" {\n  uses sharepoint 1\n  topic "sp"\n  sharepoint docs {\n    sites all\n  }\n}\n'
@@ -70,8 +70,8 @@ describe('DryRunPanel (FR-11, FR-12, FR-13, FR-47)', () => {
         savedAnswers={[]}
       />,
     )
-    expect(screen.getByText('A connector cannot be tried')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: /Try this page/i })).toBeDisabled()
+    expect(screen.getByText('A dry run does not support a connector')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /Run dry run/i })).toBeDisabled()
 
     // 3. Process step
     const procSpec = 'specification P "P" {\n  uses api 1\n  topic "p"\n  source "https://api.example.com"\n  get run "/r" {\n    process custom\n  }\n}\n'
@@ -82,8 +82,8 @@ describe('DryRunPanel (FR-11, FR-12, FR-13, FR-47)', () => {
         savedAnswers={[]}
       />,
     )
-    expect(screen.getByText('A function with a process step cannot be tried')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: /Try this page/i })).toBeDisabled()
+    expect(screen.getByText('A dry run does not support a function with a process step')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /Run dry run/i })).toBeDisabled()
 
     // 4. Feed whose start is a request without paging value
     const reqStartFeed =
@@ -95,12 +95,12 @@ describe('DryRunPanel (FR-11, FR-12, FR-13, FR-47)', () => {
         savedAnswers={[]}
       />,
     )
-    expect(screen.getByText('Give the paging value')).toBeInTheDocument()
+    expect(screen.getByText('Enter the paging value')).toBeInTheDocument()
     expect(screen.getByText(/No sample yet/i)).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: /Try this page/i })).toBeDisabled()
+    expect(screen.getByRole('button', { name: /Run dry run/i })).toBeDisabled()
 
     await user.type(screen.getByLabelText('cursor'), 'c-1')
-    expect(screen.getByRole('button', { name: /Try this page/i })).toBeEnabled()
+    expect(screen.getByRole('button', { name: /Run dry run/i })).toBeEnabled()
   })
 
   it('sends bodyBase64 when toggled and renders HTML stored content strictly as escaped text (FR-11, FR-47)', async () => {
@@ -172,7 +172,7 @@ describe('DryRunPanel (FR-11, FR-12, FR-13, FR-47)', () => {
     // Toggle base64 mode and encode current body
     await user.click(screen.getByRole('switch', { name: /Send as base64/i }))
     await user.click(screen.getByRole('button', { name: /Encode current text/i }))
-    await user.click(screen.getByRole('button', { name: /Try this page/i }))
+    await user.click(screen.getByRole('button', { name: /Run dry run/i }))
 
     expect(await screen.findByText('https://api.example.com/orders?page=1')).toBeInTheDocument()
     expect(screen.getByText('A-1001')).toBeInTheDocument()
@@ -209,7 +209,7 @@ describe('DryRunPanel (FR-11, FR-12, FR-13, FR-47)', () => {
       />,
     )
 
-    await user.click(screen.getByRole('button', { name: /Try this page/i }))
+    await user.click(screen.getByRole('button', { name: /Run dry run/i }))
     expect(await screen.findByRole('alert')).toHaveTextContent(
       'Status 429 is retried by retry while and cannot finish a dry run.',
     )

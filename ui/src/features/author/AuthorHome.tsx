@@ -71,7 +71,7 @@ export function AuthorHome() {
         defaultArguments: example?.defaultArguments ?? {},
         savedAnswers: example?.savedAnswers ?? [],
         resumeNotice: example
-          ? 'A journey has no guided steps yet. This is Acme’s export journey: change it to your source, or ask the assistant.'
+          ? 'A journey has no guided steps yet. This is Acme’s export journey: adapt it to your source, or ask the assistant.'
           : null,
       })
     }
@@ -99,8 +99,8 @@ export function AuthorHome() {
   return (
     <Page
       area="Author"
-      title="How does the source give its data?"
-      lede="A specification says how dc reads one source and what becomes a position on its stream. Choose the way that fits the source; dc builds the text with you one step at a time, and each step is tried against a real answer before the next."
+      title="How does the source provide its data?"
+      lede="A specification declares how dc reads one source and what becomes a position on its stream. Choose the way that fits the source. dc builds the specification with you one step at a time, and you test each step against a real response."
     >
       {open ? (
         <Link
@@ -154,9 +154,9 @@ export function AuthorHome() {
           }
         >
           {stored.isError ? (
-            <p className="text-ink-muted">This server stores no specifications. Its operator sets where they are kept.</p>
+            <p className="text-ink-muted">This server stores no specifications. Its operator sets where they are stored.</p>
           ) : (stored.data ?? []).length === 0 ? (
-            <p className="text-ink-muted">Nothing is stored yet. A text you save in the workbench is kept here.</p>
+            <p className="text-ink-muted">No stored specifications yet. Specifications you save in the workbench appear here.</p>
           ) : (
             <ul className="flex flex-col">
               {[...(stored.data ?? [])]
@@ -188,7 +188,7 @@ export function AuthorHome() {
                 void navigate({ to: '/author' })
               }}
             >
-              Start from an empty text
+              Start with an empty specification
             </button>
             <button
               type="button"

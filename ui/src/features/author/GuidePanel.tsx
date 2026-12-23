@@ -123,9 +123,9 @@ export function GuideSteps({
 
       {guide.detached ? (
         <div className="mx-4 mb-3 rounded-md border border-warn/40 bg-warn-wash px-3 py-2 text-sm">
-          <p className="text-ink">You changed the text by hand, so the text is the specification now and the steps no longer write it.</p>
+          <p className="text-ink">You edited the specification manually, so the steps no longer update it.</p>
           <button type="button" onClick={onReattach} className="mt-1 text-accent-foreground underline underline-offset-2">
-            Write it from the steps again
+            Regenerate from the steps
           </button>
         </div>
       ) : null}
@@ -175,7 +175,7 @@ export function GuideSteps({
                     </button>
                   ) : (
                     <p className="text-sm text-ink-muted">
-                      That is every step. Try a page, save the text, then run it with a limit first.
+                      That was the last step. Run a dry run, save the specification, then start a task with a limit.
                     </p>
                   )}
                 </fieldset>

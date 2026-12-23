@@ -219,7 +219,7 @@ export function ConnectPage({ onConnected, redirectTo, redirectSearch }: Connect
                     Remember token for this tab
                   </Label>
                   <p className="text-xs text-muted-foreground">
-                    Kept in memory by default. When checked, stored in session storage for this tab only and cleared on
+                    Stored in memory by default. When checked, stored in session storage for this tab only and cleared on
                     sign-out or 401.
                   </p>
                 </div>

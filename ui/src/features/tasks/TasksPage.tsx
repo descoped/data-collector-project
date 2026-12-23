@@ -65,7 +65,7 @@ export function TasksPage() {
           <div className="eyebrow">Operate</div>
           <h1 className="text-2xl font-semibold tracking-tight">Tasks</h1>
           <p className="mt-1.5 max-w-[65ch] text-ink-muted">
-            The tasks that run now, and the last 25 that ended. A task is one run of a specification into its topic.
+            The running tasks and the last 25 that ended. A task is one run of a specification into its topic.
           </p>
         </div>
         <Button asChild size="sm">
@@ -116,7 +116,7 @@ export function TasksPage() {
             <StatePanel
               variant="empty"
               title="No task is running"
-              description="Open the editor to write, check, and start a specification."
+              description="Open the workbench to write, validate and start a specification."
               action={
                 <Button asChild size="sm">
                   <Link to="/author">

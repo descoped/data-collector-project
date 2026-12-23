@@ -79,10 +79,10 @@ export function formatAgeMs(ms: number | null | undefined): string {
 export function mapClearBlockError(error: unknown): string {
   if (error instanceof DcApiError) {
     if (error.status === 409 || error.kind === 'conflict') {
-      return 'Nothing is in force for this host'
+      return 'No block or hold is active for this host'
     }
     if (error.status === 404 || error.kind === 'not-found') {
-      return 'dc holds nothing for this host'
+      return 'dc has no state for this host'
     }
     return error.message
   }

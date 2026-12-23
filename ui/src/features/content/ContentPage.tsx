@@ -49,7 +49,7 @@ function Topics({ topics, selected, running }: { topics: string[]; selected: str
           >
             <span className="min-w-0 truncate font-mono text-[0.8125rem] text-ink">{topic}</span>
             {running.has(topic) ? (
-              <span className="ml-auto flex shrink-0 items-center gap-1 text-xs text-ok" title="A task writes to it now">
+              <span className="ml-auto flex shrink-0 items-center gap-1 text-xs text-ok" title="A task is writing to it">
                 <Radio className="h-3 w-3" aria-hidden="true" />
                 live
               </span>
@@ -179,8 +179,8 @@ function Stream({ topic, live }: { topic: string; live: boolean }) {
               <div className="max-w-[60ch] text-ink-muted">
                 <p>Nothing can be read in this topic yet.</p>
                 <p className="mt-1 text-sm text-ink-faint">
-                  While a task runs, its entries show once the storage has written them out, which can take a minute. A
-                  server that keeps its topics in memory (
+                  While a task runs, its entries appear once the storage has flushed them, which can take a minute. A server that keeps
+                  its topics in memory (
                   <span className="font-mono">rawdata.client.provider=memory</span>) has nothing to read here.
                 </p>
               </div>
@@ -232,7 +232,7 @@ function Stream({ topic, live }: { topic: string; live: boolean }) {
         {selected ? (
           <ContentView key={selected.id} topic={topic} message={selected} />
         ) : (
-          <p className="p-6 text-ink-muted">Choose a position to read what it holds.</p>
+          <p className="p-6 text-ink-muted">Choose a position to read its content.</p>
         )}
       </div>
     </div>
@@ -253,9 +253,20 @@ export function ContentPage({ topic }: { topic?: string }) {
     return names
   }, [health.data])
 
+  const base = topic && topic.endsWith('-pages') && all.includes(topic.slice(0, -6)) ? topic.slice(0, -6) : topic
+  const listedRecords = base ? recordsOf(base, all) : null
+  // GET /topics does not list a page topic that only a task wrote, so it is asked for by its name
+  const unlisted = base && !base.endsWith('-pages') && !listedRecords ? `${base}-pages` : null
+  const unlistedHead = useQuery({
+    ...topicHeadQueryOptions(unlisted ?? '', base && running.has(base) ? POLL_MS.healthIdle : false),
+    enabled: unlisted !== null,
+    retry: false,
+  })
+  const records = listedRecords ?? (unlistedHead.data?.last ? unlisted : null)
+
   if (topics.isError) {
     return (
-      <Page area="Content" title="What the topics hold">
+      <Page area="Content" title="What the topics contain">
         <Notice tone="danger" title="The topics could not be listed">
           {topics.error instanceof DcApiError ? (topics.error.serverMessage ?? topics.error.message) : null}
         </Notice>
@@ -267,8 +278,8 @@ export function ContentPage({ topic }: { topic?: string }) {
     return (
       <Page
         area="Content"
-        title="What the topics hold"
-        lede="Every entry a specification collects is published as a position on its topic, with the document the source gave and a manifest of how dc got it."
+        title="What the topics contain"
+        lede="Every entry a specification collects is published as a position on its topic, with the document the source returned and a manifest of how dc fetched it."
       >
         <Notice title="No topic yet">
           A topic appears when a task publishes its first entry.{' '}
@@ -280,9 +291,6 @@ export function ContentPage({ topic }: { topic?: string }) {
       </Page>
     )
   }
-
-  const base = topic && topic.endsWith('-pages') && all.includes(topic.slice(0, -6)) ? topic.slice(0, -6) : topic
-  const records = base ? recordsOf(base, all) : null
 
   return (
     <div className="grid h-full min-h-0 grid-cols-1 lg:grid-cols-[15rem_minmax(0,1fr)]">
@@ -305,7 +313,7 @@ export function ContentPage({ topic }: { topic?: string }) {
                 <div className="eyebrow">Topic</div>
                 <h1 className="truncate font-mono text-[0.9375rem] font-medium text-ink">{base}</h1>
               </div>
-              {running.has(base) ? <Chip tone="ok">a task writes to it now</Chip> : null}
+              {running.has(base) ? <Chip tone="ok">a task is writing to it</Chip> : null}
               {records ? (
                 <nav aria-label="Stream" className="ml-auto flex overflow-hidden rounded-sm border border-line text-sm">
                   <Link
@@ -318,7 +326,7 @@ export function ContentPage({ topic }: { topic?: string }) {
                   <Link
                     to="/content/$topic"
                     params={{ topic: records }}
-                    title="What dc keeps of each page so a run can resume"
+                    title="What dc stores about each page so that a run can resume"
                     className={cn('px-2.5 py-1', topic === records ? 'bg-teal-wash text-accent-foreground' : 'text-ink-muted hover:bg-sunken')}
                   >
                     Run records

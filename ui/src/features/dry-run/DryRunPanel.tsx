@@ -211,7 +211,7 @@ export function DryRunPanel({
 
       const refusal = getDryRunRefusalReason(parsed, targetFnId || null, resolvedArgs)
       if (refusal || !targetFnId) {
-        const msg = refusal ?? 'No function available to dry-run.'
+        const msg = refusal ?? 'No function available for a dry run.'
         return { ok: false, summary: msg, error: msg }
       }
 
@@ -421,10 +421,10 @@ export function DryRunPanel({
       <form onSubmit={handleRun} className="space-y-4" noValidate>
         {/* Function picker */}
         <div className="space-y-1">
-          <Label htmlFor="dry-run-function">Function to try</Label>
+          <Label htmlFor="dry-run-function">Function</Label>
           {parsed.functions.length === 0 ? (
             <p className="text-xs text-muted-foreground">
-              No functions found in the current specification text.
+              No functions found in the current specification.
             </p>
           ) : (
             <select
@@ -515,7 +515,7 @@ export function DryRunPanel({
         {/* Saved response */}
         <fieldset className="space-y-3 rounded-md border border-border p-3">
           <legend className="px-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-            The answer to try it on
+            Response for the dry run
           </legend>
 
           {savedAnswers.length > 0 ? (
@@ -639,12 +639,12 @@ export function DryRunPanel({
           {running ? (
             <>
               <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-              <span>Trying the page...</span>
+              <span>Running the dry run...</span>
             </>
           ) : (
             <>
               <FlaskConical className="h-4 w-4" aria-hidden="true" />
-              <span>Try this page</span>
+              <span>Run dry run</span>
             </>
           )}
         </Button>

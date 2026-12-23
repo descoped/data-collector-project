@@ -171,7 +171,7 @@ export function ContentView({ topic, message }: { topic: string; message: TopicM
         </div>
       </div>
       {message.contents.length === 0 ? (
-        <p className="p-4 text-ink-muted">This message holds no content.</p>
+        <p className="p-4 text-ink-muted">This message has no content.</p>
       ) : (
         <>
           <div role="tablist" aria-label="Contents" className="flex shrink-0 flex-wrap border-b border-line bg-surface px-2">

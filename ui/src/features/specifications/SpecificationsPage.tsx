@@ -207,7 +207,7 @@ function Document({ name }: { name: string }) {
               </ul>
             </div>
             <div>
-              <div className="eyebrow">Parameters a task may give</div>
+              <div className="eyebrow">Parameters a task may set</div>
               {parsed.parameters.length === 0 ? (
                 <p className="mt-0.5 text-ink-muted">None.</p>
               ) : (
@@ -233,14 +233,14 @@ function Document({ name }: { name: string }) {
       </div>
 
       <div className="min-h-[20rem] flex-1 bg-card">
-        <SpecEditor value={spec.text} onChange={() => {}} diagnostics={[]} ariaLabel={`Text of ${name}`} fill readOnly />
+        <SpecEditor value={spec.text} onChange={() => {}} diagnostics={[]} ariaLabel={`Specification ${name}`} fill readOnly />
       </div>
 
       <ConfirmDialog
         open={confirming}
         onOpenChange={setConfirming}
         title={`Delete ${name}?`}
-        description="The text is removed from the server. A task that runs it goes on, and what it collected stays in its topic."
+        description="The specification is removed from the server. A task that is running it continues, and the collected entries stay in its topic."
         confirmLabel="Delete"
         destructive
         onConfirm={() => void remove()}
@@ -261,8 +261,7 @@ export function SpecificationsPage({ name }: { name?: string }) {
         <Notice tone={missing ? 'warn' : 'danger'} title={missing ? 'This server stores no specifications' : 'The list could not be read'}>
           {missing ? (
             <>
-              Its operator sets <span className="font-mono">data.collector.specifications.directory</span> to a folder
-              the server may write. The image keeps them in <span className="font-mono">/var/lib/dc/specifications</span>.
+              Its operator sets <span className="font-mono">data.collector.specifications.directory</span> to a folder the server can write to. The image stores them in <span className="font-mono">/var/lib/dc/specifications</span>.
             </>
           ) : list.error instanceof DcApiError ? (
             (list.error.serverMessage ?? list.error.message)
@@ -277,7 +276,7 @@ export function SpecificationsPage({ name }: { name?: string }) {
       <Page
         area="Specifications"
         title="Stored specifications"
-        lede="A text saved in the workbench is kept on the server, where everyone who uses it can open, run and change it."
+        lede="A specification saved in the workbench is stored on the server, where everyone who uses it can open, run and change it."
       >
         <Notice title="Nothing is stored yet">
           <Link to="/" className="text-accent-foreground underline underline-offset-2">

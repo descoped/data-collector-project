@@ -74,7 +74,7 @@ describe('TasksPage (FR-03, FR-05, FR-06, FR-27, FR-37, FR-48)', () => {
     const startLinks = screen.getAllByRole('link', { name: /Start a task/i })
     expect(startLinks.length).toBeGreaterThanOrEqual(1)
     expect(startLinks[0]).toHaveAttribute('href', '/author')
-    expect(screen.getByText('The server keeps history only until it restarts.')).toBeInTheDocument()
+    expect(screen.getByText('The server retains history only until it restarts.')).toBeInTheDocument()
   })
 
   it('shows error panels when server is unreachable', async () => {
@@ -338,7 +338,7 @@ describe('TasksPage (FR-03, FR-05, FR-06, FR-27, FR-37, FR-48)', () => {
     const draft = sessionStore.getEditorDraft()
     expect(draft.text).toBe('specification acme-slow {}')
     expect(draft.settings).toEqual({ limit: 10, parameters: { since: '2026-01-01' } })
-    expect(draft.resumeNotice).toBe('This run goes on where the last one ended')
+    expect(draft.resumeNotice).toBe('This run resumes where the last one ended')
     expect(mockNavigate).toHaveBeenCalledWith({ to: '/author' })
   })
 

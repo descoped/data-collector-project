@@ -51,7 +51,7 @@ function getRecoveryStartError(error: unknown): string {
     if (error.status === 409) {
       return (
         error.serverMessage ??
-        'The target topic already holds messages, or a task, check, or recovery currently holds this topic.'
+        'The target topic already contains messages, or a task, check or recovery is using this topic.'
       )
     }
     if (error.status === 400) {
@@ -546,7 +546,7 @@ export function RecoveryPanel({
               <strong className="font-mono text-foreground">{activeTopic}</strong> into the new topic{' '}
               <strong className="font-mono text-foreground">{trimmedTarget}</strong>.
             </p>
-            <p>Both topics are held while recovery runs. The target topic must be empty.</p>
+            <p>Both topics are locked while recovery runs. The target topic must be empty.</p>
           </>
         }
         confirmLabel="Confirm recovery"

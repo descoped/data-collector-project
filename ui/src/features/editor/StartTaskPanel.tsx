@@ -148,7 +148,7 @@ function describeSpecCollectionMode(parsed: ParsedSpecification): {
   }
   return {
     label: 'Single request',
-    detail: 'Fetches one answer and stores its entries on the topic.',
+    detail: 'Fetches one response and stores its entries on the topic.',
   }
 }
 
@@ -365,8 +365,8 @@ export function StartTaskPanel({
         if (error.kind === 'conflict') {
           const msg =
             parsed.hasCrawl && formSnap.previous.trim()
-              ? 'A running task already holds this topic or the earlier crawl topic.'
-              : 'A running task already holds this topic.'
+              ? 'A running task already uses this topic or the earlier crawl topic.'
+              : 'A running task already uses this topic.'
           updateForm((curr) => ({
             ...curr,
             outcome: {
@@ -684,7 +684,7 @@ export function StartTaskPanel({
         <div className="flex items-center justify-between gap-3 pt-1">
           <div>
             <Label htmlFor="start-debug">Debug mode</Label>
-            <p className="text-xs text-muted-foreground">Log every fetched answer in the server log (secrets masked).</p>
+            <p className="text-xs text-muted-foreground">Log every response in the server log (secrets masked).</p>
           </div>
           <Switch
             id="start-debug"

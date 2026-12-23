@@ -34,7 +34,7 @@ export function DraftFromDocument() {
     setProblem(
       error instanceof DcApiError
         ? (error.serverMessage ?? error.message)
-        : 'The document could not be read. Check that dc is reachable and try again.',
+        : 'The document could not be parsed. Check that dc is reachable and try again.',
     )
 
   const read = async (file: File | undefined) => {
@@ -43,7 +43,7 @@ export function DraftFromDocument() {
     setListing(null)
     setChosen([])
     if (file.size > MOST_BYTES) {
-      setProblem('The document is larger than 64 MiB, the most dc reads.')
+      setProblem('The document is larger than 64 MiB, the maximum dc reads.')
       return
     }
     const text = await file.text()
@@ -69,7 +69,7 @@ export function DraftFromDocument() {
         service: service.trim() || undefined,
       })
       if (!answer.text) {
-        setProblem('The server gave no draft for these resources.')
+        setProblem('The server returned no draft for these resources.')
         return
       }
       const warnings = answer.warnings ?? []
@@ -78,8 +78,8 @@ export function DraftFromDocument() {
         label: document.name,
         resumeNotice:
           warnings.length > 0
-            ? `A draft from ${document.name}. The document leaves ${warnings.length} ${warnings.length === 1 ? 'thing' : 'things'} open: read the notes in the text before you run it.`
-            : `A draft from ${document.name}. Read it against the source before you run it.`,
+            ? `A draft from ${document.name}. The document leaves ${warnings.length} ${warnings.length === 1 ? 'question' : 'questions'} open: read the notes in the specification before you run it.`
+            : `A draft from ${document.name}. Verify it against the source before you run it.`,
       })
       void navigate({ to: '/author' })
     } catch (error) {
@@ -97,11 +97,11 @@ export function DraftFromDocument() {
     <Page
       area="Author"
       title="Draft from an API document"
-      lede="dc reads the document of an API and writes a first text: the requests, the paging and the logins the document declares. What a document cannot say (the order, what a deletion looks like) is left as a note in the text for you to settle."
+      lede="dc parses an API document and drafts a specification: the requests, the paging and the logins the document declares. What a document cannot declare, such as the order or how deletions appear, is left as a note for you to resolve."
     >
       {readers.isError ? (
-        <Notice tone="warn" title="This server drafts from no documents">
-          It has no reader of API documents installed.
+        <Notice tone="warn" title="This server cannot draft from API documents">
+          It has no API document reader installed.
         </Notice>
       ) : (
         <div className="flex flex-col gap-8">
@@ -154,7 +154,7 @@ export function DraftFromDocument() {
                 </div>
                 <div>
                   <Label htmlFor="draft-service" className="mb-1 block text-sm font-normal">
-                    Address of the service, when the document names none
+                    Service URL, if the document declares none
                   </Label>
                   <Input
                     id="draft-service"
@@ -188,7 +188,7 @@ export function DraftFromDocument() {
               </ul>
               <div className="mt-4">
                 <Button type="button" disabled={busy || chosen.length === 0} onClick={() => void draft()}>
-                  Draft the text
+                  Draft the specification
                 </Button>
               </div>
             </Section>

@@ -119,7 +119,7 @@ describe('ServerPage (FR-29, FR-34, FR-35, FR-45)', () => {
     expect(storeCard).toHaveAttribute('data-reachable', 'false')
     expect(storeCard.className).toMatch(/border-red-700/)
     expect(screen.getByText('Unreachable')).toBeInTheDocument()
-    expect(screen.getByRole('alert')).toHaveTextContent(/Host-state store is unreachable/i)
+    expect(screen.getByRole('alert')).toHaveTextContent(/Host state store is unreachable/i)
     expect(screen.getByText('postgres')).toBeInTheDocument()
     expect(screen.getByText('eu-north-1')).toBeInTheDocument()
   })
@@ -216,9 +216,9 @@ describe('ServerPage (FR-29, FR-34, FR-35, FR-45)', () => {
     const user = userEvent.setup()
     renderWithQuery(<ServerPage />)
 
-    // Bound credential name extracted, origins/missing states "The server does not give this"
+    // Bound credential name extracted, origins/missing states "The server does not provide this"
     expect(await screen.findByText('acme-client-secret')).toBeInTheDocument()
-    expect(screen.getAllByText(/The server does not give this/i).length).toBeGreaterThanOrEqual(2)
+    expect(screen.getAllByText(/The server does not provide this/i).length).toBeGreaterThanOrEqual(2)
 
     // Config tab renders keys with **** and NEVER renders raw values
     expect(screen.getByText('data.collector.server.token')).toBeInTheDocument()

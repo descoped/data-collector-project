@@ -23,7 +23,7 @@ export function ServerPage() {
         <StatePanel
           variant="loading"
           title="Loading server health"
-          description="Reading host-state store, modules, and runtime state from dc."
+          description="Reading host state store, modules, and runtime state from dc."
         />
       </div>
     )
@@ -62,8 +62,7 @@ export function ServerPage() {
           <div className="eyebrow">Operate</div>
           <h1 className="text-2xl font-semibold tracking-tight">Server</h1>
           <p className="mt-1.5 max-w-[65ch] text-ink-muted">
-            The server itself: its store of host state, the modules it loaded, where each credential may go, and its
-            diagnostics.
+            The server: its host state store, loaded modules, credential bindings and diagnostics.
           </p>
         </div>
         <div className="flex items-center gap-3">

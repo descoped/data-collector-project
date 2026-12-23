@@ -414,7 +414,7 @@ describe('MaintenancePage (FR-16, FR-31, FR-32, FR-33, FR-38, FR-48)', () => {
     })
 
     // 409 displays plain target-exists message
-    expect(await screen.findByText(/target topic already holds messages/i)).toBeInTheDocument()
+    expect(await screen.findByText(/target topic already contains messages/i)).toBeInTheDocument()
   })
 
   it('shows live recovery metrics, normalizes 1970 sentinels, and supports stopping recovery', async () => {

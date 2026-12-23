@@ -12,7 +12,7 @@ export interface RunAgainButtonProps {
   compactNotice?: boolean
 }
 
-const RESUME_NOTICE = 'This run goes on where the last one ended'
+const RESUME_NOTICE = 'This run resumes where the last one ended'
 
 export function RunAgainButton({
   taskId,
@@ -47,15 +47,15 @@ export function RunAgainButton({
           variant="outline"
           size={size}
           disabled
-          title="The specification text and parameter values were lost on page reload."
+          title="The specification and parameter values were lost on page reload."
         >
           <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
           <span>Run again</span>
         </Button>
         <span className="text-xs text-muted-foreground">
           {compactNotice
-            ? 'Text and parameter values lost on page reload.'
-            : 'Specification text and parameter values were lost on page reload.'}
+            ? 'Specification and parameter values lost on page reload.'
+            : 'Specification and parameter values were lost on page reload.'}
         </span>
       </div>
     )

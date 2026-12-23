@@ -225,16 +225,16 @@ export function classifyClientError(err: unknown): { kind: string; message: stri
       case 'upstream_timeout': {
         const what =
           e.phase === 'awaiting_response'
-            ? 'did not start answering in time'
+            ? 'did not start responding in time'
             : e.phase === 'stream_idle'
-              ? 'stopped sending in the middle of the answer'
+              ? 'stopped sending in the middle of the response'
               : 'took too long to finish'
         return { kind: e.kind, message: `The LLM provider ${what}.`, retryable: true }
       }
       case 'transient':
         return { kind: e.kind, message: 'The LLM provider returned a temporary server error. Try again.', retryable: true }
       case 'filtered':
-        return { kind: e.kind, message: "The LLM provider's content policy refused the request or its answer.", retryable: false }
+        return { kind: e.kind, message: "The LLM provider's content policy refused the request or its response.", retryable: false }
       case 'status':
         if (e.status === 401 || e.status === 403) {
           return { kind: e.kind, message: 'The LLM provider refused the API key, or the key has no access to this model.', retryable: false }
@@ -396,7 +396,7 @@ export async function runAgentChatTurn(
       if (response.finish_reason.kind === 'max_tokens') {
         emit({
           event: 'text_delta',
-          data: { text: '\n\n*(The answer reached the output limit and was cut off. Ask me to continue.)*' },
+          data: { text: '\n\n*(The response reached the output limit and was cut off. Ask me to continue.)*' },
         })
       }
 

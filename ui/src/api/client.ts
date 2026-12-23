@@ -203,7 +203,7 @@ export async function dcFetch<T = unknown>(options: DcFetchOptions): Promise<DcF
     throw new DcApiError({
       kind: 'conflict',
       status: 409,
-      message: serverMessage ?? 'A running operation already holds this resource.',
+      message: serverMessage ?? 'A running operation is already using this resource.',
       serverMessage,
       data: parsedJson,
     })
@@ -223,7 +223,7 @@ export async function dcFetch<T = unknown>(options: DcFetchOptions): Promise<DcF
     throw new DcApiError({
       kind: 'changed',
       status: 412,
-      message: serverMessage ?? 'The stored text changed since it was opened.',
+      message: serverMessage ?? 'The stored specification changed since it was opened.',
       serverMessage,
       data: parsedJson,
     })

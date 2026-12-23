@@ -44,7 +44,7 @@ function toMonacoMarkers(
     const approximate = isQueryDiagnostic(diag)
     const endCol = approximate || diag.column === null ? lineMaxCol : Math.min(lineMaxCol, startCol + 12)
     const message = approximate
-      ? `[${diag.code}] ${diag.message} (Query error position is approximate.)`
+      ? `[${diag.code}] ${diag.message} (Query error location is approximate.)`
       : `[${diag.code}] ${diag.message}`
 
     return {

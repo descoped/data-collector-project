@@ -88,7 +88,7 @@ describe('HostsPage (FR-14, FR-15, FR-28, FR-48)', () => {
     renderHostsPage()
 
     expect(await screen.findByText('No hosts tracked yet')).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: /open editor/i })).toHaveAttribute('href', '/author')
+    expect(screen.getByRole('link', { name: /open the workbench/i })).toHaveAttribute('href', '/author')
     expect(screen.getByRole('link', { name: /view tasks/i })).toHaveAttribute('href', '/tasks')
   })
 
@@ -385,13 +385,13 @@ describe('HostsPage (FR-14, FR-15, FR-28, FR-48)', () => {
     fireEvent.click(clearHoldBtn)
     const dialog409 = await screen.findByRole('alertdialog')
     fireEvent.click(within(dialog409).getByRole('button', { name: 'Clear hold' }))
-    expect(await screen.findByText('Nothing is in force for this host')).toBeInTheDocument()
+    expect(await screen.findByText('No block or hold is active for this host')).toBeInTheDocument()
 
     // 404 case
     deleteStatus = 404
     fireEvent.click(clearHoldBtn)
     const dialog404 = await screen.findByRole('alertdialog')
     fireEvent.click(within(dialog404).getByRole('button', { name: 'Clear hold' }))
-    expect(await screen.findByText('dc holds nothing for this host')).toBeInTheDocument()
+    expect(await screen.findByText('dc has no state for this host')).toBeInTheDocument()
   })
 })

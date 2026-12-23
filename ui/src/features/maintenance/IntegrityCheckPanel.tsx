@@ -63,7 +63,7 @@ function getStartErrorMessage(error: unknown): string {
     if (error.status === 409) {
       return (
         error.serverMessage ??
-        'An integrity check is already running, or a task or recovery currently holds this topic.'
+        'An integrity check is already running, or a task or recovery is using this topic.'
       )
     }
     return error.message

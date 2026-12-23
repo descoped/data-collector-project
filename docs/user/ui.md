@@ -1,17 +1,22 @@
 ---
 title: "The operator UI"
-description: "Write a specification step by step against real answers, keep it on the server, run it and read what it collected, from a browser."
+description: >-
+  Write a specification step by step against real responses, store it on the server, run it and read what it
+  collected, from a browser.
 order: 14
 ---
 
 # The operator UI
 
-The operator UI is a browser interface for Data Collector (`dc`). It does three things first: it helps an author
-write a [specification](../glossary.md#specification) step by step, each step checked against a real answer of the
-source; it keeps specifications on the server, where they are listed, read and run; and it shows what a
-[topic](../glossary.md#topic) holds while a [task](../glossary.md#task) runs and after it. Beside those it has what an
-operator needs to watch tasks, hosts and the server. Calling the endpoints from a shell or a script is in
-[The REST API](rest-api.md), and running the server in production is in [Running dc](operations.md).
+The operator UI is a browser interface for Data Collector (`dc`). It has three main jobs: it helps an author write a
+[specification](../glossary.md#specification) step by step, each step tested against a real response from the
+source. It stores specifications on the server, where you list, read and run them. It also shows what a
+[topic](../glossary.md#topic), a stream of collected messages, contains while a [task](../glossary.md#task), one run
+on the server, runs and after it. Finally, it has the screens an operator needs to monitor tasks, hosts and the
+server.
+
+To call the endpoints from a shell or a script, see [The REST API](rest-api.md). To run the server in production, see
+[Running dc](operations.md).
 
 ## Start the UI beside Acme
 
@@ -27,7 +32,7 @@ The setup [`data-collector-server/compose.ui.yaml`](../../data-collector-server/
 reverse proxy on `http://localhost:9995/ui/` (`127.0.0.1:9995`). Set `DC_UI_PORT` to use another port, for example
 `DC_UI_PORT=9996 just up acme ui`. The server stays on port `9990`, and nginx forwards the eight API path prefixes
 the UI uses (`/tasks`, `/specifications`, `/topics`, `/limits`, `/health`, `/ping`, `/check-integrity`, `/recovery`)
-to dc on the same origin.
+to dc on the same origin, which is the scheme, host and port of a URL.
 
 Read the server's bearer token from the file the stack created:
 
@@ -40,129 +45,131 @@ Stop the stack with `just down acme ui`. Run `just clean acme ui` to remove its 
 ## Connect to dc
 
 Open `http://localhost:9995/ui/` in a browser (opening `http://localhost:9995/` redirects to `/ui/`). The Connect
-screen fills the server address with the page's own origin and asks for the server's bearer token
+screen prefills the server address with the page's own origin and asks for the server's bearer token
 ([The server's token](security.md#the-servers-token)).
 
 Because nginx serves both the UI and the API on one origin, CORS stays off on dc
-([CORS and JMX](security.md#cors-and-jmx)). Entering a different server origin fails in the browser unless the operator
-sets `data.collector.server.cors.allow.origin` for the UI's origin.
+([CORS and JMX](security.md#cors-and-jmx)). A different server origin fails in the browser unless the operator
+sets `data.collector.server.cors.allow.origin` to the UI's origin.
 
-The Connect screen keeps your bearer token under strict storage and transport rules:
+The Connect screen stores and sends your bearer token under strict rules:
 
-- **Memory by default:** the token lives in JavaScript memory and clears when you reload the tab or click Disconnect.
+- **Memory by default:** the token is held in JavaScript memory and is cleared when you reload the tab or click
+  Disconnect.
 - **Per-tab opt-in:** check "Remember token for this tab" to keep the token in `sessionStorage` until you close the
   tab.
 - **No persistent storage:** the UI never writes the token to `localStorage`, cookies or a URL.
 - **Origin and transport checks:** the UI sends `Authorization: Bearer` only to the configured origin and refuses plain
   `http://` outside loopback (`localhost`, `127.0.0.1`, `[::1]`).
-- **Automatic clear:** any `401` answer clears the token and returns you to Connect.
+- **Automatic clear:** any `401` response clears the token and returns you to Connect.
 
 Not finished: the UI signs in with the server's one shared bearer token, with no per-person login or read-only role.
 
 ## Screens
 
-The rail on the left has two groups. **Work** is what an author does: Author, Specifications, Content. **Operate** is
-what an operator watches: Tasks, Hosts, Server.
+The rail on the left has two groups. **Work** contains the author's screens: Author, Specifications, Content.
+**Operate** contains the operator's screens: Tasks, Hosts, Server.
 
 | Screen | Path | What you do there |
 |---|---|---|
-| Author | `/ui/` | Choose how the source gives its data, or open a worked example, a stored specification or a `.dc` file. |
-| Workbench | `/ui/author` | Write the text, by steps or by hand, with the server's check, a real answer, a trial of one page and the start of a task beside it. |
-| Draft | `/ui/author/draft` | Give an OpenAPI or OData document, choose its resources and get a draft with its warnings. |
-| Specifications | `/ui/specifications` | List what the server stores, read what one does, open it in the workbench, download or delete it. |
-| Content | `/ui/content` | Choose a topic and read its stream: each position, what it holds, and the page topic beside it. |
-| Tasks | `/ui/tasks` | Watch the tasks that run, stop one, and read how the last 25 ended. |
-| Hosts | `/ui/hosts` | Watch the host limiter: caps, spacing, pauses, blocks and budgets, and clear a block. |
-| Server | `/ui/server` | Read the server's health, its modules and the names its credentials are bound to; check and recover a topic. |
+| Author | `/ui/` | Choose how the source provides its data, or open a worked example, a stored specification or a `.dc` file. |
+| Workbench | `/ui/author` | Edit the specification, by steps or manually, alongside server validation, a real response, a dry run of one page and task start. |
+| Draft | `/ui/author/draft` | Supply an OpenAPI or OData document, choose its resources and get a draft with its warnings. |
+| Specifications | `/ui/specifications` | List the stored specifications, read what one does, open it in the workbench, download or delete it. |
+| Content | `/ui/content` | Choose a topic and read its stream: each position, what it contains, and the page topic beside it. |
+| Tasks | `/ui/tasks` | Monitor running tasks, stop one, and read how the last 25 ended. |
+| Hosts | `/ui/hosts` | Monitor the host limiter: caps, spacing, pauses, blocks and budgets, and clear a block. |
+| Server | `/ui/server` | Read the server's health, its modules and the names of its credential bindings; check and recover a topic. |
 
 ### Write a specification step by step
 
-Author starts with one question: how does the source give its data? Each answer is a way to start.
+Author starts with one question: how does the source provide its data? Each choice is a way to start.
 
 | Way | When |
 |---|---|
-| Pages of an API | The API gives its entries a page at a time: a page number, a cursor or a link to the next page. |
-| One answer with a list | One request answers with every entry, small enough to read whole. |
+| Pages of an API | The API returns its entries one page at a time: a page number, a cursor or a link to the next page. |
+| One response with a list | One request returns every entry, in a response small enough to read whole. |
 | One large file | An export or a bulk file: one JSON array of any size, read as a stream. |
 | A web site | Pages and documents of a site, found from its sitemaps and its links. |
-| A job to wait for, or a login first | The source wants a request that starts an export, a wait, or a login in a browser. |
-| From an API document | You have the OpenAPI or OData document of the API, and dc drafts the text. |
+| An asynchronous job, or a login first | The source requires a request that starts an export, a wait, or a login in a browser. |
+| From an API document | You have the OpenAPI or OData document of the API, and dc drafts the specification. |
 
-The first four open the workbench with steps on the left. A step asks one thing (the source, the request, the entries,
-the next page, what to store) and writes it into the text in the middle. The text is the specification: once you
-change it by hand, the steps stop writing it, until you ask for the text of the steps again. The last two ways start
-from a text: a worked example for a job or a login, a draft for an API document
+The first four open the workbench with steps on the left. A step asks for one thing (the source, the request, the
+entries, the next page, what to store) and writes it into the source text in the middle. The source text is the
+specification: once you edit it manually, the steps stop writing it, until you ask the steps to generate it again.
+The last two ways start from an existing text: a worked example for a job or a login, a draft for an API document
 ([Drafting from an API document](drafts.md)).
 
-The right side of the workbench is the evidence, in four tabs:
+The right side of the workbench shows feedback on the specification, in four tabs:
 
-- **Problems** is what the server's check says of the text. The workbench sends the text to
+- **Problems** shows the server's validation result. The workbench sends the source text to
   `POST /specifications/validate` shortly after you stop typing and marks each
-  [diagnostic](../glossary.md#diagnostic) at its line and column.
-- **Sample** is a real answer of the source. *Fetch one answer* sends the one request of the function you work on, or
-  the first page of a feed, through `POST /specifications/probe`
-  ([Fetch one answer](rest-api.md#fetch-one-answer)): with the function's login, the host limiter and every guard of
-  a task, once, and nothing is stored. The answer is shown as a tree. In a step that chooses something in the answer
-  (the entries, what tells them apart, the next page), click the place in the tree and the step writes its query. You
-  can also paste an answer you already have. A crawl, a journey and a connector send more than one request, so one
-  answer cannot be fetched for them: start a task with a small `limit` and read the topic in Content.
-- **Try a page** runs the function's steps on a sample with `POST /specifications/dry-run`
+  [diagnostic](../glossary.md#diagnostic), an error or a warning, at its line and column.
+- **Sample** shows a real response from the source. *Fetch one response* sends the one request of the function you are
+  editing, or the first page of a feed, through `POST /specifications/probe`
+  ([Fetch one response](rest-api.md#fetch-one-response)): with the function's login, the host limiter and every guard of
+  a task, once, and nothing is stored. The response is shown as a tree. In a step that selects something in the
+  response (the entries, their unique key, the next page), click the node in the tree and the step writes its query.
+  You can also paste a response you already have. A crawl, a journey and a connector send more than one request, so dc
+  cannot fetch a single response for them: start a task with a small `limit` and read the topic in Content.
+- **Dry run** runs the function's steps on a sample with `POST /specifications/dry-run`
   ([Try one page with a dry run](specifications.md#try-one-page-with-a-dry-run)). Nothing is sent and nothing is
-  stored. It shows the request dc would make, each [position](../glossary.md#position) the page gives with what it
-  would store, and the next page.
-- **Run** starts a task from the text with its task settings (`limit`, `read-ahead`, `debug`, and `previous` for a
-  crawl) and a value for each `parameter` of the text.
+  stored. It shows the request dc would send, each [position](../glossary.md#position), an entry's identifier, on the
+  page with what it would store, and the next page.
+- **Run** starts a task from the specification with its task settings (`limit`, `read-ahead`, `debug`, and `previous`
+  for a crawl) and a value for each `parameter` of the specification.
 
-So a specification is built a step at a time: fetch one answer, choose the entries in it, try the page, then fetch the
-next page with the value the trial gave. *Format* writes the text in the language's layout
-(`POST /specifications/format`). *Save* keeps it on the server under a name.
+You therefore build a specification one step at a time: fetch one response, choose its entries, dry run the page, then
+fetch the next page with the value the dry run returned. *Format* reformats the source text in the language's layout
+(`POST /specifications/format`). *Save* stores it on the server under a name.
 
-### Keep and run stored specifications
+### Manage stored specifications
 
-A server with `data.collector.specifications.directory` set keeps specifications as files
-([Stored specifications](rest-api.md#stored-specifications)); the local stack sets it. Specifications lists them by
-name. Choosing one shows what it does, read from its text: how it reads the source, its functions, the parameters a
-task may give, the topic it writes to. From there you open it in the workbench, download it or delete it.
+A server with `data.collector.specifications.directory` set stores specifications as files
+([Stored specifications](rest-api.md#stored-specifications)); the local stack sets it. The Specifications screen lists
+them by name. When you select one, it shows what the specification does, read from its text: how it reads the source,
+its functions, the parameters a task may set, the topic it writes to. From there you open it in the workbench, download
+it or delete it.
 
-Saving a specification you opened is conditional: if someone stored another text under the name meanwhile, the server
-refuses the save and the workbench says so, so no one's text is overwritten without being seen. A server that stores
-no specifications says which key its operator sets, and the workbench offers a download instead.
+Saving a specification you opened is conditional: if someone else saved a different version under the name meanwhile,
+the server refuses the save and the workbench reports it, so no one's changes are overwritten unnoticed. A server
+without specification storage names the configuration key its operator must set, and the workbench offers a download
+instead.
 
-### Read what a topic holds
+### Browse a topic
 
-Content lists the server's topics and marks the ones a task writes to now. Choosing a topic shows its stream, oldest
-first or from a time you give, a part at a time (`GET /topics/<topic>/messages`,
-[Topics](rest-api.md#topics)). Each position lists what it holds with its type and size; choosing one shows the
-content: JSON and XML as a tree, other text as text, and anything else by its first bytes with a download. The page
-topic, where dc keeps what a task needs to resume, is shown beside the stream.
+The Content screen lists the server's topics and marks the ones a task is writing to. When you select a topic, it shows
+its stream, oldest first or from a time you enter, one batch at a time (`GET /topics/<topic>/messages`,
+[Topics](rest-api.md#topics)). Each position lists its contents with their type and size. When you select one, it shows
+the content: JSON and XML as a tree, other text as text, and anything else as its first bytes with a download. The page
+topic, where dc stores what a task needs to resume, is shown beside the stream.
 
-Three things decide what you see:
+Three things determine what you see:
 
-- While a task runs, an entry shows once the storage has written it out, which in the local stack takes up to a
-  minute.
+- While a task runs, an entry appears once the storage has flushed it, which in the local stack takes up to a minute.
 - A server that keeps its topics in memory (`rawdata.client.provider=memory`, the image's default) has nothing to
   read.
-- A server that stores its content encrypted lists the positions and their sizes and gives no content, unless its
-  operator sets `data.collector.content.browse.encrypted=true`. The same rule holds for *Fetch one answer*.
+- A server that encrypts its stored content lists the positions and their sizes and returns no content, unless its
+  operator sets `data.collector.content.browse.encrypted=true`. The same rule applies to *Fetch one response*.
 
-### Watch tasks, hosts and the server
+### Monitor tasks, hosts and the server
 
-The UI polls the server's REST API rather than holding a push connection. Tasks shows the running tasks with their
-durations and the last 25 that ended, a failed one with its cause; the history is the server's and is lost when it
-restarts. While a task runs, Hosts polls `GET /limits` every second, so a short pause after a `429` and a block show
-as they happen ([Rate limits per host](limits.md)). When the server uses a shared store such as PostgreSQL, Hosts
-also shows instance counts, shares, allotments and fallback warnings.
+The UI polls the server's REST API rather than holding a push connection. The Tasks screen shows the running tasks with
+their durations and the last 25 that ended, a failed one with its cause. The server keeps the history, which is lost
+when it restarts. While a task runs, the Hosts screen polls `GET /limits` every second, so a short pause after a `429`
+and a block appear as they happen ([Rate limits per host](limits.md)). When the server uses a shared store such as
+PostgreSQL, the screen also shows instance counts, shares, allotments and fallback warnings.
 
-Server shows the health sections, the modules, the store of host state and the names of the credential bindings, never
-a value. Its *Topic maintenance* runs an integrity check and a recovery
+The Server screen shows the health sections, the modules, the host state store and the names of the credential
+bindings, never a value. Its *Topic maintenance* runs an integrity check and a recovery
 ([Integrity check and recovery](operations.md#integrity-check-and-recovery)).
 
-An action that changes the server's state asks first in a dialog that names its target: stopping a task, clearing a
-host's block or budget hold, deleting a stored specification, and starting a recovery. Before an integrity check, the
-UI warns that checking the server's dumped topic stops file dumping until the server restarts.
+An action that changes the server's state first asks for confirmation in a dialog that names its target: stopping a
+task, clearing a host's block or budget hold, deleting a stored specification, and starting a recovery. Before an
+integrity check, the UI warns that checking the server's dumped topic stops file dumping until the server restarts.
 
-Not finished: the workbench reads the functions and parameters of a text with a reader of its own, which can differ
-from the server's in a text with errors; the server's check in Problems is the one that decides.
+Not finished: the workbench parses the functions and parameters of a specification with its own parser, which can
+differ from the server's for a specification with errors. The server's validation in Problems is authoritative.
 
 ### AI Assistant (optional sidecar)
 
@@ -178,25 +185,25 @@ just up acme ui ai
 ```
 
 The `ai` setup starts a Node sidecar (`ui/ai-assistant/`, powered by `@descoped/llm-client`) behind nginx under `/ai/`
-on the same origin. When the sidecar is not started, the UI hides all AI controls cleanly without errors.
+on the same origin. When the sidecar is not started, the UI hides all AI controls without errors.
 
-- **Grounded on the dc plugin skills & live server:** embeds the full `specify` (DCL) skill from `claude-plugin/dc`
-  (plus `composing`, `run`, `operate`, and `start` on demand), reads `/language` and `/language/<feature>/<version>`
-  from the running server, validates every specification via `POST /specifications/validate`, formats with
-  `POST /specifications/format`, drafts from an uploaded API document with `POST /specifications/draft`, and runs
-  `POST /specifications/dry-run` on sample answers.
+- **Grounded on the dc plugin skills and the live server:** embeds the full `specify` (DCL) skill from
+  `claude-plugin/dc` (plus `composing`, `run`, `operate`, and `start` on demand), reads `/language` and
+  `/language/<feature>/<version>` from the running server, validates every specification through
+  `POST /specifications/validate`, formats with `POST /specifications/format`, drafts from an uploaded API document
+  with `POST /specifications/draft`, and runs `POST /specifications/dry-run` on sample responses.
 - **Live workbench control:** docks beside the workbench on desktop (`Cmd+Shift+I` / `Ctrl+Shift+I`) so you can watch
-  and edit alongside it. The assistant can read the state of the UI (the route, the text, the cursor and selection,
-  the diagnostics, the trial of a page and the task settings), write a checked specification into the editor (undone
-  with `Cmd+Z` / `Ctrl+Z`, or with *Undo edit* and *View diff* in the chat), jump to a line, load a worked example,
-  try a page, set the task settings, move between the screens, and list, open and save stored specifications. It
-  saves under a new name, or the specification that is open; it never replaces another stored text. It also opens
-  from a failing diagnostic (*Fix with AI*), a failed trial of a page (*Fix queries with AI*), a failed task
-  (*Diagnose with AI*) and a restricted host (*Explain with AI*).
-- **Safety boundary & secret isolation:** LLM API keys stay strictly inside the sidecar (never in the browser, never in
-  `dc` Java), every `/ai/*` request verifies the operator's `dc` bearer token via `GET /ping`, chat history stays in
-  memory only, and the assistant sends nothing to a source by itself: it proposes a task or a fetch of one answer,
-  and your click on the proposal is what sends it. Destructive server actions (stopping a task, clearing a host
+  and edit alongside it. The assistant can read the state of the UI (the route, the source text, the cursor and
+  selection, the diagnostics, the dry run of a page and the task settings), write a validated specification into the
+  editor (undone with `Cmd+Z` / `Ctrl+Z`, or with *Undo edit* and *View diff* in the chat), jump to a line, load a
+  worked example, run a dry run, set the task settings, navigate between the screens, and list, open and save stored
+  specifications. It saves under a new name, or the specification that is open. It never replaces another stored text.
+  It also opens from a failing diagnostic (*Fix with AI*), a failed dry run of a page (*Fix queries with AI*), a
+  failed task (*Diagnose with AI*) and a restricted host (*Explain with AI*).
+- **Safety boundary and secret isolation:** LLM API keys stay only inside the sidecar (never in the browser, never in
+  `dc` Java), every `/ai/*` request verifies the operator's `dc` bearer token through `GET /ping`, chat history stays
+  in memory only, and the assistant sends nothing to a source on its own: it proposes a task or a fetch of one
+  response, and your click on the proposal sends it. Destructive server actions (stopping a task, clearing a host
   block, recovering a topic) always remain behind dc's named confirmation dialogs.
 
 ## Security guarantees
@@ -206,14 +213,14 @@ The operator UI enforces dc's security boundaries in the browser and the reverse
 - **Same origin, no CORS:** nginx serves the UI under `/ui/` and proxies the API on the same origin without adding CORS
   headers.
 - **Strict Content-Security-Policy:** nginx sends `default-src 'self'` and `script-src 'self'` with no
-  `'unsafe-inline'` for scripts, no `'unsafe-eval'` and no WebAssembly. Fonts, editor workers and grammars bundle
+  `'unsafe-inline'` for scripts, no `'unsafe-eval'` and no WebAssembly. Fonts, editor workers and grammars are bundled
   locally, so the UI makes zero requests to external origins and sends no analytics.
 - **No secret values:** apart from the bearer token you type on Connect, the UI never asks for or shows a secret value.
   Configuration entries on Server display `****` as returned by dc, credential bindings list bound names only, and the
   build excludes `acme-client-secret`.
-- **Plain-text content rendering:** collected content, a source's answer, dry-run `stored` text, manifests, failure
-  causes and thread dumps render as text, never as HTML. The server gives the content of a topic only as a download
-  type, so a source's HTML never runs on the UI's origin.
+- **Plain-text content rendering:** collected content, a source's response, dry-run `stored` text, manifests, failure
+  causes and thread dumps render as text, never as HTML. The server returns the content of a topic only with a download
+  content type, so a source's HTML never runs on the UI's origin.
 - **No specification storage:** specification text stays in memory and is never written to `localStorage` or
   `sessionStorage`.
 
@@ -242,6 +249,6 @@ pnpm build
 ```
 
 With `just up acme ui` running, run the Playwright end-to-end suite with `pnpm test:e2e`. Before every dev, test and
-build command, `ui/scripts/sync-assets.mjs` reads the Acme specifications and saved answers from
+build command, `ui/scripts/sync-assets.mjs` reads the Acme specifications and saved responses from
 `examples/compose/acme/` (excluding `acme-client-secret`) and the TextMate grammars from `docs/language/` and
 `plugins/*/docs/` into the gitignored `ui/src/generated/` folder so nothing is committed twice.

@@ -291,11 +291,11 @@ export function buildToolDefinitions(
     {
       name: 'propose_fetch_sample',
       description:
-        'Propose that the operator fetches one real answer of a request function, or of a feed\'s first page, from its source. Nothing is sent until the operator confirms with one click. dc then sends the one request of the text in the editor as a task would (secrets only to their bound origins, the function\'s login, the host limiter, the address guard), once, runs no step and stores nothing. The answer becomes the newest sample of the workbench: read it with ui_read_state and try a page on it with ui_dry_run. A crawl, a journey and a connector\'s function cannot be fetched this way: propose a test run with a small limit instead.',
+        'Propose that the operator fetches one real response of a request function, or of a feed\'s first page, from its source. Nothing is sent until the operator confirms with one click. dc then sends the one request of the text in the editor as a task would (secrets only to their bound origins, the function\'s login, the host limiter, the address guard), once, runs no step and stores nothing. The answer becomes the newest sample of the workbench: read it with ui_read_state and try a page on it with ui_dry_run. A crawl, a journey and a connector\'s function cannot be fetched this way: propose a test run with a small limit instead.',
       input_schema: strictSchema({
         function_name: { type: 'string', description: 'Id of the function whose request is sent' },
         arguments_json: { ...NULLABLE_STR, description: 'Optional JSON object string of the function\'s arguments or a feed\'s paging value, or null' },
-        reason: { type: 'string', description: 'One plain sentence on what the answer is needed for, shown to the operator beside the button' },
+        reason: { type: 'string', description: 'One plain sentence on what the response is needed for, shown to the operator beside the button' },
       }),
     },
   ]
@@ -361,7 +361,7 @@ export function buildToolDefinitions(
       {
         name: 'ui_load_example',
         description:
-          'Load one of the bundled Acme gallery specifications (along with its paired saved answers and default dry-run arguments) directly into the Operator UI Editor.',
+          'Load one of the bundled Acme gallery specifications (along with its paired saved responses and default dry-run arguments) directly into the Operator UI Editor.',
         input_schema: strictSchema({
           name: { type: 'string', description: 'Acme example id or filename, e.g. acme-orders, acme-slow, acme-orders-oauth, acme-site-crawl' },
         }),
@@ -382,10 +382,10 @@ export function buildToolDefinitions(
       {
         name: 'ui_dry_run',
         description:
-          'Open the Dry Run tab in the Operator UI Editor, configure function, saved answer or custom response/arguments/parameters, and execute Dry Run live inside the UI so the operator sees the full result.',
+          'Open the Dry Run tab in the Operator UI Editor, configure function, saved response or custom response/arguments/parameters, and execute Dry Run live inside the UI so the operator sees the full result.',
         input_schema: strictSchema({
           function_name: { ...NULLABLE_STR, description: 'Target function name, or null to keep default/first function' },
-          saved_answer_id: { ...NULLABLE_STR, description: 'Optional paired Acme saved answer id or label substring, or null' },
+          saved_answer_id: { ...NULLABLE_STR, description: 'Optional paired Acme saved response id or label substring, or null' },
           status: { ...NULLABLE_INT, description: 'Optional HTTP status code override (e.g. 200), or null' },
           headers_json: { ...NULLABLE_STR, description: 'Optional JSON object string of response headers, or null' },
           body: { ...NULLABLE_STR, description: 'Optional decoded UTF-8 response body text, or null' },
@@ -729,15 +729,15 @@ export async function dispatchToolCall(
           kind: 'action',
           payload: {
             action: 'confirm_fetch_sample',
-            label: `Fetch one answer of ${fnName}`,
-            reason: strArg(input, 'reason') ?? `One answer of ${fnName} to build the next step on.`,
+            label: `Fetch one response of ${fnName}`,
+            reason: strArg(input, 'reason') ?? `One response of ${fnName} to build the next step on.`,
             target: fnName,
             ...(args && Object.keys(args).length > 0 ? { arguments: args } : {}),
           },
         })
         return {
           ok: true,
-          summary: `Proposed fetching one answer of '${fnName}' (awaiting 1-click confirmation)`,
+          summary: `Proposed fetching one response of '${fnName}' (awaiting 1-click confirmation)`,
           output: JSON.stringify({ proposed: true, awaitingOperatorConfirmation: true, functionName: fnName }),
         }
       }

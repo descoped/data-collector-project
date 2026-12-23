@@ -7,6 +7,11 @@ import githubDarkHighContrast from 'shiki/themes/github-dark-high-contrast.mjs'
 import githubLightHighContrast from 'shiki/themes/github-light-high-contrast.mjs'
 import { DC_GRAMMAR, PLUGIN_GRAMMARS } from '@/generated/grammars'
 
+/** The light theme's line numbers are 3.2:1 on white, below the 4.5:1 of WCAG AA. */
+function readableLineNumbers(theme: typeof githubLightHighContrast): typeof githubLightHighContrast {
+  return { ...theme, colors: { ...theme.colors, 'editorLineNumber.foreground': '#616b74' } }
+}
+
 export const LIGHT_THEME_ID = 'github-light-high-contrast'
 export const DARK_THEME_ID = 'github-dark-high-contrast'
 
@@ -44,7 +49,7 @@ export function ensureDcLanguageRegistered(): Promise<HighlighterCore> {
     }
 
     const highlighter = await createHighlighterCore({
-      themes: [githubLightHighContrast, githubDarkHighContrast],
+      themes: [readableLineNumbers(githubLightHighContrast), githubDarkHighContrast],
       langs: [
         DC_GRAMMAR as never,
         ...PLUGIN_GRAMMARS.map((plugin) => plugin.grammar as never),

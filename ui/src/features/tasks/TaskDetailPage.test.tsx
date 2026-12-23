@@ -162,6 +162,6 @@ describe('TaskDetailPage (FR-04, FR-05, FR-06, FR-27, FR-36)', () => {
     renderWithQuery(<TaskDetailPage taskId={taskId} />)
 
     expect(await screen.findByRole('heading', { name: 'Task not found' })).toBeInTheDocument()
-    expect(screen.getByText(/The server keeps history only until it restarts/i)).toBeInTheDocument()
+    expect(screen.getByText(/The server retains history only until it restarts/i)).toBeInTheDocument()
   })
 })

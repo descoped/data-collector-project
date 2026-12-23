@@ -41,7 +41,7 @@ export function SharedStoreSection({ host, elapsedMs }: SharedStoreSectionProps)
           <div className="space-y-0.5">
             <p className="font-semibold">Fallback share active</p>
             <p className="text-xs text-amber-900 dark:text-amber-200">
-              The shared store cannot be reached. dc is holding this host to the safe share until the store recovers.
+              The shared store cannot be reached. dc limits this host to the safe share until the store recovers.
             </p>
           </div>
         </div>
@@ -56,7 +56,7 @@ export function SharedStoreSection({ host, elapsedMs }: SharedStoreSectionProps)
           <div className="space-y-0.5">
             <p className="font-semibold">Shared store could not be read</p>
             <p className="text-xs text-amber-900 dark:text-amber-200">
-              Showing what this instance holds locally; shared budget counts are unavailable until the next successful
+              Showing this instance’s local state; shared budget counts are unavailable until the next successful
               read.
             </p>
           </div>

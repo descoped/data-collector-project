@@ -162,7 +162,7 @@ describe('tool results of format, draft and a proposed fetch', () => {
         kind: 'action',
         payload: {
           action: 'confirm_fetch_sample',
-          label: 'Fetch one answer of list',
+          label: 'Fetch one response of list',
           reason: 'To see the entries of a page.',
           target: 'list',
           arguments: { page: 2 },

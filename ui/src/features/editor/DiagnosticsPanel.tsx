@@ -36,7 +36,7 @@ export function DiagnosticsPanel({ state, onJump, panelRef, onFixWithAi }: Diagn
       className="space-y-3 rounded-lg border border-border bg-card p-4 focus-visible:outline-2 focus-visible:outline-ring"
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="text-sm font-semibold">Check result</h2>
+        <h2 className="text-sm font-semibold">Validation result</h2>
         <div className="flex flex-wrap items-center gap-2">
           {onFixWithAi && state.status === 'invalid' ? (
             <Button type="button" variant="outline" size="sm" className="h-7 px-2 text-xs" onClick={onFixWithAi}>
@@ -45,7 +45,7 @@ export function DiagnosticsPanel({ state, onJump, panelRef, onFixWithAi }: Diagn
             </Button>
           ) : null}
           {state.status === 'checking' ? (
-            <StatusBadge tone="running" label="Checking" />
+            <StatusBadge tone="running" label="Validating" />
           ) : state.status === 'valid' ? (
             <StatusBadge tone="success" label="Valid" />
           ) : state.status === 'valid-with-warnings' ? (
@@ -53,18 +53,18 @@ export function DiagnosticsPanel({ state, onJump, panelRef, onFixWithAi }: Diagn
           ) : state.status === 'invalid' ? (
             <StatusBadge tone="danger" label="Invalid" />
           ) : state.status === 'error' ? (
-            <StatusBadge tone="danger" label="Check failed" />
+            <StatusBadge tone="danger" label="Validation request failed" />
           ) : (
-            <StatusBadge tone="neutral" label="Not checked yet" />
+            <StatusBadge tone="neutral" label="Not validated yet" />
           )}
         </div>
       </div>
 
       {state.status === 'error' ? (
-        <StatePanel variant="error" title="Could not check specification" description={state.message} />
+        <StatePanel variant="error" title="Could not validate the specification" description={state.message} />
       ) : state.status === 'idle' ? (
         <p className="text-sm text-muted-foreground">
-          Paste a specification or pick one from the Acme gallery. Validation runs after 1 second without typing, or press Check.
+          Paste a specification or open a worked example on Author. Validation runs shortly after you stop typing.
         </p>
       ) : state.status === 'valid' && diagnostics.length === 0 ? (
         <div role="status" className="flex items-center gap-2 text-sm text-emerald-900 dark:text-emerald-200">
@@ -78,7 +78,7 @@ export function DiagnosticsPanel({ state, onJump, panelRef, onFixWithAi }: Diagn
               role="note"
               className="rounded-md border border-amber-700/30 bg-amber-50 px-3 py-2 text-xs text-amber-950 dark:border-amber-400/30 dark:bg-amber-950/40 dark:text-amber-100"
             >
-              A query error&apos;s place is approximate; check the query on the marked line.
+              A query error&apos;s location is approximate. Check the query on the marked line.
             </p>
           ) : null}
 
@@ -114,7 +114,7 @@ export function DiagnosticsPanel({ state, onJump, panelRef, onFixWithAi }: Diagn
                       ) : null}
 
                       {approx ? (
-                        <span className="text-xs text-amber-900 dark:text-amber-300">(approximate place)</span>
+                        <span className="text-xs text-amber-900 dark:text-amber-300">(approximate location)</span>
                       ) : null}
                     </div>
 

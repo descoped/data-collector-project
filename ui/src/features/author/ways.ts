@@ -23,15 +23,15 @@ export const WAYS: Way[] = [
   {
     id: 'pages',
     title: 'Pages of an API',
-    when: 'The API gives its entries a page at a time: a page number, a cursor or a link to the next page.',
+    when: 'The API returns its entries one page at a time: a page number, a cursor or a link to the next page.',
     sketch: ['feed  page 1 → page 2 → …', 'each entry of a page is a position'],
     guided: true,
   },
   {
     id: 'list',
-    title: 'One answer with a list',
-    when: 'One request answers with every entry, small enough to read whole.',
-    sketch: ['get   one answer', 'each entry of its list is a position'],
+    title: 'One response with a list',
+    when: 'One request returns every entry, in a response small enough to read whole.',
+    sketch: ['get   one response', 'each entry of its list is a position'],
     guided: true,
   },
   {
@@ -50,15 +50,15 @@ export const WAYS: Way[] = [
   },
   {
     id: 'job',
-    title: 'A job to wait for, or a login first',
-    when: 'The source wants a request that starts an export, a wait until it is done, or a login in a browser.',
-    sketch: ['journey post → wait → fetch', 'then the entries of what it gave'],
+    title: 'An asynchronous job, or a login first',
+    when: 'The source requires a request that starts an export and a wait until it completes, or a login in a browser.',
+    sketch: ['journey post → wait → fetch', 'then the entries of the result'],
     guided: false,
   },
   {
     id: 'document',
     title: 'From an API document',
-    when: 'You have the OpenAPI or OData document of the API. dc drafts the text and says what the document leaves open.',
+    when: 'You have the OpenAPI or OData document of the API. dc drafts the specification and reports what the document leaves open.',
     sketch: ['OpenAPI, OData $metadata', 'a draft with notes to review'],
     guided: false,
   },
@@ -95,23 +95,23 @@ export interface GuideField {
 const SOURCE_STEP: GuideStep = {
   id: 'source',
   title: 'The source',
-  ask: 'Where the source is, what the collection is called, and how dc proves who it is.',
+  ask: 'The source URL, the name of the collection, and how dc authenticates.',
   proof: 'text',
   fields: [
-    { name: 'source', label: 'Address of the source', kind: 'text', placeholder: 'https://api.example.com' },
+    { name: 'source', label: 'Source URL', kind: 'text', placeholder: 'https://api.example.com' },
     {
       name: 'id',
       label: 'Name of the specification',
       kind: 'text',
-      help: 'A name of letters and digits. A task is known by it.',
+      help: 'Letters and digits. It identifies the task.',
       placeholder: 'AcmeOrders',
     },
-    { name: 'title', label: 'What it collects, in a sentence', kind: 'text', placeholder: 'The orders of the Acme API' },
+    { name: 'title', label: 'Description, in one sentence', kind: 'text', placeholder: 'The orders of the Acme API' },
     {
       name: 'topic',
       label: 'Topic',
       kind: 'text',
-      help: 'The stream the entries are published on.',
+      help: 'The stream the entries are published to.',
       placeholder: 'acme-orders',
     },
     {
@@ -119,7 +119,7 @@ const SOURCE_STEP: GuideStep = {
       label: 'Secret that holds a bearer token',
       kind: 'text',
       optional: true,
-      help: 'The name of a secret, never its value. Leave empty for a source that asks for none. The operator binds the secret to the source.',
+      help: 'The name of a secret, never its value. Leave empty if the source requires none. The operator binds the secret to the source.',
       placeholder: 'acme.token',
     },
   ],
@@ -128,15 +128,15 @@ const SOURCE_STEP: GuideStep = {
 const ITEMS_FIELDS: GuideField[] = [
   {
     name: 'itemsQuery',
-    label: 'The entries of the answer',
+    label: 'Entries in the response',
     kind: 'query',
-    help: 'A jq query that gives each entry. Choose the list in the sample.',
+    help: 'A jq query that returns each entry. Choose the list in the sample.',
     placeholder: '.orders[]',
     pick: 'list',
   },
   {
     name: 'keyQuery',
-    label: 'What tells one entry from another',
+    label: 'Unique key of an entry',
     kind: 'query',
     help: 'A jq query on one entry. Its value is the entry’s position in the stream: an id, or an id with a version.',
     placeholder: '.id',
@@ -153,7 +153,7 @@ const ITEMS_FIELDS: GuideField[] = [
 const DETAIL_STEP: GuideStep = {
   id: 'detail',
   title: 'More of each entry',
-  ask: 'Whether each entry needs a request of its own, such as its customer or its lines.',
+  ask: 'Whether each entry needs a separate request, such as for its customer or its lines.',
   proof: 'page',
   fields: [
     { name: 'detail', label: 'Fetch a document for each entry', kind: 'switch' },
@@ -166,7 +166,7 @@ const DETAIL_STEP: GuideStep = {
     },
     {
       name: 'detailPath',
-      label: 'Its address, with ${id} where the value goes',
+      label: 'Its path, with ${id} where the value goes',
       kind: 'text',
       placeholder: '/customers/${id}',
       when: { field: 'detail', is: true },
@@ -188,18 +188,18 @@ export const GUIDES: Record<string, GuideStep[]> = {
     {
       id: 'request',
       title: 'The first page',
-      ask: 'The address that lists the entries, and how the source tells one page from the next.',
+      ask: 'The path that lists the entries, and how the source paginates.',
       proof: 'sample',
       fields: [
         { name: 'name', label: 'Name of the list', kind: 'text', placeholder: 'orders' },
-        { name: 'path', label: 'Address of the list', kind: 'text', placeholder: '/orders' },
+        { name: 'path', label: 'Path of the list', kind: 'text', placeholder: '/orders' },
         {
           name: 'paging',
-          label: 'How the source pages',
+          label: 'Pagination',
           kind: 'choice',
           choices: [
             { value: 'page', label: 'A page number' },
-            { value: 'cursor', label: 'A cursor from the answer' },
+            { value: 'cursor', label: 'A cursor from the response' },
             { value: 'link', label: 'A link to the next page' },
           ],
         },
@@ -228,21 +228,21 @@ export const GUIDES: Record<string, GuideStep[]> = {
     {
       id: 'items',
       title: 'The entries of a page',
-      ask: 'Which part of the answer is the entries, and what makes each one its own.',
+      ask: 'Which part of the response holds the entries, and the unique key of each.',
       proof: 'page',
       fields: ITEMS_FIELDS,
     },
     {
       id: 'next',
       title: 'The next page',
-      ask: 'Where a page says what the next one is. The feed ends when this gives nothing.',
+      ask: 'Where a page specifies the next one. The feed ends when this returns nothing.',
       proof: 'page',
       fields: [
         {
           name: 'nextQuery',
-          label: 'The next page, read from the answer',
+          label: 'The next page, read from the response',
           kind: 'query',
-          help: 'A jq query on the page. A page number the source does not give is the page it gave plus one.',
+          help: 'A jq query on the page. If the source returns no next page number, use the current one plus one.',
           placeholder: '.nextPage',
           pick: 'page-value',
         },
@@ -250,7 +250,7 @@ export const GUIDES: Record<string, GuideStep[]> = {
           name: 'nextPlusOne',
           label: 'Add one to it',
           kind: 'switch',
-          help: 'For a source that gives the page it answered, not the next.',
+          help: 'For a source that returns the current page number, not the next.',
           when: { field: 'paging', is: 'page' },
         },
       ],
@@ -262,17 +262,17 @@ export const GUIDES: Record<string, GuideStep[]> = {
     {
       id: 'request',
       title: 'The request',
-      ask: 'The address that answers with the list.',
+      ask: 'The path that returns the list.',
       proof: 'sample',
       fields: [
         { name: 'name', label: 'Name of the list', kind: 'text', placeholder: 'reports' },
-        { name: 'path', label: 'Address of the list', kind: 'text', placeholder: '/reports' },
+        { name: 'path', label: 'Path of the list', kind: 'text', placeholder: '/reports' },
       ],
     },
     {
       id: 'items',
       title: 'The entries',
-      ask: 'Which part of the answer is the entries, and what makes each one its own.',
+      ask: 'Which part of the response holds the entries, and the unique key of each.',
       proof: 'page',
       fields: ITEMS_FIELDS,
     },
@@ -283,17 +283,17 @@ export const GUIDES: Record<string, GuideStep[]> = {
     {
       id: 'request',
       title: 'The file',
-      ask: 'The address of the file. dc reads it as a stream, so its size does not matter.',
+      ask: 'The path of the file. dc reads it as a stream, so its size does not matter.',
       proof: 'sample',
       fields: [
         { name: 'name', label: 'Name of the file’s entries', kind: 'text', placeholder: 'orders' },
-        { name: 'path', label: 'Address of the file', kind: 'text', placeholder: '/exports/orders.json' },
+        { name: 'path', label: 'Path of the file', kind: 'text', placeholder: '/exports/orders.json' },
       ],
     },
     {
       id: 'items',
       title: 'The entries',
-      ask: 'Each element of the file’s array is an entry. Say what makes each one its own.',
+      ask: 'Each element of the file’s array is an entry. Specify the unique key of each.',
       proof: 'page',
       fields: ITEMS_FIELDS.filter((field) => field.name !== 'itemsQuery'),
     },
@@ -301,19 +301,19 @@ export const GUIDES: Record<string, GuideStep[]> = {
   site: [
     {
       ...SOURCE_STEP,
-      ask: 'The site, what the collection is called, and the topic its pages go to.',
+      ask: 'The site, the name of the collection, and the topic its pages are published to.',
       fields: SOURCE_STEP.fields.filter((field) => field.name !== 'tokenSecret'),
     },
     {
       id: 'scope',
-      title: 'Where the crawl may go',
-      ask: 'Where it starts and the part of the site it keeps to.',
+      title: 'Crawl scope',
+      ask: 'Where the crawl starts and the part of the site it is limited to.',
       proof: 'text',
       fields: [
-        { name: 'startPath', label: 'Where it starts', kind: 'text', placeholder: '/' },
+        { name: 'startPath', label: 'Start path', kind: 'text', placeholder: '/' },
         {
           name: 'within',
-          label: 'The part of the site it keeps to',
+          label: 'Limit the crawl to',
           kind: 'text',
           help: 'A path. A URL outside it is never fetched.',
           placeholder: '/',
@@ -322,7 +322,7 @@ export const GUIDES: Record<string, GuideStep[]> = {
     },
     {
       id: 'discovery',
-      title: 'How it finds pages',
+      title: 'Page discovery',
       ask: 'From the sitemaps the site publishes, from the links of its pages, or both.',
       proof: 'page',
       fields: [

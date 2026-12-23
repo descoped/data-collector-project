@@ -32,14 +32,14 @@ interface NavItem {
 /** What dc is for: write a specification, keep it, read what it collected. */
 const WORK: NavItem[] = [
   { to: '/', label: 'Author', hint: 'Write a specification step by step', icon: PenLine, exact: true },
-  { to: '/specifications', label: 'Specifications', hint: 'The texts the server stores', icon: FileText },
-  { to: '/content', label: 'Content', hint: 'What the topics hold', icon: Layers },
+  { to: '/specifications', label: 'Specifications', hint: 'Stored specifications', icon: FileText },
+  { to: '/content', label: 'Content', hint: 'What the topics contain', icon: Layers },
 ]
 
 /** Running it. */
 const OPERATE: NavItem[] = [
-  { to: '/tasks', label: 'Tasks', hint: 'The runs of specifications, now and before', icon: PlayCircle },
-  { to: '/hosts', label: 'Hosts', hint: 'How dc holds back for each host', icon: Gauge },
+  { to: '/tasks', label: 'Tasks', hint: 'Running and ended tasks', icon: PlayCircle },
+  { to: '/hosts', label: 'Hosts', hint: 'Rate limits per host', icon: Gauge },
   { to: '/server', label: 'Server', hint: 'Health and maintenance', icon: Server },
 ]
 
@@ -182,7 +182,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         {aiReachable ? (
           <button
             type="button"
-            onClick={() => aiStore.toggleOpen()}
+            onClick={() => {
+              // on a narrow screen the rail is in the navigation sheet, which would stay over the drawer
+              onNavigate?.()
+              aiStore.toggleOpen()
+            }}
             className="flex items-center gap-2.5 rounded-md px-3 py-1.5 text-left text-ink-muted hover:bg-sunken hover:text-ink"
           >
             <Sparkles className="h-4 w-4 text-teal" aria-hidden="true" />
@@ -253,7 +257,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             </SheetTrigger>
             <SheetContent side="left" className="w-60 px-2">
               <SheetTitle className="sr-only">Navigation</SheetTitle>
-              <SheetDescription className="sr-only">The areas of dc</SheetDescription>
+              <SheetDescription className="sr-only">The screens of the operator UI</SheetDescription>
               {rail(() => setMobileOpen(false))}
             </SheetContent>
           </Sheet>

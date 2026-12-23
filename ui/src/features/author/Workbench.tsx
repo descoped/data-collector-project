@@ -32,9 +32,9 @@ import { firstFunction, GUIDES, storedNameOf, writeText, type GuideStep, type Wa
 type Evidence = 'problems' | 'sample' | 'page' | 'run'
 
 const EVIDENCE: Array<{ id: Evidence; label: string; what: string }> = [
-  { id: 'problems', label: 'Problems', what: 'What the server’s check says of the text' },
-  { id: 'sample', label: 'Sample', what: 'A real answer of the source' },
-  { id: 'page', label: 'Try a page', what: 'What one page would store, with nothing sent' },
+  { id: 'problems', label: 'Problems', what: 'The server’s validation of the specification' },
+  { id: 'sample', label: 'Sample', what: 'A real response from the source' },
+  { id: 'page', label: 'Dry run', what: 'What one page would store, without sending a request' },
   { id: 'run', label: 'Run', what: 'Start the collection' },
 ]
 
@@ -127,7 +127,7 @@ export function Workbench({ validationDebounceMs = 800, forcePlainEditor, show }
         message:
           error instanceof DcApiError
             ? (error.serverMessage ?? error.message)
-            : 'Could not reach the server to check the specification.',
+            : 'Could not reach the server to validate the specification.',
       })
     }
   }, [])
@@ -240,18 +240,18 @@ export function Workbench({ validationDebounceMs = 800, forcePlainEditor, show }
         setNotice({
           tone: 'warn',
           title: `${name} changed on the server since you opened it`,
-          body: 'Open it again from Specifications to see the other text, or save under another name.',
+          body: 'Open it again from Specifications to see the other version, or save under another name.',
         })
       } else if (error instanceof DcApiError && error.kind === 'not-found') {
         setNotice({
           tone: 'warn',
           title: 'This server stores no specifications',
-          body: 'Its operator sets data.collector.specifications.directory. Until then, download the text to keep it.',
+          body: 'Its operator sets data.collector.specifications.directory. Until then, download the specification to keep it.',
         })
       } else {
         setNotice({
           tone: 'danger',
-          title: 'The text was not saved',
+          title: 'The specification was not saved',
           body: error instanceof DcApiError ? (error.serverMessage ?? error.message) : undefined,
         })
       }
@@ -279,12 +279,12 @@ export function Workbench({ validationDebounceMs = 800, forcePlainEditor, show }
         if (answer.text !== draft.text) onText(answer.text)
       } else {
         setEvidence('problems')
-        setNotice({ tone: 'warn', title: 'A text with syntax errors has no layout yet', body: 'Fix what Problems lists first.' })
+        setNotice({ tone: 'warn', title: 'A specification with syntax errors cannot be formatted', body: 'Fix the errors in Problems first.' })
       }
     } catch (error) {
       setNotice({
         tone: 'danger',
-        title: 'The text was not formatted',
+        title: 'The specification was not formatted',
         body: error instanceof DcApiError ? (error.serverMessage ?? error.message) : undefined,
       })
     } finally {
@@ -295,7 +295,7 @@ export function Workbench({ validationDebounceMs = 800, forcePlainEditor, show }
   const empty = !draft.text.trim()
   const checkChip =
     shownValidation.status === 'checking' ? (
-      <Chip>checking</Chip>
+      <Chip>validating</Chip>
     ) : shownValidation.status === 'invalid' ? (
       <Chip tone="danger">
         {errors} {errors === 1 ? 'error' : 'errors'}
@@ -307,11 +307,12 @@ export function Workbench({ validationDebounceMs = 800, forcePlainEditor, show }
     ) : shownValidation.status === 'valid' ? (
       <Chip tone="ok">valid</Chip>
     ) : shownValidation.status === 'error' ? (
-      <Chip tone="danger">not checked</Chip>
+      <Chip tone="danger">not validated</Chip>
     ) : null
 
   return (
-    <div className="flex h-full min-h-0 flex-col">
+    // the columns follow the width the workbench has, which the assistant's drawer takes from, not the window's
+    <div className="@container flex h-full min-h-0 flex-col">
       <header className="flex min-h-12 flex-wrap items-center gap-x-3 gap-y-2 border-b border-line bg-surface px-3 py-1.5">
         <Link
           to="/"
@@ -383,10 +384,10 @@ export function Workbench({ validationDebounceMs = 800, forcePlainEditor, show }
         </div>
       ) : null}
 
-      <div className="grid min-h-0 flex-1 grid-cols-1 overflow-y-auto lg:grid-cols-[16rem_minmax(0,1fr)] lg:overflow-hidden xl:grid-cols-[17rem_minmax(0,1fr)_minmax(22rem,30rem)]">
+      <div className="grid min-h-0 flex-1 grid-cols-1 overflow-y-auto @3xl:grid-cols-[16rem_minmax(0,1fr)] @3xl:overflow-hidden @5xl:grid-cols-[17rem_minmax(0,1fr)_minmax(22rem,30rem)]">
         <aside
           aria-label={guide ? 'Steps' : 'Outline'}
-          className="min-h-0 border-b border-line bg-sunken lg:overflow-y-auto lg:border-b-0 lg:border-r"
+          className="min-h-0 border-b border-line bg-sunken @3xl:overflow-y-auto @3xl:border-b-0 @3xl:border-r"
         >
           {guide ? (
             <GuideSteps
@@ -401,7 +402,7 @@ export function Workbench({ validationDebounceMs = 800, forcePlainEditor, show }
           )}
         </aside>
 
-        <section aria-label="The text" className="h-[26rem] min-h-0 min-w-0 bg-card lg:h-auto">
+        <section aria-label="Specification" className="h-[26rem] min-h-0 min-w-0 bg-card @3xl:h-auto">
           <SpecEditor
             ref={editorRef}
             value={draft.text}
@@ -414,7 +415,7 @@ export function Workbench({ validationDebounceMs = 800, forcePlainEditor, show }
 
         <aside
           aria-label="Evidence"
-          className="flex min-h-0 flex-col border-t border-line bg-background lg:col-span-2 lg:max-h-[45vh] xl:col-span-1 xl:max-h-none xl:border-l xl:border-t-0"
+          className="flex min-h-0 flex-col border-t border-line bg-background @3xl:col-span-2 @3xl:max-h-[45vh] @5xl:col-span-1 @5xl:max-h-none @5xl:border-l @5xl:border-t-0"
         >
           <div role="tablist" aria-label="Evidence" className="flex shrink-0 border-b border-line bg-surface px-2">
             {EVIDENCE.map((tab) => (
@@ -521,7 +522,7 @@ export function Workbench({ validationDebounceMs = 800, forcePlainEditor, show }
           <DialogHeader>
             <DialogTitle>Save on the server</DialogTitle>
             <DialogDescription>
-              The text is kept under this name and can be opened, run and changed by everyone who uses this server.
+              The specification is stored under this name. Everyone who uses this server can open, run and change it.
             </DialogDescription>
           </DialogHeader>
           <form
@@ -543,8 +544,7 @@ export function Workbench({ validationDebounceMs = 800, forcePlainEditor, show }
               aria-describedby="stored-name-rule"
             />
             <p id="stored-name-rule" className="mt-1 text-xs text-ink-faint">
-              Letters, digits, dots, hyphens and underscores, at most 100. A text already stored under the name is
-              replaced.
+              Letters, digits, dots, hyphens and underscores, at most 100. A specification already stored under this name is replaced.
             </p>
             <DialogFooter className="mt-4">
               <Button type="button" variant="outline" onClick={() => setSaveOpen(false)}>

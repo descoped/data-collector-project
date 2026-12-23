@@ -437,7 +437,7 @@ export function AiAssistantDrawer({ health }: AiAssistantDrawerProps) {
         </div>
         <p className="text-xs text-muted-foreground">
           {health.uiBridge !== false
-            ? 'Loaded with the dc DCL plugin skill. Reads and operates the Editor, Dry Run, and navigation live.'
+            ? 'Loaded with the dc DCL plugin skill. Reads and operates the workbench, Dry Run and navigation.'
             : "Grounded on dc's live grammar and validator. Chat stays in memory for this tab only."}
         </p>
 
@@ -508,7 +508,7 @@ export function AiAssistantDrawer({ health }: AiAssistantDrawerProps) {
         ) : aiState.messages.length === 0 ? (
           <div className="space-y-4 py-2">
             <div className="rounded-lg border border-border bg-muted/30 p-3.5 text-sm text-muted-foreground">
-              Ask me to load an Acme example, write or fix a specification directly in the Editor, run Dry Run
+              Ask me to load an Acme example, write or fix a specification directly in the workbench, run Dry Run
               against a sample response, prepare a task run, or diagnose a failed task or blocked host.
             </div>
             <div className="space-y-1.5">

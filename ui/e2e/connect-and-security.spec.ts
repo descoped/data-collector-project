@@ -1,11 +1,17 @@
-import AxeBuilder from '@axe-core/playwright'
 import { expect, test } from '@playwright/test'
-import { DC_DIRECT_URL, UI_BASE_URL, connectThroughUi, readBearerToken } from './fixtures/stack'
+import {
+  DC_DIRECT_URL,
+  HOME_HEADING,
+  UI_BASE_URL,
+  authHeaders,
+  connectThroughUi,
+  expectNoAxeViolations,
+  expectNoSidewaysScroll,
+  readBearerToken,
+} from './fixtures/stack'
 
-test.describe('M0 Connect, Overview, Proxy, CSP & Accessibility', () => {
-  test('proxy serves /ui/, redirects /, sets strict CSP without unsafe-inline scripts, and proxies API paths (FR-47, FR-50)', async ({
-    request,
-  }) => {
+test.describe('Connect, proxy and security headers', () => {
+  test('the proxy serves /ui/, redirects /, sets a strict CSP and passes the API paths to dc', async ({ request }) => {
     const rootRes = await request.get('/', { maxRedirects: 0 })
     expect(rootRes.status()).toBe(302)
     expect(rootRes.headers()['location']).toMatch(/\/ui\/$/)
@@ -19,31 +25,21 @@ test.describe('M0 Connect, Overview, Proxy, CSP & Accessibility', () => {
     expect(csp).not.toContain('unsafe-eval')
     expect(uiRes.headers()['access-control-allow-origin']).toBeUndefined()
 
-    // Reloading any SPA sub-route serves index.html cleanly
+    // reloading a route of the app is answered with the app
     const subRouteRes = await request.get('/ui/tasks')
     expect(subRouteRes.status()).toBe(200)
     expect(await subRouteRes.text()).toContain('<div id="root"></div>')
 
-    // API paths reach dc through the proxy (401 without token, 200 with token)
-    const unauthPing = await request.get('/ping')
-    expect(unauthPing.status()).toBe(401)
-
-    const token = readBearerToken()
-    const authPing = await request.get('/ping', {
-      headers: { Authorization: `Bearer ${token}` },
-    })
-    expect(authPing.status()).toBe(200)
-    expect(authPing.headers()['access-control-allow-origin']).toBeUndefined()
-
-    const authHealth = await request.get('/health', {
-      headers: { Authorization: `Bearer ${token}` },
-    })
-    expect(authHealth.status()).toBe(200)
-    const healthJson = (await authHealth.json()) as { status: string }
-    expect(healthJson.status).toBe('UP')
+    expect((await request.get('/ping')).status()).toBe(401)
+    for (const path of ['/ping', '/tasks', '/specifications', '/topics', '/limits', '/health']) {
+      const res = await request.get(path, { headers: authHeaders() })
+      expect(res.status(), path).toBe(200)
+      expect(res.headers()['content-type'] ?? '', path).not.toContain('text/html')
+      expect(res.headers()['access-control-allow-origin'], path).toBeUndefined()
+    }
   })
 
-  test('FR-01 & FR-46: origin validation, CORS refusal, wrong token refusal, and valid connect to Overview (FR-02)', async ({
+  test('the address is checked, another origin and a wrong token are refused, and the token opens Author', async ({
     page,
   }) => {
     const externalRequests: string[] = []
@@ -60,31 +56,27 @@ test.describe('M0 Connect, Overview, Proxy, CSP & Accessibility', () => {
         authOrigins.add(url.origin)
       }
     })
-    page.on('console', (msg) => {
-      consoleMessages.push(msg.text())
-    })
+    page.on('console', (msg) => consoleMessages.push(msg.text()))
 
     await page.goto('/ui/connect')
     await expect(page.getByRole('heading', { name: 'Connect to dc' })).toBeVisible()
 
-    // Address field is pre-filled with page origin
     const originInput = page.getByLabel('Server address')
     await expect(originInput).toHaveValue(expectedOrigin)
 
-    // Non-loopback http:// refused before sending anything
+    // plain http outside this machine is refused before anything is sent
     await originInput.fill('http://dc.example.com:9990')
     await page.getByLabel('Bearer token').fill('not-sent')
     await page.getByRole('button', { name: 'Connect' }).click()
     await expect(page.getByRole('alert')).toContainText('Plain http:// is refused')
     expect(authOrigins.size).toBe(0)
 
-    // Cross-origin with CORS off shows plain message
+    // another origin, with CORS off
     await originInput.fill(DC_DIRECT_URL)
     await page.getByLabel('Bearer token').fill('cross-origin-test')
     await page.getByRole('button', { name: 'Connect' }).click()
     await expect(page.getByRole('alert')).toContainText('This server does not allow the UI to call it from here.')
 
-    // Wrong token on same origin returns 401, clears input, shows refusal
     await originInput.fill(expectedOrigin)
     const tokenInput = page.getByLabel('Bearer token')
     await tokenInput.fill('definitely-wrong-token')
@@ -92,85 +84,61 @@ test.describe('M0 Connect, Overview, Proxy, CSP & Accessibility', () => {
     await expect(page.getByRole('alert')).toContainText('The token was refused')
     await expect(tokenInput).toHaveValue('')
 
-    // Valid token connects and opens Overview with UP, Alive, Ready lamps
     const token = readBearerToken()
     await tokenInput.fill(token)
     await page.getByRole('button', { name: 'Connect' }).click()
+    await expect(page.getByRole('heading', { name: HOME_HEADING })).toBeVisible()
+    await expect(page.getByRole('status').filter({ hasText: 'Server up' })).toBeVisible()
 
-    await expect(page.getByRole('heading', { name: 'Overview' })).toBeVisible()
-    await expect(page.getByText('Server UP')).toBeVisible()
-    await expect(page.getByText('Alive', { exact: true }).first()).toBeVisible()
-    await expect(page.getByText('Ready', { exact: true }).first()).toBeVisible()
-
-    // Zero external origin requests (FR-47)
     expect(externalRequests).toEqual([])
 
-    // Token never leaks into localStorage, sessionStorage (unchecked), cookies, URL, or console (FR-46)
-    const storageCheck = await page.evaluate(() => ({
-      localStorageLen: window.localStorage.length,
-      sessionStorageLen: window.sessionStorage.length,
+    // without "Remember token for this tab" the token is in memory alone
+    const kept = await page.evaluate(() => ({
+      local: window.localStorage.length,
+      session: window.sessionStorage.length,
       cookie: document.cookie,
       href: window.location.href,
     }))
-    expect(storageCheck.localStorageLen).toBe(0)
-    expect(storageCheck.sessionStorageLen).toBe(0)
-    expect(storageCheck.cookie).toBe('')
-    expect(storageCheck.href).not.toContain(token)
+    expect(kept).toMatchObject({ local: 0, session: 0, cookie: '' })
+    expect(kept.href).not.toContain(token)
     expect(consoleMessages.join('\n')).not.toContain(token)
 
-    // Reloading /ui/connect works cleanly
+    // so a reload asks for it again
     await page.reload()
     await expect(page.getByRole('heading', { name: 'Connect to dc' })).toBeVisible()
   })
 
-  test('FR-41 & FR-42: axe WCAG 2.2 AA has zero violations on Connect and Overview in light and dark themes', async ({
-    page,
-  }) => {
-    const checkAxe = async () => {
-      const results = await new AxeBuilder({ page })
-        .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
-        .analyze()
-      expect(results.violations).toEqual([])
-    }
-
-    // Connect screen — light
+  test('Connect and Author have no axe WCAG 2.2 AA violations in the light and the dark theme', async ({ page }) => {
     await page.emulateMedia({ colorScheme: 'light' })
     await page.goto('/ui/connect')
     await expect(page.getByRole('heading', { name: 'Connect to dc' })).toBeVisible()
-    await checkAxe()
+    await expectNoAxeViolations(page, 'Connect (light)')
 
-    // Connect screen — dark
-    await page.getByRole('button', { name: /switch to dark theme/i }).click()
+    await page.getByRole('button', { name: 'Switch to dark theme' }).click()
     await expect(page.locator('html')).toHaveClass(/dark/)
-    await checkAxe()
+    await expectNoAxeViolations(page, 'Connect (dark)')
 
-    // Overview screen — dark
     await connectThroughUi(page)
-    await expect(page.getByText('Server UP')).toBeVisible()
-    await checkAxe()
+    await expect(page.getByRole('status').filter({ hasText: 'Server up' })).toBeVisible()
+    await expect(page.locator('html')).toHaveClass(/dark/)
+    await expectNoAxeViolations(page, 'Author home (dark)')
 
-    // Overview screen — light
-    await page.getByRole('button', { name: /switch to light theme/i }).click()
+    await page.getByRole('button', { name: 'Light theme' }).click()
     await expect(page.locator('html')).not.toHaveClass(/dark/)
-    await checkAxe()
+    await expectNoAxeViolations(page, 'Author home (light)')
   })
 
-  test('FR-43: 390px phone viewport has zero horizontal overflow on Connect and Overview', async ({ page }) => {
+  test('at 390px Connect and Author do not scroll sideways, and the menu opens the navigation', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 })
     await page.goto('/ui/connect')
     await expect(page.getByRole('heading', { name: 'Connect to dc' })).toBeVisible()
-
-    const connectOverflow = await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)
-    expect(connectOverflow).toBe(true)
+    await expectNoSidewaysScroll(page, 'Connect')
 
     await connectThroughUi(page)
-    await expect(page.getByText('Server UP')).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Worked examples' })).toBeVisible()
+    await expectNoSidewaysScroll(page, 'Author home')
 
-    const overviewOverflow = await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)
-    expect(overviewOverflow).toBe(true)
-
-    // Mobile drawer opens cleanly
     await page.getByRole('button', { name: 'Open navigation menu' }).click()
-    await expect(page.getByRole('link', { name: 'Tasks' })).toBeVisible()
+    await expect(page.getByRole('dialog').getByRole('link', { name: 'Tasks', exact: true })).toBeVisible()
   })
 })

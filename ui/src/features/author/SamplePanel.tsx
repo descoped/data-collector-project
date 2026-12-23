@@ -68,7 +68,7 @@ function picksOf(
         return first < 0 ? null : path.slice(first + 1)
       }
       picks.push({
-        label: field.name === 'keyQuery' ? 'This tells entries apart' : `Use for ${field.label.toLowerCase()}`,
+        label: field.name === 'keyQuery' ? 'This is the unique key' : `Use for ${field.label.toLowerCase()}`,
         accepts: (value, path) => isPlain(value) && within(path) !== null,
         onPick: (path) => {
           const relative = within(path)
@@ -154,7 +154,7 @@ export function SamplePanel({
     const looksMarkup = /^\s*</.test(pasted)
     sessionStore.addSample({
       id,
-      label: 'Pasted answer',
+      label: 'Pasted response',
       path: '',
       status: 200,
       contentType: looksJson ? 'application/json' : looksMarkup ? 'text/html' : 'text/plain',
@@ -176,11 +176,11 @@ export function SamplePanel({
         {fetchable ? (
           <Button type="button" size="sm" disabled={!target || fetching || !text.trim()} onClick={() => void fetchOne()}>
             {fetching ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <Radio className="h-4 w-4" aria-hidden="true" />}
-            Fetch one answer
+            Fetch one response
           </Button>
         ) : null}
         <Button type="button" size="sm" variant="outline" onClick={() => setPasting(!pasting)}>
-          Paste an answer
+          Paste a response
         </Button>
         {target && fetchable ? (
           <span className="text-xs text-ink-faint">
@@ -192,7 +192,7 @@ export function SamplePanel({
       </div>
 
       {!fetchable ? (
-        <Notice title={`One answer cannot be fetched for a ${targetKind}`}>
+        <Notice title={`One response cannot be fetched for a ${targetKind}`}>
           A {targetKind} is more than one request. To see what it collects, start a task under Run with a small limit
           and read what it wrote under Content.
         </Notice>
@@ -203,7 +203,7 @@ export function SamplePanel({
       {pasting ? (
         <div className="flex flex-col gap-2">
           <Textarea
-            aria-label="An answer of the source"
+            aria-label="Response from the source"
             value={pasted}
             onChange={(event) => setPasted(event.target.value)}
             spellCheck={false}
@@ -212,16 +212,16 @@ export function SamplePanel({
           />
           <div>
             <Button type="button" size="sm" variant="outline" disabled={!pasted.trim()} onClick={usePasted}>
-              Use this answer
+              Use this response
             </Button>
           </div>
         </div>
       ) : null}
 
       {samples.length === 0 ? (
-        <Notice title="No answer of the source yet">
-          Fetch one, or paste one you have. The entries, their key and the next page are chosen in it, and each page
-          is tried against it before anything runs.
+        <Notice title="No response from the source yet">
+          Fetch or paste a response. You select the entries, their key and the next page in it, and dry run each
+          page on it.
         </Notice>
       ) : (
         <>
@@ -260,17 +260,17 @@ export function SamplePanel({
                   onClick={onTryPage}
                   className="ml-auto text-sm text-accent-foreground underline underline-offset-2"
                 >
-                  Try a page on it
+                  Dry run on this response
                 </button>
               </div>
 
               {guide && !guide.detached && hasPicks && json !== undefined ? (
                 <p className="mb-2 text-sm text-ink-muted">
-                  Point at a part of the answer and choose what it is. The query is written for you.
+                  Select a node in the response and choose what it is. The query is generated for you.
                 </p>
               ) : null}
               {guide && !guide.detached && !hasPicks && steps.length > 0 && json !== undefined ? (
-                <p className="mb-2 text-sm text-ink-faint">This step chooses nothing in the answer.</p>
+                <p className="mb-2 text-sm text-ink-faint">This step selects nothing in the response.</p>
               ) : null}
               {copied ? (
                 <p className="mb-2 text-xs text-ink-faint">
@@ -283,7 +283,7 @@ export function SamplePanel({
                   <JsonTree value={json} picks={picks} marked={marksOf(guide)} />
                 ) : (
                   <pre className="max-h-[32rem] overflow-auto whitespace-pre-wrap break-words py-2 font-mono text-xs text-ink">
-                    {sample.bodyBase64 ? 'The answer is not text, so nothing can be chosen in it. A page can still be tried on it.' : null}
+                    {sample.bodyBase64 ? 'The response is not text, so you cannot select nodes in it. You can still dry run a page on it.' : null}
                     {sample.body.slice(0, MOST_TEXT)}
                     {sample.body.length > MOST_TEXT ? '\n…' : ''}
                   </pre>

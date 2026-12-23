@@ -254,7 +254,7 @@ function ActionProposalCard({ proposal }: { proposal: AiUiActionProposal }) {
             setOutcome(fetched.problem)
           } else {
             setStarted(true)
-            setOutcome(`Fetched: ${fetched.label}. It is the newest sample of the workbench.`)
+            setOutcome(`Fetched: ${fetched.label}. It is now the newest sample in the workbench.`)
           }
         } finally {
           setStarting(false)

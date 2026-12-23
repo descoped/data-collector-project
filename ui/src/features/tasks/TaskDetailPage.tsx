@@ -128,7 +128,7 @@ export function TaskDetailPage({ taskId }: { taskId: string }) {
         <StatePanel
           variant="empty"
           title="Task not found"
-          description={`Task ${taskId} is not running and is not in the last 25 history entries. The server keeps history only until it restarts.`}
+          description={`Task ${taskId} is not running and is not in the last 25 history entries. The server retains history only until it restarts.`}
           action={
             <Button asChild variant="outline" size="sm">
               <Link to="/tasks">Return to tasks</Link>

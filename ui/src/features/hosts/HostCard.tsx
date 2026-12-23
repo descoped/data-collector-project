@@ -138,7 +138,7 @@ export function HostCard({ host, elapsedMs, clearing, onRequestClear }: HostCard
             <dt className="text-xs text-muted-foreground">Limit</dt>
             <dd className="mt-1">
               <div className="font-mono text-lg font-semibold tabular-nums">{host.limit}</div>
-              <div className="text-xs text-muted-foreground">at once</div>
+              <div className="text-xs text-muted-foreground">concurrent requests</div>
             </dd>
           </div>
 

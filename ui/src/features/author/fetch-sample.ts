@@ -35,11 +35,11 @@ export async function fetchSample(
       ...(Object.keys(args).length > 0 ? { arguments: args } : {}),
     })
     if (result.failure || !result.response) {
-      return { problem: result.failure ?? 'The source gave no answer.' }
+      return { problem: result.failure ?? 'The source returned no response.' }
     }
     const answer = result.response
     const id = `fetched-${Date.now()}`
-    const label = `${answer.status} from ${result.request?.url ?? functionId}${answer.truncated ? ' (cut)' : ''}`
+    const label = `${answer.status} from ${result.request?.url ?? functionId}${answer.truncated ? ' (truncated)' : ''}`
     sessionStore.addSample({
       id,
       label,
@@ -52,11 +52,11 @@ export async function fetchSample(
     return { id, label }
   } catch (error) {
     if (error instanceof DcApiError && error.kind === 'diagnostics') {
-      return { problem: 'The text has errors. Fix what Problems lists, then fetch.' }
+      return { problem: 'The specification has errors. Fix the errors in Problems, then fetch.' }
     }
     if (error instanceof DcApiError && error.kind === 'forbidden') {
       // the server's own words name the key an operator sets to allow it
-      return { problem: `${error.serverMessage ?? 'This server gives out no content of a source'}. Or paste an answer.` }
+      return { problem: `${error.serverMessage ?? 'This server does not return source content'}. Or paste a response.` }
     }
     return {
       problem: error instanceof DcApiError ? (error.serverMessage ?? error.message) : 'The sample could not be fetched.',

@@ -51,12 +51,12 @@ describe('StartTaskPanel (FR-08, FR-09, FR-10, FR-26, FR-27)', () => {
       <StartTaskPanel
         text={slowSpec}
         parsed={parseSpecification(slowSpec)}
-        resumeNotice="This run goes on where the last one ended"
+        resumeNotice="This run resumes where the last one ended"
       />,
     )
 
     expect(screen.getByLabelText('first')).toHaveValue('1')
-    expect(screen.getByText('This run goes on where the last one ended')).toBeInTheDocument()
+    expect(screen.getByText('This run resumes where the last one ended')).toBeInTheDocument()
     expect(screen.getByText('Paged feed')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Full collection' })).toHaveAttribute('aria-pressed', 'true')
     expect(screen.queryByLabelText(/Compare with earlier crawl/i)).not.toBeInTheDocument()
@@ -294,7 +294,7 @@ describe('StartTaskPanel (FR-08, FR-09, FR-10, FR-26, FR-27)', () => {
     })
 
     await user.click(screen.getByRole('button', { name: /Start task/i }))
-    expect(await screen.findByRole('alert')).toHaveTextContent('A running task already holds this topic.')
+    expect(await screen.findByRole('alert')).toHaveTextContent('A running task already uses this topic.')
     expect(screen.getByRole('link', { name: /Open running tasks/i })).toHaveAttribute('href', '/tasks')
 
     // 413 payload too large

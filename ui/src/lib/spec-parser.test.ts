@@ -38,7 +38,7 @@ describe('spec-parser', () => {
   it('returns plain refusal reasons for journey, connector, process step, and request-start feeds (FR-12)', () => {
     const journeySpec = ACME_GALLERY.find((entry) => entry.id === 'acme-export-journey')!
     const parsedJourney = parseSpecification(journeySpec.text)
-    expect(getDryRunRefusalReason(parsedJourney, 'export')).toBe('A journey cannot be tried')
+    expect(getDryRunRefusalReason(parsedJourney, 'export')).toBe('A dry run does not support a journey')
     expect(getDryRunRefusalReason(parsedJourney, 'orders')).toBeNull()
 
     const connectorParsed = parseSpecification(`
@@ -50,7 +50,7 @@ specification Sp "SP" {
   }
 }
 `)
-    expect(getDryRunRefusalReason(connectorParsed, 'docs')).toBe('A connector cannot be tried')
+    expect(getDryRunRefusalReason(connectorParsed, 'docs')).toBe('A dry run does not support a connector')
 
     const processParsed = parseSpecification(`
 specification Proc "Proc" {
@@ -62,7 +62,7 @@ specification Proc "Proc" {
   }
 }
 `)
-    expect(getDryRunRefusalReason(processParsed, 'run')).toBe('A function with a process step cannot be tried')
+    expect(getDryRunRefusalReason(processParsed, 'run')).toBe('A dry run does not support a function with a process step')
 
     const reqStartFeed = parseSpecification(`
 specification ReqStart "Feed" {
@@ -77,7 +77,7 @@ specification ReqStart "Feed" {
   }
 }
 `)
-    expect(getDryRunRefusalReason(reqStartFeed, 'items', {})).toBe('Give the paging value')
+    expect(getDryRunRefusalReason(reqStartFeed, 'items', {})).toBe('Enter the paging value')
     expect(getDryRunRefusalReason(reqStartFeed, 'items', { cursor: 'abc' })).toBeNull()
   })
 })

@@ -1,321 +1,310 @@
-import { expect, test, type APIRequestContext, type Page } from '@playwright/test'
-import { UI_BASE_URL, connectThroughUi, readBearerToken } from './fixtures/stack'
+import { expect, test, type Page } from '@playwright/test'
+import {
+  STORAGE_WAIT_MS,
+  UI_BASE_URL,
+  acmeCopy,
+  connectThroughUi,
+  deleteStored,
+  evidenceTab,
+  navigate,
+  openExample,
+  openFile,
+  seedRun,
+  stopTasksOf,
+  workerOf,
+} from './fixtures/stack'
 
-async function openAcmeFromGallery(page: Page, specId: string): Promise<void> {
-  await page.getByRole('button', { name: 'Acme gallery' }).click()
-  const dialog = page.getByRole('dialog')
-  await expect(dialog).toBeVisible()
-  await dialog.getByLabel('Filter Acme examples').fill(specId)
-  const item = dialog
-    .getByRole('list', { name: 'Acme specifications' })
-    .locator('li')
-    .filter({ has: page.locator('span.font-mono', { hasText: new RegExp(`^${specId}$`) }) })
-    .first()
-  await expect(item).toBeVisible()
-  await item.getByRole('button', { name: 'Open' }).click()
-  await expect(dialog).toBeHidden()
+const HOSTILE =
+  '<script>window.__dcXss=true</script><img src="x-dc-xss" onerror="window.__dcXss=true"><h1 id="dc-xss">owned</h1>'
+
+/** The hostile text is read as text: nothing of it ran, and no element of it is in the page. */
+async function expectInert(page: Page): Promise<void> {
+  await expect(page.locator('#dc-xss, img[src="x-dc-xss"]')).toHaveCount(0)
+  expect(await page.evaluate(() => (window as unknown as { __dcXss?: unknown }).__dcXss)).toBeUndefined()
 }
 
-async function replaceMonacoContent(page: Page, nextText: string): Promise<void> {
-  const editorRoot = page.getByTestId('monaco-spec-editor')
-  await expect(editorRoot.locator('.monaco-editor')).toBeVisible({ timeout: 20_000 })
-  await editorRoot.locator('.view-lines').click()
-  const isMacUa = await page.evaluate(() => /Macintosh|Mac OS X/i.test(navigator.userAgent))
-  await page.keyboard.press(isMacUa ? 'Meta+a' : 'Control+a')
-  await page.keyboard.press('Backspace')
-  await page.keyboard.insertText(nextText)
-}
+test.describe('Authoring, start refusals, content as text and reloads', () => {
+  const stored: string[] = []
 
-async function stopAllRunningTasks(request: APIRequestContext, token: string): Promise<void> {
-  const headers = { Authorization: `Bearer ${token}` }
-  const res = await request.get('/tasks', { headers })
-  if (!res.ok()) return
-  const running = (await res.json()) as Array<{ 'task-id': string }>
-  for (const t of running) {
-    await request.delete(`/tasks/${t['task-id']}`, { headers })
-  }
-  if (running.length > 0) {
-    await expect
-      .poll(
-        async () => {
-          const check = await request.get('/tasks', { headers })
-          const list = (await check.json()) as unknown[]
-          return list.length
-        },
-        { timeout: 15_000 },
-      )
-      .toBe(0)
-  }
-}
+  // here, not in the tests: a test that ran out of time can no longer send a request
+  test.afterEach(async ({ request }) => {
+    for (const name of stored.splice(0)) await deleteStored(request, name)
+  })
 
-test.describe('Authoring guards, start refusals, backend gaps (404), XSS safety & SPA reloads', () => {
-  test('FR-10: start refusals for 400 diagnostics, 400 bad setting, 409 topic held, and 413 payload > 16 MiB', async ({
-    page,
-    request,
-  }) => {
-    const token = readBearerToken()
-    await stopAllRunningTasks(request, token)
-
-    await connectThroughUi(page)
-    await page.getByRole('link', { name: 'Editor', exact: true }).click()
-    await expect(page.getByTestId('monaco-spec-editor').locator('.monaco-editor')).toBeVisible({
-      timeout: 20_000,
-    })
-
-    // 1. 400 diagnostics from real server when starting an invalid specification
-    const taskActions = page.getByLabel('Task actions')
-    const brokenSpec = [
-      'specification BrokenSpec "Missing uses line" {',
-      '  topic "broken-spec"',
-      '  source "https://api.example.com"',
-      '  get ping "/orders?page=1" {',
-      '    store order',
-      '  }',
-      '}',
-    ].join('\n')
-    await replaceMonacoContent(page, brokenSpec)
-    await page.getByRole('button', { name: 'Start task' }).click()
-    await expect(taskActions.getByRole('alert')).toContainText(
-      'The specification has errors that must be fixed before starting a task.',
-    )
-    await expect(page.getByRole('button', { name: /Jump to problems/ })).toBeVisible()
-    await expect(page.getByLabel('Problems').getByText('spec.missing-uses')).toBeVisible()
-
-    // 2a. Client-blocked limit=0 (never calls PUT /tasks)
-    await openAcmeFromGallery(page, 'acme-orders')
-    let putCount = 0
+  test('a refused start says why: the text, a setting, a held topic and a body too large', async ({ page, request }) => {
+    test.setTimeout(120_000)
+    const slow = acmeCopy('acme-slow')
+    const orders = acmeCopy('acme-orders')
+    const startTask = page.getByRole('button', { name: 'Start task' })
+    const panel = page.getByRole('tabpanel')
+    const limit = page.getByLabel('Limit (entries, 1 or more)')
+    let puts = 0
     page.on('request', (req) => {
-      if (req.method() === 'PUT' && req.url().includes('/tasks')) {
-        putCount++
-      }
-    })
-    await page.getByLabel('Limit (entries, 1 or more)').fill('0')
-    await page.getByRole('button', { name: 'Start task' }).click()
-    await expect(taskActions.getByRole('alert')).toContainText('Limit must be a whole number of 1 or more.')
-    expect(putCount).toBe(0)
-
-    // 2b. Server 400 bad setting response highlights the named field and displays server message
-    await page.getByLabel('Limit (entries, 1 or more)').fill('5')
-    await page.route('**/tasks*', async (route) => {
-      if (route.request().method() === 'PUT') {
-        await route.fulfill({
-          status: 400,
-          contentType: 'application/json',
-          body: JSON.stringify({ message: 'Invalid setting limit: must be positive' }),
-        })
-        return
-      }
-      await route.continue()
-    })
-    await page.getByRole('button', { name: 'Start task' }).click()
-    await expect(taskActions.getByRole('alert')).toContainText('Invalid setting limit: must be positive')
-    await expect(page.getByLabel('Limit (entries, 1 or more)')).toHaveAttribute('aria-invalid', 'true')
-    await page.unroute('**/tasks*')
-
-    // 3. 413 payload > 16 MiB refusal (server returns 413 and UI does not resend)
-    await page.getByLabel('Limit (entries, 1 or more)').fill('')
-    let attempts413 = 0
-    await page.route('**/tasks*', async (route) => {
-      if (route.request().method() === 'PUT') {
-        attempts413++
-        await route.fulfill({
-          status: 413,
-          contentType: 'application/json',
-          body: JSON.stringify({ message: 'Request body exceeds 16 MiB' }),
-        })
-        return
-      }
-      await route.continue()
-    })
-    await page.getByRole('button', { name: 'Start task' }).click()
-    await expect(taskActions.getByRole('alert')).toContainText(
-      'The specification is larger than the 16 MiB limit the server reads.',
-    )
-    expect(attempts413).toBe(1)
-    await page.unroute('**/tasks*')
-
-    // 4. Real 409 topic held while acme-slow runs
-    await openAcmeFromGallery(page, 'acme-slow')
-    await page.getByRole('button', { name: 'Start task' }).click()
-    await expect(page.getByRole('link', { name: 'Open task detail' })).toBeVisible({ timeout: 15_000 })
-
-    // Starting acme-slow a second time while first holds topic acme-orders-from -> real 409
-    await page.getByRole('button', { name: 'Start task' }).click()
-    await expect(taskActions.getByRole('alert')).toContainText('A running task already holds this topic.')
-    await expect(page.getByRole('link', { name: 'Open running tasks' })).toBeVisible()
-
-    // Clean up running acme-slow task
-    await stopAllRunningTasks(request, token)
-  })
-
-  test('FR-12, FR-26 & FR-47: dry-run journey refusal, recrawl previous field toggle, and HTML-as-text XSS safety', async ({
-    page,
-  }) => {
-    await connectThroughUi(page)
-    await page.getByRole('link', { name: 'Editor', exact: true }).click()
-    await expect(page.getByTestId('monaco-spec-editor').locator('.monaco-editor')).toBeVisible({
-      timeout: 20_000,
+      if (req.method() === 'PUT' && new URL(req.url()).pathname === '/tasks') puts++
     })
 
-    // FR-23: Format button is absent until backend exposes POST /specifications/format
-    await expect(page.getByRole('button', { name: 'Format', exact: true })).toHaveCount(0)
+    try {
+      await connectThroughUi(page)
 
-    // FR-26: Recrawl `previous` field hidden for acme-orders, visible for acme-site-recrawl
-    await openAcmeFromGallery(page, 'acme-orders')
-    await expect(page.getByLabel('Compare with earlier crawl (previous topic)')).toHaveCount(0)
+      // 400 with diagnostics from the server: the workbench turns to Problems
+      await openFile(page, 'broken', orders.text.replace(/\n {2}uses [^\n]*/, ''))
+      await evidenceTab(page, 'Run')
+      const refused = page.waitForResponse((res) => res.request().method() === 'PUT' && res.url().includes('/tasks'))
+      await startTask.click()
+      expect((await refused).status()).toBe(400)
+      await expect(page.getByRole('tab', { name: /^Problems/ })).toHaveAttribute('aria-selected', 'true')
+      await expect(page.getByLabel('Problems').getByText('spec.missing-uses')).toBeVisible()
 
-    await openAcmeFromGallery(page, 'acme-site-recrawl')
-    await expect(page.getByLabel('Compare with earlier crawl (previous topic)')).toBeVisible()
+      // a limit of 0 is refused before anything is sent
+      await openFile(page, 'orders', orders.text)
+      await evidenceTab(page, 'Run')
+      await limit.fill('0')
+      puts = 0
+      await startTask.click()
+      await expect(panel.getByRole('alert')).toContainText('Limit must be a whole number of 1 or more.')
+      expect(puts).toBe(0)
 
-    // FR-12: Dry-run refusal guard on acme-export-journey disables Run dry run with exact message
-    await openAcmeFromGallery(page, 'acme-export-journey')
-    await page.getByRole('tab', { name: 'Dry run' }).click()
-    await page.getByLabel('Function to try').selectOption('export')
-    await expect(page.getByText('A journey cannot be tried')).toBeVisible()
-    await expect(page.getByRole('button', { name: 'Run dry run' })).toBeDisabled()
-
-    // FR-47: HTML-as-text XSS safety in dry-run stored output
-    await openAcmeFromGallery(page, 'acme-orders')
-    await page.getByRole('tab', { name: 'Dry run' }).click()
-    const xssPayload = JSON.stringify({
-      orders: [
-        {
-          id: 'A-XSS-1',
-          status: '<script>window.__dcXss=true</script><img src=x onerror="window.__dcXss=true">',
-          customer: 'C-101',
-        },
-      ],
-      nextPage: null,
-    })
-    await page.getByLabel('Response body').fill(xssPayload)
-    await page.getByRole('button', { name: 'Run dry run' }).click()
-
-    const resultRegion = page.getByLabel('Dry run result')
-    await expect(resultRegion).toBeVisible({ timeout: 15_000 })
-    await expect(resultRegion.getByText('A-XSS-1', { exact: true })).toBeVisible()
-    await expect(resultRegion.locator('pre').filter({ hasText: '<script>window.__dcXss=true</script>' })).toBeVisible()
-
-    const xssExecuted = await page.evaluate(() => (window as unknown as { __dcXss?: unknown }).__dcXss)
-    expect(xssExecuted).toBeUndefined()
-  })
-
-  test('FR-20, FR-24 & FR-38: backend-gap 404 states for Draft, Topic content, and Language missing version fallback', async ({
-    page,
-  }) => {
-    const pageErrors: string[] = []
-    page.on('pageerror', (err) => pageErrors.push(String(err)))
-
-    await connectThroughUi(page)
-
-    // 1. Draft endpoint returning 404 -> clean absent state, nothing faked
-    await page.route('**/specifications/draft', async (route) => {
-      await route.fulfill({
-        status: 404,
-        contentType: 'application/json',
-        body: JSON.stringify({ message: 'Not found' }),
+      // 400 for a setting: the server's message, at the field it names
+      await limit.fill('5')
+      await page.route('**/tasks*', async (route) => {
+        if (route.request().method() !== 'PUT') return route.continue()
+        await route.fulfill({ status: 400, json: { message: 'Invalid setting limit: must be positive' } })
       })
-    })
-    await page.getByRole('link', { name: 'Draft', exact: true }).click()
-    await expect(page.getByRole('heading', { name: 'Draft specification' })).toBeVisible()
-    await page.getByRole('button', { name: 'acme-openapi.yaml' }).click()
-    await expect(page.getByText('Drafting is not available on this server')).toBeVisible()
-    await expect(page.getByText('Nothing was faked.')).toBeVisible()
-    await expect(page.getByText('just draft examples/compose/acme/acme-openapi.yaml')).toBeVisible()
-    await page.unroute('**/specifications/draft')
+      await startTask.click()
+      await expect(panel.getByRole('alert')).toContainText('Invalid setting limit: must be positive')
+      await expect(limit).toHaveAttribute('aria-invalid', 'true')
+      await page.unroute('**/tasks*')
 
-    // 2. Topic content endpoint returning 404 -> clean absent state, nothing faked
-    await page.route('**/topics/**', async (route) => {
-      await route.fulfill({
-        status: 404,
-        contentType: 'application/json',
-        body: JSON.stringify({ message: 'Not found' }),
+      // 413: said, and not sent again
+      await limit.fill('')
+      puts = 0
+      await page.route('**/tasks*', async (route) => {
+        if (route.request().method() !== 'PUT') return route.continue()
+        await route.fulfill({ status: 413, json: { message: 'Request body exceeds 16 MiB' } })
       })
-    })
-    await page.getByRole('link', { name: 'Topics', exact: true }).click()
-    await page.getByRole('tab', { name: 'Topic content' }).click()
-    await page.getByLabel('Topic name').fill('acme-orders')
-    await page.getByRole('button', { name: 'Browse topic' }).click()
-    await expect(page.getByText('Topic browsing is not yet exposed by this server')).toBeVisible()
-    await expect(page.getByText('This server returned 404 when reading "acme-orders"')).toBeVisible()
-    await expect(page.getByRole('link', { name: 'Open dry run in Editor' })).toBeVisible()
-    await page.unroute('**/topics/**')
+      await startTask.click()
+      await expect(panel.getByRole('alert')).toContainText(
+        'The specification is larger than the 16 MiB limit the server reads.',
+      )
+      expect(puts).toBe(1)
+      await page.unroute('**/tasks*')
 
-    // 3. Language reference 404 missing version fallback (real server 404 for api/99)
-    await page.goto('/ui/language?feature=api&version=99')
-    // Since session was in-memory only, re-authenticate cleanly when redirected after full page.goto
-    if (page.url().includes('/ui/connect')) {
-      await page.getByLabel('Bearer token').fill(readBearerToken())
-      await page.getByRole('button', { name: 'Connect' }).click()
+      // 409 from the server: the first run still holds the topic
+      await openFile(page, 'slow', slow.text)
+      await evidenceTab(page, 'Run')
+      await startTask.click()
+      await expect(page.getByRole('link', { name: 'Open task detail' })).toBeVisible()
+      await startTask.click()
+      await expect(panel.getByRole('alert')).toContainText('A running task already uses this topic.')
+      await expect(page.getByRole('link', { name: 'Open running tasks' })).toBeVisible()
+    } finally {
+      await stopTasksOf(request, [slow.specificationId, orders.specificationId])
     }
-    await expect(page.getByRole('heading', { name: 'Language reference' })).toBeVisible()
-    await expect(page.getByText('Feature api 99 was not found')).toBeVisible({ timeout: 10_000 })
-    await expect(page.getByRole('heading', { name: 'Available features on this server' })).toBeVisible()
-    await expect(page.getByRole('button', { name: /api 1/ }).first()).toBeVisible()
-
-    expect(pageErrors).toEqual([])
   })
 
-  test('FR-47 & FR-50: reloading every /ui/* route loads in < 1 s with zero console errors and zero external requests', async ({
-    page,
-  }) => {
+  test('a journey cannot be tried, and only a crawl has the field for an earlier crawl', async ({ page }) => {
+    const previous = page.getByLabel('Compare with earlier crawl (previous topic)')
+    await connectThroughUi(page)
+
+    await openExample(page, 'Collect the orders of the Acme API behind its login')
+    await evidenceTab(page, 'Run')
+    await expect(page.getByRole('button', { name: 'Start task' })).toBeVisible()
+    await expect(previous).toHaveCount(0)
+
+    await openExample(page, 'Crawl the web site of Acme again')
+    await evidenceTab(page, 'Run')
+    await expect(previous).toBeVisible()
+
+    await openExample(page, 'Export the orders of the Acme API and collect the file')
+    await evidenceTab(page, 'Dry run')
+    await page.getByLabel('Function', { exact: true }).selectOption('export')
+    await expect(page.getByText('A dry run does not support a journey')).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Run dry run' })).toBeDisabled()
+  })
+
+  test("HTML in a source's answer, pasted or fetched, and in a tried page is shown as text", async ({ page }) => {
+    const orders = acmeCopy('acme-orders')
+    await connectThroughUi(page)
+    await openFile(page, 'orders', orders.text)
+
+    // a fetched answer that is HTML; the stand-in has none that is hostile, so this one is made up
+    await page.route('**/specifications/probe*', async (route) => {
+      await route.fulfill({
+        status: 200,
+        json: {
+          function: 'orders',
+          request: { method: 'GET', url: 'https://api.example.com/orders?page=1', headers: {} },
+          response: {
+            status: 200,
+            finalUrl: 'https://api.example.com/orders?page=1',
+            redirects: 0,
+            headers: {},
+            contentType: 'text/html',
+            bytes: HOSTILE.length,
+            truncated: false,
+            body: HOSTILE,
+            bodyBase64: null,
+          },
+          failure: null,
+          diagnostics: [],
+        },
+      })
+    })
+    await evidenceTab(page, 'Sample')
+    await page.getByRole('button', { name: 'Fetch one response' }).click()
+    await expect(page.getByRole('tabpanel').locator('pre')).toContainText(HOSTILE)
+    await expectInert(page)
+
+    const answer = JSON.stringify({ orders: [{ id: 'A-XSS-1', status: HOSTILE }], nextPage: null })
+    await page.getByRole('button', { name: 'Paste a response' }).click()
+    await page.getByLabel('Response from the source').fill(answer)
+    await page.getByRole('button', { name: 'Use this response' }).click()
+    // the tree shows a long value cut, still as text
+    await expect(page.getByRole('tabpanel').getByText('<script>window.__dcXss=true</script>').first()).toBeVisible()
+    await expectInert(page)
+
+    // the same answer through the server's dry run
+    await page.getByRole('button', { name: 'Dry run on this response' }).click()
+    await page.getByRole('button', { name: 'Run dry run' }).click()
+    const result = page.getByLabel('Dry run result')
+    await expect(result.getByText('A-XSS-1', { exact: true })).toBeVisible()
+    await result.locator('summary').filter({ hasText: 'A-XSS-1' }).click()
+    await expect(result.locator('pre').filter({ hasText: '<script>window.__dcXss=true</script>' })).toBeVisible()
+    await expectInert(page)
+  })
+
+  test("HTML in a topic's content, position and manifest is shown as text", async ({ page }) => {
+    // the topic is made up: the stand-in gives no hostile document
+    const topic = 'e2e-hostile'
+    const id = '0198c0de-0000-7000-8000-000000000001'
+    const message = {
+      id,
+      position: HOSTILE,
+      timestamp: '2026-12-23T10:00:00Z',
+      contents: [
+        { key: 'page', type: 'text/html', bytes: HOSTILE.length },
+        { key: 'manifest.json', type: 'application/json', bytes: JSON.stringify({ url: HOSTILE }).length },
+      ],
+    }
+    await page.route('**/topics', (route) => route.fulfill({ json: { topics: [{ name: topic }] } }))
+    await page.route(`**/topics/${topic}/messages*`, (route) =>
+      route.fulfill({
+        json: { topic, messages: [message], end: true, last: { ...message, contents: undefined }, encrypted: false },
+      }),
+    )
+    await page.route(`**/topics/${topic}/messages/${id}/content/**`, (route) =>
+      route.fulfill({
+        contentType: 'application/octet-stream',
+        body: route.request().url().includes('manifest') ? JSON.stringify({ url: HOSTILE }) : HOSTILE,
+      }),
+    )
+
+    await connectThroughUi(page)
+    await navigate(page, 'Content')
+    await page.getByRole('navigation', { name: 'Topics' }).getByRole('link', { name: topic }).click()
+    await expect(page.locator('pre')).toContainText(HOSTILE)
+    await expectInert(page)
+    await page.getByRole('tab', { name: 'manifest.json' }).click()
+    await page.getByRole('button', { name: 'text', exact: true }).click()
+    await expect(page.locator('pre')).toContainText('<script>window.__dcXss=true</script>')
+    await expectInert(page)
+  })
+
+  test('an Acme text is fetched from, tried, saved, listed, started and read in Content', async ({ page, request }) => {
+    test.setTimeout(STORAGE_WAIT_MS + 90_000)
+    const orders = acmeCopy('acme-orders')
+    stored.push(orders.name)
+    try {
+      await connectThroughUi(page)
+      await openFile(page, orders.name, orders.text)
+
+      await evidenceTab(page, 'Sample')
+      await page.getByRole('button', { name: 'Fetch one response' }).click()
+      await expect(page.getByRole('tabpanel').getByText(/characters$/)).toBeVisible()
+      await expect(page.getByRole('tabpanel').getByText('list of 4')).toBeVisible()
+
+      await page.getByRole('button', { name: 'Dry run on this response' }).click()
+      await page.getByRole('button', { name: 'Run dry run' }).click()
+      await expect(page.getByLabel('Dry run result').getByText('A-1001', { exact: true })).toBeVisible()
+
+      await page.getByRole('button', { name: 'Save', exact: true }).click()
+      const dialog = page.getByRole('dialog', { name: 'Save on the server' })
+      await dialog.getByLabel('Name').fill(orders.name)
+      await dialog.getByRole('button', { name: 'Save' }).click()
+      await expect(dialog).toBeHidden()
+      await expect(page.getByText(`${orders.name}.dc`, { exact: true })).toBeVisible()
+
+      await navigate(page, 'Specifications')
+      await page
+        .getByRole('navigation', { name: 'Stored specifications' })
+        .getByRole('link', { name: orders.name })
+        .click()
+      await expect(page.getByRole('heading', { name: orders.specificationId, level: 1 })).toBeVisible()
+      await page.getByRole('button', { name: 'Run', exact: true }).click()
+
+      await page.getByLabel('Limit (entries, 1 or more)').fill('3')
+      await page.getByRole('button', { name: 'Start task' }).click()
+      await expect(page.getByRole('tabpanel').getByRole('status').filter({ hasText: /Started/ })).toBeVisible()
+
+      // the topic is listed as soon as its task has started; its entries once the storage has written them
+      await navigate(page, 'Content')
+      await page.getByRole('navigation', { name: 'Topics' }).getByRole('link', { name: orders.topic }).click()
+      await page.getByLabel('follow').check()
+      const stream = page.locator('ol.stream-rail')
+      await expect(stream.getByRole('button', { name: /A-1001/ })).toBeVisible({ timeout: STORAGE_WAIT_MS })
+      await expect(stream.getByRole('button')).toHaveCount(3)
+      await stream.getByRole('button', { name: /A-1001/ }).click()
+      await expect(page.getByRole('tablist', { name: 'Contents' }).getByRole('tab', { name: 'order' })).toBeVisible()
+      await expect(page.getByRole('group', { name: 'Show as' })).toBeVisible()
+      await expect.poll(async () => (await workerOf(request, orders.specificationId))?.status).toBe('COMPLETED')
+    } finally {
+      await stopTasksOf(request, [orders.specificationId])
+    }
+  })
+
+  test('every route reloads with no console error and no request to another origin', async ({ page, request }) => {
+    test.setTimeout(STORAGE_WAIT_MS + 90_000)
     const expectedOrigin = new URL(UI_BASE_URL).origin
     const externalRequests: string[] = []
     const consoleErrors: string[] = []
     const pageErrors: string[] = []
-
     page.on('request', (req) => {
       const url = new URL(req.url())
-      if (url.origin !== expectedOrigin) {
-        externalRequests.push(req.url())
-      }
+      if (url.protocol.startsWith('http') && url.origin !== expectedOrigin) externalRequests.push(req.url())
     })
     page.on('console', (msg) => {
-      if (msg.type() === 'error') {
-        consoleErrors.push(msg.text())
-      }
+      if (msg.type() === 'error') consoleErrors.push(`${msg.text()} ${msg.location().url}`)
     })
-    page.on('pageerror', (err) => {
-      pageErrors.push(String(err))
-    })
+    page.on('pageerror', (err) => pageErrors.push(String(err)))
 
-    // Opt into per-tab sessionStorage so full reloads stay on each authenticated route
+    const seeded = await seedRun(request)
+    stored.push(seeded.name)
     await connectThroughUi(page, { rememberInTab: true })
 
-    const routes: Array<{ path: string; heading: string }> = [
-      { path: '/ui/', heading: 'Overview' },
-      { path: '/ui/tasks', heading: 'Tasks' },
-      { path: '/ui/editor', heading: 'Specification editor' },
-      { path: '/ui/draft', heading: 'Draft specification' },
-      { path: '/ui/language', heading: 'Language reference' },
-      { path: '/ui/hosts', heading: 'Hosts' },
-      { path: '/ui/metrics', heading: 'Metrics' },
-      { path: '/ui/topics', heading: 'Topics' },
-      { path: '/ui/server', heading: 'Server' },
-      { path: '/ui/demo', heading: 'Acme guided demo' },
+    const level1 = (name: string) => page.getByRole('heading', { name, level: 1 })
+    const routes = [
+      { path: '/ui/', shows: level1('How does the source provide its data?') },
+      { path: '/ui/author', shows: level1('Untitled specification') },
+      { path: '/ui/author/draft', shows: level1('Draft from an API document') },
+      { path: '/ui/specifications', shows: page.getByRole('link', { name: seeded.name }) },
+      { path: `/ui/specifications/${seeded.name}`, shows: level1(seeded.specificationId) },
+      { path: '/ui/content', shows: page.getByRole('link', { name: seeded.topic }) },
+      { path: `/ui/content/${seeded.topic}`, shows: page.getByRole('tablist', { name: 'Contents' }) },
+      { path: '/ui/tasks', shows: page.getByRole('link', { name: seeded.specificationId }) },
+      { path: `/ui/tasks/${seeded.taskId}`, shows: level1(seeded.specificationId) },
+      { path: '/ui/hosts', shows: level1('Hosts') },
+      { path: '/ui/server', shows: page.getByTestId('host-state-store-card') },
+      { path: '/ui/server/topics', shows: level1('Topic maintenance') },
     ]
 
     for (const route of routes) {
-      const started = performance.now()
-      await page.goto(route.path, { waitUntil: 'domcontentloaded' })
-      await expect(page.getByRole('heading', { name: route.heading, level: 1 })).toBeVisible({
-        timeout: 10_000,
-      })
-      const loadElapsedMs = performance.now() - started
-      expect(
-        loadElapsedMs,
-        `Initial navigation to ${route.path} took ${Math.round(loadElapsedMs)}ms (budget < 1000ms)`,
-      ).toBeLessThan(1_000)
-
-      const reloadStarted = performance.now()
-      await page.reload({ waitUntil: 'domcontentloaded' })
-      await expect(page.getByRole('heading', { name: route.heading, level: 1 })).toBeVisible({
-        timeout: 10_000,
-      })
-      const reloadElapsedMs = performance.now() - reloadStarted
-      expect(
-        reloadElapsedMs,
-        `Reload of ${route.path} took ${Math.round(reloadElapsedMs)}ms (budget < 1000ms)`,
-      ).toBeLessThan(1_000)
+      for (const load of ['open', 'reload'] as const) {
+        const started = performance.now()
+        if (load === 'open') await page.goto(route.path, { waitUntil: 'domcontentloaded' })
+        else await page.reload({ waitUntil: 'domcontentloaded' })
+        await expect(route.shows).toBeVisible()
+        expect(performance.now() - started, `${load} of ${route.path} takes under 1 s`).toBeLessThan(1_000)
+      }
     }
 
     expect(consoleErrors).toEqual([])

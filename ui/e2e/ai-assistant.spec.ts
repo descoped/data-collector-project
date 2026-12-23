@@ -1,17 +1,15 @@
-import AxeBuilder from '@axe-core/playwright'
-import { expect, test } from '@playwright/test'
+import { expect, test, type Page, type Route } from '@playwright/test'
+import {
+  connectThroughUi,
+  expectEditor,
+  expectNoAxeViolations,
+  expectNoSidewaysScroll,
+  navigate,
+  openExample,
+  readBearerToken,
+} from './fixtures/stack'
 
-/**
- * E2E verification for the opt-in AI Assistant Co-Pilot drawer:
- * - Same-origin /ai/* routing with zero external requests
- * - Streaming thinking, tool verification trace, verified spec proposal & operator checklist
- * - Diff preview & undo-safe Apply to Editor
- * - WCAG 2.2 AA (axe) in both light and dark themes
- * - Zero horizontal overflow at 390px mobile viewport
- * - Zero chat/spec/secret persistence in localStorage or sessionStorage
- */
-
-const TEST_TOKEN = 'e2e-test-bearer-token-32-bytes-minimum-length'
+/** The AI assistant's drawer. The sidecar is made up here (/ai/*); dc is the real one. */
 
 const MOCK_AI_HEALTH = {
   status: 'UP',
@@ -50,7 +48,6 @@ const MOCK_AI_HEALTH = {
   defaultReasoning: 'low',
   skills: ['composing', 'operate', 'run', 'specify', 'start'],
   uiBridge: true,
-  dcCapabilities: { draft: false, format: false, probe: false },
 }
 
 const PROPOSED_SPEC = `specification AcmeOrders "Collect Acme orders" {
@@ -69,58 +66,54 @@ const PROPOSED_SPEC = `specification AcmeOrders "Collect Acme orders" {
     }
     next page = jq '.nextPage'
   }
-}`
+}
+`
 
 function sseFrame(event: string, data: unknown): string {
   return `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`
 }
 
-test.describe('AI Assistant Co-Pilot drawer (mocked /ai/* sidecar)', () => {
+const META = sseFrame('meta', {
+  callId: 'call-1',
+  providerId: 'anthropic',
+  providerKind: 'anthropic',
+  model: 'claude-sonnet-4-6',
+  reasoning: 'low',
+  promptCaching: true,
+})
+
+function answerChat(frames: string[]) {
+  return (route: Route) =>
+    route.fulfill({
+      status: 200,
+      contentType: 'text/event-stream; charset=utf-8',
+      body: [META, ...frames, sseFrame('done', { finishReason: 'end_turn' })].join(''),
+    })
+}
+
+async function send(page: Page, message: string): Promise<void> {
+  await page.getByLabel('Message dc AI Assistant').fill(message)
+  await page.getByRole('button', { name: 'Send message' }).click()
+}
+
+async function openAssistant(page: Page): Promise<void> {
+  await page.getByRole('button', { name: 'Assistant', exact: true }).click()
+  await expect(page.getByRole('heading', { name: 'dc AI Assistant' })).toBeVisible()
+}
+
+test.describe('AI Assistant drawer, with a made-up sidecar', () => {
   test.beforeEach(async ({ page }) => {
-    await page.route('**/ui/dev-auth.json', async (route) => {
-      await route.fulfill({
-        status: 200,
-        contentType: 'application/json',
-        body: JSON.stringify({ enabled: false }),
-      })
-    })
-    await page.route('**/health**', async (route) => {
-      await route.fulfill({
-        status: 200,
-        contentType: 'application/json',
-        body: JSON.stringify({ status: 'UP', 'worker-history': [] }),
-      })
-    })
-    await page.route('**/tasks', async (route) => {
-      await route.fulfill({ status: 200, contentType: 'application/json', body: '[]' })
-    })
-    await page.route('**/limits', async (route) => {
-      await route.fulfill({ status: 200, contentType: 'application/json', body: '{"hosts":[]}' })
-    })
-    await page.route('**/specifications/validate**', async (route) => {
-      await route.fulfill({
-        status: 200,
-        contentType: 'application/json',
-        body: JSON.stringify({ valid: true, diagnostics: [] }),
-      })
-    })
-    await page.route('**/ai/health', async (route) => {
-      await route.fulfill({
-        status: 200,
-        contentType: 'application/json',
-        body: JSON.stringify(MOCK_AI_HEALTH),
-      })
-    })
-    await page.route('**/ai/chat', async (route) => {
-      const sseBody = [
-        sseFrame('meta', {
-          callId: 'call-1',
-          providerId: 'anthropic',
-          providerKind: 'anthropic',
-          model: 'claude-sonnet-4-6',
-          reasoning: 'low',
-          promptCaching: true,
-        }),
+    await page.route('**/ui/dev-auth.json', (route) => route.fulfill({ json: { enabled: false } }))
+    await page.route('**/ai/health', (route) => route.fulfill({ json: MOCK_AI_HEALTH }))
+    await connectThroughUi(page)
+  })
+
+  test('a checked proposal streams into the editor, with no axe violation in either theme and nothing in storage', async ({
+    page,
+  }) => {
+    await page.route(
+      '**/ai/chat',
+      answerChat([
         sseFrame('thinking_delta', { text: 'Checking feed grammar and secret bindings.' }),
         sseFrame('tool_start', { id: 't1', name: 'validate_spec' }),
         sseFrame('tool_end', {
@@ -154,123 +147,73 @@ test.describe('AI Assistant Co-Pilot drawer (mocked /ai/* sidecar)', () => {
         }),
         sseFrame('text_delta', { text: 'Your **AcmeOrders** specification is validated and ready to apply.' }),
         sseFrame('usage', { inputTokens: 1200, outputTokens: 110, cachedTokens: 900, rounds: 2 }),
-        sseFrame('done', { finishReason: 'end_turn' }),
-      ].join('')
-
-      await route.fulfill({
-        status: 200,
-        contentType: 'text/event-stream; charset=utf-8',
-        body: sseBody,
-      })
-    })
-
-    await page.goto('/ui/connect')
-    await page.getByLabel(/Bearer token/i).fill(TEST_TOKEN)
-    await page.getByRole('button', { name: /Connect/i }).click()
-    await expect(page.getByRole('heading', { name: /Overview/i })).toBeVisible()
-  })
-
-  test('streams verified proposal, applies to editor, passes axe WCAG 2.2 AA in light/dark, and leaks nothing to storage', async ({
-    page,
-  }) => {
+      ]),
+    )
     const externalRequests: string[] = []
-    const pageOrigin = new URL(page.url()).origin
+    const origin = new URL(page.url()).origin
     page.on('request', (req) => {
-      const origin = new URL(req.url()).origin
-      if (origin !== pageOrigin) externalRequests.push(req.url())
+      const url = new URL(req.url())
+      if (url.protocol.startsWith('http') && url.origin !== origin) externalRequests.push(req.url())
     })
 
-    await page.getByRole('link', { name: /^Editor$/i }).click()
-    await expect(page.getByRole('heading', { name: /Specification editor/i })).toBeVisible()
-
-    // Open AI Assistant drawer
-    await page.getByRole('button', { name: /Open dc AI Assistant/i }).click()
-    await expect(page.getByText('dc AI Assistant')).toBeVisible()
-
-    // Send a prompt and verify streaming trace + verified proposal card
-    await page.getByLabel('Message dc AI Assistant').fill('Create an AcmeOrders spec')
-    await page.getByRole('button', { name: 'Send message' }).click()
+    await page.getByRole('button', { name: 'Start with an empty specification' }).click()
+    await expectEditor(page)
+    await page.getByRole('button', { name: 'Ask the assistant' }).click()
+    await expect(page.getByRole('heading', { name: 'dc AI Assistant' })).toBeVisible()
+    await send(page, 'Create an AcmeOrders spec')
 
     await expect(page.getByText('Validated spec (0 errors)')).toBeVisible()
     await expect(page.getByText('Valid · 0 errors')).toBeVisible()
     await expect(page.getByText('data.collector.credentials.acme-api-key.origins=https://api.example.com')).toBeVisible()
     await expect(page.getByText('cached 900')).toBeVisible()
 
-    // Light theme WCAG 2.2 AA check with drawer open
-    const lightAxe = await new AxeBuilder({ page })
-      .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
-      .analyze()
-    expect(lightAxe.violations).toEqual([])
+    await expectNoAxeViolations(page, 'assistant open (light)')
+    // the rail's theme button is under no overlay at this width
+    await page.getByRole('button', { name: 'Dark theme' }).click()
+    await expect(page.locator('html')).toHaveClass(/dark/)
+    await expectNoAxeViolations(page, 'assistant open (dark)')
+    await page.getByRole('button', { name: 'Light theme' }).click()
 
-    // Dark theme WCAG 2.2 AA check with drawer open (suppressing CSS transition lag like themeManager)
-    await page.evaluate(() => {
-      document.documentElement.classList.add('theme-switching', 'dark')
-      void document.documentElement.offsetHeight
-      document.documentElement.classList.remove('theme-switching')
-    })
-    const darkAxe = await new AxeBuilder({ page })
-      .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
-      .analyze()
-    expect(darkAxe.violations).toEqual([])
-    await page.evaluate(() => {
-      document.documentElement.classList.add('theme-switching')
-      document.documentElement.classList.remove('dark')
-      void document.documentElement.offsetHeight
-      document.documentElement.classList.remove('theme-switching')
-    })
+    await page.getByRole('button', { name: 'Preview diff' }).click()
+    const diff = page.getByRole('dialog', { name: 'AcmeOrders specification' })
+    await expect(diff).toBeVisible()
+    await diff.getByRole('button', { name: 'Apply to editor' }).click()
+    await expect(page.getByRole('heading', { name: 'AcmeOrders', level: 1 })).toBeVisible()
+    await expect(page.getByTestId('monaco-spec-editor').locator('.view-lines')).toContainText('x-api-key')
 
-    // Preview Diff modal
-    await page.getByRole('button', { name: /Preview diff/i }).click()
-    const diffDialog = page.getByRole('dialog', { name: 'AcmeOrders specification' })
-    await expect(diffDialog).toBeVisible()
-    await diffDialog.getByRole('button', { name: /Apply to editor/i }).click()
-
-    // Verify zero storage persistence of spec or chat text (FR-47)
-    const storageDump = await page.evaluate(() => ({
-      local: JSON.stringify(window.localStorage),
-      session: JSON.stringify(window.sessionStorage),
+    const storage = await page.evaluate(() => ({
+      local: JSON.stringify(Object.entries(window.localStorage)),
+      session: JSON.stringify(Object.entries(window.sessionStorage)),
     }))
-    expect(storageDump.local).not.toContain('AcmeOrders')
-    expect(storageDump.local).not.toContain(TEST_TOKEN)
-    expect(storageDump.session).not.toContain('AcmeOrders')
+    for (const text of ['AcmeOrders', readBearerToken()]) {
+      expect(storage.local).not.toContain(text)
+      expect(storage.session).not.toContain(text)
+    }
     expect(externalRequests).toEqual([])
   })
 
-  test('fits 390px mobile viewport with zero sideways scroll when drawer is open', async ({ page }) => {
+  test('at 390px the drawer opens from the menu and nothing scrolls sideways', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 })
-    await page.getByRole('button', { name: /Open dc AI Assistant/i }).click()
-    await expect(page.getByText('dc AI Assistant')).toBeVisible()
-
-    const scrollWidth = await page.evaluate(() => document.documentElement.scrollWidth)
-    expect(scrollWidth).toBeLessThanOrEqual(390)
+    await page.getByRole('button', { name: 'Open navigation menu' }).click()
+    await openAssistant(page)
+    // the menu has given way to the drawer
+    await expect(page.getByRole('dialog', { name: 'Navigation' })).toBeHidden()
+    await page.getByLabel('Message dc AI Assistant').click()
+    await expectNoSidewaysScroll(page, 'assistant open')
   })
 
-  test('executes live ui_tool_call from SSE to load an Acme example into Editor and posts /ai/tool-result', async ({
-    page,
-  }) => {
+  test('a live ui_tool_call loads an Acme example into the workbench and posts its result', async ({ page }) => {
     const toolResults: Array<Record<string, unknown>> = []
     await page.route('**/ai/tool-result', async (route) => {
-      const payload = route.request().postDataJSON() as Record<string, unknown>
-      toolResults.push(payload)
-      await route.fulfill({
-        status: 200,
-        contentType: 'application/json',
-        body: JSON.stringify({ accepted: true }),
-      })
+      toolResults.push(route.request().postDataJSON() as Record<string, unknown>)
+      await route.fulfill({ json: { accepted: true } })
     })
-    await page.route('**/ai/chat', async (route) => {
-      const sseBody = [
-        sseFrame('meta', {
-          callId: 'call-ui-1',
-          providerId: 'anthropic',
-          providerKind: 'anthropic',
-          model: 'claude-sonnet-4-6',
-          reasoning: 'low',
-          promptCaching: true,
-        }),
+    await page.route(
+      '**/ai/chat',
+      answerChat([
         sseFrame('tool_start', { id: 'tui1', name: 'ui_load_example' }),
         sseFrame('ui_tool_call', {
-          callId: 'call-ui-1',
+          callId: 'call-1',
           requestId: 'req-ui-1',
           toolUseId: 'tui1',
           name: 'ui_load_example',
@@ -281,28 +224,60 @@ test.describe('AI Assistant Co-Pilot drawer (mocked /ai/* sidecar)', () => {
           name: 'ui_load_example',
           ok: true,
           durationMs: 22,
-          summary: 'Loaded acme-orders.dc into Editor',
+          summary: 'Loaded acme-orders.dc into the workbench',
         }),
-        sseFrame('text_delta', { text: 'Loaded **acme-orders.dc** directly into the Specification editor.' }),
-        sseFrame('done', { finishReason: 'end_turn' }),
-      ].join('')
-      await route.fulfill({
-        status: 200,
-        contentType: 'text/event-stream; charset=utf-8',
-        body: sseBody,
-      })
-    })
+        sseFrame('text_delta', { text: 'Loaded **acme-orders.dc** into the workbench.' }),
+      ]),
+    )
 
-    // Start on Overview — ui_load_example must navigate to /editor and load AcmeOrders automatically!
-    await page.getByRole('button', { name: /Open dc AI Assistant/i }).click()
+    // from the Author home, the call has to open the workbench itself
+    await openAssistant(page)
     await expect(page.getByText('DCL skill')).toBeVisible()
-    await page.getByLabel('Message dc AI Assistant').fill('Load acme-orders')
-    await page.getByRole('button', { name: 'Send message' }).click()
+    await send(page, 'Load acme-orders')
 
-    await expect(page.getByRole('heading', { name: /Specification editor/i })).toBeVisible()
-    await expect(page.getByText('AcmeOrders', { exact: true })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'AcmeOrders', level: 1 })).toBeVisible()
+    await expectEditor(page)
     await expect.poll(() => toolResults.length).toBe(1)
     expect(toolResults[0]?.['ok']).toBe(true)
     expect(toolResults[0]?.['requestId']).toBe('req-ui-1')
+  })
+
+  test('a proposed fetch of one answer sends nothing until clicked, and then one request', async ({ page }) => {
+    await page.route(
+      '**/ai/chat',
+      answerChat([
+        sseFrame('proposal', {
+          kind: 'action',
+          payload: {
+            action: 'confirm_fetch_sample',
+            label: 'Fetch one response of orders',
+            reason: 'The entries are chosen in a real answer.',
+            target: 'orders',
+          },
+        }),
+      ]),
+    )
+    const probes: string[] = []
+    page.on('request', (req) => {
+      if (new URL(req.url()).pathname === '/specifications/probe') probes.push(req.method())
+    })
+
+    await navigate(page, 'Author')
+    await openExample(page, 'Collect the orders of the Acme API')
+    await openAssistant(page)
+    await send(page, 'Fetch an answer')
+
+    const button = page.getByRole('button', { name: 'Fetch one response of orders' })
+    await expect(button).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Send message' })).toBeVisible()
+    // long enough for a request sent without a click to show
+    await page.waitForTimeout(1_500)
+    expect(probes).toEqual([])
+
+    await button.click()
+    await expect(page.getByRole('status').filter({ hasText: /^Fetched: 200/ })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Fetched' })).toBeDisabled()
+    await page.waitForTimeout(1_000)
+    expect(probes).toEqual(['POST'])
   })
 })

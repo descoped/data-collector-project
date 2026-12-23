@@ -28,7 +28,7 @@ const PROPOSAL = {
   kind: 'action' as const,
   payload: {
     action: 'confirm_fetch_sample' as const,
-    label: 'Fetch one answer of orders',
+    label: 'Fetch one response of orders',
     reason: 'To see the entries of a page.',
     target: 'orders',
     arguments: { page: 2 },
@@ -71,7 +71,7 @@ describe('a fetch of one answer the assistant proposed', () => {
     expect(screen.getByText(/to its source, once\. Nothing is stored\./)).toBeInTheDocument()
     expect(sent).toHaveLength(0)
 
-    await user.click(screen.getByRole('button', { name: 'Fetch one answer of orders' }))
+    await user.click(screen.getByRole('button', { name: 'Fetch one response of orders' }))
 
     const probe = await waitFor(() => {
       expect(sent).toHaveLength(1)
@@ -105,10 +105,10 @@ describe('a fetch of one answer the assistant proposed', () => {
     const user = userEvent.setup()
     render(<ProposalCards proposals={[PROPOSAL]} />)
 
-    await user.click(screen.getByRole('button', { name: 'Fetch one answer of orders' }))
+    await user.click(screen.getByRole('button', { name: 'Fetch one response of orders' }))
 
     expect(await screen.findByRole('status')).toHaveTextContent('the host resolves to a private address')
-    expect(screen.getByRole('button', { name: 'Fetch one answer of orders' })).toBeEnabled()
+    expect(screen.getByRole('button', { name: 'Fetch one response of orders' })).toBeEnabled()
     expect(sessionStore.getEditorDraft().savedAnswers).toHaveLength(0)
   })
 })
@@ -131,7 +131,7 @@ describe('the assistant and the stored specifications', () => {
     })
 
     const taken = await uiWorkbenchBridge.executeToolCall('ui_manage_specifications', { action: 'save', name: 'orders' })
-    expect(taken).toMatchObject({ ok: false, summary: 'A specification named "orders" is stored already' })
+    expect(taken).toMatchObject({ ok: false, summary: 'A specification named "orders" is already stored' })
     expect(sent.filter((request) => request.method === 'PUT')).toHaveLength(0)
 
     const saved = await uiWorkbenchBridge.executeToolCall('ui_manage_specifications', { action: 'save', name: 'orders-2' })
