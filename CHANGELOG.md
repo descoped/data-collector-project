@@ -542,10 +542,10 @@ A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2
   and `local` the store of host state until an operator names another (`data.collector.content.store`,
   `data.collector.limits.store`). `/opt/dc/plugins` stays, empty, for the plug-ins of others, and a plug-in there cannot
   take the name of one the image ships.
-- safe-buffers, the guarded memory and OpenSSL of secrets-client and encryption-util, is 0.3.0, and the BOM manages
-  it, so an application and a plug-in's tests get the version dc runs with (the released secrets-client and
-  encryption-util name 0.1.0). dc uses none of what 0.2.0 and 0.3.0 changed; a TLS connection of the Google and AWS
-  secret stores now also offers the post-quantum SecP384r1MLKEM1024 where the platform's OpenSSL has it.
+- secrets-client is 3.3.0 and encryption-util 4.0.1. Both are built on safe-buffers 0.3.0, the guarded memory and
+  OpenSSL they share, which the BOM manages, so an application and a plug-in's tests get the version dc runs with. dc
+  uses none of what safe-buffers 0.2.0 and 0.3.0 changed; a TLS connection of the Google and AWS secret stores now also
+  offers the post-quantum SecP384r1MLKEM1024 where the platform's OpenSSL has it.
 - The image's `wildfly-common` is 2.0.1, the version Undertow manages and `jboss-threads` requires as the module
   `org.wildfly.common`, in place of 1.5.4, which has no module name.
 - The model of a specification is split by feature: `io.descoped.dc.api.model` holds the root, and `model.api`,
@@ -610,7 +610,7 @@ A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2
 
 - Topics are stored by rawdata-client 3: message ids are UUIDv7, a position is at most 2,000 bytes and a publish call
   at most 256 MiB by default, and one process writes a topic (a second writer makes the first one fail).
-- rawdata-client is 3.2.2-SNAPSHOT, every module of it, from maven.descoped.io. With `filesystem`, `gcs` and `s3`, a
+- rawdata-client is 3.2.2, every module of it. With `filesystem`, `gcs` and `s3`, a
   topic's writer that failed on its local disk (a full or failed disk under `local-temp-folder`, or an `Error`) is
   replaced by the topic's next producer, which first uploads, in order, the windows the failed writer left on disk.
   The `rawdata` content store closes and forgets a topic's producer as soon as a write of it fails, so the topic's next
