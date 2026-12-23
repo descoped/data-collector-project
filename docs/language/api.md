@@ -241,7 +241,7 @@ Every attempt of every request waits for its place at the [gate](../glossary.md#
 the pages, the items' requests, a login's requests, the retries, the redirect hops, and the requests a
 [fetcher](#fetchers) makes of its own for a page. The [host limiter](../glossary.md#host-limiter) is on for every
 source and needs no word of the text. A `limits` block says only what is true of the source: what its owner allows,
-and how it says "slow down" or "blocked". [Being gentle with hosts](../user/limits.md) tells what the limiter does
+and how it says "slow down" or "blocked". [Rate limits per host](../user/limits.md) tells what the limiter does
 with these words, and the operator's keys are in [Limits per host](../user/configuration.md#limits-per-host).
 
 <!-- fragment -->
@@ -306,7 +306,7 @@ for its request's host ([A dry run of one page](#a-dry-run-of-one-page)).
 #### Budgets and costs
 
 A budget is a quota of units in a window, kept for the host across tasks, restarts and the instances that share a
-[store of host state](../glossary.md#store-of-host-state). How dc spends it, waits for it and shares it is in
+[store of host state](../glossary.md#host-state-store). How dc spends it, waits for it and shares it is in
 [Budgets and costs](../user/limits.md#budgets-and-costs) and
 [Several servers on one store](../user/limits.md#several-servers-on-one-store).
 

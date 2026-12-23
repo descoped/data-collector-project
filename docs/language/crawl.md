@@ -647,7 +647,7 @@ not ask for in a recrawl neither counts as a failure nor ends the count.
 ### Limits per host
 
 Every request of a crawl waits for dc's host limiter, as a request of `api` does
-([Being gentle with hosts](../user/limits.md)). A host of the scope that the text gives no `limits` has the crawl's
+([Rate limits per host](../user/limits.md)). A host of the scope that the text gives no `limits` has the crawl's
 defaults: at most 2 at once (`data.collector.limits.crawl-default.at-once`) and a start every half second
 (`.spacing`), starting with one at once. The size of the answer to a `robots.txt`, a sitemap or a `HEAD` is never read
 for `blocked when body under`; that of a document is. [How fast a crawl asks](../user/crawling.md#how-fast-a-crawl-asks)

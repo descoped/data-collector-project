@@ -409,8 +409,8 @@ so no name leaves the folder. The setup `acme` writes the topic `acme-orders` th
 
 The host limiter decides how many requests go to each host at once, and how fast. What it learned of a host, a
 [block](../glossary.md#block) of the host, and what was spent of each budget are kept in the
-[store of host state](../glossary.md#store-of-host-state), so they outlive a restart. A block still in force after a
-start holds. [Being gentle with hosts](limits.md) tells what the limiter does.
+[store of host state](../glossary.md#host-state-store), so they outlive a restart. A block still in force after a
+start holds. [Rate limits per host](limits.md) tells what the limiter does.
 
 As it comes, the server keeps this state in the store `local`, a database in `_host-limits` under
 `data.collector.lmdb.directory`, in the image `/var/lib/dc/lmdb/_host-limits`. No topic can have that name, so no
@@ -442,7 +442,7 @@ with LMDB's own error instead, and the store is whole once that is mended.
 Several servers that send to the same hosts from one address must press each host no harder together than one server
 would. They do when they share one store of host state, `postgres`, in PostgreSQL 18. Each host then has one budget,
 and each server holds a lease on a share of it, renewed every `data.collector.limits.lease` (10 seconds by default).
-[Being gentle with hosts](limits.md) tells how the budgets and units are shared.
+[Rate limits per host](limits.md) tells how the budgets and units are shared.
 
 The store `postgres` is a plug-in that the image ships, with the PostgreSQL driver. It does nothing until
 `data.collector.limits.store` names it. Give each server the same store:

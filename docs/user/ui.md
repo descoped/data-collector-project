@@ -150,7 +150,7 @@ Three things decide what you see:
 The UI polls the server's REST API rather than holding a push connection. Tasks shows the running tasks with their
 durations and the last 25 that ended, a failed one with its cause; the history is the server's and is lost when it
 restarts. While a task runs, Hosts polls `GET /limits` every second, so a short pause after a `429` and a block show
-as they happen ([Being gentle with hosts](limits.md)). When the server uses a shared store such as PostgreSQL, Hosts
+as they happen ([Rate limits per host](limits.md)). When the server uses a shared store such as PostgreSQL, Hosts
 also shows instance counts, shares, allotments and fallback warnings.
 
 Server shows the health sections, the modules, the store of host state and the names of the credential bindings, never

@@ -73,7 +73,7 @@ dc checks these rules before anything runs:
   mix it with request functions, feeds, a crawl or a journey.
 - The specification has a [source](../glossary.md#source) (`connector.no-source`). The connector's requests go to
   the source's origin, or to an origin a login of the block lists with `for`. The source's `limits` block says what
-  the host allows, as in any text ([Being gentle with hosts](limits.md)).
+  the host allows, as in any text ([Rate limits per host](limits.md)).
 - No value of the block reads a `secret '...'`, directly or through a parameter (`connector.secret`). A connector's
   credentials are its logins'. A value reads a `setting '...'` or calls a function only in a slot the connector keeps
   hidden (`connector.hidden-value`).
@@ -310,7 +310,7 @@ and the reason. The next run goes on from the last commit.
   reference lists its codes.
 - **dc failed the request.** The host blocked dc, a request waited for the host's budget longer than
   `data.collector.limits.budget-wait`, an answer was too large (`response.too-large`), or the attempts ran out
-  ([Being gentle with hosts](limits.md)).
+  ([Rate limits per host](limits.md)).
 - **The connector broke a rule of dc's.** A connector that breaks one is at fault, not the text.
 
 The rules dc holds every connector to:
@@ -344,5 +344,5 @@ with the kind `connector` ([The language](rest-api.md#the-language)). How to wri
 - [Connectors](../language/README.md#connectors): the language's rules for a connector's words.
 - [Logins](logins.md): `oauth` logins, their proofs and tokens.
 - [Security](security.md#a-connectors-logins-and-asks): the rules dc holds a connector's asks to.
-- [Being gentle with hosts](limits.md): the limits every request of a walk waits for.
+- [Rate limits per host](limits.md): the limits every request of a walk waits for.
 - [The engine](../developer/engine.md#a-connectors-walk): how the code runs a walk, for those who change dc.

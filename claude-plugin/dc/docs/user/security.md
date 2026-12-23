@@ -268,7 +268,7 @@ holds back once for each store and name in the life of the server, at the first 
 
 A refresh token that rotates is used by one run at a time, since an issuer that sees a used refresh token again may
 revoke the grant. A task whose refresh token another running task of the server uses is refused before it sends
-anything. Servers that share a [store of host state](../glossary.md#store-of-host-state) renew it under a lock in that
+anything. Servers that share a [store of host state](../glossary.md#host-state-store) renew it under a lock in that
 store, which holds a hash of the token's name and nothing of the token. The refresh token a person's login through a
 journey gets is held in guarded memory for the run, and never written to a store.
 

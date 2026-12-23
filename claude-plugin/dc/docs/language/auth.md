@@ -447,7 +447,7 @@ client earlier, outside dc. It is a credential, as a key is: bound to the issuer
   back as a new version, before anything is sent. A provider that cannot write, such as `mounted`, refuses the run. dc
   does this once in a server process for each provider and name.
 - **One renewal at a time.** A task whose refresh token another running task of the server holds is refused at its
-  start. Instances of dc that share a [store of host state](../glossary.md#store-of-host-state) renew one refresh token
+  start. Instances of dc that share a [store of host state](../glossary.md#host-state-store) renew one refresh token
   one at a time, under a lock in the store whose lease ends two minutes after it was last renewed. The holder renews
   the lease every 40 seconds and checks it before each attempt, and fails the login when it has lost it. A renewal that
   cannot take the lock within three minutes, or cannot reach the store, fails the login.

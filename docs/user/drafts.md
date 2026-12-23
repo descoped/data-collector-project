@@ -29,7 +29,7 @@ again.
 dc reads only the file you give it. It fetches nothing the document names: no other document, schema, vocabulary or
 URL. It sends no request to the service.
 
-Two [readers of API documents](../glossary.md#reader-of-api-documents) come with the server's image:
+Two [readers of API documents](../glossary.md#api-document-reader) come with the server's image:
 
 | Reader | Format | What it reads |
 |---|---|---|
@@ -225,7 +225,7 @@ Each comment of the draft above asks for a decision:
 - **Versions.** An order has no version in the document, so a change to an order is never written again. Acme's
   orders have `updatedAt`, which could be part of the key. This guide keeps the key alone.
 - **Limits.** The document says nothing of Acme's limits. Write them in a `limits` block
-  ([Being gentle with hosts](limits.md)).
+  ([Rate limits per host](limits.md)).
 
 The reviewed text, with the comments deleted:
 
@@ -572,5 +572,5 @@ service that supports drafts (`IsActiveEntity`), which the OData reader treats a
 
 - [Collecting from an API](specifications.md): check a draft, try one page with a dry run, and run it.
 - [Logins](logins.md): each kind of login a draft writes.
-- [Being gentle with hosts](limits.md): the limits a document does not give.
+- [Rate limits per host](limits.md): the limits a document does not give.
 - [Writing plug-ins](../developer/plugins.md#a-reader-of-api-documents): a reader of another format.

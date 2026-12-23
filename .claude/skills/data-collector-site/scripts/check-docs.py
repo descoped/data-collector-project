@@ -10,7 +10,7 @@ landing page, and the SVG figures of docs/*/images. It reports, per file:
 
   errors    a real source in an example (a host or a name outside the allowed ones, in code), a run stamp (when,
             where or on which commit something was run), an SVG figure without role="img", <title> or <desc>
-  warnings  a command or specification line over 78 characters, an unmarked dc fragment, hype words and TED-talk habits, tables that break the table rules, a heading
+  warnings  a command or specification line over 78 characters, an unmarked dc fragment, hype words, TED-talk habits and roundabout phrases, tables that break the table rules, a heading
             straight after a heading, headings deeper than ####, paragraphs of more than five sentences, pages of
             more than 4,000 words (not reference pages)
 
@@ -48,6 +48,14 @@ REAL_ALLOWED = [re.compile(p) for p in (r"^collectors/", r"^plugins/connector-sh
 HYPE = re.compile(
     r"\b(powerful|seamless(?:ly)?|robust|effortless(?:ly)?|blazing|enterprise-grade|cutting-edge|best-in-class|"
     r"revolutionary|supercharge|unlock|leverage|simply|just|easy|easily|obviously|of course|imagine|let's)\b|!(?=\s|$)",
+    re.I)
+# Roundabout phrases dc's docs once used where the field has a term (references/authoring.md, the terms).
+ROUNDABOUT = re.compile(
+    r"\bof (?:its|their|your) own\b|\bmade[- ]up\b|\bgives? (?:\w+ ){0,3}back\b|\b(?:is|are|was) answered\b"
+    r"|\banswers?\b|\bmistakes?\b|\bstores? of host state\b|\breaders? of API documents\b"
+    r"|\bproviders? of (?:functions|signers)\b|\b(?:an? |the )texts?\b|\btried again\b|\bstarts? (?:\w+ )?over\b"
+    r"|\bin force\b|\banew\b|\bamong (?:them|it)\b|\bby hand\b|\bwho has access\b|\bgo(?:es)? on\b"
+    r"|\bheld (?:to|by)\b|\binstances? of dc\b|\bfeatures? of the language\b|\bwords? of the language\b",
     re.I)
 # A page describes dc as it is: no when, where or on which commit something was run or checked.
 RUN_STAMP = re.compile(
@@ -210,6 +218,8 @@ def check_markdown(name, text):
             problems.append(("error", number, f"a run stamp (when or where something was run): {stamp.group(0)!r}"))
         for m in HYPE.finditer(prose):
             problems.append(("warning", number, f"a word to leave out: {m.group(0)!r}"))
+        for m in ROUNDABOUT.finditer(prose):
+            problems.append(("warning", number, f"a roundabout phrase, use the term: {m.group(0)!r}"))
         if not real_ok:
             for m in re.finditer(r"`([^`]*)`", line):
                 for netloc in URL_HOST.findall(m.group(1)):

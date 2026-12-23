@@ -64,7 +64,7 @@ reads no specification, topic or configuration of dc 2.x, so you start with new 
 - **Be gentle with every host.** A limiter for each host sets how many requests go at once and how far apart, waits
   when the host is busy, and stops when it blocks dc. A text can state a host's quota as a budget of units and what
   each request costs, and dc spends the units evenly. Several servers can share a host's limits and budgets through
-  PostgreSQL ([Being gentle with hosts](user/limits.md)).
+  PostgreSQL ([Rate limits per host](user/limits.md)).
 - **Get every plug-in in the image.** The server image ships the content stores `rawdata` and `discarding`, the query
   language `css`, the fetcher `browser`, the connector `sharepoint 1`, the OpenAPI and OData readers, and the store
   of host state `postgres`. Each is used only where you choose it

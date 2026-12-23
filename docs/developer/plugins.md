@@ -940,7 +940,7 @@ private boolean reachable(String url) {
 ```
 
 Once it may go, such a request waits for dc's host limiter, as dc's own requests do. What the limiter does with it
-(caps, spacing, budgets and costs, pauses and blocks) is in [Being gentle with hosts](../user/limits.md). The
+(caps, spacing, budgets and costs, pauses and blocks) is in [Rate limits per host](../user/limits.md). The
 fetcher's part is this:
 
 - `admit(page, url, method, within)` returns an `AdmittedRequest` when the limiter of the URL's host lets the request
@@ -1030,7 +1030,7 @@ A session must keep these rules:
   alone (`SessionRedirect.pattern()`), catches a `GET` of a document that `isIt(url)` matches, and fails every other.
   The URL caught is secret.
 
-What an operator sets for a journey is in [Walking a journey](../user/journeys.md).
+What an operator sets for a journey is in [Running a journey](../user/journeys.md).
 
 ### The contract
 
@@ -1475,7 +1475,7 @@ class RawdataMemoryContentStoreContractTest extends ContentStoreContract {
 
 ## A store of host state
 
-A [store of host state](../glossary.md#store-of-host-state) is where the host limiter keeps what it knows of each host
+A [store of host state](../glossary.md#host-state-store) is where the host limiter keeps what it knows of each host
 between runs and restarts: what it learned of the host, the ceiling a [block](../glossary.md#block) left, a block in
 force, and the leases by which several instances of dc divide each host's budget. A store only stores. What the records
 mean, how a budget is divided and when a lease expires are the limiter's, the same for every store

@@ -393,7 +393,7 @@ the secret headers to mask. The Java API of the dry run is in
 `LimitsController` serves `GET /limits`, `GET /limits/<host>` and `DELETE /limits/<host>`: the state of the host
 limiter the tasks share, and the end of a block or a held budget. Its answers hold host names and numbers only. On a
 shared store it reads the host's units key once with `HostStateStore.read`, which changes nothing. What the limiter
-does is in [Being gentle with hosts](../user/limits.md), and the endpoints' fields in
+does is in [Rate limits per host](../user/limits.md), and the endpoints' fields in
 [The REST API](../user/rest-api.md).
 
 ### The store of host state

@@ -669,7 +669,7 @@ has none of these unless the application builds them:
 
 - the HTTP endpoints, the bearer token, and tasks, one per topic ([The REST API](../user/rest-api.md));
 - other people's plug-ins, loaded from a folder;
-- a [store of host state](../glossary.md#store-of-host-state) that keeps what the
+- a [store of host state](../glossary.md#host-state-store) that keeps what the
   [host limiter](../glossary.md#host-limiter) learned across restarts and shares budgets among servers; an embedded
   worker keeps it in memory, its own unless `shareHostLimits()` is called;
 - the endpoints of the host limiter, the health output, and the documents of the language's features.

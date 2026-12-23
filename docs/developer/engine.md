@@ -12,7 +12,7 @@ This page tells how `data-collector-core` runs a specification: first each colle
 resume, then the parts every run shares. It is for a developer who changes core. How a text becomes the model is in
 [the language in code](language.md), how an application runs a worker is in [Embedding dc](embedding.md), and what a
 user sees of the stream and of the host limiter is in [Key concepts](../user/concepts.md) and
-[Being gentle with hosts](../user/limits.md).
+[Rate limits per host](../user/limits.md).
 
 Core never reads text. It takes the model of `io.descoped.dc.api.model`, checks it, compiles what a run needs of it
 once, and runs it. The model is immutable, so several workers may run one model at once.
@@ -280,7 +280,7 @@ held to `CrawlOracle`, and in the integration tests `CrawlFetcherTest` and `Jour
 ## Journeys
 
 A journey is the start of its specification. Its words are in [journey](../language/journey.md), and how to use one
-is in [Walking a journey](../user/journeys.md).
+is in [Running a journey](../user/journeys.md).
 
 ### A journey in a browser
 
@@ -660,7 +660,7 @@ Tests: `fetch/HttpFetcherContractTest`, `BrowserLimitsTest` in the integration t
 
 Every attempt of every request, to any host, takes a place at the `Gate` of its host before it is sent. A dry run
 takes none (`RunLimits.NONE`). The key is the host's name in lower case; the scheme and the port make no other host.
-What the limiter does, as a text's author and an operator see it, is in [Being gentle with hosts](../user/limits.md):
+What the limiter does, as a text's author and an operator see it, is in [Rate limits per host](../user/limits.md):
 caps, budgets and costs, busy and blocked answers, and how several servers share. This section is the classes.
 
 ```mermaid

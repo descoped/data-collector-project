@@ -399,14 +399,14 @@ The limiter reacts to what a host answers:
 
 - **A cap**, `at most`, is never passed, whatever the limiter learns.
 - **A budget** counts the units every task spends on the host, also across restarts and across servers that share a
-  [store of host state](../glossary.md#store-of-host-state).
+  [store of host state](../glossary.md#host-state-store).
 - **A busy answer**, a `429`, a `503` or a status of `busy when`, pauses the host until its `Retry-After`. Without
   one, the request waits and tries again.
 - **A [block](../glossary.md#block)** fails the request, and every request to the host fails at once until the
   block's cool-down ends.
 
 The tasks of a server share one limiter for each host, so they slow down or stop together.
-[Being gentle with hosts](limits.md) is the guide, [Limits](../language/api.md#limits) in `api 1` has the words, and
+[Rate limits per host](limits.md) is the guide, [Limits](../language/api.md#limits) in `api 1` has the words, and
 [limits per host](rest-api.md#limits-per-host) shows the state of a host.
 
 ## Drafts from an API document

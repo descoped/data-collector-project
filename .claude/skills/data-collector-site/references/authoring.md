@@ -10,6 +10,7 @@ and minimalism (sources in the dossier's `docs-research-2026-12-13.md`).
 - [Simple first, detail later](#simple-first-detail-later)
 - [The shape of each kind](#the-shape-of-each-kind)
 - [Plain, concrete English](#plain-concrete-english)
+- [The established technical term](#the-established-technical-term)
 - [Teaching a concept](#teaching-a-concept)
 - [One home for each fact](#one-home-for-each-fact)
 - [Showing all that dc can do](#showing-all-that-dc-can-do)
@@ -105,6 +106,78 @@ Within a page, the same rule holds:
 - **Name things the way the code and the language name them,** and the same way every time. The glossary holds the
   one name.
 - **Write for someone reading in their second language.** No idioms, no metaphors, no puns, no cultural references.
+
+## The established technical term
+
+Simple applies to the sentence, not to the term. dc's docs were once written in a small everyday vocabulary ("the
+answer gives", "a place of its own", "the text says"), which made a reader translate each phrase back into the term
+they already know. The owner's rule (2026-12-23): no circumlocution. Where the field has a precise term, the docs use
+it, in a short sentence. A term the reader may not know gets one clause of explanation at its first use, or a link to
+the glossary. It is never replaced by a description.
+
+Before and after, from the guide to rate limits:
+
+> **Before.** Every attempt of every request to the host waits at that gate before it is sent. The attempt waits
+> until it is first in line and fewer attempts are in flight than the host's limit. The gate reads each answer. It
+> learns how many attempts at once the host takes: it sends more while the host answers well, and fewer when the
+> host is slow or busy. A text needs no word for any of this.
+>
+> **After.** Every attempt of every request to the host is queued at that gate before it is sent. The attempt waits
+> until it is at the head of the queue and the number of in-flight attempts is below the host's concurrency limit.
+> The gate reads every response and adapts the concurrency limit: it raises the limit while the host responds
+> normally and lowers it when the host is slow or returns `429` or `503`. A specification needs no keyword for this.
+
+The terms. The left column is the phrase dc's docs used; a new page never uses it.
+
+| Not | Write |
+|---|---|
+| the answer, is answered `404`, answers | the response, returns `404`, responds |
+| asks for, asks again | requests, fetches, sends a request; retries |
+| gives, gives back | returns, contains, provides, reports; returns or releases |
+| holds, keeps | contains, has, stores, retains; enforces (a rule) |
+| says, tells | specifies, declares, states (a specification); describes, reports, shows (a page, an endpoint) |
+| the text, a text | the specification; "the source text" only where it is set against the model |
+| reads, does not read (a text) | parses, fails to parse |
+| a mistake | an error |
+| the check, passes the check | validation, passes validation; `check` only as the name of the command |
+| a word of the language | a keyword; `words` only as the key of a feature's JSON document |
+| stands (a word in a block) | appears, is allowed |
+| a place (at a host's gate) | a permit: an attempt acquires one and releases it |
+| a place (in the stream) | a slot |
+| a place (in a specification) | a location: its line and column |
+| how many at once | the concurrency, the concurrency limit |
+| at once (in time) | immediately |
+| the most, at most (in prose) | the maximum |
+| how far apart | the minimum interval, the request rate |
+| a budget's units, the source's own count | a quota of units; the remaining quota the source reports |
+| store of host state | host state store |
+| reader of API documents | API document reader |
+| provider of functions, of signers | function provider, signer provider |
+| an instance of dc, a feature of the language | a dc instance, a language feature |
+| of its own, of their own | its own, a dedicated, a separate |
+| alone ("by its origin alone") | only |
+| made-up (cases, sources) | generated (tests), fictional (examples) |
+| tried again, starts over, lists again | retried, restarts, re-lists |
+| goes on (after a stop) | resumes, continues |
+| in force | active |
+| held to, is held by (a test) | checked against, verified by |
+| who has access | permissions, access control |
+| a login that needs a person | an interactive login |
+| being gentle with a host | rate limiting, limiting the load on a host |
+| loopback, private and metadata addresses (the guard) | name the attack once: server-side request forgery (SSRF) |
+| among them, whatever, anew, by hand | including, regardless of, again, manually |
+
+Three rules keep the change honest:
+
+- **dc's own names stay.** A term dc defines and the glossary lists is the term: task, entry, position, topic, page
+  topic, listing, pass, carried value, gate, block, lease, allotment, part, walk, hand-over, fetcher, connector,
+  journey, stand-in, refuse (dc refuses a run; the exceptions and codes say so). So does every word of the language
+  and every name in the code, in code font.
+- **The same term every time.** One thing has one term on every page. When a page needs a term this table lacks,
+  take the one the relevant standard uses (the HTTP, OAuth, URL and robots.txt RFCs, the JDK, PostgreSQL), and add it
+  here.
+- **A noun chain is not a term.** "The limits of the host of the request" is "the request host's limits". Two "of"
+  in one noun phrase is the sign.
 
 ## Teaching a concept
 

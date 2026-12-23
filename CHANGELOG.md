@@ -626,7 +626,7 @@ A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2
   beside it. Every example of the guides runs against it, with the output it gave; no guide names a real source.
 - The user documentation is rewritten to one standard, simple first: What dc can do (every capability, each with a
   link), Key concepts with the collection modes first, Getting started, a guide for each mode (Collecting from an
-  API, Crawling a site, Walking a journey, Collecting with a connector), Logins, Being gentle with hosts (the host
+  API, Crawling a site, Running a journey, Collecting with a connector), Logins, Rate limits per host (the host
   limiter in one place), Drafting from an API document, Running dc, Security, Configuration and The REST API.
 - The configuration is read once, at startup. `io.descoped.dc` logs at `INFO`.
 

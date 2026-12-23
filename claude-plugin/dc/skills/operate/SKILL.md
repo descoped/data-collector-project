@@ -31,7 +31,7 @@ documents, which are bundled with the plug-in.
 | What is running, and where is what (the image, folders, user, ports, variables) | [Running dc](../../docs/user/operations.md): *The parts*, *The image*, *The stack* |
 | What does a `data.collector.*` key do | [Configuration](../../docs/user/configuration.md): every key, its default and meaning, in a table for each concern |
 | Why is a secret, login, address or redirect refused | [Security](../../docs/user/security.md) and [Logins](../../docs/user/logins.md) |
-| Why is a host slow, blocked, or out of budget | [Being gentle with hosts](../../docs/user/limits.md) |
+| Why is a host slow, blocked, or out of budget | [Rate limits per host](../../docs/user/limits.md) |
 | What is the state of the server, its tasks and hosts | [REST API](../../docs/user/rest-api.md): `/health`, `/limits`, `/metrics`; operations.md *Health*, *Metrics*, *Logs* |
 | A topic is damaged or has duplicates | operations.md *Integrity check and recovery* |
 | Add a plug-in of your own (a query language, a fetcher, a content store) | operations.md *Adding plug-ins*; the plug-in developer's guide is in dc's repository |
@@ -79,7 +79,7 @@ operator). `dc-api.sh limits` lists what the host limiter holds (each host's cap
 `dc-api.sh limits <host>` shows one. A host that blocked dc (the text's `blocked when` signals, or a 429/503 answer) fails
 the run's requests to it until its cool-down ends; the operator can end a block with `dc-api.sh delete /limits/<host>`.
 Use this only when the source's owner agrees, and read why it blocked first.
-[Being gentle with hosts](../../docs/user/limits.md) is the guide; with several instances sharing a budget, the store
+[Rate limits per host](../../docs/user/limits.md) is the guide; with several instances sharing a budget, the store
 `postgres` divides it ([Several instances](../../docs/user/operations.md#several-instances-postgres)).
 
 ## Health, metrics, logs

@@ -306,7 +306,7 @@ A journey does steps in order before there is data.
 ### Journey
 
 A function of `journey 1` that does steps in order, each on what the step before left, by requests or in a browser.
-See [Walking a journey](user/journeys.md).
+See [Running a journey](user/journeys.md).
 
 ### Journey by requests
 
@@ -374,7 +374,7 @@ A draft is a first specification made from an API's own document.
 A first specification that the image's draft command prints from an OpenAPI document or an OData `$metadata`, with
 a comment wherever a person must decide. See [What a draft is](user/drafts.md#what-a-draft-is).
 
-### Reader of API documents
+### API document reader
 
 A plug-in that reads API documents of one format for the draft command: the OpenAPI reader (`openapi`) and the OData
 reader (`odata`) come with the image. See [Drafting from an API document](user/drafts.md).
@@ -417,14 +417,14 @@ Every request waits at the host limiter of its host before it is sent.
 ### Host limiter
 
 The part of dc that decides when each request to a host is sent: how many at once, how far apart, and when to pause
-or stop. The tasks of a server share it. See [Being gentle with hosts](user/limits.md).
+or stop. The tasks of a server share it. See [Rate limits per host](user/limits.md).
 
 ### Gate
 
 The limiter of one host name, where every attempt of every request to the host waits its turn. See
 [What every request waits for](user/limits.md#what-every-request-waits-for).
 
-### Place
+### Permit
 
 What an attempt holds at its gate while it is in flight, and gives back when its answer is in. See
 [What every request waits for](user/limits.md#what-every-request-waits-for).
@@ -454,7 +454,7 @@ The state of a host that has blocked dc: every request to it fails at once until
 How many retries a host may get, a share of its recent answers. A request is tried again only within it. See
 [The retry budget](user/limits.md#the-retry-budget).
 
-### Store of host state
+### Host state store
 
 Where dc keeps what the host limiter learned of each host, a block in force and what was spent of each budget, across
 restarts. Servers that share the `postgres` store share each host. See

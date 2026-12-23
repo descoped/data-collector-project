@@ -1,12 +1,12 @@
 ---
-title: "Walking a journey"
+title: "Running a journey"
 description: >-
   Walk a journey: start an export job at an API, wait until it is done and read its file, or log in through a
   browser before the requests that need the login.
 order: 5
 ---
 
-# Walking a journey
+# Running a journey
 
 This guide tells how to write and run a [journey](../glossary.md#journey): steps that must happen in order before
 there is data to read. It shows a journey by requests, which starts an export job and reads its file, and a journey in

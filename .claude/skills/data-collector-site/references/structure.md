@@ -41,10 +41,10 @@ In reading order:
 | `getting-started.md` | tutorial | One run of the Acme orders specification against the local stand-in: start, check, run, read the stream, run again. |
 | `specifications.md`, Collecting from an API | guide | The api mode: requests, feeds and paging, items and keys, carried values, later runs, checking and dry runs. |
 | `crawling.md`, Crawling a site | guide | The crawl mode: scope, robots and sitemaps, links, kinds of documents, pages that need a browser, recrawls. |
-| `journeys.md`, Walking a journey | guide | The journey mode: a journey by requests (an export job) and a journey in a browser (a person's login). |
+| `journeys.md`, Running a journey | guide | The journey mode: a journey by requests (an export job) and a journey in a browser (a person's login). |
 | `connectors.md`, Collecting with a connector | guide | The connector mode: what every connector shares, with a fictional example, then links to the connectors' references. |
 | `logins.md` | guide | Logins by requests, OAuth (each grant and proof), from a journey; branching at the top by kind of login. |
-| `limits.md`, Being gentle with hosts | guide | Caps, budgets and costs, busy and blocked signals, shared budgets across servers. |
+| `limits.md`, Rate limits per host | guide | Caps, budgets and costs, busy and blocked signals, shared budgets across servers. |
 | `drafts.md`, Drafting from an API document | guide | The OData reader and the OpenAPI reader, the draft command, and reading a draft's comments. |
 | `operations.md`, Running dc | guide | The image, storage, several servers, plug-ins, health and metrics, the integrity check and recovery. |
 | `security.md` | concept | Where credentials and secrets may go, the address guard, encryption, certificates. |

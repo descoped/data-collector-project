@@ -32,8 +32,8 @@ Each row names a task and the pages to read for it, in order:
 | Collect from an API | [Key concepts](user/concepts.md), [Collecting from an API](user/specifications.md), [Logins](user/logins.md) |
 | Start from an API document | [Drafting from an API document](user/drafts.md) |
 | Crawl a web site | [Key concepts](user/concepts.md), [Crawling a site](user/crawling.md) |
-| Run a job or a login first | [Walking a journey](user/journeys.md), [Logins](user/logins.md) |
-| Keep within a host's limits | [Being gentle with hosts](user/limits.md) |
+| Run a job or a login first | [Running a journey](user/journeys.md), [Logins](user/logins.md) |
+| Keep within a host's limits | [Rate limits per host](user/limits.md) |
 | Collect from a product | [Collecting with a connector](user/connectors.md), then the connector's reference |
 | Look up a word | [The specification language](language/README.md), [Extension languages](extensions/README.md) |
 | Run the server | [Running dc](user/operations.md), [Security](user/security.md), [Configuration](user/configuration.md), [The REST API](user/rest-api.md) |

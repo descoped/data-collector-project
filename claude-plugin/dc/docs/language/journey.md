@@ -20,7 +20,7 @@ order: 4
 This document is the reference of `journey 1`, the [feature](../glossary.md#feature) that walks a path through a
 source step by step: through a web site in a real browser, as a person does, or through an API by a few requests in
 order, each reading the answer of the one before. It gives each word with its rules, what a run of a journey does,
-and every code. It is for people who write specifications. [Walking a journey](../user/journeys.md) is the guide: it
+and every code. It is for people who write specifications. [Running a journey](../user/journeys.md) is the guide: it
 shows how to write and run each kind, and what the operator sets up for a journey in a browser.
 
 A [journey](../glossary.md#journey) is a function, and it walks in one of two ways.

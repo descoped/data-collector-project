@@ -1,5 +1,5 @@
 ---
-title: "Being gentle with hosts"
+title: "Rate limits per host"
 description: >-
   How dc's host limiter keeps each host's load within what the host allows: what every request waits for, caps,
   budgets and costs, busy and blocked answers, the retry budget, what it keeps over a restart, several servers on one
@@ -7,7 +7,7 @@ description: >-
 order: 8
 ---
 
-# Being gentle with hosts
+# Rate limits per host
 
 This guide tells how Data Collector (dc) keeps the load on each host within what the host allows, and how you see and
 change what it does. It is for people who write specifications and run the server. The words of a `limits` block are
@@ -199,7 +199,7 @@ limits {
 ```
 
 What tasks spend is the host's, not the task's: every task on the host spends from the same count. The count is kept
-in the [store of host state](../glossary.md#store-of-host-state), so it outlives a restart of the server.
+in the [store of host state](../glossary.md#host-state-store), so it outlives a restart of the server.
 [Budgets and costs](../language/api.md#budgets-and-costs) has every form of the words.
 
 ## The source's own count

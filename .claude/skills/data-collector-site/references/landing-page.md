@@ -40,7 +40,7 @@ items when they read naturally together, and the owner decides the final rows an
 | What is stored | the raw answer and its manifest: URL, status, headers (masked), size, SHA-256 | Concepts |
 | Queries | jq, XPath, regex and CSS, each a one-line example | the language reference |
 | Logins | by requests, OAuth with its grants and client proofs, DPoP and certificate-bound tokens, FAPI 2.0, a person's login in a browser | Logins |
-| Gentle with every host | caps, budgets with costs, busy and blocked signals, one budget shared by several servers | Being gentle with hosts |
+| Gentle with every host | caps, budgets with costs, busy and blocked signals, one budget shared by several servers | Rate limits per host |
 | Secrets go only where you send them | credentials bound to origins, secrets in guarded memory, the address guard, encrypted topics | Security |
 | Checked before a request is sent | the check with its line, column and code; a dry run of one page | Collecting from an API |
 | Start from the API's own document | the OpenAPI reader and the OData reader write a draft with comments | Drafting from an API document |

@@ -640,9 +640,9 @@ The api mode works with the rest of dc:
 - **A login** gives the requests of a feed or a function the credentials a source asks for, with `auth name`
   ([Logins](logins.md)).
 - **The host limiter** spaces every request to a host, and a `limits` block in the source says what the source's owner
-  allows ([Being gentle with hosts](limits.md)).
+  allows ([Rate limits per host](limits.md)).
 - **A journey** does steps in order before there is data, such as an export job the source runs first, and hands its
-  result to api's steps ([Walking a journey](journeys.md)).
+  result to api's steps ([Running a journey](journeys.md)).
 
 ## Editing in VS Code
 

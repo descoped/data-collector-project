@@ -11,7 +11,7 @@ order: 7
 This guide tells how a specification logs in to a source that asks for credentials, and what the operator sets for
 each login. It is for people who write specifications and run them on a dc server. Where a credential may go is in
 [Security](security.md), every word of a login in [auth 1](../language/auth.md), and the journey a login can come
-from in [Walking a journey](journeys.md).
+from in [Running a journey](journeys.md).
 
 ## Pick your login
 
@@ -421,7 +421,7 @@ the grant. So dc handles a refresh token in four ways:
 - **Sent again only when it was not taken.** A refresh grant is tried again only after a `429` or a `503`. No answer,
   or another `5xx`, fails the login, since the issuer may have used the token.
 - **Held by one task.** A task whose refresh token another running task uses is refused at its start. Servers that
-  share a [store of host state](../glossary.md#store-of-host-state) renew under a lock in it.
+  share a [store of host state](../glossary.md#host-state-store) renew under a lock in it.
 
 #### The authorization code grant
 

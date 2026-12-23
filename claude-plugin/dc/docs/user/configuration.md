@@ -433,7 +433,7 @@ specification sets the caps of its hosts, and these keys are the operator's.
 
 ### The store of host state (`data.collector.limits.*`)
 
-The [store of host state](../glossary.md#store-of-host-state) keeps what the limiter learned and the blocks in force
+The [store of host state](../glossary.md#host-state-store) keeps what the limiter learned and the blocks in force
 across restarts. These keys are read when the server starts.
 
 | Key | Default | Meaning | Example |

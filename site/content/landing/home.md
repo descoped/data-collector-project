@@ -156,7 +156,7 @@ evenly. A text states what the source allows: caps, budgets of units with the co
 that mean busy or blocked. A `429` or `503` pauses the host for its `Retry-After`, up to a bound the operator sets,
 and servers that share one store share each host's budget.
 
-[Being gentle with hosts](/docs/user/limits/)
+[Rate limits per host](/docs/user/limits/)
 
 <!-- fragment -->
 ```dc

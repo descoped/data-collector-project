@@ -1222,7 +1222,7 @@ body.
 ### Read the limits
 
 `GET /limits` lists each host the limiter holds a gate for, and each host the
-[store of host state](../glossary.md#store-of-host-state) keeps. `GET /limits/{host}` gives one host. Neither takes a
+[store of host state](../glossary.md#host-state-store) keeps. `GET /limits/{host}` gives one host. Neither takes a
 query parameter or a body. A host stays in the list after its tasks have ended, until its gate is dropped.
 
 | Status | Body | When |
