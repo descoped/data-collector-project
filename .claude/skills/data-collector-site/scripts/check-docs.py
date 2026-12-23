@@ -53,7 +53,7 @@ HYPE = re.compile(
 ROUNDABOUT = re.compile(
     r"\bof (?:its|their|your) own\b|\bmade[- ]up\b|\bgives? (?:\w+ ){0,3}back\b|\b(?:is|are|was) answered\b"
     r"|\banswers?\b|\bmistakes?\b|\bstores? of host state\b|\breaders? of API documents\b"
-    r"|\bproviders? of (?:functions|signers)\b|\b(?:an? |the )texts?\b|\btried again\b|\bstarts? (?:\w+ )?over\b"
+    r"|\bproviders? of (?:functions|signers)\b|\b(?:an? |the )texts?\b(?! (?:file|editor|field|box|value))|\btried again\b|\bstarts? (?:\w+ )?over\b"
     r"|\bin force\b|\banew\b|\bamong (?:them|it)\b|\bby hand\b|\bwho has access\b|\bgo(?:es)? on\b"
     r"|\bheld (?:to|by)\b|\binstances? of dc\b|\bfeatures? of the language\b|\bwords? of the language\b",
     re.I)

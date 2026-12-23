@@ -1,66 +1,66 @@
 ---
 title: "The test kit"
 description: >-
-  How to test a specification or a plug-in against dc itself, with a scripted source or a simulator of its own.
+  How to test a specification or a plug-in on dc's engine, with a scripted source or your own simulator.
 order: 4
 ---
 
 # The test kit
 
-The test kit runs the text of a [specification](../glossary.md#specification) on dc's own engine, against sources a
-test serves on loopback, and lets the test read back what a caller of dc sees. This page is for authors of
-specifications, [plug-ins](../glossary.md#plug-in) and collectors who want tests: a first case, how to run it and
-assert, the sources a case serves, golden files and contracts. How a collector keeps its tests is in
+The test kit runs a [specification](../glossary.md#specification) on dc's own engine, against sources a test serves
+on loopback, and lets the test read what a caller of dc sees. This page is for authors of specifications,
+[plug-ins](../glossary.md#plug-in) and collectors who want tests: a first case, how to run it and assert, the sources
+a case serves, golden files and contracts. How a collector organizes its tests is in
 [Writing a collector](collectors.md).
 
 ## What the kit is for
 
-A test written with the kit reads back three things a caller of dc can see:
+A test written with the kit reads three things a caller of dc can see:
 
 - the stream of the [topic](../glossary.md#topic) and its [pages](../glossary.md#page);
-- the requests the source got;
+- the requests the source received;
 - how the run ended.
 
-The test knows nothing of the engine's classes. The kit's package `io.descoped.dc.testkit` runs specifications with
+The test does not depend on the engine's classes. The kit's package `io.descoped.dc.testkit` runs specifications with
 these types:
 
 | Type | What it is |
 |---|---|
-| `SpecificationCase` | one case: the sources a test answers for, and a content store in memory; it builds, runs and dry-runs workers |
-| `Run` | a run on a thread of its own, which a test can stop and await |
+| `SpecificationCase` | one case: the test's sources and a content store in memory; it builds, runs and dry-runs workers |
+| `Run` | a run on its own thread, which a test can stop and await |
 | `Ending` | how a run ended: its `RunStatus` and what it threw |
 | `BuiltWorker` | a worker a case built and has not run: its id and its topic |
-| `TriedPage` | what one page would do, tried with nothing sent |
+| `TriedPage` | the result of a dry run of one page, with nothing sent |
 | `Message` | a message of a topic: its position and its contents by key |
-| `StreamGuarantees` | what three streams of one specification break of dc's guarantees |
-| `SpecificationTexts` | the texts a module keeps, held as dc holds its own |
+| `StreamGuarantees` | which of dc's guarantees three streams of one specification break |
+| `SpecificationTexts` | a module's specification files, checked as dc checks its own |
 
-The packages `io.descoped.dc.testkit.connector` and `io.descoped.dc.testkit.draft` hold the contracts that read and
-run texts with dc ([contracts and drafts](#contracts-and-drafts)).
+The packages `io.descoped.dc.testkit.connector` and `io.descoped.dc.testkit.draft` contain the contracts that parse and
+run specifications with dc ([contracts and drafts](#contracts-and-drafts)).
 
 The kit has a base, `data-collector-testkit-base`, which runs no specification and so depends on no engine. The kit
-brings it, and a plug-in whose tests run no specification depends on the base alone. Its packages, each under
+depends on it, and a plug-in whose tests run no specification depends only on the base. Its packages, each under
 `io.descoped.dc.testkit`:
 
-| Package | What it holds |
+| Package | What it contains |
 |---|---|
 | `simulator` | the simulated sources and the host that serves them on loopback |
 | `contract` | the contracts of the plug-ins that run no specification |
-| `key` | `TestKey`, keys made for a test and their certificates |
+| `key` | `TestKey`, keys generated for a test and their certificates |
 | `golden` | `Golden`, golden files |
 | `stream` | `StreamSnapshot`, the golden file of a stream |
 | `content` | `RefusingContentStore`, a content store that refuses a publish |
 | `language` | `FeatureDocuments`, the documents of a plug-in's feature, and `JsonSchemaCheck` |
 | `log` | `CapturedLog`, what is logged through SLF4J, Log4j 2, java.util.logging and `System.Logger` |
 | `plugin` | `PluginCheck`, which loads a plug-in as the server does, and `PluginBoundary` |
-| `heap` | `HeapCanary`, which proves that a path of dc keeps a secret off the Java heap |
+| `heap` | `HeapCanary`, which proves that a code path of dc keeps a secret off the Java heap |
 
 A test written with the kit needs nothing of `data-collector-testutils`, the harness of dc's own tests.
 
 ## Adding the kit to a build
 
-The kit is two named modules, `io.descoped.dc.testkit` and its base `io.descoped.dc.testkit.base`. Add it with test
-scope, its version from the BOM ([Depending on the SDK](sdk.md#depending-on-the-sdk)):
+The kit is two named modules, `io.descoped.dc.testkit` and its base `io.descoped.dc.testkit.base`. Add it in test
+scope, with its version from the BOM ([Depending on the SDK](sdk.md#depending-on-the-sdk)):
 
 ```xml
 <dependency>
@@ -70,14 +70,14 @@ scope, its version from the BOM ([Depending on the SDK](sdk.md#depending-on-the-
 </dependency>
 ```
 
-The kit brings, with compile scope, the plug-in API, core, `data-collector-dsl-model`, its base, Jackson's databind,
-SLF4J and JUnit Jupiter. It brings with runtime scope the content store `rawdata`, which a case keeps in memory, and
-the secrets provider `mounted`. The test JVM needs the flags of every JVM that runs dc, given in
-[The module and the flags of the JVM](embedding.md#the-module-and-the-flags-of-the-jvm). Without native access, a
-login or a secret fails the run with `Guarded memory needs native access`.
+The kit's compile-scope dependencies are the plug-in API, core, `data-collector-dsl-model`, its base, Jackson's
+databind, SLF4J and JUnit Jupiter. Its runtime-scope dependencies are the content store `rawdata`, which a case runs
+in memory, and the secrets provider `mounted`. The test JVM needs the same flags as every JVM that runs dc, listed in
+[Modules and JVM flags](embedding.md#modules-and-jvm-flags). Without native access, a login or a secret fails the run
+with `Guarded memory needs native access`.
 
-A plug-in's tests run on the module path, as a module of their own that requires the kit. The template's Surefire
-`argLine` is the one to copy:
+A plug-in's tests run on the module path, as their own module that requires the kit. Copy the Surefire `argLine` of
+the template:
 
 ```xml
 <argLine>
@@ -85,19 +85,19 @@ A plug-in's tests run on the module path, as a module of their own that requires
 </argLine>
 ```
 
-A build that gives Surefire an agent through the property `argLine`, as JaCoCo does, starts the line with
+A build that passes Surefire an agent through the property `argLine`, as JaCoCo does, starts the line with
 `@{argLine}`. The `argLine` opens, exports or patches no module of dc: `PluginBoundary` refuses that.
 
-A plug-in whose tests read its package-private code runs them in its own module instead (patch mode: no
+A plug-in whose tests access its package-private code compiles them into its own module instead (patch mode: no
 `module-info.java` under `src/test/java`), as `rawdata`, `browser` and `postgres` do. Surefire then puts the kit on
-the class path, where every package of the kit is open to the tests, so `PluginBoundary` alone holds them to the
-boundary: it reads what the build made and what the tests run with. On the class path alone, the native access is
+the class path, where every package of the kit is open to the tests, so only `PluginBoundary` enforces the boundary on
+them: it reads the build output and the test dependencies. On the class path only, the native access flag is
 `--enable-native-access=ALL-UNNAMED`, as in this repository's integration tests.
 
 ## A first case
 
-`SpecificationCase.open()` opens a case, with a scripted source and a host of its own on loopback. The case is closed
-at the end of the test, which stops them. This is the specification of the kit's own `SpecificationCaseTest`, a
+`SpecificationCase.open()` opens a case, with a scripted source and its own host on loopback. Close the case at the end
+of the test, which stops both. This is the specification of the kit's own `SpecificationCaseTest`, a
 [feed](../glossary.md#feed) of two pages of events:
 
 ```dc
@@ -117,9 +117,9 @@ specification events "Collect events" {
 }
 ```
 
-The test maps the origin the text names to the scripted source, scripts the two pages, runs the text, and asserts on
-the stream, the pages and the requests. Here its helper `events()`, which opens the case and scripts the source, is
-written out:
+The test maps the origin in the specification to the scripted source, scripts the two pages, runs the specification,
+and asserts on the stream, the pages and the requests. Its helper `events()`, which opens the case and scripts the
+source, is inlined here:
 
 ```java
 class SpecificationCaseTest {
@@ -154,34 +154,34 @@ class SpecificationCaseTest {
 
 `FIRST` is `{"entries": [{"id": "a"}, {"id": "b"}], "next": 2}`, and `LAST` holds `c` and `d` with `"next": null`.
 
-A case makes these settings when it is created ([the configuration](../user/configuration.md) describes the keys):
+A case sets these keys when it is created ([the configuration](../user/configuration.md) describes the keys):
 
 | Key | Value | Why |
 |---|---|---|
-| `data.collector.content.store` | `rawdata` | the store of the case |
-| `rawdata.client.provider` | `memory` | the store lives in the JVM, opened and closed with the case |
+| `data.collector.content.store` | `rawdata` | the case's content store |
+| `rawdata.client.provider` | `memory` | the store is in the JVM, opened and closed with the case |
 | `data.collector.http.retry-wait` | `PT0S` | a retry does not wait |
 | `data.collector.http.host-mapping` | `https://source.test=<the scripted source>` | the origin `SpecificationCase.ORIGIN` is mapped from the start |
 
 ## Running a case
 
-A case runs a text, or a model, in one of these ways:
+A case runs a specification, as text or as a model, with one of these methods:
 
 | Method | What it does |
 |---|---|
-| `run(text)` | runs the text on the case's store until it ends, and gives its `Ending` |
+| `run(text)` | runs the specification on the case's store until it ends, and returns its `Ending` |
 | `run(text, store)` | the same, on another store |
-| `start(...)` | starts a run on a thread of its own and gives its `Run`; from a text, a model or a `BuiltWorker` |
-| `build(...)` | builds the worker and does not run it, and gives a `BuiltWorker` |
+| `start(...)` | starts a run on its own thread and returns its `Run`; from a text, a model or a `BuiltWorker` |
+| `build(...)` | builds the worker without running it, and returns a `BuiltWorker` |
 
-Every run of a case writes to the case's store, so a second run [resumes](../glossary.md#resume) where the first left
-off. Each worker has host limits of its own. One model can start many runs, also at once. Each case of `open()` has
-its own source and host, so cases may run in parallel.
+Every run of a case writes to the case's store, so a second run [resumes](../glossary.md#resume) where the first
+stopped. Each worker has its own host limiters. One model can start many runs, also concurrently. Each case of `open()`
+has its own source and host, so cases may run in parallel.
 
-A `Run` has `stop()`, which stops the worker as the server stops a task, `hasEnded()`, `thread()`, `workerId()` (by
-which an engine observer hears the run), and `awaitEnd()`, which waits at most 30 seconds and fails the test when the
-run has not ended. To act while a request is in flight, a test holds the request on the scripted source, starts the
-run, waits until the request has come, and stops the run:
+A `Run` has `stop()`, which stops the worker as the server stops a task, `hasEnded()`, `thread()`, `workerId()` (which
+identifies the run in engine observer events), and `awaitEnd()`, which waits at most 30 seconds and fails the test
+when the run has not ended. To act while a request is in flight, a test sets a hold for the request on the scripted
+source, starts the run, waits until the request arrives, and stops the run:
 
 ```java
 ScriptedSource.Hold second = acme.source().hold("GET", "/orders?page=2");
@@ -198,26 +198,26 @@ assertEquals(RunStatus.CANCELED, ending.status());
 assertEquals(List.of("A-1"), acme.positions("acme-orders"));
 ```
 
-`SpecificationCase.await(condition, what)` waits at most 20 seconds for a state the test can see. `close()` releases
-every held request, stops the runs that have not ended and waits for them, closes the store and stops the case's host.
-A failed test leaves no thread behind.
+`SpecificationCase.await(condition, what)` waits at most 20 seconds for a condition the test can observe. `close()`
+releases every held request, stops the runs that have not ended and waits for them, closes the store and stops the
+case's host. A failed test leaves no thread running.
 
 ## How the run ended
 
-An `Ending` holds the status the worker's observer heard, a `RunStatus` (`COMPLETED`, `FAILED` or `CANCELED`), and what
-the run threw, or `null` (`status()` and `failure()`). The status is `null` when the observers heard none.
+An `Ending` contains the status the worker's observer received, a `RunStatus` (`COMPLETED`, `FAILED` or `CANCELED`),
+and what the run threw, or `null` (`status()` and `failure()`). The status is `null` when the observers received none.
 
-| Method | What it gives |
+| Method | What it does |
 |---|---|
 | `assertCompleted()` | asserts the status `COMPLETED`; a failure shows the causes |
 | `assertFailed(text)` | asserts `FAILED`, with the text in the failure or a cause, such as `response.too-large` |
-| `isCompleted()` | whether the status is `COMPLETED`, for a test that goes on either way |
+| `isCompleted()` | whether the status is `COMPLETED`, for a test that continues in either case |
 | `isFailed()` | whether the status is `FAILED` |
 | `causes()` | the failure and its causes, outermost first, each its class's simple name and message |
 | `kinds()` | the same, the class names only |
 | `isStopped()` | whether the run was stopped, as after `Run.stop()` |
 
-Both assertions give back the ending, so a test goes on from it:
+Both assertions return the ending, so a test can chain further checks on it:
 
 ```java
 events.source().script(request -> Answer.text(404, "gone"));
@@ -230,63 +230,64 @@ assertEquals(List.of(), events.positions("events"));
 
 ## What the run wrote
 
-The case reads its store back. While a run is still going, a read waits until no message has come for a second. Once
-the runs have ended, it takes what is there.
+The case reads its store. While a run is still active, a read waits until no message has arrived for one second. Once
+the runs have ended, it returns what is there.
 
-| Method | What it gives |
+| Method | What it returns |
 |---|---|
 | `positions(topic)` | the [positions](../glossary.md#position) of the topic, in stream order |
 | `messages(topic)` | the `Message`s of the topic, in stream order |
-| `pages(topic)` | the paging values of the pages a feed completed, kept in `<topic>-pages` |
-| `store()` | the store itself, for what the methods do not give |
+| `pages(topic)` | the paging values of the pages a feed completed, stored in `<topic>-pages` |
+| `store()` | the store itself, for anything the other methods do not return |
 
-A `Message` has its position and its contents, each key with its bytes, and `text(key)` gives a content as UTF-8
+A `Message` has its position and its contents, each key with its bytes, and `text(key)` returns a content as UTF-8
 text. `Message.read(store, topic, wait)` reads any store a test opened itself.
 
-The requests the source got are the third thing a test asserts on: `source().requests()` and `source().lines()`. A
-test never asserts an order that dc does not fix. Two requests that two items send at once are compared sorted, or as
-a set and a count.
+The requests the source received are the third thing a test asserts on: `source().requests()` and `source().lines()`.
+A test never asserts an order that dc does not guarantee. Two requests that two items send concurrently are compared
+sorted, or as a set and a count.
 
-## The sources a case maps
+## Mapping origins to test sources
 
-A request of a run goes to a source of the test when its origin is mapped. A mapping is a pair of the setting
-`data.collector.http.host-mapping`, `origin=URL`, which sends the requests for the origin to the URL and keeps the
-origin in the manifest. A case maps an origin in one of these ways:
+A request of a run goes to a test source when its origin is mapped. A mapping is a pair of the setting
+`data.collector.http.host-mapping`, `origin=URL`, which sends the requests for the origin to the URL and records the
+original origin in the manifest. A case maps an origin in one of these ways:
 
 | Method | Where the requests go |
 |---|---|
 | (none) | `SpecificationCase.ORIGIN`, `https://source.test`, goes to the scripted source from the start |
-| `scripted(origin)` | to the scripted source, which `source()` gives |
-| `scripted(origin, under)` | to the scripted source under a path of its own, so a test tells two origins apart |
-| `serve(sources...)` | to simulated sources, each on a host of the case for the origins it answers for |
+| `scripted(origin)` | to the scripted source, which `source()` returns |
+| `scripted(origin, under)` | to the scripted source under a separate path, so a test can distinguish two origins |
+| `serve(sources...)` | to simulated sources, each on a host of the case for the origins it serves |
 | `map(pairs)` | to any URL, as pairs of the host mapping, several joined with `;` |
 
-An origin is served or mapped, never both. `serve` refuses an origin another source answers for, and
-`SpecificationCase.ORIGIN`. A text may also name `sourceUrl()`, the scripted source's address on `127.0.0.1`, which
-needs no mapping.
+An origin is served or mapped, never both. `serve` refuses an origin that another source already serves, and
+`SpecificationCase.ORIGIN`. A specification may also name `sourceUrl()`, the scripted source's address on
+`127.0.0.1`, which needs no mapping.
 
 ### The scripted source
 
-`source()` gives the case's `ScriptedSource`. A test gives it a script, a function from the request (a `Received`) to
-its `Answer`. With no script it answers `404`, and a request the script throws on gets `500`.
+`source()` returns the case's `ScriptedSource`. A test gives it a script, a function from the request (a `Received`)
+to its `Answer`. With no script it returns `404`, and a request on which the script throws gets `500`.
 
-- **Answers.** `Answer.json`, `Answer.xml` and `Answer.text` make one, and `after(duration)` delays it.
-  `header(name, value)` adds a header, and a name given twice is sent twice.
-- **Faults.** `Answer.noAnswer()` ends the connection with no answer. `chunked(bytes, pause)` sends the body slowly,
-  and `cutShortAfter(bytes)` ends the connection inside the body.
-- **The request.** A `Received` has the method, the target, the headers, the body and `repeat` (how many requests of
-  the same line came before it), with `line()`, `path()`, `query(name)`, `header(name)` and `bodyText()`.
-- **Holding.** `hold(method, target)` holds requests back until the test releases them, the source is reset, or 30
+- **Responses.** `Answer.json`, `Answer.xml` and `Answer.text` create one, and `after(duration)` delays it.
+  `header(name, value)` adds a header, and a name added twice is sent twice.
+- **Faults.** `Answer.noAnswer()` closes the connection without a response. `chunked(bytes, pause)` sends the body
+  slowly, and `cutShortAfter(bytes)` closes the connection partway through the body.
+- **The request.** A `Received` has the method, the target, the headers, the body and `repeat` (how many requests with
+  the same request line came before it), with `line()`, `path()`, `query(name)`, `header(name)` and `bodyText()`.
+- **Holding.** `hold(method, target)` blocks matching requests until the test releases them, the source is reset, or 30
   seconds have passed.
-- **What it got.** `requests()`, `lines()`, `inFlight()`, `maxInFlight()`, and `abandoned()`, the requests the client
-  gave up on.
+- **What it received.** `requests()`, `lines()`, `inFlight()`, `maxInFlight()`, and `abandoned()`, the requests the
+  client abandoned.
 
-### Sources served for their origins
+### Simulated sources
 
-A source that answers as a product does says which origins it answers for (`SimulatedSource.origins()`), and the case
-serves it with `serve(sources...)`. Each request reaches its source with the origin it was sent to
-(`SourceExchange.origin()`). Each case serves the instances it is given, so tests that run at once share nothing. The
-kit's `ServedSourcesTest` serves an OAuth issuer and a recording, each for its origin, to this text:
+A source that behaves as a real product does declares which origins it serves (`SimulatedSource.origins()`), and the
+case serves it with `serve(sources...)`. Each request reaches its source with the origin it was sent to
+(`SourceExchange.origin()`). Each case serves the instances passed to it, so tests that run concurrently share
+nothing. The kit's `ServedSourcesTest` serves an OAuth issuer and a recording, each for its origin, to this
+specification:
 
 ```dc
 specification RECORDS "Records by the client credentials grant" {
@@ -329,26 +330,26 @@ try (SpecificationCase engineCase = SpecificationCase.open().serve(issuer, recor
 
 The kit has these sources beside the scripted one:
 
-| Source | What it answers |
+| Source | What it serves |
 |---|---|
-| `OAuthIssuer` | an OAuth 2.0 issuer at its origin ([below](#giving-the-worker-what-a-caller-gives-it)) |
-| `RecordedSource` | recorded answers read from a folder with a `recording.json`; `misses()` lists the requests it had no answer for |
-| `SimulatedSite` | a web site a test lays out for a crawl: pages, files, `robots.txt`, sitemaps, any status and redirects |
-| `Capacity` | the scripted source as a host with a capacity: slower under load, `503` and `429` above its limits |
+| `OAuthIssuer` | an OAuth 2.0 issuer at its origin ([below](#configuring-the-worker)) |
+| `RecordedSource` | recorded responses read from a folder with a `recording.json`; `misses()` lists the requests it had no response for |
+| `SimulatedSite` | a web site a test defines for a crawl: pages, files, `robots.txt`, sitemaps, any status code and redirects |
+| `Capacity` | the scripted source as a host with limited capacity: slower under load, `503` and `429` above its limits |
 
-`Documents` writes a made-up document as JSON or XML and reads what a request asks for. A simulator of a test's own
-implements `SimulatedSource`, and `SourceExchange` lets it answer whole, stream a body, or abort the connection.
-[Writing a collector](collectors.md#the-source-of-the-tests) shows one.
+`Documents` writes a generated document as JSON or XML and returns the parts a request queries. A test's own simulator
+implements `SimulatedSource`, and `SourceExchange` lets it send a whole response, stream a body, or abort the
+connection. [Writing a collector](collectors.md#the-source-of-the-tests) shows one.
 
-### Every other origin is refused
+### Unmapped origins are refused
 
-A run of a case reaches no real service by accident. A request for an origin that is not mapped fails with
-`address.refused` before anything is sent or its name resolved. The message names the origin and tells how to map
+A run of a case never reaches a real service by accident. A request to an origin that is not mapped fails with
+`address.refused` before anything is sent or its name resolved. The message names the origin and explains how to map
 it. A redirect to an origin that is not mapped is refused too.
 
-A loopback address written as one (`127.0.0.1`, `[::1]`) needs no mapping, but `localhost` is a name and is refused.
-`allowRealRequests()` lifts the refusal for the workers the case builds after it, and dc's own
-[address guard](../glossary.md#address-guard) holds as always.
+A loopback IP address literal (`127.0.0.1`, `[::1]`) needs no mapping, but `localhost` is a host name and is refused.
+`allowRealRequests()` lifts the refusal for the workers the case builds after the call, and dc's own
+[address guard](../glossary.md#address-guard) still applies.
 
 ```mermaid
 flowchart TD
@@ -363,8 +364,8 @@ flowchart TD
     real -- no --> refused["address.refused, nothing sent"]
 ```
 
-The kit's `RealServicesTest` holds each branch. Its first test runs a text for `localhost`, which the case does not
-map:
+The kit's `RealServicesTest` verifies each branch. Its first test runs a specification for `localhost`, which the case
+does not map:
 
 ```java
 Ending ending = items.run(specification(at(items, "localhost")));
@@ -377,42 +378,42 @@ assertTrue(causes.contains("allowRealRequests()"), causes);
 assertEquals(List.of(), items.source().lines());
 ```
 
-The refusal is a `DestinationCheck` that the case gives its worker ([Embedding dc](embedding.md)). It sees only dc's own
-requests. A plug-in's fetcher connects where it connects, a [journey](../glossary.md#journey)'s browser goes where its
-pages lead, and a function or a processor that opens a connection by itself is not asked.
+The refusal is a `DestinationCheck` that the case passes to its worker ([Embedding dc](embedding.md)). It sees only
+dc's own requests. A plug-in's fetcher connects directly, a [journey](../glossary.md#journey)'s browser follows its
+pages, and a function or a processor that opens its own connection is not checked.
 
-## Giving the worker what a caller gives it
+## Configuring the worker
 
-A case gives each worker it builds what a caller of dc gives a worker beside the text. Each method applies to the
-workers built after it is called.
+A case configures each worker it builds with what a caller of dc can set on a worker besides the specification. Each
+method applies to the workers built after the call.
 
-| Method | What it gives |
+| Method | What it sets |
 |---|---|
-| `configure(key, value)` | a key of configuration; `configure(keys)` takes a map |
-| `parameter(name, value)` | a value of a parameter of the text, as `PUT /tasks?<name>=<value>` gives it |
+| `configure(key, value)` | a configuration key; `configure(keys)` takes a map |
+| `parameter(name, value)` | a parameter's value, as `PUT /tasks?<name>=<value>` sets it |
 | `header(name, value)` | a header of the requests to the source's origin, as `WorkerBuilder.header` does ([Embedding dc](embedding.md#building-a-worker)) |
-| `topic(topic)` | the topic the worker writes to, in place of the text's |
-| `limit(entries)` | the task's `limit`; `noLimit()` lifts it again |
+| `topic(topic)` | the topic the worker writes to, instead of the specification's |
+| `limit(entries)` | the task's `limit`; `noLimit()` removes it |
 | `readAhead(pages)` | the task's `read-ahead` |
 | `previous(topic)` | the task's `previous`, the earlier crawl a recrawl reads |
 | `processor(type)` | a processor's class, which a `process` step names |
-| `clock(clock)` | the worker's clock, which carried times and a crawl's `revisit after` count by |
+| `clock(clock)` | the worker's clock, which carried times and a crawl's `revisit after` are computed from |
 
-These methods give what an operator gives the server for credentials:
+These methods set what an operator configures on the server for credentials:
 
-| Method | What it gives |
+| Method | What it sets |
 |---|---|
-| `secrets(directory, secrets)` | a secrets provider that holds the secrets, written to files of the directory |
+| `secrets(directory, secrets)` | a secrets provider with the secrets, written to files in the directory |
 | `bindOrigins(secret, origins...)` | the origins a `secret '...'` or a signer's key may go to |
 | `bindIssuers(credential, issuers...)` | the issuers a credential of an `oauth` login may go to |
-| `certificates(folder)` | a folder of certificate bundles, as the server gives one |
+| `certificates(folder)` | a folder of certificate bundles, as configured on the server |
 
-A secret is held by `safe-configuration` when each secret is one line, and by `mounted` (a file each) when one has more
-lines, such as a key as PEM. Only `safe-configuration` can write a rotated refresh token back. A secret that is not
-bound to an origin refuses the run, in a case as in a deployment ([Security](../user/security.md)).
+The secrets provider is `safe-configuration` when each secret is one line, and `mounted` (a file each) when one has
+more lines, such as a key as PEM. Only `safe-configuration` can write a rotated refresh token back. A run with a
+secret that is not bound to an origin is refused, in a case as in a deployment ([Security](../user/security.md)).
 
-This test of `SpecificationCaseTest` gives the worker a value of the parameter `kind` and another topic, and builds the
-worker before it runs it:
+This test of `SpecificationCaseTest` sets the parameter `kind` and another topic, and builds the worker before it runs
+it:
 
 ```java
 try (SpecificationCase events = events().parameter("kind", "new").topic("other")) {
@@ -425,25 +426,25 @@ try (SpecificationCase events = events().parameter("kind", "new").topic("other")
 }
 ```
 
-`SpecificationCase.read(text)` reads a text into the model and fails the test with the
-[diagnostics](../glossary.md#diagnostic) when the text has errors.
+`SpecificationCase.read(text)` parses a specification into the model and fails the test with the
+[diagnostics](../glossary.md#diagnostic) when it has errors.
 
 ### Keys and issuers
 
-Two tools of the base serve a run with a login or a signer:
+Two classes of the base support a run with a login or a signer:
 
-- **`TestKey`** makes a private key for the test, never stored: `ec()`, `rsa()` or `ed25519()`. Its `pem()` is the
-  secret a case gives for a login's `client key` or a signer's `key` argument. `certified(commonName)` is an RSA key
-  with a certificate it signs itself, `issue(commonName)` a new key whose certificate a certified key signs, and
-  `bundle(folder, name)` writes the bundle folder that `certificates(folder)` gives the workers.
-- **`OAuthIssuer`** is an OAuth 2.0 issuer at its origin, one for each test. It gives tokens by the client
-  credentials and JWT bearer grants to a client proven by a secret (`client(id, secret)`) or a key
-  (`clientKey(id, publicKey)`), and on a test's word refresh tokens, the authorization code grant, DPoP and
-  certificate-bound tokens. It keeps what it got: `requests()`, `issued()`, `refusals()` and `assertions()`.
+- **`TestKey`** generates a private key for the test, never stored: `ec()`, `rsa()` or `ed25519()`. Its `pem()` is the
+  secret a case configures for a login's `client key` or a signer's `key` argument. `certified(commonName)` is an RSA
+  key with a self-signed certificate, `issue(commonName)` a new key whose certificate a certified key signs, and
+  `bundle(folder, name)` writes the bundle folder that `certificates(folder)` passes to the workers.
+- **`OAuthIssuer`** is an OAuth 2.0 issuer at its origin, one for each test. It issues tokens with the client
+  credentials and JWT bearer grants to a client authenticated by a secret (`client(id, secret)`) or a key
+  (`clientKey(id, publicKey)`), and, when a test enables them, refresh tokens, the authorization code grant, DPoP and
+  certificate-bound tokens. It records what happened: `requests()`, `issued()`, `refusals()` and `assertions()`.
 
-The kit's `OAuthIssuerTest` runs the text above with `client key "client-key"` in place of the client secret. It makes
-the key, registers its public half with the issuer, gives the case the private half as a secret bound to the issuer,
-and reads what the issuer took:
+The kit's `OAuthIssuerTest` runs the specification above with `client key "client-key"` in place of the client secret.
+It generates the key, registers the public key with the issuer, passes the private key to the case as a secret bound
+to the issuer, and asserts on what the issuer received:
 
 ```java
 TestKey key = TestKey.ec();
@@ -464,16 +465,16 @@ try (SpecificationCase engineCase = loginCase(issuer)
 }
 ```
 
-`OAuthIssuerGrantsTest`, in the base, holds each grant and each check of the issuer. A simulator of a particular
+`OAuthIssuerGrantsTest`, in the base, verifies each grant and each check of the issuer. A simulator of a particular
 issuer extends `OAuthIssuer` with its own paths, metadata, checks and errors
 ([below](#the-simulators-of-closed-sources)).
 
-## One page without a run
+## Dry run of one page
 
-`dryRun(text, function, answer)` tries one page of a request function or a feed against an answer, as dc's
-[dry run](../glossary.md#dry-run) does. Nothing is sent and nothing is stored. It gives a `TriedPage`: the request's
+`dryRun(text, function, answer)` tries one page of a request function or a feed against a saved response, as dc's
+[dry run](../glossary.md#dry-run) does. Nothing is sent and nothing is stored. It returns a `TriedPage`: the request's
 method, URL and headers (a secret masked), the entries with what each would store, the next page, whether the stream
-would end, the mark of the page it would keep in `<topic>-pages` (`keptPage()`), and the failure. A second form takes
+would end, the page mark it would write to `<topic>-pages` (`keptPage()`), and the failure. A second overload takes
 values for the specification's parameters and for the function's:
 
 ```java
@@ -492,17 +493,17 @@ assertEquals(List.of(), events.source().lines());
 
 ## The guarantees of the stream
 
-dc guarantees of the stream of a topic, however a run ends, that it holds one message per position, in the source's
-order, each position once, also after a resume ([Key concepts](../user/concepts.md#what-the-stream-guarantees)).
-`assertResumes(text, topic, position)` checks this for a specification. It runs the text three times:
+dc guarantees that the stream of a topic, however a run ends, has one message per position, in the source's order,
+each position once, also after a resume ([Key concepts](../user/concepts.md#what-the-stream-guarantees)).
+`assertResumes(text, topic, position)` checks this for a specification. It runs the specification three times:
 
-1. undisturbed, on a store of its own, as the reference;
+1. uninterrupted, on a separate store, as the reference;
 2. on the case's store, which refuses the publish of the position, so the run fails there;
 3. again on the case's store, which resumes it.
 
-It then asserts that the refused run wrote nothing at or after the position, that `StreamGuarantees.broken` finds
-nothing, and that no page is kept twice in `<topic>-pages`. The source answers each run as it answered the first. The
-embedding example tests its specification so, in `CollectTest`:
+It then asserts that the refused run wrote nothing at or after the position, that `StreamGuarantees.broken` reports
+nothing, and that no page is stored twice in `<topic>-pages`. The source responds to each run as it did to the first.
+The embedding example tests its specification this way, in `CollectTest`:
 
 ```java
 String text = new String(Collect.resource("/events.dc"), StandardCharsets.UTF_8);
@@ -517,31 +518,32 @@ try (SpecificationCase events = SpecificationCase.open().scripted("https://api.e
 }
 ```
 
-A source that answers the resume with other entries than the first run breaks the guarantees, and the assertion fails
-with what was broken. A text whose `each` stores the page an entry came on does not resume to the same contents,
-since a resume may ask for that page differently.
+A source that returns other entries on the resume than in the first run breaks the guarantees, and the assertion fails
+and lists what was broken. A specification whose `each` stores the page an entry came on does not resume to the same
+contents, since a resume may request that page differently.
 
-`StreamGuarantees.broken(reference, interrupted, resumed)` checks three streams that a test made its own way, such as
-with `RefusingContentStore.refusingFrom(store, topic, position)`, which refuses the publish of a position and every
-later publish to the topic. It leaves out each message's manifest, and gives each guarantee broken as a text:
+`StreamGuarantees.broken(reference, interrupted, resumed)` checks three streams that a test produced its own way, such
+as with `RefusingContentStore.refusingFrom(store, topic, position)`, which refuses the publish of a position and every
+later publish to the topic. It ignores each message's manifest, and returns each broken guarantee as a string:
 
-| Guarantee | Its text when broken |
+| Guarantee | Its message when broken |
 |---|---|
 | each position once | `the run without a fault writes each position once: [...]` |
 | a prefix | `the stream of the run that ended early is a prefix of the stream without it: [...]` |
 | resumed to the same | `the resume completes the stream: [...]` |
 
-A second form takes messages of the test's own type and a function to their positions, for a test that leaves out
-what differs between two runs of its source. dc's made-up cases use it ([The build](build.md#test-tiers)).
+A second overload takes messages of the test's own type and a function that returns their positions, for a test that
+ignores what differs between two runs of its source. dc's generated test cases use it
+([The build](build.md#test-tiers)).
 
 ## Golden files
 
-A golden file is a text a test writes from what it checks, kept beside the code and compared on each run.
+A golden file is a text a test writes from what it checks, committed beside the code and compared on each run.
 `Golden.assertGolden(text, file)` compares a text with its file. With `-Dgolden.update=true`, or when the file does not
-exist, it writes the file instead. A file that did not exist fails the test once, so a new file is read before it is
-committed. Every golden test of dc and of a plug-in reads the same property; name the test to write only its files.
+exist, it writes the file instead. A missing file fails the test once, so you read a new file before you commit it.
+Every golden test of dc and of a plug-in reads the same property; select the test to write only its files.
 
-`StreamSnapshot` writes what a run published to a topic as such a text. A golden run of a specification is a run and
+`StreamSnapshot` renders what a run published to a topic as such a text. A golden run of a specification is a run and
 one more line:
 
 ```java
@@ -569,36 +571,37 @@ position A-1
 ```
 
 It masks what differs between runs with `*`: correlation ids, durations, the `date` header, dc's version in its
-`User-Agent`, and where the stream was when a page's record was written. The page topic is held the same way,
+`User-Agent`, and the stream offset when a page's record was written. The page topic is snapshotted the same way,
 `StreamSnapshot.read(store, topic + "-pages")`, with each record's mark shown as JSON.
-[Writing a collector](collectors.md#golden-runs) shows a collector's golden runs, also as a stop and a continue.
+[Writing a collector](collectors.md#golden-runs) shows a collector's golden runs, also with a stop and a resume.
 
 ## The simulators of closed sources
 
 A closed source is one no test may reach, such as the login of a public service or a product's API behind an account.
-When the tests of more than one module need one, it is a simulator of its own under `simulators/<provider>`: a module
+When the tests of more than one module need one, it gets its own simulator under `simulators/<provider>`: a module
 `io.descoped.dc.simulator.<provider>`, artifact `data-collector-simulator-<provider>`, not published. Each is written
-from the provider's public documentation only, with made-up data. Of dc it requires the plug-in API and the kit's base,
-never the kit that runs dc, core or a plug-in (`SdkBoundaryTest`).
+only from the provider's public documentation, with fictional data. Of dc it requires the plug-in API and the kit's
+base, never the kit that runs dc, core or a plug-in (`SdkBoundaryTest`).
 
-A simulator is a simulated source that a case serves for its origins, one instance for each test. An issuer among them
-extends `OAuthIssuer`. A test uses one in three steps:
+A simulator is a simulated source that a case serves for its origins, one instance for each test. A simulated issuer
+extends `OAuthIssuer`. A test uses a simulator in three steps:
 
 1. Its POM depends on `data-collector-simulator-<provider>` in test scope, at `${project.version}`.
 2. Its tests' `module-info.java` requires `io.descoped.dc.simulator.<provider>`.
 3. Each test serves a new instance: `SpecificationCase.open().serve(simulator)`.
 
 `PluginBoundary` allows a plug-in's or a collector's tests the packages of `io.descoped.dc.simulator.*`. A simulator
-that one module alone needs stays in that module's tests, as a collector's simulator does. The simulators there are
+that only one module needs stays in that module's tests, as a collector's simulator does. The simulators there are
 the folders of [`simulators/`](../../simulators): [`maskinporten`](../../simulators/maskinporten),
 [`entra`](../../simulators/entra), [`helseid`](../../simulators/helseid) and [`graph`](../../simulators/graph).
 
 ## Testing a plug-in
 
-A plug-in's tests do two things. They extend the contract of the plug-in's kind, which holds what every plug-in of that
-kind does ([contracts and drafts](#contracts-and-drafts)). And a case of the kit holds what a specification does with
-the plug-in. The plug-in under test is found through its `provides`, as the server finds it, and a text names it on
-its `uses` line. The template's `LinesSpecificationTest` runs a text that uses its query language `lines`:
+A plug-in's tests do two things. They extend the contract of the plug-in's kind, which tests what every plug-in of
+that kind must do ([contracts and drafts](#contracts-and-drafts)). And a case of the kit tests what a specification
+does with the plug-in. The plug-in under test is found through its `provides`, as the server finds it, and a
+specification names it on its `uses` line. The template's `LinesSpecificationTest` runs a specification that uses its
+query language `lines`:
 
 ```java
 @Test
@@ -622,19 +625,19 @@ template is in [Write a plug-in](plugins.md#write-a-plug-in), and the contracts 
 [The contracts](plugins.md#the-contracts).
 
 A plug-in's tests use only the plug-in API, the kit, dc's simulators and their own code: never
-`data-collector-testutils` or a class of core (`PluginBoundary`). What a test needs of a run is reached through the
-kit, whose signatures name no type of core: `RunStatus` in place of the worker's status, and the methods of a case in
-place of the worker's builder.
+`data-collector-testutils` or a class of core (`PluginBoundary`). A test gets what it needs from a run through the
+kit, whose signatures name no type of core: `RunStatus` instead of the worker's status, and the methods of a case
+instead of the worker's builder.
 
-The plug-ins that core's tests use (`css`, `discarding`, `rawdata`) test with the base alone. The kit depends on
-core, so a test dependency of theirs on the kit would make a cycle in the reactor. Core compiles the kit's sources
+The plug-ins that core's tests use (`css`, `discarding`, `rawdata`) test with the base only. The kit depends on
+core, so a test dependency of theirs on the kit would create a cycle in the reactor. Core compiles the kit's sources
 into its own tests instead, and its `EngineCase` extends `SpecificationCase` ([The build](build.md)).
 
 ## Contracts and drafts
 
-Each kind of plug-in has a contract, an abstract JUnit class whose tests hold what dc relies on of every plug-in of
-that kind. The plug-in's test class extends it, gives what its hooks ask for, and passes; no test of a contract is
-skipped. [The contracts](plugins.md#the-contracts) describes each and its hooks. Where each one is:
+Each kind of plug-in has a contract, an abstract JUnit class whose tests verify what dc relies on in every plug-in of
+that kind. The plug-in's test class extends it, implements its hooks, and passes; no test of a contract is skipped.
+[The contracts](plugins.md#the-contracts) describes each and its hooks. Where each one is:
 
 | Contract | Module | Package |
 |---|---|---|
@@ -650,14 +653,14 @@ skipped. [The contracts](plugins.md#the-contracts) describes each and its hooks.
 | `ConnectorContract` | `data-collector-testkit` | `io.descoped.dc.testkit.connector` |
 | `ApiDocumentReaderContract` | `data-collector-testkit` | `io.descoped.dc.testkit.draft` |
 
-`ConnectorContract` runs the connector on dc's engine through a case of its own, so the source its hooks answer for is
-at `SpecificationCase.ORIGIN`, and a login of its `logins()` hook is an `OAuthIssuer` the case serves.
+`ConnectorContract` runs the connector on dc's engine through its own case, so the source its hooks script is at
+`SpecificationCase.ORIGIN`, and a login of its `logins()` hook is an `OAuthIssuer` the case serves.
 
 `Drafts` (`io.descoped.dc.testkit.draft`) drafts a specification from an API document as the image's `draft` command
-does: the reader reads the outline, dc drafts the model with its notes and warnings, prints it, reads the text back to
-the same model and checks it as the server checks a body. `Drafts.assertGolden` holds the text and its codes as golden
-files. The OpenAPI reader's `OpenApiDraftsTest` holds its draft of a made-up help desk's tickets so (`OpenApi` is a
-helper of its tests that gives the reader, a document and the folder of golden files):
+does: the reader parses the outline, dc drafts the model with its notes and warnings, prints it, parses the text back
+to the same model and validates it as the server validates a request body. `Drafts.assertGolden` checks the text and
+its codes against golden files. The OpenAPI reader's `OpenApiDraftsTest` checks its draft of a fictional help desk's
+tickets this way (`OpenApi` is a helper of its tests that provides the reader, a document and the golden file folder):
 
 ```java
 @Test
@@ -673,16 +676,17 @@ private static void golden(String name, Drafts.Drafted drafted) {
 ```
 
 `Drafts.draft` takes the reader, the document, the resources, the specification's id and its topic (`null` for the id
-in lower case). It fails the test when the draft does not print or does not read back to the same model. The codes of
-its warnings and of the check (an error marked `(error)`) are kept beside the text, in `<name>.codes`.
+in lower case). It fails the test when the draft does not print or does not parse back to the same model. The codes of
+its warnings and of the validation (an error marked `(error)`) are stored beside the text, in `<name>.codes`.
 
-## The texts a module keeps
+## A module's specification files
 
-A module that keeps texts of specifications, such as a collector's `specs`, holds them with `SpecificationTexts`, as
-dc holds its own: each is in the formatter's layout, reads without an error, prints to a text that reads back to the
-same model, and passes dc's check, as the server checks a task's text. Each is read in the language of the features dc
-has, the plug-ins on the test's path among them. `assertHeld(file)` holds one and gives its model. `eachIn(folder)`
-gives a test of each `.dc` file of a folder, in the order of their names, and fails a folder without one:
+A module with specification files, such as a collector's `specs`, checks them with `SpecificationTexts`, as dc checks
+its own: each is in the formatter's layout, parses without an error, prints to a text that parses back to the same
+model, and passes dc's validation, as the server validates a task's specification. Each is parsed in the language of
+dc's features, including those of the plug-ins on the test's path. `assertHeld(file)` checks one and returns its
+model. `eachIn(folder)` returns a test for each `.dc` file of a folder, in the order of their names, and fails on a
+folder without one:
 
 ```java
 @TestFactory
@@ -691,13 +695,13 @@ Stream<DynamicTest> eachTextIsHeld() {
 }
 ```
 
-## What is stable
+## Stability
 
 The packages of the kit and its base are stable: from the first SDK release, a minor version only adds to them, and a
-removal or a change needs a major ([Stability](sdk.md#the-artifacts)). That holds for the contracts too.
+removal or a change needs a new major version ([Stability](sdk.md#the-artifacts)). That applies to the contracts too.
 `data-collector-testutils` is the harness of dc's own tests and may change in any version.
 
-`TestKitApiTest` and `TestKitBaseApiTest` hold that every signature a caller sees in the kit and its base names only
+`TestKitApiTest` and `TestKitBaseApiTest` verify that every signature a caller sees in the kit and its base names only
 types of the JDK, the plug-in API (not its internal package), JUnit and the kit. So a plug-in's tests name no type of
 core, which the kit requires without `transitive`.
 

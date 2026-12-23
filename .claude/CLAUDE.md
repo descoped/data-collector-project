@@ -361,7 +361,7 @@ dc writes of its own has no request and the resource type `record`. The
   `GeneratedGrammarTest` (data-collector-dsl-model) makes up 200 connectors within the language's rules (seed 1),
   with texts from their parts, each of which must read, print in the formatter's layout and read back to the same
   model: `-Dgrammar.seed=… -Dgrammar.case=…` runs one again, `-Dgrammar.cases=…` more.
-- The odd behaviours the engine keeps are listed in `docs/developer/architecture.md`, each with the test that holds it. One
+- The engine's known quirks are listed in `docs/developer/architecture.md` (*Known quirks*), each with the test that holds it. One
   that is removed goes from the list and gets an entry in `CHANGELOG.md`.
 - An engine test holds on a machine with one processor and on one with many. It never asserts an order the engine
   does not fix (two requests that two items send at the same time: assert them sorted, or as a set and a count), and

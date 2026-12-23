@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 250" role="img" aria-labelledby="rs-title rs-desc">
   <title id="rs-title">A feed that stops and resumes</title>
-  <desc id="rs-desc">The first run completes pages 1 to 3, and writes a page mark for each to topic-pages. It stops in page 4, which has no mark. The next run reads the last mark, asks for page 4 again, writes the entries of it that are not yet in the topic, and goes on to page 5.</desc>
+  <desc id="rs-desc">The first run completes pages 1 to 3, and writes a page mark for each to topic-pages. It stops in page 4, which has no mark. The next run reads the last mark, requests page 4 again, writes the entries of it that are not yet in the topic, and continues with page 5.</desc>
   <style>
     .bg { fill: #fbfbf8; }
     .box { fill: #f1f3f2; stroke: #74818a; stroke-width: 1.2; }

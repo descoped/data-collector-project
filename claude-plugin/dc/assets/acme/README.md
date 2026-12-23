@@ -504,7 +504,7 @@ io.descoped.dc.core.limits.HostBlockedException: The host api.example.com blocke
 ```
 
 The block holds for every task on `api.example.com` for 15 minutes. `DELETE /limits/api.example.com` ends it
-([Rate limits per host](../../docs/user/limits.md#see-and-clear-a-hosts-state)).
+([Rate limits per host](../../docs/user/limits.md#inspect-and-clear-a-hosts-state)).
 
 ### The stand-in seen from this machine
 

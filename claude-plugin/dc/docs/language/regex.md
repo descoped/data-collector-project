@@ -1,6 +1,6 @@
 ---
 title: "regex 1"
-description: "Java regular expressions on the text of the query before them in a pipeline."
+description: "Java regular expressions on the output of the preceding query in a pipeline."
 order: 8
 ---
 
@@ -17,19 +17,19 @@ order: 8
 <!-- end generated about -->
 
 This document is the reference of `regex 1`, the [query language](../glossary.md#query-language) of regular
-expressions. It tells what a regular expression reads, what it gives, where it may stand and which mistakes dc
-reports. It is for people who write specifications that take a part out of a text another query gives, such as a
-number in a URL.
+expressions. It describes a regular expression's input and result, where it is allowed and which errors dc reports. It
+is for people who write specifications that extract part of a string that another query returns, such as a number in a
+URL.
 
-A query in `regex` is a Java regular expression, as `java.util.regex.Pattern` reads it. It reads the text of the
-query before it in a pipeline. The language is built into dc. A text that writes a regular expression names it on
-its `uses` line, as in `uses api 1, regex 1`. How a query is used in a pipeline or as a value is in
-[`api 1`](api.md#queries).
+A query in `regex` is a Java regular expression, with the syntax of `java.util.regex.Pattern`. Its input is the string
+from the preceding query in a pipeline. The language is built into dc. A specification with a regular expression
+declares it on its `uses` line, as in `uses api 1, regex 1`. [`api 1`](api.md#queries) describes how a query is used in
+a pipeline or as a value.
 
 ## An example
 
-This specification reads the events of the Acme API's orders, an Atom feed whose link to the next page carries the
-sequence number in its URL. The regular expression takes the value of `seq` out of the link:
+This specification reads the events of the Acme API's orders, an Atom feed whose next-page link has the sequence number
+in its URL. The regular expression extracts the value of `seq` from the link:
 
 ```dc
 specification AcmeEvents "The events of the Acme orders, an Atom feed" {
@@ -54,73 +54,75 @@ specification AcmeEvents "The events of the Acme orders, an Atom feed" {
 ```
 
 For the link `https://api.example.com/events?seq=3&size=2` the next `seq` is `3`. The example of
-[`css 1`](../extensions/css.md#an-example) takes a year out of the text of an element of an HTML page
-the same way, with `css 'span.since' | regex '[0-9]{4}'`.
+[`css 1`](../extensions/css.md#an-example) extracts a year from the text content of an HTML element the
+same way, with `css 'span.since' | regex '[0-9]{4}'`.
 
 ## Grammar
 
-A term of a query ([api 1](api.md#grammar)), always after a `|`:
+A query term ([api 1](api.md#grammar)), always after a `|`:
 
 ```ebnf
 term       = "regex" raw ;
 ```
 
-The raw literal is the expression, as it is. A backslash in it is the expression's own, so `regex '\d{4}'` finds
-four digits. A `'` in it is written `''`, as in every raw literal ([Raw literals](core.md#raw-literals)).
+The raw literal is the regular expression, unchanged. A backslash in it belongs to the pattern, so `regex '\d{4}'`
+matches four digits. A `'` in it is written `''`, as in every raw literal ([Raw literals](core.md#raw-literals)).
 
-## What a query reads and gives
+## Input and result
 
-- **It reads** the text of its input, the query before it in a pipeline, as in `css 'span.year' | regex '[0-9]{4}'`.
-  A number or a boolean that the query before it gives is read as its text
-  ([How a value is written into a text](core.md#how-a-value-is-written-into-a-text)). A regular expression without a
-  query before it is `lower.input-missing`.
-- **It gives** text: the whole of the first match in the input. Groups do not change what it gives, so a part is
-  taken out with lookarounds, as in `(?<=[?&]seq=)[^&]*`. When nothing matches, it gives nothing.
-- **It splits nothing.** As the split of `items` or `each` it refuses the specification (`query.not-a-split`).
-- **It takes no binding** (`lower.bindings-not-taken`), and its text is never filled in with values of the run.
+- **Input.** A regular expression reads the output of the preceding query in a pipeline, as in
+  `css 'span.year' | regex '[0-9]{4}'`. A number or a boolean from that query is converted to a string
+  ([String conversion](core.md#string-conversion)). A regular expression without a
+  preceding query is `lower.input-missing`.
+- **Result.** It returns a string: the whole of the first match in the input. Capture groups do not change the result,
+  so use lookarounds to extract part of the input, as in `(?<=[?&]seq=)[^&]*`. When nothing matches, it returns no
+  value.
+- **No split.** As the split of `items` or `each` it makes dc refuse the specification (`query.not-a-split`).
+- **No bindings.** It takes no binding (`lower.bindings-not-taken`), and run values are never interpolated into its
+  pattern.
 
-When the value is written into a text and the expression matched nothing, the step fails, as for any value that
-holds nothing ([How a value is written into a text](core.md#how-a-value-is-written-into-a-text)).
+When the value is interpolated into a string and the expression matched nothing, the step fails, as for any value that
+is empty ([String conversion](core.md#string-conversion)).
 
-A regular expression reads no answer, so it does not change the `Accept` dc sends with a request. The query before
-it decides ([api 1](api.md#the-headers-dc-adds)).
+A regular expression does not parse the response, so it does not change the `Accept` header dc sends with a request.
+The preceding query determines it ([api 1](api.md#the-headers-dc-adds)).
 
-Not finished: when the query before a regular expression gives nothing, the step fails with an error that does not
-say why, instead of the regular expression giving nothing.
+Not finished: when the query before a regular expression returns nothing, the step fails with an error that does not
+state the reason, instead of the regular expression returning no value.
 
 <!-- generated queries -->
 | | |
 |---|---|
-| Reads | the text of the query before it in a pipeline, which it must have |
-| Gives | Text: the whole first match, or nothing when nothing matches. It splits nothing. |
+| Input | the output of the preceding query in a pipeline, which is required |
+| Result | A string: the whole first match, or no value when nothing matches. It cannot split. |
 | Bindings | no |
-| Splits | no: it gives one value |
+| Splits | no: it returns one value |
 <!-- end generated queries -->
 
-## A query that does not compile
+## Compile errors
 
-An expression that Java cannot compile is `query.syntax`. The diagnostic points at the character Java names. For
+An expression that Java cannot compile is `query.syntax`. The diagnostic points at the character Java reports. For
 `regex '([0-9]+'` the message is:
 
 ```
 The regular expression "([0-9]+" does not compile: Unclosed group near index 7
 ```
 
-## Words
+## Keywords
 
 <!-- generated words -->
-| Word | Stands in | Written | Rules | Meaning |
+| Keyword | Block | Syntax | Rules | Meaning |
 |---|---|---|---|---|
-| `regex` | a query | `"regex" raw` |  | A Java regular expression that reads the text of the query before it in a pipeline, which it must have. |
+| `regex` | a query | `"regex" raw` |  | A Java regular expression applied to the output string of the preceding query in a pipeline, which is required. |
 <!-- end generated words -->
 
 ## Codes
 
 <!-- generated codes -->
-| Code | What is wrong |
+| Code | Meaning |
 |---|---|
-| `query.syntax` | A query the language does not read. |
-| `query.not-a-split` | The split of items or each that gives one value. |
-| `lower.input-missing` | A query with no query before it in a pipeline, which it reads. |
-| `lower.bindings-not-taken` | A binding on a query of the language, which takes none. |
+| `query.syntax` | A query the language cannot parse. |
+| `query.not-a-split` | A split of items or each that returns a single value. |
+| `lower.input-missing` | A query that reads the output of a preceding query in a pipeline and has none. |
+| `lower.bindings-not-taken` | A binding on a query of a language that does not support bindings. |
 <!-- end generated codes -->

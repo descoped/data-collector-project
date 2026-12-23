@@ -17,7 +17,7 @@ Decide, in this order, because each depends on the one before:
    that change between requests.
 3. **What an answer holds**: entries (`items`), the key of each (the source's own id, stable and unique), and what is
    stored (`store`, named: the name is the file's name in the position).
-4. **How it pages** ([Ways to page](../../../docs/user/specifications.md#ways-to-page)): a next page's number or link
+4. **How it pages** ([Pagination styles](../../../docs/user/specifications.md#pagination-styles)): a next page's number or link
    in the answer (`next`), an offset (`next ... + 100`), or the end by a condition (`stop when`).
 5. **What a later run does** ([Carried values](../../../docs/user/specifications.md#carried-values-for-the-next-pass)):
    `carry` a time or a value from the end of the pass so the next pass starts from it, or nothing: then every run asks
@@ -38,7 +38,7 @@ specification runs*, *Feeds*, *Steps*, *Values of a run*, *Positions and the con
   and `next` lines for it: a page number (`next page = jq '.page' + 1`), a next page the source names, a whole next link
   (`feed name "${link}"`), a cursor inside a link (a `regex` of the link), a counter of its own, or a first value the
   source gives (`start id = get "..." query`). Decide how it ends: `next` reads nothing (null), the page is empty, or
-  `stop when` a comparison holds (a total of pages, a flag). [Ways to page](../../../docs/user/specifications.md#ways-to-page)
+  `stop when` a comparison holds (a total of pages, a flag). [Pagination styles](../../../docs/user/specifications.md#pagination-styles)
   has each.
 - **A list whose entries need another request** (`acme-orders-customers.dc`). `call` a second function once for each
   entry, with the entry's fields as its parameters; what that function stores lands at the entry's own position.

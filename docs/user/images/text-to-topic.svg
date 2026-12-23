@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 280" role="img" aria-labelledby="ttt-title ttt-desc">
   <title id="ttt-title">From a specification to a topic</title>
-  <desc id="ttt-desc">dc reads and checks a specification, and refuses a text with a mistake. A task runs it. Each request waits at the host limiter before it goes to the source. The steps split each answer into entries, which go to the topic, and topic-pages records where the run got to.</desc>
+  <desc id="ttt-desc">dc parses and validates a specification, and refuses one with an error. A task runs it. Each request waits at the host limiter before it is sent to the source. The steps split each response into entries, which are written to the topic, and topic-pages records the run's progress.</desc>
   <style>
     .bg { fill: #fbfbf8; }
     .box { fill: #f1f3f2; stroke: #74818a; stroke-width: 1.2; }
@@ -29,10 +29,10 @@
   <!-- row 1: the text, the check, the task, the host limiter -->
   <rect class="box" x="10" y="20" width="140" height="60" rx="6"/>
   <text class="title" x="80" y="45" text-anchor="middle">specification</text>
-  <text x="80" y="65" text-anchor="middle">a text you write</text>
+  <text x="80" y="65" text-anchor="middle">a file you write</text>
 
   <rect class="dc" x="185" y="20" width="140" height="60" rx="6"/>
-  <text class="title" x="255" y="45" text-anchor="middle">check</text>
+  <text class="title" x="255" y="45" text-anchor="middle">validate</text>
   <text x="255" y="65" text-anchor="middle">before it runs</text>
 
   <rect class="dc" x="360" y="20" width="150" height="60" rx="6"/>
@@ -49,7 +49,7 @@
 
   <!-- a mistake is refused -->
   <path class="edge dash" d="M255,80 V112 H80 V141" marker-end="url(#ttt-arrow)"/>
-  <text x="170" y="106" text-anchor="middle">a mistake</text>
+  <text x="170" y="106" text-anchor="middle">an error</text>
   <rect class="box dash" x="10" y="145" width="140" height="56" rx="6"/>
   <text class="title" x="80" y="168" text-anchor="middle">refused</text>
   <text x="80" y="188" text-anchor="middle">with diagnostics</text>
@@ -77,5 +77,5 @@
 
   <rect class="box" x="185" y="220" width="140" height="50" rx="6"/>
   <text class="title" x="255" y="241" text-anchor="middle">topic-pages</text>
-  <text x="255" y="259" text-anchor="middle">where it got to</text>
+  <text x="255" y="259" text-anchor="middle">the run's progress</text>
 </svg>

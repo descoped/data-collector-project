@@ -31,18 +31,19 @@ operator's binding of that bundle to the issuer; without the binding it goes to 
 data.collector.credentials.ssb-test-certs.issuers=https://test.maskinporten.no/
 ```
 
-## What its tests hold
+## What its tests verify
 
-The module is a module of tests alone, on dc's test kit (`src/test/java/module-info.java`), and takes nothing else of
-dc but the simulated Maskinporten (`simulators/maskinporten`) (`Altinn3BoundaryTest`). Its Java names follow its
+The module is a module of tests only, on dc's test kit (`src/test/java/module-info.java`), and depends on nothing else
+of dc except the simulated Maskinporten (`simulators/maskinporten`) (`Altinn3BoundaryTest`). Its Java names follow its
 folder (`altinn3`, `Altinn3`); its module is `io.descoped.dc.collectors.altinn.tests`, since javac's lint refuses a
 component of a module name that ends in a digit.
 
-- `SpecificationTextsTest`: the text is in the formatter's layout, prints back to its model and passes dc's check.
-- `instances.InstancesGoldenRunTest`: the text against the simulated platform and Maskinporten, compared with the
-  stream in `src/test/resources/golden/altinn3-test`; `-Dgolden.update=true` writes it again; read its diff. The
-  certificate bundle is made by the kit's `TestKey`, and bound to the issuer. The golden run holds the stream, not the
-  page topic.
+- `SpecificationTextsTest`: the specification is in the formatter's layout, prints back to its model and passes dc's
+  validation.
+- `instances.InstancesGoldenRunTest`: the specification against the simulated platform and Maskinporten, compared with
+  the stream in `src/test/resources/golden/altinn3-test`; `-Dgolden.update=true` rewrites it; read its diff. The
+  certificate bundle is created by the kit's `TestKey`, and bound to the issuer. The golden run compares the stream,
+  not the page topic.
 - `simulator.Altinn3Platform`: the simulated platform, Altinn Authentication's exchange of a Maskinporten token and
-  Altinn Storage's instances and data elements (12 made-up instances, one attachment gone and one failing, which the
+  Altinn Storage's instances and data elements (12 fictional instances, one attachment gone and one failing, which the
   specification accepts), and `Altinn3PlatformTest`, its refusals the golden run does not reach.

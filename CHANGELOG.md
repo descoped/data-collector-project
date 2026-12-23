@@ -1021,7 +1021,7 @@ A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2
 [carry]: https://github.com/descoped/data-collector-project/blob/v4.0.0/docs/language/api.md#carried-values
 [embedding]: https://github.com/descoped/data-collector-project/blob/v4.0.0/docs/developer/embedding.md#building-a-worker
 [headers]: https://github.com/descoped/data-collector-project/blob/v4.0.0/docs/language/api.md#the-headers-dc-adds
-[credentials]: https://github.com/descoped/data-collector-project/blob/v4.0.0/docs/language/api.md#where-credentials-go
+[credentials]: https://github.com/descoped/data-collector-project/blob/v4.0.0/docs/language/api.md#credential-origins
 [auth]: https://github.com/descoped/data-collector-project/blob/v4.0.0/docs/language/auth.md
 [crawl]: https://github.com/descoped/data-collector-project/blob/v4.0.0/docs/language/crawl.md
 [crawl guide]: https://github.com/descoped/data-collector-project/blob/v4.0.0/docs/user/crawling.md

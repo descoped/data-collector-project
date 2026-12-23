@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 300" role="img" aria-labelledby="cm-title cm-desc">
   <title id="cm-title">The four collection modes</title>
-  <desc id="cm-desc">Four columns: api reads, crawl discovers, journey prepares, connector walks. Each shows where a run starts and what decides its next request. All four write to the same topic, one message per position.</desc>
+  <desc id="cm-desc">Four columns: api reads, crawl discovers, journey prepares, connector walks. Each shows where a run starts and how its next request is chosen. All four write to the same topic, one message per position.</desc>
   <style>
     .bg { fill: #fbfbf8; }
     .box { fill: #f1f3f2; stroke: #74818a; stroke-width: 1.2; }
@@ -31,12 +31,12 @@
   <text x="93" y="48" text-anchor="middle">reads</text>
   <path class="edge" d="M93,56 V68" marker-end="url(#cm-arrow)"/>
   <rect class="box" x="10" y="72" width="166" height="56" rx="6"/>
-  <text x="93" y="95" text-anchor="middle">starts at the text's</text>
+  <text x="93" y="95" text-anchor="middle">starts at its</text>
   <text x="93" y="114" text-anchor="middle">first request</text>
   <path class="edge" d="M93,128 V140" marker-end="url(#cm-arrow)"/>
   <rect class="box" x="10" y="144" width="166" height="56" rx="6"/>
   <text x="93" y="167" text-anchor="middle">next: the page the</text>
-  <text x="93" y="186" text-anchor="middle">answer points to</text>
+  <text x="93" y="186" text-anchor="middle">response points to</text>
   <path class="edge" d="M93,200 V232" marker-end="url(#cm-arrow)"/>
 
   <!-- crawl -->
@@ -78,7 +78,7 @@
   <path class="edge" d="M627,128 V140" marker-end="url(#cm-arrow)"/>
   <rect class="box" x="544" y="144" width="166" height="56" rx="6"/>
   <text x="627" y="167" text-anchor="middle">next: what the</text>
-  <text x="627" y="186" text-anchor="middle">connector asks for</text>
+  <text x="627" y="186" text-anchor="middle">connector requests</text>
   <path class="edge" d="M627,200 V232" marker-end="url(#cm-arrow)"/>
 
   <!-- the one stream -->

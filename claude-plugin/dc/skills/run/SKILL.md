@@ -94,6 +94,6 @@ Read `dc-api.sh last` first, then the task's failure (`dc-api.sh health all`, `w
 `debug=true` on a small `limit`. The usual causes: a source answered an error (`HttpErrorException ... [404]`: the path or a
 variable is wrong, check it with a dry run); a secret is not bound to the origin it is sent to; a host blocked the run
 (`dc:operate`, limits: `dc-api.sh limits`); the source changed its answer so a query finds nothing (a wrong query is
-reported, never silently empty: [A wrong query](../../docs/language/api.md#a-wrong-query)). A run that publishes nothing
+reported, never silently empty: [Invalid queries](../../docs/language/api.md#invalid-queries)). A run that publishes nothing
 because every position exists is not an error. [Specifications, how a run ends](../../docs/user/specifications.md#how-a-run-ends)
 lists what ends a run.

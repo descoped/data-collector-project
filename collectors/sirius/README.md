@@ -8,7 +8,7 @@ deprecated: true
 
 # Sirius
 
-> **Deprecated.** Kept for reference only: Skatteetaten's sharing of tax returns answers only the consumers
+> **Deprecated.** Kept for reference only: Skatteetaten's sharing of tax returns responds only to the consumers
 > Skatteetaten has given access, and dc's project has none, so this collector is not run against its source. Its
 > golden runs run against its simulator on every build. See [the collectors](../README.md#active-and-deprecated).
 
@@ -18,11 +18,11 @@ source. Access needs an agreement with Skatteetaten and a business certificate (
 
 | Specification | Collects |
 |---|---|
-| [`ske-sirius-person-spec.dc`](specs/ske-sirius-person-spec.dc) | the events of a stage, a feed of 100 a page read with XPath, and each event's tax return, accepting the `404` and `410` the documentation gives for an unknown person, a year without a tax return and a deleted one |
+| [`ske-sirius-person-spec.dc`](specs/ske-sirius-person-spec.dc) | the events of a stage, a feed of 100 a page read with XPath, and each event's tax return, accepting the `404` and `410` the documentation specifies for an unknown person, a year without a tax return and a deleted one |
 
 ## The certificate
 
-The source asks for an enterprise certificate, often delivered as a PKCS#12 archive (`.p12`). dc reads no such
+The source requires an enterprise certificate, often delivered as a PKCS#12 archive (`.p12`). dc reads no such
 archive: it is converted once, when the certificate is provisioned, into its private key and certificate chain in PEM,
 as [Security](../../docs/user/security.md#a-pkcs12-archive) shows. The two PEM files are stored as secrets, and a bundle
 names them. The specifications here name these bundles; with Google Secret Manager they were the secrets
@@ -41,17 +41,18 @@ data.collector.ssl-bundle.private-certificate=ssb-test-private-key
 A bundle can also be a folder of `secret.properties` and PEM files under the server's certificate folder
 ([Security](../../docs/user/security.md)).
 
-## What its tests hold
+## What its tests verify
 
-The module is a module of tests alone, on dc's test kit (`src/test/java/module-info.java`), and takes nothing else of
-dc (`SiriusBoundaryTest`).
+The module is a module of tests only, on dc's test kit (`src/test/java/module-info.java`), and depends on nothing else
+of dc (`SiriusBoundaryTest`).
 
-- `SpecificationTextsTest`: the text is in the formatter's layout, prints back to its model and passes dc's check.
-- `skattemelding.SkattemeldingGoldenRunTest`: the text for each event against the simulated source, `fastsatt` also
-  as a stop and a continue on one store, compared with the streams in
+- `SpecificationTextsTest`: the specification is in the formatter's layout, prints back to its model and passes dc's
+  validation.
+- `skattemelding.SkattemeldingGoldenRunTest`: the specification for each event against the simulated source, `fastsatt`
+  also as a stop and a resume on one store, compared with the streams in
   `src/test/resources/golden/ske-sirius-person-<event>`;
-  `-Dgolden.update=true` writes them again; read their diff. The certificate bundle is made by the kit's `TestKey`;
-  plain HTTP on the kit's host does not use it. The golden runs hold the stream, not the page topic.
+  `-Dgolden.update=true` rewrites them; read their diff. The certificate bundle is created by the kit's `TestKey`;
+  plain HTTP on the kit's host does not use it. The golden runs compare the stream, not the page topic.
 - `simulator.SiriusSource`: the simulated tax return sharing, from the event lists' OpenAPI 1.0.0 and the archived
-  documentation of the tax return (40 made-up persons with synthetic identity numbers, 150 events a stage), and
-  `SiriusSourceTest`, its answers the golden runs do not reach.
+  documentation of the tax return (40 fictional persons with synthetic identity numbers, 150 events a stage), and
+  `SiriusSourceTest`, its responses the golden runs do not reach.

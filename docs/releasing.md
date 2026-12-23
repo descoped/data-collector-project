@@ -1,8 +1,8 @@
 ---
 title: "Releasing"
 description: >-
-  How a release of dc is made, in one procedure from CI: the Java artifacts on maven.descoped.io/releases/, the server
-  image on Docker Hub and the GitHub release, how each is checked afterwards, and the SNAPSHOTs between releases.
+  The release procedure, run from CI: the Java artifacts on maven.descoped.io/releases/, the server image on Docker Hub
+  and the GitHub release, how each is verified afterwards, and the SNAPSHOTs between releases.
 order: 3
 ---
 
@@ -22,43 +22,43 @@ which publishes three things, in this order:
 3. **The GitHub release** of the tag `v<version>`, `vX.Y.Z`, with the version's section of `CHANGELOG.md` as its
    notes.
 
-How a project depends on the released artifacts is in [The SDK](developer/sdk.md#depending-on-the-sdk).
+[The SDK](developer/sdk.md#depending-on-the-sdk) describes how a project depends on the released artifacts.
 
 The tag is the version with a `v` (`tagNameFormat` of the release plugin). The workflow releases only such a tag; the
-other tags of the repository, those of the repositories imported into it and a few named marks, are no releases.
+other tags of the repository, those of the repositories imported into it and a few named marks, are not releases.
 
 ## SNAPSHOTs
 
 Between releases, CI's job `snapshot` publishes the libraries as SNAPSHOTs to <https://maven.descoped.io/> after a
 green build on `master`. The commits of a release start no CI, so after a release run
-`gh workflow run ci.yml --ref master` to publish the next SNAPSHOT. How the job works is in
-[The build](developer/build.md#snapshots).
+`gh workflow run ci.yml --ref master` to publish the next SNAPSHOT. [The build](developer/build.md#snapshots) describes
+the job.
 
 ## Before a release
 
-- `master` is green: CI (`Build (JDK 27)`) passed on the commit the release is prepared from, and so did the live
-  tests (`gh workflow run live.yml`). A pull request that changes only Markdown, the site, `.claude/` or a workflow
-  other than `ci.yml` starts no CI on `master`. Run it by hand then (`gh workflow run ci.yml --ref master`), since the
-  release checks it.
+- `master` is green: CI (`Build (JDK 27)`) passed on the commit the release is prepared from, and so did the live tests
+  (`gh workflow run live.yml`). A pull request that changes only Markdown, the site, `.claude/` or a workflow other than
+  `ci.yml` starts no CI on `master`. Run it manually then (`gh workflow run ci.yml --ref master`), since the release
+  checks it.
 - No dependency is a SNAPSHOT: the Descoped libraries dc needs (service-provider-api, dynamic-configuration,
   secrets-client, encryption-util, safe-buffers, rawdata-client) are released, and the root POM names their releases.
 - `CHANGELOG.md` has the version's section with its date, `## [X.Y.Z] - YYYY-MM-DD`, which becomes the GitHub
   release's notes. Write it for the people who use dc: what the release brings, the highlights and why they matter,
   what to do when upgrading, and the main fixes in a line each. GitHub takes at most 125,000 characters, and the
   workflow checks it. A pull request dates the section before `release:prepare`, so the tag holds it.
-- The organisation secrets reach this repository: `CODEARTIFACT_RELEASES_ROLE_ARN` (the role that may publish to
-  `maven-releases`, from `master` only), `DOCKERHUB_USERNAME` and `DOCKERHUB_TOKEN` (a token that may push to
-  `descoped/data-collector`). The job `images` runs in the environment `release`, which allows `master` only and asks
-  for no approval: the go-ahead is the owner's, given before the run starts. The job `maven-releases` runs in no
-  environment, since the role admits a job of `master` only and AWS knows a job in an environment by its environment,
-  not its branch.
+- The organisation secrets are available to this repository: `CODEARTIFACT_RELEASES_ROLE_ARN` (the role that may publish
+  to `maven-releases`, from `master` only), `DOCKERHUB_USERNAME` and `DOCKERHUB_TOKEN` (a token that may push to
+  `descoped/data-collector`). The job `images` runs in the environment `release`, which allows `master` only and
+  requires no approval: the owner approves before the run starts. The job `maven-releases` runs in no environment, since
+  the role accepts only a job of `master`, and AWS identifies a job in an environment by its environment, not its
+  branch.
 - A dry run checks it all without deploying, pushing or publishing anything (see
   [Testing the procedure before the first release](#testing-the-procedure-before-the-first-release)).
 
 ## The steps
 
-Set the versions first, for this release. The commands stop on an unset or empty variable instead of passing an
-empty one:
+Set the versions of this release first. The commands stop on an unset or empty variable instead of passing an empty
+value:
 
 ```sh
 version=        # the release, X.Y.Z
@@ -83,7 +83,7 @@ owner). It refuses a SNAPSHOT dependency. This is the release's only test run: i
 `[skip ci]` prefix, and CI does not run on tags. `release:perform` is never used. `release:clean` removes the files
 `release:prepare` leaves (`release.properties`, `pom.xml.releaseBackup`).
 
-The outside builds, `examples/plugin-template` and `examples/embedding`, are no modules of the reactor, so the release
+The outside builds, `examples/plugin-template` and `examples/embedding`, are not modules of the reactor, so the release
 plugin does not change their `dc.version` by itself. Its builds activate the root POM's profile `outside-builds` (the
 plugin's `arguments`, `-Doutside-builds`): before the build of the release, and in the step back to the next SNAPSHOT
 (`completionGoals`, `validate`), it sets their `dc.version` to the reactor's version and stages them with `git add`, and
@@ -136,10 +136,10 @@ layer (`SOURCE_DATE_EPOCH`).
 
 ### 3. Check what was published
 
-Each part is checked from outside, as a user meets it.
+Each part is verified from outside, as a user would access it.
 
-- **The Java artifacts.** The POM of the API reads back, and a build resolves the server with every plug-in it ships,
-  and the test kit, from the releases alone, into a local repository that is thrown away:
+- **The Java artifacts.** The API's POM is readable, and a build resolves the server with every plug-in it ships, and
+  the test kit, from the releases only, into a temporary local repository:
 
   ```sh
   curl --fail --head "https://maven.descoped.io/releases/io/descoped/dc/data-collector-api/${version:?}/data-collector-api-${version:?}.pom"
@@ -174,25 +174,25 @@ gh workflow run ci.yml --ref master
 What can be done again depends on what was published: a version on `maven-releases` is permanent, while the tags of
 the images move to whatever is pushed last.
 
-- **`release:prepare` fails before it pushes**: first unstage and restore the outside builds, which its build may
-  have staged at the release version (`git restore --staged --worktree examples/plugin-template/pom.xml
-  examples/embedding/pom.xml`), so that the rollback's commit does not take them; then run `./mvnw release:rollback`,
-  fix the cause, and prepare again.
+- **`release:prepare` fails before it pushes**: first unstage and restore the outside builds, which its build may have
+  staged at the release version
+  (`git restore --staged --worktree examples/plugin-template/pom.xml examples/embedding/pom.xml`), so that the
+  rollback's commit does not take them; then run `./mvnw release:rollback`, fix the cause, and prepare again.
 - **The job `check` fails**: nothing was published. Fix the cause on `master`. If the tag must move, delete it
   (`git push origin :refs/tags/v<version>`) and revert the release's two commits, then prepare again.
-- **The job `maven-releases` fails**: run the failed jobs again, `gh run rerun <run> --failed`. Before the deploy
-  step nothing was published. If the deploy stopped halfway, some modules do not read back, so the run again deploys:
-  the build is reproducible, and CodeArtifact accepts the same bytes a second time, so what was deployed is accepted
-  and the rest is added. If CodeArtifact answers `409` for a file, the rebuild differs (another
-  JDK, a changed tag): that version can never be completed, and the release goes on as the next patch version. No
-  image was pushed, since `images` waits for this job.
+- **The job `maven-releases` fails**: run the failed jobs again, `gh run rerun <run> --failed`. Before the deploy step
+  nothing was published. If the deploy stopped halfway, some modules do not read back, so the run again deploys: the
+  build is reproducible, and CodeArtifact accepts the same bytes a second time, so what was deployed is accepted and the
+  rest is added. If CodeArtifact returns `409` for a file, the rebuild differs (another JDK, a changed tag): that
+  version can never be completed, and the release continues as the next patch version. No image was pushed, since
+  `images` waits for this job.
 - **The job `images` fails**: the Java artifacts are published and stay. Run the failed jobs again,
   `gh run rerun <run> --failed`, which runs `images` and `github-release` and not `maven-releases`. The job is safe to
   run again: it builds the same commit from the same base images, and moves the tags to the images it pushes and
   signs.
 - **The job `github-release` fails**: fix the cause and run the failed job again; it updates a release it created
-  already. It reads the CHANGELOG from the tag, so if the tag has no section for the version, create the release by
-  hand: `gh release create v<version> --verify-tag` with the notes.
+  already. It reads the CHANGELOG from the tag, so if the tag has no section for the version, create the release
+  manually: `gh release create v<version> --verify-tag` with the notes.
 - **A tag was pushed but nothing is published**: fix forward, or delete the tag and revert the release commits, but
   only while nothing of the version is on `maven-releases` or Docker Hub. Once the version is on `maven-releases`, its
   number is spent.
@@ -226,9 +226,9 @@ What the dry run cannot prove, and how each is covered before the first release:
   and rights.
 - **The deploy to `maven-releases`.** Not tested against CodeArtifact. The deploy step is the one CI's job `snapshot`
   runs against `maven-snapshots` on every push to `master` (the token, the endpoint's lookup, `repositoryOrigins` and
-  `credentialScope=strict`), with another repository and a release target. On a machine of your own, the same deploy
-  of a release version to a folder shows what is deployed, and at a SNAPSHOT version it fails with "repository element
-  was not specified", so a SNAPSHOT can never reach `maven-releases`.
+  `credentialScope=strict`), with another repository and a release target. On your own machine, the same deploy of a
+  release version to a folder shows what is deployed, and at a SNAPSHOT version it fails with "repository element was
+  not specified", so a SNAPSHOT can never reach `maven-releases`.
 - **The login and the push to Docker Hub.** Not tested: a dry run does not log in. The first release is the token's
   first push.
 - **The signatures.** Not tested: cosign signs an image that is pushed, so the signatures are checked after the first
