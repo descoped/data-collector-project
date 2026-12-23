@@ -5,6 +5,7 @@ import io.descoped.dc.api.content.ContentStoreProvider;
 import io.descoped.rawdata.api.RawdataClient;
 import io.descoped.rawdata.api.spi.RawdataLimits;
 import io.descoped.safe.Secret;
+import io.descoped.safe.crypto.Capability;
 import io.descoped.secrets.api.SecretManagerClient;
 import io.descoped.secrets.api.SecretNotFoundException;
 import io.descoped.service.provider.api.ProviderException;
@@ -89,6 +90,8 @@ public class RawdataContentStoreProvider implements ContentStoreProvider {
             throw new IllegalStateException("Rawdata encryption is configured, but " + ENCRYPTION_PROVIDER + " is not set");
         }
         List<String> keyNames = keyNames(configuration.get(ENCRYPTION_KEYS));
+        // a platform whose OpenSSL lacks what encryption needs stops the store here, with the reason, not at the first write
+        Capability.require(Capability.RANDOM, Capability.AES_256_GCM);
         if (LOG.isInfoEnabled()) {
             LOG.info("Rawdata encryption: {} key(s) from the secrets provider {}, writing with {}", keyNames.size(),
                     secretsConfiguration.get("secrets.provider"), keyNames.getFirst());

@@ -546,6 +546,8 @@ A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2
   OpenSSL they share, which the BOM manages, so an application and a plug-in's tests get the version dc runs with. dc
   uses none of what safe-buffers 0.2.0 and 0.3.0 changed; a TLS connection of the Google and AWS secret stores now also
   offers the post-quantum SecP384r1MLKEM1024 where the platform's OpenSSL has it.
+  A `rawdata` store with content encryption now checks at startup that the platform's OpenSSL has the random generator
+  and AES-256-GCM, and stops with the reason when it has not, where it failed at the first write.
 - The image's `wildfly-common` is 2.0.1, the version Undertow manages and `jboss-threads` requires as the module
   `org.wildfly.common`, in place of 1.5.4, which has no module name.
 - The model of a specification is split by feature: `io.descoped.dc.api.model` holds the root, and `model.api`,
