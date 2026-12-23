@@ -18,6 +18,11 @@ import type { AssistantEnvConfig } from './env.js'
 
 // A person waits for each answer: short timeouts and two retries instead of the library's batch defaults
 // (docs/guide/retries-and-timeouts.md, "Timeouts for interactive use"). A stream runs as long as it keeps sending.
+//
+// No `limiter` is set, on purpose: the library's AimdLimiter is not used. Admission of calls to a vendor belongs to
+// dc's host limiter (budgets, `left from header`, leases, the retry budget), through the library's `Limiter` seam,
+// once dc gives a process outside the JVM a way to take a place. Until then nothing queues here, and the retry
+// policy below is the interim.
 const INTERACTIVE: ClientOptions = {
   connectTimeoutMs: 5_000,
   awaitingResponseMs: 60_000,
