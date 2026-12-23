@@ -7,6 +7,8 @@ import io.descoped.dc.api.plan.Diagnostic;
 import io.descoped.dc.api.plan.PlanException;
 import io.descoped.dc.core.executor.ParameterException;
 import io.descoped.dc.core.executor.UnresolvedNameException;
+import io.descoped.dc.core.executor.Probe;
+import io.descoped.dc.core.executor.ProbeRefusedException;
 import io.descoped.dc.core.executor.Worker;
 import io.descoped.dc.core.executor.WorkerObservable;
 import io.descoped.dc.core.executor.WorkerObserver;
@@ -29,6 +31,7 @@ import org.slf4j.LoggerFactory;
 import java.nio.file.Paths;
 import java.time.Duration;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -229,35 +232,18 @@ public class WorkerService implements Service {
         boolean running = false;
         workManager.lock(specification.id());
         try {
-            Worker.WorkerBuilder workerBuilder = Worker.newBuilder()
-                    .configuration(configuration.asMap())
+            Worker.WorkerBuilder workerBuilder = builder(specification)
                     .workerObserver(workerObserver)
-                    .specification(specification)
                     .contentStore(contentStore)
                     .keepContentStoreOpenOnWorkerCompletion(false)
                     .stopAtNumberOfIterations(settings.limit())
                     .readAhead(settings.readAhead())
                     .debug(settings.debug())
-                    .previous(settings.previous())
-                    // every task presses a host together with the others, through the JVM's host limiters
-                    .shareHostLimits();
+                    .previous(settings.previous());
             settings.parameters().forEach(workerBuilder::parameter);
 
             if (printSpecification) {
                 workerBuilder.printConfiguration();
-            }
-
-            if (businessSSLResourceComponent == null || businessSSLResourceComponent.getDelegate() == null) {
-                // a directory is scanned only when it is set; before, every task walked the whole working directory (S8)
-                String configuredCertBundlesPath = configuration.find(CERTS_DIRECTORY).orElse(null);
-                if (configuredCertBundlesPath == null) {
-                    requireNoCertificateBundle(specification);
-                } else {
-                    workerBuilder.buildCertificateFactory(Paths.get(configuredCertBundlesPath));
-                }
-            } else {
-                BusinessSSLResourceSupplier businessSSLBundleSupplier = businessSSLResourceComponent.getDelegate();
-                workerBuilder.useBusinessSSLResourceSupplier(businessSSLBundleSupplier.get());
             }
 
             String workerId = workManager.run(workerBuilder.build(), settings.previous()).workerId.toString();
@@ -270,6 +256,67 @@ public class WorkerService implements Service {
                 // the topics are given back when the worker finishes, onWorkerFinish
                 topicClaims.release(held);
             }
+        }
+    }
+
+    /**
+     * Whether the content store of the server's tasks encrypts what it is given.
+     *
+     * @return whether it encrypts
+     */
+    public boolean encryptsContent() {
+        return contentStore != null && contentStore.encrypted();
+    }
+
+    // what a task and a probe share: the server's configuration, the JVM's host limiters, through which every request
+    // presses a host together with the others, and the server's certificates
+    private Worker.WorkerBuilder builder(Specification specification) {
+        Worker.WorkerBuilder workerBuilder = Worker.newBuilder()
+                .configuration(configuration.asMap())
+                .specification(specification)
+                .shareHostLimits();
+        if (businessSSLResourceComponent == null || businessSSLResourceComponent.getDelegate() == null) {
+            // a directory is scanned only when it is set; before, every task walked the whole working directory (S8)
+            String configuredCertBundlesPath = configuration.find(CERTS_DIRECTORY).orElse(null);
+            if (configuredCertBundlesPath == null) {
+                requireNoCertificateBundle(specification);
+            } else {
+                workerBuilder.buildCertificateFactory(Paths.get(configuredCertBundlesPath));
+            }
+        } else {
+            BusinessSSLResourceSupplier businessSSLBundleSupplier = businessSSLResourceComponent.getDelegate();
+            workerBuilder.useBusinessSSLResourceSupplier(businessSSLBundleSupplier.get());
+        }
+        return workerBuilder;
+    }
+
+    /**
+     * Sends the one request of a function of a specification to its source, as a task of the server would send it:
+     * with the server's configuration, secrets and certificates, at the gate of its host with the running tasks, and
+     * through the address guard ({@link Probe}). No task is made, no topic is claimed or opened, and nothing is
+     * stored.
+     *
+     * @param specification the model of the specification
+     * @param parameters    the values given for the specification's parameters, as a task gives them
+     * @param function      the id of a request function or a feed
+     * @param arguments     the values of the function's parameters
+     * @param within        how long the probe may take
+     * @return the request sent and the answer, or the failure that kept the probe from one
+     * @throws RefusedSpecificationException when the specification cannot run, as {@link #createOrRejectTask}
+     * @throws ProbeRefusedException         when the function cannot be probed
+     * @throws ParameterException            when the default of a parameter cannot be evaluated, or the topic is no
+     *                                       topic name
+     */
+    public Probe.Result probe(Specification specification, Map<String, String> parameters, String function,
+                              Map<String, Object> arguments, Duration within) {
+        try {
+            Worker.WorkerBuilder workerBuilder = builder(specification);
+            parameters.forEach(workerBuilder::parameter);
+            return workerBuilder.probe(function, arguments, within);
+        } catch (PlanException e) {
+            throw new RefusedSpecificationException(e.diagnostics());
+        } catch (UnresolvedNameException e) {
+            throw new RefusedSpecificationException(Diagnostic.error(e.code(), null, null, e.getMessage()));
         }
     }
 

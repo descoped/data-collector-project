@@ -44,7 +44,7 @@ class BodyLimitTest {
                 .values(Map.of(SpecificationBody.MAX_BODY_BYTES, String.valueOf(LIMIT)))
                 .build();
         NavigableMap<String, Controller> controllers = new TreeMap<>(Map.of(
-                "/specifications", new SpecificationController(configuration)));
+                "/specifications", new SpecificationController(configuration, null)));
         server = Undertow.builder()
                 .addHttpListener(0, "localhost")
                 .setHandler(new DispatchController(controllers))

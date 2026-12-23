@@ -70,6 +70,11 @@ public final class StoredSpecifications {
             text = text.clone();
         }
 
+        /**
+         * The bytes of the file.
+         *
+         * @return a copy of them
+         */
         @Override
         public byte[] text() {
             return text.clone();

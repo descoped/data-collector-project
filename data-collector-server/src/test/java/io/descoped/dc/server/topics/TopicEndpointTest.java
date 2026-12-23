@@ -294,6 +294,13 @@ class TopicEndpointTest {
         HttpResponse<byte[]> refused = send("GET", content(message, "entry"), null);
         assertEquals(403, refused.statusCode());
         assertTrue(new String(refused.body(), StandardCharsets.UTF_8).contains(TopicController.BROWSE_ENCRYPTED));
+        // an answer of the source is what a task would store: a probe is refused as well, before anything is sent
+        int sent = source.requests().size();
+        String probe = JSON.writeValueAsString(Map.of("specification", specification()));
+        HttpResponse<byte[]> notProbed = send("POST", "/specifications/probe?function=list", probe);
+        assertEquals(403, notProbed.statusCode());
+        assertTrue(new String(notProbed.body(), StandardCharsets.UTF_8).contains(TopicController.BROWSE_ENCRYPTED));
+        assertEquals(sent, source.requests().size());
 
         server.stop();
         encrypted.put(TopicController.BROWSE_ENCRYPTED, "true");
@@ -301,5 +308,9 @@ class TopicEndpointTest {
         HttpResponse<byte[]> given = send("GET", content(message, "entry"), null);
         assertEquals(200, given.statusCode());
         assertEquals("{\"id\":\"a\"}", new String(given.body(), StandardCharsets.UTF_8));
+        HttpResponse<byte[]> probed = send("POST", "/specifications/probe?function=list", probe);
+        assertEquals(200, probed.statusCode(), () -> new String(probed.body(), StandardCharsets.UTF_8));
+        assertEquals(200, JSON.readTree(probed.body()).get("response").get("status").asInt());
+        assertEquals(sent + 1, source.requests().size());
     }
 }

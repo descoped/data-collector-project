@@ -17,12 +17,14 @@ import io.descoped.dc.api.model.journey.Journey;
 import io.descoped.dc.api.observer.FunctionEvent;
 import io.descoped.dc.api.observer.RunEvent;
 import io.descoped.dc.api.observer.WorkerEvent;
+import io.descoped.dc.core.engine.Fetched;
 import io.descoped.dc.core.engine.Settings;
 import io.descoped.dc.core.engine.TopicState;
 import io.descoped.dc.core.http.Client;
 import io.descoped.dc.core.observer.EngineObservers;
 import io.descoped.dc.core.util.ConfigurationMap;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -203,6 +205,31 @@ final class ModelEngineRun {
             run.stop();
         }
         run.run();
+    }
+
+    /**
+     * Sends the one request of a function with the run's setup, and gives what it answered or why it did not
+     * ({@link Probe}); nothing of it runs once it returns.
+     *
+     * @param function  the id of a request function or a feed
+     * @param arguments the values of its parameters
+     * @param within    how long it may take
+     * @return what the probe gave
+     */
+    Probe.Result probe(String function, Map<String, Object> arguments, Duration within) {
+        Function probed = setup.model().functions().get(function);
+        String method = (probed instanceof Feed feed ? feed.page() : (Request) probed).method().name();
+        Fetched fetched;
+        try {
+            fetched = new ModelEngine(setup).probe(function, arguments, within);
+        } catch (RuntimeException e) {
+            return Probe.failed(function, e);
+        }
+        try {
+            return Probe.answered(function, method, fetched);
+        } finally {
+            fetched.deleteFile();
+        }
     }
 
     /**

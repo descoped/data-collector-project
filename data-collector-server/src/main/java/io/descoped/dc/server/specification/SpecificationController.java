@@ -5,6 +5,9 @@ import io.descoped.config.DynamicConfiguration;
 import io.descoped.dc.api.plan.Diagnostic;
 import io.descoped.dc.core.executor.DryRun;
 import io.descoped.dc.core.executor.DryRunRefusedException;
+import io.descoped.dc.core.executor.ParameterException;
+import io.descoped.dc.core.executor.Probe;
+import io.descoped.dc.core.executor.ProbeRefusedException;
 import io.descoped.dc.core.executor.SpecificationCheck;
 import io.descoped.dc.core.http.HeaderDefaults;
 import io.descoped.dc.core.security.Masking;
@@ -14,8 +17,13 @@ import io.descoped.dc.server.RequestPaths;
 import io.descoped.dc.server.base.spi.Controller;
 import io.descoped.dc.server.base.spi.HttpMethod;
 import io.descoped.dc.server.task.TaskSettings;
+import io.descoped.dc.server.task.WorkerService;
+import io.descoped.dc.server.topics.TopicController;
 import io.undertow.server.HttpServerExchange;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
+import java.time.Duration;
 import java.util.Deque;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -30,13 +38,16 @@ import java.util.Set;
  *     {@code POST /specifications/dry-run?function=<id>} tries one request function of it against a saved response,
  *     with nothing sent and nothing stored ({@link DryRun}). The check is the one {@code PUT /tasks} runs before it
  *     starts a task ({@link SpecificationBody#check(String, String)});</li>
+ *     <li>{@code POST /specifications/probe?function=<id>} sends the one request of a function to its source, as a
+ *     task of the server would, and gives what the source answered, with no step run and nothing stored
+ *     ({@link Probe});</li>
  *     <li>{@code POST /specifications/format} prints a text in the one layout of the language;</li>
  *     <li>{@code GET /specifications/draft} lists the readers of API documents, and {@code POST} drafts a
  *     specification from one ({@link SpecificationDrafting});</li>
  *     <li>{@code GET /specifications} lists the stored specifications, and {@code GET}, {@code PUT} and
  *     {@code DELETE /specifications/<name>} read, write and delete one ({@link StoredSpecifications}).</li>
  * </ul>
- * None creates a task, opens a topic or sends a request to a source.
+ * None creates a task or opens a topic, and none but the probe sends a request to a source.
  * <p>
  * A dry run sees none of the server's configuration, so that no configuration value reaches its answer: a
  * {@code setting} reads nothing in it. It sees only the server's secret headers ({@link Masking#SECRET_HEADERS_KEY}),
@@ -45,16 +56,21 @@ import java.util.Set;
  */
 public class SpecificationController implements Controller {
 
+    private static final Logger LOG = LoggerFactory.getLogger(SpecificationController.class);
     private static final String SPECIFICATIONS = "/specifications";
     private static final String GET = "GET";
     private static final String POST = "POST";
-    private static final Set<String> POST_ONLY = Set.of("validate", "dry-run", "format");
+    private static final Set<String> POST_ONLY = Set.of("validate", "dry-run", "format", "probe");
+    // the most a probe may take, its login and its wait at the host's gate included
+    private static final Duration PROBE_WITHIN = Duration.ofSeconds(60);
     private static final String FUNCTION = "function";
 
     private final Map<String, String> dryRunConfiguration;
     private final int maxBodyBytes;
     private final DraftHandler drafts;
     private final StoredSpecificationHandler stored;
+    private final WorkerService workerService;
+    private final boolean readsEncrypted;
 
     /**
      * Creates the controller.
@@ -62,8 +78,11 @@ public class SpecificationController implements Controller {
      * @param configuration the server's configuration: the largest body ({@value SpecificationBody#MAX_BODY_BYTES}),
      *                      the folder of the stored specifications ({@value StoredSpecifications#DIRECTORY}), and the secret headers and the keys of the headers dc adds to a request, the only part a
      *                      dry run reads
+     * @param workerService the server's tasks, which send a probe's request as they send a task's
      */
-    public SpecificationController(DynamicConfiguration configuration) {
+    public SpecificationController(DynamicConfiguration configuration, WorkerService workerService) {
+        this.workerService = workerService;
+        this.readsEncrypted = Boolean.parseBoolean(configuration.find(TopicController.BROWSE_ENCRYPTED).orElse(null));
         this.maxBodyBytes = SpecificationBody.maxBodyBytes(configuration);
         Map<String, String> dryRun = new LinkedHashMap<>();
         Map<String, String> configured = configuration.asMap();
@@ -125,6 +144,7 @@ public class SpecificationController implements Controller {
         switch (name) {
             case "validate" -> validate(exchange);
             case "dry-run" -> SpecificationBody.receive(exchange, maxBodyBytes, this::dryRun);
+            case "probe" -> SpecificationBody.receive(exchange, maxBodyBytes, this::probe);
             case "format" -> SpecificationBody.receive(exchange, maxBodyBytes, SpecificationController::format);
             case "draft" -> drafts.draft(exchange);
             default -> exchange.setStatusCode(400);
@@ -201,5 +221,54 @@ public class SpecificationController implements Controller {
         }
         List<Diagnostic> warnings = checked.diagnostics();
         DryRunAnswer.tried(exchange, result, warnings);
+    }
+
+    // the body is read and the text checked as PUT /tasks checks it; then the function's one request is sent, as a
+    // task would send it, and its answer given. A failure of the request is in the answer; one outside it is told by
+    // its class alone, since its message may hold a value of the configuration
+    private void probe(HttpServerExchange exchange, String body) {
+        Deque<String> functions = exchange.getQueryParameters().get(FUNCTION);
+        if (functions == null || functions.size() != 1 || functions.getFirst().isBlank()) {
+            DryRunAnswer.refused(exchange, "Give the id of the function to probe, once, as the query parameter"
+                    + " 'function'");
+            return;
+        }
+        // fail closed, as the content of a topic is: an answer of the source is what a task would store, and a server
+        // whose store encrypts gives it out as plain text only when the operator says so
+        if (workerService.encryptsContent() && !readsEncrypted) {
+            JsonAnswers.message(exchange, 403, "The content store encrypts its content: set "
+                    + TopicController.BROWSE_ENCRYPTED + " to true to read an answer of a source here");
+            return;
+        }
+        ProbeBody read;
+        try {
+            read = ProbeBody.read(body);
+        } catch (DryRunBody.Unreadable e) {
+            DryRunAnswer.refused(exchange, e.getMessage());
+            return;
+        }
+        CheckedSpecification checked = SpecificationBody.check(DryRunBody.SPECIFICATION_FILE, read.specification(),
+                read.parameters());
+        if (checked.hasErrors()) {
+            DiagnosticsAnswer.refused(exchange, checked.diagnostics());
+            return;
+        }
+        Probe.Result result;
+        try {
+            result = workerService.probe(checked.model(), read.parameters(), functions.getFirst(), read.arguments(),
+                    PROBE_WITHIN);
+        } catch (RefusedSpecificationException e) {
+            DiagnosticsAnswer.refused(exchange, e.diagnostics());
+            return;
+        } catch (ProbeRefusedException | ParameterException e) {
+            DryRunAnswer.refused(exchange, e.getMessage());
+            return;
+        } catch (RuntimeException e) {
+            String name = e.getClass().getName();
+            LOG.warn("A probe could not be made: {}", name);
+            JsonAnswers.message(exchange, 500, "The probe could not be made: " + name);
+            return;
+        }
+        JsonAnswers.send(exchange, 200, ProbeAnswer.of(result, checked.diagnostics()));
     }
 }

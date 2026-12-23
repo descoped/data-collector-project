@@ -177,7 +177,7 @@ record DryRunBody(String specification, DryRun.SavedResponse response, Map<Strin
         return new byte[0];
     }
 
-    private static Map<String, String> parameters(JsonNode parameters) {
+    static Map<String, String> parameters(JsonNode parameters) {
         Map<String, String> map = new LinkedHashMap<>();
         if (parameters == null || parameters.isNull()) {
             return map;
@@ -198,7 +198,7 @@ record DryRunBody(String specification, DryRun.SavedResponse response, Map<Strin
         return map;
     }
 
-    private static Map<String, Object> arguments(JsonNode arguments) {
+    static Map<String, Object> arguments(JsonNode arguments) {
         Map<String, Object> map = new LinkedHashMap<>();
         if (arguments == null || arguments.isNull()) {
             return map;

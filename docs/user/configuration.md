@@ -206,7 +206,7 @@ server starts.
 | Key | Default | Meaning | Example |
 |---|---|---|---|
 | `specifications.directory` | none; `/var/lib/dc/specifications` in the image | The folder of the stored specifications, a file `<name>.dc` each. It is made at the first write. Without it, the endpoints of stored specifications answer `404`. | `/specifications` |
-| `content.browse.encrypted` | `false` | `true` lets `/topics` give out the content of an encrypted content store as plain text. Any value but `true`, in any case, is `false`. | `true` |
+| `content.browse.encrypted` | `false` | `true` lets `/topics` give out the content of an encrypted content store as plain text, and lets `POST /specifications/probe` give out an answer of a source on a server with one. Any value but `true`, in any case, is `false`. | `true` |
 
 In a container, mount the folder to keep the specifications when the container is made anew, and let the server's user
 (uid 10001, or group 0) write it. With more than one instance of dc on one folder, `If-Match` guards a text against

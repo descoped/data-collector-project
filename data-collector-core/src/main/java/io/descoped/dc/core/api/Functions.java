@@ -220,6 +220,36 @@ public final class Functions {
     }
 
     /**
+     * Sends the request of a request function, or of a feed's page, as a run sends it, and gives its answer. No step
+     * runs on it, and a {@code retry while} is not followed: an answer with the status it waits out is accepted and
+     * given as it is. The one answer is the caller's, which deletes its file.
+     *
+     * @param id        the id of a request function or a feed
+     * @param variables its variables: the parameters of the specification and its own, and a feed's paging value
+     * @return the answer
+     */
+    public Fetched fetch(String id, Map<String, Object> variables) {
+        control.check();
+        Request request = functions.get(id) instanceof Feed ? pages.get(id) : (Request) functions.get(id);
+        return sender.send(waitedOut(request), accepts.get(id), variables, null, false);
+    }
+
+    // a request that also accepts the status its retry while waits out, so that such an answer is given, not refused
+    private static Request waitedOut(Request request) {
+        if (request.retry() == null) {
+            return request;
+        }
+        int status = request.retry().status();
+        // a request without accept accepts a 200 only, which it keeps beside the status waited out
+        List<Accept> accept = new ArrayList<>(request.accept().isEmpty()
+                ? List.of(new Accept(List.of(new StatusRange(200, 200)), null)) : request.accept());
+        accept.add(new Accept(List.of(new StatusRange(status, status)), null));
+        return new Request(request.id(), request.parameters(), request.method(), request.url(), request.login(),
+                request.signer(), request.fetch(), request.headers(), request.body(), request.retry(), accept,
+                request.steps());
+    }
+
+    /**
      * Runs one page of a feed.
      *
      * @param feed      the feed

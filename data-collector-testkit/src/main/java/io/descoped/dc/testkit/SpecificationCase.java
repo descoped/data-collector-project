@@ -606,6 +606,31 @@ public class SpecificationCase implements AutoCloseable {
     }
 
     /**
+     * Sends the one request of a request function, or of a feed's first page, to the case's sources, as a run of the
+     * case would send it, and gives what was answered, as dc's probe does: no step runs and nothing is stored.
+     *
+     * @param text     the text of the specification
+     * @param function the id of the function
+     * @return the request sent and the answer, or why there is none
+     */
+    public Probed probe(String text, String function) {
+        return probe(text, function, Map.of(), Duration.ofSeconds(30));
+    }
+
+    /**
+     * Sends the one request of a function, with values for the function's parameters and a time it may take.
+     *
+     * @param text      the text of the specification
+     * @param function  the id of the function
+     * @param arguments the values of the function's parameters, as a call gives them
+     * @param within    how long the probe may take
+     * @return the request sent and the answer, or why there is none
+     */
+    public Probed probe(String text, String function, Map<String, ?> arguments, Duration within) {
+        return CaseWorkers.probe(this, read(text), store, function, arguments, within);
+    }
+
+    /**
      * Builds the worker of a text on the case's store, with what the case gives a worker, and does not run it: for
      * what a build alone does or refuses.
      *

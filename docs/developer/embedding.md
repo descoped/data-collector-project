@@ -515,6 +515,44 @@ A `DryRun.Result` holds what the page did:
 For the example's saved page, the test asserts the URL `https://api.example.com/events?page=1`, the items `a` and `b`,
 `next` `2`, and that the scripted source got no request.
 
+
+## A probe of one function
+
+`Worker.WorkerBuilder.probe` sends the one request of a request function, or of a feed's first page, to the source,
+and gives what the source answered. No step runs and nothing is stored. The server's `POST /specifications/probe`
+calls it. A dry run tries the steps on a saved answer; a probe fetches the answer to save.
+
+```java
+static Probe.Result firstPage(Specification specification, Map<String, String> configuration) {
+    return Worker.newBuilder()
+            .specification(specification)
+            .configuration(configuration)
+            .probe("events", Map.of(), Duration.ofSeconds(60));
+}
+```
+
+The builder is set up as for a worker: the configuration, the values of the parameters, the certificates, a
+destination check and the shared host limiters all apply. The arguments of `probe` are the id of the function, the
+arguments of the function's own parameters (a feed's paging value under its name, when its start's is not wanted),
+and how long the probe may take. The builder is used up by the call.
+
+The request is sent as a run sends it: the model is checked, every secret and credential is checked against what
+the operator bound it to, the function's login runs, and the request passes the host limiter, the address guard and
+the redirects. It is sent once: a failed attempt is not sent again, and a `retry while` is not followed: the status
+it would wait out is accepted and its answer given as it is. The body is read into memory whole.
+
+It throws the `PlanException` of the check, and `ProbeRefusedException` for what it cannot probe: a crawl, a journey,
+a function of a connector, a function the specification does not have, and a missing or unknown argument.
+
+A `Probe.Result` holds:
+
+| Component | What it holds |
+|---|---|
+| `function` | the id of the function |
+| `request` | the request sent: method, URL and headers, as a manifest shows them, with secret values masked; `null` when the probe failed |
+| `answer` | the status, the final URL, the count of redirects, the headers, the content type and the body; `null` when the probe failed |
+| `failure` | the message of the failure and of its causes, or `null` |
+
 ## Refusing destinations
 
 An application that must hold a run to some destinations gives the builder a `DestinationCheck`. It is a functional

@@ -162,6 +162,14 @@ A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2
 **An API for an operator's screen** ([REST API])
 
 - `POST /specifications/format` writes a text in the formatter's layout, or gives the mistakes that stop it.
+- `POST /specifications/probe?function=<id>` sends the one request of a request function, or of a feed's first page,
+  to its source and gives what the source answered: the request as sent, the status, the headers and at most 1 MiB of
+  the body. It is sent as a task sends it (the bound secrets and credentials, the function's login, the host limiter,
+  the address guard, redirects), once, with no step run and nothing stored, and ends after 60 seconds. With a dry
+  run, which tries the steps on a saved answer, a specification is written one step at a time. A crawl, a journey and
+  a connector are refused. A server whose content store encrypts answers `403` unless
+  `data.collector.content.browse.encrypted` is `true`. An application that embeds dc calls
+  `Worker.WorkerBuilder.probe`, and a test with the kit `SpecificationCase.probe`.
 - `GET /specifications/draft` lists the readers of API documents, and `POST` lists a document's resources or drafts
   a specification from it, as the image's `draft` command does.
 - Stored specifications: `GET /specifications`, and `GET`, `PUT` (with `If-Match`) and `DELETE
@@ -534,10 +542,18 @@ A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2
 - An operator UI (`ui/`, [operator UI]), built with React, TypeScript, Vite, Tailwind, shadcn/ui, TanStack Router and
   Query, and Monaco with Shiki's pure-JS TextMate engine (zero WebAssembly): served under `/ui/` behind an nginx
   reverse proxy (`data-collector-server/compose.ui.yaml`, started with `just up acme ui`, same origin, no CORS, strict
-  CSP). Covers Overview, Tasks, Task detail, Specification editor (bundled `dc` and plug-in grammars, live validation,
-  dry run, Acme gallery including `acme-slow.dc`), Draft, Language reference, Hosts, Metrics, Topics (integrity check
-  and recovery), Server and a ten-step Acme walkthrough. Kept at version `0.0.0`, checked and tested by
-  `.github/workflows/ui.yml` and not published.
+  CSP). An author writes a specification step by step from how the source gives its data (pages of an API, one
+  answer with a list, one large file, a web site, a job or a login, or an API document to draft from), each step
+  checked against a real answer: the workbench fetches one answer of a function (`POST /specifications/probe`), lets
+  the author choose the entries, their key and the next page in it, tries the page on it (a dry run) and starts a
+  task. Specifications are kept on the server, listed, read and run. Content shows what a topic holds, a position at
+  a time, while a task runs and after it. Tasks, Hosts and Server (with the integrity check and recovery) are for
+  operating. Kept at version `0.0.0`, checked and tested by `.github/workflows/ui.yml` and not published.
+- An optional AI assistant beside the operator UI (`ui/ai-assistant`, a Node sidecar on `@descoped/llm-client`,
+  `data-collector-server/compose.ai.yaml`, started with `just up acme ui ai`): it writes and corrects a specification
+  in the workbench, each text checked by the server, formats, drafts from an uploaded API document and tries pages.
+  The keys of the model's vendor stay in the sidecar, every request to it is checked with the server's token, and it
+  sends nothing to a source by itself: a task and a fetch of one answer are proposals the operator confirms.
 
 - A plug-in for Claude Code, `dc`, with a marketplace of this repository (`.claude-plugin/marketplace.json`,
   `claude-plugin/dc`): the skills `dc:start` (dc and its browser in Docker with compose, beside the Acme stand-in or with

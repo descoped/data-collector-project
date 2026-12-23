@@ -485,6 +485,13 @@ and each content's bytes, always as a download, so that a source's HTML never ru
 content of an encrypted content store is refused unless `data.collector.content.browse.encrypted=true`. The server
 logs none of it, nor the text of a stored specification or an API document.
 
+A [probe](rest-api.md#fetch-one-answer) gives out one answer of a source, at most 1 MiB of it, to whoever has the
+server's token. It sends its one request as a task does: each secret and key only to the origins it is bound to, the
+login's session only where the login allows, through the address guard on every hop, and at the host's gate with the
+running tasks. Its answer shows the request and the headers as a manifest does, each secret value `****`, and the
+server logs none of the body. It follows the rule of a topic's content: an encrypting content store refuses it unless
+`data.collector.content.browse.encrypted=true`.
+
 ## Encryption of content
 
 The `rawdata` [content store](../glossary.md#content-store) can encrypt the content of every message it writes, its

@@ -2,10 +2,12 @@ package io.descoped.dc.testkit;
 
 import io.descoped.dc.api.content.ContentStore;
 import io.descoped.dc.api.model.Specification;
+import io.descoped.dc.core.executor.Probe;
 import io.descoped.dc.core.executor.Worker;
 import io.descoped.dc.core.executor.WorkerObserver;
 import io.descoped.dc.core.executor.WorkerStatus;
 
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -38,8 +40,35 @@ public final class CaseWorkers {
     // the worker of a model the case builds: with the case's configuration and settings, refusing the origins it
     // did not map unless it allows real requests
     static BuiltWorker build(SpecificationCase owner, Specification model, ContentStore store) {
-        WorkerSettings settings = owner.settings();
         AtomicReference<WorkerStatus> status = new AtomicReference<>();
+        Worker.WorkerBuilder builder = builder(owner, model, store, status);
+        Worker worker = builder.build();
+        BuiltWorker built = new BuiltWorker(worker.getWorkerId(), worker.topic(), worker::run, worker::terminate,
+                () -> statusOf(status.get()));
+        WORKERS.put(built, worker);
+        copy(ON_BUILT, owner).forEach(each -> each.accept(worker));
+        return built;
+    }
+
+    // the request of one function sent as the case's worker would send it, with no step run and nothing stored
+    static Probed probe(SpecificationCase owner, Specification model, ContentStore store, String function,
+                        Map<String, ?> arguments, Duration within) {
+        // the store is the builder's as for a worker; the probe replaces it with one that keeps nothing
+        Probe.Result result = builder(owner, model, store, new AtomicReference<>()).probe(function, arguments, within);
+        Probe.Sent sent = result.request();
+        Probe.Answer answer = result.answer();
+        return new Probed(sent == null ? null : sent.method(), sent == null ? null : sent.url(),
+                sent == null ? Map.of() : sent.headers(), answer == null ? null : answer.status(),
+                answer == null ? null : answer.finalUrl(), answer == null ? Map.of() : answer.headers(),
+                answer == null ? null : answer.contentType(), answer == null ? null : answer.body(),
+                result.failure());
+    }
+
+    // the builder of a worker of the case: with the case's configuration and settings, refusing the origins it did not
+    // map unless it allows real requests
+    private static Worker.WorkerBuilder builder(SpecificationCase owner, Specification model, ContentStore store,
+                                                AtomicReference<WorkerStatus> status) {
+        WorkerSettings settings = owner.settings();
         Worker.WorkerBuilder builder = Worker.newBuilder()
                 .specification(model)
                 .configuration(owner.configuration())
@@ -74,12 +103,7 @@ public final class CaseWorkers {
         for (BiConsumer<Worker.WorkerBuilder, ContentStore> customization : copy(CUSTOMIZATIONS, owner)) {
             customization.accept(builder, store);
         }
-        Worker worker = builder.build();
-        BuiltWorker built = new BuiltWorker(worker.getWorkerId(), worker.topic(), worker::run, worker::terminate,
-                () -> statusOf(status.get()));
-        WORKERS.put(built, worker);
-        copy(ON_BUILT, owner).forEach(each -> each.accept(worker));
-        return built;
+        return builder;
     }
 
     /**

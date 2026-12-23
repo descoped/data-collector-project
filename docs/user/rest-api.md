@@ -141,6 +141,7 @@ The endpoints that run and check specifications:
 | `/tasks/{task-id}` | `DELETE` | [Stops a task](#stop-a-task). |
 | `/specifications/validate` | `POST` | [Checks a specification](#check-a-specification) without running it. |
 | `/specifications/dry-run` | `POST` | [Tries one page](#try-one-page) of a specification against a saved answer. |
+| `/specifications/probe` | `POST` | [Fetches one answer](#fetch-one-answer) of a source, for one function. |
 | `/specifications/format` | `POST` | [Formats a specification](#format-a-specification) in the one layout of the language. |
 | `/specifications/draft` | `GET` | [Lists the readers](#draft-from-an-api-document) of API documents. |
 | `/specifications/draft` | `POST` | [Drafts a specification](#draft-from-an-api-document) from an API document. |
@@ -410,7 +411,7 @@ failure. It should be `400`.
 ## Specifications
 
 The endpoints under `/specifications` work on a specification without running it, and keep its text. None starts a
-task, opens a topic or sends a request to a source, and none logs the text.
+task or opens a topic, and none logs the text. Only [`probe`](#fetch-one-answer) sends a request to a source.
 
 ### Check a specification
 
@@ -798,6 +799,130 @@ It also refuses a function with a `process` step, a journey, the function of a c
 
 Not finished: the `failure` of a dry run names the classes of the failure and its causes, which mean nothing to a
 reader of the answer.
+
+### Fetch one answer
+
+`POST /specifications/probe` sends the one request of a function to its source and gives what the source answered.
+It is the other half of a [dry run](#try-one-page): a dry run tries the steps on a saved answer and sends nothing, and
+a probe fetches an answer to save. With the two, a specification is written one step at a time: write the request,
+fetch its answer, write the queries against it, and try them.
+
+The request is sent as a task of the server would send it. The secrets and credentials are checked against what the
+operator bound them to, the function's login runs, the request waits at the gate of its
+[host](limits.md) with the running tasks, and it goes through the address guard and the redirects. It differs from a
+run in this:
+
+- It sends one request, once. A failed attempt is not sent again, and a `retry while` is not followed, so the answer
+  it would wait out is given as it is. A login's requests, a feed's `start` request and redirects are sent besides,
+  as the request needs them.
+- No step runs, no task is made, no topic is opened and nothing is stored.
+- It ends after 60 seconds, its login and its wait at the gate included.
+
+- **Query:** `function`, the id of a request function or a feed, given once. A feed's first page is fetched.
+- **Body:** one JSON object, with the fields below.
+
+| Field | Required | What it holds |
+|---|---|---|
+| `specification` | yes | The text of the specification, as a JSON string. |
+| `parameters` | no | The values of the specification's parameters, each a text, a whole number or a boolean. |
+| `arguments` | no | The function's arguments, as a `call` gives them; a feed's paging value goes under its name. |
+
+| Status | Body | When |
+|---|---|---|
+| `200` | the answer below | The probe was made. A request that failed is in `failure`. |
+| `400` | `{"diagnostics": [...]}` | The specification has an error, each diagnostic placed in the text of `specification`. |
+| `400` | `{"message": ...}` | The function cannot be probed, or the body is not as above. |
+| `403` | `{"message": ...}` | The content store encrypts, and the server does not give out content. |
+| `413` | `{"message": ...}` | The body is larger than `data.collector.server.max-body-bytes`. |
+
+The fields of the answer:
+
+| Field | What it holds |
+|---|---|
+| `function` | The id of the function. |
+| `request` | The request sent: `method`, `url` and `headers`, as a manifest shows them, each secret value `****`. `null` when the probe failed. |
+| `response` | The answer, an object of the fields below, or `null` when the probe failed. |
+| `failure` | Why there is no answer, or `null`. |
+| `diagnostics` | The warnings of the check. |
+
+The fields of `response`:
+
+| Field | What it holds |
+|---|---|
+| `status` | The status of the answer. |
+| `finalUrl` | The URL the answer is from, at the end of its redirects. |
+| `redirects` | How many redirects dc followed. |
+| `headers` | The headers of the answer, each a list of texts, each secret value `****`. |
+| `contentType` | The content type, or `null`. |
+| `bytes` | The size of the whole body, decoded. |
+| `truncated` | Whether the body here is cut. At most 1 MiB of it is given. |
+| `body` | The body as text when it is UTF-8, else `null`. |
+| `bodyBase64` | The body's bytes in base64 when it is not text, else `null`. |
+
+This body fetches page 2 of the feed `orders` of `acme-orders.dc`. Without `arguments` it would fetch the feed's first
+page:
+
+```console
+$ jq -n --rawfile spec examples/compose/acme/acme-orders.dc \
+    '{specification: $spec, arguments: {page: 2}}' \
+    > data-collector-server/local/probe.json
+```
+
+The answer, without the `User-Agent`, with the `Content-Type` alone of the answer's headers and the first 74
+characters of the body:
+
+```console
+$ curl -s -X POST "$DC/specifications/probe?function=orders" \
+    -H "Authorization: Bearer $DC_TOKEN" \
+    -H "Content-Type: application/json" \
+    --data-binary @data-collector-server/local/probe.json \
+    | jq 'del(.request.headers."User-Agent")
+          | .response.headers |= {"content-type"}
+          | .response.body |= .[:74]'
+{
+  "function": "orders",
+  "request": {
+    "method": "GET",
+    "url": "https://api.example.com/orders?page=2",
+    "headers": {
+      "accept": [
+        "application/json"
+      ],
+      "Accept-Encoding": [
+        "gzip, deflate"
+      ]
+    }
+  },
+  "response": {
+    "status": 200,
+    "finalUrl": "https://api.example.com/orders?page=2",
+    "redirects": 0,
+    "headers": {
+      "content-type": [
+        "application/json"
+      ]
+    },
+    "contentType": "application/json",
+    "bytes": 878,
+    "truncated": false,
+    "body": "{\n  \"orders\": [\n    {\n      \"id\": \"A-1005\",\n      \"status\": \"paid\",\n      ",
+    "bodyBase64": null
+  },
+  "failure": null,
+  "diagnostics": []
+}
+```
+
+The `body` or the `bodyBase64` goes into the `response` of a [dry run](#try-one-page) as it is, with the `status` and
+the `Content-Type`.
+
+A probe refuses a crawl, a journey and the function of a connector, which are more than one request. To see what one
+of those collects, start a task with a small `limit` and [read its topic](#topics). It refuses a missing argument and
+an argument the function does not take, with the messages of a dry run. A function whose login comes from a journey
+has no session in a probe, and fails.
+
+The answer of a source is what a task would store. A server whose content store encrypts answers `403` unless
+`data.collector.content.browse.encrypted` is `true`, as for [the content of a topic](#read-one-content).
 
 ### Format a specification
 
