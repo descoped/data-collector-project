@@ -38,6 +38,9 @@ import java.util.function.Function;
  *     ({@link #read(String, String, BiConsumer)}), or between two messages, by their ids
  *     ({@link #read(String, UUID, UUID, Consumer)}). Each closes the topic's producer first, and gives each content
  *     as the store was given it. A store that keeps no content has no last message and cannot be read.</li>
+ *     <li>{@link #read(String, UUID, int, Consumer)} reads a part of a topic after a message, and says whether it
+ *     reached the topic's last message; it waits for nothing that is not there, so a store that keeps no content
+ *     gives nothing and says the end was reached. {@link #encrypted()} says whether the store encrypts content.</li>
  *     <li>After {@link #close()}, reading the last position or a message, buffering and publishing throw a
  *     {@link ClosedContentStreamException}.</li>
  * </ul>
@@ -176,6 +179,35 @@ public interface ContentStore extends AutoCloseable {
      * @throws InterruptedException         when the thread is interrupted while it waits for a message
      */
     void read(String topic, UUID from, UUID to, Consumer<StoredMessage> each) throws InterruptedException;
+
+    /**
+     * Reads at most a number of the messages of a topic after a message, in the order of the stream: the reading a
+     * person browses a topic with. It never waits at the topic's end: the read goes to the message that was the
+     * topic's last when it started, at most, and what is published meanwhile is for a later read. As the other reads,
+     * it closes the topic's producer first, gives each content as the store was given it, and one read of a topic
+     * runs at a time.
+     *
+     * @param topic the topic
+     * @param after the id of the message before the first one read, which need not be an id of the topic, or
+     *              {@code null} to read from the topic's first; a UUIDv7, ordered by
+     *              {@link io.descoped.dc.api.ids.TimeOrderedIds#ORDER}
+     * @param limit the most messages to give, at least 1
+     * @param each  given each message
+     * @return {@code true} when the message that was the topic's last when the read started is given or is not after
+     * {@code after}, also when the topic has no message, as every topic of a store that keeps no content
+     * @throws IllegalArgumentException     when {@code limit} is less than 1, or {@code after} is not a UUIDv7
+     * @throws IllegalStateException        when the topic has a last message that the read does not come to
+     * @throws ClosedContentStreamException when the store is closed
+     * @throws InterruptedException         when the thread is interrupted while it waits for the topic
+     */
+    boolean read(String topic, UUID after, int limit, Consumer<StoredMessage> each) throws InterruptedException;
+
+    /**
+     * Whether the store encrypts content at rest. A caller that would give content out as plain text decides by it.
+     *
+     * @return {@code true} when what the store keeps is encrypted
+     */
+    boolean encrypted();
 
     /**
      * Publishes the buffered content of positions to a topic, in the order given.

@@ -391,6 +391,61 @@ public abstract class BufferingContentStore implements ContentStore {
         }
     }
 
+    @Override
+    public boolean read(String topic, UUID after, int limit, Consumer<StoredMessage> each)
+            throws InterruptedException {
+        requireOpen();
+        requireTopic(topic);
+        Objects.requireNonNull(each, "each");
+        if (limit < 1) {
+            throw new IllegalArgumentException("A read gives at least one message");
+        }
+        // refused before anything is read, also when the topic is empty
+        long from = after == null ? 0 : TimeOrderedIds.timestamp(after);
+        Lock lock = topicLock(topic);
+        lock.lockInterruptibly();
+        try {
+            closeTopic(topic);
+            ContentStreamBuffer last = contentStream().lastMessage(topic);
+            if (last == null || (after != null && TimeOrderedIds.ORDER.compare(after, last.id()) >= 0)) {
+                return true;
+            }
+            try (ContentStreamConsumer consumer = contentStream().consumer(topic)) {
+                if (after != null) {
+                    consumer.seek(from);
+                }
+                int given = 0;
+                while (given < limit) {
+                    ContentStreamBuffer message = consumer.receive(READ_WAIT_SECONDS, TimeUnit.SECONDS);
+                    if (message == null) {
+                        throw new IllegalStateException("The topic " + topic + " cannot be read to its last message:"
+                                + " no message came within " + READ_WAIT_SECONDS + " seconds");
+                    }
+                    if (after == null || TimeOrderedIds.ORDER.compare(message.id(), after) > 0) {
+                        each.accept(new Read(topic, message));
+                        given++;
+                        if (message.id().equals(last.id())) {
+                            return true;
+                        }
+                    }
+                }
+                return false;
+            }
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    /**
+     * {@inheritDoc} A store that overrides {@link #stored} to encrypt overrides this too.
+     *
+     * @return {@code false}
+     */
+    @Override
+    public boolean encrypted() {
+        return false;
+    }
+
     // a message read back: its content as the store was given it
     private final class Read implements StoredMessage {
         private final String topic;

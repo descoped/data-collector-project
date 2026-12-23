@@ -86,6 +86,11 @@ public class RawdataClientContentStore extends BufferingContentStore {
     }
 
     @Override
+    public boolean encrypted() {
+        return keys != null;
+    }
+
+    @Override
     public ContentStream contentStream() {
         return contentStream;
     }

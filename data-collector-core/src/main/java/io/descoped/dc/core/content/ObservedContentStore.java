@@ -110,6 +110,17 @@ public final class ObservedContentStore implements ContentStore {
     }
 
     @Override
+    public boolean read(String topic, UUID after, int limit, Consumer<StoredMessage> each)
+            throws InterruptedException {
+        return delegate.read(topic, after, limit, each);
+    }
+
+    @Override
+    public boolean encrypted() {
+        return delegate.encrypted();
+    }
+
+    @Override
     public void discard(String topic, String... position) {
         delegate.discard(topic, position);
     }

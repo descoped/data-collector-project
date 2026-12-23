@@ -25,6 +25,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Consumer;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -651,6 +652,7 @@ public abstract class ContentStoreContract {
         refused(closed, "last", () -> store.last(TOPIC, message -> fail("no message")));
         UUID id = TimeOrderedIds.generate();
         refused(closed, "read", () -> store.read(TOPIC, null, id, message -> fail("no message")));
+        refused(closed, "read of a part", () -> store.read(TOPIC, null, 1, message -> fail("no message")));
         ContentStream stream = store.contentStream();
         refused(closed, "the stream's lastPosition", () -> stream.lastPosition(TOPIC));
         refused(closed, "the stream's lastMessage", () -> stream.lastMessage(TOPIC));
@@ -1046,4 +1048,72 @@ public abstract class ContentStoreContract {
             assertEquals(List.of("1 a page"), read, "the page topic read to a position an earlier store wrote");
         }
     }
+
+    /**
+     * A part of a topic is read after a message, at most as many messages as asked for, each content as the store was
+     * given it, and the read says whether it reached the message that was the topic's last: also while the topic is
+     * written, without waiting at its end. A store that keeps no content gives nothing and says the end was reached.
+     *
+     * @throws InterruptedException if the topic cannot be read
+     */
+    @Test
+    public void thatAPartOfATopicIsReadAfterAMessageWithoutWaitingAtItsEnd() throws InterruptedException {
+        try (ContentStore store = store()) {
+            List<String> read = new ArrayList<>();
+            List<UUID> ids = new ArrayList<>();
+            Consumer<StoredMessage> each = message -> {
+                read.add(message.position() + " " + text(message.content(DOCUMENT)));
+                ids.add(message.id());
+            };
+            assertTrue(store.read(TOPIC, null, 10, each), "a topic with no message is at its end");
+            refused(IllegalArgumentException.class, "no message asked for", () -> store.read(TOPIC, null, 0, each));
+            refused(IllegalArgumentException.class, "an id that is no time-ordered one",
+                    () -> store.read(TOPIC, UUID.randomUUID(), 1, each));
+            refused(IllegalArgumentException.class, "a name that is no topic",
+                    () -> store.read(notTopics().getFirst(), null, 1, each));
+
+            for (String position : List.of("1", "2", "3", "4", "5")) {
+                store.bufferDocument(TOPIC, position, DOCUMENT, bytes("content " + position), request());
+            }
+            store.publish(TOPIC, "1", "2", "3", "4", "5");
+
+            if (!keepsContent()) {
+                assertTrue(store.read(TOPIC, null, 1, each), "nothing is kept, so the end is reached");
+                assertEquals(List.of(), read);
+                return;
+            }
+            assertFalse(store.read(TOPIC, null, 2, each));
+            assertEquals(List.of("1 content 1", "2 content 2"), read);
+            read.clear();
+            assertFalse(store.read(TOPIC, ids.getLast(), 2, each));
+            assertEquals(List.of("3 content 3", "4 content 4"), read);
+            read.clear();
+            assertTrue(store.read(TOPIC, ids.getLast(), 2, each));
+            assertEquals(List.of("5 content 5"), read);
+            read.clear();
+            assertTrue(store.read(TOPIC, ids.getLast(), 2, each), "nothing after the last message");
+            assertEquals(List.of(), read);
+            assertTrue(store.read(TOPIC, null, 5, each), "exactly to the last message");
+            assertEquals(5, read.size());
+
+            // the topic is written again, and read on from where the reading stood
+            UUID last = ids.getLast();
+            read.clear();
+            store.bufferDocument(TOPIC, "6", DOCUMENT, bytes("content 6"), request());
+            store.publish(TOPIC, "6");
+            assertTrue(store.read(TOPIC, last, 10, each));
+            assertEquals(List.of("6 content 6"), read);
+        }
+    }
+
+    /**
+     * A store says whether it encrypts what it keeps.
+     */
+    @Test
+    public void thatAStoreSaysWhetherItEncrypts() {
+        try (ContentStore store = store()) {
+            assertEquals(encrypts(), store.encrypted());
+        }
+    }
+
 }
