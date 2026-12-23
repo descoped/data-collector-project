@@ -81,8 +81,7 @@ describe('sidecar end-to-end loopback wire & tool loop', () => {
         )
         return
       }
-      // Mirror dc SpecificationController empty 400 on unknown sub-paths
-      res.writeHead(400)
+      res.writeHead(404)
       res.end()
     })
 
@@ -420,6 +419,92 @@ describe('sidecar end-to-end loopback wire & tool loop', () => {
       await Promise.all([
         new Promise<void>((r) => srv.close(() => r())),
         new Promise<void>((r) => uiAnthropicServer.close(() => r())),
+      ])
+    }
+  })
+
+  it('runs no tool call of an answer the provider calls malformed, and counts no token the provider did not report', async () => {
+    // one answer: a tool call, ended by Anthropic's stop reason for output that broke its schema, with no usage at all
+    let asked = 0
+    const anthropic = http.createServer((req, res) => {
+      req.resume()
+      req.on('end', () => {
+        asked += 1
+        res.writeHead(200, { 'Content-Type': 'text/event-stream; charset=utf-8' })
+        const writeEv = (ev: string, data: unknown) => {
+          res.write(`event: ${ev}\ndata: ${JSON.stringify(data)}\n\n`)
+        }
+        writeEv('message_start', { type: 'message_start', message: { id: 'msg_bad_1', model: 'claude-sonnet-4-6' } })
+        writeEv('content_block_start', {
+          index: 0,
+          content_block: { type: 'tool_use', id: 'toolu_bad_1', name: 'ui_load_example', input: {} },
+        })
+        writeEv('content_block_delta', {
+          index: 0,
+          delta: { type: 'input_json_delta', partial_json: JSON.stringify({ name: 'acme-orders' }) },
+        })
+        writeEv('content_block_stop', { index: 0 })
+        writeEv('message_delta', { delta: { stop_reason: 'schema_enforcement_failed' } })
+        writeEv('message_stop', { type: 'message_stop' })
+        res.end()
+      })
+    })
+    await new Promise<void>((resolve) => anthropic.listen(0, '127.0.0.1', resolve))
+    const cfg = loadEnvConfig({
+      DC_UPSTREAM_URL: `http://127.0.0.1:${(mockDcServer.address() as AddressInfo).port}`,
+      ANTHROPIC_API_KEY: FAKE_ANTHROPIC_KEY,
+      ANTHROPIC_BASE_URL: `http://127.0.0.1:${(anthropic.address() as AddressInfo).port}`,
+    })
+    const reg = createProviderRegistry(cfg, createStructuredObserver(() => {}))
+    const dc = createDcClient(cfg.dcUpstreamUrl)
+    const srv = createAssistantHttpServer({
+      registry: reg,
+      dc,
+      kb: loadKnowledgeBase(),
+      languageCache: new LiveLanguageCache(dc),
+      docStore: new EphemeralDocStore(),
+      maxToolRounds: 4,
+      maxOutputTokens: 1024,
+    })
+    await new Promise<void>((resolve) => srv.listen(0, '127.0.0.1', resolve))
+    try {
+      const resp = await fetch(`http://127.0.0.1:${(srv.address() as AddressInfo).port}/ai/chat`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${DC_TOKEN}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          model: 'claude-sonnet-4-6',
+          uiBridge: true,
+          turns: [{ role: 'user', text: 'Load acme-orders into the editor.' }],
+        }),
+      })
+      expect(resp.status).toBe(200)
+      const events = (await resp.text())
+        .trim()
+        .split('\n\n')
+        .map((frame) => {
+          const lines = frame.split('\n')
+          const event = lines.find((l) => l.startsWith('event: '))?.slice(7) ?? ''
+          const dataLine = lines.find((l) => l.startsWith('data: '))?.slice(6) ?? '{}'
+          return { event, data: JSON.parse(dataLine) as Record<string, unknown> }
+        })
+
+      // the tool call was never handed to the UI, and the provider was not asked a second time
+      expect(events.some((e) => e.event === 'ui_tool_call')).toBe(false)
+      expect(events.some((e) => e.event === 'tool_end')).toBe(false)
+      expect(asked).toBe(1)
+      expect(events.find((e) => e.event === 'error')?.data).toMatchObject({ kind: 'malformed_output', retryable: true })
+      expect(events.find((e) => e.event === 'usage')?.data).toEqual({
+        inputTokens: null,
+        outputTokens: null,
+        cachedTokens: null,
+        rounds: 1,
+      })
+      expect(events[events.length - 1]).toEqual({ event: 'done', data: { finishReason: 'malformed_output' } })
+    } finally {
+      reg.closeAll()
+      await Promise.all([
+        new Promise<void>((r) => srv.close(() => r())),
+        new Promise<void>((r) => anthropic.close(() => r())),
       ])
     }
   })

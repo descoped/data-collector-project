@@ -26,10 +26,21 @@ export interface DcLanguageIndex {
   readonly features: readonly DcLanguageFeatureSummary[]
 }
 
-export interface DcCapabilities {
-  readonly draft: boolean
-  readonly format: boolean
-  readonly probe: boolean
+export interface DcFormatResult {
+  /** The text in the formatter's layout, or null when the text does not read. */
+  readonly text: string | null
+  readonly diagnostics: readonly unknown[]
+}
+
+export interface DcDraftInput {
+  /** The API document itself. */
+  readonly document: string
+  readonly reader?: string
+  readonly service?: string
+  /** The resources to draft; without any, dc lists the document's resources. */
+  readonly resources?: readonly string[]
+  readonly id?: string
+  readonly topic?: string
 }
 
 export interface DcDryRunInput {
@@ -81,26 +92,8 @@ export interface DcClient {
     input: DcDryRunInput,
     signal?: AbortSignal,
   ): Promise<Record<string, unknown>>
-  formatSpec(
-    bearerToken: string | null,
-    specification: string,
-    signal?: AbortSignal,
-  ): Promise<{ readonly available: boolean; readonly specification?: string }>
-  draftSpec(
-    bearerToken: string | null,
-    body: { readonly document: string; readonly filename: string; readonly resource?: string },
-    signal?: AbortSignal,
-  ): Promise<{ readonly available: boolean; readonly result?: Record<string, unknown> }>
-  probeSpec(
-    bearerToken: string | null,
-    input: {
-      readonly specification: string
-      readonly functionName: string
-      readonly parameters?: Record<string, string | number | boolean>
-      readonly arguments?: Record<string, string | number | boolean | null>
-    },
-    signal?: AbortSignal,
-  ): Promise<{ readonly available: boolean; readonly result?: Record<string, unknown> }>
+  formatSpec(bearerToken: string | null, specification: string, signal?: AbortSignal): Promise<DcFormatResult>
+  draftSpec(bearerToken: string | null, input: DcDraftInput, signal?: AbortSignal): Promise<Record<string, unknown>>
   getHealth(
     bearerToken: string | null,
     query?: { readonly config?: boolean; readonly contexts?: boolean; readonly all?: boolean },
@@ -108,7 +101,6 @@ export interface DcClient {
   ): Promise<Record<string, unknown>>
   listTasks(bearerToken: string | null, signal?: AbortSignal): Promise<readonly Record<string, unknown>[]>
   getLimits(bearerToken: string | null, host?: string, signal?: AbortSignal): Promise<Record<string, unknown>>
-  probeCapabilities(bearerToken: string | null, signal?: AbortSignal): Promise<DcCapabilities>
 }
 
 /** A call to dc ends after this long, whether or not the caller's signal fires. */
@@ -122,7 +114,7 @@ export function createDcClient(upstreamUrl: string): DcClient {
     method: 'GET' | 'POST',
     path: string,
     options?: {
-      query?: Record<string, string | number | boolean | undefined>
+      query?: Record<string, string | number | boolean | readonly string[] | undefined>
       body?: string
       contentType?: string
       signal?: AbortSignal
@@ -131,8 +123,10 @@ export function createDcClient(upstreamUrl: string): DcClient {
     const url = new URL(path.startsWith('/') ? path : `/${path}`, base)
     if (options?.query) {
       for (const [k, v] of Object.entries(options.query)) {
-        if (v !== undefined && v !== '') {
-          url.searchParams.set(k, String(v))
+        for (const value of Array.isArray(v) ? v : [v]) {
+          if (value !== undefined && value !== '') {
+            url.searchParams.append(k, String(value))
+          }
         }
       }
     }
@@ -147,12 +141,13 @@ export function createDcClient(upstreamUrl: string): DcClient {
       headers['Content-Type'] = options.contentType
     }
 
+    const timeout = AbortSignal.timeout(DC_CALL_TIMEOUT_MS)
     const resp = await fetch(url, {
       method,
       headers,
       body: options?.body,
       redirect: 'manual',
-      signal: options?.signal ? AbortSignal.any([options.signal, AbortSignal.timeout(DC_CALL_TIMEOUT_MS)]) : AbortSignal.timeout(DC_CALL_TIMEOUT_MS),
+      signal: options?.signal ? AbortSignal.any([options.signal, timeout]) : timeout,
     })
 
     const text = await resp.text()
@@ -184,11 +179,15 @@ export function createDcClient(upstreamUrl: string): DcClient {
     return undefined
   }
 
-  function isAbsentOptionalEndpoint(status: number, text: string, json: unknown): boolean {
-    if (status === 404 || status === 405) return true
-    // dc's SpecificationController returns HTTP 400 with empty body for unknown /specifications/* sub-paths.
-    if (status === 400 && text.trim().length === 0 && json === null) return true
-    return false
+  /** The JSON object of a 200 answer; any other answer is thrown with dc's message and diagnostics. */
+  function answerObject(
+    res: { readonly status: number; readonly json: unknown },
+    fallback: string,
+  ): Record<string, unknown> {
+    if (res.status === 200 && res.json && typeof res.json === 'object') {
+      return res.json as Record<string, unknown>
+    }
+    throw makeDcError(res.status, extractErrorMessage(res.status, res.json, fallback), extractDiagnostics(res.json))
   }
 
   return {
@@ -278,63 +277,23 @@ export function createDcClient(upstreamUrl: string): DcClient {
         contentType: 'text/plain; charset=utf-8',
         signal,
       })
-      if (isAbsentOptionalEndpoint(res.status, res.text, res.json)) {
-        return { available: false }
-      }
-      if (res.status === 200) {
-        if (res.json && typeof res.json === 'object' && 'specification' in res.json) {
-          const spec = (res.json as Record<string, unknown>)['specification']
-          if (typeof spec === 'string') return { available: true, specification: spec }
-        }
-        return { available: true, specification: res.text }
-      }
-      throw makeDcError(
-        res.status,
-        extractErrorMessage(res.status, res.json, 'Format failed'),
-        extractDiagnostics(res.json),
-      )
+      return answerObject(res, 'Format failed') as unknown as DcFormatResult
     },
 
-    async draftSpec(bearerToken, body, signal) {
+    async draftSpec(bearerToken, input, signal) {
       const res = await request(bearerToken, 'POST', '/specifications/draft', {
-        body: JSON.stringify(body),
-        contentType: 'application/json; charset=utf-8',
+        query: {
+          reader: input.reader,
+          service: input.service,
+          resource: input.resources,
+          id: input.id,
+          topic: input.topic,
+        },
+        body: input.document,
+        contentType: 'application/octet-stream',
         signal,
       })
-      if (isAbsentOptionalEndpoint(res.status, res.text, res.json)) {
-        return { available: false }
-      }
-      if (res.status === 200 && res.json && typeof res.json === 'object') {
-        return { available: true, result: res.json as Record<string, unknown> }
-      }
-      throw makeDcError(res.status, extractErrorMessage(res.status, res.json, 'Draft failed'))
-    },
-
-    async probeSpec(bearerToken, input, signal) {
-      const payload: Record<string, unknown> = { specification: input.specification }
-      if (input.parameters && Object.keys(input.parameters).length > 0) {
-        payload['parameters'] = input.parameters
-      }
-      if (input.arguments && Object.keys(input.arguments).length > 0) {
-        payload['arguments'] = input.arguments
-      }
-      const res = await request(bearerToken, 'POST', '/specifications/probe', {
-        query: { function: input.functionName },
-        body: JSON.stringify(payload),
-        contentType: 'application/json; charset=utf-8',
-        signal,
-      })
-      if (isAbsentOptionalEndpoint(res.status, res.text, res.json)) {
-        return { available: false }
-      }
-      if (res.status === 200 && res.json && typeof res.json === 'object') {
-        return { available: true, result: res.json as Record<string, unknown> }
-      }
-      throw makeDcError(
-        res.status,
-        extractErrorMessage(res.status, res.json, 'Probe failed'),
-        extractDiagnostics(res.json),
-      )
+      return answerObject(res, 'Draft failed')
     },
 
     async getHealth(bearerToken, query, signal) {
@@ -366,20 +325,6 @@ export function createDcClient(upstreamUrl: string): DcClient {
         throw makeDcError(res.status, extractErrorMessage(res.status, res.json, `Failed to read ${path}`))
       }
       return res.json as Record<string, unknown>
-    },
-
-    async probeCapabilities(bearerToken, signal) {
-      // Lightweight non-mutating check: inspect /health?contexts if exposed, otherwise probe optional endpoints.
-      try {
-        const health = await this.getHealth(bearerToken, { contexts: true }, signal)
-        const serialized = JSON.stringify(health)
-        const draft = serialized.includes('/specifications/draft')
-        const format = serialized.includes('/specifications/format')
-        const probe = serialized.includes('/specifications/probe')
-        return { draft, format, probe }
-      } catch {
-        return { draft: false, format: false, probe: false }
-      }
     },
   }
 }

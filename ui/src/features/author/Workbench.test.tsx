@@ -60,14 +60,17 @@ describe('the workbench', () => {
       'POST /specifications/validate': json({ valid: true, diagnostics: [] }),
       'POST /specifications/probe': json({
         function: 'orders',
-        request: { method: 'GET', url: 'https://api.example.com/orders?page=1', headers: {}, auth: null, defaultHeaders: {} },
+        request: { method: 'GET', url: 'https://api.example.com/orders?page=1', headers: {} },
         response: {
           status: 200,
+          finalUrl: 'https://api.example.com/orders?page=1',
+          redirects: 0,
           headers: {},
           contentType: 'application/json',
           bytes: 80,
           truncated: false,
           body: JSON.stringify(PAGE),
+          bodyBase64: null,
         },
         failure: null,
         diagnostics: [],
@@ -100,6 +103,46 @@ describe('the workbench', () => {
     await user.click(screen.getByRole('tab', { name: /Sample/ }))
     await user.click(screen.getByRole('button', { name: 'This is the next page' }))
     expect(sessionStore.getEditorDraft().text).toContain("next page = jq '.nextPage'")
+  })
+
+  it('sends the parameters of the Run tab with the fetch, and only the arguments the function takes', async () => {
+    const sent = serve({
+      'POST /specifications/validate': json({ valid: true, diagnostics: [] }),
+      'POST /specifications/probe': json({ function: 'orders', request: null, response: null, failure: 'no', diagnostics: [] }),
+    })
+    guided()
+    sessionStore.setEditorDraft({
+      settings: { parameters: { since: '2026-01-01', unset: '' } },
+      defaultArguments: { page: 3, other: 'x' },
+    })
+    const user = userEvent.setup()
+    renderWithQuery(<Workbench forcePlainEditor validationDebounceMs={5} show="sample" />)
+
+    await user.click(screen.getByRole('button', { name: 'Fetch one answer' }))
+    const probe = await waitFor(() => {
+      const found = sent.find((request) => request.path === '/specifications/probe')
+      expect(found).toBeDefined()
+      return found!
+    })
+    const body = JSON.parse(probe.body)
+    expect(body.parameters).toEqual({ since: '2026-01-01' })
+    expect(body.arguments).toEqual({ page: 3 })
+  })
+
+  it('offers no fetch of one answer for a crawl, and says how to see what it collects', async () => {
+    serve({ 'POST /specifications/validate': json({ valid: true, diagnostics: [] }) })
+    const form = { ...startForm('site'), id: 'AcmeSite', name: 'site' }
+    sessionStore.loadIntoEditor({
+      text: writeText('site', form),
+      label: 'A web site',
+      guide: { way: 'site', form, detached: false },
+      defaultFunction: 'site',
+    })
+    renderWithQuery(<Workbench forcePlainEditor validationDebounceMs={5} show="sample" />)
+
+    expect(await screen.findByText(/One answer cannot be fetched for a crawl/)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Fetch one answer' })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Paste an answer' })).toBeInTheDocument()
   })
 
   it('says why there is no sample when the source cannot be asked', async () => {

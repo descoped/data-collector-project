@@ -70,6 +70,7 @@ export function TaskDetailPage({ taskId }: { taskId: string }) {
             </Link>
           </Button>
         </div>
+        <div className="eyebrow">Operate · Tasks</div>
         <h1 className="text-2xl font-semibold tracking-tight">Task detail</h1>
         <StatePanel variant="loading" title="Loading task metrics" description="Reading worker state from dc." />
       </div>
@@ -89,6 +90,7 @@ export function TaskDetailPage({ taskId }: { taskId: string }) {
             <span>Back to tasks</span>
           </Link>
         </Button>
+        <div className="eyebrow">Operate · Tasks</div>
         <h1 className="text-2xl font-semibold tracking-tight">Task detail</h1>
         <StatePanel
           variant="error"
@@ -121,6 +123,7 @@ export function TaskDetailPage({ taskId }: { taskId: string }) {
             <span>Back to tasks</span>
           </Link>
         </Button>
+        <div className="eyebrow">Operate · Tasks</div>
         <h1 className="text-2xl font-semibold tracking-tight">Task not found</h1>
         <StatePanel
           variant="empty"
@@ -154,6 +157,7 @@ export function TaskDetailPage({ taskId }: { taskId: string }) {
             </Link>
           </Button>
           <div className="flex flex-wrap items-center gap-2">
+            <div className="eyebrow">Operate · Tasks</div>
             <h1 className="text-2xl font-semibold tracking-tight break-words">{resolved.specificationId}</h1>
             <StatusBadge tone={getTaskStatusTone(resolved.status)} label={resolved.status} />
           </div>

@@ -1,4 +1,4 @@
-import type { DcCapabilities, DcLanguageFeatureSummary } from '../dc/client.js'
+import type { DcLanguageFeatureSummary } from '../dc/client.js'
 import type { KnowledgeBase } from '../knowledge/index.js'
 
 /**
@@ -10,7 +10,6 @@ import type { KnowledgeBase } from '../knowledge/index.js'
 export function buildSystemPrompt(
   kb: KnowledgeBase,
   liveFeatures: readonly DcLanguageFeatureSummary[],
-  capabilities: DcCapabilities,
   options: { readonly uiBridgeEnabled?: boolean } = {},
 ): string {
   const featureLines =
@@ -23,18 +22,6 @@ export function buildSystemPrompt(
   const coreEbnf = kb.bundle.coreGrammars['core'] ?? ''
   const apiEbnf = kb.bundle.coreGrammars['api'] ?? ''
   const jqEbnf = kb.bundle.coreGrammars['jq'] ?? ''
-
-  const optionalToolsNote = [
-    capabilities.draft
-      ? '`draft_from_api_doc` is available on this server.'
-      : '`draft_from_api_doc` is not exposed on this server; use `inspect_uploaded_doc` and compose + validate directly.',
-    capabilities.format
-      ? '`format_spec` is available on this server.'
-      : '`format_spec` is not exposed on this server; format with 2-space indentation in canonical grammar order.',
-    capabilities.probe
-      ? '`probe_source` is available on this server.'
-      : '`probe_source` is not exposed on this server; use operator-supplied sample responses for `dry_run_spec` or `ui_dry_run`.',
-  ].join('\n- ')
 
   const uiControlSection = options.uiBridgeEnabled
     ? `## Operating the Operator UI directly (your arms and hands)
@@ -90,8 +77,10 @@ When an operator asks why a task failed, why a host is blocked, or why a credent
 ## Installed features on this dc server (live /language)
 ${featureLines}
 
-## Server optional endpoints
-- ${optionalToolsNote}
+## Format, draft and a sample of the source
+- \`format_spec\` writes a text in the language's one layout, or says why it does not read. Use it on a specification you hand over; it checks nothing, so \`validate_spec\` is still required.
+- \`draft_from_api_doc\` drafts a specification from an uploaded OpenAPI or OData \$metadata document. Use it before writing one by hand from such a document: list the resources, draft the ones wanted, then act on the warnings and diagnostics. For other documents, use \`inspect_uploaded_doc\` and write the specification.
+- \`propose_fetch_sample\` asks the operator to fetch one real answer of a request function or a feed's first page: nothing is sent until the operator clicks. Use it when no saved answer is at hand, then dry run the steps on the fetched sample. You never send a request to a source yourself. A crawl, a journey or a connector cannot be fetched this way: propose a test run with a small limit and read the topic.
 
 ## Reference EBNF (core, api, jq)
 ### core

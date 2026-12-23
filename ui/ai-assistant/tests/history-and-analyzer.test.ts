@@ -35,13 +35,11 @@ describe('spec-analyzer & strict tool schemas', () => {
     expect(byKey.get('data.collector.settings.partner.client-id')?.configured).toBe(true)
   })
 
-  it('builds strict-conformant schemas for all base and optional tools', () => {
-    const baseTools = buildToolDefinitions({ draft: false, format: false, probe: false })
-    const allTools = buildToolDefinitions({ draft: true, format: true, probe: true })
-    expect(baseTools.length).toBeGreaterThanOrEqual(12)
-    expect(allTools.length).toBe(baseTools.length + 3)
+  it('builds strict-conformant schemas for all tools', () => {
+    const tools = buildToolDefinitions()
+    expect(tools.map((t) => t.name)).toEqual(expect.arrayContaining(['format_spec', 'draft_from_api_doc', 'propose_fetch_sample']))
     // Every tool schema holds only what OpenAI, Anthropic and Gemini all take.
-    for (const tool of allTools) {
+    for (const tool of tools) {
       expect(() => validateDialect(tool.input_schema), tool.name).not.toThrow()
     }
   })
@@ -111,6 +109,14 @@ describe('classifyClientError', () => {
     const timeout = classifyClientError(LlmClientError.upstreamTimeout('stream_idle'))
     expect(timeout.message).toContain('stopped sending')
     expect(timeout.retryable).toBe(true)
+  })
+
+  it("adds the provider's own words to a rate limit and a spent credit, when it gave any", () => {
+    const quota = classifyClientError(
+      new LlmClientError({ kind: 'rate_limited', reason: 'quota', message: 'Your credit balance is too low.' }),
+    )
+    expect(quota.message).toContain('The provider said: Your credit balance is too low.')
+    expect(classifyClientError(LlmClientError.rateLimited('rate')).message).not.toContain('The provider said')
   })
 
   it('explains a refused key and an unknown model', () => {

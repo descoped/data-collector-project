@@ -398,6 +398,15 @@ class UiWorkbenchBridge {
               return { ok: false, summary: 'Missing name to save under', data: { error: 'name is required for a text not stored yet' } }
             }
             const etag = draft.stored?.name === target ? draft.stored.etag : null
+            // the assistant never replaces a stored text the operator did not open: only a new name, or the text
+            // that is open, and that one only while the server still holds what was opened
+            if (etag === null && (await listStoredSpecifications()).some((spec) => spec.name === target)) {
+              return {
+                ok: false,
+                summary: `A specification named "${target}" is stored already`,
+                data: { error: 'the name is taken: open that specification first, or save under another name' },
+              }
+            }
             const entry = await putStoredSpecification(target, draft.text, etag)
             sessionStore.setEditorDraft({ stored: { name: entry.name, etag: entry.etag, text: draft.text }, label: entry.name })
             return { ok: true, summary: `Saved specification "${entry.name}"`, data: { name: entry.name } }

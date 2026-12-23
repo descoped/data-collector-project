@@ -37,6 +37,7 @@ export function TasksPage() {
   if (initialLoading) {
     return (
       <div className="space-y-4">
+        <div className="eyebrow">Operate</div>
         <h1 className="text-2xl font-semibold tracking-tight">Tasks</h1>
         <StatePanel variant="loading" title="Loading tasks" description="Reading running tasks and history from dc." />
       </div>
@@ -61,9 +62,10 @@ export function TasksPage() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="min-w-0">
+          <div className="eyebrow">Operate</div>
           <h1 className="text-2xl font-semibold tracking-tight">Tasks</h1>
-          <p className="text-sm text-muted-foreground">
-            Monitor running tasks, stop active runs, and inspect the last 25 ended tasks.
+          <p className="mt-1.5 max-w-[65ch] text-ink-muted">
+            The tasks that run now, and the last 25 that ended. A task is one run of a specification into its topic.
           </p>
         </div>
         <Button asChild size="sm">

@@ -569,9 +569,9 @@ export function AiAssistantDrawer({ health }: AiAssistantDrawerProps) {
                   {msg.usage ? (
                     <div className="flex flex-wrap items-center gap-2 text-[11px] font-mono text-muted-foreground">
                       {msg.model ? <span>{msg.model}</span> : null}
-                      <span>in {msg.usage.inputTokens}</span>
-                      <span>out {msg.usage.outputTokens}</span>
-                      {msg.usage.cachedTokens > 0 ? (
+                      {msg.usage.inputTokens !== null ? <span>in {msg.usage.inputTokens}</span> : null}
+                      {msg.usage.outputTokens !== null ? <span>out {msg.usage.outputTokens}</span> : null}
+                      {msg.usage.cachedTokens !== null && msg.usage.cachedTokens > 0 ? (
                         <span className="text-emerald-800 dark:text-emerald-300">
                           cached {msg.usage.cachedTokens}
                         </span>

@@ -1,20 +1,18 @@
 import * as React from 'react'
 import { Loader2, Radio } from 'lucide-react'
-import { probeSpecification } from '@/api/endpoints'
-import { DcApiError } from '@/api/types'
 import { Chip, JsonTree, Notice, jqOf, relativeTo, type JsonPick, type JsonStep } from '@/components/shared'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
-import type { AcmeSavedAnswer } from '@/generated/acme-gallery'
 import { cn } from '@/lib/cn'
-import { sessionStore, type GuideState } from '@/lib/session-store'
+import { sessionStore, type GuideState, type SampleAnswer } from '@/lib/session-store'
 import type { ParsedSpecification } from '@/lib/spec-parser'
+import { fetchSample } from './fetch-sample'
 import { GUIDES, type GuideStep } from './ways'
 
 const MOST_TEXT = 40_000
 
-function asJson(sample: AcmeSavedAnswer | undefined): unknown {
-  if (!sample) return undefined
+function asJson(sample: SampleAnswer | undefined): unknown {
+  if (!sample || sample.bodyBase64) return undefined
   const type = sample.contentType.toLowerCase()
   const looksJson = type.includes('json') || /^\s*[[{]/.test(sample.body)
   if (!looksJson) return undefined
@@ -112,7 +110,7 @@ export function SamplePanel({
   text: string
   parsed: ParsedSpecification
   functionId: string | null
-  samples: AcmeSavedAnswer[]
+  samples: SampleAnswer[]
   guide: GuideState | null
   step: GuideStep | undefined
   onChoose: (changes: Record<string, string>) => void
@@ -128,6 +126,11 @@ export function SamplePanel({
   const sample = samples.find((candidate) => candidate.id === selectedId) ?? samples[0]
   const json = React.useMemo(() => asJson(sample), [sample])
   const target = functionId ?? parsed.functions[0]?.id ?? null
+  const targetKind = parsed.functions.find((candidate) => candidate.id === target)?.kind
+  // one request can be fetched for a request function or a feed; a crawl, a journey and a connector take a run
+  const fetchable = targetKind !== 'crawl' && targetKind !== 'journey' && targetKind !== 'connector'
+  // a request that is not a read: the operator is told before the click sends it
+  const writes = targetKind === 'post' || targetKind === 'put' || targetKind === 'delete'
   const steps = guide ? (GUIDES[guide.way] ?? []) : []
   const hasPicks = Boolean(step?.fields.some((field) => field.pick))
 
@@ -136,30 +139,9 @@ export function SamplePanel({
     setFetching(true)
     setProblem(null)
     try {
-      const result = await probeSpecification(target, { specification: text })
-      if (result.failure || !result.response) {
-        setProblem(result.failure ?? 'The source gave no answer.')
-        return
-      }
-      const answer = result.response
-      const id = `fetched-${Date.now()}`
-      sessionStore.addSample({
-        id,
-        label: `${answer.status} from ${result.request?.url ?? target}${answer.truncated ? ' (cut)' : ''}`,
-        path: result.request?.url ?? '',
-        status: answer.status,
-        contentType: answer.contentType ?? 'application/octet-stream',
-        body: answer.body ?? '',
-      })
-      setSelectedId(id)
-    } catch (error) {
-      if (error instanceof DcApiError && error.kind === 'diagnostics') {
-        setProblem('The text has errors. Fix what Problems lists, then fetch.')
-      } else if (error instanceof DcApiError && error.kind === 'not-found') {
-        setProblem('This server cannot fetch a sample. Paste an answer of the source instead.')
-      } else {
-        setProblem(error instanceof DcApiError ? (error.serverMessage ?? error.message) : 'The sample could not be fetched.')
-      }
+      const fetched = await fetchSample(target)
+      if ('problem' in fetched) setProblem(fetched.problem)
+      else setSelectedId(fetched.id)
     } finally {
       setFetching(false)
     }
@@ -191,19 +173,30 @@ export function SamplePanel({
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center gap-2">
-        <Button type="button" size="sm" disabled={!target || fetching || !text.trim()} onClick={() => void fetchOne()}>
-          {fetching ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <Radio className="h-4 w-4" aria-hidden="true" />}
-          Fetch one answer
-        </Button>
+        {fetchable ? (
+          <Button type="button" size="sm" disabled={!target || fetching || !text.trim()} onClick={() => void fetchOne()}>
+            {fetching ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <Radio className="h-4 w-4" aria-hidden="true" />}
+            Fetch one answer
+          </Button>
+        ) : null}
         <Button type="button" size="sm" variant="outline" onClick={() => setPasting(!pasting)}>
           Paste an answer
         </Button>
-        {target ? (
+        {target && fetchable ? (
           <span className="text-xs text-ink-faint">
-            sends the request of <span className="font-mono text-ink-muted">{target}</span>, once, and stores nothing
+            sends the {writes ? `${targetKind} ` : ''}request of{' '}
+            <span className="font-mono text-ink-muted">{target}</span>, once, and stores nothing
+            {writes ? <span className="text-warn">. A {targetKind} may change something at the source.</span> : null}
           </span>
         ) : null}
       </div>
+
+      {!fetchable ? (
+        <Notice title={`One answer cannot be fetched for a ${targetKind}`}>
+          A {targetKind} is more than one request. To see what it collects, start a task under Run with a small limit
+          and read what it wrote under Content.
+        </Notice>
+      ) : null}
 
       {problem ? <Notice tone="danger" title="No sample">{problem}</Notice> : null}
 
@@ -259,7 +252,9 @@ export function SamplePanel({
               <div className="mb-2 flex flex-wrap items-center gap-2">
                 <Chip tone={sample.status >= 200 && sample.status < 300 ? 'ok' : 'warn'}>{sample.status}</Chip>
                 <Chip>{sample.contentType}</Chip>
-                <span className="num text-xs text-ink-faint">{sample.body.length.toLocaleString()} characters</span>
+                <span className="num text-xs text-ink-faint">
+                  {sample.bodyBase64 ? 'not text' : `${sample.body.length.toLocaleString()} characters`}
+                </span>
                 <button
                   type="button"
                   onClick={onTryPage}
@@ -288,6 +283,7 @@ export function SamplePanel({
                   <JsonTree value={json} picks={picks} marked={marksOf(guide)} />
                 ) : (
                   <pre className="max-h-[32rem] overflow-auto whitespace-pre-wrap break-words py-2 font-mono text-xs text-ink">
+                    {sample.bodyBase64 ? 'The answer is not text, so nothing can be chosen in it. A page can still be tried on it.' : null}
                     {sample.body.slice(0, MOST_TEXT)}
                     {sample.body.length > MOST_TEXT ? '\n…' : ''}
                   </pre>

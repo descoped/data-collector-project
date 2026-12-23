@@ -31,7 +31,8 @@ for setup in "$@"; do
 done
 
 # the folders the compose file mounts, and the token every endpoint of dc requires
-mkdir -p "$folder/local/secrets/specs" "$folder/local/conf" "$folder/local/certs" "$folder/local/rawdata"
+mkdir -p "$folder/local/secrets/specs" "$folder/local/conf" "$folder/local/certs" "$folder/local/rawdata" \
+  "$folder/local/specifications"
 chmod 700 "$folder/local/secrets" "$folder/local/secrets/specs"
 [ -s "$folder/local/secrets/bearer-token" ] || (umask 077 && openssl rand -hex 32 > "$folder/local/secrets/bearer-token")
 printf '%s\n' "$files" > "$folder/.dc-files"

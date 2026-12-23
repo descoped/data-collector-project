@@ -167,7 +167,7 @@ jobs:
       - name: Start dc, Acme stand-in and operator UI stack
         run: |
           local=data-collector-server/local
-          mkdir -p "$local/secrets/specs" "$local/conf" "$local/certs" "$local/rawdata"
+          mkdir -p "$local/secrets/specs" "$local/conf" "$local/certs" "$local/rawdata" "$local/specifications"
           chmod 700 "$local/secrets" "$local/secrets/specs"
           (umask 077 && openssl rand -hex 32 > "$local/secrets/bearer-token" && openssl rand 32 > "$local/secrets/content-key")
           stack=(docker compose --project-directory data-collector-server

@@ -173,7 +173,18 @@ function Stream({ topic, live }: { topic: string; live: boolean }) {
           {loading ? (
             <p className="text-ink-muted">Reading…</p>
           ) : messages.length === 0 ? (
-            <p className="text-ink-muted">{origin ? 'Nothing was published from that time on.' : 'The topic is empty.'}</p>
+            origin ? (
+              <p className="text-ink-muted">Nothing was published from that time on.</p>
+            ) : (
+              <div className="max-w-[60ch] text-ink-muted">
+                <p>Nothing can be read in this topic yet.</p>
+                <p className="mt-1 text-sm text-ink-faint">
+                  While a task runs, its entries show once the storage has written them out, which can take a minute. A
+                  server that keeps its topics in memory (
+                  <span className="font-mono">rawdata.client.provider=memory</span>) has nothing to read here.
+                </p>
+              </div>
+            )
           ) : (
             <ol className="stream-rail">
               {messages.map((message) => {

@@ -1,5 +1,5 @@
-# The setup ui: serves the operator UI under /ui/ behind nginx and forwards every dc API prefix
-# (/tasks, /specifications, /language, /limits, /health, /ping, /metrics, /check-integrity, /recovery)
+# The setup ui: serves the operator UI under /ui/ behind nginx and forwards the dc API prefixes it uses
+# (/tasks, /specifications, /topics, /limits, /health, /ping, /check-integrity, /recovery)
 # to the dc service on the same origin, with no CORS.
 #
 #   just up acme ui

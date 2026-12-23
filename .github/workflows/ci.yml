@@ -720,7 +720,7 @@ jobs:
       - name: Stack
         run: |
           local=data-collector-server/local
-          mkdir -p "$local/secrets" "$local/conf" "$local/certs" "$local/rawdata"
+          mkdir -p "$local/secrets" "$local/conf" "$local/certs" "$local/rawdata" "$local/specifications"
           (umask 077 && openssl rand -hex 32 > "$local/secrets/bearer-token" && openssl rand 32 > "$local/secrets/content-key")
           stack=(docker compose --project-directory data-collector-server -f data-collector-server/compose.yaml
             -f data-collector-server/compose.postgres.yaml -f data-collector-server/compose.encrypted.yaml)

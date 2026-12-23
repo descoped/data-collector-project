@@ -1,5 +1,5 @@
 import { validateDialect, type JsonObject, type ToolDefinition } from '@descoped/llm-client'
-import type { DcCapabilities, DcClient } from '../dc/client.js'
+import type { DcClient, DcUpstreamError } from '../dc/client.js'
 import {
   analyzeOperatorRequirements,
   extractConfigKeyNames,
@@ -49,11 +49,13 @@ export interface DryRunFixtureProposal {
 export interface UiActionProposal {
   readonly kind: 'action'
   readonly payload: {
-    readonly action: 'start_test_run' | 'confirm_start_task' | 'open_limits' | 'open_draft'
+    readonly action: 'start_test_run' | 'confirm_start_task' | 'confirm_fetch_sample' | 'open_limits' | 'open_draft'
     readonly label: string
     readonly reason: string
     readonly target: string
     readonly limit?: number
+    /** For confirm_fetch_sample: the arguments of the function, as a call gives them. */
+    readonly arguments?: Record<string, string | number | boolean | null>
   }
 }
 
@@ -65,7 +67,6 @@ export interface ToolRunContext {
   readonly kb: KnowledgeBase
   readonly languageCache: LiveLanguageCache
   readonly docStore: EphemeralDocStore
-  readonly capabilities: DcCapabilities
   readonly onProposal: (proposal: AssistantProposal) => void
   readonly invokeUiTool?: (toolName: string, input: JsonObject) => Promise<UiToolExecutionResult>
   readonly signal?: AbortSignal
@@ -101,7 +102,6 @@ const NULLABLE_INT = { anyOf: [{ type: 'integer' }, { type: 'null' }] }
 const NULLABLE_BOOL = { anyOf: [{ type: 'boolean' }, { type: 'null' }] }
 
 export function buildToolDefinitions(
-  capabilities: DcCapabilities,
   options: { readonly uiBridgeEnabled?: boolean } = {},
 ): readonly ToolDefinition[] {
   const tools: ToolDefinition[] = [
@@ -264,41 +264,41 @@ export function buildToolDefinitions(
         limit: { ...NULLABLE_INT, description: 'Suggested small test limit for start_test_run, or null' },
       }),
     },
-  ]
-
-  if (capabilities.format) {
-    tools.push({
+    {
       name: 'format_spec',
-      description: 'Format a syntactically valid .dc specification using dc\'s canonical formatter (POST /specifications/format).',
+      description:
+        'Write a .dc specification in the one layout of the language (POST /specifications/format). Gives the formatted text, or the diagnostics when the text does not read. It does not check whether the specification can run; use validate_spec for that.',
       input_schema: strictSchema({
         specification: { type: 'string', description: 'Full .dc specification text' },
       }),
-    })
-  }
-
-  if (capabilities.draft) {
-    tools.push({
+    },
+    {
       name: 'draft_from_api_doc',
-      description: 'Use dc\'s built-in OpenAPI/OData drafter (POST /specifications/draft) on an uploaded API document.',
+      description:
+        'Draft a specification from an uploaded OpenAPI or OData $metadata document with dc\'s drafter (POST /specifications/draft). Call it first with resource null to list the resources, then with the resources to draft. The draft comes with warnings a person must act on and the diagnostics of its check; review it before you propose it.',
       input_schema: strictSchema({
         doc_id: { type: 'string', description: 'Uploaded OpenAPI or OData document ID' },
-        resource: { ...NULLABLE_STR, description: 'Optional resource path to draft, or null to list resources' },
+        resource: {
+          anyOf: [{ type: 'array', items: { type: 'string' } }, { type: 'null' }],
+          description: 'Resources to draft, as the list names them, or null to list the resources',
+        },
+        reader: { ...NULLABLE_STR, description: 'Reader of the document (odata, openapi), or null to let dc recognise it' },
+        service: { ...NULLABLE_STR, description: 'URL of the service, for a document that does not name it, or null' },
+        id: { ...NULLABLE_STR, description: 'Id of the specification, or null for DRAFT' },
+        topic: { ...NULLABLE_STR, description: 'Topic, or null for the id in lower case' },
       }),
-    })
-  }
-
-  if (capabilities.probe) {
-    tools.push({
-      name: 'probe_source',
-      description: 'Execute a single safe live request through dc\'s engine (POST /specifications/probe) with AddressGuard, HostLimiters, CredentialStore, and Masking.',
+    },
+    {
+      name: 'propose_fetch_sample',
+      description:
+        'Propose that the operator fetches one real answer of a request function, or of a feed\'s first page, from its source. Nothing is sent until the operator confirms with one click. dc then sends the one request of the text in the editor as a task would (secrets only to their bound origins, the function\'s login, the host limiter, the address guard), once, runs no step and stores nothing. The answer becomes the newest sample of the workbench: read it with ui_read_state and try a page on it with ui_dry_run. A crawl, a journey and a connector\'s function cannot be fetched this way: propose a test run with a small limit instead.',
       input_schema: strictSchema({
-        specification: { type: 'string', description: 'Full validated .dc specification text' },
-        function_name: { type: 'string', description: 'Target function name to probe' },
-        arguments_json: { ...NULLABLE_STR, description: 'Optional JSON object string of arguments, or null' },
-        parameters_json: { ...NULLABLE_STR, description: 'Optional JSON object string of parameters, or null' },
+        function_name: { type: 'string', description: 'Id of the function whose request is sent' },
+        arguments_json: { ...NULLABLE_STR, description: 'Optional JSON object string of the function\'s arguments or a feed\'s paging value, or null' },
+        reason: { type: 'string', description: 'One plain sentence on what the answer is needed for, shown to the operator beside the button' },
       }),
-    })
-  }
+    },
+  ]
 
   if (options.uiBridgeEnabled) {
     tools.push(
@@ -673,9 +673,13 @@ export async function dispatchToolCall(
         const spec = strArg(input, 'specification')
         if (!spec) return { ok: false, summary: 'Empty specification', output: JSON.stringify({ error: 'specification is required' }) }
         const res = await ctx.dc.formatSpec(ctx.bearerToken, spec, ctx.signal)
+        const count = res.diagnostics.length
         return {
-          ok: res.available,
-          summary: res.available ? 'Formatted specification' : 'Server does not expose /specifications/format',
+          ok: res.text !== null,
+          summary:
+            res.text !== null
+              ? 'Formatted specification'
+              : `Not formatted: the text does not read (${count} diagnostic${count === 1 ? '' : 's'})`,
           output: JSON.stringify(res),
         }
       }
@@ -685,40 +689,56 @@ export async function dispatchToolCall(
         if (!docId) return { ok: false, summary: 'Missing doc_id', output: JSON.stringify({ error: 'doc_id is required' }) }
         const doc = ctx.docStore.get(docId)
         if (!doc) return { ok: false, summary: `Uploaded doc ${docId} not found`, output: JSON.stringify({ error: 'document not found' }) }
+        const resources = Array.isArray(input['resource'])
+          ? input['resource'].filter((r): r is string => typeof r === 'string' && r.trim().length > 0)
+          : []
         const res = await ctx.dc.draftSpec(
           ctx.bearerToken,
-          { document: doc.content, filename: doc.name, resource: strArg(input, 'resource') },
+          {
+            document: doc.content,
+            resources,
+            reader: strArg(input, 'reader'),
+            service: strArg(input, 'service'),
+            id: strArg(input, 'id'),
+            topic: strArg(input, 'topic'),
+          },
           ctx.signal,
         )
+        const found = Array.isArray(res['resources']) ? res['resources'].length : 0
+        const warnings = Array.isArray(res['warnings']) ? res['warnings'].length : 0
+        const errors = Array.isArray(res['diagnostics'])
+          ? (res['diagnostics'] as { severity?: unknown }[]).filter((d) => d.severity === 'ERROR').length
+          : 0
         return {
-          ok: res.available,
-          summary: res.available ? `Drafted from ${doc.name}` : 'Server does not expose /specifications/draft',
+          ok: true,
+          summary:
+            resources.length === 0
+              ? `Listed ${found} resource${found === 1 ? '' : 's'} of ${doc.name}`
+              : `Drafted from ${doc.name} (${warnings} warning${warnings === 1 ? '' : 's'}, ${errors} error${errors === 1 ? '' : 's'})`,
           output: fenceUntrusted('draft_result', JSON.stringify(res)),
         }
       }
 
-      case 'probe_source': {
-        const spec = strArg(input, 'specification')
+      case 'propose_fetch_sample': {
         const fnName = strArg(input, 'function_name')
-        if (!spec || !fnName) return { ok: false, summary: 'Missing specification or function_name', output: JSON.stringify({ error: 'specification and function_name are required' }) }
-        const res = await ctx.dc.probeSpec(
-          ctx.bearerToken,
-          {
-            specification: spec,
-            functionName: fnName,
-            arguments: parseJsonObjectArg(strArg(input, 'arguments_json')) as
-              | Record<string, string | number | boolean | null>
-              | undefined,
-            parameters: parseJsonObjectArg(strArg(input, 'parameters_json')) as
-              | Record<string, string | number | boolean>
-              | undefined,
+        if (!fnName) return { ok: false, summary: 'Missing function_name', output: JSON.stringify({ error: 'function_name is required' }) }
+        const args = parseJsonObjectArg(strArg(input, 'arguments_json')) as
+          | Record<string, string | number | boolean | null>
+          | undefined
+        ctx.onProposal({
+          kind: 'action',
+          payload: {
+            action: 'confirm_fetch_sample',
+            label: `Fetch one answer of ${fnName}`,
+            reason: strArg(input, 'reason') ?? `One answer of ${fnName} to build the next step on.`,
+            target: fnName,
+            ...(args && Object.keys(args).length > 0 ? { arguments: args } : {}),
           },
-          ctx.signal,
-        )
+        })
         return {
-          ok: res.available,
-          summary: res.available ? `Probed '${fnName}' via dc` : 'Server does not expose /specifications/probe',
-          output: fenceUntrusted('probe_result', JSON.stringify(res)),
+          ok: true,
+          summary: `Proposed fetching one answer of '${fnName}' (awaiting 1-click confirmation)`,
+          output: JSON.stringify({ proposed: true, awaitingOperatorConfirmation: true, functionName: fnName }),
         }
       }
 
@@ -1044,10 +1064,12 @@ export async function dispatchToolCall(
     }
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err)
+    // dc's diagnostics say what is wrong with a refused specification; the message alone does not.
+    const diagnostics = err instanceof Error ? (err as Partial<DcUpstreamError>).diagnostics : undefined
     return {
       ok: false,
       summary: `${name} failed: ${message.slice(0, 80)}`,
-      output: JSON.stringify({ error: message }),
+      output: JSON.stringify({ error: message, ...(diagnostics ? { diagnostics } : {}) }),
     }
   }
 }

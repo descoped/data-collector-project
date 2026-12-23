@@ -38,11 +38,6 @@ export interface AiHealthResponse {
   readonly defaultReasoning: ReasoningEffort
   readonly skills?: readonly string[]
   readonly uiBridge?: boolean
-  readonly dcCapabilities: {
-    readonly draft: boolean
-    readonly format: boolean
-    readonly probe: boolean
-  }
 }
 
 export interface AiUploadedDocMeta {
@@ -100,11 +95,13 @@ export interface AiDryRunFixtureProposal {
 export interface AiUiActionProposal {
   readonly kind: 'action'
   readonly payload: {
-    readonly action: 'start_test_run' | 'confirm_start_task' | 'open_limits' | 'open_draft'
+    readonly action: 'start_test_run' | 'confirm_start_task' | 'confirm_fetch_sample' | 'open_limits' | 'open_draft'
     readonly label: string
     readonly reason: string
     readonly target: string
     readonly limit?: number
+    /** For confirm_fetch_sample: the arguments of the function. */
+    readonly arguments?: Record<string, string | number | boolean | null>
   }
 }
 
@@ -148,9 +145,9 @@ export type AiStreamEvent =
   | {
       readonly event: 'usage'
       readonly data: {
-        readonly inputTokens: number
-        readonly outputTokens: number
-        readonly cachedTokens: number
+        readonly inputTokens: number | null
+        readonly outputTokens: number | null
+        readonly cachedTokens: number | null
         readonly rounds: number
       }
     }
@@ -191,7 +188,6 @@ const ABSENT_HEALTH: AiHealthResponse = {
   models: [],
   defaultModel: null,
   defaultReasoning: 'low',
-  dcCapabilities: { draft: false, format: false, probe: false },
 }
 
 function resolveAuthenticatedTarget(path: string): { url: string; headers: Headers } | null {
@@ -248,7 +244,6 @@ export async function fetchAiHealth(signal?: AbortSignal): Promise<AiHealthRespo
       defaultReasoning: data.defaultReasoning ?? 'low',
       skills: Array.isArray(data.skills) ? data.skills : [],
       uiBridge: Boolean(data.uiBridge),
-      dcCapabilities: data.dcCapabilities ?? { draft: false, format: false, probe: false },
     }
   } catch {
     return ABSENT_HEALTH

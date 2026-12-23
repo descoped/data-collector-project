@@ -18,6 +18,7 @@ export function ServerPage() {
   if (healthQuery.isLoading && !healthQuery.data) {
     return (
       <div className="space-y-4">
+        <div className="eyebrow">Operate</div>
         <h1 className="text-2xl font-semibold tracking-tight">Server</h1>
         <StatePanel
           variant="loading"
@@ -35,6 +36,7 @@ export function ServerPage() {
         : 'Server not reachable. Check that dc is running.'
     return (
       <div className="space-y-4">
+        <div className="eyebrow">Operate</div>
         <h1 className="text-2xl font-semibold tracking-tight">Server</h1>
         <StatePanel
           variant="error"
@@ -57,9 +59,11 @@ export function ServerPage() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="min-w-0">
+          <div className="eyebrow">Operate</div>
           <h1 className="text-2xl font-semibold tracking-tight">Server</h1>
-          <p className="text-sm text-muted-foreground">
-            Host-state store health, loaded modules, credential bindings, and on-demand diagnostics.
+          <p className="mt-1.5 max-w-[65ch] text-ink-muted">
+            The server itself: its store of host state, the modules it loaded, where each credential may go, and its
+            diagnostics.
           </p>
         </div>
         <div className="flex items-center gap-3">

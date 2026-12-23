@@ -68,6 +68,7 @@ export async function probeSpecification(
   body: Omit<DryRunRequestBody, 'response'>,
   signal?: AbortSignal,
 ): Promise<ProbeResult> {
+  // parameters and arguments are optional: left out, the text's own defaults and a feed's start apply
   const res = await dcFetch<ProbeResult>({
     method: 'POST',
     path: '/specifications/probe',

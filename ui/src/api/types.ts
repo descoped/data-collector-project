@@ -443,9 +443,19 @@ export interface FormatResponse {
   diagnostics: Diagnostic[]
 }
 
+/** The request a probe sent, as dc shows it: a secret's value masked. */
+export interface ProbeSentRequest {
+  method: string
+  url: string
+  headers: Record<string, string[]>
+}
+
 /** What the source answered to the one request a probe sent. */
 export interface ProbeAnswer {
   status: number
+  /** The URL the answer is from, at the end of its redirects. */
+  finalUrl: string | null
+  redirects: number
   headers: Record<string, string[]>
   contentType: string | null
   /** The size of the whole body. */
@@ -454,12 +464,14 @@ export interface ProbeAnswer {
   truncated: boolean
   /** The body as text, or null when it is not text. */
   body: string | null
+  /** The body in base64 when it is not text, or null. */
+  bodyBase64: string | null
 }
 
 /** The answer of POST /specifications/probe: the request dc sent for a function, and what came back. */
 export interface ProbeResult {
   function: string
-  request: DryRunSentRequest | null
+  request: ProbeSentRequest | null
   response: ProbeAnswer | null
   failure: string | null
   diagnostics: Diagnostic[]

@@ -9,6 +9,12 @@ import type { AcmeSavedAnswer } from '@/generated/acme-gallery'
  * server (PUT /specifications/<name>); a reload of the tab drops what was not saved.
  */
 
+/**
+ * An answer of a source to build on and to try a page against: one of the gallery's, one fetched, or one pasted. An
+ * answer that is not text has its bytes in base64 and an empty body.
+ */
+export type SampleAnswer = AcmeSavedAnswer & { bodyBase64?: string }
+
 export interface RecordedRun {
   taskId: string | null
   specificationId: string
@@ -39,7 +45,7 @@ export interface EditorDraftState {
   settings: TaskSettingsParams
   defaultFunction: string | null
   defaultArguments: Record<string, string | number | boolean>
-  savedAnswers: AcmeSavedAnswer[]
+  savedAnswers: SampleAnswer[]
   stored: StoredIdentity | null
   guide: GuideState | null
 }
@@ -94,7 +100,7 @@ class SessionStore {
     settings?: TaskSettingsParams
     defaultFunction?: string | null
     defaultArguments?: Record<string, string | number | boolean>
-    savedAnswers?: AcmeSavedAnswer[]
+    savedAnswers?: SampleAnswer[]
     stored?: StoredIdentity | null
     guide?: GuideState | null
   }): void {
@@ -120,7 +126,7 @@ class SessionStore {
   }
 
   /** Adds a sample of the source's answer, newest first, and makes it the one a dry run starts with. */
-  addSample(sample: AcmeSavedAnswer): void {
+  addSample(sample: SampleAnswer): void {
     this.editorDraft = {
       ...this.editorDraft,
       savedAnswers: [sample, ...this.editorDraft.savedAnswers.filter((answer) => answer.id !== sample.id)],

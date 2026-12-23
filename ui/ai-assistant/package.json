@@ -17,7 +17,7 @@
     "test": "pnpm run sync-knowledge && vitest run"
   },
   "dependencies": {
-    "@descoped/llm-client": "^0.3.2"
+    "@descoped/llm-client": "^0.4.0"
   },
   "devDependencies": {
     "@types/node": "^26.6.12",

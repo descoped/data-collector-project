@@ -8,20 +8,20 @@ import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
 import { Textarea } from '@/components/ui/textarea'
 import { uiWorkbenchBridge, type DryRunCommandInput, type DryRunCommandOutcome } from '@/features/ai-assistant/ui-workbench-bridge'
-import type { AcmeSavedAnswer } from '@/generated/acme-gallery'
+import type { SampleAnswer } from '@/lib/session-store'
 import { getDryRunRefusalReason, type ParsedFunction, type ParsedSpecification } from '@/lib/spec-parser'
 import { DryRunDiagnosticsList, DryRunResultView } from './DryRunResultView'
 
 export interface DryRunPanelProps {
   text: string
   parsed: ParsedSpecification
-  savedAnswers: AcmeSavedAnswer[]
+  savedAnswers: SampleAnswer[]
   defaultFunction?: string | null
   defaultArguments?: Record<string, string | number | boolean>
 }
 
 interface DryRunFormState {
-  sourceAnswers: AcmeSavedAnswer[]
+  sourceAnswers: SampleAnswer[]
   sourceDefaultArgs: Record<string, string | number | boolean> | undefined
   selectedFunctionId: string | null
   selectedAnswerId: string
@@ -36,8 +36,13 @@ interface DryRunFormState {
   errorDiagnostics: Diagnostic[]
 }
 
+/** The body of a sample as the form holds it: its text, or its bytes in base64 when it is not text. */
+function bodyOf(answer: SampleAnswer | undefined): { bodyText: string; useBase64: boolean } {
+  return answer?.bodyBase64 ? { bodyText: answer.bodyBase64, useBase64: true } : { bodyText: answer?.body ?? '', useBase64: false }
+}
+
 function makeInitialDryRunState(
-  savedAnswers: AcmeSavedAnswer[],
+  savedAnswers: SampleAnswer[],
   defaultArguments: Record<string, string | number | boolean> | undefined,
 ): DryRunFormState {
   const first = savedAnswers[0]
@@ -56,8 +61,7 @@ function makeInitialDryRunState(
     headersText: first?.contentType
       ? `Content-Type: ${first.contentType}`
       : 'Content-Type: application/json',
-    bodyText: first?.body ?? '',
-    useBase64: false,
+    ...bodyOf(first),
     argOverrides,
     paramOverrides: {},
     result: null,
@@ -180,8 +184,7 @@ export function DryRunPanel({
       selectedAnswerId: answerId,
       statusText: String(found.status),
       headersText: `Content-Type: ${found.contentType}`,
-      bodyText: found.body,
-      useBase64: false,
+      ...bodyOf(found),
     }))
   }
 
@@ -359,8 +362,7 @@ export function DryRunPanel({
               selectedAnswerId: matched.id,
               statusText: String(matched.status),
               headersText: `Content-Type: ${matched.contentType}`,
-              bodyText: matched.body,
-              useBase64: false,
+              ...bodyOf(matched),
             }
           }
         }

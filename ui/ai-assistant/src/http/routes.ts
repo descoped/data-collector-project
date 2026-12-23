@@ -139,7 +139,6 @@ async function handleRequest(
   const token = auth.bearerToken
 
   if (method === 'GET' && pathname === '/ai/health') {
-    const dcCapabilities = await deps.dc.probeCapabilities(token)
     const providers = deps.registry.listPublicProviders()
     const models = deps.registry.listPublicModels()
     sendJson(res, 200, {
@@ -151,7 +150,6 @@ async function handleRequest(
       defaultReasoning: deps.registry.defaultReasoning,
       skills: deps.kb.listSkills(),
       uiBridge: true,
-      dcCapabilities,
     })
     return
   }

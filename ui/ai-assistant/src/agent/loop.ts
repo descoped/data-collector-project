@@ -100,10 +100,11 @@ export type ChatStreamEvent =
   | { readonly event: 'proposal'; readonly data: AssistantProposal }
   | {
       readonly event: 'usage'
+      /** The sum of each count over the rounds that reported it; `null` when the provider reported none. */
       readonly data: {
-        readonly inputTokens: number
-        readonly outputTokens: number
-        readonly cachedTokens: number
+        readonly inputTokens: number | null
+        readonly outputTokens: number | null
+        readonly cachedTokens: number | null
         readonly rounds: number
       }
     }
@@ -211,10 +212,14 @@ export function classifyClientError(err: unknown): { kind: string; message: stri
         return e.reason === 'quota'
           ? {
               kind: 'quota',
-              message: 'The LLM account has reached its credit or spending limit. Check billing with the provider.',
+              message: `The LLM account has reached its credit or spending limit. Check billing with the provider.${providerSaid(e.message)}`,
               retryable: false,
             }
-          : { kind: e.kind, message: 'The LLM provider rate-limited this request. Try again shortly.', retryable: true }
+          : {
+              kind: e.kind,
+              message: `The LLM provider rate-limited this request. Try again shortly.${providerSaid(e.message)}`,
+              retryable: true,
+            }
       case 'context_exceeded':
         return { kind: e.kind, message: 'The conversation or attached document exceeded the model context limit. Start a new chat or attach a smaller excerpt.', retryable: false }
       case 'upstream_timeout': {
@@ -229,7 +234,7 @@ export function classifyClientError(err: unknown): { kind: string; message: stri
       case 'transient':
         return { kind: e.kind, message: 'The LLM provider returned a temporary server error. Try again.', retryable: true }
       case 'filtered':
-        return { kind: e.kind, message: 'The LLM provider filtered the response.', retryable: false }
+        return { kind: e.kind, message: "The LLM provider's content policy refused the request or its answer.", retryable: false }
       case 'status':
         if (e.status === 401 || e.status === 403) {
           return { kind: e.kind, message: 'The LLM provider refused the API key, or the key has no access to this model.', retryable: false }
@@ -308,22 +313,15 @@ export async function runAgentChatTurn(
 
   const uiBridgeEnabled = Boolean(req.uiBridge && deps.uiBroker)
 
-  const totalUsage: { inputTokens: number; outputTokens: number; cachedTokens: number } = {
-    inputTokens: 0,
-    outputTokens: 0,
-    cachedTokens: 0,
-  }
+  const totalUsage: UsageTotals = { inputTokens: null, outputTokens: null, cachedTokens: null }
   let finalFinishReason = 'end_turn'
   let rounds = 0
 
   try {
-    const [liveFeatures, capabilities] = await Promise.all([
-      deps.languageCache.getIndex(req.bearerToken, signal).catch(() => []),
-      deps.dc.probeCapabilities(req.bearerToken, signal),
-    ])
+    const liveFeatures = await deps.languageCache.getIndex(req.bearerToken, signal).catch(() => [])
 
-    const systemPrompt = buildSystemPrompt(deps.kb, liveFeatures, capabilities, { uiBridgeEnabled })
-    const tools = buildToolDefinitions(capabilities, { uiBridgeEnabled })
+    const systemPrompt = buildSystemPrompt(deps.kb, liveFeatures, { uiBridgeEnabled })
+    const tools = buildToolDefinitions({ uiBridgeEnabled })
 
     const contextPrefix = buildContextPreamble(req.context, deps.docStore)
     const lastTurn = req.turns[req.turns.length - 1]!
@@ -376,6 +374,23 @@ export async function runAgentChatTurn(
 
       addUsage(totalUsage, response.usage)
       finalFinishReason = response.finish_reason.kind
+
+      // The provider says the output broke the form of a tool call: the answer is discarded and none of its
+      // tool calls run. The round was paid for, so its tokens are reported.
+      if (response.finish_reason.kind === 'malformed_output') {
+        emit({ event: 'usage', data: { ...totalUsage, rounds } })
+        emit({
+          event: 'error',
+          data: {
+            kind: 'malformed_output',
+            message: 'The model wrote a tool call that does not have the form it must have, so nothing of it was run. Send the message again.',
+            retryable: true,
+          },
+        })
+        emit({ event: 'done', data: { finishReason: 'malformed_output' } })
+        return
+      }
+
       messages.push(toAssistantMessage(response))
 
       if (response.finish_reason.kind === 'max_tokens') {
@@ -402,7 +417,6 @@ export async function runAgentChatTurn(
           kb: deps.kb,
           languageCache: deps.languageCache,
           docStore: deps.docStore,
-          capabilities,
           onProposal: (proposal) => emit({ event: 'proposal', data: proposal }),
           ...(uiBridgeEnabled && deps.uiBroker
             ? {
@@ -441,15 +455,7 @@ export async function runAgentChatTurn(
       messages.push(toolResultsMessage(resultBlocks))
     }
 
-    emit({
-      event: 'usage',
-      data: {
-        inputTokens: totalUsage.inputTokens,
-        outputTokens: totalUsage.outputTokens,
-        cachedTokens: totalUsage.cachedTokens,
-        rounds,
-      },
-    })
+    emit({ event: 'usage', data: { ...totalUsage, rounds } })
     emit({ event: 'done', data: { finishReason: finalFinishReason } })
   } catch (err) {
     const info = classifyClientError(err)
@@ -464,11 +470,22 @@ export async function runAgentChatTurn(
   }
 }
 
-function addUsage(
-  acc: { inputTokens: number; outputTokens: number; cachedTokens: number },
-  usage: TokenUsage,
-): void {
-  acc.inputTokens += usage.input_tokens
-  acc.outputTokens += usage.output_tokens
-  acc.cachedTokens += usage.cached_tokens
+interface UsageTotals {
+  inputTokens: number | null
+  outputTokens: number | null
+  cachedTokens: number | null
+}
+
+// A count the provider did not report stays absent: nothing is counted as 0 that was not said to be 0.
+function addUsage(acc: UsageTotals, usage: TokenUsage | undefined): void {
+  if (!usage) return
+  if (usage.input_tokens !== undefined) acc.inputTokens = (acc.inputTokens ?? 0) + usage.input_tokens
+  if (usage.output_tokens !== undefined) acc.outputTokens = (acc.outputTokens ?? 0) + usage.output_tokens
+  if (usage.cached_tokens !== undefined) acc.cachedTokens = (acc.cachedTokens ?? 0) + usage.cached_tokens
+}
+
+// The provider's own error text, which llm-client gives with every credential redacted.
+function providerSaid(message: string | undefined): string {
+  const text = message?.trim()
+  return text ? ` The provider said: ${text.length > 300 ? `${text.slice(0, 300)}…` : text}` : ''
 }

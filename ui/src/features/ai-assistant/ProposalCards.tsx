@@ -11,6 +11,7 @@ import {
   GitCompareArrows,
   KeyRound,
   Play,
+  Radio,
   Undo2,
 } from 'lucide-react'
 import type {
@@ -25,6 +26,8 @@ import { sessionStore } from '@/lib/session-store'
 import { aiStore } from './ai-store'
 import { SpecDiffDialog } from './SpecDiffDialog'
 import { uiWorkbenchBridge } from './ui-workbench-bridge'
+import { fetchSample } from '@/features/author/fetch-sample'
+import { parseSpecification } from '@/lib/spec-parser'
 
 function SpecEditCard({ proposal }: { proposal: AiSpecEditProposal }) {
   const navigate = useNavigate()
@@ -226,6 +229,7 @@ function ActionProposalCard({ proposal }: { proposal: AiUiActionProposal }) {
   const navigate = useNavigate()
   const [starting, setStarting] = React.useState(false)
   const [started, setStarted] = React.useState(false)
+  const [outcome, setOutcome] = React.useState<string | null>(null)
   const { payload } = proposal
 
   const handleAction = async () => {
@@ -235,6 +239,23 @@ function ActionProposalCard({ proposal }: { proposal: AiUiActionProposal }) {
         try {
           const ok = await uiWorkbenchBridge.submitStartTask()
           if (ok) setStarted(true)
+        } finally {
+          setStarting(false)
+        }
+        break
+      }
+      case 'confirm_fetch_sample': {
+        // the operator's click is what sends the one request to the source
+        setStarting(true)
+        setOutcome(null)
+        try {
+          const fetched = await fetchSample(payload.target, payload.arguments)
+          if ('problem' in fetched) {
+            setOutcome(fetched.problem)
+          } else {
+            setStarted(true)
+            setOutcome(`Fetched: ${fetched.label}. It is the newest sample of the workbench.`)
+          }
         } finally {
           setStarting(false)
         }
@@ -261,21 +282,53 @@ function ActionProposalCard({ proposal }: { proposal: AiUiActionProposal }) {
   }
 
   const isConfirmStart = payload.action === 'confirm_start_task'
+  const isFetch = payload.action === 'confirm_fetch_sample'
+  const sends = isConfirmStart || isFetch
+  // the kind of the function a fetch would send, read from the text in the editor when the card is drawn
+  const fetchKind = isFetch
+    ? parseSpecification(sessionStore.getEditorDraft().text).functions.find((fn) => fn.id === payload.target)?.kind
+    : undefined
+  const fetchWrites = fetchKind === 'post' || fetchKind === 'put' || fetchKind === 'delete'
 
   return (
     <div className="space-y-2 rounded-lg border border-border bg-card p-3">
       <p className="text-xs text-muted-foreground">{payload.reason}</p>
+      {isFetch ? (
+        <p className="text-xs text-muted-foreground">
+          Sends the {fetchWrites ? `${fetchKind} ` : ''}request of <span className="font-mono">{payload.target}</span> to
+          its source, once. Nothing is stored.
+          {fetchWrites ? ` A ${fetchKind} may change something at the source.` : ''}
+        </p>
+      ) : null}
       <Button
         type="button"
-        variant={isConfirmStart ? 'default' : 'outline'}
+        variant={sends ? 'default' : 'outline'}
         size="sm"
         disabled={starting || started}
         onClick={() => void handleAction()}
       >
         {isConfirmStart ? <Play className="h-3.5 w-3.5" aria-hidden="true" /> : null}
-        <span>{started ? 'Task submitted' : starting ? 'Starting...' : payload.label}</span>
-        {!isConfirmStart ? <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" /> : null}
+        {isFetch ? <Radio className="h-3.5 w-3.5" aria-hidden="true" /> : null}
+        <span>
+          {isFetch
+            ? started
+              ? 'Fetched'
+              : starting
+                ? 'Fetching...'
+                : payload.label
+            : started
+              ? 'Task submitted'
+              : starting
+                ? 'Starting...'
+                : payload.label}
+        </span>
+        {!sends ? <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" /> : null}
       </Button>
+      {outcome ? (
+        <p role="status" className="text-xs text-muted-foreground">
+          {outcome}
+        </p>
+      ) : null}
     </div>
   )
 }

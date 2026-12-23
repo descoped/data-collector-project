@@ -87,9 +87,11 @@ export function HostsPage() {
     <div className="space-y-5">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="space-y-1">
+          <div className="eyebrow">Operate</div>
           <h1 className="text-2xl font-semibold tracking-tight">Hosts</h1>
-          <p className="text-sm text-muted-foreground">
-            Per-host concurrency caps, spacing, pauses, blocks, budgets, and shared host-state store status.
+          <p className="mt-1.5 max-w-[65ch] text-ink-muted">
+            What the host limiter holds of each host the tasks reach: how many requests at once, the spacing, a pause
+            or a block in force, and what is left of each budget.
           </p>
         </div>
 

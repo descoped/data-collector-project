@@ -186,8 +186,8 @@ importers:
   .:
     dependencies:
       '@descoped/llm-client':
-        specifier: ^0.3.2
-        version: 0.3.2
+        specifier: ^0.4.0
+        version: 0.4.0
     devDependencies:
       '@types/node':
         specifier: ^26.6.12
@@ -201,8 +201,8 @@ importers:
 
 packages:
 
-  '@descoped/llm-client@0.3.2':
-    resolution: {integrity: sha512-gmcYd4trSExNUIApAOTbqIAmrSku2z63qAwbQKjaGKtV8i4ZQ5BSx45Z73PE559Vu/FN9ll6ieCouCl+jW0Z/w==}
+  '@descoped/llm-client@0.4.0':
+    resolution: {integrity: sha512-gurVv/9HUyf6TQh3wu2xV/jwcjmzruLGrmiQYYK7BEKegSL5J+6f29khMzN7YNvC8Kr/vdnOUUhk648jFJaYHg==}
     engines: {node: '>=24.0.0'}
 
   '@jridgewell/resolve-uri@3.1.3':
@@ -610,7 +610,7 @@ packages:
 
 snapshots:
 
-  '@descoped/llm-client@0.3.2': {}
+  '@descoped/llm-client@0.4.0': {}
 
   '@jridgewell/resolve-uri@3.1.3': {}
 

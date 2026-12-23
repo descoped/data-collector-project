@@ -30,9 +30,10 @@ export interface AiChatMessage {
   readonly proposals?: readonly AiProposal[]
   readonly model?: string
   readonly usage?: {
-    readonly inputTokens: number
-    readonly outputTokens: number
-    readonly cachedTokens: number
+    /** Each count is null when the provider reported none. */
+    readonly inputTokens: number | null
+    readonly outputTokens: number | null
+    readonly cachedTokens: number | null
     readonly rounds: number
   }
   readonly error?: string

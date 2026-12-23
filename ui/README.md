@@ -1,6 +1,6 @@
 # dc operator UI
 
-Browser UI for Data Collector (`dc`). It talks only to the server's REST API, served from the same origin behind a reverse proxy under `/ui/`.
+Browser UI for Data Collector (`dc`): write a specification step by step against real answers of the source, keep it on the server, run it, and read what a topic holds. It talks only to the server's REST API, served from the same origin behind a reverse proxy under `/ui/`. The guide is [docs/user/ui.md](../docs/user/ui.md).
 
 ## Running with the local stack
 
@@ -27,7 +27,7 @@ pnpm install --frozen-lockfile
 pnpm dev
 ```
 
-Vite serves the UI on `http://127.0.0.1:5173/ui/` and proxies the `dc` API prefixes (`/tasks`, `/specifications`, `/language`, `/limits`, `/health`, `/ping`, `/metrics`, `/check-integrity`, `/recovery`) to `http://127.0.0.1:9990` (override with `DC_PROXY_TARGET`).
+Vite serves the UI on `http://127.0.0.1:5173/ui/` and proxies the `dc` API prefixes (`/tasks`, `/specifications`, `/topics`, `/limits`, `/health`, `/ping`, `/check-integrity`, `/recovery`) to `http://127.0.0.1:9990` (override with `DC_PROXY_TARGET`).
 
 ## Checks and tests
 
