@@ -224,10 +224,10 @@ public abstract class ConnectorContract {
         try (SpecificationCase specificationCase = fresh()) {
             specificationCase.run(text()).assertCompleted();
             List<Message> messages = specificationCase.messages(topic());
-            assertTrue(messages.size() >= 2, "the text writes two entries at least: " + messages.size());
+            assertTrue(messages.size() >= 2, "the specification writes at least two entries: " + messages.size());
             List<String> again = specificationCase.source().requests().stream()
                     .filter(request -> request.repeat() > 0).map(ScriptedSource.Received::line).toList();
-            assertEquals(List.of(), again, "a run nothing disturbed sends each request once");
+            assertEquals(List.of(), again, "an uninterrupted run sends each request once");
             return messages;
         }
     }
@@ -291,7 +291,7 @@ public abstract class ConnectorContract {
         }
         // the stream on four places is the stream on one, as a resume that wrote it whole would be
         assertEquals(List.of(), StreamGuarantees.broken(streams.getFirst(), List.of(), streams.getLast()),
-                "the stream on one place and on four");
+                "the stream at concurrency 1 and at concurrency 4");
     }
 
     @Test
@@ -342,7 +342,7 @@ public abstract class ConnectorContract {
             seen.addAll(log.lines());
             for (Map.Entry<String, String> setting : settings.entrySet()) {
                 assertTrue(seen.stream().noneMatch(text -> text.contains(setting.getValue())), "the value of "
-                        + setting.getKey() + " is in no position, record of the page topic or log line");
+                        + setting.getKey() + " is in no position, page topic record or log line");
             }
         }
     }
@@ -369,7 +369,7 @@ public abstract class ConnectorContract {
             seen.addAll(log.lines());
             for (Login login : logins()) {
                 assertFalse(login.issuer().tokens().isEmpty(), () -> "the login of " + login.issuer().issuer()
-                        + " gave a token: the text uses it");
+                        + " returned a token: the specification uses it");
                 for (String token : login.issuer().tokens()) {
                     assertTrue(seen.stream().noneMatch(text -> text.contains(token)), "a token of "
                             + login.issuer().issuer() + " is in no position, message or log line");

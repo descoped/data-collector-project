@@ -21,7 +21,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * {@code /specifications/draft}, with the readers of API documents the server ships: the readers, the resources of a
+ * {@code /specifications/draft}, with the API document readers the server ships: the readers, the resources of a
  * document, a draft of some of them, and each refusal with the reader's words and none of the document's.
  */
 class DraftEndpointTest {
@@ -106,8 +106,9 @@ class DraftEndpointTest {
     @Timeout(60)
     void thatARefusalHasTheReadersWordsAlone() {
         String document = DOCUMENT.formatted(MARKER);
-        assertTrue(refused(400, "", MARKER + " is no API document").startsWith("No reader knows the document"));
-        assertTrue(refused(400, "?reader=none", document).startsWith("No reader has this name"));
+        assertTrue(refused(400, "", MARKER + " is no API document")
+                .startsWith("No API document reader recognizes the document"));
+        assertTrue(refused(400, "?reader=none", document).startsWith("No API document reader has this name"));
         assertFalse(refused(400, "?resource=%2Fnothing", document).isBlank());
         assertFalse(refused(400, "?reader=odata", document).isBlank());
         assertTrue(refused(400, "?id=a%20b", document).startsWith("id is a name"));

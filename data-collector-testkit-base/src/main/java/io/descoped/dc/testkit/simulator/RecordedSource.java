@@ -86,7 +86,8 @@ public final class RecordedSource implements SimulatedSource {
         for (JsonNode node : list) {
             Exchange exchange = Exchange.of(node);
             if (exchange.body() != null && !FILE.matcher(exchange.body()).matches()) {
-                throw new IllegalArgumentException("A body is a file in the recording's folder: " + exchange.body());
+                throw new IllegalArgumentException("A body must be a file in the recording's folder: "
+                        + exchange.body());
             }
             byLine.computeIfAbsent(ScriptedSource.line(exchange.method(), exchange.target()), _ -> new ArrayList<>())
                     .add(exchange);
@@ -162,7 +163,7 @@ public final class RecordedSource implements SimulatedSource {
         }
         if (recorded == null) {
             exchange.answer(404, Map.of("Content-Type", List.of("text/plain")),
-                    ("No recorded answer for " + line).getBytes(StandardCharsets.UTF_8));
+                    ("No recorded response for " + line).getBytes(StandardCharsets.UTF_8));
             return;
         }
         byte[] body = recorded.body() == null ? new byte[0] : Files.readAllBytes(folder.resolve(recorded.body()));

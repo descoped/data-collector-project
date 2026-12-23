@@ -78,7 +78,7 @@ class LanguageTest {
             features.add(language(taken));
             IllegalArgumentException refused = assertThrows(IllegalArgumentException.class,
                     () -> new Language(features), taken);
-            assertTrue(refused.getMessage().contains("is a word of"), refused.getMessage());
+            assertTrue(refused.getMessage().contains("is a keyword of"), refused.getMessage());
         }
         List<Feature> twice = new ArrayList<>(builtIn);
         twice.add(language("jq"));
@@ -89,7 +89,7 @@ class LanguageTest {
             features.add(language(later));
             IllegalArgumentException refused = assertThrows(IllegalArgumentException.class,
                     () -> new Language(features), later);
-            assertTrue(refused.getMessage().contains("kept for later"), refused.getMessage());
+            assertTrue(refused.getMessage().contains("is reserved"), refused.getMessage());
         }
     }
 
@@ -199,7 +199,7 @@ class LanguageTest {
                 }
                 """).diagnostics();
         assertEquals(List.of(SpecCodes.NOT_IN_USES), noAuth.stream().map(SyntaxDiagnostic::code).toList());
-        assertTrue(noAuth.getFirst().message().startsWith("'auth' is a word of the feature auth"),
+        assertTrue(noAuth.getFirst().message().startsWith("'auth' is a keyword of the feature auth"),
                 noAuth.getFirst().message());
         List<SyntaxDiagnostic> noApi = SpecificationParser.parse("t.dc", """
                 specification S "s" {
@@ -215,7 +215,7 @@ class LanguageTest {
                 .filter(diagnostic -> diagnostic.code().equals(SpecCodes.NOT_IN_USES)).toList();
         assertEquals(1, notInUses.size(), noApi::toString);
         assertEquals(5, notInUses.getFirst().span().line(), "at post, the first word of api, in the login");
-        assertTrue(notInUses.getFirst().message().startsWith("'post' is a word of the feature api"),
+        assertTrue(notInUses.getFirst().message().startsWith("'post' is a keyword of the feature api"),
                 notInUses.getFirst().message());
     }
 
@@ -252,9 +252,9 @@ class LanguageTest {
                 """).diagnostics();
         assertEquals(List.of(SpecCodes.NOT_IN_USES, SpecCodes.NOT_IN_USES), noCrawl.stream()
                 .map(SyntaxDiagnostic::code).toList());
-        assertTrue(noCrawl.get(0).message().startsWith("'crawl' is a word of the feature crawl"),
+        assertTrue(noCrawl.get(0).message().startsWith("'crawl' is a keyword of the feature crawl"),
                 noCrawl.get(0).message());
-        assertTrue(noCrawl.get(1).message().startsWith("'auth' is a word of the feature auth"),
+        assertTrue(noCrawl.get(1).message().startsWith("'auth' is a keyword of the feature auth"),
                 noCrawl.get(1).message());
     }
 
@@ -298,9 +298,9 @@ class LanguageTest {
                 """).diagnostics();
         assertEquals(List.of(SpecCodes.NOT_IN_USES, SpecCodes.NOT_IN_USES), noJourney.stream()
                 .map(SyntaxDiagnostic::code).toList());
-        assertTrue(noJourney.get(0).message().startsWith("'auth' is a word of the feature auth"),
+        assertTrue(noJourney.get(0).message().startsWith("'auth' is a keyword of the feature auth"),
                 noJourney.get(0).message());
-        assertTrue(noJourney.get(1).message().startsWith("'journey' is a word of the feature journey"),
+        assertTrue(noJourney.get(1).message().startsWith("'journey' is a keyword of the feature journey"),
                 noJourney.get(1).message());
     }
 
@@ -368,7 +368,7 @@ class LanguageTest {
         List<Block> one = List.of(block("shop"));
         Word read = line("shop", Part.named("item", "string", "an item"));
         assertTrue(refused(connector("shop", List.of(), one, List.of(read), List.of(), List.of()))
-                .endsWith("builds on api, has a name of the language and keeps no word for later"));
+                .endsWith("builds on api, has a name of the language and reserves no keyword"));
         assertTrue(refused(connector("shop", List.of("api"), List.of(block("store")), List.of(), List.of(),
                 List.of())).endsWith("has the block of its function first, named as the connector"));
         assertTrue(refused(connector("shop", List.of("api"), List.of(block("shop"), block("aisle")), List.of(read),
@@ -419,21 +419,21 @@ class LanguageTest {
                 List.of(), List.of())).contains("opens a block of its own, but its function's"));
         List<Block> two = List.of(block("shop"), block("shop-aisle"));
         assertTrue(refused(connector("shop", List.of("api"), two, List.of(line("shop", Part.opens("shop-aisle"),
-                Part.keyword("now"))), List.of(), List.of())).contains("as the last part of a word"));
+                Part.keyword("now"))), List.of(), List.of())).contains("as the last part of a keyword"));
         assertTrue(refused(connector("shop", List.of("api"), two, List.of(line("shop", Part.opens("shop-aisle")),
                 WordBuilder.word("aisle", "shop-aisle", "line", 0).follows(Part.opens("shop-aisle"))
                         .means("Opens itself.").build()), List.of(), List.of()))
                 .contains("has no block that opens itself, as shop-aisle does"));
         assertTrue(refused(connector("shop", List.of("api"), one, List.of(WordBuilder.word("pages", "request", "line",
                 0).means("A word in another feature's block.").build()), List.of(), List.of()))
-                .contains("has its words in its own blocks"));
+                .contains("has its keywords in its own blocks"));
         assertTrue(refused(connector("shop", List.of("api", "crawl"), one, List.of(read),
                 List.of(new Feature.Taken("crawl", CrawlFeature.FEATURE.words().getFirst())), List.of()))
-                .contains("takes no word but auth's login line"));
+                .contains("takes no keyword but auth's login line"));
         // a name of a built-in feature, a word of one, or a function word is no connector's name
         assertTrue(refused(connector("topic", List.of("api"), List.of(block("topic")), List.of(line("topic",
-                Part.named("a", "string", "a"))), List.of(), List.of())).contains("the word topic of topic is a word of"
-                + " core"));
+                Part.named("a", "string", "a"))), List.of(), List.of()))
+                .contains("the keyword topic of topic is a keyword of core"));
     }
 
     // an empty repeat is no part: it is refused where it is made, so no rule of the language meets one, an alternative

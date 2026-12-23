@@ -10,7 +10,7 @@ import java.util.Objects;
  * of the diagnostics it can give. A text names the features it uses on its {@code uses} line, all but the core, which
  * every text is. The parser reads the words of the core, of {@code api}, of {@code crawl}, of {@code journey} and of
  * {@code auth} by their grammars, and the words of a connector by its tables; the feature of a query language, of a
- * provider of functions, of a provider of signers or of a fetcher describes what it gives.
+ * function provider, of a signer provider or of a fetcher describes what it gives.
  * <p>
  * A feature may build on another ({@code auth} builds on {@code api}): it may add lines to the blocks of the feature it
  * builds on, and its own blocks may take named words of that feature ({@link #takes()}), which keep their owner. A
@@ -214,7 +214,7 @@ public record Feature(String name, Version version, Kind kind, String title, Str
     }
 
     /**
-     * The feature of a provider of functions. Its one word is its name, in a value or a placeholder, followed by
+     * The feature of a function provider. Its one word is its name, in a value or a placeholder, followed by
      * {@code .}, the name of a function, and the arguments in parentheses.
      *
      * @param name      the name of the provider
@@ -235,7 +235,7 @@ public record Feature(String name, Version version, Kind kind, String title, Str
     }
 
     /**
-     * The feature of a provider of signers. Its one word is its name, after {@code signed by}, followed by {@code .},
+     * The feature of a signer provider. Its one word is its name, after {@code signed by}, followed by {@code .},
      * the name of a signer, and the arguments by their names in parentheses.
      *
      * @param name    the name of the provider

@@ -16,7 +16,7 @@ import java.util.function.BiFunction;
 import java.util.function.Supplier;
 
 /**
- * The server's store of host state, as a component of the application: opened when the application is made, before
+ * The server's host state store, as a component of the application: opened when the application is made, before
  * any task runs, and given to the host limiter the tasks share, so a block and what the limiter learned of a host
  * outlive a restart of the server. It is the server's LMDB ({@code local}) unless {@code data.collector.limits.store}
  * names a provider of {@link HostStateStoreProvider}, such as {@code postgres}, which instances of dc share: then
@@ -94,7 +94,7 @@ public class HostStateComponent implements Component {
             throw new IllegalStateException(STORE + " cannot be chosen: " + e.getMessage(), e);
         }
         if (!names.contains(name)) {
-            throw new IllegalArgumentException(STORE + " names no store of host state this server has; it has local"
+            throw new IllegalArgumentException(STORE + " names no host state store this server has; it has local"
                     + (names.isEmpty() ? "" : " and " + String.join(", ", names)));
         }
         try {
@@ -102,7 +102,7 @@ public class HostStateComponent implements Component {
             return opener.apply(name, configuration.asMap());
         } catch (ServiceConfigurationError e) {
             // the providers were made above, so this is a name two of them give
-            throw new IllegalArgumentException(STORE + " names a store of host state that more than one provider"
+            throw new IllegalArgumentException(STORE + " names a host state store that more than one provider"
                     + " on the module path has", e);
         }
     }

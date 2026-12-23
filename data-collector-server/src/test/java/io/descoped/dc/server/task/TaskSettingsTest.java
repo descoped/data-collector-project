@@ -168,7 +168,7 @@ class TaskSettingsTest {
 
         JsonNode nothing = JSON.readTree(client.put("/tasks",
                 specification.replace("${event}", "${none}")).expect400BadRequest().body());
-        assertEquals("The name none in topic is null: a null cannot be written into a text",
+        assertEquals("The name none in topic is null: a null cannot be written into a string",
                 nothing.get("message").textValue());
     }
 }

@@ -75,7 +75,7 @@ public final class BuiltIn {
     static Language readable(Language language) {
         Objects.requireNonNull(language, "language");
         if (!language.features().contains(CoreFeature.FEATURE)) {
-            throw new IllegalArgumentException("the language has not the core, which every text is");
+            throw new IllegalArgumentException("the language lacks the core, which every specification uses");
         }
         for (Feature feature : language.features()) {
             if (feature.kind() == Feature.Kind.DOMAIN && LANGUAGE.feature(feature.name()) == null) {

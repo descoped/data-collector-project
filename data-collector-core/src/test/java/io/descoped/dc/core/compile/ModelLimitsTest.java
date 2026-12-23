@@ -147,7 +147,7 @@ class ModelLimitsTest {
 
         assertEquals(1, diagnostics.size(), diagnostics::toString);
         assertDiagnostic(SpecCodes.NOT_IN_USES, FIRST_STEP.part(KEY), "language", diagnostics.getFirst());
-        assertEquals("A query in sign: sign is a provider of functions, not a query language",
+        assertEquals("A query in sign: sign is a function provider, not a query language",
                 diagnostics.getFirst().message());
     }
 

@@ -37,14 +37,14 @@ final class FunctionWriter {
         List<io.descoped.dc.dsl.syntax.Function> written = new ArrayList<>(specification.functions().size());
         if (specification.functions().isEmpty()) {
             printing.report(PrintCodes.NO_FUNCTION, null, "functions", "the specification has no function; the"
-                    + " text has at least one");
+                    + " specification text has at least one");
             return written;
         }
         Function start = specification.functions().get(specification.start());
         if (start == null) {
             printing.report(PrintCodes.UNKNOWN_START, null, START, "the start '"
-                    + Printing.shown(specification.start()) + "' is not a function of the specification; the text"
-                    + " starts at its first function");
+                    + Printing.shown(specification.start()) + "' is not a function of the specification; a"
+                    + " specification starts at its first function");
         } else {
             written.add(function(start));
         }

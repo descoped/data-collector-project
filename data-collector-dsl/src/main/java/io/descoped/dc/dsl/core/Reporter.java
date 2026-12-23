@@ -38,7 +38,7 @@ public final class Reporter {
         }
         if (diagnostics.size() == MAX_DIAGNOSTICS) {
             tooMany = diagnostic(SyntaxCodes.TOO_MANY_MISTAKES, start, end, line, column, "more than "
-                    + MAX_DIAGNOSTICS + " mistakes: the rest are not reported");
+                    + MAX_DIAGNOSTICS + " errors: the rest are not reported");
             return;
         }
         diagnostics.add(diagnostic(code, start, end, line, column, message));

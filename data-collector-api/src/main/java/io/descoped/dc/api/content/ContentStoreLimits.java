@@ -26,8 +26,8 @@ public record ContentStoreLimits(int maxPositionBytes, int maxPublishBytes) {
      */
     public ContentStoreLimits {
         if (maxPositionBytes < 1 || maxPublishBytes < maxPositionBytes) {
-            throw new IllegalArgumentException("The longest position must be at least 1 and the most one write carries"
-                    + " at least as much: " + maxPositionBytes + ", " + maxPublishBytes);
+            throw new IllegalArgumentException("The maximum position length must be at least 1 and the maximum size of"
+                    + " a write at least as large: " + maxPositionBytes + ", " + maxPublishBytes);
         }
     }
 
@@ -76,7 +76,7 @@ public record ContentStoreLimits(int maxPositionBytes, int maxPublishBytes) {
                     + positionBytes);
         }
         if (size > maxPublishBytes) {
-            throw new IllegalArgumentException("A position carries at most " + maxPublishBytes + " bytes: " + size);
+            throw new IllegalArgumentException("A position contains at most " + maxPublishBytes + " bytes: " + size);
         }
     }
 

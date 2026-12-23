@@ -26,7 +26,7 @@ public record FormatResult(String text, List<SyntaxDiagnostic> diagnostics) {
     public FormatResult {
         diagnostics = List.copyOf(diagnostics);
         if ((text == null) == diagnostics.isEmpty()) {
-            throw new IllegalArgumentException("a format result has either a text or mistakes");
+            throw new IllegalArgumentException("a format result has either text or errors");
         }
     }
 

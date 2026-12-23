@@ -280,7 +280,7 @@ The server's log of its run shows the pause:
 
 ```text
 13:01:50.241 [] INFO  RunLimits - The host api.example.com is paused for 3000 ms: status 429 with Retry-After
-13:01:50.242 [] INFO  RequestSender - The source answered 429 with Retry-After; attempt 2 is sent when the host's pause ends: https://api.example.com/reports
+13:01:50.242 [] INFO  RequestSender - The source returned 429 with Retry-After; attempt 2 is sent when the host's pause ends: https://api.example.com/reports
 ```
 
 One second into the pause, `/limits` shows the concurrency limit halved from 4 to 2, the pause's time left, and the
@@ -316,13 +316,13 @@ The stand-in returns `451` for `GET /partners/<id>`, which the specification abo
 ended, the run read the reports, requested the first partner, and failed:
 
 ```text
-13:01:53.258 [] INFO  RunLimits - The host api.example.com blocked dc: status 451, which the text says is a block
+13:01:53.258 [] INFO  RunLimits - The host api.example.com blocked dc: status 451, which the specification declares a block
 ```
 
 The first line of the run's `failure-cause` in `GET /health`:
 
 ```text
-io.descoped.dc.core.limits.HostBlockedException: The host api.example.com blocked dc (status 451, which the text says is a block): its requests are not sent while the block holds, until 2026-12-13T13:16:53Z
+io.descoped.dc.core.limits.HostBlockedException: The host api.example.com blocked dc (status 451, which the specification declares a block): its requests are not sent while the block is active, until 2026-12-13T13:16:53Z
 ```
 
 `/limits` then shows the block, its remaining time, and the ceiling it set (the other fields left out):
@@ -505,10 +505,10 @@ a timeout.
 The database of the two servers above was stopped for 20 seconds. The first server's log:
 
 ```text
-13:03:04.512 [dc-host-leases] WARN  HostLimiters - The shared store of host state postgres cannot be reached: each host of this instance holds the safe share, one at once, and spends what is left of its allotments of units, until its lease is renewed (IllegalStateException)
+13:03:04.512 [dc-host-leases] WARN  HostLimiters - The shared host state store postgres cannot be reached: each host of this instance keeps the safe share, one request at a time, and spends what is left of its allotments of units, until its lease is renewed (IllegalStateException)
 13:03:14.699 [XNIO-1 task-2] WARN  HostLimiters - The hosts of the store postgres cannot be listed: IllegalStateException
 13:03:14.699 [XNIO-1 task-2] WARN  HostLimiters - The hosts of the store postgres cannot be counted: IllegalStateException
-13:03:24.556 [dc-host-leases] INFO  HostLimiters - The shared store of host state postgres is reached again: the leases are renewed
+13:03:24.556 [dc-host-leases] INFO  HostLimiters - The shared host state store postgres is reachable again: the leases are renewed
 ```
 
 The two lines in between came from a request to `/health` while the database was unavailable.

@@ -64,7 +64,7 @@ class TemplateNullTest {
     }
 
     static String message(String name, String field) {
-        return "The name " + name + " in " + field + " is null: a null cannot be written into a text";
+        return "The name " + name + " in " + field + " is null: a null cannot be written into a string";
     }
 
     // the request /start?q=null is never sent

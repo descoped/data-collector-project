@@ -146,8 +146,8 @@ class SpecificationCheckTest {
                 read.topic(), read.parameters(), read.source(), read.logins(), read.functions(), read.start());
         List<Diagnostic> version = SpecificationCheck.of(later).diagnostics();
         assertEquals(List.of("spec.unknown-version uses[api]"), codesAndFields(version));
-        assertEquals("dc has api 1, which does not read api 1.1: a version reads a text of its major, written for its"
-                + " minor or an earlier one", version.getFirst().message());
+        assertEquals("dc has api 1, which does not parse api 1.1: a version parses a specification of its major,"
+                + " written for its minor or an earlier one", version.getFirst().message());
         Specification nextMajor = new Specification(read.id(), read.name(), Map.of("api", FeatureVersion.of(2)),
                 read.topic(), read.parameters(), read.source(), read.logins(), read.functions(), read.start());
         assertEquals(List.of("spec.unknown-version uses[api]"), codesAndFields(SpecificationCheck.of(nextMajor)));

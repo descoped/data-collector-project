@@ -71,8 +71,8 @@ public final class Plugins {
             if (Files.isDirectory(entry)) {
                 folders.add(entry);
             } else if (isJar(entry)) {
-                throw new PluginException(DIRECTORY + " holds the jar " + entry.getFileName() + " outside a plug-in's"
-                        + " folder: each plug-in is a folder of its own, with its jar and its libraries");
+                throw new PluginException(DIRECTORY + " contains the jar " + entry.getFileName() + " outside a"
+                        + " plug-in's folder: each plug-in has its own folder, with its jar and its libraries");
             }
         }
         if (folders.isEmpty()) {
@@ -128,7 +128,7 @@ public final class Plugins {
         List<Path> jars = new ArrayList<>();
         for (Path entry : entries(folder, "Plug-in '" + name + "': the folder cannot be read")) {
             if (Files.isDirectory(entry)) {
-                throw new PluginException("Plug-in '" + name + "': holds the folder " + entry.getFileName()
+                throw new PluginException("Plug-in '" + name + "': contains the folder " + entry.getFileName()
                         + ": a plug-in's jar and its libraries are directly in its folder");
             }
             if (isJar(entry)) {

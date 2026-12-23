@@ -422,7 +422,7 @@ public final class ApiJourneyRun implements StartRun {
             }
             Duration waited = Duration.ofNanos(System.nanoTime() - begun);
             if (waited.plus(until.every()).compareTo(until.upTo()) > 0) {
-                throw new RunFailedException(TIMEOUT + ": The answer to the request " + (index + 1)
+                throw new RunFailedException(TIMEOUT + ": The response to the request " + (index + 1)
                         + " of the journey " + journey.id() + " did not match its wait within its " + until.upTo());
             }
             Thread.sleep(until.every());
@@ -517,7 +517,7 @@ public final class ApiJourneyRun implements StartRun {
         JsonNode answered = summary.get(ANSWERED);
         JsonNode metadata = kept == null ? null : metadata(kept.manifest());
         if (kept == null || kept.content() == null || answered == null || metadata == null) {
-            throw new RunFailedException("The journey " + journey.id() + " handed over, and the answer its hand-over"
+            throw new RunFailedException("The journey " + journey.id() + " handed over, and the response its hand-over"
                     + " kept cannot be read back from the page topic");
         }
         byte[] body = kept.content();

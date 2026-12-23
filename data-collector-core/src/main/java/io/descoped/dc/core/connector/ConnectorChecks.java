@@ -85,8 +85,8 @@ public final class ConnectorChecks {
         StepAddress at = StepAddress.of(connector.id());
         if (model.functions().size() > 1) {
             error(ConnectorCodes.NOT_ALONE, at, null, "The function " + connector.id() + " is of the connector "
-                    + connector.feature() + ", which is the one function of its specification: its logins stand"
-                    + " beside it, and no other function");
+                    + connector.feature() + ", which must be the only function of its specification: only its logins"
+                    + " may appear beside it");
         }
         if (model.source() == null) {
             error(ConnectorCodes.NO_SOURCE, at, null, "The function " + connector.id() + " is of the connector "
@@ -127,18 +127,18 @@ public final class ConnectorChecks {
         Word word = block == null ? null : words.get(block + " " + line.word());
         String of = " of the connector " + connector.id();
         if (block != null && word == null) {
-            error(ConnectorCodes.UNKNOWN_WORD, at, null, "The line " + line.word() + of + " is not a word of the"
-                    + " block it stands in, " + block);
+            error(ConnectorCodes.UNKNOWN_WORD, at, null, "The line " + line.word() + of + " is not a keyword of the"
+                    + " block it appears in, " + block);
         }
         if (word != null && !line.lines().isEmpty() && opens(word.follows()) == null) {
             error(ConnectorCodes.NO_BLOCK, at, null, "The line " + line.word() + of + " has lines of a block, and"
-                    + " its word opens none");
+                    + " its keyword opens none");
         }
         line.fields().forEach((slot, fields) -> {
             Part.Slot part = word == null ? null : slot(word.follows(), slot);
             if (word != null && part == null) {
                 error(ConnectorCodes.UNKNOWN_SLOT, at.part(slot), null, "The line " + line.word() + of + " has a"
-                        + " field " + slot + ", which is no slot of its word");
+                        + " field " + slot + ", which is no slot of its keyword");
             }
             for (int k = 0; k < fields.size(); k++) {
                 Field field = fields.get(k);
@@ -158,7 +158,7 @@ public final class ConnectorChecks {
         boolean loginSlot = part.kind() == SlotKind.LOGIN;
         if (field instanceof Field.Login(var login)) {
             if (!loginSlot) {
-                error(ConnectorCodes.LOGIN_SLOT, at, null, of + " holds a login, and the slot is not one of the kind"
+                error(ConnectorCodes.LOGIN_SLOT, at, null, of + " contains a login, and the slot is not one of the kind"
                         + " login");
             } else {
                 Optional<Login> declared = model.logins().stream().filter(each -> each.id().equals(login))
@@ -173,7 +173,7 @@ public final class ConnectorChecks {
                 }
             }
         } else if (loginSlot) {
-            error(ConnectorCodes.LOGIN_SLOT, at, null, of + " is of the kind login, and holds no login");
+            error(ConnectorCodes.LOGIN_SLOT, at, null, of + " is of the kind login, and contains no login");
         }
     }
 
@@ -191,7 +191,7 @@ public final class ConnectorChecks {
             return;
         }
         if (problems == null) {
-            error(ConnectorCodes.CHECK_FAILED, at, null, "The connector " + connector.feature() + " gave no list of"
+            error(ConnectorCodes.CHECK_FAILED, at, null, "The connector " + connector.feature() + " returned no list of"
                     + " problems for the function " + connector.id() + ": the provider is broken");
             return;
         }
@@ -199,12 +199,12 @@ public final class ConnectorChecks {
         for (Problem problem : problems) {
             StepAddress line = addresses.get(problem.line());
             if (line == null) {
-                error(ConnectorCodes.UNKNOWN_LINE, at, null, "The connector " + connector.feature() + " gives a"
-                        + " problem at a line that is not one of the block of the function " + connector.id()
-                        + " it was given: the provider is broken");
+                error(ConnectorCodes.UNKNOWN_LINE, at, null, "The connector " + connector.feature() + " reports a"
+                        + " problem at a line that is not in the block of the function " + connector.id()
+                        + " it was passed: the provider is broken");
             } else if (!codes.contains(problem.code())) {
                 error(ConnectorCodes.UNKNOWN_CODE, line, problem.slot(), "The connector " + connector.feature()
-                        + " gives a problem with a code its words do not declare: the provider is broken");
+                        + " reports a problem with a code its keywords do not declare: the provider is broken");
             } else {
                 error(problem.code(), line, problem.slot(), problem.message());
             }

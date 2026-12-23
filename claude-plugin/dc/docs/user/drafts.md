@@ -151,7 +151,7 @@ $ docker run --rm \
     --entrypoint java data-collector:dev @/opt/dc/draft.args /document \
     --resource /v2/orders --id AcmeOrdersDraft --topic acme-orders-draft \
     > acme-orders-draft.dc
-/document: WARNING draft.no-issuer auth acme-login (issuer): the document gives no issuer of the login acme-login
+/document: WARNING draft.no-issuer auth acme-login (issuer): the document declares no issuer for the login acme-login
 /document: WARNING draft.no-version orders#0 (key): order has no version
 ```
 
@@ -159,20 +159,21 @@ The draft, `acme-orders-draft.dc`:
 
 ```dc
 // A draft by dc from OpenAPI 3.1.0 document (Acme Orders), for /v2/orders. It is for a person to review before it
-// runs. Each comment says what the document does not: act on it, then delete it.
-// The document does not say how long a token lives, nor whether a redirect leads to a host that wants the credential.
+// runs. Each comment states what the document does not: act on it, then delete it.
+// The document does not specify the token lifetime, nor whether a redirect leads to a host that requires the
+// credential.
 specification AcmeOrdersDraft "Draft: orders of Acme Orders" {
   uses api 1, auth 1, jq 1
   topic "acme-orders-draft"
 
-  // The document says nothing of limits or costs: write the source's (api.md, Limits).
+  // The document declares no limits or costs: write the source's (api.md, Limits).
   source "https://api.example.com"
 
   // Security scheme acme-login: OAuth 2.0's client credentials. Its client id is the setting acme-login.clientId and
   // its secret the secret acme-login-client-secret: names, never values. Bind the secret to the issuer
   // (data.collector.credentials.acme-login-client-secret.issuers) before a run.
-  // The document gives only the token URL https://login.example.com/oauth/token: dc reads the issuer's metadata (RFC
-  // 8414). Write the issuer here; https://issuer.invalid/ never resolves.
+  // The document declares only the token URL https://login.example.com/oauth/token: dc reads the issuer's metadata
+  // (RFC 8414). Write the issuer here; https://issuer.invalid/ never resolves.
   auth acme-login oauth {
     issuer "https://issuer.invalid/"
     client id setting 'acme-login.clientId'
@@ -183,13 +184,14 @@ specification AcmeOrdersDraft "Draft: orders of Acme Orders" {
 
   // orders: /v2/orders.
   // Paged by the page number page, chosen by its name, from 1; the feed ends at a page with no order.
-  // Changes: the document declares no way to ask what changed. A later run asks the feed's last page again and writes
-  // what it gained: a change on an earlier page is not seen. Carry a value to list every order in each pass (api.md,
-  // carry).
+  // Changes: the document declares no way to request what changed. A later run requests the feed's last page again and
+  // writes what it gained: a change on an earlier page is not seen. Carry a value to list every order in each pass
+  // (api.md, carry).
   // Its items are of the schema Order.
-  // Order: the document does not say the order of the listing, nor whether its paging holds while orders change.
-  // Completeness: the document does not say whether a listing gives every order.
-  // Deletions: the document does not say how a deleted order shows, if at all.
+  // Order: the document does not specify the order of the listing, nor whether its paging stays consistent while
+  // orders change.
+  // Completeness: the document does not specify whether a listing returns every order.
+  // Deletions: the document does not specify how a deleted order appears, if at all.
   feed orders "/v2/orders?page=${page}" {
     auth acme-login
     start page = 1
@@ -313,7 +315,7 @@ A file that no reader recognises is a usage error:
 $ docker run --rm -v "$PWD/notes.txt:/document:ro" \
     --entrypoint java data-collector:dev @/opt/dc/draft.args /document
 $ echo "exit $?"
-/document: no reader knows the document; name one with --reader, of [openapi, odata]
+/document: no API document reader recognizes the document; name one with --reader, of [openapi, odata]
 exit 2
 ```
 
@@ -362,12 +364,12 @@ It exited with status `0` and no warning. The draft:
 
 ```dc
 // A draft by dc from OData 4.01 document (example.acme), for /Orders. It is for a person to review before it runs.
-// Each comment says what the document does not: act on it, then delete it.
+// Each comment states what the document does not: act on it, then delete it.
 specification AcmeOrdersOData "Draft: Orders of example.acme" {
   uses api 1, auth 1, jq 1
   topic "acme-orders-odata"
 
-  // The document says nothing of limits or costs: write the source's (api.md, Limits).
+  // The document declares no limits or costs: write the source's (api.md, Limits).
   source "https://api.example.com"
 
   // Security scheme AcmeLogin: OAuth 2.0's client credentials. Its client id is the setting AcmeLogin.clientId and its
@@ -382,30 +384,30 @@ specification AcmeOrdersOData "Draft: Orders of example.acme" {
   }
 
   // Orders: /Orders.
-  // Paged by @nextLink, as the document declares: each page gives the next page's URL, and the last none.
-  // Changes: the last page gives @deltaLink, as the document declares, which the pass carries; the next pass asks it
-  // for what changed since.
+  // Paged by @nextLink, as the document declares: each page returns the next page's URL, and the last none.
+  // Changes: the last page returns @deltaLink, as the document declares, which the pass carries; the next pass
+  // requests from it what changed since.
   // Its items are of the type example.acme.Order, of the entity set Orders.
   // Order: a delta has no order.
-  // $select is not set: without it a service gives all of Order's structural properties or a default set of them, as
+  // $select is not set: without it a service returns all of Order's structural properties or a default set of them, as
   // it chooses. Name what to store with $select.
-  // The service chooses the size of a page; Prefer: odata.maxpagesize=n asks for one.
+  // The service chooses the page size; Prefer: odata.maxpagesize=n requests one.
   // Not expanded: Customer.
   feed Orders "${link}" {
     auth AcmeLogin
-    // Asks the service to track the changes: its last page then gives a delta link.
+    // Requests that the service track the changes: its last page then returns a delta link.
     header Prefer = "odata.track-changes"
     start link = "/odata/Orders"
     // The key is Id, as the document declares.
-    // UpdatedAt, as the document declares, makes each version a position of its own; a removed Order, which has none,
-    // is written once.
-    // Deletions: a removed Order comes with @removed.
+    // UpdatedAt, as the document declares, makes each version its own position; a removed Order, which has none, is
+    // written once.
+    // Deletions: a removed Order is returned with @removed.
     items jq '.value[]' key jq '(.Id | tostring) + "@" + (.UpdatedAt // "deleted" | tostring)' {
       store Order
     }
     next link = jq '."@nextLink"'
     carry link = jq '."@deltaLink"'
-    // A delta link the service no longer has is answered 410 Gone: the feed then lists from its start.
+    // A delta link the service no longer has returns 410 Gone: the feed then lists from its start.
     restart when status 410
   }
 }
@@ -562,7 +564,7 @@ never shows the document's text:
 $ docker run --rm -v "$PWD/doctype.xml:/document:ro" \
     --entrypoint java data-collector:dev @/opt/dc/draft.args /document
 $ echo "exit $?"
-/document: line 2, column 41: a DOCTYPE is refused: an OData document has none, and a DTD could name what is outside the document
+/document: line 2, column 41: a DOCTYPE is refused: an OData document has none, and a DTD could refer to content outside the document
 exit 1
 ```
 

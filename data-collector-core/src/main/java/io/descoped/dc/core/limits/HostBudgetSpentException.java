@@ -39,9 +39,9 @@ public final class HostBudgetSpentException extends HostBlockedException {
 
     private static String reason(Duration wait) {
         if (wait == null) {
-            return ": the request costs more units than the budget holds";
+            return ": the request costs more units than the budget has";
         }
-        return ": its units come free in " + Math.max(1, wait.toSeconds()) + " seconds, later than"
+        return ": its units become available in " + Math.max(1, wait.toSeconds()) + " seconds, later than"
                 + " data.collector.limits.budget-wait allows";
     }
 }

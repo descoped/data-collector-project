@@ -500,7 +500,7 @@ of the first partner. The lines it added to the stand-in's log:
 The run ends `FAILED`, and the first line of its `failure-cause`:
 
 ```
-io.descoped.dc.core.limits.HostBlockedException: The host api.example.com blocked dc (status 451, which the text says is a block): its requests are not sent while the block holds, until 2026-12-13T13:16:53Z
+io.descoped.dc.core.limits.HostBlockedException: The host api.example.com blocked dc (status 451, which the specification declares a block): its requests are not sent while the block is active, until 2026-12-13T13:16:53Z
 ```
 
 The block holds for every task on `api.example.com` for 15 minutes. `DELETE /limits/api.example.com` ends it

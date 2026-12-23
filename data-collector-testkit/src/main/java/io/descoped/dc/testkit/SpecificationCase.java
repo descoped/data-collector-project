@@ -272,7 +272,7 @@ public class SpecificationCase implements AutoCloseable {
                     if (earlier.source() == source) {
                         continue;
                     }
-                    throw new IllegalArgumentException("Two sources answer for " + origin);
+                    throw new IllegalArgumentException("Two sources serve " + origin);
                 }
                 if (origin.equals(ORIGIN)) {
                     throw new IllegalArgumentException(ORIGIN + " is the scripted source's");
@@ -503,7 +503,7 @@ public class SpecificationCase implements AutoCloseable {
                 for (Map.Entry<String, String> secret : secrets.entrySet()) {
                     Path file = folder.resolve(secret.getKey()).normalize();
                     if (!file.getParent().equals(folder)) {
-                        throw new IllegalArgumentException("A secret's name is a file's: " + secret.getKey());
+                        throw new IllegalArgumentException("A secret's name must be a file name: " + secret.getKey());
                     }
                     Files.writeString(file, secret.getValue(), StandardCharsets.UTF_8);
                 }
@@ -558,7 +558,7 @@ public class SpecificationCase implements AutoCloseable {
     public static Specification read(String text) {
         ReadResult read = SpecificationReader.read("case.dc", text, SpecificationCheck.language());
         if (read.hasErrors()) {
-            fail("the text has diagnostics: " + read.diagnostics());
+            fail("the specification has diagnostics: " + read.diagnostics());
         }
         return read.specification();
     }
@@ -819,7 +819,7 @@ public class SpecificationCase implements AutoCloseable {
         List<String> twice = pageMarks(Message.read(store, topic + "-pages", Duration.ZERO)).stream()
                 .map(mark -> mark.path("key").asText() + " " + mark.path("values").asText() + " " + mark.get("page"))
                 .filter(page -> !kept.add(page)).toList();
-        assertEquals(List.of(), twice, "no page is kept twice");
+        assertEquals(List.of(), twice, "no page is stored twice");
     }
 
     /**
@@ -922,7 +922,8 @@ public class SpecificationCase implements AutoCloseable {
             served.forEach(this::serveOrigins);
             for (String mapped : mappedOrigins(all.get(HOST_MAPPING))) {
                 if (servedOrigins.containsKey(mapped)) {
-                    throw new IllegalStateException(mapped + " is both mapped and served: one source answers for it");
+                    throw new IllegalStateException(mapped + " is both mapped and served: only one source serves an "
+                            + "origin");
                 }
             }
             servedOrigins.forEach((origin, each) -> all.merge(HOST_MAPPING, origin + "=" + host.url(each.name()),

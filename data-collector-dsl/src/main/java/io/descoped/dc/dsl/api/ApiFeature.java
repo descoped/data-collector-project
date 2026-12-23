@@ -160,7 +160,7 @@ public final class ApiFeature {
     public static final String SIGNED = "signed";
 
     /**
-     * The place of the name of a provider of signers, after <code>signed by</code>: the word of a feature of signers
+     * The place of the name of a signer provider, after <code>signed by</code>: the word of a feature of signers
      * stands there.
      */
     public static final String SIGNER = Language.SIGNER;

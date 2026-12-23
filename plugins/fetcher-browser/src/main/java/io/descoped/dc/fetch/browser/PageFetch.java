@@ -230,12 +230,12 @@ final class PageFetch {
 
     private String late() {
         if (!committed) {
-            return "The browser did not have the page's answer within the time of the attempt";
+            return "The browser did not receive the page's response within the attempt's timeout";
         }
         if (!loaded) {
-            return "The page did not reach " + wait.written() + " within the time of the attempt";
+            return "The page did not reach " + wait.written() + " within the attempt's timeout";
         }
-        return "The page did not match the selector within the time of the attempt";
+        return "The page did not match the selector within the attempt's timeout";
     }
 
     private void handle(JsonNode event) throws IOException, InterruptedException {
@@ -434,13 +434,13 @@ final class PageFetch {
             try {
                 body = Base64.getDecoder().decode(text);
             } catch (IllegalArgumentException _) {
-                throw new FetchFailedException("The browser gave a body that is not base64");
+                throw new FetchFailedException("The browser returned a body that is not base64");
             }
         } else {
             body = text.getBytes(StandardCharsets.UTF_8);
         }
         if (body.length > context.maxBodyBytes()) {
-            throw new BodyTooLargeException("The body is larger than the most of a body");
+            throw new BodyTooLargeException("The body is larger than the maximum body size");
         }
         return body;
     }
@@ -460,7 +460,7 @@ final class PageFetch {
         }
         byte[] page = html.getBytes(StandardCharsets.UTF_8);
         if (page.length > context.maxBodyBytes()) {
-            throw new BodyTooLargeException("The rendered page is larger than the most of a body");
+            throw new BodyTooLargeException("The rendered page is larger than the maximum body size");
         }
         Map<String, String> details = details(true);
         try {
@@ -490,7 +490,7 @@ final class PageFetch {
             found = cdp.call("DOM.querySelector", Cdp.params().put(NODE_ID, root).put("selector", selector), session,
                     deadline).path(NODE_ID).asInt(0);
         } catch (Cdp.Refused _) {
-            throw new FetchFailedException("The browser does not read the selector of the fetch");
+            throw new FetchFailedException("The browser cannot parse the selector of the fetch");
         }
         if (found != 0) {
             result = rendered();

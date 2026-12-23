@@ -54,7 +54,8 @@ public final class ScriptedSource implements SimulatedSource {
     private static final Logger LOG = LoggerFactory.getLogger(ScriptedSource.class);
     // a held request that is never released is answered after this long, so a failed test does not hang the server
     private static final int HOLD_SECONDS = 30;
-    private static final Function<Received, Answer> NOTHING_SCRIPTED = request -> Answer.text(404, "No answer scripted");
+    private static final Function<Received, Answer> NOTHING_SCRIPTED = request -> Answer.text(404, "No response "
+            + "scripted");
     private static final Function<Received, Map<String, String>> NO_HEADERS = request -> Map.of();
 
     private final Object lock = new Object();
@@ -292,7 +293,7 @@ public final class ScriptedSource implements SimulatedSource {
 
     private Answer answer(Received request) {
         try {
-            return Objects.requireNonNull(script.get().apply(request), "the script gave no answer");
+            return Objects.requireNonNull(script.get().apply(request), "the script returned no response");
         } catch (RuntimeException e) {
             LOG.error("The script of the scripted source failed on {}", request.line(), e);
             return Answer.text(500, "The script failed");
@@ -438,7 +439,7 @@ public final class ScriptedSource implements SimulatedSource {
             headers.forEach((name, values) -> {
                 if (name.indexOf('\r') >= 0 || name.indexOf('\n') >= 0
                         || values.stream().anyMatch(value -> value.indexOf('\r') >= 0 || value.indexOf('\n') >= 0)) {
-                    throw new IllegalArgumentException("The header " + name + " holds a CR or an LF");
+                    throw new IllegalArgumentException("The header " + name + " contains a CR or an LF");
                 }
                 copy.put(name, List.copyOf(values));
             });

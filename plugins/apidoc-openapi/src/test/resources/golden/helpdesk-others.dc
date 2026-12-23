@@ -1,9 +1,10 @@
 // A draft by dc from OpenAPI 3.1.0 document (Example Help Desk), for /tickets/{ticket}/comments, /agents, /groups,
-// /events, /macros, /views, /ticket-fields. It is for a person to review before it runs. Each comment says what the
+// /events, /macros, /views, /ticket-fields. It is for a person to review before it runs. Each comment states what the
 // document does not: act on it, then delete it.
-// Security scheme oidc is OpenID Connect: the document does not say which grant a machine may use. The draft writes
-// client credentials, which the issuer must allow its client.
-// The document does not say how long a token lives, nor whether a redirect leads to a host that wants the credential.
+// Security scheme oidc is OpenID Connect: the document does not specify which grant a machine may use. The draft
+// writes client credentials, which the issuer must allow for its client.
+// The document does not specify the token lifetime, nor whether a redirect leads to a host that requires the
+// credential.
 specification HELPDESK "Draft: comments, agents, groups, events, macros, views, ticket-fields of Example Help Desk" {
   uses api 1, auth 1, jq 1
   topic "helpdesk"
@@ -21,9 +22,9 @@ specification HELPDESK "Draft: comments, agents, groups, events, macros, views, 
   // every server and log on its way. This draft does not write it.
   // Security scheme mtls: a client certificate. Name the certificate bundle (data.collector.ssl-bundle.*) on the
   // source's certificate line.
-  // Security scheme basic: HTTP basic, from the secret basic, which holds the user and password as Basic encodes them.
-  // Bind it to the source's origin (data.collector.credentials.basic.origins).
-  // The document says nothing of limits or costs: write the source's (api.md, Limits).
+  // Security scheme basic: HTTP basic, from the secret basic, which contains the user and password as Basic encodes
+  // them. Bind it to the source's origin (data.collector.credentials.basic.origins).
+  // The document declares no limits or costs: write the source's (api.md, Limits).
   source "https://helpdesk.example.test" {
     header X-Api-Key = "${apiKey}"
     header Authorization = "Bearer ${bearer}"
@@ -45,7 +46,7 @@ specification HELPDESK "Draft: comments, agents, groups, events, macros, views, 
   // Security scheme machine: OAuth 2.0's client credentials. Its client id is the setting machine.clientId and its
   // secret the secret machine-client-secret: names, never values. Bind the secret to the issuer
   // (data.collector.credentials.machine-client-secret.issuers) before a run.
-  // The document gives only the token URL https://login.helpdesk.example.test/oauth/token: dc reads the issuer's
+  // The document declares only the token URL https://login.helpdesk.example.test/oauth/token: dc reads the issuer's
   // metadata (RFC 8414). Write the issuer here; https://issuer.invalid/ never resolves.
   auth machine oauth {
     issuer "https://issuer.invalid/"
@@ -56,14 +57,15 @@ specification HELPDESK "Draft: comments, agents, groups, events, macros, views, 
   }
 
   // comments: /tickets/{ticket}/comments.
-  // Paged by the cursor meta.next_cursor, chosen by its name, which the parameter cursor asks the next page with.
-  // Changes: the document declares no way to ask what changed. A later run asks the feed's last page again and writes
-  // what it gained: a change on an earlier page is not seen. Carry a value to list every comment in each pass (api.md,
-  // carry).
+  // Paged by the cursor meta.next_cursor, chosen by its name, which the parameter cursor requests the next page with.
+  // Changes: the document declares no way to request what changed. A later run requests the feed's last page again and
+  // writes what it gained: a change on an earlier page is not seen. Carry a value to list every comment in each pass
+  // (api.md, carry).
   // Its items are of the schema Comment.
-  // Order: the document does not say the order of the listing, nor whether its paging holds while comments change.
-  // Completeness: the document does not say whether a listing gives every comment.
-  // Deletions: the document does not say how a deleted comment shows, if at all.
+  // Order: the document does not specify the order of the listing, nor whether its paging stays consistent while
+  // comments change.
+  // Completeness: the document does not specify whether a listing returns every comment.
+  // Deletions: the document does not specify how a deleted comment appears, if at all.
   feed comments "${link}" {
     auth oidc
     start link = "/api/v1/tickets/${ticket}/comments"
@@ -78,21 +80,21 @@ specification HELPDESK "Draft: comments, agents, groups, events, macros, views, 
 
   // agents: /agents.
   // Paged by the offset offset, chosen by its name; the feed ends at a page with no agent.
-  // Changes: the document declares no way to ask what changed. A later run asks the feed's last page again and writes
-  // what it gained: a change on an earlier page is not seen. Carry a value to list every agent in each pass (api.md,
-  // carry).
+  // Changes: the document declares no way to request what changed. A later run requests the feed's last page again and
+  // writes what it gained: a change on an earlier page is not seen. Carry a value to list every agent in each pass
+  // (api.md, carry).
   // Its items are of the schema Agent.
-  // The offset moves by the size of a page asked for: if the service gives fewer than asked on a page that is not its
-  // last, the next offset skips some. Check that it gives as many as asked.
-  // Order: the document does not say the order of the listing, nor whether its paging holds while agents change.
-  // Completeness: the document does not say which agents a listing gives without role.
-  // Deletions: the document does not say how a deleted agent shows, if at all.
+  // The offset advances by the requested page size: if the service returns fewer than requested on a page that is not
+  // the last, the next offset skips some. Verify that it returns as many as requested.
+  // Order: the document does not specify the order of the listing, nor whether its paging stays consistent while
+  // agents change.
+  // Completeness: the document does not specify which agents a listing returns without role.
+  // Deletions: the document does not specify how a deleted agent appears, if at all.
   // Not set: role (agent, admin), required.
   feed agents "/api/v1/agents?offset=${offset}&limit=50" {
     start offset = 0
     // The key is id, chosen by its name.
-    // etag, chosen by its name, makes each version a position of its own; a removed agent, which has none, is written
-    // once.
+    // etag, chosen by its name, makes each version its own position; a removed agent, which has none, is written once.
     items jq '.agents[]' key jq '(.id | tostring) + "@" + (.etag // "deleted" | tostring)' {
       store agent
     }
@@ -101,13 +103,14 @@ specification HELPDESK "Draft: comments, agents, groups, events, macros, views, 
 
   // groups: /groups.
   // Paged by the page number page, chosen by its name, from 1; the feed ends at a page with no group.
-  // Changes: the document declares no way to ask what changed. A later run asks the feed's last page again and writes
-  // what it gained: a change on an earlier page is not seen. Carry a value to list every group in each pass (api.md,
-  // carry).
+  // Changes: the document declares no way to request what changed. A later run requests the feed's last page again and
+  // writes what it gained: a change on an earlier page is not seen. Carry a value to list every group in each pass
+  // (api.md, carry).
   // Its items are of the schema Group.
-  // Order: the document does not say the order of the listing, nor whether its paging holds while groups change.
-  // Completeness: the document does not say whether a listing gives every group.
-  // Deletions: the document does not say how a deleted group shows, if at all.
+  // Order: the document does not specify the order of the listing, nor whether its paging stays consistent while
+  // groups change.
+  // Completeness: the document does not specify whether a listing returns every group.
+  // Deletions: the document does not specify how a deleted group appears, if at all.
   feed groups "/api/v1/groups?page=${page}&per_page=100" {
     auth machine
     start page = 1
@@ -121,14 +124,15 @@ specification HELPDESK "Draft: comments, agents, groups, events, macros, views, 
   }
 
   // events: /events.
-  // The service pages by its Link header (RFC 8288), which is not in api's language yet: this draft asks the first
-  // page alone.
-  // Changes: the document declares no way to ask what changed. A later run lists it again and writes what it has not
-  // written.
+  // The service paginates by its Link header (RFC 8288), which api does not support yet: this draft requests only the
+  // first page.
+  // Changes: the document declares no way to request what changed. A later run lists it again and writes what it has
+  // not written.
   // Its items are of the schema Event.
-  // Order: the document does not say the order of the listing, nor whether its paging holds while events change.
-  // Completeness: the document does not say whether a listing gives every event.
-  // Deletions: the document does not say how a deleted event shows, if at all.
+  // Order: the document does not specify the order of the listing, nor whether its paging stays consistent while
+  // events change.
+  // Completeness: the document does not specify whether a listing returns every event.
+  // Deletions: the document does not specify how a deleted event appears, if at all.
   get events "/api/v1/events?per_page=200" {
     // The key is uuid, chosen by its name.
     // event has no version: with the key alone each event is written once, and a change a later pass lists is never
@@ -139,15 +143,16 @@ specification HELPDESK "Draft: comments, agents, groups, events, macros, views, 
   }
 
   // macros: /macros.
-  // Paged by paging.following, as the document declares: each page gives the next page's URL, and the last none.
-  // Changes: the document declares no way to ask what changed. A later run asks the feed's last page again and writes
-  // what it gained: a change on an earlier page is not seen. Carry a value to list every macro in each pass (api.md,
-  // carry).
+  // Paged by paging.following, as the document declares: each page returns the next page's URL, and the last none.
+  // Changes: the document declares no way to request what changed. A later run requests the feed's last page again and
+  // writes what it gained: a change on an earlier page is not seen. Carry a value to list every macro in each pass
+  // (api.md, carry).
   // Its items are of the schema Macro.
   // Paged as the document's x-speakeasy-pagination declares.
-  // Order: the document does not say the order of the listing, nor whether its paging holds while macros change.
-  // Completeness: the document does not say whether a listing gives every macro.
-  // Deletions: the document does not say how a deleted macro shows, if at all.
+  // Order: the document does not specify the order of the listing, nor whether its paging stays consistent while
+  // macros change.
+  // Completeness: the document does not specify whether a listing returns every macro.
+  // Deletions: the document does not specify how a deleted macro appears, if at all.
   // Not set: size.
   feed macros "${link}" {
     start link = "/api/v1/macros"
@@ -161,19 +166,20 @@ specification HELPDESK "Draft: comments, agents, groups, events, macros, views, 
   }
 
   // views: /views.
-  // Paged by nextLink, as the document declares: each page gives the next page's URL, and the last none.
-  // Changes: the document declares no way to ask what changed. A later run asks the feed's last page again and writes
-  // what it gained: a change on an earlier page is not seen. Carry a value to list every view in each pass (api.md,
-  // carry).
+  // Paged by nextLink, as the document declares: each page returns the next page's URL, and the last none.
+  // Changes: the document declares no way to request what changed. A later run requests the feed's last page again and
+  // writes what it gained: a change on an earlier page is not seen. Carry a value to list every view in each pass
+  // (api.md, carry).
   // Its items are of the schema View.
   // Paged as the document's x-ms-pageable declares.
-  // Order: the document does not say the order of the listing, nor whether its paging holds while views change.
-  // Completeness: the document does not say whether a listing gives every view.
-  // Deletions: the document does not say how a deleted view shows, if at all.
+  // Order: the document does not specify the order of the listing, nor whether its paging stays consistent while views
+  // change.
+  // Completeness: the document does not specify whether a listing returns every view.
+  // Deletions: the document does not specify how a deleted view appears, if at all.
   feed views "${link}" {
     start link = "/api/v1/views"
     // The key is id, chosen by its name.
-    // version.number, chosen by its name, makes each version a position of its own; a removed view, which has none, is
+    // version.number, chosen by its name, makes each version its own position; a removed view, which has none, is
     // written once.
     items jq '.value[]' key jq '(.id | tostring) + "@" + (.version.number // "deleted" | tostring)' {
       store view
@@ -182,13 +188,13 @@ specification HELPDESK "Draft: comments, agents, groups, events, macros, views, 
   }
 
   // ticket-fields: /ticket-fields.
-  // No paging was found: this draft asks once. If the service pages, write how.
-  // Changes: the document declares no way to ask what changed. A later run lists it again and writes what it has not
-  // written.
-  // Order: the document does not say the order of the listing, nor whether its paging holds while ticket-fields
-  // change.
-  // Completeness: the document does not say whether a listing gives every ticket-field.
-  // Deletions: the document does not say how a deleted ticket-field shows, if at all.
+  // No paging was found: this draft sends one request. If the service paginates, declare how.
+  // Changes: the document declares no way to request what changed. A later run lists it again and writes what it has
+  // not written.
+  // Order: the document does not specify the order of the listing, nor whether its paging stays consistent while
+  // ticket-fields change.
+  // Completeness: the document does not specify whether a listing returns every ticket-field.
+  // Deletions: the document does not specify how a deleted ticket-field appears, if at all.
   get ticket-fields "/api/v1/ticket-fields" {
     auth oidc
     // The key is key, chosen by its name.

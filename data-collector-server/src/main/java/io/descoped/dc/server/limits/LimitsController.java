@@ -18,12 +18,12 @@ import java.util.Set;
  * Serves {@code /limits}: the host limiter the server's tasks share, by host. {@code GET /limits} lists each host it
  * holds with its state (the limit at once, the requests in flight and waiting, the spacing, a pause, a block in force
  * and why, the tasks on the host and those whose work there its blocks ended, the ceiling a block left, and, when
- * instances of dc share a store of host state, this instance's share, the instances holding a lease and whether it
+ * instances of dc share a host state store, this instance's share, the instances holding a lease and whether it
  * holds the safe share, whether the store is shared, this instance's egress and, for each budget of units, this
  * instance's allotment and what the store keeps of the budget: the count and the allotments of the other instances,
  * read with one read of the host's units key that renews, grants and counts nothing; a store that cannot be read for
  * a host is shown as {@code "storeRead": false} and the answer still holds what this instance holds), and each host
- * the store of host state keeps that it holds no gate for, marked {@code "stored": true}, as the health section
+ * the host state store keeps that it holds no gate for, marked {@code "stored": true}, as the health section
  * {@code host-limits} does; {@code GET /limits/<host>} gives one host, or {@code 404} when the limiter and its store
  * hold nothing for it. {@code DELETE /limits/<host>} ends the block in force of a host now, as its cool-down would (the
  * next attempt probes the host at 1 at once), and a hold of its budgets (a long {@code Retry-After}), in memory and in
@@ -82,7 +82,7 @@ public class LimitsController implements Controller {
         if ("get".equalsIgnoreCase(method)) {
             Optional<HostStatus> host = HostLimits.host(name, true);
             if (host.isEmpty()) {
-                message(exchange, 404, "The host limiter holds nothing for that host");
+                message(exchange, 404, "The host limiter has no state for that host");
                 return;
             }
             ObjectNode answer = JSON.createObjectNode();
@@ -95,11 +95,11 @@ public class LimitsController implements Controller {
             boolean cleared = HostLimits.clearBlock(name);
             Optional<HostStatus> host = HostLimits.host(name, true);
             if (host.isEmpty()) {
-                message(exchange, 404, "The host limiter holds nothing for that host");
+                message(exchange, 404, "The host limiter has no state for that host");
                 return;
             }
             if (!cleared) {
-                message(exchange, 409, "The host has no block or hold in force");
+                message(exchange, 409, "The host has no active block or hold");
                 return;
             }
             ObjectNode answer = JSON.createObjectNode();

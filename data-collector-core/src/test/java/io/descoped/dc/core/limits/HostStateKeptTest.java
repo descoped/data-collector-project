@@ -27,7 +27,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /*
- * What the host limiter keeps of a host in a store of host state, on plain values and given clocks: a new registry on
+ * What the host limiter keeps of a host in a host state store, on plain values and given clocks: a new registry on
  * the same store stands for a restart of the server. A block is written before the request that met it fails, and
  * holds after a restart until its time or its clear; what was learned starts the host where it was, and a ceiling
  * rises again after the forget time; learning is written at most once a minute, and when a gate is dropped; a store
@@ -268,7 +268,7 @@ class HostStateKeptTest {
         HostLimiters before = new HostLimiters(time.clocks, store);
         try (RunLimits limits = GateTest.run(before, 4, settings(Duration.ofDays(7)), new GateTest.Recorded())) {
             answer(limits, time, Outcome.OK, "status 200");
-            answer(limits, time, Outcome.BLOCKED, "status 403, which the text says is a block");
+            answer(limits, time, Outcome.BLOCKED, "status 403, which the specification declares a block");
         }
 
         time.advance(Duration.ofMinutes(1));
@@ -280,8 +280,9 @@ class HostStateKeptTest {
         assertEquals(List.of(HOST), after.kept().stream().map(HostState::host).toList());
         try (RunLimits limits = GateTest.run(after, 4, settings(Duration.ofDays(7)), new GateTest.Recorded())) {
             HostBlockedException refused = assertThrows(HostBlockedException.class, () -> limits.enter(URL));
-            assertEquals("The host host.test blocked dc (status 403, which the text says is a block): its requests"
-                    + " are not sent while the block holds, until 2026-12-06T10:15:00Z", refused.getMessage());
+            assertEquals("The host host.test blocked dc (status 403, which the specification declares a block): its"
+                    + " requests are not sent while the block is active, until"
+                    + " 2026-12-06T10:15:00Z", refused.getMessage());
             assertFalse(after.host(HOST).orElseThrow().stored(), "a gate now");
             assertEquals(List.of(), after.kept(), "a host with a gate is not shown twice");
         }

@@ -95,19 +95,19 @@ public final class QueryLanguages {
                         + provider.getClass().getName() + " failed with " + e.getClass().getName(), e);
             }
             if (name == null || !NAME.matcher(name).matches()) {
-                throw new IllegalStateException("A query language's name is not a name of the text: " + name + " ("
+                throw new IllegalStateException("A query language's name is not a name of the language: " + name + " ("
                         + provider.getClass().getName() + ")");
             }
             // one rule for the words no feature may take; the terms of a query (body, json-items, xml-items) are
             // words of api
             if (BuiltIn.LANGUAGE.taken(name)) {
-                throw new IllegalStateException("A query language's name is a word of the language or the name of"
+                throw new IllegalStateException("A query language's name is a keyword of the language or the name of"
                         + " one of its features, which no feature may take: " + name + " ("
                         + provider.getClass().getName() + ")");
             }
             if (provider.version() == null || provider.meaning() == null || provider.gives() == null
                     || provider.accept() == null) {
-                throw new IllegalStateException("The query language " + name + " gives no version, meaning,"
+                throw new IllegalStateException("The query language " + name + " provides no version, meaning,"
                         + " result or Accept (" + provider.getClass().getName() + ")");
             }
             QueryLanguage other = byName.putIfAbsent(name, provider);

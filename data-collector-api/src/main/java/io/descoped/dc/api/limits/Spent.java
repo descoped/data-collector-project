@@ -35,14 +35,15 @@ public record Spent(Duration window, boolean fixed, Instant first, Duration buck
         Objects.requireNonNull(bucket, "bucket");
         units = List.copyOf(units);
         if (window.isNegative() || window.isZero() || bucket.isNegative() || bucket.isZero()) {
-            throw new IllegalArgumentException("A kept budget has a window and a bucket above zero");
+            throw new IllegalArgumentException("A stored budget has a window and a bucket above zero");
         }
         if (units.stream().anyMatch(count -> count < 0)) {
-            throw new IllegalArgumentException("The kept units of a budget are 0 or more");
+            throw new IllegalArgumentException("The stored units of a budget are 0 or more");
         }
         if (sourceLeft != null) {
             if (sourceLeft < 0) {
-                throw new IllegalArgumentException("What a source says is left is 0 or more, not " + sourceLeft);
+                throw new IllegalArgumentException("The remaining quota a source reports is 0 or more, not "
+                        + sourceLeft);
             }
             Objects.requireNonNull(sourceAt, "sourceAt");
             Objects.requireNonNull(sourceEnds, "sourceEnds");

@@ -16,7 +16,7 @@ public final class TestFeatures {
      * The features of the providers.
      *
      * @param languages the query languages
-     * @param functions the providers of functions
+     * @param functions the function providers
      * @return the features
      */
     public static LanguageFeatures of(QueryLanguages languages, FunctionProviders functions) {
@@ -24,7 +24,7 @@ public final class TestFeatures {
     }
 
     /**
-     * The features of the installed query languages and providers of functions, and of the given connectors.
+     * The features of the installed query languages and function providers, and of the given connectors.
      *
      * @param connectors the connectors
      * @return the features

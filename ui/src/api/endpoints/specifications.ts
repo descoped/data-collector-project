@@ -97,7 +97,7 @@ export async function formatSpecification(
   return res.data
 }
 
-/** The readers of API documents the server has. */
+/** The API document readers the server has. */
 export async function getDraftReaders(signal?: AbortSignal): Promise<DraftReader[]> {
   const res = await dcFetch<{ readers: DraftReader[] }>({
     path: '/specifications/draft',

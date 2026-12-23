@@ -138,7 +138,7 @@ class QueryLanguagesTest {
         assertFalse(failure.getMessage().contains("secret"));
     }
 
-    // a split must give a list: a query that gives one value, the body and a whole number are refused before a run,
+    // a split must give a list: a query that returns one value, the body and a whole number are refused before a run,
     // at the step's field split, and a split that does not compile is reported once, as a syntax error
     @Test
     void thatASplitThatSplitsNothingIsAnErrorAtTheStep() {
@@ -177,10 +177,10 @@ class QueryLanguagesTest {
                         "query.syntax start#6:split text"),
                 diagnostics.stream().map(diagnostic -> diagnostic.code() + " " + diagnostic.address() + " "
                         + diagnostic.field()).toList(), diagnostics::toString);
-        String why = " and splits nothing: the split of items or each is a query that gives a list, such as"
+        String why = " and splits nothing: the split of items or each is a query that returns a list, such as"
                 + " jq '.items[]', xpath '/feed/entry' or css 'li'";
-        assertEquals("The CSS query \"li::attr(id)\" gives one value" + why, diagnostics.get(0).message());
-        assertEquals("The regular expression \"[0-9]+\" gives one value" + why, diagnostics.get(1).message());
+        assertEquals("The CSS query \"li::attr(id)\" returns one value" + why, diagnostics.get(0).message());
+        assertEquals("The regular expression \"[0-9]+\" returns one value" + why, diagnostics.get(1).message());
         assertEquals("The response body is one value" + why, diagnostics.get(2).message());
         assertEquals("A whole number or a boolean is one value" + why, diagnostics.get(3).message());
     }
@@ -192,7 +192,7 @@ class QueryLanguagesTest {
             List<QueryLanguage> named = List.of(new Named(name));
             IllegalStateException failure = assertThrows(IllegalStateException.class, () -> QueryLanguages.of(named),
                     name);
-            assertTrue(failure.getMessage().contains("is a word of the language"), failure.getMessage());
+            assertTrue(failure.getMessage().contains("is a keyword of the language"), failure.getMessage());
         }
     }
 
@@ -218,8 +218,8 @@ class QueryLanguagesTest {
         assertEquals("spec.unknown-feature", diagnostic.code());
         assertNull(diagnostic.address());
         assertEquals("uses[jsonpath]", diagnostic.field());
-        assertEquals("The feature jsonpath is not one dc has: it has api 1, crawl 1, journey 1, auth 1, css 1, jq 1,"
-                + " regex 1, xpath 1",
+        assertEquals("The feature jsonpath is not a feature dc has: it has api 1, crawl 1, journey 1, auth 1, css 1, jq"
+                + " 1, regex 1, xpath 1",
                 diagnostic.message());
     }
 

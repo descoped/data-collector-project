@@ -158,7 +158,7 @@ class PostgresHostStateStoreContractTest extends HostStateStoreContract {
             statement.execute("UPDATE " + schema + "." + PostgresHostStateStore.VERSIONS + " SET version = 1");
         }
         IllegalStateException refused = assertThrows(IllegalStateException.class, () -> store(10));
-        assertEquals("The tables of the store of host state postgres are of version [1], which this dc does not read"
+        assertEquals("The tables of the host state store postgres are at version [1], which this dc does not support"
                 + " (2)", refused.getMessage());
     }
 
@@ -255,7 +255,7 @@ class PostgresHostStateStoreContractTest extends HostStateStoreContract {
     void thatAWrongPasswordFailsTheStartSayingNothingOfIt() throws IOException {
         Files.writeString(secrets.resolve("password"), "not-the-password", StandardCharsets.UTF_8);
         IllegalStateException refused = assertThrows(IllegalStateException.class, () -> store(10));
-        assertTrue(refused.getMessage().startsWith("The store of host state postgres cannot connect (SQL state "),
+        assertTrue(refused.getMessage().startsWith("The host state store postgres cannot connect (SQL state "),
                 refused.getMessage());
         assertFalse(refused.getMessage().contains("not-the-password"));
         assertFalse(refused.getMessage().contains(HOST));
@@ -291,7 +291,7 @@ class PostgresHostStateStoreContractTest extends HostStateStoreContract {
                 long start = System.nanoTime();
                 IllegalStateException refused = assertThrows(IllegalStateException.class,
                         () -> store.load("a.test"));
-                assertTrue(refused.getMessage().startsWith("The store of host state postgres cannot be reached"),
+                assertTrue(refused.getMessage().startsWith("The host state store postgres cannot be reached"),
                         refused.getMessage());
                 assertTrue(System.nanoTime() - start < Duration.ofMillis(200).toNanos(), "refused at once");
 
@@ -345,7 +345,7 @@ class PostgresHostStateStoreContractTest extends HostStateStoreContract {
                 proxy.cut();
                 assertThrows(IllegalStateException.class, () -> store.read("a.test"), "the connection is lost");
                 IllegalStateException tried = assertThrows(IllegalStateException.class, () -> store.read("a.test"));
-                assertFalse(tried.getMessage().startsWith("The store of host state postgres cannot be reached"),
+                assertFalse(tried.getMessage().startsWith("The host state store postgres cannot be reached"),
                         "a read tried: " + tried.getMessage());
                 proxy.restore();
                 assertEquals(2, store.update("a.test", UnaryOperator.identity()).state().limit(),
@@ -357,7 +357,7 @@ class PostgresHostStateStoreContractTest extends HostStateStoreContract {
                 assertThrows(IllegalStateException.class, () -> store.load("a.test"), "the connection is lost");
                 long start = System.nanoTime();
                 IllegalStateException refused = assertThrows(IllegalStateException.class, () -> store.read("a.test"));
-                assertTrue(refused.getMessage().startsWith("The store of host state postgres cannot be reached"),
+                assertTrue(refused.getMessage().startsWith("The host state store postgres cannot be reached"),
                         refused.getMessage());
                 assertTrue(System.nanoTime() - start < Duration.ofMillis(200).toNanos(), "refused at once");
 

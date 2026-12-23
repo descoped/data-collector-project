@@ -244,7 +244,7 @@ class OAuthIssuerGrantsTest {
         assertEquals(400, token(posted, null).statusCode());
         assertEquals(401, token("grant_type=client_credentials", basic(CLIENT_ID, "wrong")).statusCode());
         assertEquals(401, token("grant_type=client_credentials", basic("unknown", "s3cr:t&")).statusCode());
-        assertEquals(List.of("client_secret_post is not taken", "the client secret of client-1 is wrong",
+        assertEquals(List.of("client_secret_post is not accepted", "the client secret of client-1 is wrong",
                 "the client unknown is not known"), issuer.refusals());
 
         issuer.secretInForm(true);
@@ -378,10 +378,10 @@ class OAuthIssuerGrantsTest {
         assertEquals(401, token(clientAssertion(assertion(rsa, JWSAlgorithm.RS256, KID, claims(OAuthIssuer.ISSUER)
                 .build())), null).statusCode());
 
-        assertEquals(List.of("the assertion is not signed: alg none is refused", "alg HS256 is not taken",
+        assertEquals(List.of("the assertion is not signed: alg none is refused", "alg HS256 is not accepted",
                 "aud must be " + OAuthIssuer.ISSUER, "jti has been used before", "the assertion is expired",
                 "exp is more than 10 seconds after iat", "typ must be client-authentication+jwt",
-                "alg RS256 is not taken"), issuer.refusals());
+                "alg RS256 is not accepted"), issuer.refusals());
     }
 
     // the token endpoint as the audience, and a certificate named by its thumbprint alone, as an issuer of another
@@ -465,7 +465,7 @@ class OAuthIssuerGrantsTest {
         assertTrue(first.tls());
         assertEquals("CN=mine", first.peerSubject());
         assertEquals(CLIENT_ID, first.form("client_id"));
-        assertEquals(List.of("tls_client_auth is taken only at the mTLS endpoint"), issuer.refusals());
+        assertEquals(List.of("tls_client_auth is accepted only at the mTLS endpoint"), issuer.refusals());
     }
 
     // a token bound to the certificate of its connection reaches the resource only with that certificate

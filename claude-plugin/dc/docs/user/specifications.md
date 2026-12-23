@@ -459,7 +459,7 @@ $ curl -s -X POST "$DC/specifications/validate" \
     "range" : null,
     "line" : 9,
     "column" : 15,
-    "message" : "The URL of the feed orders does not read its paging value page: every page would ask for the same URL; write ${page} where the page goes"
+    "message" : "The URL of the feed orders does not read its paging value page: every page would request the same URL; write ${page} where the page goes"
   } ]
 }
 ```
@@ -486,7 +486,7 @@ $ docker run --rm \
     --entrypoint java data-collector:dev \
     @/opt/dc/check.args /acme/acme-orders.dc /no-page.dc; echo "exit $?"
 /acme/acme-orders.dc: valid
-/no-page.dc: ERROR variable.paging-unread orders (url) at /no-page.dc:9:15: The URL of the feed orders does not read its paging value page: every page would ask for the same URL; write ${page} where the page goes
+/no-page.dc: ERROR variable.paging-unread orders (url) at /no-page.dc:9:15: The URL of the feed orders does not read its paging value page: every page would request the same URL; write ${page} where the page goes
 exit 1
 ```
 

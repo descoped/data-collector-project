@@ -334,7 +334,7 @@ public final class Lexer {
         }
         if (name == null || !at(pos, '}')) {
             reporter.error(SyntaxCodes.PLACEHOLDER, start, Math.max(pos, start + 2), line, column,
-                    "a ${ in a string holds one name, or one call of a function, and its }: ${name} or"
+                    "a ${ in a string contains one name, or one function call, and its }: ${name} or"
                             + " ${provider.function(...)}");
             return null;
         }

@@ -149,7 +149,7 @@ public final class GrantSigner {
             }
             throw new RunFailedException("The login '" + id + "' cannot sign with an algorithm FAPI 2.0 allows ("
                     + String.join(", ", FAPI_ALGORITHMS) + "): its key signs with " + String.join(", ",
-                    key.algorithms()) + ", and the issuer's metadata takes "
+                    key.algorithms()) + ", and the issuer's metadata accepts "
                     + (offered == null ? "none it names" : String.join(", ", offered)));
         }
         if (offered == null) {
@@ -160,7 +160,7 @@ public final class GrantSigner {
                 return algorithm;
             }
         }
-        throw new RunFailedException("The issuer of the login '" + id + "' takes no algorithm its key signs with: the"
+        throw new RunFailedException("The issuer of the login '" + id + "' accepts no algorithm its key signs with: the"
                 + " key signs with " + String.join(", ", key.algorithms()));
     }
 
@@ -307,7 +307,7 @@ public final class GrantSigner {
         try {
             return Base64URL.encode(MessageDigest.getInstance("SHA-256").digest(certificate.getEncoded()));
         } catch (CertificateEncodingException | NoSuchAlgorithmException e) {
-            throw new RunFailedException("A certificate of the client cannot go with what it signs: "
+            throw new RunFailedException("A client certificate cannot be attached to the signature: "
                     + e.getClass().getSimpleName());
         }
     }
@@ -317,7 +317,7 @@ public final class GrantSigner {
             certificate.checkValidity();
             return Base64.encode(certificate.getEncoded());
         } catch (CertificateEncodingException | CertificateExpiredException | CertificateNotYetValidException e) {
-            throw new RunFailedException("A certificate of the client cannot go with what it signs: "
+            throw new RunFailedException("A client certificate cannot be attached to the signature: "
                     + e.getClass().getSimpleName());
         }
     }

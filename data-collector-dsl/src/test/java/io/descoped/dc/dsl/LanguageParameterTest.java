@@ -25,7 +25,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * The language is a parameter of the parser and the formatter: an application gives the language of every feature it
- * has, the built-in ones and those of its query languages, providers of functions and of signers, and fetchers. A
+ * has, the built-in ones and those of its query languages, function providers and of signers, and fetchers. A
  * text reads the same in such a language as in the built-in one, and the language refuses a feature whose name or word
  * another feature has.
  */
@@ -104,14 +104,14 @@ class LanguageParameterTest {
             features.add(Feature.fetcher(word, ONE, "A fetcher.", List.of(), List.of()));
             IllegalArgumentException refused = assertThrows(IllegalArgumentException.class,
                     () -> new Language(features), word);
-            assertTrue(refused.getMessage().contains("is a word of"), refused.getMessage());
+            assertTrue(refused.getMessage().contains("is a keyword of"), refused.getMessage());
         }
         // a domain named as a word of another: the name of a feature is its own
         List<Feature> features = new ArrayList<>(BuiltIn.LANGUAGE.features());
         features.add(new Feature("items", ONE, Feature.Kind.DOMAIN, "Items", "A domain.", List.of(), null, List.of(),
                 List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), List.of()));
         IllegalArgumentException named = assertThrows(IllegalArgumentException.class, () -> new Language(features));
-        assertEquals("the name of the feature items is a word of api", named.getMessage());
+        assertEquals("the name of the feature items is a keyword of api", named.getMessage());
     }
 
     @Test

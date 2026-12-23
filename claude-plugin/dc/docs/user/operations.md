@@ -426,10 +426,10 @@ A store that cannot be opened stops the start. A database that LMDB cannot read,
 disk, stops the start with this message, since dc does not recreate a database that may contain an active block:
 
 ```text
-Exception in thread "main" java.lang.IllegalStateException: The store of host state local cannot be opened:
+Exception in thread "main" java.lang.IllegalStateException: The host state store local cannot be opened:
   _host-limits under data.collector.lmdb.directory is not a database it can read
-  (Env.FileInvalidException). Remove that directory to start without what the host limiter learned and without the
-  blocks in force
+  (Env.FileInvalidException). Remove that directory to start without the host limiter's stored
+  state and without its active blocks
 ```
 
 If you delete `/var/lib/dc/lmdb/_host-limits`, the server starts. It then relearns each host's limits, and its stored
@@ -466,12 +466,12 @@ on the schema and `SELECT`, `INSERT`, `UPDATE` and `DELETE` on the tables. A dat
 version stops the start. A start with the store opened logs:
 
 ```text
-01:43:39.306 [main] INFO  PostgresHostStateStore - The store of host state postgres is open, its tables of version 2
+01:43:39.306 [main] INFO  PostgresHostStateStore - The host state store postgres is open, its tables at version 2
 ```
 
 Not finished: the store tries to create its tables at every start, so the user needs `CREATE` on the schema at every
 start, even when the tables exist. For a user without it, the start fails with
-`The store of host state postgres failed (SQL state 42501)`.
+`The host state store postgres failed (SQL state 42501)`.
 
 A missing required key also stops the start, and the message names the missing keys:
 
@@ -485,7 +485,7 @@ different IP addresses each set `data.collector.limits.egress` to a name for the
 budget.
 
 **If the database is unreachable**, each server falls back to a safe share for each host, one request at a time, and
-logs `The shared store of host state postgres cannot be reached`. An outage never makes dc increase the load on a host.
+logs `The shared host state store postgres cannot be reached`. An outage never makes dc increase the load on a host.
 The store fails its calls immediately for one lease period after it could not reach its database, so no request waits
 for a timeout. `/health/ready` still returns `200`, and the section `host-state-store` of `/health` reports the outage.
 In a run whose database was stopped for 20 seconds:
@@ -503,7 +503,7 @@ In a run whose database was stopped for 20 seconds:
 ```
 
 `fallback` is the number of hosts on their safe share, and `hosts` is `-1` when the store cannot count them. When the
-database responds again, the server logs `The shared store of host state postgres is reached again`. `GET /limits` shows
+database responds again, the server logs `The shared host state store postgres is reachable again`. `GET /limits` shows
 each host's share ([Read the limits](rest-api.md#read-the-limits)).
 
 ## Adding plug-ins

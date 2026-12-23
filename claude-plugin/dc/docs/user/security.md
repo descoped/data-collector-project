@@ -56,7 +56,7 @@ when the token is shorter than 32 bytes. The error message names the key and the
 token the image exits immediately:
 
 ```text
-Exception in thread "main" java.lang.IllegalStateException: data.collector.server.authentication.bearer.secret is not set: every endpoint requires authentication, by a token the secrets client reads
+Exception in thread "main" java.lang.IllegalStateException: data.collector.server.authentication.bearer.secret is not set: every endpoint requires authentication with a token the secrets client reads
 ```
 
 With a folder of secret files, as a Kubernetes or Docker secret or a bind mount provides it, generate a token once and
@@ -558,7 +558,7 @@ topic's last run stopped. It fails before it sends anything and writes nothing t
 submitted again as a task to a server without its keys, failed with:
 
 ```text
-The last record of the page topic of secrets-test cannot be read as dc wrote it: the content store gives it in another form, such as encrypted content read without its key. Read the topic with the configuration that wrote it
+The last record of the page topic of secrets-test cannot be read as dc wrote it: the content store returns it in another form, such as encrypted content read without its key. Read the topic with the configuration that wrote it
 ```
 
 Configure the server with the keys and send the task again.

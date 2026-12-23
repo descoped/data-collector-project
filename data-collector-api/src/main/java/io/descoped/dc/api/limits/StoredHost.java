@@ -42,19 +42,19 @@ public record StoredHost(int limit, Integer ssthresh, Integer ceiling, Duration 
         Objects.requireNonNull(written, "written");
         spent = List.copyOf(spent);
         if (limit < 1) {
-            throw new IllegalArgumentException("A kept limit is at least 1, not " + limit);
+            throw new IllegalArgumentException("A stored limit is at least 1, not " + limit);
         }
         if (ssthresh != null && ssthresh < 1) {
-            throw new IllegalArgumentException("A kept ssthresh is at least 1, not " + ssthresh);
+            throw new IllegalArgumentException("A stored ssthresh is at least 1, not " + ssthresh);
         }
         if (ceiling != null && ceiling < 1) {
-            throw new IllegalArgumentException("A kept ceiling is at least 1, not " + ceiling);
+            throw new IllegalArgumentException("A stored ceiling is at least 1, not " + ceiling);
         }
         if (blocks < 0) {
-            throw new IllegalArgumentException("The kept blocks of a host are 0 or more, not " + blocks);
+            throw new IllegalArgumentException("The stored block count of a host is 0 or more, not " + blocks);
         }
         if (baseline != null && baseline.isNegative()) {
-            throw new IllegalArgumentException("A kept baseline is not negative: " + baseline);
+            throw new IllegalArgumentException("A stored baseline is not negative: " + baseline);
         }
     }
 

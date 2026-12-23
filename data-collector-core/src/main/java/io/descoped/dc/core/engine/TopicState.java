@@ -167,7 +167,7 @@ public final class TopicState {
      */
     static RunFailedException unreadable(String topic) {
         return new RunFailedException("The last record of the page topic of " + topic + " cannot be read as dc wrote"
-                + " it: the content store gives it in another form, such as encrypted content read without its key."
+                + " it: the content store returns it in another form, such as encrypted content read without its key."
                 + " Read the topic with the configuration that wrote it");
     }
 

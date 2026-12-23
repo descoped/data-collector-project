@@ -378,7 +378,8 @@ class DryRunTest {
                 () -> DryRun.run(model, "list", response, Map.of(), Map.of(), Map.of()));
         DryRun.Result with = DryRun.run(model, "list", response, Map.of(), Map.of("token", "abc"), Map.of());
 
-        assertEquals("The function 'list' takes the parameter token, and no argument gives it", without.getMessage());
+        assertEquals("The function 'list' takes the parameter token, and no argument provides "
+                + "it", without.getMessage());
         Map<String, Object> tooMany = Map.of("token", "abc", "other", "x");
         assertThrows(DryRunRefusedException.class,
                 () -> DryRun.run(model, "list", response, Map.of(), tooMany, Map.of()));
@@ -471,10 +472,10 @@ class DryRunTest {
                 """, "list", ok));
         assertEquals(List.of(
                         "The specification has no function 'missing'",
-                        "The start of the feed 'page' is a request, and a dry run has one answer, the page's: give the"
-                                + " paging value as the argument from",
-                        "The saved response has the status 404, which the retry while of the function 'list' answers by"
-                                + " sending the request again after PT15S: a dry run has one answer; save the answer"
+                        "The start of the feed 'page' is a request, and a dry run has one response, the page's: give"
+                                + " the paging value as the argument from",
+                        "The saved response has the status 404, which the retry while of the function 'list' handles by"
+                                + " retrying the request after PT15S: a dry run has one response; save the response"
                                 + " that ends the retry",
                         "The function 'list' has a process step ('io.descoped.Reader'): a dry run runs no processor,"
                                 + " which is code dc does not see into and could send or store; try a function it"

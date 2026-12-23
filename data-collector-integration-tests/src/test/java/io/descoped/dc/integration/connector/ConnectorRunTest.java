@@ -679,7 +679,7 @@ class ConnectorRunTest {
             }).assertCompleted();
             assertEquals(List.of("a"), engineCase.positions("probe"));
         }
-        assertTrue(refused.get().getMessage().contains("did not give"));
+        assertTrue(refused.get().getMessage().contains("did not return"));
     }
 
     @Test

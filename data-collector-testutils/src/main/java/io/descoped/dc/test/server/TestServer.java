@@ -18,7 +18,7 @@ import java.util.stream.Stream;
 /**
  * A data collector server for tests, on a port of its own on localhost.
  * <p>
- * The test servers of a JVM start from nothing: when the first of them is made, the store of host state under
+ * The test servers of a JVM start from nothing: when the first of them is made, the host state store under
  * {@code target/test-server} ({@code target/test-server/lmdb/_host-limits}, where the configuration of the tests puts
  * it) is removed, so no block or learned limit of an earlier build holds. The servers after it in the JVM share what
  * it keeps; a test of what outlives a restart gives its servers a directory of its own.
@@ -29,7 +29,7 @@ public class TestServer implements TestUriResolver {
 
     static final Logger LOG = LoggerFactory.getLogger(TestServer.class);
 
-    // the store of host state of the test servers, removed once per JVM
+    // the host state store of the test servers, removed once per JVM
     private static final Path HOST_STATE = Path.of("target", "test-server", "lmdb", "_host-limits");
     private static final AtomicBoolean FIRST = new AtomicBoolean(true);
 
@@ -61,7 +61,7 @@ public class TestServer implements TestUriResolver {
         application = UndertowApplication.initializeUndertowApplication(effective, testServerServicePort);
     }
 
-    // removes the store of host state the test servers of an earlier JVM left
+    // removes the host state store the test servers of an earlier JVM left
     private static void removeHostState() {
         Path directory = HOST_STATE.toAbsolutePath().normalize();
         if (!Files.isDirectory(directory)) {
@@ -72,7 +72,7 @@ public class TestServer implements TestUriResolver {
                 Files.delete(path);
             }
         } catch (IOException e) {
-            throw new UncheckedIOException("The store of host state of the test servers cannot be removed: "
+            throw new UncheckedIOException("The test servers' host state store cannot be removed: "
                     + directory, e);
         }
     }

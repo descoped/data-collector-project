@@ -656,7 +656,7 @@ $ docker run --rm --name dc-config -v "$PWD/secrets:/dc-secrets:ro" \
     --env-file token.env -e DC_data.collector.limits.store=redis \
     data-collector:dev
 ...
-Exception in thread "main" java.lang.IllegalArgumentException: data.collector.limits.store names no store of host state this server has; it has local and postgres
+Exception in thread "main" java.lang.IllegalArgumentException: data.collector.limits.store names no host state store this server has; it has local and postgres
 ```
 
 Not finished: for two keys validated at startup, the error shows the invalid value and does not name the key. A value of

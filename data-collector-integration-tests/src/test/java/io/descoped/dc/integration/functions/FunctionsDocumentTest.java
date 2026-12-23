@@ -11,7 +11,7 @@ import java.nio.file.Path;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 /**
- * A provider of functions is a feature of the language with a document of its own, as dc's features have: the sample
+ * A function provider is a feature of the language with a document of its own, as dc's features have: the sample
  * provider {@link TestFunctions}, registered in this module's test resources as a deployment registers its own, gives
  * {@code sign-1.json}, in the form of {@code docs/language/feature.schema.json}, and the server answers it at
  * {@code GET /language/sign/1}. {@code -Dgolden.update=true} writes the file.

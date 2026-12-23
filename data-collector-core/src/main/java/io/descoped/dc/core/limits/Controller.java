@@ -37,7 +37,7 @@ import java.util.random.RandomGenerator;
  * block is not a block again.
  * <p>
  * <b>What it keeps.</b> What it learned of the host ({@link #learned()}: the limit, {@code ssthresh}, the ceiling, the
- * baseline, a block in force, when the host last blocked dc) outlives it in a store of host state, and a controller is
+ * baseline, a block in force, when the host last blocked dc) outlives it in a host state store, and a controller is
  * made again from it ({@link #restored}) where it was.
  * <p>
  * <b>The drip.</b> Starts are spaced by {@code max(crawl-delay, the declared spacing, median latency / L)} (Little's
@@ -283,7 +283,7 @@ public final class Controller {
     public Decision onSample(long now, Sample sample) {
         if (sample.generationWhenSent() > generation) {
             throw new IllegalArgumentException("A sample of generation " + sample.generationWhenSent()
-                    + ", which was not given yet: the last is " + generation);
+                    + ", which was not issued yet: the last is " + generation);
         }
         advance(now);
         answers.add(now);

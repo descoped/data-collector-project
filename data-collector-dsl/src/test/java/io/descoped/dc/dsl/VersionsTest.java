@@ -63,8 +63,8 @@ class VersionsTest {
         List<SyntaxDiagnostic> earlier = SpecificationParser.parse("t.dc", text("api 1.1"), API_1_2).diagnostics();
         assertEquals(List.of(SpecCodes.LATER_WORD), earlier.stream().map(SyntaxDiagnostic::code).toList());
         assertEquals(5, earlier.getFirst().span().line(), "at the word");
-        assertEquals("'process' is a word of api 1.2, and the uses line names api 1.1: name the version the text is"
-                + " written for, such as uses api 1.2", earlier.getFirst().message());
+        assertEquals("'process' is a keyword of api 1.2, and the uses line names api 1.1: name the version the "
+                + "specification is written for, such as uses api 1.2", earlier.getFirst().message());
         assertEquals(List.of(SpecCodes.LATER_WORD), codes(text("api 1")));
         // a text without the word is written for every minor that reads it
         assertEquals(List.of(), codes(text("api 1").replace("    process \"p\"\n", "")));
@@ -76,8 +76,8 @@ class VersionsTest {
         assertEquals(List.of(SpecCodes.UNKNOWN_VERSION), later.stream().map(SyntaxDiagnostic::code).toList());
         assertEquals(2, later.getFirst().span().line());
         assertEquals(8, later.getFirst().span().column(), "at the feature's entry on the line");
-        assertEquals("the language has api 1.2, which does not read api 1.3: a version reads a text of its major,"
-                + " written for its minor or an earlier one", later.getFirst().message());
+        assertEquals("the language has api 1.2, which does not parse api 1.3: a version parses a specification "
+                + "of its major, written for its minor or an earlier one", later.getFirst().message());
         // another major: the words are read, and no word of it is later than the version the line names
         assertEquals(List.of(SpecCodes.UNKNOWN_VERSION), codes(text("api 2")));
         // a feature of another kind is the check's to compare: the parser reads it by its kind

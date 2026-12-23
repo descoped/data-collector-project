@@ -171,7 +171,8 @@ class GateTest {
             waiting.thread.join(5_000);
             HostBlockedException refused = assertInstanceOf(HostBlockedException.class, waiting.failure.get());
             assertTrue(refused.getMessage().matches("The host host\\.test blocked dc \\(a cf-mitigated header\\): its"
-                    + " requests are not sent while the block holds, until \\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\dZ"),
+                    + " requests are not sent while the block is active, until "
+                    + "\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\dZ"),
                     refused::getMessage);
             long before = System.nanoTime();
             assertThrows(HostBlockedException.class, () -> limits.enter(URL));

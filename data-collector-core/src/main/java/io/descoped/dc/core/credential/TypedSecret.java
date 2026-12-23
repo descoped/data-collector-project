@@ -40,7 +40,7 @@ public final class TypedSecret implements SecretInput, AutoCloseable {
     public <R> R withSegment(long workspace, Use<R> action) throws IOException {
         Objects.requireNonNull(action, "action");
         if (workspace < 0 || workspace > Integer.MAX_VALUE) {
-            throw new IllegalArgumentException("A workspace of guarded memory holds 0 to " + Integer.MAX_VALUE
+            throw new IllegalArgumentException("A workspace of guarded memory can store 0 to " + Integer.MAX_VALUE
                     + " bytes");
         }
         Object[] given = new Object[1];

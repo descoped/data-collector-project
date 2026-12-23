@@ -26,10 +26,10 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class OpenApiPagingTest {
 
     private static final String SPEAKEASY = "Paged as the document's x-speakeasy-pagination declares.";
-    private static final String UNREAD = "The document's x-speakeasy-pagination is not one the reader reads: its"
-            + " paging is read by the names of the parameters.";
-    private static final String OFFSET = "The offset moves by the size of a page asked for";
-    private static final String GUESS = "The document does not say the number of the first page: 1 is a guess.";
+    private static final String UNREAD = "The document's x-speakeasy-pagination is not one the reader supports: its"
+            + " paging is derived from the names of the parameters.";
+    private static final String OFFSET = "The offset advances by the requested page size";
+    private static final String GUESS = "The document does not specify the number of the first page: 1 is a guess.";
 
     private static final ApiDocument PAGING = OpenApi.text("""
             openapi: 3.1.0
@@ -267,7 +267,7 @@ class OpenApiPagingTest {
         Resource single = resource("/single");
         assertEquals(new Paging.NoPaging(), single.paging());
         assertEquals(List.of("things"), single.items().split());
-        assertEquals("The document's x-ms-pageable declares that the answer is one page.",
+        assertEquals("The document's x-ms-pageable declares that the response is one page.",
                 single.notes().getFirst());
 
         // a next link that is no name declares nothing: the names find it

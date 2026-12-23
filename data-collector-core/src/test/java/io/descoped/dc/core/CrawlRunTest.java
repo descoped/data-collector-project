@@ -424,7 +424,7 @@ class CrawlRunTest {
                     within "/"
                     sitemaps from "/sitemap.xml\""""));
             assertEquals(RunStatus.FAILED, ending.status());
-            assertTrue(ending.causes().getFirst().contains("10 entries in a row that failed"), ending.causes()
+            assertTrue(ending.causes().getFirst().contains("10 consecutive entries that failed"), ending.causes()
                     ::toString);
             List<String> stream = stream(crawl);
             assertEquals(List.of("/ stored +document", "/e0 stored +document", "/e1 failed", "/e2 failed",
@@ -453,7 +453,7 @@ class CrawlRunTest {
             crawl.configure("data.collector.crawl.failures-in-a-row", "3");
             Ending failed = crawl.run(text);
             assertEquals(RunStatus.FAILED, failed.status());
-            assertTrue(failed.causes().getFirst().contains("3 entries in a row that failed"), failed.causes()
+            assertTrue(failed.causes().getFirst().contains("3 consecutive entries that failed"), failed.causes()
                     ::toString);
             assertEquals(16, crawl.messages("site").size(), "the first batch, the third failed entry not released");
             List<JsonNode> records = commits(crawl);
@@ -463,7 +463,7 @@ class CrawlRunTest {
             site().forgetRequests();
             Ending stillDown = crawl.run(text);
             assertEquals(RunStatus.FAILED, stillDown.status(), "the count goes on from the commit");
-            assertTrue(stillDown.causes().getFirst().contains("3 entries in a row that failed"), stillDown.causes()
+            assertTrue(stillDown.causes().getFirst().contains("3 consecutive entries that failed"), stillDown.causes()
                     ::toString);
             assertEquals(16, crawl.messages("site").size(), "nothing more written");
             assertEquals(2, commits(crawl).size());

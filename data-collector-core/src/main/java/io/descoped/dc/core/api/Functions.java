@@ -332,7 +332,7 @@ public final class Functions {
         }
         if (page == null) {
             // only a crawl and a walk read no page, and neither is a journey
-            throw new IllegalStateException("The journey " + function.id() + " ended on no page");
+            throw new IllegalStateException("The journey " + function.id() + " did not end on a page");
         }
         // a run that goes on after the hand-over: the job the hand-over left may have expired, which the first
         // request of the steps tells with a restart status; the journey then starts over, once
@@ -542,8 +542,8 @@ public final class Functions {
                 Object value = queries.value(query, frame.responseDocument(), frame.responseDocument(),
                         frame.variables());
                 if (value == null) {
-                    throw new RunFailedException(CARRY_MISSING + ": The feed '" + feed.id() + "' finds no value of"
-                            + " its carry " + carry.name() + " on the page its pass ends at");
+                    throw new RunFailedException(CARRY_MISSING + ": The feed '" + feed.id() + "' found no value for"
+                            + " its carry " + carry.name() + " on the last page of its pass");
                 }
                 if (ValueText.of(value).getBytes(StandardCharsets.UTF_8).length > MOST_CARRIED) {
                     throw new RunFailedException(CARRY_TOO_LONG + ": The carry " + carry.name() + " of the feed '"

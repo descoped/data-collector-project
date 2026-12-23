@@ -121,8 +121,7 @@ public final class RequestLineWriter {
             case Multipart(var parts) -> {
                 if (parts.isEmpty()) {
                     printing.report(PrintCodes.EMPTY_MULTIPART, at, BODY, "the multipart body of "
-                            + owner + " has no part; the text writes a multipart body"
-                            + " as its part lines");
+                            + owner + " has no part; a specification writes a multipart body as its part lines");
                 }
                 for (int i = 0; i < parts.size(); i++) {
                     lines.add(part(parts.get(i), field.part("parts").index(i)));
@@ -177,8 +176,7 @@ public final class RequestLineWriter {
         }
         if (nanos % NANOS_PER_MILLI != 0) {
             printing.report(PrintCodes.INEXACT_DURATION, field, name, what
-                    + " is " + every + ", which no unit of the language"
-                    + " (ms, s, m, h) gives in a whole number");
+                    + " is " + every + ", which no unit of the language (ms, s, m, h) expresses as a whole number");
             return duration(1, SECONDS);
         }
         long millis = nanos / NANOS_PER_MILLI;

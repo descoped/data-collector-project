@@ -62,7 +62,7 @@ public final class Frontier {
      */
     public Frontier(long most) {
         if (most < 1) {
-            throw new IllegalArgumentException("A frontier holds at least one entry");
+            throw new IllegalArgumentException("A frontier contains at least one entry");
         }
         this.most = most;
     }

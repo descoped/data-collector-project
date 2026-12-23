@@ -65,7 +65,7 @@ import java.util.Set;
  * compiled once, in the order a walk from the start function first reaches them; then the logins those functions
  * use, in the order of the model; then the specification's headers and parameters. What each part gives:
  * <ul>
- *   <li>a request: its URL, its headers and the value of a text or form body; the when query of each accept; its signer, against the providers of signers; its fetcher,
+ *   <li>a request: its URL, its headers and the value of a text or form body; the when query of each accept; its signer, against the signer providers; its fetcher,
  *       against the providers of fetchers, with its options and the credentials of the request;</li>
  *   <li>a login by requests: each request as a request function's (its URL, its headers, its body, its accepts
  *       and its signer), the query of each <code>next</code> and of its <code>expires</code>; then its headers and

@@ -94,12 +94,12 @@ final class TypingConnection implements AutoCloseable {
     static TypingConnection open(URI webSocket, String target, long deadline, Consumer<String> heard)
             throws IOException, InterruptedException {
         if (!target.matches("[A-Za-z0-9_-]+")) {
-            throw new FetchFailedException("The browser named its page with what is not a name");
+            throw new FetchFailedException("The browser returned an invalid id for its page");
         }
         URI page = URI.create("ws://" + webSocket.getRawAuthority() + PAGE_PATH + target);
         String host = webSocket.getHost();
         if (host == null || webSocket.getPort() < 0) {
-            throw new FetchFailedException("The browser named a WebSocket without a host and a port");
+            throw new FetchFailedException("The browser returned a WebSocket URL without a host and a port");
         }
         if (host.startsWith("[") && host.endsWith("]")) {
             host = host.substring(1, host.length() - 1);
@@ -124,7 +124,7 @@ final class TypingConnection implements AutoCloseable {
     // a failure of the connection, named by its class: a timeout, or what ended it
     private static FetchFailedException failed(IOException e) {
         return new FetchFailedException(e instanceof SocketTimeoutException
-                ? "The browser did not answer on the typing connection within the time of a step"
+                ? "The browser did not respond on the typing connection within the step timeout"
                 : "The typing connection to the browser failed: " + e.getClass().getName());
     }
 
@@ -278,7 +278,7 @@ final class TypingConnection implements AutoCloseable {
             }
             head.write(b);
             if (head.size() > MOST_HEADER) {
-                throw new FetchFailedException("The browser's answer to the typing connection is too long");
+                throw new FetchFailedException("The browser's response to the typing connection is too long");
             }
             byte[] read = head.toByteArray();
             int n = read.length;
@@ -289,7 +289,7 @@ final class TypingConnection implements AutoCloseable {
         String[] lines = head.toString(StandardCharsets.ISO_8859_1).split("\r\n");
         String[] status = lines[0].split(" ", 3);
         if (status.length < 2 || !status[0].startsWith("HTTP/1.1") || !"101".equals(status[1])) {
-            throw new FetchFailedException("The browser answered the typing connection with "
+            throw new FetchFailedException("The browser responded to the typing connection with "
                     + (status.length < 2 ? "no status" : status[1].replaceAll("\\D", "")));
         }
         String accept = null;
@@ -301,7 +301,8 @@ final class TypingConnection implements AutoCloseable {
             }
         }
         if (!expected(key).equals(accept)) {
-            throw new FetchFailedException("The browser's answer to the typing connection is not one of a WebSocket");
+            throw new FetchFailedException("The browser's response to the typing connection is not a WebSocket "
+                    + "response");
         }
     }
 
@@ -362,7 +363,7 @@ final class TypingConnection implements AutoCloseable {
                 }
             }
             if (length < 0 || length + message.size() > MOST_MESSAGE) {
-                throw new FetchFailedException("A message of the browser on the typing connection is too long");
+                throw new FetchFailedException("A browser message on the typing connection is too long");
             }
             byte[] payload = new byte[(int) length];
             for (int i = 0; i < payload.length; i++) {

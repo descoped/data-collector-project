@@ -90,7 +90,7 @@ final class Outlines {
         if (parameter.matches()) {
             if (!at.collection()) {
                 throw new ApiDocumentException("segment " + number + " of the resource " + path + " is a key of"
-                        + " what is not a collection");
+                        + " something that is not a collection");
             }
             parameters.add(parameter.group(1));
             return new At(at.type(), false, null, at.name(), false);
@@ -176,9 +176,9 @@ final class Outlines {
                 + "."));
         Version version = version(at, hierarchy);
         Tracking tracking = tracking(path, at, notes);
-        notes.add("$select is not set: without it a service gives all of " + at.type().name() + "'s structural"
+        notes.add("$select is not set: without it a service returns all of " + at.type().name() + "'s structural"
                 + " properties or a default set of them, as it chooses. Name what to store with $select.");
-        notes.add("The service chooses the size of a page; Prefer: odata.maxpagesize=n asks for one.");
+        notes.add("The service chooses the page size; Prefer: odata.maxpagesize=n requests one.");
         ItemShape items = new ItemShape(at.type().name(), List.of(VALUE), key(hierarchy), Found.DECLARED,
                 version.field(), version.found(), tracking.removed());
         Paging paging = new Paging.NextLink(List.of(v401 ? "@nextLink" : "@odata.nextLink"), Found.DECLARED);
@@ -220,8 +220,9 @@ final class Outlines {
         }
         if (at.set() != null && tracked(at.set())) {
             if (!v401) {
-                notes.add("Deletions: OData 4.0 gives a removed entity as an object whose @odata.context ends in"
-                        + " $deletedEntity and whose id is its entity-id, not its key: write how the key reads it.");
+                notes.add("Deletions: OData 4.0 returns a removed entity as an object whose @odata.context ends in"
+                        + " $deletedEntity and whose id is its entity-id, not its key: write how the key is read "
+                                + "from it.");
             }
             notes.add("Order: a delta has no order.");
             return new Tracking(new Changes.DeltaLink(deltaLink, TRACK_CHANGES, path, Found.DECLARED),
@@ -231,7 +232,7 @@ final class Outlines {
             notes.add("The service has a function delta bound to this collection: draft " + path + "/delta for"
                     + " its changes.");
         }
-        notes.add("Order: OData orders no page set without $orderby, which this draft does not set.");
+        notes.add("Order: OData does not order pages without $orderby, which this draft does not set.");
         return new Tracking(new Changes.NoChanges(), null);
     }
 

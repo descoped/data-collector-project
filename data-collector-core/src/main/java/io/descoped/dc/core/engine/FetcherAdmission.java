@@ -67,7 +67,7 @@ final class FetcherAdmission implements RequestAdmission {
         } catch (IllegalStateException _) {
             // the run left its hosts: a wait the fetcher did not stop in time asks after its fetch, and is let go
             throw new AdmissionRefusedException(AdmissionRefusedException.Reason.LATE, "A request to the host " + host
-                    + " is not let start: the run has ended");
+                    + " is not admitted: the run has ended");
         }
         if (pass == null) {
             throw new AdmissionRefusedException(AdmissionRefusedException.Reason.LATE, "A request to the host " + host
@@ -122,7 +122,7 @@ final class FetcherAdmission implements RequestAdmission {
                     added = BudgetReading.added(line, headers, () -> Doc.response(body,
                             DocumentKind.of(type, body)), queries);
                 } catch (RuntimeException e) {
-                    LOG.debug("The cost of an answer to a fetcher's own request could not be read ({}): it adds"
+                    LOG.debug("The cost of a response to a fetcher's own request could not be read ({}): it adds"
                             + " nothing", e.getClass().getSimpleName());
                 }
             }

@@ -521,7 +521,7 @@ The run then reads the page topic, `<topic>-pages`:
 - A page topic whose commit records belong to this crawl, with the same fingerprint, is resumed ([Resume](#resume)). A
   crawl whose last record says it ended starts nothing, and the run ends immediately.
 - A page topic of another crawl, or of this crawl with other values, fails the run
-  (`The topic holds another crawl than site, or this crawl with other values: give the run a new topic`). The values
+  (`The topic contains another crawl than site, or this crawl with other values: give the run a new topic`). The values
   form the crawl's [fingerprint](../glossary.md#fingerprint): its id, its URL, its `within` and `except` lines, its
   sitemaps, its `follow links`, its `keep`, its page limit (its `pages at most`, or the operator's
   `data.collector.crawl.max-pages` when it has none), its `robots allow` lines, its fetcher, its login, its

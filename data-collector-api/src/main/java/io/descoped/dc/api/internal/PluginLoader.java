@@ -54,8 +54,8 @@ public final class PluginLoader {
          * Checks the providers of the features of the language, dc's own and the plug-ins' so far.
          *
          * @param languages  the query languages
-         * @param functions  the providers of functions
-         * @param signers    the providers of signers
+         * @param functions  the function providers
+         * @param signers    the signer providers
          * @param fetchers   the providers of fetchers
          * @param connectors the providers of connectors
          * @throws IllegalStateException if they cannot be the features of one language
@@ -80,7 +80,7 @@ public final class PluginLoader {
     private static final String DC = "io.descoped.dc.";
     private static final String API = "io.descoped.dc.api";
 
-    // the store of host state the server has itself, which is no provider
+    // the host state store the server has itself, which is no provider
     private static final String LOCAL_STORE = "local";
     private static final String THE_JAR = "the jar ";
 
@@ -95,9 +95,9 @@ public final class PluginLoader {
     private static final Kind<QueryLanguage> LANGUAGE =
             new Kind<>(QueryLanguage.class, "query language", Namespace.FEATURE, QueryLanguage::name);
     private static final Kind<FunctionProvider> FUNCTIONS =
-            new Kind<>(FunctionProvider.class, "provider of functions", Namespace.FEATURE, FunctionProvider::name);
+            new Kind<>(FunctionProvider.class, "function provider", Namespace.FEATURE, FunctionProvider::name);
     private static final Kind<SignerProvider> SIGNERS =
-            new Kind<>(SignerProvider.class, "provider of signers", Namespace.FEATURE, SignerProvider::name);
+            new Kind<>(SignerProvider.class, "signer provider", Namespace.FEATURE, SignerProvider::name);
     private static final Kind<FetcherProvider> FETCHER =
             new Kind<>(FetcherProvider.class, "fetcher", Namespace.FEATURE, FetcherProvider::name);
     private static final Kind<ConnectorProvider> CONNECTOR =
@@ -105,11 +105,11 @@ public final class PluginLoader {
     private static final Kind<ContentStoreProvider> CONTENT_STORE = new Kind<>(ContentStoreProvider.class,
             "content store", Namespace.CONTENT_STORE, ContentStoreProvider::name);
     private static final Kind<HostStateStoreProvider> HOST_STATE_STORE = new Kind<>(HostStateStoreProvider.class,
-            "store of host state", Namespace.HOST_STATE_STORE, HostStateStoreProvider::name);
+            "host state store", Namespace.HOST_STATE_STORE, HostStateStoreProvider::name);
     private static final Kind<ProcessorProvider> PROCESSOR =
             new Kind<>(ProcessorProvider.class, "processor", Namespace.PROCESSOR, ProcessorProvider::name);
     private static final Kind<ApiDocumentReader> DOCUMENT_READER = new Kind<>(ApiDocumentReader.class,
-            "reader of API documents", Namespace.DOCUMENT_READER, ApiDocumentReader::name);
+            "API document reader", Namespace.DOCUMENT_READER, ApiDocumentReader::name);
     private static final Kind<EngineObserver> OBSERVER =
             new Kind<>(EngineObserver.class, "engine observer", null, null);
 
@@ -137,7 +137,7 @@ public final class PluginLoader {
         for (Namespace namespace : Namespace.values()) {
             taken.put(namespace, new HashMap<>());
         }
-        taken.get(Namespace.HOST_STATE_STORE).put(LOCAL_STORE, "dc's own store of host state");
+        taken.get(Namespace.HOST_STATE_STORE).put(LOCAL_STORE, "dc's own host state store");
         KINDS.forEach(this::own);
     }
 
@@ -218,14 +218,14 @@ public final class PluginLoader {
      */
     public Plugin add(String name, List<Path> jars) {
         if (jars.isEmpty()) {
-            throw refused(name, "holds no jar");
+            throw refused(name, "contains no jar");
         }
         ModuleLayer layer = layer(name, jars);
         List<String> gives = new ArrayList<>();
         KINDS.forEach(kind -> add(name, layer, kind, gives));
         if (gives.isEmpty()) {
-            throw refused(name, "gives dc no provider: its module says what it provides with `provides` in its"
-                    + " module-info, and a module dc has already is taken from dc");
+            throw refused(name, "contains no provider of the plug-in API: its module declares each with `provides` in"
+                    + " its module-info, and a module that dc already has is loaded from dc");
         }
         try {
             features.check(List.copyOf(languages), List.copyOf(functions), List.copyOf(signers),
@@ -234,7 +234,7 @@ public final class PluginLoader {
             // the check's own words, in names of providers and classes; never the cause
             throw refused(name, e.getMessage());
         } catch (RuntimeException | LinkageError e) {
-            throw refused(name, "a provider of a feature of the language failed with " + thrown(e));
+            throw refused(name, "a provider of a language feature failed with " + thrown(e));
         }
         return new Plugin(name, layer, gives);
     }
@@ -290,8 +290,8 @@ public final class PluginLoader {
         if (module.isAutomatic()) {
             if (module.provides().stream().anyMatch(provided -> KINDS.stream()
                     .anyMatch(kind -> kind.service().getName().equals(provided.service())))) {
-                throw refused(name, THE_JAR + jar.getFileName() + " gives dc a provider and has no"
-                        + " module-info: a plug-in is a named module, which says what it requires");
+                throw refused(name, THE_JAR + jar.getFileName() + " contains a provider of the plug-in API and has"
+                        + " no module-info: a plug-in is a named module, which declares what it requires");
             }
             return;
         }
@@ -300,7 +300,7 @@ public final class PluginLoader {
             if (required.startsWith(DC) && !required.equals(API)
                     && dc.configuration().findModule(required).isPresent()) {
                 throw refused(name, "the module " + module.name() + " requires " + required + ": a plug-in"
-                        + " requires no module of dc but " + API);
+                        + " requires no dc module but " + API);
             }
         }
     }
@@ -323,7 +323,7 @@ public final class PluginLoader {
                     given = kind.name().apply(made);
                 }
             } catch (ServiceConfigurationError | RuntimeException | LinkageError e) {
-                throw refused(name, "the " + kind.what() + " " + type + " cannot be made: it failed with "
+                throw refused(name, "the " + kind.what() + " " + type + " cannot be created: it failed with "
                         + thrown(e));
             }
             keep(made);
@@ -332,12 +332,12 @@ public final class PluginLoader {
                 continue;
             }
             if (given == null || given.isBlank()) {
-                throw refused(name, "the " + kind.what() + " " + type + " gives no name");
+                throw refused(name, "the " + kind.what() + " " + type + " returns no name");
             }
             String other = taken.get(kind.namespace())
                     .putIfAbsent(given, "the " + kind.what() + " of plug-in '" + name + "'");
             if (other != null) {
-                throw refused(name, "the " + kind.what() + " '" + given + "' has the name of " + other);
+                throw refused(name, "the " + kind.what() + " '" + given + "' has the same name as " + other);
             }
             if (made instanceof ProcessorProvider processor) {
                 checkProcessor(name, given, processor);
@@ -353,10 +353,10 @@ public final class PluginLoader {
         try {
             processor = provider.processorClass();
         } catch (RuntimeException | LinkageError e) {
-            throw refused(name, "the processor '" + given + "' gives no class: it failed with " + thrown(e));
+            throw refused(name, "the processor '" + given + "' returns no class: it failed with " + thrown(e));
         }
         if (processor == null) {
-            throw refused(name, "the processor '" + given + "' gives no class");
+            throw refused(name, "the processor '" + given + "' returns no class");
         }
         String packageName = processor.getPackageName();
         ModuleDescriptor module = processor.getModule().getDescriptor();
@@ -366,7 +366,7 @@ public final class PluginLoader {
                 || module.opens().stream()
                 .anyMatch(opened -> reaches(opened.source(), opened.targets(), packageName));
         if (!Modifier.isPublic(processor.getModifiers()) || !reached) {
-            throw refused(name, "dc cannot make the processor " + processor.getName() + ": the class must be"
+            throw refused(name, "dc cannot create the processor " + processor.getName() + ": the class must be"
                     + " public and its package exported or open to dc");
         }
     }

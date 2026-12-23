@@ -75,7 +75,7 @@ public class JsonTokenParser implements DocumentParserFeature {
                         index++;
                     }
                     if (token != com.fasterxml.jackson.core.JsonToken.END_ARRAY) {
-                        throw new QueryException("json-items gives each object of a JSON array: the element at index "
+                        throw new QueryException("json-items returns each object of a JSON array: the element at index "
                                 + index + " is " + kind(token));
                     }
                 }

@@ -44,7 +44,7 @@ public record Fetch(String fetcher, Map<String, FunctionArgument> options) {
                 throw new IllegalArgumentException("the name of an option of a fetcher is a name");
             }
             if (value instanceof Template template && template.hasPlaceholders()) {
-                throw new IllegalArgumentException("a text option of a fetcher is plain text: it holds no ${");
+                throw new IllegalArgumentException("a string option of a fetcher is a plain string: it contains no ${");
             }
         });
     }

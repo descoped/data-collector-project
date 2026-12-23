@@ -296,7 +296,7 @@ public final class JourneyRun implements StartRun {
             Session opened = call(thread, () -> {
                 Session made = fetcher.session(request);
                 if (made == null) {
-                    throw new RunFailedException("The fetcher " + browser.fetch().fetcher() + " gave no session");
+                    throw new RunFailedException("The fetcher " + browser.fetch().fetcher() + " returned no session");
                 }
                 held.session(made);
                 return made;
@@ -573,7 +573,7 @@ public final class JourneyRun implements StartRun {
                 && journey.id().equals(oauth.journey()));
         boolean types = browser.steps().stream().anyMatch(TypeSecret.class::isInstance);
         if ((login || types) && !named(configuration, ENCRYPTION_KEYS)) {
-            throw new RunFailedException(NOT_ENCRYPTED + ": The journey " + journey.id() + (login ? " gives a login"
+            throw new RunFailedException(NOT_ENCRYPTED + ": The journey " + journey.id() + (login ? " provides a login"
                     + " its session" : " types a secret") + ", and its topic is not encrypted: a run of it requires "
                     + ENCRYPTION_KEYS);
         }

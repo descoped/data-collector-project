@@ -26,7 +26,7 @@ import java.util.Set;
 public interface HostStateStoreProvider {
 
     /**
-     * The name dc chooses the provider by; unique among the providers of a store of host state.
+     * The name dc chooses the provider by; unique among the providers of a host state store.
      *
      * @return the name, not blank
      */

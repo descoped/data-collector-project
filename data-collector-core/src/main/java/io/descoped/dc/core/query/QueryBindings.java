@@ -38,7 +38,8 @@ public final class QueryBindings {
             }
             if (variables.get(variable) instanceof SecretText) {
                 throw new QueryException("The binding $" + name + " of the " + language.title()
-                        + " is the variable " + variable + ", which holds a secret: a secret goes only into a request");
+                        + " is the variable " + variable + ", which contains a secret: "
+                        + "a secret goes only into a request");
             }
             bound.add(new QueryBinding(name, variable, variables.get(variable)));
         });

@@ -23,8 +23,8 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * The features dc has: the core and api, then each query language and each provider of functions, each with its
- * version; a query language and a provider of functions never share a name.
+ * The features dc has: the core and api, then each query language and each function provider, each with its
+ * version; a query language and a function provider never share a name.
  */
 class LanguageFeaturesTest {
 
@@ -100,7 +100,7 @@ class LanguageFeaturesTest {
         FunctionProviders providers = FunctionProviders.of(List.of(provider("jq")));
         IllegalStateException refused = assertThrows(IllegalStateException.class,
                 () -> LanguageFeatures.of(languages, providers));
-        assertEquals("A query language and a function provider give the name 'jq': a feature has one name",
+        assertEquals("A query language and a function provider use the name 'jq': a feature has one name",
                 refused.getMessage());
     }
 

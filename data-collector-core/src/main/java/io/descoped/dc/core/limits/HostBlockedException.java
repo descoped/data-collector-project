@@ -31,11 +31,11 @@ public sealed class HostBlockedException extends RunFailedException permits Host
     public HostBlockedException(String host, String why, boolean last, Instant until) {
         String holds;
         if (last) {
-            holds = ", and it holds for the rest of the run";
+            holds = ", and it stays active for the rest of the run";
         } else {
             holds = until == null ? "" : ", until " + until.truncatedTo(ChronoUnit.SECONDS);
         }
-        super("The host " + host + " blocked dc (" + why + "): its requests are not sent while the block holds"
+        super("The host " + host + " blocked dc (" + why + "): its requests are not sent while the block is active"
                 + holds);
         this.host = host;
     }

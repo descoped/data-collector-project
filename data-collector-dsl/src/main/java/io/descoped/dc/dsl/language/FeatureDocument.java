@@ -29,9 +29,9 @@ import java.util.Map;
  *     <li>{@code reserved}: the words kept for a later version;</li>
  *     <li>{@code queries}, for a query language only: {@code gives}, {@code readsInput}, {@code takesBindings} and
  *     {@code splits};</li>
- *     <li>{@code functions}, for a provider of functions only: each with {@code name}, {@code meaning},
+ *     <li>{@code functions}, for a function provider only: each with {@code name}, {@code meaning},
  *     {@code arguments} ({@code name}, {@code type}, {@code meaning}) and {@code gives};</li>
- *     <li>{@code signers}, for a provider of signers only: each with {@code name}, {@code meaning},
+ *     <li>{@code signers}, for a signer provider only: each with {@code name}, {@code meaning},
  *     {@code arguments} ({@code name}, {@code type}, {@code meaning}) and {@code headers}, the names of the headers it
  *     adds;</li>
  *     <li>{@code options}, for a fetcher only: each with {@code name}, {@code type}, {@code meaning} and

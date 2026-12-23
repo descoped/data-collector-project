@@ -32,7 +32,7 @@ final class Sources {
                 """.formatted(version))));
     }
 
-    // a provider of functions of a name, with one function, version(), which gives the Java expression
+    // a function provider of a name, with one function, version(), which gives the Java expression
     static String functionSource(String packageName, String name, String gives, String constructor) {
         return """
                 package %s;
@@ -69,7 +69,7 @@ final class Sources {
                 """.formatted(packageName, constructor, name, gives);
     }
 
-    // a jar that gives the provider of functions of a name, from a package and module of that name
+    // a jar that gives the function provider of a name, from a package and module of that name
     static Path functions(Path jar, String module, String name) {
         return functions(jar, module, name, "\"" + name + "\"", "", "");
     }
@@ -158,7 +158,7 @@ final class Sources {
 
     /**
      * A plug-in that gives one provider of each kind but a query language and functions: a signer {@code mark}, a
-     * fetcher {@code canned}, a content store and a store of host state {@code probe}, each of which refuses to open
+     * fetcher {@code canned}, a content store and a host state store {@code probe}, each of which refuses to open
      * and says so, a processor {@code probe} and an engine observer.
      */
     static Path everyOtherKind(Path jar) {
@@ -240,7 +240,7 @@ final class Sources {
                     public String name() { return "probe"; }
 
                     public HostStateStore initialize(Map<String, String> configuration) {
-                        throw new IllegalStateException("the store of host state of the plug-in was opened");
+                        throw new IllegalStateException("the host state store of the plug-in was opened");
                     }
                 }
                 """);

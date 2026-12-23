@@ -134,8 +134,8 @@ public record PrintNotes(Map<Place, List<String>> lines) {
             Objects.requireNonNull(kind, "kind");
             boolean named = kind == Kind.PARAMETER || kind == Kind.LOGIN;
             if (named != (name != null) || (kind == Kind.AT) != (address != null)) {
-                throw new IllegalArgumentException("a name is given for a parameter and a login, an address for a"
-                        + " place of a function, and neither for another place");
+                throw new IllegalArgumentException("a name applies to a parameter and a login, an address to a"
+                        + " location in a function, and neither to another location");
             }
         }
 

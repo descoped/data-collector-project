@@ -128,7 +128,7 @@ DevTools Protocol connection.
   then polls the browser every tenth of a second whether the page matches it, and captures the page when it does.
 - **The time.** Everything happens within the time of one attempt, `data.collector.http.request-timeout`, less a tenth
   of it, but never more than a second less. A fetch that is not done by then fails with its reason, such as
-  `The page did not reach networkidle within the time of the attempt`. The slot is released however the page ended.
+  `The page did not reach networkidle within the attempt's timeout`. The slot is released however the page ended.
   Closing the connection discards the page, its requests and its cookies.
 - **A navigation is stopped.** When a script or a `meta refresh` navigates the page to another document, the navigation
   is not performed. The page is captured as it is, and the fetch reports `navigation: blocked`. A navigation that

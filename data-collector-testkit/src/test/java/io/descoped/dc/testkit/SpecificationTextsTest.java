@@ -53,7 +53,7 @@ class SpecificationTextsTest {
         String unnamed = SpecificationCaseTest.EVENTS.replace("kind=${kind}", "kind=${unknown}");
         AssertionFailedError refused = assertThrows(AssertionFailedError.class,
                 () -> SpecificationTexts.assertHeld("refused.dc", unnamed));
-        assertTrue(refused.getMessage().contains("does not pass dc's check"), refused::getMessage);
+        assertTrue(refused.getMessage().contains("fails dc's validation"), refused::getMessage);
     }
 
     @Test

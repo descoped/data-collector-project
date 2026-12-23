@@ -253,7 +253,7 @@ class ProbeEndpointTest {
         assertEquals("The body is not JSON", refused("?function=page", text()));
         assertTrue(refused("?function=page", "{\"specification\": 1}").contains("'specification'"));
         String other = refused("?function=page", "{\"specification\": \"x\", \"response\": {\"s3cr3t\": 1}}");
-        assertTrue(other.contains("reads no field"), other);
+        assertTrue(other.contains("accepts no field"), other);
         assertFalse(other.contains("s3cr3t"), other);
         assertEquals(400, client.get(PROBE).response().statusCode(), "a probe is a POST");
         assertEquals(List.of(), source.lines());

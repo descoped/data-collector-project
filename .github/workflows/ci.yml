@@ -229,7 +229,7 @@ jobs:
 
       - uses: ./.github/actions/restore-build
 
-      # PostgreSQL 18, for the store of host state postgres (data-collector-limits-postgres), whose tests skip without
+      # PostgreSQL 18, for the host state store postgres (data-collector-limits-postgres), whose tests skip without
       # DC_LIMITS_POSTGRES_HOST. The password is made for each run and is this job's throwaway database's, not a
       # secret.
       - name: PostgreSQL

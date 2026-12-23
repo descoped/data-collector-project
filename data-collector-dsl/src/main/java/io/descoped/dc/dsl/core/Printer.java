@@ -293,7 +293,7 @@ public final class Printer {
      */
     public static <T> T required(T part, String what) {
         if (part == null) {
-            throw new IllegalArgumentException("the tree lacks " + what + ": only a tree without mistakes is printed");
+            throw new IllegalArgumentException("the tree lacks " + what + ": only a tree without errors is printed");
         }
         return part;
     }

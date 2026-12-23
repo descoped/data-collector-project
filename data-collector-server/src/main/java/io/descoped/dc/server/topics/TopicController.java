@@ -235,7 +235,7 @@ public class TopicController implements Controller {
         }
         UUID id = id(given);
         if (id == null) {
-            JsonAnswers.message(exchange, StatusCodes.BAD_REQUEST, "The id of a message is a UUIDv7");
+            JsonAnswers.message(exchange, StatusCodes.BAD_REQUEST, "A message id is a UUIDv7");
             return;
         }
         int most;
@@ -261,7 +261,8 @@ public class TopicController implements Controller {
         });
         byte[] bytes = content.get();
         if (bytes == null) {
-            JsonAnswers.message(exchange, StatusCodes.NOT_FOUND, "The topic has no such message with such a content");
+            JsonAnswers.message(exchange, StatusCodes.NOT_FOUND, "The topic has no message with that id and content "
+                    + "key");
             return;
         }
         exchange.setStatusCode(StatusCodes.OK);
@@ -288,7 +289,7 @@ public class TopicController implements Controller {
         if (given != null) {
             after = id(given);
             if (after == null) {
-                throw new IllegalArgumentException("after is the id of a message, a UUIDv7");
+                throw new IllegalArgumentException("after is a message id, a UUIDv7");
             }
         }
         String since = parameter(exchange, "since");

@@ -751,7 +751,7 @@ public abstract class ContentStoreContract {
                 assertNotNull(last);
                 assertEquals("1", last.position());
                 assertEquals(last.id(), received.id());
-                assertNotNull(last.id(), "a kept position has an id");
+                assertNotNull(last.id(), "a stored position has an id");
                 assertEquals(Set.of(ENTRY, DOCUMENT, MANIFEST), Set.copyOf(last.keys()), "the documents and the manifest, in the order the provider reads them");
                 if (!encrypts()) {
                     assertArrayEquals(bytes("an entry"), last.get(ENTRY));
@@ -872,7 +872,7 @@ public abstract class ContentStoreContract {
             store.addPaginationDocument(TOPIC, "4", null, null, "commit", bytes("four"), null);
             List<String> read = new ArrayList<>();
             if (!keepsContent()) {
-                refused(IllegalStateException.class, "a topic of a store that keeps no content",
+                refused(IllegalStateException.class, "a topic of a store that stores no content",
                         () -> store.read(PAGES, "3", (position, contents) -> read.add(position)));
                 return;
             }
@@ -924,7 +924,7 @@ public abstract class ContentStoreContract {
                 read.add(described(message, DOCUMENT));
             }));
             assertEquals(List.of("2 two true"), read, "the last message, its content and its manifest decrypted");
-            assertNotNull(ids.getFirst(), "a kept message has an id");
+            assertNotNull(ids.getFirst(), "a stored message has an id");
 
             store.bufferDocument(TOPIC, "3", DOCUMENT, bytes("three"), request());
             store.publish(TOPIC, "3");
@@ -969,7 +969,7 @@ public abstract class ContentStoreContract {
             if (!keepsContent()) {
                 UUID from = TimeOrderedIds.generate();
                 UUID to = TimeOrderedIds.generate();
-                refused(IllegalStateException.class, "a topic of a store that keeps no content",
+                refused(IllegalStateException.class, "a topic of a store that stores no content",
                         () -> store.read(TOPIC, from, to, message -> read.add(message.position())));
                 assertEquals(List.of(), read);
                 return;
@@ -1067,9 +1067,9 @@ public abstract class ContentStoreContract {
             };
             assertTrue(store.read(TOPIC, null, 10, each), "a topic with no message is at its end");
             refused(IllegalArgumentException.class, "no message asked for", () -> store.read(TOPIC, null, 0, each));
-            refused(IllegalArgumentException.class, "an id that is no time-ordered one",
+            refused(IllegalArgumentException.class, "an id that is not time-ordered",
                     () -> store.read(TOPIC, UUID.randomUUID(), 1, each));
-            refused(IllegalArgumentException.class, "a name that is no topic",
+            refused(IllegalArgumentException.class, "a name that is not a topic name",
                     () -> store.read(notTopics().getFirst(), null, 1, each));
 
             for (String position : List.of("1", "2", "3", "4", "5")) {
@@ -1078,7 +1078,7 @@ public abstract class ContentStoreContract {
             store.publish(TOPIC, "1", "2", "3", "4", "5");
 
             if (!keepsContent()) {
-                assertTrue(store.read(TOPIC, null, 1, each), "nothing is kept, so the end is reached");
+                assertTrue(store.read(TOPIC, null, 1, each), "nothing is stored, so the end is reached");
                 assertEquals(List.of(), read);
                 return;
             }

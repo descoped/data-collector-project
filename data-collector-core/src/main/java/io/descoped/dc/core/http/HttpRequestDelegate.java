@@ -196,9 +196,9 @@ public class HttpRequestDelegate implements Request {
                     try {
                         httpRequestBuilder.header(entry.getKey(), value);
                     } catch (IllegalArgumentException _) {
-                        throw new IllegalArgumentException("The header " + entry.getKey() + " cannot be sent: its"
-                                + " name is not allowed, or its value holds a control character (a line break, say)"
-                                + " or a character above U+00FF");
+                        throw new IllegalArgumentException("The header " + entry.getKey() + " cannot be sent: its name"
+                                + " is not allowed, or its value contains a control character (such as a line break) or"
+                                + " a character above U+00FF");
                     }
                 }
             }

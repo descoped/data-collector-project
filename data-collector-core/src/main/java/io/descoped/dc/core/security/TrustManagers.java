@@ -48,7 +48,7 @@ final class TrustManagers {
             }
             Collection<? extends Certificate> certificates = parse(trustCertificates);
             if (certificates.isEmpty()) {
-                throw new IllegalStateException("The bundle's trust certificates hold no certificate");
+                throw new IllegalStateException("The bundle's trust certificates contain no certificate");
             }
             for (Certificate certificate : certificates) {
                 anchors.setCertificateEntry("bundle-" + n++, certificate);

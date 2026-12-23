@@ -204,7 +204,7 @@ public final class ConnectorReader {
             };
             if (amount > Long.MAX_VALUE / per) {
                 reading.report(ModelCodes.OUT_OF_RANGE, duration.span(), what + " is a duration longer than the"
-                        + " model holds");
+                        + " model can hold");
                 return Duration.ZERO;
             }
             return "ms".equals(duration.unit()) ? Duration.ofMillis(amount) : Duration.ofSeconds(amount * per);

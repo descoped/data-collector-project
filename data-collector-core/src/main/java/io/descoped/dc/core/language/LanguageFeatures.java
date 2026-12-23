@@ -28,7 +28,7 @@ import java.util.concurrent.atomic.AtomicReference;
 
 /**
  * The features of the language dc has, each with its version: the core and the domains, which dc builds in, every
- * query language a provider gives, every provider of functions, every provider of signers, every fetcher and every
+ * query language a provider gives, every function provider, every signer provider, every fetcher and every
  * connector a provider gives, and the one {@link Language} of them all, which dc reads a text in ({@link #language()}). A specification's
  * {@code uses} line is checked against them. A name that two providers of different kinds both give is refused, as
  * two providers of one kind are, and so is any feature the language refuses: a name or a word another feature has.
@@ -105,8 +105,8 @@ public final class LanguageFeatures {
      * providers of a plug-in with dc's own before it installs them.
      *
      * @param languages the query languages
-     * @param functions the providers of functions
-     * @param signers   the providers of signers
+     * @param functions the function providers
+     * @param signers   the signer providers
      * @param fetchers  the providers of fetchers
      * @param connectors the providers of connectors
      * @throws IllegalStateException if a provider is refused, two providers give one name, or the features cannot be
@@ -124,9 +124,9 @@ public final class LanguageFeatures {
      * The features of the given providers.
      *
      * @param languages the query languages
-     * @param functions the providers of functions
+     * @param functions the function providers
      * @return the features
-     * @throws IllegalStateException if a query language and a provider of functions give one name
+     * @throws IllegalStateException if a query language and a function provider give one name
      */
     static LanguageFeatures of(QueryLanguages languages, FunctionProviders functions) {
         return of(languages, functions, SignerProviders.of(List.of()), FetcherProviders.of(List.of()),
@@ -150,8 +150,8 @@ public final class LanguageFeatures {
      * The features of the given providers.
      *
      * @param languages the query languages
-     * @param functions the providers of functions
-     * @param signers   the providers of signers
+     * @param functions the function providers
+     * @param signers   the signer providers
      * @param fetchers  the providers of fetchers
      * @param connectors the providers of connectors
      * @return the features
@@ -170,7 +170,7 @@ public final class LanguageFeatures {
         for (FunctionProviders.Described provider : functions.described()) {
             String name = provider.name();
             if (byName.containsKey(name)) {
-                throw new IllegalStateException("A query language and a function provider give the name '" + name
+                throw new IllegalStateException("A query language and a function provider use the name '" + name
                         + "': a feature has one name");
             }
             byName.put(name, ProvidedFeatures.functions(name, provider.version(), provider.meaning(),
@@ -179,7 +179,7 @@ public final class LanguageFeatures {
         for (SignerProviders.Described provider : signers.described()) {
             String name = provider.name();
             if (byName.containsKey(name)) {
-                throw new IllegalStateException("A signer provider and a query language or a function provider give"
+                throw new IllegalStateException("A signer provider and a query language or a function provider use"
                         + " the name '" + name + "': a feature has one name");
             }
             byName.put(name, ProvidedFeatures.signers(name, provider.version(), provider.meaning(),
@@ -188,8 +188,8 @@ public final class LanguageFeatures {
         for (FetcherProviders.Described provider : fetchers.described()) {
             String name = provider.name();
             if (byName.containsKey(name)) {
-                throw new IllegalStateException("A fetcher provider and a query language or a provider of functions"
-                        + " or of signers give the name '" + name + "': a feature has one name");
+                throw new IllegalStateException("A fetcher provider and a query language, a function provider"
+                        + " or a signer provider use the name '" + name + "': a feature has one name");
             }
             byName.put(name, ProvidedFeatures.fetcher(name, provider.version(), provider.meaning(),
                     provider.options()));
@@ -197,8 +197,9 @@ public final class LanguageFeatures {
         for (ConnectorProviders.Described provider : connectors.described()) {
             String name = provider.name();
             if (byName.containsKey(name)) {
-                throw new IllegalStateException("A connector provider and a query language or a provider of functions,"
-                        + " of signers or of a fetcher give the name '" + name + "': a feature has one name");
+                throw new IllegalStateException("A connector provider and a query language, a function provider,"
+                        + " a signer provider or a fetcher provider"
+                        + " use the name '" + name + "': a feature has one name");
             }
             byName.put(name, ProvidedFeatures.connector(name, provider.version(), provider.title(),
                     provider.meaning(), provider.grammar()));
@@ -209,8 +210,8 @@ public final class LanguageFeatures {
     /**
      * The features, in a fixed order: the core, {@code api} and {@code auth} first, in the order of
      * {@code BuiltIn.LANGUAGE}, then the query languages sorted by name, as {@link QueryLanguages#names()} gives
-     * them, then the providers of functions sorted by name, as {@link FunctionProviders#providers()} gives them, then
-     * the providers of signers sorted by name, then the fetchers sorted by name, then the connectors sorted by name.
+     * them, then the function providers sorted by name, as {@link FunctionProviders#providers()} gives them, then
+     * the signer providers sorted by name, then the fetchers sorted by name, then the connectors sorted by name.
      * The order does not hang on the order
      * the providers are found in.
      *
@@ -267,12 +268,12 @@ public final class LanguageFeatures {
 
     /**
      * Why a name a text uses as a feature of a kind is not one it may use, for a message: it is a feature of another
-     * kind ({@code sign is a provider of functions, not a query language}); or it is of that kind and the uses line does
+     * kind ({@code sign is a function provider, not a query language}); or it is of that kind and the uses line does
      * not name it, with the hint to name it in the version dc has; or dc has no feature of that kind by the name, with
      * those it has.
      *
      * @param name the name, as the text uses it
-     * @param kind the kind the text uses it as: a query language, a provider of functions or of signers, or a fetcher
+     * @param kind the kind the text uses it as: a query language, a function or signer provider, or a fetcher
      * @return the reason, a sentence that starts with the name
      */
     public String whyNot(String name, Feature.Kind kind) {
@@ -294,8 +295,8 @@ public final class LanguageFeatures {
             case CORE -> "the core";
             case DOMAIN -> "a domain of the language";
             case QUERY_LANGUAGE -> "a query language";
-            case FUNCTIONS -> "a provider of functions";
-            case SIGNERS -> "a provider of signers";
+            case FUNCTIONS -> "a function provider";
+            case SIGNERS -> "a signer provider";
             case FETCHER -> "a fetcher";
             case CONNECTOR -> "a connector";
         };

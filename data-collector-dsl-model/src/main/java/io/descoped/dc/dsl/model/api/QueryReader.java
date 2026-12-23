@@ -98,12 +98,12 @@ public final class QueryReader {
             case BodyTerm _ -> "'body' reads the response";
             case JsonItemsTerm _ -> "'json-items' reads the response";
             case XmlItemsTerm _ -> "'xml-items' reads the response";
-            case NameTerm name -> "'" + Reading.shown(name.name().text()) + "' gives the value of that name";
-            case LiteralTerm _ -> "a whole number or a boolean gives itself";
+            case NameTerm name -> "'" + Reading.shown(name.name().text()) + "' returns the value of that name";
+            case LiteralTerm _ -> "a whole number or a boolean returns itself";
             case LanguageTerm _ -> null;
         };
         if (what != null) {
-            reading.report(ModelCodes.MISPLACED_TERM, term.span(), what + " and takes no input, so it cannot stand"
+            reading.report(ModelCodes.MISPLACED_TERM, term.span(), what + " and takes no input, so it cannot appear"
                     + " after '|'");
         }
     }

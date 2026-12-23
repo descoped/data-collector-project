@@ -118,7 +118,7 @@ public final class FeatureDocuments {
     }
 
     /**
-     * The documents of a provider of functions.
+     * The documents of a function provider.
      *
      * @param provider the provider
      * @return its documents, in {@link #DIRECTORY}
@@ -128,7 +128,7 @@ public final class FeatureDocuments {
     }
 
     /**
-     * The documents of a provider of signers.
+     * The documents of a signer provider.
      *
      * @param provider the provider
      * @return its documents, in {@link #DIRECTORY}
@@ -304,7 +304,8 @@ public final class FeatureDocuments {
     private Language language() {
         String taken = DC_FEATURES.get(feature.name());
         if (taken != null && !taken.equals(provider)) {
-            return fail(feature.use() + " has the name of a feature every server of dc has (" + feature.name() + ", by "
+            return fail(feature.use() + " has the name of a built-in feature of every dc server ("
+                    + feature.name() + ", by "
                     + taken + "): a server would refuse to load it");
         }
         List<Feature> features = new ArrayList<>(BuiltIn.LANGUAGE.features());
@@ -312,7 +313,7 @@ public final class FeatureDocuments {
         try {
             return new Language(features);
         } catch (IllegalArgumentException e) {
-            return fail(feature.use() + " cannot stand beside dc's features: " + e.getMessage());
+            return fail(feature.use() + " cannot be loaded alongside dc's features: " + e.getMessage());
         }
     }
 }

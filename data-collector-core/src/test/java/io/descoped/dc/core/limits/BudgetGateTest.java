@@ -99,7 +99,7 @@ class BudgetGateTest {
             ok(post);
             HostBudgetSpentException huge = assertThrows(HostBudgetSpentException.class,
                     () -> limits.enter("https://host.test/huge", "GET"));
-            assertTrue(huge.getMessage().contains("costs more units than the budget holds"), huge::getMessage);
+            assertTrue(huge.getMessage().contains("costs more units than the budget has"), huge::getMessage);
         }
     }
 
@@ -131,7 +131,7 @@ class BudgetGateTest {
                     "status 429 with Retry-After"));
             pass.close();
             HostBudgetSpentException held = assertThrows(HostBudgetSpentException.class, () -> limits.enter(URL));
-            assertTrue(held.getMessage().contains("its quota, which a Retry-After told, is spent"),
+            assertTrue(held.getMessage().contains("its quota, which a Retry-After reported, is spent"),
                     held::getMessage);
             assertEquals(List.of(), events.limits, "no cut");
             assertEquals(List.of(), events.paused, "no pause");

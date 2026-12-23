@@ -227,7 +227,7 @@ class OAuthBoundTest {
 
             assertEquals(RunStatus.FAILED, ending.status());
             String causes = ending.causes().toString();
-            assertTrue(causes.contains("holds a used refresh token"), causes);
+            assertTrue(causes.contains("contains a used refresh token"), causes);
             assertTrue(causes.contains("the new access token is not used"), causes);
             assertEquals(List.of(), engineCase.source().requests());
             String trace = CommonUtils.captureStackTrace(ending.failure());
@@ -709,7 +709,7 @@ class OAuthBoundTest {
             Ending ending = engineCase.run(fapiSpecification());
 
             assertEquals(RunStatus.FAILED, ending.status());
-            assertTrue(ending.causes().toString().contains("FAPI 2.0 takes TLS 1.2 or 1.3"),
+            assertTrue(ending.causes().toString().contains("FAPI 2.0 accepts TLS 1.2 or 1.3"),
                     ending.causes()::toString);
             assertEquals(List.of(), tokenRequests());
         }
@@ -735,7 +735,7 @@ class OAuthBoundTest {
 
                     assertEquals(RunStatus.FAILED, ending.status(), metadata::toString);
                     String causes = ending.causes().toString();
-                    assertTrue(causes.contains("FAPI 2.0 allows") || causes.contains("does not take DPoP with ES256"),
+                    assertTrue(causes.contains("FAPI 2.0 allows") || causes.contains("does not accept DPoP with ES256"),
                             causes);
                     assertEquals(List.of(), tokenRequests(), metadata::toString);
                 }

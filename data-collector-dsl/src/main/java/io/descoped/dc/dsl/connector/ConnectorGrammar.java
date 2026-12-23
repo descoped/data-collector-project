@@ -144,7 +144,7 @@ final class ConnectorGrammar implements Grammar {
             String expected = slot.role() + " " + after();
             return switch (slot.kind()) {
                 case "name" -> p.name(expected + " (a name)");
-                case "data-name" -> p.stringOrName(expected + " (a name, or a string of plain text)");
+                case "data-name" -> p.stringOrName(expected + " (a name, or a plain string)");
                 case "string" -> p.string(expected + " (a string)");
                 case "number" -> p.number(expected + " (a whole number)");
                 case "duration" -> p.expect(Kind.DURATION, expected + " (a duration, such as 15s)").value();

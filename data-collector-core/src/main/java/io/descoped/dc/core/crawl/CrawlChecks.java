@@ -78,7 +78,7 @@ public final class CrawlChecks {
         if (model.functions().size() > 1 && !besideItsJourney(crawl)) {
             error(CrawlCodes.NOT_ALONE, at, null, "The crawl " + crawl.id() + " is not the only function of its"
                     + " specification: a crawl owns the order of its topic, so a specification with a crawl has no"
-                    + " other function but a journey, its start, that only gives the crawl's login its session");
+                    + " other function but a journey, its start, that only provides the crawl's login session");
         }
         secret(crawl.url(), at, "url", "the URL" + of);
         List<Scope.Line> lines = new ArrayList<>();
@@ -131,7 +131,7 @@ public final class CrawlChecks {
             String kind = crawl.keep().get(k);
             if (!KINDS.contains(kind)) {
                 error(CrawlCodes.UNKNOWN_KIND, at.part("keep").index(k), null, "The kind " + kind + " is not a kind"
-                        + " of document dc tells: " + String.join(", ", Arrays.stream(DocumentKind.values())
+                        + " of document dc detects: " + String.join(", ", Arrays.stream(DocumentKind.values())
                         .map(DocumentKind::label).toList()));
             }
         }
@@ -153,7 +153,7 @@ public final class CrawlChecks {
             Integer first = canonical == null ? null : seen.putIfAbsent(canonical, k);
             if (first != null) {
                 error(CrawlCodes.DUPLICATE_SITEMAP, place, null, "The sitemap " + (k + 1) + of + " is the sitemap "
-                        + (first + 1) + " written another way: each is read once");
+                        + (first + 1) + " written differently: each is read once");
             } else if (canonical == null) {
                 error(CrawlCodes.OUT_OF_SCOPE, place, null, "The sitemap " + (k + 1) + of + " is no http or"
                         + " https URL a crawl can read");

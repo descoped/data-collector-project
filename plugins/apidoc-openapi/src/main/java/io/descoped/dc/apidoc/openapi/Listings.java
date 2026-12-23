@@ -96,7 +96,7 @@ final class Listings {
         }
         Pagings.Paged paged = Pagings.of(document, operation);
         Shape shape = shape(operation, paged.split()).orElseThrow(() -> Refusals.refused(Refusals.RESOURCE,
-                operation.at(), "the answer of GET " + shown + " holds no list a draft could take"));
+                operation.at(), "the response of GET " + shown + " contains no list a draft could use"));
         String name = name(path);
         String item = Words.singular(name);
         List<String> notes = new ArrayList<>(shape.notes());
@@ -154,7 +154,7 @@ final class Listings {
         if (first == null) {
             return Optional.empty();
         }
-        List<String> notes = arrays.size() == 1 ? List.of() : List.of("The answer holds more lists: "
+        List<String> notes = arrays.size() == 1 ? List.of() : List.of("The response contains several lists: "
                 + Words.listed(arrays.subList(1, arrays.size())) + ". The draft takes the first, " + arrays.getFirst()
                 + ".");
         return Optional.of(item(first, List.of(arrays.getFirst()), firstAt, notes));
@@ -229,18 +229,19 @@ final class Listings {
         List<Parameter> query = operation.query();
         Optional<String> sort = query.stream().map(Parameter::name)
                 .filter(parameter -> Words.word(parameter) && SORTS.contains(Words.normal(parameter))).findFirst();
-        notes.add("Order: the document does not say the order of the listing" + sort.map(parameter -> " without "
-                + parameter).orElse("") + ", nor whether its paging holds while " + name + " change.");
+        notes.add("Order: the document does not specify the order of the listing" + sort.map(parameter -> " without "
+                + parameter).orElse("") + ", nor whether its paging stays consistent while " + name + " change.");
         List<String> filters = query.stream().filter(parameter -> Words.word(parameter.name())
                         && !SORTS.contains(Words.normal(parameter.name())) && !values(parameter).isEmpty()
                         && SHAPES.stream().noneMatch(Words.normal(parameter.name())::contains))
                 .map(Parameter::name).toList();
-        notes.add(filters.isEmpty() ? "Completeness: the document does not say whether a listing gives every " + item
-                + "." : "Completeness: the document does not say which " + name + " a listing gives without "
+        notes.add(filters.isEmpty() ? "Completeness: the document does not specify whether a listing returns every "
+                + item
+                + "." : "Completeness: the document does not specify which " + name + " a listing returns without "
                 + Words.listed(filters) + ".");
-        notes.add("Deletions: the document does not say how a deleted " + item + " shows, if at all.");
+        notes.add("Deletions: the document does not specify how a deleted " + item + " appears, if at all.");
         if (operation.answer().tooMany()) {
-            notes.add("Limits: the document declares a 429 answer, and no limit or cost: write the source's.");
+            notes.add("Limits: the document declares a 429 response, and no limit or cost: write the source's.");
         }
         return notes;
     }

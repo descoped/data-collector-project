@@ -200,7 +200,7 @@ final class FunctionShape {
             }
         }
         if (walk.restart() != null) {
-            restart("The journey " + id + " starts over ", walk.restart(), at.part("restart"));
+            restart("The journey " + id + " restarts ", walk.restart(), at.part("restart"));
         }
     }
 
@@ -323,7 +323,7 @@ final class FunctionShape {
         }
         carry(feed, at);
         if (feed.restart() != null) {
-            restart("The feed " + feed.id() + " starts a pass over ", feed.restart(), at.part("restart"));
+            restart("The feed " + feed.id() + " restarts a pass ", feed.restart(), at.part("restart"));
         }
     }
 
@@ -340,8 +340,8 @@ final class FunctionShape {
                         + ", which is not a refusal: a source refuses with a 4xx or a 5xx");
             } else if (RESTART_RESERVED.contains(status)) {
                 findings.error(ModelCheckCodes.RESTART_STATUS, at, "statuses", of + "when status " + status
-                        + ", which dc answers itself: a 401 runs the login again, and a 429 or a 503 makes the host's"
-                        + " limiter wait and ask again");
+                        + ", which dc handles itself: a 401 runs the login again, and a 429 or a 503 makes the host's"
+                        + " limiter wait and retry");
             }
             if (!seen.add(status)) {
                 findings.error(ModelCheckCodes.RESTART_STATUS, at, "statuses", of + "when status " + status
@@ -386,14 +386,13 @@ final class FunctionShape {
             formatter = DateTimeFormatter.ofPattern(started.patternOrDefault(), Locale.ROOT);
         } catch (IllegalArgumentException _) {
             findings.error(ModelCheckCodes.CARRY_PATTERN, line, "pattern", "The feed " + feed.id() + " carries "
-                    + name + " as a time in the pattern '" + started.patternOrDefault() + "', which Java cannot"
-                    + " read");
+                    + name + " as a time in the pattern '" + started.patternOrDefault() + "', which Java cannot parse");
             return;
         }
         if (zone != null && !oneWidth(formatter.withZone(zone))) {
             findings.error(ModelCheckCodes.CARRY_PATTERN, line, "pattern", "The feed " + feed.id() + " carries "
-                    + name + " as a time in the pattern '" + started.patternOrDefault() + "', whose text varies in"
-                    + " width, so its values do not compare as text: write each field with a fixed width (uuuu,"
+                    + name + " as a time in the pattern '" + started.patternOrDefault() + "', whose output varies in"
+                    + " width, so its values do not compare as strings: write each field with a fixed width (uuuu,"
                     + " MM, dd, HH, mm, ss, xxx), never the name of a month or a day");
         }
     }
@@ -489,14 +488,14 @@ final class FunctionShape {
             for (String parameter : taken) {
                 if (!call.arguments().containsKey(parameter)) {
                     findings.error(ModelCheckCodes.MISSING_ARGUMENT, at, ARGUMENTS, "The call of " + call.target()
-                            + " does not give its parameter " + parameter + ": a function sees only what its call"
-                            + " gives it and the parameters of the specification");
+                            + " does not pass its parameter " + parameter + ": a function sees only what its call"
+                            + " passes it and the parameters of the specification");
                 }
             }
             for (String argument : call.arguments().keySet()) {
                 if (!taken.contains(argument)) {
                     findings.error(ModelCheckCodes.UNKNOWN_ARGUMENT, at, ARGUMENTS, "The call of " + call.target()
-                            + " gives " + argument + ", which the function does not take: it takes "
+                            + " passes " + argument + ", which the function does not take: it takes "
                             + (taken.isEmpty() ? "no parameter" : String.join(", ", taken)));
                 }
             }

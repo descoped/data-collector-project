@@ -141,7 +141,7 @@ public final class HeapCanary {
         try {
             entries.add(Path.of(main.getProtectionDomain().getCodeSource().getLocation().toURI()).toString());
         } catch (java.net.URISyntaxException e) {
-            throw new IllegalStateException("The subject's class has no place on the disk", e);
+            throw new IllegalStateException("The subject's class has no location on disk", e);
         }
         for (String property : List.of("jdk.module.path", "java.class.path")) {
             String value = System.getProperty(property);

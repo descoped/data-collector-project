@@ -308,8 +308,8 @@ class HostLimiterTest {
 
             assertEquals(RunStatus.FAILED, ending.status());
             assertTrue(ending.causes().stream().anyMatch(cause -> cause.startsWith("HostBlockedException: The host"
-                    + " source.test blocked dc (a cf-mitigated header): its requests are not sent while the block"
-                    + " holds")), ending.causes()::toString);
+                    + " source.test blocked dc (a cf-mitigated header): its requests are not sent while the block "
+                    + "is active")), ending.causes()::toString);
             assertRunFailure(ending);
             assertFalse(ending.causes().toString().contains("/docs/"), "no URL in why");
             Instant challenge = documentRequests(engineCase, "/docs/4").getFirst().at();
@@ -340,7 +340,7 @@ class HostLimiterTest {
             assertEquals(RunStatus.FAILED, ending.status());
             assertEquals(List.of("GET /items", "GET /items", "GET /items", "GET /items"), engineCase.source().lines());
             assertTrue(ending.causes().getFirst().startsWith("IllegalStateException: No response received. The retry"
-                    + " budget of the host is spent, or it blocked dc, so the request is not tried again: "
+                    + " budget of the host is spent, or it blocked dc, so the request is not retried: "
                     + "https://source.test/items"), ending.causes()::toString);
             assertTrue(ending.causes().stream().anyMatch(cause -> cause.startsWith("HttpErrorException: ")
                     && cause.contains("[500]")), ending.causes()::toString);
@@ -363,7 +363,7 @@ class HostLimiterTest {
 
             assertEquals(RunStatus.FAILED, ending.status());
             assertTrue(ending.causes().stream().anyMatch(cause -> cause.startsWith("HostBlockedException: The host"
-                    + " source.test blocked dc (HTML to a request that accepts only JSON or XML)")),
+                    + " source.test blocked dc (HTML in response to a request that accepts only JSON or XML)")),
                     ending.causes()::toString);
         }
     }
@@ -384,7 +384,7 @@ class HostLimiterTest {
 
             assertEquals(RunStatus.FAILED, ending.status());
             assertTrue(ending.causes().stream().anyMatch(cause -> cause.startsWith("HostBlockedException: The host"
-                    + " source.test blocked dc (HTML to a request that accepts only JSON or XML)")),
+                    + " source.test blocked dc (HTML in response to a request that accepts only JSON or XML)")),
                     ending.causes()::toString);
         }
     }
@@ -579,8 +579,8 @@ class HostLimiterTest {
 
             assertEquals(RunStatus.FAILED, ofA.status());
             assertTrue(ofA.causes().stream().anyMatch(cause -> cause.equals("HostBlockedException: The host"
-                    + " source.test blocked dc (a cf-mitigated header): its requests are not sent while the block"
-                    + " holds, and it holds for the rest of the run")), ofA.causes()::toString);
+                    + " source.test blocked dc (a cf-mitigated header): its requests are not sent while the block "
+                    + "is active, and it stays active for the rest of the run")), ofA.causes()::toString);
             assertTrue(documentRequests(engineCase, "/a/docs/").size() < 400, "the long run ended early");
             assertEquals(RunStatus.COMPLETED, ofB.status(), ofB.causes()::toString);
             assertEquals(positions(10), engineCase.positions("block-b"));

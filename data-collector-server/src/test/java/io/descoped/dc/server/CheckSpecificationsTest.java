@@ -71,7 +71,7 @@ class CheckSpecificationsTest {
         assertEquals(1, run.lines().size(), run::toString);
         // the feature on the uses line, at its place
         assertTrue(run.lines().getFirst().startsWith(WRONG + ": ERROR spec.unknown-feature (specification)"
-                + " (uses[sign]) at " + WRONG + ":2:15: The feature sign is not one dc has: it has api 1, "),
+                + " (uses[sign]) at " + WRONG + ":2:15: The feature sign is not a feature dc has: it has api 1, "),
                 run::toString);
         assertEquals("", run.err());
     }

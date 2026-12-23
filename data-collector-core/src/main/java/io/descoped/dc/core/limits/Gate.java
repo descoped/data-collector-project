@@ -44,12 +44,12 @@ import java.util.random.RandomGenerator;
  * the host: each of its attempts there fails at once, while other runs, and runs that start later, probe the host
  * after the cool-down.
  * <p>
- * <b>What it keeps.</b> A gate made for a host a store of host state keeps something of starts where that left off
+ * <b>What it keeps.</b> A gate made for a host a host state store keeps something of starts where that left off
  * (its {@link Learned}); a block kept still holds. The gate hands what its controller learned to the registry that
  * writes it ({@link #toKeep}), under its lock, and the registry writes it outside that lock, one write of a gate at a
  * time ({@link #writing()}), in the order they were taken.
  * <p>
- * <b>Its share.</b> When instances of dc share a store of host state, this instance holds a lease on the host's budget
+ * <b>Its share.</b> When instances of dc share a host state store, this instance holds a lease on the host's budget
  * ({@link Leases}), and its {@link Share} is a cap of the host at the gate, as the caps of its runs are: the lower at
  * once and the longer spacing. A share of no part holds every attempt until a renewal grants one; the safe share of an
  * instance whose store cannot be reached is one at once ({@link #fallback}). At each renewal the gate reports what it
@@ -77,7 +77,7 @@ final class Gate {
     private final ReentrantLock writing = new ReentrantLock();
     private static final long SECOND = Duration.ofSeconds(1).toNanos();
     // what holds an attempt back when only its allotment does
-    private static final String SHARED = "its share of the budgets the instances of dc share";
+    private static final String SHARED = "its share of the budgets the dc instances share";
     // the longest single wait of an attempt, in milliseconds: a hundred years, which it looks again after
     private static final long LONGEST_WAIT_MILLIS = Duration.ofDays(36_500).toMillis();
     private static final long LONGEST_WAIT_NANOS = LONGEST_WAIT_MILLIS * 1_000_000L;
@@ -910,7 +910,7 @@ final class Gate {
                         new Block(stored.count(), clocks.nanosOf(stored.until()), why));
                 if (adopted.adopted()) {
                     writtenBlocks = Math.max(writtenBlocks, stored.count());
-                    blockWhy = stored.reason() + ", met by another instance";
+                    blockWhy = stored.reason() + ", received by another instance";
                     apply(adopted.decision(), blockWhy, now, null, false, tell);
                 }
             } else if (controller.blocked(now) && controller.learned().blocks() <= writtenBlocks) {
@@ -1325,7 +1325,7 @@ final class Gate {
     // what is spent, in words: the budget that holds an attempt back, or the source's quota a Retry-After told
     private static String spent(Spending.Key by) {
         if (by == null) {
-            return "its quota, which a Retry-After told,";
+            return "its quota, which a Retry-After reported,";
         }
         return "its budget per " + by.window().toString().substring(2).toLowerCase(java.util.Locale.ROOT)
                 + (by.fixed() ? " fixed" : "");

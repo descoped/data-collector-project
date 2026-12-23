@@ -405,7 +405,7 @@ final class ModelEngine {
         } catch (RuntimeException e) {
             discard(answer.get());
             if (control.isStopped()) {
-                throw new RunFailedException("probe.timeout: The source gave no answer within "
+                throw new RunFailedException("probe.timeout: The source did not respond within "
                         + within.toSeconds() + " seconds");
             }
             throw e;
@@ -468,7 +468,7 @@ final class ModelEngine {
                     parameters.put(name, values.value(value, parameters, "parameters[" + name + "]"));
                 } catch (RuntimeException e) {
                     throw new EvaluationException("The default of the specification's parameter '" + name
-                            + "' could not be had", e);
+                            + "' could not be evaluated", e);
                 }
             }
         });

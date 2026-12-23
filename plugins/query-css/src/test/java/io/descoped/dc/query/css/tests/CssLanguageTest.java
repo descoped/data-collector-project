@@ -124,7 +124,7 @@ class CssLanguageTest {
         Object page = page();
         UnsupportedOperationException failure = assertThrows(UnsupportedOperationException.class,
                 () -> attribute.split(page, NONE));
-        assertEquals("A CSS query that gives an attribute splits nothing: split by the selector alone",
+        assertEquals("A CSS query that returns an attribute cannot split: split by the selector alone",
                 failure.getMessage());
     }
 

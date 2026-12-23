@@ -407,7 +407,7 @@ $ curl -s -X POST "$DC/specifications/dry-run?function=site" \
         "fate": "out-of-scope"
       }
     ],
-    "robots": "robots.txt is not read in a dry run: a run reads it first, fetches no URL it disallows, and gives a link to one the fate disallowed"
+    "robots": "robots.txt is not read in a dry run: a run reads it first, fetches no URL it disallows, and assigns a link to such a URL the fate disallowed"
   },
   "limits": {
     "host": "www.example.com",
@@ -466,7 +466,7 @@ overrides `robots.txt`. The Acme crawl with the line above, on the stack of `jus
 nothing and failed. The first line of the `failure-cause` of its report, without the name of the exception in front:
 
 ```text
-The robots allow 1 of the crawl site is for the host www.example.com, which the operator does not list in data.collector.crawl.robots-override-hosts: a text alone never overrides robots.txt
+The robots allow 1 of the crawl site is for the host www.example.com, which the operator does not list in data.collector.crawl.robots-override-hosts: a specification alone never overrides robots.txt
 ```
 
 With the line `data.collector.crawl.robots-override-hosts=www.example.com` in
@@ -750,7 +750,7 @@ stopped, each once. A third run sent nothing: a crawl that has ended does nothin
 
 A run resumes only the same crawl, by its [fingerprint](../glossary.md#fingerprint): the crawl's id and its values, as
 the parameters filled them in. A changed crawl on an old topic fails before it sends anything, and its log shows
-`The topic holds another crawl than site, or this crawl with other values: give the run a new topic`.
+`The topic contains another crawl than site, or this crawl with other values: give the run a new topic`.
 [Resume](../language/crawl.md#resume) has the rule.
 
 ### When a run fails

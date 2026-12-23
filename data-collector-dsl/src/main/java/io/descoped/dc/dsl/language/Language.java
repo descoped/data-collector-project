@@ -12,7 +12,7 @@ import java.util.regex.Pattern;
 /**
  * The features whose words the parser reads, looked up by where a word stands. The language of the built-in
  * features is {@code BuiltIn.LANGUAGE} in the root of this module; an application that has more features (query
- * languages, providers of functions or of signers, fetchers) builds a language of all of them and gives it to the
+ * languages, function and signer providers, fetchers) builds a language of all of them and gives it to the
  * parser.
  * Each word has one owner: no feature defines a word of the core or of another feature, and no feature is named as a
  * word of another, which the constructor checks. A connector's own words are the exception: they are scoped to its own
@@ -32,7 +32,7 @@ public final class Language {
     public static final String QUERY = "query";
 
     /**
-     * Where the name of a provider of signers stands, after {@code signed by}.
+     * Where the name of a signer provider stands, after {@code signed by}.
      */
     public static final String SIGNER = "signer";
 
@@ -109,22 +109,22 @@ public final class Language {
                 }
                 Feature owner = ownerOfWord.putIfAbsent(word.word(), feature);
                 if (owner != null && owner != feature) {
-                    throw new IllegalArgumentException("the word " + word.word() + " of " + feature.name()
-                            + " is a word of " + owner.name());
+                    throw new IllegalArgumentException("the keyword " + word.word() + " of " + feature.name()
+                            + " is a keyword of " + owner.name());
                 }
                 if (reserved.contains(word.word())) {
-                    throw new IllegalArgumentException("the word " + word.word() + " of " + feature.name()
-                            + " is kept for later");
+                    throw new IllegalArgumentException("the keyword " + word.word() + " of " + feature.name()
+                            + " is reserved");
                 }
                 if (!blocks.containsKey(word.in()) && !PLACES.contains(word.in())) {
-                    throw new IllegalArgumentException("the word " + word.word() + " stands in " + word.in()
+                    throw new IllegalArgumentException("the keyword " + word.word() + " appears in " + word.in()
                             + ", which no feature defines");
                 }
                 Feature blockOwner = blockOwners.get(word.in());
                 if (blockOwner != null && blockOwner != feature && blockOwner.kind() != Feature.Kind.CORE
                         && !feature.buildsOn().contains(blockOwner.name())) {
-                    throw new IllegalArgumentException("the word " + word.word() + " of " + feature.name()
-                            + " stands in " + word.in() + ", a block of " + blockOwner.name() + ", which "
+                    throw new IllegalArgumentException("the keyword " + word.word() + " of " + feature.name()
+                            + " appears in " + word.in() + ", a block of " + blockOwner.name() + ", which "
                             + feature.name() + " does not build on");
                 }
                 index(word, feature);
@@ -133,7 +133,7 @@ public final class Language {
         for (Feature feature : this.features) {
             Feature owner = ownerOfWord.get(feature.name());
             if (owner != null && owner != feature) {
-                throw new IllegalArgumentException("the name of the feature " + feature.name() + " is a word of "
+                throw new IllegalArgumentException("the name of the feature " + feature.name() + " is a keyword of "
                         + owner.name());
             }
         }
@@ -143,7 +143,7 @@ public final class Language {
                 Feature owner = ownerOfWord.get(word.word());
                 if (owner == null || !owner.name().equals(taken.owner()) || !feature.buildsOn().contains(owner.name())) {
                     throw new IllegalArgumentException("the block " + word.in() + " of " + feature.name() + " takes "
-                            + word.word() + ", which is not a word of " + taken.owner() + " or of a feature "
+                            + word.word() + ", which is not a keyword of " + taken.owner() + " or of a feature "
                             + feature.name() + " builds on");
                 }
                 if (blockOwners.get(word.in()) != feature) {
@@ -202,7 +202,7 @@ public final class Language {
     private void connector(Feature feature) {
         String name = feature.name();
         if (!feature.buildsOn().contains(API) || !NAME.matcher(name).matches() || !feature.reserved().isEmpty()) {
-            throw refused(feature, "builds on api, has a name of the language and keeps no word for later");
+            throw refused(feature, "builds on api, has a name of the language and reserves no keyword");
         }
         if (feature.blocks().isEmpty() || !feature.blocks().getFirst().name().equals(name)) {
             throw refused(feature, "has the block of its function first, named as the connector");
@@ -221,25 +221,25 @@ public final class Language {
         Set<String> codes = new LinkedHashSet<>();
         for (DiagnosticCode code : feature.codes()) {
             if (!code.code().startsWith(name + ".")) {
-                throw refused(feature, "gives codes of its own, " + name + ".<words>, not " + code.code());
+                throw refused(feature, "declares its own codes, " + name + ".<words>, not " + code.code());
             }
             codes.add(code.code());
         }
         for (Word word : feature.words()) {
             if (word.in().equals(CoreFeature.SPECIFICATION)) {
                 if (!word.word().equals(name) || word != feature.words().getFirst()) {
-                    throw refused(feature, "has one word in the specification, its name, which dc makes");
+                    throw refused(feature, "has one keyword in the specification, its name, which dc creates");
                 }
                 continue;
             }
             if (blockOwners.get(word.in()) != feature) {
-                throw refused(feature, "has its words in its own blocks, and " + word.word() + " stands in "
+                throw refused(feature, "has its keywords in its own blocks, and " + word.word() + " appears in "
                         + word.in());
             }
             for (String code : word.codes()) {
                 if (!codes.contains(code) && !code.startsWith("syntax.") && !code.startsWith("spec.")
                         && !code.startsWith("connector.")) {
-                    throw refused(feature, "names its own codes and dc's for its words, and " + word.word()
+                    throw refused(feature, "names its own codes and dc's for its keywords, and " + word.word()
                             + " names " + code);
                 }
             }
@@ -251,7 +251,7 @@ public final class Language {
         }
         for (Feature.Taken taken : feature.takes()) {
             if (!taken.owner().equals(AUTH) || !taken.word().word().equals(AUTH) || !taken.word().in().equals(name)) {
-                throw refused(feature, "takes no word but auth's login line, into the block of its function");
+                throw refused(feature, "takes no keyword but auth's login line, into the block of its function");
             }
         }
         for (String block : opens.keySet()) {
@@ -285,7 +285,7 @@ public final class Language {
                                 + " login");
                     }
                     if (slot == null || !NAME.matcher(slot).matches() || !slots.add(slot)) {
-                        throw refused(feature, "names every slot of a word once, and " + word.word() + " has a slot "
+                        throw refused(feature, "names every slot of a keyword once, and " + word.word() + " has a slot "
                                 + (slot == null ? "without a name" : "named " + slot + " twice or not as a name"));
                     }
                 }
@@ -341,7 +341,7 @@ public final class Language {
                     Feature owner = blockOwners.get(block);
                     if (!top || i != parts.size() - 1 || owner != feature || block.equals(feature.name())) {
                         throw refused(feature, "opens a block of its own, but its function's, as the last part of a"
-                                + " word, in " + word.word());
+                                + " keyword, in " + word.word());
                     }
                 }
             }
@@ -382,7 +382,7 @@ public final class Language {
     // a word where it stands, and its owner
     private void index(Word word, Feature owner) {
         if (words.computeIfAbsent(word.in(), in -> new LinkedHashMap<>()).put(word.word(), word) != null) {
-            throw new IllegalArgumentException("the word " + word.word() + " stands twice in " + word.in());
+            throw new IllegalArgumentException("the keyword " + word.word() + " appears twice in " + word.in());
         }
         owners.put(word, owner);
     }

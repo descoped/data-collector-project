@@ -95,7 +95,7 @@ public final class DraftSpecification {
         try {
             found = readers.get();
         } catch (ServiceConfigurationError e) {
-            err.println("a reader cannot be loaded: " + e.getClass().getName());
+            err.println("an API document reader cannot be loaded: " + e.getClass().getName());
             return CheckSpecifications.WRONG_CALL;
         }
         ApiDocumentReader reader = reader(call, bytes, found, err);
@@ -153,13 +153,14 @@ public final class DraftSpecification {
                     return reader;
                 }
             }
-            err.println("no reader is named " + shown(call.reader()) + "; the readers are " + names);
+            err.println("no API document reader is named " + shown(call.reader()) + "; the readers are " + names);
             return null;
         }
         List<ApiDocumentReader> reading = SpecificationDrafting.reading(readers, bytes);
         if (reading.size() != 1) {
-            err.println(call.document() + ": " + (reading.isEmpty() ? "no reader knows the document" : "more than"
-                    + " one reader knows the document") + "; name one with --reader, of " + names
+            err.println(call.document() + ": " + (reading.isEmpty() ? "no API document reader recognizes the "
+                    + "document" : "more than"
+                    + " one API document reader recognizes the document") + "; name one with --reader, of " + names
                     + (readers.isEmpty() ? " (a reader is a plug-in: add one to the plug-ins' folder)" : ""));
             return null;
         }

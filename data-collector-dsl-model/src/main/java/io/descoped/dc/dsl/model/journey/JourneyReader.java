@@ -122,7 +122,8 @@ public final class JourneyReader {
         }
         if (restartLine != null) {
             reading.report(ModelCodes.JOURNEY_MIXED, restartLine, "the journey '" + Reading.shown(id) + "' has a"
-                    + " restart line, which a journey by requests has: a journey in a browser starts each run anew");
+                    + " restart line, which a journey by requests has: a journey in a browser restarts from the "
+                    + "beginning in each run");
         }
         if (fetch == null) {
             reading.report(SyntaxCodes.MISSING, journey.name().span(), "the journey '" + Reading.shown(id) + "' has"

@@ -100,10 +100,10 @@ describe('dc client: format and draft', () => {
   })
 
   it('sends no query parameter to list the resources, and throws the message of a refusal', async () => {
-    reply({ message: 'No reader knows the document' }, 400)
+    reply({ message: 'No API document reader recognizes the document' }, 400)
     await expect(dc.draftSpec('tok', { document: 'x', resources: [] })).rejects.toMatchObject({
       status: 400,
-      message: 'No reader knows the document',
+      message: 'No API document reader recognizes the document',
     })
     expect(sent[0]?.query).toEqual([])
   })

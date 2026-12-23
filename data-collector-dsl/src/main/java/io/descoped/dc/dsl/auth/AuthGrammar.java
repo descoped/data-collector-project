@@ -34,7 +34,7 @@ import java.util.Locale;
 final class AuthGrammar implements Grammar {
 
     /** How a message names the block of a request of a login. */
-    public static final String THE_LOGIN_REQUEST = "the request of the login";
+    public static final String THE_LOGIN_REQUEST = "the login's request";
 
     private final Parser p;
     private final ApiGrammar api;
@@ -123,7 +123,7 @@ final class AuthGrammar implements Grammar {
                 switch (line) {
                     case RequestLine requestLine -> lines.add(requestLine);
                     case AuthStep step -> steps.add(step);
-                    default -> throw new IllegalStateException("not a line of a request of a login: " + line);
+                    default -> throw new IllegalStateException("not a line of a login request: " + line);
                 }
             });
             Leading close = p.closeBlock(sink);
@@ -307,7 +307,7 @@ final class AuthGrammar implements Grammar {
         return p.statement((sink, first) -> {
             p.expectWord(AuthFeature.FAPI, "after 'profile'");
             if (!p.is(Kind.NUMBER) || ((IntegerLiteral) p.peek().value()).value() != AuthFeature.FAPI_VERSION) {
-                throw p.fail("2, the version of FAPI dc has, after 'fapi'");
+                throw p.fail("2, the version of FAPI dc supports, after 'fapi'");
             }
             p.advance();
             return new Profile(p.span(first), sink.trivia(), AuthFeature.FAPI, AuthFeature.FAPI_VERSION);

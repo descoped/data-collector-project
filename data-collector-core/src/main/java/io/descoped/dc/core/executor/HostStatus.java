@@ -19,7 +19,7 @@ import java.util.List;
  *                      ({@code data.collector.limits.blocks-per-run}): every request of theirs to it fails at once
  * @param ceiling       the most requests at once a block left, until it rises again
  *                      ({@code data.collector.limits.forget}), or {@code null} for none
- * @param stored        whether this is what the store of host state keeps of a host the limiter has no gate for in
+ * @param stored        whether this is what the host state store keeps of a host the limiter has no gate for in
  *                      memory: nothing in flight, no task
  * @param share         this instance's share of the host's requests at once, when instances of dc share a store of
  *                      host state: {@code 0} while it holds no part, {@code null} when it holds the whole (or only
@@ -28,7 +28,7 @@ import java.util.List;
  *                      for a host only stored)
  * @param fallback      whether this instance could not renew its lease and holds the safe share, one at once
  * @param budgets       the budgets of units the tasks on the host declare now ({@code budget n per window})
- * @param sharing       how the host's budgets are shared when the store of host state is shared by instances of dc,
+ * @param sharing       how the host's budgets are shared when the host state store is shared by instances of dc,
  *                      or {@code null} when it is not (then this instance holds each budget whole)
  */
 public record HostStatus(String host, int limit, int inFlight, int waiting, long spacingMillis, long pauseMillis,
@@ -81,7 +81,7 @@ public record HostStatus(String host, int limit, int inFlight, int waiting, long
     }
 
     /**
-     * What a shared store of host state keeps of one budget's window, read without changing it.
+     * What a shared host state store keeps of one budget's window, read without changing it.
      *
      * @param counted       the units every instance spent that count in the window, before the allotments
      * @param ended         the units of allotments whose lease ended: the next renewal of any instance counts them as
@@ -95,7 +95,7 @@ public record HostStatus(String host, int limit, int inFlight, int waiting, long
     }
 
     /**
-     * How the budgets of a host are shared through a shared store of host state.
+     * How the budgets of a host are shared through a shared host state store.
      *
      * @param egress the egress of this instance ({@code data.collector.limits.egress}), or empty for none
      * @param read   {@code true} when the store was read for the host and each budget's {@link Budget#store()} is what

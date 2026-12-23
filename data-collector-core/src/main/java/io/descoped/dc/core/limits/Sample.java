@@ -42,7 +42,8 @@ public record Sample(long sentAtNanos, long firstByteNanos, Outcome outcome, Opt
         Objects.requireNonNull(outcome, "outcome");
         Objects.requireNonNull(retryAfter, "retryAfter");
         if (firstByteNanos - sentAtNanos < 0) {
-            throw new IllegalArgumentException("The first byte of an answer cannot come before its attempt was sent");
+            throw new IllegalArgumentException("The first byte of a response cannot arrive before"
+                    + " its attempt was sent");
         }
         if (inFlightWhenSent < 1) {
             throw new IllegalArgumentException("An attempt in flight counts itself: at least 1, not " + inFlightWhenSent);

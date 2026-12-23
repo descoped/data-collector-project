@@ -269,7 +269,7 @@ public final class WalkLoop implements StartRun {
         try {
             walk = provider.walk(connector);
         } catch (RuntimeException e) {
-            throw new IllegalStateException("The connector provider '" + connector.feature() + "' failed to give"
+            throw new IllegalStateException("The connector provider '" + connector.feature() + "' failed to create"
                     + " the walk of " + connector.id() + " with " + e.getClass().getName(), e);
         }
         RuntimeException failure = walk(walk);
@@ -282,7 +282,7 @@ public final class WalkLoop implements StartRun {
             failure = stopped;
         }
         if (failure instanceof LimitReached) {
-            LOG.info("The walk of {} reached the task's limit of entries: its pass goes on in the next run",
+            LOG.info("The walk of {} reached the task's limit of entries: its pass resumes in the next run",
                     connector.id());
             return null;
         }
@@ -299,7 +299,7 @@ public final class WalkLoop implements StartRun {
         }
         if (finished.get() < expected.get()) {
             throw ConnectorRefusedException.of(ConnectorCodes.OPEN_SLOT, "The walk of " + connector.id()
-                    + " ended with " + (expected.get() - finished.get()) + " places of the stream not done");
+                    + " ended with " + (expected.get() - finished.get()) + " stream slots not done");
         }
         if (!batch.isEmpty()) {
             // the places asked for after the walk's last commit go in a walk record of their own, so a run that goes
@@ -389,7 +389,7 @@ public final class WalkLoop implements StartRun {
         }
         ObjectNode summary = state.summary(key);
         if (!key.equals(last.key()) || summary == null || !KIND.equals(summary.path("kind").asText())) {
-            throw new RunFailedException("The topic holds another walk than that of " + connector.id()
+            throw new RunFailedException("The topic contains another walk than that of " + connector.id()
                     + ", or another mode: give the run a new topic");
         }
         replay(summary);
@@ -452,7 +452,7 @@ public final class WalkLoop implements StartRun {
         writer.readPages(after, to, message -> {
             RecordPosition at = RecordPosition.parse(message.position());
             if (at == null || !key.equals(at.key())) {
-                throw new RunFailedException("The page topic holds a record of another walk than that of "
+                throw new RunFailedException("The page topic contains a record of another walk than that of "
                         + connector.id() + ": give the run a new topic");
             }
             if (RecordPosition.CHECKPOINT.equals(at.kind())) {
@@ -618,11 +618,11 @@ public final class WalkLoop implements StartRun {
             String login = ask.login() == null ? connector.login() : ask.login();
             if (ask.login() != null && !logins.contains(ask.login())) {
                 throw stopWith(ConnectorRefusedException.of(ConnectorCodes.LOGIN, THE_CONNECTOR + connector.id()
-                        + " asks with a login its block does not name"));
+                        + " sends a request with a login its block does not name"));
             }
             if (!sender.connectorMayGo(login, ask.url())) {
                 throw stopWith(ConnectorRefusedException.of(ConnectorCodes.ORIGIN, THE_CONNECTOR + connector.id()
-                        + " asks for a URL its login may not go to: with the block's login, a path after the source's"
+                        + " requests a URL its login may not go to: with the block's login, a path after the source's"
                         + " URL, the source's origin or one the login lists; with another login of the block, only"
                         + " one that login lists"));
             }
@@ -752,7 +752,7 @@ public final class WalkLoop implements StartRun {
         }
 
         private StreamSlot expectAt(String position) {
-            onWalker("asks for a place in the stream");
+            onWalker("requests a stream slot");
             control.check();
             ConnectorRefusedException.requirePosition(connector.id(), position, maxPositionBytes);
             String hash = TopicState.hash(position);
@@ -762,7 +762,7 @@ public final class WalkLoop implements StartRun {
             }
             if (batch.size() >= ConnectorRefusedException.MOST_IN_BATCH) {
                 throw ConnectorRefusedException.of(ConnectorCodes.BATCH, THE_CONNECTOR + connector.id()
-                        + " asks for more than " + ConnectorRefusedException.MOST_IN_BATCH + " places in a batch:"
+                        + " requests more than " + ConnectorRefusedException.MOST_IN_BATCH + " slots in a batch:"
                         + " it commits too seldom");
             }
             // a place an earlier run of the pass wrote is asked for again and not written: no entry of the limit
@@ -860,14 +860,14 @@ public final class WalkLoop implements StartRun {
             }
             if (code == null || !codes.contains(code)) {
                 throw stopWith(ConnectorRefusedException.of(ConnectorCodes.UNKNOWN_CODE, THE_CONNECTOR
-                        + connector.id() + " restarts a part with a code its words do not declare: the provider is"
+                        + connector.id() + " restarts a part with a code its keywords do not declare: the provider is"
                         + " broken"));
             }
             // the positions the part wrote in the pass are asked for again as repeats, which store nothing
             ObjectNode restart = restarts.addObject();
             restart.put("part", part);
             restart.put("code", code);
-            LOG.info("The source of {} started the part {} over ({})", connector.id(), part, code);
+            LOG.info("The source of {} restarted the part {} ({})", connector.id(), part, code);
         }
 
         @Override
@@ -971,7 +971,7 @@ public final class WalkLoop implements StartRun {
 
         private void open(String contentKey) {
             if (done.get()) {
-                throw madeByDc(new IllegalStateException("The place of the stream is done: nothing more is stored there"));
+                throw madeByDc(new IllegalStateException("The stream slot is done: nothing more is stored in it"));
             }
             requireNotStopped();
             try {
@@ -983,8 +983,8 @@ public final class WalkLoop implements StartRun {
 
         private WalkAnswer own(Answer answer) {
             if (!(answer instanceof WalkAnswer own) || own.loop() != WalkLoop.this) {
-                throw madeByDc(new IllegalArgumentException(THE_CONNECTOR + connector.id() + " stores an answer dc did not"
-                        + " give its walk"));
+                throw madeByDc(new IllegalArgumentException(THE_CONNECTOR + connector.id() + " stores a response dc did"
+                        + " not return to its walk"));
             }
             return own;
         }
@@ -1031,7 +1031,7 @@ public final class WalkLoop implements StartRun {
 
         private void check(String contentKey, Answer answer) {
             if (done.get()) {
-                throw madeByDc(new IllegalStateException("The place of the stream is done: nothing more is stored there"));
+                throw madeByDc(new IllegalStateException("The stream slot is done: nothing more is stored in it"));
             }
             requireNotStopped();
             try {
@@ -1040,8 +1040,8 @@ public final class WalkLoop implements StartRun {
                 throw stopWith(e);
             }
             if (answer != null && (!(answer instanceof WalkAnswer own) || own.loop() != WalkLoop.this)) {
-                throw madeByDc(new IllegalArgumentException(THE_CONNECTOR + connector.id() + " stores an answer dc did not"
-                        + " give its walk"));
+                throw madeByDc(new IllegalArgumentException(THE_CONNECTOR + connector.id() + " stores a response dc did"
+                        + " not return to its walk"));
             }
         }
     }
@@ -1233,8 +1233,8 @@ public final class WalkLoop implements StartRun {
         @Override
         public void fork(Work work) {
             if (Thread.currentThread() != owner || closed) {
-                throw madeByDc(new IllegalStateException("A group of work is forked into by the thread that made it, until it"
-                        + " is closed"));
+                throw madeByDc(new IllegalStateException("Only the thread that created a group of work forks into it,"
+                        + " and only until it is closed"));
             }
             requireNotStopped();
             control.check();
@@ -1268,7 +1268,7 @@ public final class WalkLoop implements StartRun {
         @Override
         public void join() throws InterruptedException {
             if (Thread.currentThread() != owner) {
-                throw madeByDc(new IllegalStateException("A group of work is joined by the thread that made it"));
+                throw madeByDc(new IllegalStateException("Only the thread that created a group of work joins it"));
             }
             group.join();
         }

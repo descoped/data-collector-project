@@ -172,8 +172,8 @@ public final class CssLanguage implements QueryLanguage {
         @Override
         public List<?> split(Object document, List<QueryBinding> bindings) {
             if (attribute != null) {
-                throw new UnsupportedOperationException("A CSS query that gives an attribute splits nothing: split by the"
-                        + " selector alone");
+                throw new UnsupportedOperationException("A CSS query that returns an attribute cannot split: split by"
+                        + " the selector alone");
             }
             return ((Element) document).select(selector).stream().map(Element::clone).toList();
         }

@@ -87,8 +87,7 @@ public final class Printing {
             for (String line : lines) {
                 if (!commentable(line)) {
                     report(PrintCodes.NOTE_LINE, null, "notes", "a note at " + shown(place.toString())
-                            + " has a line end or another character that does not show; a note is lines of a"
-                            + " comment");
+                            + " has a line break or a non-printing character; a note is lines of a comment");
                     return;
                 }
             }
@@ -192,14 +191,15 @@ public final class Printing {
         used.forEach((feature, address) -> {
             if (!uses.containsKey(feature)) {
                 report(PrintCodes.NOT_IN_USES, address, usedField.get(feature), "the model uses the feature "
-                        + shown(feature) + ", which its uses does not name: the text names every feature it uses");
+                        + shown(feature) + ", which its uses does not name: a specification names every feature it "
+                        + "uses");
             }
         });
         List<FeatureUse> features = new ArrayList<>();
         uses.forEach((feature, version) -> {
             if (feature.equals(CoreFeature.NAME)) {
-                report(PrintCodes.NOT_IN_USES, null, "uses", "the uses of the model names the core, which the text"
-                        + " never names: every text is the core");
+                report(PrintCodes.NOT_IN_USES, null, "uses", "the uses of the model names the core, which a"
+                        + " specification never names: every specification uses the core");
             }
             Name name = name(feature, null, "uses", "the feature");
             features.add(new FeatureUse(NO_SPAN, name, new VersionLiteral(NO_SPAN, version.written(),
@@ -243,7 +243,7 @@ public final class Printing {
             return name.get();
         }
         report(PrintCodes.NOT_A_NAME, address, field, what + " '" + shown(text) + "' cannot be written: a name"
-                + " written as a string cannot be empty or hold a control character");
+                + " written as a string cannot be empty or contain a control character");
         return STAND_IN_NAME;
     }
 

@@ -46,6 +46,6 @@ class ContentStoreLimitsTest {
         assertEquals("A position is at most 10 bytes in UTF-8: 11", tooLong.getMessage());
         assertThrows(IllegalArgumentException.class, () -> limits.requirePublishable("ååååå1", 50), "eleven bytes in six characters");
         IllegalArgumentException tooLarge = assertThrows(IllegalArgumentException.class, () -> limits.requirePublishable("1", 101));
-        assertEquals("A position carries at most 100 bytes: 101", tooLarge.getMessage());
+        assertEquals("A position contains at most 100 bytes: 101", tooLarge.getMessage());
     }
 }

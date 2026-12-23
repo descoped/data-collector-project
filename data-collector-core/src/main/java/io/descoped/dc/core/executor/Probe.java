@@ -138,11 +138,11 @@ public final class Probe {
             case null -> throw new ProbeRefusedException("The specification has no function '" + id + "'");
             case Crawl _ -> throw new ProbeRefusedException("The function '" + id + "' is a crawl, which reads"
                     + " robots.txt and its sitemaps before its first page: a probe sends one request; run the crawl"
-                    + " as a task with a limit of a few entries, and read what its topic holds");
-            case Journey _ -> throw new ProbeRefusedException("The function '" + id + "' is a journey, whose answer"
+                    + " as a task with a limit of a few entries, and read its topic");
+            case Journey _ -> throw new ProbeRefusedException("The function '" + id + "' is a journey, whose response"
                     + " is the end of several steps: a probe sends one request");
             case Connector _ -> throw new ProbeRefusedException("The function '" + id + "' is of a connector, which"
-                    + " walks its source by itself: a probe sends one request of a text");
+                    + " walks its source by itself: a probe sends one request of a specification");
             case Request _, Feed _ -> {
                 // probed
             }
@@ -155,7 +155,7 @@ public final class Probe {
         for (String name : function.parameters()) {
             if (!given.contains(name)) {
                 throw new ProbeRefusedException("The function '" + id + "' takes the parameter " + name
-                        + ", and no argument gives it");
+                        + ", and no argument provides it");
             }
         }
         for (String name : given) {

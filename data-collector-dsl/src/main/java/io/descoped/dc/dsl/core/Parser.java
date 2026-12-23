@@ -60,7 +60,7 @@ import java.util.stream.Collectors;
  * is a keyword only where the grammar expects it, so every word can also be a name.
  * <p>
  * Conformance: the first line of the specification names the features the text uses; a word, a query language or a
- * provider of functions of a feature it does not name is reported, once for each feature. Without a {@code uses} line
+ * function provider of a feature it does not name is reported, once for each feature. Without a {@code uses} line
  * that is reported once, and no word is reported for it. A domain or a connector named in a version the language does
  * not read, and a word of a later minor of its feature than the line names, are reported.
  * <p>
@@ -192,7 +192,7 @@ public final class Parser {
             for (String excluded : word.excludes()) {
                 Token other = seen.get(excluded);
                 if (other != null) {
-                    report(SyntaxCodes.EXCLUDED, at, "'" + word.word() + "' cannot stand with '" + excluded
+                    report(SyntaxCodes.EXCLUDED, at, "'" + word.word() + "' cannot be combined with '" + excluded
                             + "' in " + what + "; '" + excluded + "' is at " + other.line() + ":" + other.column());
                 }
             }
@@ -501,7 +501,7 @@ public final class Parser {
         Feature known = language.feature(feature);
         String use = known != null ? known.use() : Reporter.shown(feature) + " 1";
         report(SpecCodes.NOT_IN_USES, at, what + " of the feature " + Reporter.shown(feature) + ", which the uses"
-                + " line does not name: a text names every feature it uses there, such as uses " + use);
+                + " line does not name: a specification names every feature it uses there, such as uses " + use);
     }
 
     /**
@@ -514,13 +514,13 @@ public final class Parser {
      */
     public void conformWord(Word word, Span at) {
         Feature owner = language.owner(word);
-        conform(owner.name(), at, "'" + word.word() + "' is a word");
+        conform(owner.name(), at, "'" + word.word() + "' is a keyword");
         Version version = asked.get(owner.name());
         if (version != null && version.major() == owner.version().major() && word.since() > version.minor()) {
             String since = new Version(version.major(), word.since()).written();
-            report(SpecCodes.LATER_WORD, at, "'" + word.word() + "' is a word of " + owner.name() + " " + since
+            report(SpecCodes.LATER_WORD, at, "'" + word.word() + "' is a keyword of " + owner.name() + " " + since
                     + ", and the uses line names " + owner.name() + " " + version.written() + ": name the version the"
-                    + " text is written for, such as uses " + owner.name() + " " + since);
+                    + " specification is written for, such as uses " + owner.name() + " " + since);
         }
     }
 
@@ -595,7 +595,7 @@ public final class Parser {
             List<String> has = language.features().stream().filter(f -> f.kind() == Feature.Kind.CONNECTOR)
                     .map(Feature::use).toList();
             report(SpecCodes.UNKNOWN_FEATURE, token, "the uses line names the feature " + Reporter.shown(token.text())
-                    + ", which the language does not have, so its lines are not read: it has "
+                    + ", which the language does not have, so its lines are not parsed: it has "
                     + (has.isEmpty() ? "no connector" : "the connectors " + String.join(", ", has)));
         }
         throw new Failure();
@@ -612,7 +612,7 @@ public final class Parser {
             try {
                 if (statements && isWordIn(later) && !scoped(block, peek().text())) {
                     report(SyntaxCodes.NOT_YET_SUPPORTED, peek(), "'" + peek().text() + "' is not yet supported:"
-                            + " the word is kept for a later version of the language");
+                            + " the keyword is reserved for a later version of the language");
                     throw new Failure();
                 }
                 line.parse();
@@ -721,7 +721,7 @@ public final class Parser {
 
     private void afterTheEnd() {
         if (isWord(CoreFeature.SPECIFICATION)) {
-            report(SyntaxCodes.SECOND_SPECIFICATION, peek(), "a file holds one specification; a second one starts"
+            report(SyntaxCodes.SECOND_SPECIFICATION, peek(), "a file contains one specification; a second one starts"
                     + " here");
         } else {
             report(SyntaxCodes.AFTER_END, peek(), "expected the end of the file after the '}' that closes the"
@@ -743,7 +743,7 @@ public final class Parser {
             }
             if (!isWord(CoreFeature.USES) && !is(Kind.CLOSE_BRACE) && !is(Kind.END)) {
                 report(SpecCodes.MISSING_USES, peek(), "expected the uses line first in the specification, such as"
-                        + " uses api 1, jq 1: a text names the features it uses, found " + describe(peek()));
+                        + " uses api 1, jq 1: a specification names the features it uses, found " + describe(peek()));
             }
             Uses[] uses = new Uses[1];
             List<Header> headers = new ArrayList<>();
@@ -824,9 +824,10 @@ public final class Parser {
                 connectors.add(feature.name());
             }
         } else {
-            report(SpecCodes.UNKNOWN_VERSION, use.span(), "the language has " + feature.use() + ", which does not read "
-                    + feature.name() + " " + version.written() + ": a version reads a text of its major, written for its"
-                    + " minor or an earlier one");
+            report(SpecCodes.UNKNOWN_VERSION, use.span(), "the language has " + feature.use() + ", which does not "
+                    + "parse "
+                    + feature.name() + " " + version.written() + ": a version parses a specification of its major,"
+                    + " written for its minor or an earlier one");
         }
     }
 
@@ -836,7 +837,8 @@ public final class Parser {
         VersionLiteral version = version("the version of " + Reporter.shown(feature.text()) + ", such as 1 or"
                 + " 1.2");
         if (feature.text().equals(CoreFeature.NAME)) {
-            report(SpecCodes.CORE_NAMED, first, "the core is not named on the uses line: every text is the core");
+            report(SpecCodes.CORE_NAMED, first, "the core is not named on the uses line: every specification uses the "
+                    + "core");
         } else if (!names.add(feature.text())) {
             report(SpecCodes.DUPLICATE_FEATURE, first, "the feature " + Reporter.shown(feature.text()) + " is named"
                     + " twice on the uses line");
@@ -903,11 +905,11 @@ public final class Parser {
             }
         }
         if (placeholder) {
-            report(SyntaxCodes.PLACEHOLDER_IN_NAME, token, "a name written as a string is plain text and cannot hold"
-                    + " a ${name}: write a $ before { as \\$");
+            report(SyntaxCodes.PLACEHOLDER_IN_NAME, token, "a name written as a string is a plain string and cannot"
+                    + " contain a ${name}: write a $ before { as \\$");
         } else if (!Tokens.isStringName(text.toString())) {
             report(SyntaxCodes.INVALID_NAME, token, text.isEmpty() ? "a name written as a string cannot be empty"
-                    : "a name written as a string cannot hold a control character, also not as an escape");
+                    : "a name written as a string cannot contain a control character, not even as an escape");
         }
         return new Name(token.span(), text.toString(), token.text());
     }
@@ -920,7 +922,7 @@ public final class Parser {
         return calls((StringLiteral) expect(Kind.STRING, expected).value());
     }
 
-    // the calls in the placeholders of a string are calls of a provider of functions, a feature of its own
+    // the calls in the placeholders of a string are calls of a function provider, a feature of its own
     private StringLiteral calls(StringLiteral string) {
         for (StringPart part : string.parts()) {
             if (part instanceof Placeholder placeholder && placeholder.call() != null) {

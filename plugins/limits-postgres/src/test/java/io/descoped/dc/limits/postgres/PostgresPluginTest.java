@@ -16,7 +16,7 @@ class PostgresPluginTest {
 
     @Test
     void itLoadsAsTheServerLoadsIt() {
-        assertEquals(List.of("store of host state postgres"), PluginCheck.assertLoads("io.descoped.dc.limits.postgres"));
+        assertEquals(List.of("host state store postgres"), PluginCheck.assertLoads("io.descoped.dc.limits.postgres"));
     }
 
     @Test

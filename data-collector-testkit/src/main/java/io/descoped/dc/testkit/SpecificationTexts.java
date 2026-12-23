@@ -59,7 +59,7 @@ public final class SpecificationTexts {
         try {
             text = Files.readString(Objects.requireNonNull(file, "file"));
         } catch (IOException e) {
-            throw new UncheckedIOException("The text " + file + " cannot be read", e);
+            throw new UncheckedIOException("The specification " + file + " cannot be read", e);
         }
         return assertHeld(file.getFileName().toString(), text);
     }
@@ -82,7 +82,7 @@ public final class SpecificationTexts {
         assertEquals(model, read(name, printed.text(), language), () -> name + " does not print to its model");
         SpecificationCheck check = SpecificationCheck.of(model);
         if (check.hasErrors()) {
-            fail(name + " does not pass dc's check: " + check.diagnostics());
+            fail(name + " fails dc's validation: " + check.diagnostics());
         }
         return model;
     }
@@ -102,7 +102,7 @@ public final class SpecificationTexts {
         } catch (IOException e) {
             throw new UncheckedIOException("The folder " + folder + " cannot be read", e);
         }
-        assertFalse(texts.isEmpty(), () -> "no text in " + folder);
+        assertFalse(texts.isEmpty(), () -> "no specification in " + folder);
         return texts.stream().map(file -> DynamicTest.dynamicTest(file.getFileName().toString(),
                 () -> assertHeld(file)));
     }

@@ -22,7 +22,7 @@ import java.util.Map;
  * their signers are shared by every worker, so a signer must be thread-safe. A provider's name, the names of its
  * signers and of their arguments are names of the text language: an ASCII letter or {@code _}, then ASCII letters,
  * digits, {@code _} and {@code -}. Two providers of one name, a name that is not a name, a name of a word of the
- * language, of a query language or of a provider of functions, and a signer that adds no header or one whose name
+ * language, of a query language or of a function provider, and a signer that adds no header or one whose name
  * HTTP does not allow, stop the worker from being built, with an error that names it.
  */
 public interface SignerProvider {

@@ -11,7 +11,7 @@ import java.util.Optional;
  * The health resource {@code host-limits}: each host the server's tasks reach, by its name alone, with what the host
  * limiter holds for it: the most requests at once, those in flight and waiting, the spacing between two starts, how
  * long it is still paused, the block in force with why, the tasks whose work on the host its blocks ended, and the
- * ceiling a block left; and each host the store of host state keeps that the limiter has no gate for, marked as
+ * ceiling a block left; and each host the host state store keeps that the limiter has no gate for, marked as
  * stored. Each host is a {@link io.descoped.dc.core.executor.HostStatus}. No URL, no header and no body.
  */
 @HealthRenderPriority(priority = 25)

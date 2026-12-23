@@ -7,7 +7,7 @@ import io.descoped.dc.testkit.contract.SignerProviderContract;
 import java.util.Map;
 
 /*
- * The sample signer hmac.sha256 holds to the contract of a provider of signers: a secret it is given signs, and is
+ * The sample signer hmac.sha256 holds to the contract of a signer provider: a secret it is given signs, and is
  * never shown.
  */
 class TestSignersContractTest extends SignerProviderContract {

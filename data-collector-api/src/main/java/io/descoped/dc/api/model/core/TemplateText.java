@@ -68,7 +68,7 @@ public final class TemplateText {
             expect('}');
             return part;
         } catch (IllegalArgumentException _) {
-            throw new IllegalArgumentException("The ${ at offset " + start + " of the text holds no name or call"
+            throw new IllegalArgumentException("The ${ at offset " + start + " of the string contains no name or call"
                     + " of a function and its }: ${name} or ${provider.function(...)}");
         }
     }

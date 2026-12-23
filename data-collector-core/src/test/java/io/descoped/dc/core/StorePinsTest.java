@@ -361,7 +361,8 @@ class StorePinsTest {
         }
     }
 
-    // json-items gives each object of an array: an element that is no object fails the step, by its index and its kind
+    // json-items returns each object of an array: an element that is no object fails the step, 
+    // by its index and its kind
     // alone, so the list does not end at it as if the array did, and its end is not written
     @Test
     @Timeout(120)
@@ -383,8 +384,8 @@ class StorePinsTest {
                     """);
 
             assertEquals(RunStatus.FAILED, ending.status(), ending.causes()::toString);
-            assertEquals(List.of("QueryException: json-items gives each object of a JSON array: the element at index 1"
-                    + " is a null"), ending.causes());
+            assertEquals(List.of("QueryException: json-items returns each object of a JSON array: the element at index"
+                    + " 1 is a null"), ending.causes());
             assertTrue(engineCase.messages(PAGES_TOPIC).stream()
                     .noneMatch(message -> RecordPosition.END.equals(RecordPosition.parse(message.position()).kind())),
                     "the list has no end");

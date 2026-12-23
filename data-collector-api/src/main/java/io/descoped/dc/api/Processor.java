@@ -47,7 +47,7 @@ public interface Processor {
         public Input {
             Map<String, List<String>> copy = new LinkedHashMap<>();
             Objects.requireNonNull(headers, "headers").forEach((name, values) ->
-                    copy.put(Objects.requireNonNull(name, "a name of the headers"), List.copyOf(values)));
+                    copy.put(Objects.requireNonNull(name, "a header name"), List.copyOf(values)));
             headers = Collections.unmodifiableMap(copy);
             body = Objects.requireNonNull(body, "body").clone();
             variables = Collections.unmodifiableMap(new LinkedHashMap<>(Objects.requireNonNull(variables, "variables")));

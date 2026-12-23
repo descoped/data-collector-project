@@ -110,24 +110,24 @@ class ConnectorTextTest {
     void whatTheTablesCannotWriteIsReported() {
         Specification model = read(TEXT).specification();
         assertNotInGrammar(model, lines -> List.of(new Line("shelfs", Map.of(), Set.of(), List.of())),
-                "the line shelfs is not a word of the catalog");
+                "the line shelfs is not a keyword of the catalog");
         assertNotInGrammar(model, lines -> List.of(lines.get(2)),
                 "the catalog has no line of the group shelves, which it must have one of");
         assertNotInGrammar(model, lines -> List.of(lines.get(0), new Line("files", Map.of(), Set.of(), List.of())),
-                "the line files has none of none, up, one of which it writes");
+                "the line files has none of none, up, one of which it must have");
         assertNotInGrammar(model, lines -> List.of(lines.get(0), new Line("files", Map.of(), Set.of("up"),
-                List.of())), "the most megabytes of the line files is not there");
+                List.of())), "the most megabytes of the line files is missing");
         assertNotInGrammar(model, lines -> List.of(lines.get(0), new Line("files",
-                Map.of("most", List.of(new Field.Name("many"))), Set.of("up"), List.of())), "holds a name");
+                Map.of("most", List.of(new Field.Name("many"))), Set.of("up"), List.of())), "contains a name");
         assertNotInGrammar(model, lines -> List.of(lines.get(0), new Line("files",
                 Map.of("most", List.of(new Field.Number(1)), "least", List.of(new Field.Number(0))), Set.of("up"),
                 List.of())), "has a field least, which is no slot of it");
         assertNotInGrammar(model, lines -> List.of(lines.get(0), new Line("files", Map.of(), Set.of("none", "all"),
-                List.of())), "has the mark all, which starts no option or alternative it writes");
+                List.of())), "has the mark all, which starts no option or alternative it declares");
         assertNotInGrammar(model, lines -> List.of(lines.get(0), lines.get(2), lines.get(2)),
-                "stands twice in the catalog");
+                "appears twice in the catalog");
         assertNotInGrammar(model, lines -> List.of(lines.get(2), lines.get(0)),
-                "stands after a line of a later section");
+                "appears after a line of a later section");
         assertNotInGrammar(model, lines -> List.of(lines.get(0), new Line("files", Map.of(), Set.of("none"),
                 List.of(lines.get(0)))), "has lines of a block, and opens none");
         Map<String, io.descoped.dc.api.model.Function> functions = new LinkedHashMap<>(model.functions());
@@ -194,7 +194,7 @@ class ConnectorTextTest {
         // a slot of the kind login holds a login, and a login stands only there
         assertNotInGrammar(model, lines -> List.of(new Line("shelves", Map.of(), Set.of("all"), List.of(
                 new Line("pages", Map.of("login", List.of(new Field.Name("reader"))), Set.of("with"), List.of())))),
-                "holds a name, and the slot takes a login");
+                "contains a name, and the slot takes a login");
     }
 
     @Test

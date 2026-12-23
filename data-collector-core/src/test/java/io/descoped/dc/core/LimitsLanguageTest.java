@@ -61,7 +61,7 @@ class LimitsLanguageTest {
                 assertFalse(after > 300 && after < 1_900, "no start within the pause: " + request + " " + after
                         + " ms after the 420");
             }
-            assertEquals(List.of("source.test: status 420, which the text says is busy with Retry-After"),
+            assertEquals(List.of("source.test: status 420, which the specification declares busy with Retry-After"),
                     limits.paused);
             assertFalse(limits.to.isEmpty(), "the limit was cut");
             assertTrue(limits.to.getFirst() < 4, "cut below the threads: " + limits.to);
@@ -110,14 +110,14 @@ class LimitsLanguageTest {
             assertEquals(RunStatus.FAILED, ending.status());
             // the request that met the block, or one that came to the host after it, which also says when it ends
             assertTrue(ending.causes().stream().anyMatch(cause -> cause.startsWith("HostBlockedException: The host"
-                    + " source.test blocked dc (status 451, which the text says is a block): its requests are not"
-                    + " sent while the block holds")), ending.causes()::toString);
+                    + " source.test blocked dc (status 451, which the specification declares a block): its requests are"
+                    + " not sent while the block is active")), ending.causes()::toString);
             Instant block = documentRequests(engineCase, "/docs/4").getFirst().at();
             long later = documentRequests(engineCase, "/docs/").stream()
                     .filter(request -> Duration.between(block, request.at()).toMillis() > 300).count();
             assertEquals(0, later, "no request to the host starts after the block");
             assertEquals(1, documentRequests(engineCase, "/docs/4").size(), "a block is not tried again");
-            assertEquals(List.of("source.test: status 451, which the text says is a block"), limits.blocked);
+            assertEquals(List.of("source.test: status 451, which the specification declares a block"), limits.blocked);
         }
     }
 
@@ -141,9 +141,11 @@ class LimitsLanguageTest {
 
             assertEquals(RunStatus.FAILED, ending.status());
             assertTrue(ending.causes().stream().anyMatch(cause -> cause.startsWith("HostBlockedException: The host"
-                    + " source.test blocked dc (an answer 200 smaller than the text says content is)")),
+                    + " source.test blocked dc (a 200 response smaller than the size the specification declares "
+                    + "for content)")),
                     ending.causes()::toString);
-            assertEquals(List.of("source.test: an answer 200 smaller than the text says content is"), limits.blocked);
+            assertEquals(List.of("source.test: a 200 response smaller than the size the specification declares "
+                    + "for content"), limits.blocked);
         }
     }
 

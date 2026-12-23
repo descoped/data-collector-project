@@ -24,7 +24,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * The feature of the language that a provider of the plug-in API gives: a query language, a provider of functions or
+ * The feature of the language that a provider of the plug-in API gives: a query language, a function provider or
  * of signers, a fetcher or a connector, as its tables, which the language's documents are written from
  * ({@code FeatureDocument}, {@code FeatureTables}, {@code TextMateGrammar} of data-collector-dsl). dc's engine makes the
  * features of the providers it installs with these, once it has checked them; a plug-in's tests write its documents
@@ -70,7 +70,7 @@ public final class ProvidedFeatures {
     }
 
     /**
-     * The feature of a provider of functions.
+     * The feature of a function provider.
      *
      * @param provider the provider
      * @return the feature
@@ -80,7 +80,7 @@ public final class ProvidedFeatures {
     }
 
     /**
-     * The feature of a provider of functions, as it was read.
+     * The feature of a function provider, as it was read.
      *
      * @param name      its name
      * @param version   its version
@@ -100,7 +100,7 @@ public final class ProvidedFeatures {
     }
 
     /**
-     * The feature of a provider of signers.
+     * The feature of a signer provider.
      *
      * @param provider the provider
      * @return the feature
@@ -110,7 +110,7 @@ public final class ProvidedFeatures {
     }
 
     /**
-     * The feature of a provider of signers, as it was read.
+     * The feature of a signer provider, as it was read.
      *
      * @param name    its name
      * @param version its version

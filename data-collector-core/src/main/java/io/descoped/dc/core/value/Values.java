@@ -68,7 +68,7 @@ public final class Values {
 
     // a whole or decimal number, as a text of a query writes it
     private static final Pattern NUMBER = Pattern.compile("-?\\d+(\\.\\d+)?");
-    private static final String NO_NULL = ": a null cannot be written into a text";
+    private static final String NO_NULL = ": a null cannot be written into a string";
 
     private final Map<String, String> settings;
     private final FunctionProviders functions;
@@ -202,7 +202,7 @@ public final class Values {
                 yield secrets.text(secret.name());
             }
             case FunctionCall call -> text(call(call, names, field, read), "The call " + called(call) + " in " + field
-                    + " gives nothing");
+                    + " returns nothing");
         };
     }
 
@@ -417,7 +417,7 @@ public final class Values {
                     String given = text(call(call.call(), names, field, secret -> {
                         readsASecret[0] = true;
                         read.accept(secret);
-                    }), "The call " + called(call.call()) + " in " + field + " gives nothing");
+                    }), "The call " + called(call.call()) + " in " + field + " returns nothing");
                     text.append(given);
                     if (stored != null) {
                         stored.append(readsASecret[0] ? Masking.MASK : given);
@@ -462,7 +462,7 @@ public final class Values {
         ValueFunction function = provided == null ? null : provided.code();
         if (function == null) {
             throw new EvaluationException("The call " + called(call) + " in " + field + " names a function no"
-                    + " provider gives");
+                    + " installed provider has");
         }
         List<Object> arguments = new ArrayList<>(call.arguments().size());
         for (FunctionArgument argument : call.arguments()) {
@@ -619,7 +619,7 @@ public final class Values {
         try {
             return Math.addExact(number.longValueExact(), add);
         } catch (ArithmeticException e) {
-            throw new IllegalArgumentException("the sum is larger than a whole number holds", e);
+            throw new IllegalArgumentException("the sum is larger than a whole number can represent", e);
         }
     }
 }

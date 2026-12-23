@@ -106,8 +106,8 @@ public final class FetcherProviders {
             Set<String> seen = new HashSet<>();
             for (FetcherOption option : copy) {
                 if (!Template.isName(option.name()) || !seen.add(option.name())) {
-                    throw new IllegalStateException("The fetcher provider '" + name + "' gives an option whose name"
-                            + " is not a name, or gives one twice: '" + option.name() + "'");
+                    throw new IllegalStateException("The fetcher provider '" + name + "' declares an option whose name"
+                            + " is not a name, or declares one twice: '" + option.name() + "'");
                 }
             }
             byName.put(name, new Provider(provider, read.version(), read.meaning(), copy));

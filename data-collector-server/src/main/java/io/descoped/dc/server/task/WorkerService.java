@@ -225,8 +225,9 @@ public class WorkerService implements Service {
         // that reads a topic closes the consumer a check reads it with
         Set<String> held = WorkManager.held(topic, settings.previous());
         if (!topicClaims.claim(held)) {
-            LOG.warn("The specification '{}' is refused: a running task, an integrity check or a recovery works on its"
-                    + " topic '{}' or its page topic, or on the topic its previous names", specification.id(), topic);
+            LOG.warn("The specification '{}' is refused: a running task, an integrity check or a recovery uses its"
+                    + " topic '{}' or its page topic, or the topic that its previous "
+                    + "parameter names", specification.id(), topic);
             return null;
         }
         boolean running = false;

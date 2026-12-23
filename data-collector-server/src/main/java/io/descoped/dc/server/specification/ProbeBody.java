@@ -52,13 +52,13 @@ record ProbeBody(String specification, Map<String, String> parameters, Map<Strin
         }
         for (String name : (Iterable<String>) body::fieldNames) {
             if (!FIELDS.contains(name)) {
-                throw new DryRunBody.Unreadable("The probe reads no field of that name in the body; it reads "
+                throw new DryRunBody.Unreadable("The probe accepts no field with that name in the body; it accepts "
                         + String.join(", ", FIELDS.stream().sorted().toList()));
             }
         }
         JsonNode specification = body.get(SPECIFICATION);
         if (specification == null || !specification.isTextual()) {
-            throw new DryRunBody.Unreadable("'specification' is missing, or is not a text");
+            throw new DryRunBody.Unreadable("'specification' is missing, or is not a string");
         }
         return new ProbeBody(specification.textValue(), DryRunBody.parameters(body.get(PARAMETERS)),
                 DryRunBody.arguments(body.get(ARGUMENTS)));

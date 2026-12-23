@@ -289,7 +289,7 @@ final class ModelLimits {
             error(LimitCodes.BODY_NOT_SENT, at, BODY, "A " + method + " sends no body");
         }
         if (method != Method.GET && retry != null) {
-            error(LimitCodes.RETRY_NOT_TAKEN, at, "retry", "Only a get retries while a status lasts");
+            error(LimitCodes.RETRY_NOT_TAKEN, at, "retry", "Only a get is retried while a status lasts");
         }
         if (method == Method.GET) {
             retry(retry, at);
@@ -375,7 +375,7 @@ final class ModelLimits {
     private void retry(Retry retry, StepAddress at) {
         if (retry != null && !isWholeAmount(retry.every())) {
             error(LimitCodes.OUT_OF_RANGE, at.part("retry"), "every",
-                    "The time between tries is more than a whole number of one time unit holds");
+                    "The retry interval is larger than a whole number of one time unit can represent");
         }
     }
 

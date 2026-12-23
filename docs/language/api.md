@@ -1221,7 +1221,7 @@ specification LOOP "A feed with two mistakes" {
     "range" : null,
     "line" : 5,
     "column" : 13,
-    "message" : "The URL of the feed loop does not read its paging value from: every page would ask for the same URL; write ${from} where the page goes"
+    "message" : "The URL of the feed loop does not read its paging value from: every page would request the same URL; write ${from} where the page goes"
   }, {
     "severity" : "ERROR",
     "code" : "variable.unset",
@@ -1283,7 +1283,7 @@ specification FILES "Files of a folder" {
     },
     "line" : 7,
     "column" : 14,
-    "message" : "A query text is not a template: the ${ at offset 28 is not evaluated; a value of the run is given to a query with a binding, which the query reads as $name"
+    "message" : "A query string is not a template: the ${ at offset 28 is not evaluated; a value of the run is passed to a query with a binding, which the query reads as $name"
   }, {
     "severity" : "ERROR",
     "code" : "query.syntax",
@@ -1382,7 +1382,7 @@ specification RULES "Limits a text cannot claim" {
     "range" : null,
     "line" : 6,
     "column" : 5,
-    "message" : "The limits block of the source has 429 in busy when, which dc reads as busy already, as it does 429 and 503"
+    "message" : "The limits block of the source has 429 in busy when, which dc already treats as busy, as it does 429 and 503"
   }, {
     "severity" : "ERROR",
     "code" : "limits.reserved-status",
@@ -1391,7 +1391,7 @@ specification RULES "Limits a text cannot claim" {
     "range" : null,
     "line" : 6,
     "column" : 5,
-    "message" : "The limits block of the source reads the status 404 as busy or blocked: dc reads it as an answer, since what is asked for is not there"
+    "message" : "The limits block of the source reads the status 404 as busy or blocked: dc treats it as a normal response, since the requested resource is not there"
   }, {
     "severity" : "ERROR",
     "code" : "limits.start-above-cap",
@@ -1400,7 +1400,7 @@ specification RULES "Limits a text cannot claim" {
     "range" : null,
     "line" : 6,
     "column" : 5,
-    "message" : "The limits block of the source starts with 4 at once, above its at most 2 at once, which the limiter never passes"
+    "message" : "The limits block of the source starts with 4 at once, above its at most 2 at once, which the limiter never exceeds"
   } ]
 }
 ```

@@ -96,7 +96,7 @@ final class CallPaths {
         if (++visited > ModelChecks.MAX_STEPS) {
             findings.tooLarge("The checks follow at most " + ModelChecks.MAX_STEPS
                     + " steps along the call paths, and the specification has more: a function is followed at every"
-                    + " place that calls it");
+                    + " call site");
             return;
         }
         StepAddress at = visit.at();

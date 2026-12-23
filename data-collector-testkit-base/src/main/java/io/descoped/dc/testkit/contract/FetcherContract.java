@@ -309,7 +309,7 @@ public abstract class FetcherContract {
     // a fetch, the file it gave kept to delete when the test ends
     private Fetched fetch(Fetcher fetcher, FetchRequest request) throws IOException, InterruptedException {
         Fetched fetched = fetcher.fetch(request);
-        assertNotNull(fetched, "a fetch gives what it fetched, or throws");
+        assertNotNull(fetched, "a fetch returns what it fetched, or throws");
         fetched.file().ifPresent(files::add);
         return fetched;
     }
@@ -335,7 +335,7 @@ public abstract class FetcherContract {
     public void thatTheProviderSaysWhatItIs() {
         FetcherProvider provider = provider();
         assertTrue(provider.name() != null && NAME.matcher(provider.name()).matches(),
-                () -> "the name is a name of the text: " + provider.name());
+                () -> "the name is valid in a specification: " + provider.name());
         assertNotNull(provider.version(), "a version");
         assertFalse(provider.meaning() == null || provider.meaning().isBlank(), "a meaning");
         Set<String> names = new HashSet<>();
@@ -344,7 +344,7 @@ public abstract class FetcherContract {
             assertTrue(names.add(option.name()), () -> "an option is named once: " + option.name());
         }
         assertEquals(provider.options(), provider().options(), "the options are the same each time");
-        assertNotNull(provider.check(Map.of()), "a check gives a list");
+        assertNotNull(provider.check(Map.of()), "a check returns a list");
     }
 
     /**
@@ -356,7 +356,7 @@ public abstract class FetcherContract {
     @Test
     @Timeout(60)
     public void thatAFetcherIsOpenedAndClosedOnceARun() throws Exception {
-        FetchRequest page = request(Ask.PAGE).orElseThrow(() -> new AssertionError("every fetcher answers a page"));
+        FetchRequest page = request(Ask.PAGE).orElseThrow(() -> new AssertionError("every fetcher fetches a page"));
         FetcherProvider provider = provider();
         Fetcher first = provider.open(context());
         Fetcher second = provider.open(context());
@@ -400,7 +400,7 @@ public abstract class FetcherContract {
             Optional<FetchRequest> file = request(Ask.FILE);
             if (file.isPresent()) {
                 inFile = fetch(fetcher, file.get());
-                assertTrue(inFile.file().isPresent(), "a body asked for in a file is in a file");
+                assertTrue(inFile.file().isPresent(), "a body requested as a file is in a file");
                 assertArrayEquals(ContractSite.PAGE, body(inFile));
                 assertOwnersAlone(inFile.file().get());
                 Files.delete(inFile.file().get());
@@ -412,13 +412,13 @@ public abstract class FetcherContract {
         }
         assertArrayEquals(ContractSite.PAGE, body(page));
         if (inFile == null) {
-            assertTrue(page.bytes().isPresent(), "a fetcher that never gives a file gives bytes");
+            assertTrue(page.bytes().isPresent(), "a fetcher that never returns a file returns bytes");
         }
         for (Path given : files) {
             if (inFile != null && given.equals(inFile.file().get())) {
                 continue;
             }
-            assertTrue(Files.exists(given), "a file given to dc is there after the fetcher is closed, until dc"
+            assertTrue(Files.exists(given), "a file returned to dc exists after the fetcher is closed, until dc"
                     + " deletes it");
         }
     }
@@ -442,7 +442,7 @@ public abstract class FetcherContract {
             try {
                 BodyTooLargeException refused = assertThrows(BodyTooLargeException.class,
                         () -> fetch(fetcher, request.get()), "a body of " + ContractSite.PAGE.length + " bytes, over"
-                                + " the most of " + (ContractSite.PAGE.length - 1) + ", asked as " + ask);
+                                + " the maximum of " + (ContractSite.PAGE.length - 1) + ", requested as " + ask);
                 assertFalse(String.valueOf(refused.getMessage()).contains(secret),
                         "a refusal shows no secret");
             } finally {
@@ -452,14 +452,14 @@ public abstract class FetcherContract {
     }
 
     private static void assertOwnersAlone(Path file) throws IOException {
-        assertTrue(Files.isRegularFile(file) && Files.isReadable(file), "the file of a body is a file dc reads");
+        assertTrue(Files.isRegularFile(file) && Files.isReadable(file), "dc can read the file of a body");
         PosixFileAttributeView posix = Files.getFileAttributeView(file, PosixFileAttributeView.class);
         if (posix != null) {
             Set<PosixFilePermission> others = EnumSet.of(PosixFilePermission.GROUP_READ,
                     PosixFilePermission.GROUP_WRITE, PosixFilePermission.OTHERS_READ, PosixFilePermission.OTHERS_WRITE);
             Set<PosixFilePermission> permissions = posix.readAttributes().permissions();
             permissions.retainAll(others);
-            assertEquals(Set.of(), permissions, "only the owner of the file of a body reads it");
+            assertEquals(Set.of(), permissions, "only the owner can read the file of a body");
         }
     }
 
@@ -484,7 +484,7 @@ public abstract class FetcherContract {
                     long start = System.nanoTime();
                     body(fetch(fetcher, page));
                     Duration took = Duration.ofNanos(System.nanoTime() - start);
-                    assertTrue(took.compareTo(TIMEOUT) < 0, () -> "a fetcher that cannot be slow answers within the"
+                    assertTrue(took.compareTo(TIMEOUT) < 0, () -> "a fetcher that cannot be slow returns within the"
                             + " timeout: it took " + took);
                 }
             }
@@ -530,7 +530,7 @@ public abstract class FetcherContract {
         void assertAnswered(String what) {
             assertTrue(ended, () -> what + " ends within " + ENDS_WITHIN + " of its interrupt");
             assertTrue(!sent || interrupted || kept, () -> what + " throws an InterruptedException or keeps the"
-                    + " interrupt; it" + (failure == null ? " answered" : " threw " + failure.getClass().getName())
+                    + " interrupt; it" + (failure == null ? " returned" : " threw " + failure.getClass().getName())
                     + " and cleared it");
         }
     }
@@ -608,10 +608,10 @@ public abstract class FetcherContract {
                 try {
                     Fetched given = fetch(fetcher, redirect.get());
                     body(given);
-                    assertEquals(OptionalInt.of(302), given.status(), "a fetcher gives the redirect as its answer");
+                    assertEquals(OptionalInt.of(302), given.status(), "a fetcher returns the redirect as its response");
                     assertTrue(given.headers().entrySet().stream().anyMatch(header -> "location".equalsIgnoreCase(
                             header.getKey()) && header.getValue().contains(site.otherUrl("/landing").toString())),
-                            "a fetcher gives the redirect's Location");
+                            "a fetcher returns the redirect's Location");
                 } catch (IOException e) {
                     fail("the fetch of a redirect failed with " + e.getClass().getName(), e);
                 } catch (InterruptedException _) {
@@ -652,9 +652,9 @@ public abstract class FetcherContract {
             Fetcher fetcher = provider.open(context());
             try {
                 Fetched page = fetch(fetcher, request(Ask.PAGE).orElseThrow());
-                assertFalse(page.toString().contains(secret), "the text of what is fetched shows no secret");
+                assertFalse(page.toString().contains(secret), "the string form of what is fetched shows no secret");
                 assertFalse(page.details().values().stream().anyMatch(value -> value.contains(secret)),
-                        "the details of a fetch hold no secret");
+                        "the details of a fetch contain no secret");
                 Optional<FetchRequest> failing = request(Ask.FAIL);
                 if (failing.isPresent()) {
                     Exception thrown = assertThrows(Exception.class, () -> fetch(fetcher, failing.get()),
@@ -740,7 +740,7 @@ public abstract class FetcherContract {
             return;
         }
         FetchRequest own = request(Ask.OWN).orElseThrow(() -> new AssertionError("a fetcher that makes requests of"
-                + " its own answers a page that asks for one"));
+                + " its own fetches a page that requests one"));
         Admissions admitting = new Admissions(false);
         Fetcher fetcher = provider.open(context(admitting));
         try {
@@ -751,8 +751,8 @@ public abstract class FetcherContract {
                     "the page's script is admitted");
             for (Asked request : asked) {
                 assertEquals(own.url(), request.page().url(), "a request is admitted for the attempt dc gave");
-                assertEquals(200, request.status(), "its answer is told, and its place given back, before the fetch"
-                        + " returns");
+                assertEquals(200, request.status(), "its response is reported, and its permit released, before the"
+                        + " fetch returns");
             }
         } finally {
             fetcher.close();
@@ -763,11 +763,11 @@ public abstract class FetcherContract {
         fetcher = provider.open(context(refusing));
         try {
             Fetched page = fetch(fetcher, own);
-            assertTrue(body(page).length > 0, "the page is given without a request dc refused");
+            assertTrue(body(page).length > 0, "the page is returned without a request dc refused");
         } finally {
             fetcher.close();
         }
-        assertEquals(1, refusing.asked().size(), "the script is asked for");
+        assertEquals(1, refusing.asked().size(), "the script is requested");
         assertEquals(1, sentOwn(), "a request dc refused is never sent");
     }
 
@@ -794,12 +794,12 @@ public abstract class FetcherContract {
         Optional<String> typesNothing = sessionsTypeNothing();
         if (typesNothing.isPresent()) {
             assertTrue(provider.sessions(), "only a provider that offers sessions has sessions that type nothing");
-            assertTrue(options.isEmpty(), "a provider whose sessions type nothing gives no options of one");
-            assertFalse(typesNothing.get().isBlank(), "and says why");
+            assertTrue(options.isEmpty(), "a provider whose sessions type nothing returns no options of one");
+            assertFalse(typesNothing.get().isBlank(), "and states why");
             return;
         }
-        assertEquals(provider.sessions(), options.isPresent(), "a provider that offers sessions gives the options of"
-                + " one, and one that offers none gives none");
+        assertEquals(provider.sessions(), options.isPresent(), "a provider that offers sessions returns the options of"
+                + " one, and one that offers none returns none");
         if (options.isEmpty()) {
             return;
         }
@@ -812,7 +812,7 @@ public abstract class FetcherContract {
                 try (ContractSecret nowhere = new ContractSecret(secret, _ -> false);
                      Session session = fetcher.session(login)) {
                     IOException refused = assertThrows(IOException.class, () -> session.type(field, nowhere));
-                    assertTrue(nowhere.asked() > 0, "the secret is asked where it may go");
+                    assertTrue(nowhere.asked() > 0, "the secret is asked whether it may go to the page");
                     assertEquals(0, nowhere.reads(), "a secret that may not go to the page is not read");
                     Leaks.assertNotShown(refused, List.of(secret), "a type refused");
                 }
@@ -872,7 +872,7 @@ public abstract class FetcherContract {
             URI caught = session.waitForRedirect(Duration.ofSeconds(30)).orElseThrow();
             assertTrue(redirect.isIt(caught), "the redirect with the request's state is caught");
             assertTrue(caught.getRawQuery().contains("code=contract-code"));
-            assertThrows(IOException.class, session::page, "a session that catches a redirect gives no page");
+            assertThrows(IOException.class, session::page, "a session that catches a redirect returns no page");
         } finally {
             fetcher.close();
         }

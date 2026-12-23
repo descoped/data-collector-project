@@ -58,8 +58,8 @@ class PrintDiagnosticsTest {
     private static final String NAME_RULE = " is not a name of the language: a name is an ASCII letter or '_', then"
             + " ASCII letters, digits, '_' and '-'";
     private static final String STRING_NAME_RULE = " cannot be written: a name written as a string cannot be empty or"
-            + " hold a control character";
-    private static final String LINE_BREAK = " holds a line break, which no raw literal of the language can hold";
+            + " contain a control character";
+    private static final String LINE_BREAK = " contains a line break, which no raw literal of the language can contain";
     private static final Template VALUE = new Template("v");
     private static final String F = "f";
     private static final String TOPIC = "topic";
@@ -81,7 +81,7 @@ class PrintDiagnosticsTest {
                         print.not-a-name a b:body:parts[0] (name): the part 'U+0000'%2$s
                         print.not-a-name a b#0 (state): the state entry 'eU+000A'%2$s
                         print.not-a-name a b#1:split (language): the query language 'body' is a term of a query in \
-                        the text, never the name of a language
+                        a specification, never the name of a language
                         print.not-a-name a b#2 (target): the function called 'fU+000Ag'%1$s""".formatted(NAME_RULE,
                         STRING_NAME_RULE)),
                 new Case(PrintCodes.LINE_BREAK, lineBreaks(), """
@@ -90,50 +90,51 @@ class PrintDiagnosticsTest {
                         print.line-break f#0:split (text): the text of the query%1$s""".formatted(LINE_BREAK)),
                 new Case(PrintCodes.INEXACT_DURATION, Models.specification(retry(Duration.ofNanos(1_500_000))),
                         "print.inexact-duration f:retry (every): the wait of the retry of the function 'f' is"
-                                + " PT0.0015S, which no unit of the language (ms, s, m, h) gives in a whole number"),
+                                + " PT0.0015S, which no unit of the language (ms, s, m, h) expresses as a whole"
+                                + " number"),
                 new Case(PrintCodes.OUT_OF_RANGE, Models.specification(retry(Duration.ofSeconds(Long.MAX_VALUE,
                         1_000_000))), "print.out-of-range f:retry (every): the wait of the retry of the function 'f'"
                         + " is PT2562047788015215H30M7.001S, more milliseconds, its only exact unit, than the language"
                         + " writes"),
                 new Case(PrintCodes.EMPTY_MULTIPART, Models.specification(body(new Multipart(List.of()))),
-                        "print.empty-multipart f (body): the multipart body of the function 'f' has no part; the text"
-                                + " writes a multipart body as its part lines"),
+                        "print.empty-multipart f (body): the multipart body of the function 'f' has no part; a "
+                                + "specification writes a multipart body as its part lines"),
                 new Case(PrintCodes.NO_FUNCTION, new Specification("S", "s", Map.of("api", FeatureVersion.of(1)), new Template("t"), Map.of(), null,
                         List.of(), Map.of(), F), "print.no-function - (functions): the specification has no"
-                        + " function; the text has at least one"),
+                        + " function; the specification text has at least one"),
                 new Case(PrintCodes.UNKNOWN_START, withStart(Models.specification(Models.get(F)), "g"),
-                        "print.unknown-start - (start): the start 'g' is not a function of the specification; the"
-                                + " text starts at its first function"),
+                        "print.unknown-start - (start): the start 'g' is not a function of the specification; a"
+                                + " specification starts at its first function"),
                 new Case(PrintCodes.DUPLICATE_LIMIT, withSource(new Source(Models.URL, Map.of(), null,
                         new Limits(null, null, null, List.of(420, 420), List.of(), null, List.of(), List.of()),
                         List.of(new LimitsFor(new Template("https://files.example.org"), new Limits(null, null, null,
                                 List.of(), List.of(451, 451), null, List.of(), List.of()))), null)), """
-                        print.duplicate-limit - (source.limits): the status 420 is twice in busy when of the limits \
-                        of the source; the text names it once
-                        print.duplicate-limit - (source.limitsFor[0]): the status 451 is twice in blocked when of the \
-                        limits for block 1 of the source; the text names it once"""),
+                        print.duplicate-limit - (source.limits): the status 420 appears twice in busy when of the \
+                        limits of the source; a specification names it once
+                        print.duplicate-limit - (source.limitsFor[0]): the status 451 appears twice in blocked when of \
+                        the limits for block 1 of the source; a specification names it once"""),
                 new Case(PrintCodes.DUPLICATE_AUTH, withLogins(List.of(login(NEXT), login("m"))),
-                        "print.duplicate-auth - (logins): the login 'api' is there twice; the text names each login"
-                        + " once, by its id"),
+                        "print.duplicate-auth - (logins): the login 'api' appears twice; a specification names each"
+                        + " login once, by its id"),
                 new Case(PrintCodes.TOO_DEEP, Models.specification(Models.get(F, nested(65))), "print.too-deep f#0"
-                        + ".0".repeat(64) + " (null): items and each blocks nest deeper than 64 here; the text holds"
-                        + " at most 64 in one another"),
+                        + ".0".repeat(64) + " (null): items and each blocks nest deeper than 64 here; a specification"
+                        + " allows at most 64 in one another"),
                 new Case(PrintCodes.NOT_IN_USES, withUses(Models.specification(Models.get(F, new Items(DOT, DOT,
                         Map.of(), List.of()))), Map.of("api", FeatureVersion.of(1))), "print.not-in-uses f#0:split"
-                        + " (language): the model uses the feature jq, which its uses does not name: the text names"
-                        + " every feature it uses"),
+                        + " (language): the model uses the feature jq, which its uses does not name: a specification"
+                        + " names every feature it uses"),
                 new Case(PrintCodes.NOT_IN_USES, withUses(Models.specification(Models.get(F)),
                         new java.util.TreeMap<>(Map.of("core", FeatureVersion.of(1), "api", FeatureVersion.of(1)))),
-                        "print.not-in-uses - (uses): the uses of the model names the core, which the text never"
-                        + " names: every text is the core"),
+                        "print.not-in-uses - (uses): the uses of the model names the core, which a specification never"
+                        + " names: every specification uses the core"),
                 new Case(PrintCodes.NOT_IN_USES, withUses(Models.specification(Models.get(F)),
                         new java.util.TreeMap<>(Map.of("jq", FeatureVersion.of(1)))), "print.not-in-uses -"
-                        + " (functions): the model uses the feature api, which its uses does not name: the text names"
-                        + " every feature it uses"),
+                        + " (functions): the model uses the feature api, which its uses does not name: a specification"
+                        + " names every feature it uses"),
                 new Case(PrintCodes.NOT_IN_USES, withUses(withLogins(List.of(login(NEXT))),
                         new java.util.TreeMap<>(Map.of("api", FeatureVersion.of(1), "jq", FeatureVersion.of(1)))),
                         "print.not-in-uses auth api (id): the model uses the feature auth, which its uses does not"
-                        + " name: the text names every feature it uses"));
+                        + " name: a specification names every feature it uses"));
     }
 
     @TestFactory
@@ -219,7 +220,7 @@ class PrintDiagnosticsTest {
         PrintResult result = SpecificationPrinter.print(withLogins(List.of(twice)));
         assertNull(result.text());
         assertEquals("print.duplicate-next auth api:requests[1]:next[0] (name): the next value 'n' is given twice in"
-                + " the login 'api'; the text reads the next values of a login by name",
+                + " the login 'api'; the next values of a login are read by name",
                 Printed.diagnostics(result.diagnostics()));
     }
 

@@ -32,7 +32,7 @@ public final class ModelCollections {
         Objects.requireNonNull(list, what);
         List<T> copy = new ArrayList<>(list.size());
         for (T element : list) {
-            copy.add(Objects.requireNonNull(element, () -> what + " holds null"));
+            copy.add(Objects.requireNonNull(element, () -> what + " contains null"));
         }
         return Collections.unmodifiableList(copy);
     }
@@ -48,7 +48,7 @@ public final class ModelCollections {
     public static List<String> uniqueNames(List<String> names, String what) {
         List<String> copy = names(names, what);
         if (new java.util.HashSet<>(copy).size() != copy.size()) {
-            throw new IllegalArgumentException(what + " holds a name twice");
+            throw new IllegalArgumentException(what + " contains a name twice");
         }
         return copy;
     }
@@ -56,7 +56,7 @@ public final class ModelCollections {
     /** A map from names to values, without a null value. */
     public static <V> Map<String, V> map(Map<String, V> map, String what) {
         Map<String, V> copy = mapWithNulls(map, what);
-        copy.values().forEach(value -> Objects.requireNonNull(value, () -> what + " holds null"));
+        copy.values().forEach(value -> Objects.requireNonNull(value, () -> what + " contains null"));
         return copy;
     }
 

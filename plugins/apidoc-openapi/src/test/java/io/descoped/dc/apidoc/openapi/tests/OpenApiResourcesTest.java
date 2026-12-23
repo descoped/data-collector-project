@@ -66,7 +66,7 @@ class OpenApiResourcesTest {
                 () -> OpenApi.reader().read(document, List.of("/posted")));
         assertRefused("openapi.resource: /missing is not a path of the document with a get",
                 () -> OpenApi.reader().read(document, List.of("/missing")));
-        assertRefused("openapi.resource at #/paths/~1text/get: the answer of GET /text holds no list",
+        assertRefused("openapi.resource at #/paths/~1text/get: the response of GET /text contains no list",
                 () -> OpenApi.reader().read(document, List.of("/text")));
         assertRefused("openapi.resource: no resource is named",
                 () -> OpenApi.reader().read(document, List.of()));
@@ -93,7 +93,7 @@ class OpenApiResourcesTest {
         Resource categories = resources.getFirst();
         assertEquals(List.of("category", "box"), resources.stream().map(each -> each.items().name()).toList());
         assertEquals(List.of("entries"), categories.items().split());
-        assertTrue(categories.notes().contains("The answer holds more lists: b1, b2, b3, b4, b5 and 1 more. The"
+        assertTrue(categories.notes().contains("The response contains several lists: b1, b2, b3, b4, b5 and 1 more. The"
                 + " draft takes the first, entries."), categories.notes()::toString);
     }
 
@@ -165,7 +165,7 @@ class OpenApiResourcesTest {
         assertEquals(List.of("/indexed", "/parameterized"), OpenApi.reader().resources(document));
         Resource parameterized = OpenApi.reader().read(document, List.of("/parameterized")).resources().getFirst();
         assertEquals(new Paging.PageNumber("page", 1, Found.BY_NAME), parameterized.paging());
-        String nothing = ": a reference within the document points at nothing";
+        String nothing = ": a reference within the document resolves to nothing";
         String pointer = ": a reference within the document is not a JSON pointer";
         for (String[] refused : new String[][]{{"/missing", "~1missing", nothing}, {"/past", "~1past", nothing},
                 {"/named", "~1named", nothing},
@@ -191,8 +191,8 @@ class OpenApiResourcesTest {
         ApiDocumentException refused = assertThrows(ApiDocumentException.class,
                 () -> OpenApi.reader().resources(digits));
         assertTrue(refused.getMessage().startsWith("openapi.malformed at line 1, column "), refused::getMessage);
-        assertTrue(refused.getMessage().endsWith(": the document, or a number or a text in it, is longer than the"
-                + " reader reads"), refused::getMessage);
+        assertTrue(refused.getMessage().endsWith(": the document, or a number or a string in it, is longer than the"
+                + " reader accepts"), refused::getMessage);
     }
 
     @Test

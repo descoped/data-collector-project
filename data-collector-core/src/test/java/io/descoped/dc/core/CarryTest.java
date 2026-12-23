@@ -297,8 +297,8 @@ class CarryTest {
             Ending ending = engineCase.run(missing);
 
             assertEquals(RunStatus.FAILED, ending.status());
-            assertTrue(ending.causes().toString().contains("carry.missing: The feed 'changes' finds no value of its"
-                    + " carry token"), ending.causes()::toString);
+            assertTrue(ending.causes().toString().contains("carry.missing: The feed 'changes' found no value for its "
+                    + "carry token"), ending.causes()::toString);
             assertEquals(List.of("pass start start", "page start"), records(engineCase),
                     "the page the pass ends at is not kept, nor is the end");
         }

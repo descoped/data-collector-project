@@ -143,7 +143,7 @@ public final class ModelChecks {
                         findings.error(AuthCodes.NOT_A_JOURNEY, StepAddress.login(journey.id()), "journey", "The"
                                 + " login " + journey.id() + " is from " + journey.journey() + ", which is not a"
                                 + " journey in a browser of the specification: a login from a journey takes the"
-                                + " cookies its browser holds");
+                                + " cookies in its browser");
                 case JourneyLogin _ -> {
                     // from a journey of the specification
                 }
@@ -160,8 +160,8 @@ public final class ModelChecks {
         }
         if (!start.parameters().isEmpty()) {
             findings.error(ModelCheckCodes.START_PARAMETERS, StepAddress.of(start.id()), "parameters",
-                    "The start function " + start.id() + " takes parameters, and nothing calls it to give them: a"
-                    + " value a task gives is a parameter of the specification");
+                    "The start function " + start.id() + " takes parameters, and no call passes them: a"
+                    + " value a task provides is a parameter of the specification");
         }
         Set<String> reached = new HashSet<>(CallPaths.follow(model.functions(), start, findings));
         if (start instanceof Journey) {
@@ -212,17 +212,17 @@ public final class ModelChecks {
         if (login.grant() != OAuthGrant.JWT_BEARER && !login.claims().isEmpty()) {
             findings.error(AuthCodes.CLAIM_NOT_HERE, at.part("claims").key(login.claims().keySet().iterator()
                     .next()), null, "The login " + login.id() + " has claim lines, and its grant is "
-                    + login.grant().written() + ": only a JWT bearer grant has claims of the text's");
+                    + login.grant().written() + ": only a JWT bearer grant takes claim lines");
         }
         if (login.redirect() instanceof Template(var text) && !text.contains("${")) {
             if (!isRedirect(text)) {
                 findings.error(AuthCodes.NOT_A_REDIRECT, at, "redirect", "The redirect URI of the login "
-                        + login.id() + " is not one dc catches in the browser: https://, or http:// to a loopback"
+                        + login.id() + " is not one dc can intercept in the browser: https://, or http:// to a loopback"
                         + " host, with a host and no fragment");
             } else if (namesAnswer(text)) {
                 findings.error(AuthCodes.REDIRECT_QUERY, at, "redirect", "The redirect URI of the login "
-                        + login.id() + " has a query that names state, code, iss or error, which the issuer's answer"
-                        + " adds to it: dc could not tell its own from the answer's");
+                        + login.id() + " has a query that names state, code, iss or error, which the issuer's response"
+                        + " adds to it: dc could not distinguish its own from the response's");
             }
         }
         if (login.issuer() instanceof Template(var text) && !text.contains("${") && !isIssuer(text)) {
@@ -233,7 +233,7 @@ public final class ModelChecks {
             if (AuthCodes.RESERVED_CLAIMS.contains(claim)) {
                 findings.error(AuthCodes.RESERVED_CLAIM, at.part("claims").key(claim), null, "The login "
                         + login.id() + " has the claim " + claim + ", which "
-                        + (claim.equals("scope") || claim.equals("resource") ? "has a line of its own, " + claim
+                        + (claim.equals("scope") || claim.equals("resource") ? "has its own line, " + claim
                         : "dc sets itself in the grant it signs"));
             }
         }
@@ -249,12 +249,12 @@ public final class ModelChecks {
         }
         if (login.client().kind() == ClientProof.Kind.SECRET) {
             findings.error(AuthCodes.FAPI_CLIENT_PROOF, at.part("client"), null, "The login " + login.id() + " is"
-                    + " under profile fapi 2, and its client proves itself with a shared secret: FAPI 2.0 takes"
+                    + " under profile fapi 2, and its client proves itself with a shared secret: FAPI 2.0 accepts"
                     + " client key, client certificate or client tls");
         }
         if (login.audience() == Audience.TOKEN_ENDPOINT) {
             findings.error(AuthCodes.AUDIENCE_FAPI, at, "audience", "The login " + login.id() + " is under profile"
-                    + " fapi 2, and says audience token endpoint: FAPI 2.0 takes the issuer as the audience of what"
+                    + " fapi 2, and says audience token endpoint: FAPI 2.0 requires the issuer as the audience of what"
                     + " a client signs");
         }
         if (login.binding() == null) {
@@ -338,7 +338,7 @@ public final class ModelChecks {
             if (login instanceof OAuthLogin oauth && oauth.journey() != null && named.get(oauth.journey()) > 1) {
                 findings.error(AuthCodes.JOURNEY_TAKEN, StepAddress.login(oauth.id()), "journey", "The login "
                         + oauth.id() + " goes through the journey " + oauth.journey() + ", which another login goes"
-                        + " through or is from: the journey's browser ends at the issuer's redirect, and gives one"
+                        + " through or is from: the journey's browser ends at the issuer's redirect, and provides one"
                         + " login its session");
             }
         }
@@ -377,7 +377,7 @@ public final class ModelChecks {
             if (!ring.isEmpty()) {
                 reported.addAll(ring);
                 findings.error(AuthCodes.CYCLE, StepAddress.login(id), null, "The logins " + String.join(", ", ring)
-                        + " use each other in a ring: a login may use another, never one that uses it");
+                        + " use each other in a cycle: a login may use another, never one that uses it");
             }
         }
     }
@@ -415,7 +415,7 @@ public final class ModelChecks {
             } else if (TASK_SETTINGS.contains(name)) {
                 findings.error(ModelCheckCodes.RESERVED_NAME, null, "parameters[" + name + "]", "The parameter " + name
                         + " of the specification has the name of a setting of a task (limit, read-ahead, debug),"
-                        + " which a task gives beside the parameters");
+                        + " which a task takes alongside the parameters");
             }
         }
     }

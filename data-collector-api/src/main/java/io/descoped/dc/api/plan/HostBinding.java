@@ -72,8 +72,8 @@ final class HostBinding {
             } else {
                 known = false;
                 findings.error(ModelCheckCodes.NOT_AN_ORIGIN, StepAddress.login(login.id()).part("origins").index(i),
-                        null, "The login " + login.id() + " lists, with for, what is not an origin: an origin is"
-                                + " http:// or https://, a host and an optional port, with no path, query or"
+                        null, "The login " + login.id() + " lists, with for, a value that is not an origin: an origin"
+                                + " is http:// or https://, a host and an optional port, with no path, query or"
                                 + " fragment");
             }
         }

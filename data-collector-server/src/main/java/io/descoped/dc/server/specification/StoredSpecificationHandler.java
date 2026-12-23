@@ -88,7 +88,7 @@ final class StoredSpecificationHandler {
         Optional<StoredSpecifications.Entry> written = specifications.write(name, body, ifMatch);
         if (written.isEmpty()) {
             JsonAnswers.message(exchange, StatusCodes.PRECONDITION_FAILED,
-                    "The stored text is another than the one If-Match names");
+                    "The stored specification differs from the one If-Match names");
             return;
         }
         ObjectNode answer = JsonAnswers.object();

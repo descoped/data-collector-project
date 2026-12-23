@@ -335,7 +335,7 @@ public final class CrawlLoop implements StartRun {
         String lastEntry = committed.lastEntry();
         if (last == null) {
             if (lastEntry != null) {
-                throw new RunFailedException("The topic holds messages, and its page topic no commit record of the"
+                throw new RunFailedException("The topic contains messages, and its page topic no commit record of the"
                         + " crawl " + id + ": give the run a new topic");
             }
             return null;
@@ -397,13 +397,13 @@ public final class CrawlLoop implements StartRun {
         CrawlMark mark = latestMark.get();
         if (!latest.get().ended()) {
             throw new RunFailedException("The crawl in the earlier topic " + previous + " has not ended: a recrawl"
-                    + " compares with an ended crawl. Run that crawl again until it ends, or name another topic");
+                    + " compares with an ended crawl. Resume that crawl until it ends, or name another topic");
         }
         // the first record of a recrawl keeps the fingerprint of its values alone; a crawl's own mark has it else
         String base = first.get().base() != null ? first.get().base() : mark.fingerprint();
         sameValues = base.equals(plan.base());
         if (!sameValues) {
-            LOG.info("The earlier crawl of {} was of other values than this one: every entry is asked for without"
+            LOG.info("The earlier crawl of {} had other values than this one: every entry is requested without"
                     + " conditions", id);
         }
         EarlierCrawl read = new EarlierCrawl(previous);
@@ -421,8 +421,8 @@ public final class CrawlLoop implements StartRun {
     }
 
     private RunFailedException noEarlierCrawl() {
-        return new RunFailedException("The earlier topic " + plan.previous() + " holds no crawl " + id + ": a recrawl"
-                + " compares with the topic of an ended crawl of the same name");
+        return new RunFailedException("The earlier topic " + plan.previous() + " contains no crawl " + id + ": a"
+                + " recrawl compares with the topic of an ended crawl of the same name");
     }
 
     private boolean isOwn(CrawlMark mark) {
@@ -440,7 +440,7 @@ public final class CrawlLoop implements StartRun {
     }
 
     private RunFailedException otherCrawl() {
-        return new RunFailedException("The topic holds another crawl than " + id + ", or this crawl with other"
+        return new RunFailedException("The topic contains another crawl than " + id + ", or this crawl with other"
                 + " values: give the run a new topic");
     }
 
@@ -546,7 +546,7 @@ public final class CrawlLoop implements StartRun {
                         crawling, false);
                 file = RobotsTxt.answered(fetched.response().statusCode(), new ByteArrayInputStream(fetched.body()));
                 if (debug && LOG.isInfoEnabled()) {
-                    LOG.info("The robots.txt of {} answered {}", origin, fetched.response().statusCode());
+                    LOG.info("The robots.txt of {} returned {}", origin, fetched.response().statusCode());
                 }
             } catch (HostBlockedException e) {
                 throw e;
@@ -569,11 +569,12 @@ public final class CrawlLoop implements StartRun {
         String host = URI.create(origin).getHost();
         if (file.isUnreachable() && !robots.bypasses(origin)) {
             throw new RunFailedException("The robots.txt of " + host + " cannot be read, so the crawl " + id
-                    + " does not start: it obeys a robots.txt it cannot read as one that allows nothing", failure);
+                    + " does not start: it treats a robots.txt it cannot read as one that"
+                    + " disallows everything", failure);
         }
         Duration delay = file.crawlDelay().orElse(null);
         if (delay != null && delay.compareTo(plan.settings().maxCrawlDelay()) > 0) {
-            throw new RunFailedException("The robots.txt of " + host + " asks for a crawl-delay of "
+            throw new RunFailedException("The robots.txt of " + host + " requires a crawl-delay of "
                     + delay.toSeconds() + " seconds, longer than " + CrawlSettings.MAX_CRAWL_DELAY + " ("
                     + plan.settings().maxCrawlDelay() + ") allows: the crawl " + id + " does not start");
         }
@@ -1263,8 +1264,8 @@ public final class CrawlLoop implements StartRun {
                 failedInARow = 0;
             }
             if (failedInARow >= plan.settings().failuresInARow()) {
-                throw new RunFailedException("The crawl " + id + " met " + failedInARow + " entries in a row that"
-                        + " failed (" + CrawlSettings.FAILURES_IN_A_ROW + "): the site does not answer, and the run"
+                throw new RunFailedException("The crawl " + id + " had " + failedInARow + " consecutive entries that"
+                        + " failed (" + CrawlSettings.FAILURES_IN_A_ROW + "): the site does not respond, and the run"
                         + " ends at the last of them");
             }
             Slot slot = slot(released);

@@ -298,7 +298,7 @@ Content-Type: application/json
       "range": null,
       "line": 2,
       "column": 15,
-      "message": "dc has jq 1, which does not read jq 2: a version reads a text of its major, written for its minor or an earlier one"
+      "message": "dc has jq 1, which does not parse jq 2: a version parses a specification of its major, written for its minor or an earlier one"
     },
     {
       "severity": "ERROR",
@@ -308,7 +308,7 @@ Content-Type: application/json
       "range": null,
       "line": 2,
       "column": 21,
-      "message": "The feature yaml is not one dc has: it has api 1, crawl 1, journey 1, auth 1, css 1, jq 1, regex 1, xpath 1, browser 1, sharepoint 1"
+      "message": "The feature yaml is not a feature dc has: it has api 1, crawl 1, journey 1, auth 1, css 1, jq 1, regex 1, xpath 1, browser 1, sharepoint 1"
     }
   ]
 }
@@ -414,7 +414,7 @@ A missing value is never written. A name with no value, a setting that is not se
 the step. The message names the field and the name, the setting or the function, and never a value:
 
 ```
-The name nextPage in url is null: a null cannot be written into a text
+The name nextPage in url is null: a null cannot be written into a string
 ```
 
 A function that throws fails the step too. The message names the function and the class of the exception, never the

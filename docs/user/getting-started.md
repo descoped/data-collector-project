@@ -153,7 +153,7 @@ $ curl -s -X POST "$DC/specifications/validate" \
     },
     "line" : 11,
     "column" : 11,
-    "message" : "a query in jq is a query of the feature jq, which the uses line does not name: a text names every feature it uses there, such as uses jq 1"
+    "message" : "a query in jq is a query of the feature jq, which the uses line does not name: a specification names every feature it uses there, such as uses jq 1"
   } ]
 }
 ```

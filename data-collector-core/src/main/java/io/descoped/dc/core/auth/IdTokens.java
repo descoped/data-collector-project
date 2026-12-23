@@ -115,8 +115,8 @@ final class IdTokens {
         String algorithm = header.getAlgorithm().getName();
         Set<String> taken = expected.fapi() ? FAPI_ALGORITHMS : ALGORITHMS;
         if (!taken.contains(algorithm) || expected.offered() != null && !expected.offered().contains(algorithm)) {
-            throw failed(expected, "is signed with an algorithm dc does not take: " + (expected.fapi()
-                    ? "FAPI 2.0 takes PS256, ES256 or EdDSA" : "dc takes those of a public key, never none or an"
+            throw failed(expected, "is signed with an algorithm dc does not accept: " + (expected.fapi()
+                    ? "FAPI 2.0 accepts PS256, ES256 or EdDSA" : "dc accepts public-key algorithms, never none or an"
                     + " HMAC") + ", that the issuer's metadata offers");
         }
         if (header.getType() != null && !"JWT".equals(header.getType().getType().toUpperCase(Locale.ROOT))) {
@@ -238,20 +238,20 @@ final class IdTokens {
         }
         if (!(claims.getClaim("nonce") instanceof String nonce) || !MessageDigest.isEqual(
                 nonce.getBytes(StandardCharsets.UTF_8), expected.nonce().getBytes(StandardCharsets.UTF_8))) {
-            throw failed(expected, "is not the answer of dc's request (nonce)");
+            throw failed(expected, "is not the response to dc's request (nonce)");
         }
         String subject = claims.getSubject();
         if (subject == null || subject.isBlank()) {
             throw failed(expected, "names no person (sub)");
         }
         if (expected.level() != null && !expected.level().equals(claims.getClaim("acr"))) {
-            throw failed(expected, "is not of the level the login asks for (acr)");
+            throw failed(expected, "does not have the level the login requests (acr)");
         }
         Object atHash = claims.getClaim("at_hash");
         if (atHash != null && !(atHash instanceof String given && MessageDigest.isEqual(
                 given.getBytes(StandardCharsets.US_ASCII), atHash(jwt.getHeader().getAlgorithm().getName(),
                         expected.accessToken()).getBytes(StandardCharsets.US_ASCII)))) {
-            throw failed(expected, "is not of the access token of the same answer (at_hash)");
+            throw failed(expected, "does not match the access token of the same response (at_hash)");
         }
     }
 

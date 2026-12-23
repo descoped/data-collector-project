@@ -135,7 +135,8 @@ public final class SpecificationBody {
             exchange.setPersistent(false);
             exchange.setStatusCode(StatusCodes.REQUEST_ENTITY_TOO_LARGE);
             exchange.getResponseHeaders().put(Headers.CONTENT_TYPE, "application/json");
-            exchange.getResponseSender().send("{\"message\":\"The body is larger than the server reads for a specification\"}");
+            exchange.getResponseSender().send("{\"message\":\"The body is larger than the server accepts for a "
+                    + "specification\"}");
             return;
         }
         LOG.debug("The body of a specification was not read: {}", e.getClass().getName());
@@ -179,7 +180,8 @@ public final class SpecificationBody {
     public static CheckedSpecification check(String file, String text, Map<String, String> parameters) {
         if (text == null || text.isBlank()) {
             // no address, no field and no place: there is nothing to point at
-            return new CheckedSpecification(null, List.of(Diagnostic.error(EMPTY, null, null, "The text is empty")));
+            return new CheckedSpecification(null, List.of(Diagnostic.error(EMPTY, null, null, "The specification is "
+                    + "empty")));
         }
         ReadResult read = SpecificationReader.read(file, text, SpecificationCheck.language());
         if (read.hasErrors()) {

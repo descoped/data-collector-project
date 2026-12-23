@@ -24,7 +24,7 @@ public record PrintResult(String text, List<Diagnostic> diagnostics) {
     public PrintResult {
         diagnostics = List.copyOf(diagnostics);
         if ((text == null) == diagnostics.isEmpty()) {
-            throw new IllegalArgumentException("a result has a text or diagnostics, never both and never neither");
+            throw new IllegalArgumentException("a result has either text or diagnostics, never both and never neither");
         }
     }
 

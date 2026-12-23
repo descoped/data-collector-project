@@ -19,7 +19,7 @@ import java.util.ServiceConfigurationError;
 import java.util.Set;
 
 /**
- * The answers of {@code /specifications/draft}: the readers of API documents, and a document listed or drafted
+ * The answers of {@code /specifications/draft}: the API document readers, and a document listed or drafted
  * ({@link SpecificationDrafting}). Neither the document nor the draft is logged, and a failure is told by its class
  * alone, since its message may hold text of the document.
  */
@@ -102,7 +102,7 @@ final class DraftHandler {
                         id, topic);
                 if (drafted.text() == null) {
                     JsonAnswers.message(exchange, StatusCodes.INTERNAL_SERVER_ERROR,
-                            FAILED + "the text cannot say what was drafted");
+                            FAILED + "the specification cannot express what was drafted");
                     return;
                 }
                 answer.put("text", drafted.text());
@@ -128,12 +128,13 @@ final class DraftHandler {
                     return reader;
                 }
             }
-            refused(exchange, "No reader has this name; the readers are " + names);
+            refused(exchange, "No API document reader has this name; the readers are " + names);
             return null;
         }
         List<ApiDocumentReader> reading = SpecificationDrafting.reading(readers, body);
         if (reading.size() != 1) {
-            refused(exchange, (reading.isEmpty() ? "No reader knows the document" : "More than one reader knows the"
+            refused(exchange, (reading.isEmpty() ? "No API document reader recognizes the document" : "More than one"
+                    + " API document reader recognizes the"
                     + " document") + "; name one with the query parameter reader, of " + names);
             return null;
         }

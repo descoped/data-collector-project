@@ -65,7 +65,8 @@ class BodyLimitTest {
         HttpResponse<String> response = post(HttpRequest.BodyPublishers.ofString(body(LIMIT + 1)));
 
         assertEquals(413, response.statusCode(), response.body());
-        assertEquals("{\"message\":\"The body is larger than the server reads for a specification\"}", response.body());
+        assertEquals("{\"message\":\"The body is larger than the server accepts for a specification\"}",
+                response.body());
         assertFalse(response.body().contains(SECRET));
     }
 

@@ -70,7 +70,7 @@ final class DraftTexts {
         Objects.requireNonNull(list, what);
         List<T> copy = new ArrayList<>(list.size());
         for (T element : list) {
-            copy.add(Objects.requireNonNull(element, () -> what + " holds null"));
+            copy.add(Objects.requireNonNull(element, () -> what + " contains null"));
         }
         return Collections.unmodifiableList(copy);
     }
@@ -86,7 +86,7 @@ final class DraftTexts {
         }
         for (int i = 0; i < text.length(); i++) {
             if (!shows(text.charAt(i))) {
-                throw new IllegalArgumentException(what + " holds a character that does not show, at " + i);
+                throw new IllegalArgumentException(what + " contains a non-printing character at " + i);
             }
         }
         return text;

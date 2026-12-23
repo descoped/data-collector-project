@@ -10,7 +10,7 @@ import java.util.Objects;
  *
  * @param word       the word
  * @param in         the block it starts a line of ({@link Block#name()}), or {@code query} for a term of a query, or
- *                   {@code value} for the name of a provider of functions
+ *                   {@code value} for the name of a function provider
  * @param group      the group of words it belongs to in the block, for people: {@code header}, {@code function},
  *                   {@code request line}, {@code step}, ...
  * @param order      its place among the sections of its block ({@link Block#sections()}): a line of a later section
@@ -55,7 +55,8 @@ public record Word(String word, String in, String group, int order, List<Part> f
         Objects.requireNonNull(meaning, "meaning");
         codes = List.copyOf(codes);
         if (since < 0) {
-            throw new IllegalArgumentException("a word comes in a minor of 0 or more: " + word + " since " + since);
+            throw new IllegalArgumentException("a keyword is introduced in a minor of 0 or more: " + word + " since "
+                    + since);
         }
     }
 }

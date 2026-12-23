@@ -407,12 +407,12 @@ public final class ScriptedFetcher implements FetcherProvider {
                 throw new FetchFailedException("The scripted fetcher fails call " + (call + 1));
             }
             if (Boolean.TRUE.equals(options.get("tooLarge"))) {
-                throw new BodyTooLargeException("The scripted body is over the most of a body");
+                throw new BodyTooLargeException("The scripted body exceeds the maximum body size");
             }
             byte[] body = (options.get("body") instanceof String text ? text : "{}")
                     .getBytes(StandardCharsets.UTF_8);
             if (body.length > context.maxBodyBytes()) {
-                throw new BodyTooLargeException("The scripted body is over the most of a body");
+                throw new BodyTooLargeException("The scripted body exceeds the maximum body size");
             }
             String contentType = options.get("contentType") instanceof String type ? type : "application/json";
             Path file = null;

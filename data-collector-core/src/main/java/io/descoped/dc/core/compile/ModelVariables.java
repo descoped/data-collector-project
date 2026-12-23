@@ -103,7 +103,7 @@ final class ModelVariables {
     private static final String IN_THE_SPECIFICATION = ": the topic, the source and its headers see the parameters"
             + " of the specification, and nothing else";
     private static final String IN_A_LOGIN = ": a login sees the parameters of the specification and the next values"
-            + " of its requests before it";
+            + " of its earlier requests";
 
     private final Specification model;
     // the values given for the parameters, as text
@@ -193,7 +193,7 @@ final class ModelVariables {
                 if (!Values.names(feed.url()).contains(name)) {
                     diagnostics.add(new Diagnostic(Diagnostic.Severity.ERROR, VariableCodes.PAGING_UNREAD,
                             StepAddress.of(feed.id()), "url", null, "The URL of the feed " + feed.id() + " does not"
-                            + " read its paging value " + name + ": every page would ask for the same URL; write"
+                            + " read its paging value " + name + ": every page would request the same URL; write"
                             + " ${" + name + "} where the page goes", null));
                 }
             }

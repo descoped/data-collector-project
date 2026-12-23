@@ -71,7 +71,7 @@ public final class LinesLanguage implements QueryLanguage {
         }
         if (text.contains("\n") || text.contains("\r")) {
             int at = Math.max(text.indexOf('\n'), text.indexOf('\r'));
-            throw new QuerySyntaxException("the start of a line holds a line break",
+            throw new QuerySyntaxException("the start of a line contains a line break",
                     new QuerySyntaxException.Range(at, at + 1), null);
         }
         return new CompiledQuery() {

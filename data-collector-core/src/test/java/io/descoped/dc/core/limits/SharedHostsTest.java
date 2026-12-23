@@ -348,7 +348,7 @@ class SharedHostsTest {
             before.registry.renewDue();
             assertNotNull(before.host().block(), "within one lease");
             HostBlockedException paused = assertThrows(HostBlockedException.class, () -> before.run.enter(URL));
-            assertTrue(paused.getMessage().contains("met by another instance"), paused.getMessage());
+            assertTrue(paused.getMessage().contains("received by another instance"), paused.getMessage());
 
             // an operator clears it in the store: the others clear it at their next renewal
             assertTrue(meets.registry.clearBlock(HOST));
@@ -419,7 +419,8 @@ class SharedHostsTest {
         }
     }
 
-    // a store that cannot be reached drops each instance to the safe share, one at once, and back when it returns;
+    // a store that cannot be reached drops each instance to the safe share, one request at a time, 
+    // and back when it returns;
     // the outage is seen in the store's health
     @Test
     @Timeout(120)

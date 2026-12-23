@@ -79,7 +79,7 @@ public final class CatalogSource {
      */
     public synchronized CatalogSource pageSize(int size) {
         if (size < 1) {
-            throw new IllegalArgumentException("A page holds a book at least");
+            throw new IllegalArgumentException("A page has at least one book");
         }
         this.pageSize = size;
         return this;

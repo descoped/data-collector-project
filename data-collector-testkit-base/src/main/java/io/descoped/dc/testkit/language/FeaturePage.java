@@ -44,11 +44,12 @@ final class FeaturePage {
     static void assertShape(String name, String document) {
         List<String> headings = headings(document);
         if (headings.size() < 2 || !headings.get(0).equals(AN_EXAMPLE) || !headings.get(1).equals(GRAMMAR)) {
-            fail(name + ": the reference opens with " + AN_EXAMPLE + ", a text that uses the feature, and then its "
+            fail(name + ": the reference opens with " + AN_EXAMPLE + ", a specification that uses the feature, and "
+                    + "then its "
                     + GRAMMAR + ", but its first sections are " + headings.subList(0, Math.min(2, headings.size())));
         }
         String example = document.split(AN_EXAMPLE + "\n", 2)[1].split(GRAMMAR + "\n", 2)[0];
-        assertTrue(example.contains("```dc\n"), () -> name + ": " + AN_EXAMPLE + " holds no text in a dc block");
+        assertTrue(example.contains("```dc\n"), () -> name + ": " + AN_EXAMPLE + " has no specification in a dc block");
         Matcher kind = KIND.matcher(document);
         if (kind.find() && WORD_KINDS.contains(kind.group(1))) {
             assertWords(name, document);
@@ -69,8 +70,9 @@ final class FeaturePage {
         Set<String> unknown = alternatives.stream()
                 .filter(alternative -> alternative.startsWith("\"") && !written.contains(alternative))
                 .collect(Collectors.toCollection(TreeSet::new));
-        assertTrue(missing.isEmpty(), () -> name + ": words its grammar does not write as its tables do: " + missing);
-        assertTrue(unknown.isEmpty(), () -> name + ": alternatives that are no word of its tables: " + unknown);
+        assertTrue(missing.isEmpty(), () -> name + ": keywords its grammar does not write as its tables do: "
+                + missing);
+        assertTrue(unknown.isEmpty(), () -> name + ": alternatives that are no keyword of its tables: " + unknown);
     }
 
     // the headings of the second level of a document, outside its fenced blocks (also those indented in a list)

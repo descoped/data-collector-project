@@ -1,5 +1,5 @@
 /**
- * The service interface of the readers of API documents, from which dc drafts a specification for a person to review:
+ * The service interface of the API document readers, from which dc drafts a specification for a person to review:
  * an {@link io.descoped.dc.api.draft.ApiDocumentReader}, found by its name, reads a document of one format (an OData
  * {@code $metadata}, an OpenAPI document), given as an {@link io.descoped.dc.api.draft.ApiDocument}, into an
  * {@link io.descoped.dc.api.draft.ApiOutline}: the resources a collection could list, each with the shape of its items,

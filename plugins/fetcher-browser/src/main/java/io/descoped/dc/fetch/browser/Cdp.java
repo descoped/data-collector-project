@@ -113,13 +113,13 @@ final class Cdp implements AutoCloseable {
             throw e;
         } catch (TimeoutException _) {
             abandon(connecting);
-            throw new FetchFailedException("The browser did not take the connection within the time of the attempt");
+            throw new FetchFailedException("The browser did not accept the connection within the attempt's timeout");
         } catch (ExecutionException e) {
             // the endpoint is the operator's configuration: the failure is named by its class, and a browser that
             // answered the handshake by its status
             if (e.getCause() instanceof WebSocketHandshakeException refused) {
                 int status = refused.getResponse().statusCode();
-                throw new FetchFailedException("The browser answered the connection with " + status
+                throw new FetchFailedException("The browser responded to the connection with " + status
                         + (status == FORBIDDEN ? ": Lightpanda refuses a Host other than its --advertise-host name, so"
                         + " it is started with the host of the endpoint as that name" : ""));
             }
@@ -212,13 +212,14 @@ final class Cdp implements AutoCloseable {
         try {
             reply = answer.get(Math.max(0, remaining(deadline)), TimeUnit.NANOSECONDS);
         } catch (TimeoutException _) {
-            throw new FetchFailedException("The browser did not answer " + method + " within the time of the attempt");
+            throw new FetchFailedException("The browser did not respond to " + method + " within the attempt's "
+                    + "timeout");
         } catch (ExecutionException e) {
             if (e.getCause() instanceof IOException failed) {
                 throw failed instanceof BodyTooLargeException tooLarge ? new BodyTooLargeException(
                         tooLarge.getMessage()) : new FetchFailedException(failed.getMessage());
             }
-            throw new FetchFailedException("The browser's answer to " + method + " could not be read");
+            throw new FetchFailedException("The browser's response to " + method + " could not be read");
         }
         JsonNode error = reply.get("error");
         if (error != null) {
@@ -351,7 +352,7 @@ final class Cdp implements AutoCloseable {
                     tooLarge = true;
                     message.setLength(0);
                     message.trimToSize();
-                    fail(new BodyTooLargeException("A message of the browser is longer than the most of a body"
+                    fail(new BodyTooLargeException("A message of the browser is longer than the maximum body size"
                             + " allows"));
                     webSocket.abort();
                     return null;

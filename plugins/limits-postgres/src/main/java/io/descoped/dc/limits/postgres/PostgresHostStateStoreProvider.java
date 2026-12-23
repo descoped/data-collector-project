@@ -10,7 +10,7 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * Opens the store of host state {@code postgres} from dc's configuration ({@link PostgresSettings}): its password,
+ * Opens the host state store {@code postgres} from dc's configuration ({@link PostgresSettings}): its password,
  * when the configuration names one, is read with the secrets client from the provider the configuration names, and is
  * never in dc's configuration. A store that cannot be opened (a setting missing, a secret not found, the database not
  * reached, tables of another version) throws, and the server does not start.
@@ -53,7 +53,7 @@ public class PostgresHostStateStoreProvider implements HostStateStoreProvider {
             password = secrets.read(settings.password());
         } catch (RuntimeException e) {
             secrets.close();
-            throw new IllegalStateException("The password of the store of host state postgres is missing ("
+            throw new IllegalStateException("The password of the host state store postgres is missing ("
                     + e.getClass().getSimpleName() + ")");
         }
         if (password == null || password.length() == 0) {
@@ -61,7 +61,7 @@ public class PostgresHostStateStoreProvider implements HostStateStoreProvider {
                 password.close();
             }
             secrets.close();
-            throw new IllegalStateException("The password of the store of host state postgres is empty");
+            throw new IllegalStateException("The password of the host state store postgres is empty");
         }
         // the store owns the client and the password from here: it closes both, also when it cannot be opened
         return new PostgresHostStateStore(settings, password, secrets);

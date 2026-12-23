@@ -122,9 +122,9 @@ public class SequenceDbHelper {
 
     /**
      * The directories of the topics' indexes under the directory of the indexes: those whose name is a name of a
-     * directory ({@link #isDirectoryName}). A directory of another kind there, such as the store of host state
+     * directory ({@link #isDirectoryName}). A directory of another kind there, such as the host state store
      * ({@code _host-limits}), whose name no topic can have, is not one. A directory of the indexes that is not there yet
-     * holds none: a server whose store of host state is elsewhere makes it with its first integrity check.
+     * holds none: a server whose host state store is elsewhere makes it with its first integrity check.
      *
      * @param location the directory of the indexes
      * @return the directories, in the order the file system lists them

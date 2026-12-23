@@ -91,7 +91,7 @@ public final class SimulatedSite implements SimulatedSource {
      */
     public SimulatedSite page(String url, Page... answers) {
         if (answers.length == 0) {
-            throw new IllegalArgumentException("A URL has an answer at least");
+            throw new IllegalArgumentException("A URL has at least one response");
         }
         originOf(url);
         pages.put(url, List.of(answers));

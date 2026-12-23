@@ -52,7 +52,7 @@ public record Word(String word, String in, String group, int order, List<Part> f
         Objects.requireNonNull(meaning, "meaning");
         codes = List.copyOf(codes);
         if (order < 0 || since < 0) {
-            throw new IllegalArgumentException("the order or the since of the word " + word + " is below 0");
+            throw new IllegalArgumentException("the order or the since of the keyword " + word + " is below 0");
         }
     }
 

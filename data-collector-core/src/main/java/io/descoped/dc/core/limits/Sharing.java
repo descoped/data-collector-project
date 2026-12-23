@@ -6,7 +6,7 @@ import java.util.Objects;
 import java.util.regex.Pattern;
 
 /**
- * How an instance shares the budgets of its hosts with the other instances of dc on a shared store of host state:
+ * How an instance shares the budgets of its hosts with the other instances of dc on a shared host state store:
  * the egress it sends from, which makes the budget key with the host's name, and how often it renews its leases.
  *
  * @param egress the name of the address or network this instance sends from ({@code data.collector.limits.egress}),

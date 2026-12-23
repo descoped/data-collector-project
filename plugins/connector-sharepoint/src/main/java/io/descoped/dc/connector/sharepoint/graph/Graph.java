@@ -141,7 +141,7 @@ public record Graph(WalkContext context) {
         try {
             return JSON.readTree(answer.body());
         } catch (IOException _) {
-            throw new WalkFailedException(Codes.NOT_JSON + ": Graph answered with what is not JSON");
+            throw new WalkFailedException(Codes.NOT_JSON + ": Graph returned a response that is not JSON");
         }
     }
 
@@ -227,7 +227,7 @@ public record Graph(WalkContext context) {
      */
     public static WalkFailedException failed(String code, String what, Answer answer) {
         List<String> codes = errorCodes(answer);
-        return new WalkFailedException(code + ": Graph answered " + what + " with " + answer.status()
+        return new WalkFailedException(code + ": Graph responded to " + what + " with " + answer.status()
                 + (codes.isEmpty() ? "" : " ") + String.join("/", codes));
     }
 

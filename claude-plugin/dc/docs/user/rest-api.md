@@ -118,9 +118,9 @@ $ head -c 17000000 /dev/zero \
         -H "Authorization: Bearer $DC_TOKEN" --data-binary @-
 HTTP/1.1 413 Request Entity Too Large
 Content-Type: application/json
-Content-Length: 74
+Content-Length: 76
 
-{"message":"The body is larger than the server reads for a specification"}
+{"message":"The body is larger than the server accepts for a specification"}
 ```
 
 ### CORS
@@ -790,10 +790,10 @@ beside it:
 | no `function` | `Give the id of the function to try, once, as the query parameter 'function'` |
 | `function=nosuch` | `The specification has no function 'nosuch'` |
 | `"arguments": {"x": 1}` | `The function 'orders' takes no parameter x: it takes page` |
-| a field `extra` | `The dry run reads no field of that name in the body; it reads arguments, parameters, response, specification` |
+| a field `extra` | `The dry run accepts no field with that name in the body; it accepts arguments, parameters, response, specification` |
 | `"status": 700` | `'response.status' is not a whole number from 100 to 599` |
 | `body` and `bodyBase64` | `'response' has both 'body' and 'bodyBase64': give one` |
-| no `specification` | `'specification' is missing, or is not a text` |
+| no `specification` | `'specification' is missing, or is not a string` |
 | a body that is not JSON | `The body is not JSON` |
 
 It also refuses a function with a `process` step, a journey, the function of a connector, a saved status that a
@@ -1209,7 +1209,7 @@ $ curl -si -H "Authorization: Bearer $DC_TOKEN" "$DC/language/jq/2" \
 HTTP/1.1 404 Not Found
 $ curl -s -H "Authorization: Bearer $DC_TOKEN" "$DC/language/jq/2" \
     | jq .message
-"This server has no feature of that name in a version that reads the one asked for: the features it has are listed, each with the path of its document"
+"This server has no feature with that name and a version compatible with the requested one: its features are listed, each with the path of its document"
 ```
 
 ## Limits per host
@@ -1262,10 +1262,10 @@ Content-Length: 363
 $ curl -si -H "Authorization: Bearer $DC_TOKEN" "$DC/limits/www.example.com"
 HTTP/1.1 404 Not Found
 Content-Type: application/json
-Content-Length: 64
+Content-Length: 63
 
 {
-  "message" : "The host limiter holds nothing for that host"
+  "message" : "The host limiter has no state for that host"
 }
 ```
 
@@ -1363,10 +1363,10 @@ $ curl -si -X DELETE -H "Authorization: Bearer $DC_TOKEN" \
     "$DC/limits/api.example.com"
 HTTP/1.1 409 Conflict
 Content-Type: application/json
-Content-Length: 58
+Content-Length: 56
 
 {
-  "message" : "The host has no block or hold in force"
+  "message" : "The host has no active block or hold"
 }
 ```
 

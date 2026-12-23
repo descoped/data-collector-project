@@ -8,7 +8,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.List;
 
 /**
- * The reader {@code openapi} passes the contract of a reader of API documents: it refuses, without showing them, a
+ * The reader {@code openapi} passes the contract of an API document reader: it refuses, without showing them, a
  * YAML document whose aliases would make it large, a key twice in an object, a document nested too deep, a YAML
  * stream of two documents, JSON and YAML that are not well-formed, Swagger 2.0, another version of OpenAPI and a
  * document that is no object; and it reads a document whose references name a URL without fetching it.

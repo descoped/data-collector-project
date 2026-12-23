@@ -46,9 +46,9 @@ class QueryLanguageProviderTest {
                 SPECIFICATION.replace("key rows", "key words").replace("rows 1", "rows 1, words 1"))).diagnostics();
         assertEquals(1, unknown.size(), unknown::toString);
         assertEquals("spec.unknown-feature", unknown.getFirst().code());
-        assertEquals("The feature words is not one dc has: it has api 1, crawl 1, journey 1, auth 1, css 1, jq 1, regex 1,"
-                + " rows 1.2, xpath 1, sign 1, hmac 1, jws 1, typed 1, browser 1, files 1, scripted 1, catalog 1, probe 1,"
-                + " sharepoint 1",
+        assertEquals("The feature words is not a feature dc has: it has api 1, crawl 1, journey 1, auth 1, css 1, jq 1,"
+                + " regex 1, rows 1.2, xpath 1, sign 1, hmac 1, jws 1, typed 1, browser 1, files 1, scripted 1, catalog"
+                + " 1, probe 1, sharepoint 1",
                 unknown.getFirst().message());
     }
 
@@ -59,14 +59,14 @@ class QueryLanguageProviderTest {
                 SPECIFICATION.replace("key rows", "key sign").replace("rows 1", "rows 1, sign 1"))).diagnostics();
         assertEquals(1, query.size(), query::toString);
         assertEquals("spec.not-in-uses", query.getFirst().code());
-        assertEquals("A query in sign: sign is a provider of functions, not a query language",
+        assertEquals("A query in sign: sign is a function provider, not a query language",
                 query.getFirst().message());
 
         List<Diagnostic> call = SpecificationCheck.of(SpecificationCase.read(
                 SPECIFICATION.replace("/list\"", "/list?s=${rows.f()}\""))).diagnostics();
         assertEquals(1, call.size(), call::toString);
         assertEquals("spec.not-in-uses", call.getFirst().code());
-        assertEquals("The call rows.f: rows is a query language, not a provider of functions",
+        assertEquals("The call rows.f: rows is a query language, not a function provider",
                 call.getFirst().message());
     }
 

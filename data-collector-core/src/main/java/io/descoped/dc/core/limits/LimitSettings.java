@@ -104,7 +104,7 @@ public record LimitSettings(Defaults defaults, Duration idle, boolean waitForBlo
 
     /**
      * Reads the forget time of the configuration ({@code data.collector.limits.forget}): the one reading of it, for a
-     * run and for the server's store of host state alike.
+     * run and for the server's host state store alike.
      *
      * @param value the value, or {@code null} or blank when it is not set
      * @return the time: an ISO-8601 duration above zero, 7 days when it is not set

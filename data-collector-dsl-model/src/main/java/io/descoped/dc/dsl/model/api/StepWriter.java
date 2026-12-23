@@ -107,7 +107,7 @@ public final class StepWriter {
     private List<io.descoped.dc.dsl.api.Step> nested(List<Step> steps, StepAddress at, int depth) {
         if (depth == SpecificationParser.MAX_NESTING) {
             printing.report(PrintCodes.TOO_DEEP, at, null, "items and each blocks nest deeper than "
-                    + SpecificationParser.MAX_NESTING + " here; the text holds at most "
+                    + SpecificationParser.MAX_NESTING + " here; a specification allows at most "
                     + SpecificationParser.MAX_NESTING + " in one another");
             return List.of();
         }

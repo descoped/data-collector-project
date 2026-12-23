@@ -133,17 +133,17 @@ final class TextTable {
                     + ": " + features.whyNot(call.provider(), Feature.Kind.FUNCTIONS));
         } else if (function == null) {
             report(at, field, FunctionCodes.UNKNOWN, range, "The call " + call.provider() + "." + call.function()
-                    + " names a function the provider " + call.provider() + " does not give: "
+                    + " names a function the provider " + call.provider() + " does not provide: "
                     + has(functions.functions(call.provider()), "no function"));
         } else if (function.arguments().size() != call.arguments().size()) {
             report(at, field, FunctionCodes.ARGUMENTS, range, "The call " + call.provider() + "." + call.function()
-                    + " gives " + call.arguments().size() + " arguments; the function takes "
+                    + " passes " + call.arguments().size() + " arguments; the function takes "
                     + function.arguments().size());
         }
     }
 
     /**
-     * Checks a {@code signed by}: it names a provider of signers the uses line names, and a signer it gives, with
+     * Checks a {@code signed by}: it names a signer provider the uses line names, and a signer it gives, with
      * every argument the signer takes and no other.
      *
      * @param at     the address of the request, or {@code null} for the source
@@ -163,7 +163,7 @@ final class TextTable {
         ProvidedSigner provided = signers.find(signer.provider(), signer.name());
         if (provided == null) {
             report(at, field, SignerCodes.UNKNOWN, null, "The signer " + called + " names a signer the provider "
-                    + signer.provider() + " does not give: " + has(List.copyOf(signers.signers(signer.provider())
+                    + signer.provider() + " does not provide: " + has(List.copyOf(signers.signers(signer.provider())
                     .keySet()), "no signer"));
             return;
         }
@@ -172,8 +172,8 @@ final class TextTable {
         List<String> unknown = signer.arguments().keySet().stream().filter(name -> !takes.contains(name)).toList();
         if (!missing.isEmpty() || !unknown.isEmpty()) {
             report(at, field, SignerCodes.ARGUMENTS, null, "The signer " + called + " takes the arguments " + takes
-                    + (missing.isEmpty() ? "" : "; it is not given " + missing)
-                    + (unknown.isEmpty() ? "" : "; it is given " + unknown + ", which it does not take"));
+                    + (missing.isEmpty() ? "" : "; missing: " + missing)
+                    + (unknown.isEmpty() ? "" : "; it is passed " + unknown + ", which it does not take"));
         }
     }
 
@@ -218,7 +218,7 @@ final class TextTable {
         } else if (!secretHeaders.isEmpty()) {
             report(at, FETCH, FetchCodes.CREDENTIALS, null, "A request through the fetcher " + name + " has the"
                     + " secret header " + String.join(", ", secretHeaders) + ": no secret goes to another fetcher"
-                    + " than http, which may send it on to another origin; such a request fetches through http");
+                    + " than http, which may forward it to another origin; such a request fetches through http");
         }
         List<String> problems = optionProblems(name, fetch);
         if (!problems.isEmpty()) {
@@ -256,7 +256,7 @@ final class TextTable {
                 && !fetch.options().containsKey(option.name())).map(FetcherOption::name).toList();
         List<String> unknown = fetch.options().keySet().stream().filter(option -> !names.contains(option)).toList();
         if (!missing.isEmpty()) {
-            problems.add("it requires the options " + missing + ", which are not given");
+            problems.add("it requires the options " + missing + ", which are missing");
         }
         if (!unknown.isEmpty()) {
             problems.add("it takes the options " + names + ", and is given " + unknown + ", which it does not take");
@@ -273,7 +273,7 @@ final class TextTable {
                 continue;
             }
             if (!fits(option.type(), text)) {
-                problems.add("the option " + option.name() + " is " + option.type().written() + ", and is given"
+                problems.add("the option " + option.name() + " is " + option.type().written() + ", and is passed"
                         + " another type");
             } else {
                 written.put(option.name(), text);
@@ -398,16 +398,16 @@ final class TextTable {
             case LanguageQuery query -> {
                 CompiledQuery compiled = queries.getOrDefault(query.language(), Map.of()).get(query.text());
                 yield compiled == null || compiled.splits() ? null
-                        : "The " + language(query.language()).title() + " \"" + query.text() + "\" gives one value";
+                        : "The " + language(query.language()).title() + " \"" + query.text() + "\" returns one value";
             }
             case StreamItems _ -> null;
             case ResponseBody _ -> "The response body is one value";
-            case Reference _ -> "A name gives one value";
+            case Reference _ -> "A name returns one value";
             case Literal _ -> "A whole number or a boolean is one value";
         };
         if (what != null) {
             report(at, SPLIT, QueryCodes.NOT_A_SPLIT, null, what + " and splits nothing: the split of items or"
-                    + " each is a query that gives a list, such as jq '.items[]', xpath '/feed/entry' or css 'li'");
+                    + " each is a query that returns a list, such as jq '.items[]', xpath '/feed/entry' or css 'li'");
         }
     }
 
@@ -424,9 +424,9 @@ final class TextTable {
         Diagnostic.Range range = QueryCodes.templateRange(text);
         if (range != null) {
             String how = language.takesBindings()
-                    ? "a value of the run is given to a query with a binding, which the query reads as $name"
+                    ? "a value of the run is passed to a query with a binding, which the query reads as $name"
                     : "a " + language.title() + " takes no value of the run";
-            report(at, QUERY_TEXT, QueryCodes.TEMPLATE, range, "A query text is not a template: the ${ at offset "
+            report(at, QUERY_TEXT, QueryCodes.TEMPLATE, range, "A query string is not a template: the ${ at offset "
                     + range.start() + " is not evaluated; " + how);
         }
         return range == null;

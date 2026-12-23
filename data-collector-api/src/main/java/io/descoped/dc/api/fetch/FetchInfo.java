@@ -124,7 +124,7 @@ public record FetchInfo(String fetcher, List<UUID> correlationIds, String url, S
     // an unmodifiable copy, in the order given
     private static Map<String, List<String>> headers(Map<String, List<String>> headers) {
         Map<String, List<String>> copy = new LinkedHashMap<>();
-        headers.forEach((name, values) -> copy.put(Objects.requireNonNull(name, "a name of the headers"),
+        headers.forEach((name, values) -> copy.put(Objects.requireNonNull(name, "a header name"),
                 List.copyOf(values)));
         return Collections.unmodifiableMap(copy);
     }

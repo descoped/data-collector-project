@@ -396,7 +396,7 @@ class SitemapReaderTest {
         for (String over : List.of("<urlset>" + url.repeat(50_001) + "</urlset>",
                 "http://example.com/a\n".repeat(50_001))) {
             SitemapException failure = assertThrows(SitemapException.class, () -> read(over));
-            assertEquals("A sitemap lists more than 50000 entries, the most the standard allows",
+            assertEquals("A sitemap lists more than 50000 entries, the maximum the standard allows",
                     failure.getMessage());
         }
         assertEquals(100_000, pages.size());
@@ -410,7 +410,7 @@ class SitemapReaderTest {
 
         assertEquals(0, read(padded(start, room, end)).entries());
 
-        String tooLarge = "A sitemap is larger than 52428800 bytes uncompressed, the most the standard allows";
+        String tooLarge = "A sitemap is larger than 52428800 bytes uncompressed, the maximum the standard allows";
         InputStream oneMore = padded(start, room + 1, end);
         assertEquals(tooLarge, assertThrows(SitemapException.class, () -> read(oneMore)).getMessage());
         // the byte too many after the root element, and of a list

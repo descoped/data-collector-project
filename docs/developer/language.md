@@ -237,7 +237,7 @@ A `SyntaxDiagnostic` is a code, the file the caller named, a `Span` and a messag
 same specification with a second line ` start page = 2` after `start page = 1` yields the second:
 
 ```text
-acme-orders.dc:6:7 spec.not-in-uses: a query in jq is a query of the feature jq, which the uses line does not name: a text names every feature it uses there, such as uses jq 1
+acme-orders.dc:6:7 spec.not-in-uses: a query in jq is a query of the feature jq, which the uses line does not name: a specification names every feature it uses there, such as uses jq 1
 acme-orders.dc:6:2 syntax.repeated: a second 'start' in the feed 'orders', which has one at most; the first is at 5:38
 ```
 

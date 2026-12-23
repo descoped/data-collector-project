@@ -86,9 +86,9 @@ class PluginsTest {
 
         assertEquals(List.of("functions", "probe", "words"), plugins.plugins().stream().map(Plugin::name)
                 .toList());
-        assertEquals(List.of("provider of functions probed"), plugins.plugins().get(0).gives());
-        assertEquals(List.of("provider of signers mark", "fetcher canned", "content store probe",
-                        "store of host state probe", "processor probe", "engine observer probe.Observer"),
+        assertEquals(List.of("function provider probed"), plugins.plugins().get(0).gives());
+        assertEquals(List.of("signer provider mark", "fetcher canned", "content store probe",
+                        "host state store probe", "processor probe", "engine observer probe.Observer"),
                 plugins.plugins().get(1).gives());
         assertEquals(List.of("query language words"), plugins.plugins().get(2).gives());
         assertEquals("probed", call(plugins.plugins().get(0)));
@@ -129,7 +129,7 @@ class PluginsTest {
     @Test
     void thatAJarOutsideAFolderIsRefused() {
         Sources.functions(directory.resolve("loose.jar"), "loose", "loose");
-        refused(Plugins.DIRECTORY + " holds the jar loose.jar outside a plug-in's folder");
+        refused(Plugins.DIRECTORY + " contains the jar loose.jar outside a plug-in's folder");
     }
 
     @Test
@@ -142,14 +142,14 @@ class PluginsTest {
     @Test
     void thatAFolderWithoutAJarIsRefused() throws IOException {
         Files.createDirectory(directory.resolve("empty"));
-        refused("Plug-in 'empty': holds no jar");
+        refused("Plug-in 'empty': contains no jar");
     }
 
     @Test
     void thatAFolderInAPlugInIsRefused() throws IOException {
         Sources.functions(in("nested", "plugin.jar"), "nested", "nested");
         Files.createDirectory(directory.resolve("nested").resolve("lib"));
-        refused("Plug-in 'nested': holds the folder lib");
+        refused("Plug-in 'nested': contains the folder lib");
     }
 
     @Test
@@ -189,7 +189,7 @@ class PluginsTest {
     void thatAPlugInThatRequiresMoreOfDcThanTheApiIsRefused() {
         Sources.functions(in("deep", "plugin.jar"), "deep", "deep", "\"\"", "", "requires io.descoped.dc.core;");
         refused("Plug-in 'deep': the module deep requires io.descoped.dc.core",
-                "no module of dc but io.descoped.dc.api");
+                "requires no dc module but io.descoped.dc.api");
     }
 
     @Test
@@ -197,20 +197,21 @@ class PluginsTest {
         PluginJars.jar(in("automatic", "automatic.jar"), Map.of(
                 "automatic/Functions.java", Sources.functionSource("automatic", "automatic", "\"\"", ""),
                 "META-INF/services/io.descoped.dc.api.function.FunctionProvider", "automatic.Functions\n"));
-        refused("Plug-in 'automatic': the jar automatic.jar gives dc a provider and has no module-info");
+        refused("Plug-in 'automatic': the jar automatic.jar contains a provider of the plug-in API and has"
+                + " no module-info");
     }
 
     @Test
     void thatAPlugInThatGivesNothingIsRefused() {
         Sources.library(in("nothing", "shared.jar"), "1");
-        refused("Plug-in 'nothing': gives dc no provider");
+        refused("Plug-in 'nothing': contains no provider of the plug-in API");
     }
 
     @Test
     void thatAProviderThatCannotBeMadeIsRefused() {
         Sources.functions(in("failing", "plugin.jar"), "failing", "failing", "\"\"",
                 "throw new IllegalStateException(\"" + SECRET + "\");", "");
-        refused("Plug-in 'failing': the provider of functions failing.Functions cannot be made",
+        refused("Plug-in 'failing': the function provider failing.Functions cannot be created",
                 "java.lang.IllegalStateException");
     }
 
@@ -220,7 +221,7 @@ class PluginsTest {
         Path library = Sources.library(PluginJars.directory("left-out").resolve("shared.jar"), "1");
         Sources.functions(in("missing", "plugin.jar"), "missing", "missing", "\"\"", "shared.Library.version();",
                 "requires static shared;", library);
-        refused("Plug-in 'missing': the provider of functions missing.Functions cannot be made",
+        refused("Plug-in 'missing': the function provider missing.Functions cannot be created",
                 "java.lang.NoClassDefFoundError");
     }
 
@@ -228,7 +229,7 @@ class PluginsTest {
     void thatTwoPlugInsWithOneFeatureAreRefused() {
         Sources.functions(in("first", "plugin.jar"), "first", "same");
         Sources.functions(in("second", "plugin.jar"), "second", "same");
-        refused("Plug-in 'second': the provider of functions 'same' has the name of the provider of functions of"
+        refused("Plug-in 'second': the function provider 'same' has the same name as the function provider of"
                 + " plug-in 'first'");
     }
 
@@ -236,14 +237,14 @@ class PluginsTest {
     void thatTwoKindsOfFeatureWithOneNameAreRefused() {
         Sources.words(in("first", "plugin.jar"), "first", "same");
         Sources.functions(in("second", "plugin.jar"), "second", "same");
-        refused("Plug-in 'second': the provider of functions 'same' has the name of the query language of plug-in"
+        refused("Plug-in 'second': the function provider 'same' has the same name as the query language of plug-in"
                 + " 'first'");
     }
 
     @Test
     void thatAFeatureOfDcsNameIsRefused() {
         Sources.words(in("mine", "plugin.jar"), "mine", "jq");
-        refused("Plug-in 'mine': the query language 'jq' has the name of dc's own query language");
+        refused("Plug-in 'mine': the query language 'jq' has the same name as dc's own query language");
     }
 
     @Test
@@ -262,7 +263,7 @@ class PluginsTest {
                     }
                 }
                 """)));
-        refused("Plug-in 'store': the store of host state 'local' has the name of dc's own store of host state");
+        refused("Plug-in 'store': the host state store 'local' has the same name as dc's own host state store");
     }
 
     @Test
@@ -281,13 +282,13 @@ class PluginsTest {
                     }
                 }
                 """)));
-        refused("Plug-in 'content': the content store 'rawdata' has the name of dc's own content store");
+        refused("Plug-in 'content': the content store 'rawdata' has the same name as dc's own content store");
     }
 
     @Test
     void thatANameTheLanguageTakesIsRefused() {
         Sources.words(in("taken", "plugin.jar"), "taken", "body");
-        refused("Plug-in 'taken': A query language's name is a word of the language", "body");
+        refused("Plug-in 'taken': A query language's name is a keyword of the language", "body");
     }
 
     @Test
@@ -312,6 +313,6 @@ class PluginsTest {
                     }
                 }
                 """)));
-        refused("Plug-in 'hidden': dc cannot make the processor hidden.Processors$Hidden");
+        refused("Plug-in 'hidden': dc cannot create the processor hidden.Processors$Hidden");
     }
 }

@@ -221,8 +221,8 @@ class ConnectorGrammarTest {
         List<SyntaxDiagnostic> notNamed = SpecificationParser.parse("t.dc",
                 TEXT.replace(", catalog 1.1", ""), LANGUAGE).diagnostics();
         assertEquals(List.of(SpecCodes.NOT_IN_USES), notNamed.stream().map(SyntaxDiagnostic::code).toList());
-        assertEquals("'catalog' is a word of the feature catalog, which the uses line does not name: a text names"
-                + " every feature it uses there, such as uses catalog 1.1", notNamed.getFirst().message());
+        assertEquals("'catalog' is a keyword of the feature catalog, which the uses line does not name: a specification"
+                + " names every feature it uses there, such as uses catalog 1.1", notNamed.getFirst().message());
         assertEquals(11, notNamed.getFirst().span().line());
         // named, and the language does not have it: reported once, and skipped
         List<SyntaxDiagnostic> unknown = SpecificationParser.parse("t.dc",
@@ -230,7 +230,7 @@ class ConnectorGrammarTest {
                 BuiltIn.LANGUAGE).diagnostics();
         assertEquals(List.of(SpecCodes.UNKNOWN_FEATURE), unknown.stream().map(SyntaxDiagnostic::code).toList());
         assertEquals("the uses line names the feature catalog, which the language does not have, so its lines are"
-                + " not read: it has no connector", unknown.getFirst().message());
+                + " not parsed: it has no connector", unknown.getFirst().message());
         // a version the language does not read: reported at the uses line, and its lines are not read
         assertEquals(List.of(SpecCodes.UNKNOWN_VERSION), codes(TEXT.replace("catalog 1.1", "catalog 2"), LANGUAGE));
         assertEquals(List.of(SpecCodes.UNKNOWN_VERSION), codes(TEXT.replace("catalog 1.1", "catalog 1.2"),
@@ -239,7 +239,7 @@ class ConnectorGrammarTest {
         List<SyntaxDiagnostic> later = SpecificationParser.parse("t.dc", TEXT.replace("catalog 1.1", "catalog 1"),
                 LANGUAGE).diagnostics();
         assertEquals(List.of(SpecCodes.LATER_WORD), later.stream().map(SyntaxDiagnostic::code).toList());
-        assertTrue(later.getFirst().message().startsWith("'every' is a word of catalog 1.1"),
+        assertTrue(later.getFirst().message().startsWith("'every' is a keyword of catalog 1.1"),
                 later.getFirst().message());
         // the login it takes is auth's
         assertEquals(List.of(SpecCodes.NOT_IN_USES), codes(TEXT.replace("uses api 1, auth 1,", "uses api 1,")

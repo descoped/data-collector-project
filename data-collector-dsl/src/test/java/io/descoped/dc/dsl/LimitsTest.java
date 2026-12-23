@@ -78,7 +78,7 @@ class LimitsTest {
         assertEquals(105, diagnostics.get(99).span().line());
         SyntaxDiagnostic last = diagnostics.getLast();
         assertEquals(SyntaxCodes.TOO_MANY_MISTAKES, last.code());
-        assertEquals("more than 100 mistakes: the rest are not reported", last.message());
+        assertEquals("more than 100 errors: the rest are not reported", last.message());
         assertEquals(106, last.span().line());
     }
 

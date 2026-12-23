@@ -171,14 +171,14 @@ public final class PluginBoundary {
         found.addAll(dependencies(tree, collector));
         found.addAll(effectivePom(file(build.resolve(EFFECTIVE_POM), "the help plugin's effective-pom"),
                 tree.path("groupId").asText(), tree.path("artifactId").asText(), module, collector));
-        assertEquals(List.of(), found, "the plug-in takes of dc the plug-in API, and in its tests the test kit, alone");
+        assertEquals(List.of(), found, "the plug-in uses only dc's plug-in API, and in its tests also the test kit");
     }
 
     // the packages of the plug-in's module, read from the module of the test
     private static Set<String> ownPackages(String module) {
         ResolvedModule resolved = ModuleLayer.boot().configuration().findModule(module).orElse(null);
         if (resolved == null) {
-            return fail("The module " + module + " is no module of the test: a plug-in's tests run on the module"
+            return fail("The module " + module + " is not a module of the test: a plug-in's tests run on the module"
                     + " path");
         }
         return new TreeSet<>(resolved.reference().descriptor().packages());

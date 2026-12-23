@@ -498,7 +498,7 @@ public final class Logins implements LoginSessions {
                 throw failed(id, holder.failure);
             }
             if (holder.asked) {
-                throw new IllegalStateException("The login '" + id + "' asks for a person's login once in a run");
+                throw new IllegalStateException("The login '" + id + "' requests a person's login only once in a run");
             }
             holder.asked = true;
             try {
@@ -538,7 +538,7 @@ public final class Logins implements LoginSessions {
             Authorizing authorizing = holder.authorizing;
             holder.authorizing = null;
             if (authorizing == null) {
-                throw new IllegalStateException("The login '" + id + "' has not asked for a person's login");
+                throw new IllegalStateException("The login '" + id + "' has not requested a person's login");
             }
             try {
                 holder.session = exchanged(login, holder, authorizing, caught, sender);
@@ -571,7 +571,7 @@ public final class Logins implements LoginSessions {
         }
         if (ModelChecks.namesAnswer(redirect)) {
             throw new RunFailedException("The redirect of the login '" + id + "' has a query that names state, code,"
-                    + " iss or error, which the issuer's answer adds to it");
+                    + " iss or error, which the issuer's response adds to it");
         }
         String level = login.level() == null ? null
                 : values.fillPublic(login.level(), call.variables(), FIELD + id + ".level");
@@ -609,16 +609,16 @@ public final class Logins implements LoginSessions {
                     throw refused(id, PAR_ENDPOINT, status, fetched.body(), sent);
                 }
                 if (status != 201) {
-                    throw new RunFailedException("The " + PAR_ENDPOINT + " of the login '" + id + "' answered "
+                    throw new RunFailedException("The " + PAR_ENDPOINT + " of the login '" + id + "' returned "
                             + status + ", not 201 Created (RFC 9126)");
                 }
-                JsonNode pushed = json(fetched.body(), "The answer of the " + PAR_ENDPOINT + " of the login '" + id
+                JsonNode pushed = json(fetched.body(), "The response of the " + PAR_ENDPOINT + " of the login '" + id
                         + "'");
                 String requestUri = text(pushed, "request_uri");
                 JsonNode expiresIn = pushed.get("expires_in");
                 if (requestUri == null || requestUri.isBlank() || expiresIn == null || !expiresIn.isIntegralNumber()
                         || expiresIn.asLong() <= 0) {
-                    throw new RunFailedException("The answer of the " + PAR_ENDPOINT + " of the login '" + id
+                    throw new RunFailedException("The response of the " + PAR_ENDPOINT + " of the login '" + id
                             + "' has no request_uri, or no expires_in (RFC 9126)");
                 }
                 String authorization = endpoints.authorization();
@@ -640,7 +640,7 @@ public final class Logins implements LoginSessions {
         List<String> states = answer.getOrDefault("state", List.of());
         if (states.size() != 1 || !MessageDigest.isEqual(states.getFirst().getBytes(StandardCharsets.UTF_8),
                 asked.state().getBytes(StandardCharsets.UTF_8))) {
-            throw new RunFailedException("The redirect of the login '" + id + "' is not the answer of its request"
+            throw new RunFailedException("The redirect of the login '" + id + "' is not the response to its request"
                     + " (state)");
         }
         OAuthCall call = call(login, holder, sender);
@@ -660,8 +660,8 @@ public final class Logins implements LoginSessions {
                 Session session = session(call, token, posted.started(), 1);
                 String idToken = text(token, "id_token");
                 if (idToken == null && (asked.openid() || asked.level() != null)) {
-                    throw new RunFailedException("The answer of the token endpoint of the login '" + id + "' has no"
-                            + " id_token, which " + (asked.openid() ? "the scope openid" : "its level") + " asks for");
+                    throw new RunFailedException("The response of the token endpoint of the login '" + id + "' has no"
+                            + " id_token, which " + (asked.openid() ? "the scope openid" : "its level") + " requires");
                 }
                 if (idToken != null) {
                     IdTokens.check(new IdTokens.Expected(id, asked.issuer(), asked.clientId(), asked.nonce(),
@@ -692,7 +692,7 @@ public final class Logins implements LoginSessions {
         if (errors != null) {
             String error = errors.size() == 1 && OAUTH_ERROR.matcher(errors.getFirst()).matches() ? errors.getFirst()
                     : "(not an OAuth error code)";
-            throw new RunFailedException("The issuer of the login '" + id + "' gave no code: " + error);
+            throw new RunFailedException("The issuer of the login '" + id + "' returned no code: " + error);
         }
         List<String> codes = answer.getOrDefault("code", List.of());
         if (codes.size() != 1 || codes.getFirst().isEmpty()) {
@@ -755,7 +755,7 @@ public final class Logins implements LoginSessions {
         }
         if (endpoints.par() == null) {
             throw new RunFailedException(of + "names no pushed_authorization_request_endpoint in its metadata: dc"
-                    + " pushes its authorization request (RFC 9126), so that nothing of it is in the browser");
+                    + " pushes its authorization request (RFC 9126), so that none of it is in the browser");
         }
         if (endpoints.challengeMethods() == null || !endpoints.challengeMethods().contains("S256")) {
             throw new RunFailedException(of + "does not offer PKCE with S256: its metadata's"
@@ -787,7 +787,7 @@ public final class Logins implements LoginSessions {
             requireTls(id, fetched);
         }
         if (fetched.response().statusCode() != 200) {
-            throw new RunFailedException("The jwks_uri of the issuer of the login '" + id + "' answered "
+            throw new RunFailedException("The jwks_uri of the issuer of the login '" + id + "' returned "
                     + fetched.response().statusCode());
         }
         holder.jwks = fetched.body().clone();
@@ -973,7 +973,7 @@ public final class Logins implements LoginSessions {
             if (dpop != null && useNonce(fetched, url, dpop)) {
                 // the issuer asks for its nonce: once more, with a new proof that carries it
                 if (LOG.isInfoEnabled()) {
-                    LOG.info("An endpoint of the issuer of the login '{}' asks for its DPoP nonce: sent again once"
+                    LOG.info("An endpoint of the issuer of the login '{}' requires its DPoP nonce: retried once"
                             + " with it", id);
                 }
                 started = Instant.now();
@@ -994,7 +994,7 @@ public final class Logins implements LoginSessions {
         if (status >= 300) {
             throw refused(id, TOKEN_ENDPOINT, status, fetched.body(), sent);
         }
-        return json(fetched.body(), "The answer of the token endpoint of the login '" + id + "'");
+        return json(fetched.body(), "The response of the token endpoint of the login '" + id + "'");
     }
 
     // the session of a token: its type the binding's, an access token, and when it expires
@@ -1010,7 +1010,7 @@ public final class Logins implements LoginSessions {
         }
         String accessToken = text(answer, "access_token");
         if (accessToken == null || accessToken.isBlank()) {
-            throw new RunFailedException("The answer of the token endpoint of the login '" + id + "' has no"
+            throw new RunFailedException("The response of the token endpoint of the login '" + id + "' has no"
                     + " access_token");
         }
         JsonNode expiresIn = answer.get("expires_in");
@@ -1053,7 +1053,7 @@ public final class Logins implements LoginSessions {
         if (login.binding() == TokenBinding.DPOP && (fapi || endpoints.dpopAlgorithms() != null)
                 && (endpoints.dpopAlgorithms() == null || !endpoints.dpopAlgorithms().contains(Dpop.ALGORITHM))) {
             throw new RunFailedException("The login '" + id + "' binds its token with DPoP (bind dpop), and the issuer"
-                    + " does not take DPoP with " + Dpop.ALGORITHM + ": its metadata's"
+                    + " does not accept DPoP with " + Dpop.ALGORITHM + ": its metadata's"
                     + " dpop_signing_alg_values_supported");
         }
     }
@@ -1092,8 +1092,9 @@ public final class Logins implements LoginSessions {
         } catch (RuntimeException e) {
             // dc's own failure names the secret only; another one is the provider's, whose message is not dc's to show
             String why = e instanceof EvaluationException ? e.getMessage() : e.getClass().getSimpleName();
-            throw new RunFailedException("The login '" + id + "' got a new refresh token from its issuer and could not"
-                    + " write it to the worker's secrets provider: the secret '" + name + "' holds a used refresh"
+            throw new RunFailedException("The login '" + id + "' received a new refresh token from its issuer and could"
+                    + " not write it to the worker's secrets provider: the secret"
+                    + " '" + name + "' contains a used refresh"
                     + " token, which the issuer may refuse, and the new access token is not used (" + why + ")");
         }
         if (LOG.isInfoEnabled()) {
@@ -1129,8 +1130,8 @@ public final class Logins implements LoginSessions {
     private static void requireTls(String id, Fetched fetched) {
         String protocol = fetched.response().tlsProtocol().orElse(null);
         if (protocol == null || !FAPI_TLS.contains(protocol)) {
-            throw new RunFailedException("The issuer of the login '" + id + "' answered over "
-                    + (protocol == null ? "no TLS dc can tell" : protocol) + ": FAPI 2.0 takes TLS 1.2 or 1.3");
+            throw new RunFailedException("The issuer of the login '" + id + "' responded over "
+                    + (protocol == null ? "an unknown TLS version" : protocol) + ": FAPI 2.0 accepts TLS 1.2 or 1.3");
         }
     }
 
@@ -1358,7 +1359,7 @@ public final class Logins implements LoginSessions {
     // error code and the status are logged; its description only with every value the login sent masked out of it
     private static RunFailedException refused(String id, String endpoint, int status, byte[] body, Sent sent) {
         if (status < 400) {
-            return new RunFailedException("The " + endpoint + " of the login '" + id + "' answered " + status + ", a"
+            return new RunFailedException("The " + endpoint + " of the login '" + id + "' returned " + status + ", a"
                     + " redirect, which dc does not follow");
         }
         String error = null;
@@ -1489,7 +1490,7 @@ public final class Logins implements LoginSessions {
             return endpointsOf(id, issuer, metadata);
         }
         throw new RunFailedException("The issuer of the login '" + id + "' has no metadata: neither RFC 8414's nor"
-                + " OpenID Connect's is there");
+                + " OpenID Connect's was found");
     }
 
     // the answer to a request for the metadata at a URL; a failure to send it fails the login, an interrupt passes

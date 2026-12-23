@@ -20,7 +20,7 @@ import java.util.Set;
 /**
  * Serves {@code /language}: the features of the specification language this server has, for tools. {@code GET
  * /language} lists them, the core, the domains ({@code api}, {@code crawl}, {@code journey}, {@code auth}), and every
- * query language, provider of functions or of signers, fetcher and connector it loaded, each with its version and the path of its document; {@code GET /language/<feature>/<version>} gives the document of the
+ * query language, function or signer provider, fetcher and connector it loaded, each with its version and the path of its document; {@code GET /language/<feature>/<version>} gives the document of the
  * version the server has, as {@link FeatureDocument} writes it, when that version reads a text written for the one
  * asked for ({@link LanguageFeatures#reading}): {@code /language/jq/1} on a server with {@code jq 1.2} gives the
  * {@code 1.2} document. A feature the server does not have, or a version it does not read, is {@code 404}, with the
@@ -68,8 +68,8 @@ public class LanguageController implements Controller {
             return;
         }
         ObjectNode missing = list(features.features());
-        missing.put("message", "This server has no feature of that name in a version that reads the one asked for:"
-                + " the features it has are listed, each with the path of its document");
+        missing.put("message", "This server has no feature with that name and a version compatible with the requested"
+                + " one: its features are listed, each with the path of its document");
         send(exchange, 404, PrettyJson.of(missing));
     }
 

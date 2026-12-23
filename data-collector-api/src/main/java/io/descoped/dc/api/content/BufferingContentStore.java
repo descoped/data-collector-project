@@ -137,7 +137,7 @@ public abstract class BufferingContentStore implements ContentStore {
                 Objects.requireNonNull(content, CONTENT);
                 requireNotTheManifest(contentKey);
                 if (recordKey.equals(contentKey)) {
-                    throw new IllegalArgumentException("A record and a document of one message have one key: "
+                    throw new IllegalArgumentException("A record and a document of one message have the same key: "
                             + recordKey);
                 }
             }
@@ -216,7 +216,7 @@ public abstract class BufferingContentStore implements ContentStore {
     private static void requireNotTheManifest(String contentKey) {
         if (MetadataContent.CONTENT_KEY.equals(contentKey)) {
             throw new IllegalArgumentException("The content key " + MetadataContent.CONTENT_KEY
-                    + " is the store's own, for the manifest of a position");
+                    + " is reserved by the store for the manifest of a position");
         }
     }
 
@@ -308,8 +308,8 @@ public abstract class BufferingContentStore implements ContentStore {
                 ContentStreamBuffer message = consumer.receive(READ_WAIT_SECONDS, TimeUnit.SECONDS);
                 if (message == null) {
                     throw new IllegalStateException("The topic " + topic + " cannot be read to the position: no"
-                            + " message came within " + READ_WAIT_SECONDS + " seconds, and a store that keeps no"
-                            + " content gives none");
+                            + " message came within " + READ_WAIT_SECONDS + " seconds, and a store that stores no"
+                            + " content returns none");
                 }
                 each.accept(message.position(), new Read(topic, message)::content);
                 if (position.equals(message.position())) {
@@ -373,8 +373,8 @@ public abstract class BufferingContentStore implements ContentStore {
                 ContentStreamBuffer message = consumer.receive(READ_WAIT_SECONDS, TimeUnit.SECONDS);
                 if (message == null) {
                     throw new IllegalStateException("The topic " + topic + " cannot be read to the message: no"
-                            + " message came within " + READ_WAIT_SECONDS + " seconds, and a store that keeps no"
-                            + " content gives none");
+                            + " message came within " + READ_WAIT_SECONDS + " seconds, and a store that stores no"
+                            + " content returns none");
                 }
                 UUID id = message.id();
                 if (from != null && TimeOrderedIds.ORDER.compare(id, from) <= 0) {
@@ -398,7 +398,7 @@ public abstract class BufferingContentStore implements ContentStore {
         requireTopic(topic);
         Objects.requireNonNull(each, "each");
         if (limit < 1) {
-            throw new IllegalArgumentException("A read gives at least one message");
+            throw new IllegalArgumentException("A read returns at least one message");
         }
         // refused before anything is read, also when the topic is empty
         long from = after == null ? 0 : TimeOrderedIds.timestamp(after);

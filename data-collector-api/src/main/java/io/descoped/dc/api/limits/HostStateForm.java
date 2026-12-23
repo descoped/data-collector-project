@@ -175,14 +175,14 @@ public final class HostStateForm {
         JsonNode node = parse(form);
         if (node == null) {
             if (once(host)) {
-                LOG.warn("The kept state of the host {} cannot be read: it is ignored", host);
+                LOG.warn("The stored state of host {} cannot be read: it is ignored", host);
             }
             return Optional.empty();
         }
         int version = node.path(VERSION_FIELD).asInt(-1);
         if (version != VERSION) {
             if (once(host)) {
-                LOG.warn("The kept state of the host {} is of version {}, which this dc does not read: it is ignored",
+                LOG.warn("The stored state of host {} is version {}, which this dc does not read: it is ignored",
                         host, version);
             }
             return Optional.empty();
@@ -191,7 +191,7 @@ public final class HostStateForm {
             return Optional.of(stored(node));
         } catch (IllegalArgumentException | DateTimeException _) {
             if (once(host)) {
-                LOG.warn("The kept state of the host {} cannot be read: it is ignored", host);
+                LOG.warn("The stored state of host {} cannot be read: it is ignored", host);
             }
             return Optional.empty();
         }
@@ -352,7 +352,7 @@ public final class HostStateForm {
         }
         JsonNode node = parse(form);
         if (node == null || node.path(VERSION_FIELD).asInt(-1) != VERSION || !node.path(LEASES).isArray()) {
-            LOG.warn("The kept leases of the host {} cannot be read: they are ignored", key);
+            LOG.warn("The stored leases of host {} cannot be read: they are ignored", key);
             return List.of();
         }
         try {
@@ -365,7 +365,7 @@ public final class HostStateForm {
             }
             return List.copyOf(new Budget(null, leases).leases());
         } catch (IllegalArgumentException | DateTimeException _) {
-            LOG.warn("The kept leases of the host {} cannot be read: they are ignored", key);
+            LOG.warn("The stored leases of host {} cannot be read: they are ignored", key);
             return List.of();
         }
     }
@@ -403,13 +403,13 @@ public final class HostStateForm {
         }
         JsonNode node = parse(form);
         if (node == null || node.path(VERSION_FIELD).asInt(-1) != VERSION || !node.path(ALLOTMENTS).isArray()) {
-            LOG.warn("The kept allotments of the host {} cannot be read: they are ignored", key);
+            LOG.warn("The stored allotments of host {} cannot be read: they are ignored", key);
             return List.of();
         }
         try {
             return allotments(node.get(ALLOTMENTS));
         } catch (IllegalArgumentException _) {
-            LOG.warn("The kept allotments of the host {} cannot be read: they are ignored", key);
+            LOG.warn("The stored allotments of host {} cannot be read: they are ignored", key);
             return List.of();
         }
     }

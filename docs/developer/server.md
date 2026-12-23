@@ -402,7 +402,7 @@ the limiter
 does is in [Rate limits per host](../user/limits.md), and the endpoints' fields in
 [The REST API](../user/rest-api.md).
 
-### The store of host state
+### The host state store
 
 The host limiter persists its adaptive state for each host, and blocks, in a host state store, so they survive a
 restart. `HostStateComponent` opens it before any task can run, and passes it to the limiter:

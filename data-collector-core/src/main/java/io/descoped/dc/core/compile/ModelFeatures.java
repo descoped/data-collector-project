@@ -32,7 +32,7 @@ import java.util.Optional;
  * every specification uses, is named ({@link SpecCodes#NOT_IN_USES}), and so is {@code crawl} when the specification
  * has a crawl, {@code journey} when it has a journey, the connector of each function of a connector, and
  * {@code auth} when it has a login or a function that names one. A specification that fails here is
- * checked no further. That every query language and provider of functions the model uses is named is checked where
+ * checked no further. That every query language and function provider the model uses is named is checked where
  * the queries and the values are ({@code ModelLimits}, {@code TextTable}). The diagnostics have no address; the field
  * is {@code uses[feature]}, or
  * {@code uses}, which the server places at the text.
@@ -60,13 +60,13 @@ final class ModelFeatures {
         if (!model.uses().containsKey(CrawlFeature.NAME) && model.functions().values().stream()
                 .anyMatch(Crawl.class::isInstance)) {
             diagnostics.add(Diagnostic.error(SpecCodes.NOT_IN_USES, null, "uses", "The specification has a crawl,"
-                    + " which is a word of crawl, and its uses does not name crawl: name it with its version, crawl "
+                    + " which is a keyword of crawl, and its uses does not name crawl: name it with its version, crawl "
                     + CrawlFeature.VERSION.written()));
         }
         if (!model.uses().containsKey(JourneyFeature.NAME) && model.functions().values().stream()
                 .anyMatch(Journey.class::isInstance)) {
             diagnostics.add(Diagnostic.error(SpecCodes.NOT_IN_USES, null, "uses", "The specification has a journey,"
-                    + " which is a word of journey, and its uses does not name journey: name it with its version,"
+                    + " which is a keyword of journey, and its uses does not name journey: name it with its version,"
                     + " journey " + JourneyFeature.VERSION.written()));
         }
         for (Function function : model.functions().values()) {
@@ -78,7 +78,7 @@ final class ModelFeatures {
         }
         if (!model.uses().containsKey(AuthFeature.NAME) && usesALogin(model)) {
             diagnostics.add(Diagnostic.error(SpecCodes.NOT_IN_USES, null, "uses", "The specification has a login,"
-                    + " which is a word of auth, and its uses does not name auth: name it with its version, auth "
+                    + " which is a keyword of auth, and its uses does not name auth: name it with its version, auth "
                     + AuthFeature.VERSION.written()));
         }
         return diagnostics;
@@ -92,14 +92,14 @@ final class ModelFeatures {
             Optional<Feature> feature = features.find(name);
             if (name.equals(CoreFeature.NAME)) {
                 diagnostics.add(Diagnostic.error(SpecCodes.CORE_NAMED, null, field, "The uses of the specification"
-                        + " names the core, which it never names: every specification is the core"));
+                        + " names the core, which it never names: every specification uses the core"));
             } else if (feature.isEmpty()) {
                 diagnostics.add(Diagnostic.error(SpecCodes.UNKNOWN_FEATURE, null, field, "The feature " + name
-                        + " is not one dc has: it has " + has(features)));
+                        + " is not a feature dc has: it has " + has(features)));
             } else if (!LanguageFeatures.reads(feature.get(), use.getValue())) {
                 diagnostics.add(Diagnostic.error(SpecCodes.UNKNOWN_VERSION, null, field, "dc has "
-                        + feature.get().use() + ", which does not read " + name + " " + use.getValue().written()
-                        + ": a version reads a text of its major, written for its minor or an earlier one"));
+                        + feature.get().use() + ", which does not parse " + name + " " + use.getValue().written()
+                        + ": a version parses a specification of its major, written for its minor or an earlier one"));
             }
         }
     }

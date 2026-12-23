@@ -72,7 +72,7 @@ final class CatalogWalk implements Walk {
         Answer listing = send(context, wanted, wanted.tag() == null ? "/shelves"
                 : "/tags/" + context.fill(wanted.tag()) + "/shelves");
         if (listing.status() != 200) {
-            throw new WalkFailedException("The catalog answered the shelves with " + listing.status());
+            throw new WalkFailedException("The catalog responded to the shelves request with " + listing.status());
         }
         TreeMap<String, JsonNode> shelves = new TreeMap<>();
         for (JsonNode shelf : read(listing).path("shelves")) {
@@ -119,7 +119,7 @@ final class CatalogWalk implements Walk {
             Answer page = send(context, wanted, url);
             if (page.status() == 410) {
                 if (restarted) {
-                    throw new WalkFailedException("The catalog started the shelf over twice in a run");
+                    throw new WalkFailedException("The catalog restarted the shelf twice in a run");
                 }
                 context.restarted(part, CatalogConnector.RESET);
                 restarted = true;
@@ -127,7 +127,7 @@ final class CatalogWalk implements Walk {
                 continue;
             }
             if (page.status() != 200) {
-                throw new WalkFailedException("The catalog answered a page of a shelf with " + page.status());
+                throw new WalkFailedException("The catalog responded to a shelf page request with " + page.status());
             }
             JsonNode books = read(page);
             try (WalkTasks tasks = context.tasks()) {
@@ -186,7 +186,7 @@ final class CatalogWalk implements Walk {
                     } else if (content.status() == 200) {
                         slot.document("content", content);
                     } else {
-                        throw new WalkFailedException("The catalog answered the content of a book with "
+                        throw new WalkFailedException("The catalog responded to a book content request with "
                                 + content.status());
                     }
                 }
@@ -259,7 +259,7 @@ final class CatalogWalk implements Walk {
         try {
             return JSON.readTree(answer.body());
         } catch (IOException e) {
-            throw new WalkFailedException("The catalog answered with what is not JSON", e);
+            throw new WalkFailedException("The catalog returned a response that is not JSON", e);
         }
     }
 

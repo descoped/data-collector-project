@@ -239,7 +239,7 @@ class PluginServerTest {
         Sources.everyOtherKind(plugins.resolve("probe").resolve("probe.jar"));
         for (Map.Entry<String, String> store : Map.of(
                 "data.collector.content.store", "the content store of the plug-in was opened",
-                "data.collector.limits.store", "the store of host state of the plug-in was opened").entrySet()) {
+                "data.collector.limits.store", "the host state store of the plug-in was opened").entrySet()) {
             Path output = work.resolve(store.getKey() + ".log");
             Process server = java("java.args", configuration(Map.of(store.getKey(), "probe")), output);
             assertTrue(server.waitFor(60, TimeUnit.SECONDS), () -> read(output));
@@ -259,7 +259,7 @@ class PluginServerTest {
         assertTrue(server.waitFor(60, TimeUnit.SECONDS), () -> read(output));
         assertNotEquals(0, server.exitValue());
         String printed = read(output);
-        assertTrue(printed.contains("Plug-in 'wrong': the provider of functions wrong.Functions cannot be made"),
+        assertTrue(printed.contains("Plug-in 'wrong': the function provider wrong.Functions cannot be created"),
                 printed);
         assertFalse(printed.contains(PluginsTest.SECRET), printed);
         assertFalse(printed.contains("Listening on"), printed);
@@ -290,7 +290,7 @@ class PluginServerTest {
         Path broken = work.resolve("broken.log");
         Process refused = java("check.args", Map.of(Plugins.DIRECTORY, plugins.toString()), broken, file);
         assertTrue(refused.waitFor(60, TimeUnit.SECONDS), () -> read(broken));
-        assertEquals("Plug-in 'empty': holds no jar" + System.lineSeparator(), printed(broken));
+        assertEquals("Plug-in 'empty': contains no jar" + System.lineSeparator(), printed(broken));
         assertEquals(2, refused.exitValue());
     }
 }

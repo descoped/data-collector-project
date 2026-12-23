@@ -151,7 +151,7 @@ with `auth first`, are refused when the specification is validated. `just check 
 whose login `first` starts on line 7, prints:
 
 ```
-ring.dc: ERROR auth.cycle auth first at ring.dc:7:3: The logins first, second use each other in a ring: a login may use another, never one that uses it
+ring.dc: ERROR auth.cycle auth first at ring.dc:7:3: The logins first, second use each other in a cycle: a login may use another, never one that uses it
 ```
 
 ## An oauth login

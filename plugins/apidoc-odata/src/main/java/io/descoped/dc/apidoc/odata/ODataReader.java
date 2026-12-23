@@ -93,7 +93,7 @@ public final class ODataReader implements ApiDocumentReader {
                     outlines.logins(), List.of());
         } catch (IllegalArgumentException e) {
             // a record of the outline refused a name of the document: the message names the field, never the text
-            throw new ApiDocumentException("a name of the document cannot be in a draft: " + e.getMessage());
+            throw new ApiDocumentException("a name in the document cannot be used in a draft: " + e.getMessage());
         }
     }
 }

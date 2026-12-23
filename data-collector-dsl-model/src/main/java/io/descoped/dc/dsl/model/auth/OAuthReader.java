@@ -165,15 +165,15 @@ public final class OAuthReader {
                     + " grant names the client by its id");
         }
         if (proof == null) {
-            reading.report(AuthCodes.CLIENT_PROOF, oauth.name().span(), block + " has no line of how its client"
-                    + " proves itself: client certificate, client key, client secret or client tls");
+            reading.report(AuthCodes.CLIENT_PROOF, oauth.name().span(), block + " has no line that declares how its"
+                    + " client proves itself: client certificate, client key, client secret or client tls");
         }
         // redirect and level are the authorization code grant's, and it requires its redirect
         boolean code = grant == OAuthGrant.AUTHORIZATION_CODE;
         if (code && redirect == null) {
             reading.report(AuthCodes.NOT_FOR_GRANT, oauth.name().span(), block + " has the authorization code"
-                    + " grant and no redirect line: the issuer sends the person's browser to the client's redirect"
-                    + " URI, which dc catches");
+                    + " grant and no redirect line: the issuer redirects the person's browser to the client's redirect"
+                    + " URI, which dc intercepts");
         }
         if (!code && redirect != null) {
             reading.report(AuthCodes.NOT_FOR_GRANT, redirectSpan, "a redirect line in " + block + ", whose grant is "
@@ -181,8 +181,7 @@ public final class OAuthReader {
         }
         if (!code && level != null) {
             reading.report(AuthCodes.NOT_FOR_GRANT, levelSpan, "a level line in " + block + ", whose grant is "
-                    + grant.written() + ": only the authorization code grant asks for a level of the person's"
-                    + " login");
+                    + grant.written() + ": only the authorization code grant requests a level of the person's login");
         }
         // the parser refuses a login without its issuer or its grant
         return new OAuthLogin(id, orStandIn(issuer), orStandIn(clientId), proof == null
@@ -206,7 +205,7 @@ public final class OAuthReader {
     private void proof(ClientProof line) {
         Span first = seen.putIfAbsent("client proof", line.span());
         if (first != null) {
-            reading.report(AuthCodes.CLIENT_PROOF, line.span(), "a second line of how the client proves itself: it"
+            reading.report(AuthCodes.CLIENT_PROOF, line.span(), "a second client proof line: the client"
                     + " proves itself one way; the first is at " + first.line() + ":" + first.column());
             return;
         }

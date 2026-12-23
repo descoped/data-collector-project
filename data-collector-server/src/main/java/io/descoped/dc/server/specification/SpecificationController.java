@@ -42,7 +42,7 @@ import java.util.Set;
  *     task of the server would, and gives what the source answered, with no step run and nothing stored
  *     ({@link Probe});</li>
  *     <li>{@code POST /specifications/format} prints a text in the one layout of the language;</li>
- *     <li>{@code GET /specifications/draft} lists the readers of API documents, and {@code POST} drafts a
+ *     <li>{@code GET /specifications/draft} lists the API document readers, and {@code POST} drafts a
  *     specification from one ({@link SpecificationDrafting});</li>
  *     <li>{@code GET /specifications} lists the stored specifications, and {@code GET}, {@code PUT} and
  *     {@code DELETE /specifications/<name>} read, write and delete one ({@link StoredSpecifications}).</li>
@@ -237,7 +237,7 @@ public class SpecificationController implements Controller {
         // whose store encrypts gives it out as plain text only when the operator says so
         if (workerService.encryptsContent() && !readsEncrypted) {
             JsonAnswers.message(exchange, 403, "The content store encrypts its content: set "
-                    + TopicController.BROWSE_ENCRYPTED + " to true to read an answer of a source here");
+                    + TopicController.BROWSE_ENCRYPTED + " to true to read a source's response here");
             return;
         }
         ProbeBody read;

@@ -286,8 +286,8 @@ class RequestBodyPinsTest {
                     [{"id": "1"}, 2, {"id": "3"}]"""), JSON_ITEMS, ID);
 
             assertEquals(RunStatus.FAILED, ending.status(), ending.causes()::toString);
-            assertEquals(List.of("QueryException: json-items gives each object of a JSON array: the element at index 1"
-                    + " is a number"), ending.causes());
+            assertEquals(List.of("QueryException: json-items returns each object of a JSON array: the element at index"
+                    + " 1 is a number"), ending.causes());
             assertEquals(List.of(), engineCase.positions(TOPIC));
         }
     }

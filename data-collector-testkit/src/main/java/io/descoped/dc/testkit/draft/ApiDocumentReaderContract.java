@@ -24,7 +24,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
 
 /**
- * What every reader of API documents does, as tests: a reader's test class extends it, gives the reader, a document
+ * What every API document reader does, as tests: a reader's test class extends it, gives the reader, a document
  * of its format, documents it must refuse and one that names a URL to read, and passes. dc relies on it in this way:
  * <ul>
  *     <li><b>It says what it is.</b> Its name is a name, the same each time, and it knows a document of its own by the
@@ -95,7 +95,7 @@ public abstract class ApiDocumentReaderContract {
         assertEquals(reader.name(), reader().name());
         assertFalse(reader.title().isBlank(), "the title");
         byte[] bytes = document().bytes();
-        assertTrue(reader.reads(Arrays.copyOf(bytes, Math.min(bytes.length, HEAD))), "it reads its own document");
+        assertTrue(reader.reads(Arrays.copyOf(bytes, Math.min(bytes.length, HEAD))), "it recognizes its own document");
         assertFalse(reader.reads("A text of no format at all.".getBytes(StandardCharsets.UTF_8)), "a plain text");
     }
 
@@ -178,7 +178,7 @@ public abstract class ApiDocumentReaderContract {
             fail("the reader did not refuse it");
         } catch (ApiDocumentException e) {
             assertNull(e.getCause(), "a refusal has no cause");
-            assertFalse(e.getMessage() == null || e.getMessage().isBlank(), "a refusal says why");
+            assertFalse(e.getMessage() == null || e.getMessage().isBlank(), "a refusal states the reason");
             assertFalse(e.getMessage().contains(marker), () -> "the refusal shows the document: " + e.getMessage());
         } catch (RuntimeException e) {
             fail("a reader refuses with ApiDocumentException, not " + e.getClass().getName());
@@ -197,7 +197,7 @@ public abstract class ApiDocumentReaderContract {
                     if (Character.isISOControl(c) || Character.getType(c) == Character.FORMAT
                             || Character.getType(c) == Character.LINE_SEPARATOR
                             || Character.getType(c) == Character.PARAGRAPH_SEPARATOR) {
-                        breaks.add(at + " holds a character that does not show");
+                        breaks.add(at + " contains an invisible character");
                         return;
                     }
                 }

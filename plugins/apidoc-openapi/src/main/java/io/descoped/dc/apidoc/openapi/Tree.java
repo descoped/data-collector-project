@@ -105,11 +105,11 @@ final class Tree {
                 return flow.root();
             }
             throw Refusals.refused(Refusals.MALFORMED, parse.at(), "the document is not well-formed JSON, nor YAML,"
-                    + " or is larger than the reader reads");
+                    + " or is larger than the reader accepts");
         }
         if (!parse.wellFormed()) {
             throw Refusals.refused(Refusals.MALFORMED, parse.at(), "the document is not well-formed YAML, or is"
-                    + " larger than the reader reads");
+                    + " larger than the reader accepts");
         }
         return parse.root();
     }
@@ -136,14 +136,14 @@ final class Tree {
         try {
             Node root = new Reading(parser, !json).value(parser.nextToken(), 0);
             if (parser.nextToken() != null) {
-                throw Refusals.refused(Refusals.MORE_DOCUMENTS, place(parser.currentLocation()), "the file holds"
+                throw Refusals.refused(Refusals.MORE_DOCUMENTS, place(parser.currentLocation()), "the file contains"
                         + " more than one " + format + " document; an OpenAPI document is one");
             }
             return new Parse(root, true, null);
         } catch (StreamConstraintsException _) {
             // a bound of the parser's, such as the digits of a number, which names no place: the parser's place
             throw Refusals.refused(Refusals.MALFORMED, place(parser.currentLocation()), "the document, or a number"
-                    + " or a text in it, is longer than the reader reads");
+                    + " or a string in it, is longer than the reader accepts");
         }
     }
 
@@ -199,7 +199,7 @@ final class Tree {
                 String name = parser.currentName();
                 if (fields.containsKey(name)) {
                     throw Refusals.refused(Refusals.DUPLICATE_KEY, place(parser.currentTokenLocation()), "a key"
-                            + " appears twice in one object, so which value holds is a parser's choice");
+                            + " appears twice in one object, so which value applies depends on the parser");
                 }
                 fields.put(name, value(parser.nextToken(), depth));
                 token = parser.nextToken();
