@@ -1,21 +1,23 @@
-package io.descoped.dc.content.discarding.tests;
+package io.descoped.dc.content.rawdata;
 
 import java.util.List;
-import java.util.LinkedHashMap;
 import io.descoped.rawdata.api.spi.RawdataLimits;
 import io.descoped.dc.api.content.ContentStoreLimits;
 import io.descoped.dc.api.content.ContentStore;
 import io.descoped.dc.api.content.ContentStoreProvider;
 import io.descoped.dc.testkit.contract.ContentStoreContract;
 
+import java.util.LinkedHashMap;
 import java.util.Map;
 
-// the discarding store does what every content store does; it says of itself that it keeps nothing
-class DiscardingContentStoreContractTest extends ContentStoreContract {
+// the rawdata store on the client's provider that keeps nothing: it checks what every store checks, and drops the content
+class RawdataDiscardContentStoreContractTest extends ContentStoreContract {
 
     @Override
     protected ContentStore store(Map<String, String> limits) {
-        return ContentStoreProvider.open("discarding", limits);
+        Map<String, String> configuration = new LinkedHashMap<>(limits);
+        configuration.put("rawdata.client.provider", "discard");
+        return ContentStoreProvider.open("rawdata", configuration);
     }
 
     @Override

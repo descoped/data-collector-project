@@ -359,15 +359,17 @@ final class ModelEngine {
     }
 
     /**
-     * Sends the one request of a request function, or of the first page of a feed, as a run sends it: every secret,
+     * Sends the one request of a request function, of the first page of a feed, or of one entry of a crawl
+     * ({@link CrawlLoop#probe}), as a run sends it: every secret,
      * key and credential checked against what the operator bound it to, the function's login run, each attempt at its
      * host's gate and through the address guard, each redirect followed. No step runs on the answer, nothing is
      * stored, and a {@code retry while} is not followed. A feed's paging value is the argument of its name when the
      * arguments give one, or else its start's, which sends the start's request when it has one. It returns when
      * nothing of the probe runs any more.
      *
-     * @param function  the id of a request function or a feed of the specification
-     * @param arguments the values of the function's parameters, and of a feed's paging value when one is given
+     * @param function  the id of a request function, a feed or a crawl of the specification
+     * @param arguments the values of the function's parameters, and of a feed's paging value or a crawl's
+     *                  {@value CrawlLoop#URL_ARGUMENT} when one is given
      * @param within    how long the probe may take; past it, it is stopped as a run is
      * @return the answer, which the caller reads and then {@linkplain Fetched#deleteFile() deletes the file of}
      * @throws RunFailedException when the time passed before the answer ({@code probe.timeout})
@@ -429,6 +431,10 @@ final class ModelEngine {
             parts.logins().runVariables(parameters);
             parts.logins().requireBoundCredentials();
             parts.logins().holdRefreshTokens();
+            if (setup.model().functions().get(function) instanceof Crawl) {
+                Object url = arguments.get(CrawlLoop.URL_ARGUMENT);
+                return parts.crawl().probe(url == null ? null : url.toString());
+            }
             Map<String, Object> variables = new LinkedHashMap<>(parameters);
             if (setup.model().functions().get(function) instanceof Feed feed) {
                 String name = feed.start().name();

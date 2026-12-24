@@ -819,17 +819,22 @@ requests, and it goes through the address guard and the redirects. It differs fr
 - It sends one request, once. A failed attempt is not retried, and a `retry while` is not applied, so a response it
   would have retried is returned as it is. A login's requests, a feed's `start` request and redirects are sent in
   addition, as the request needs them.
+- For a crawl it first reads the `robots.txt` of each origin of the scope, and fetches the page only where a run would:
+  a URL that `robots.txt` disallows (`crawl.disallowed`) or outside the scope (`crawl.out-of-scope`) is reported in
+  `failure`. A crawl with `fetch with` also sends its `HEAD` first. Without `url` the page is the crawl's start. No
+  sitemap is read and no link is followed.
 - No step runs, no task is created, no topic is opened and nothing is stored.
 - It times out after 60 seconds, including its login and its wait at the gate.
 
-- **Query:** `function`, the id of a request function or a feed, given once. A feed's first page is fetched.
+- **Query:** `function`, the id of a request function, a feed or a crawl, given once. A feed's first page is fetched,
+  and one page of a crawl.
 - **Body:** one JSON object, with the fields below.
 
 | Field | Required | Description |
 |---|---|---|
 | `specification` | yes | The specification, as a JSON string. |
 | `parameters` | no | The values of the specification's parameters, each a string, a whole number or a boolean. |
-| `arguments` | no | The function's arguments, as a `call` passes them; a feed's paging value goes under its name. |
+| `arguments` | no | The function's arguments, as a `call` passes them; a feed's paging value goes under its name, and the URL of a crawl's page under `url`. |
 
 | Status | Body | When |
 |---|---|---|
@@ -920,10 +925,10 @@ $ curl -s -X POST "$DC/specifications/probe?function=orders" \
 The `body` or the `bodyBase64` goes into the `response` of a [dry run](#try-one-page) as it is, with the `status` and
 the `Content-Type`.
 
-A probe refuses a crawl, a journey and the function of a connector, which each send more than one request. To see what
-one of those collects, start a task with a small `limit` and [read its topic](#topics). It refuses a missing argument
-and an argument the function does not take, with the dry run's messages. A function whose login comes from a journey
-has no session in a probe, and fails.
+A probe refuses a journey and the function of a connector, which each take several requests to reach a response. To see
+what one of those collects, start a task with a small `limit` and [read its topic](#topics). It refuses a missing
+argument and an argument the function does not take, with the dry run's messages. A function whose login comes from a
+journey has no session in a probe, and fails.
 
 A source's response is what a task would store. A server whose content store encrypts returns `403` unless
 `data.collector.content.browse.encrypted` is `true`, as for [the content of a topic](#read-one-content).

@@ -466,8 +466,8 @@ feature.
    `DestinationCheck` when it has one.
 4. Creates the `CredentialStore` and the run's `Values`, reads the parameters' values and the topic, and checks a
    `previous` topic.
-5. Takes the content store it was given, or opens the one `data.collector.content.store` names (`discarding` when
-   unset).
+5. Takes the content store it was given, or opens the one `data.collector.content.store` names (`rawdata` on the
+   client's provider `discard` when unset).
 6. Reads the task settings and selects the registry of host limiters (`HostLimiters.shared()` with
    `shareHostLimits()`), and passes it all to `ModelEngineRun`.
 

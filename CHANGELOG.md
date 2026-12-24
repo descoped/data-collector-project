@@ -180,14 +180,15 @@ A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2
 - `POST /specifications/outline` returns what a specification declares, also while it is still being written: its id,
   topic, features, parameters with their defaults, and functions with their parameters, paging value and line. The
   operator UI reads a specification only through it.
-- `POST /specifications/probe?function=<id>` sends the single request of a request function, or of a feed's first page,
-  to its source and returns the source's response: the request as sent, the status, the headers and at most 1 MiB of
-  the body. The request is sent as a task sends it (the bound secrets and credentials, the function's login, the host
-  limiter, the address guard, redirects), once, with no step run and nothing stored, and ends after 60 seconds. Together
-  with a dry run, which tries the steps on a saved response, it lets you write a specification one step at a time. A
-  crawl, a journey and a connector are refused. A server whose content store encrypts returns `403` unless
-  `data.collector.content.browse.encrypted` is `true`. An application that embeds dc calls
-  `Worker.WorkerBuilder.probe`, and a test with the test kit calls `SpecificationCase.probe`.
+- `POST /specifications/probe?function=<id>` sends the single request of a request function or of a feed's first page,
+  or fetches one page of a crawl (its start, or the argument `url`) after its `robots.txt`, and returns the source's
+  response: the request as sent, the status, the headers and at most 1 MiB of the body. The request is sent as a task
+  sends it (the bound secrets and credentials, the function's login, the host limiter, the address guard, redirects),
+  once, with no step run and nothing stored, and ends after 60 seconds. Together with a dry run, which tries the steps
+  on a saved response, it lets you write a specification one step at a time. A journey and a connector are refused. A
+  server whose content store encrypts returns `403` unless `data.collector.content.browse.encrypted` is `true`. An
+  application that embeds dc calls `Worker.WorkerBuilder.probe`, and a test with the test kit calls
+  `SpecificationCase.probe`.
 - `GET /specifications/draft` lists the API document readers, and `POST` lists a document's resources or drafts a
   specification from it, as the image's `draft` command does.
 - `PUT /tasks` returns the path of the started task in `Location` (`/tasks/{task-id}`).
@@ -381,8 +382,9 @@ A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2
   dc's language, `SpecificationCheck.language()`, as the server does; the parser, the formatter, the reader and the
   printer take the language as an argument, and without one they use the built-in features.
 - A content store returns a topic's last message (`last`) and the messages between two message ids (`read`), each
-  decrypted, as soon as the publish returns; `discarding` has none. `addPaginationDocument` takes a record that dc
-  writes under its own key, a page beside it under another, or both in one message ([content stores]).
+  decrypted, as soon as the publish returns. A read of a topic without a message fails at once. `addPaginationDocument`
+  takes a record that dc writes under its own key, a page beside it under another, or both in one message ([content
+  stores]).
 - A plug-in parses a duration in its own configuration as dc parses its own, with `ConfigurationDuration` of the
   plug-in API's `io.descoped.dc.api.configuration`: one ISO-8601 value, with a failure that names the key and never the
   value. The host state store `postgres` reads `timeout` and `lease` with it.
@@ -407,7 +409,7 @@ A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2
   (`docs/sharepoint.md`).
 - The test kit is two named modules, `io.descoped.dc.testkit` and `io.descoped.dc.testkit.base`, and a plug-in's
   tests are a separate module on the module path that requires it: they access the plug-in through its `provides`
-  (`PluginCheck.provider`), and a class of dc's engine does not compile in them. The template, `css`, `discarding` and
+  (`PluginCheck.provider`), and a class of dc's engine does not compile in them. The template, `css` and
   `sharepoint` test this way; `rawdata`, `browser` and `postgres` test package-private code and stay patched into their
   module, which Surefire lets access the kit, and lets the kit access the API's loader, without their own flags. The
   Surefire `argLine` of a plug-in's tests is `--enable-preview --enable-native-access=io.descoped.safe` ([test kit]).
@@ -436,7 +438,7 @@ A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2
   fields and nested types, to the types of the JDK, the plug-in API, core's embedding API, JUnit and the kit.
   `CapturedLog` contains a Log4j appender instead of extending one, so no logging library's type is in the kit's API.
 - The plug-ins of this repository are under `plugins/`, each in a folder named after its kind and name:
-  `plugins/content-store-discarding`, `content-store-rawdata`, `query-css`, `limits-postgres`, `fetcher-browser`,
+  `plugins/content-store-rawdata`, `query-css`, `limits-postgres`, `fetcher-browser`,
   `connector-sharepoint`, `apidoc-odata` and `apidoc-openapi`. Their module names, artifact ids
   (`data-collector-<kind>-<name>`) and packages are unchanged; a build of one selects its folder, as in
   `./mvnw package -pl plugins/limits-postgres -am`.
@@ -560,16 +562,15 @@ A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2
   `@ConfigurationOverride`), and the Atom feed, the authorization page and other code that no test read. Core opens one
   package to every module for its tests, `io.descoped.dc.core`, which contains their controllers; its
   `CaptureController` is removed.
-- The plug-ins' packages and tests are named after their modules: the content stores' packages are
-  `io.descoped.dc.content.discarding` and `io.descoped.dc.content.rawdata`, their modules' names (a logging
-  configuration names its provider's class by them); a test that extends a contract of the kit is named
-  `<subject>ContractTest`; the pinned-behaviour tests are `*PinsTest`; the syntax error cases of data-collector-dsl are
-  in its `src/test/resources/diagnostics`, checked by `DiagnosticsTest`, as data-collector-dsl-model's diagnostics are.
-  The generated test suites take their properties by their subject instead of `comparison.*`: `engine.seed`,
-  `engine.case`, `engine.cases`, `engine.crawl`, `engine.crawls`, `engine.listing` and `engine.listings` (core's
-  generated specifications, crawls and listings), `limits.seed`, `limits.spending` and `limits.spendings` (the budgets),
-  and `connector.seed`, `connector.walk` and `connector.walks` (the walks of `catalog 1`), including the root POM's
-  tiers.
+- The plug-ins' packages and tests are named after their modules: the content store's package is
+  `io.descoped.dc.content.rawdata`, its module's name (a logging configuration names its provider's class by it); a test
+  that extends a contract of the kit is named `<subject>ContractTest`; the pinned-behaviour tests are `*PinsTest`; the
+  syntax error cases of data-collector-dsl are in its `src/test/resources/diagnostics`, checked by `DiagnosticsTest`, as
+  data-collector-dsl-model's diagnostics are. The generated test suites take their properties by their subject instead
+  of `comparison.*`: `engine.seed`, `engine.case`, `engine.cases`, `engine.crawl`, `engine.crawls`, `engine.listing` and
+  `engine.listings` (core's generated specifications, crawls and listings), `limits.seed`, `limits.spending` and
+  `limits.spendings` (the budgets), and `connector.seed`, `connector.walk` and `connector.walks` (the walks of `catalog
+  1`), including the root POM's tiers.
 
 **Operating**
 
@@ -611,8 +612,8 @@ A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2
 
 **Platform and image** ([administration])
 
-- The image ships every plug-in of `plugins/`, as runtime dependencies of the server on its module path: the content
-  store `discarding`, the host state store `postgres`, the connector `sharepoint 1` and the OData and OpenAPI readers
+- The image ships every plug-in of `plugins/`, as runtime dependencies of the server on its module path: the host
+  state store `postgres`, the connector `sharepoint 1` and the OData and OpenAPI readers
   (`odata`, `openapi`) (with Jackson's YAML module and SnakeYAML) join `rawdata`, `css` and `browser`. Nothing needs to
   be mounted to draft from an API document, and `GET /language` lists `sharepoint 1`. `rawdata` is still the content
   store and `local` the host state store until an operator names another (`data.collector.content.store`,
@@ -632,8 +633,8 @@ A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2
   records) and `data-collector-dsl-model` (the reader and the printer) have a package for each of `api`, `crawl`,
   `journey` and `auth`, and the engine has a `journey` package. What the features of a module share is in a `core`
   package that is not exported. No behaviour changes.
-- The content stores `rawdata` and `discarding` export nothing and require their libraries non-transitively, as
-  every other plug-in does: dc finds them as providers.
+- The content store `rawdata` exports nothing and requires its libraries non-transitively, as every other plug-in does:
+  dc finds it as a provider.
 
 - Java 27 (2.x ran on Java 17). Anyone who starts the jars with their own `java` must pass it `--enable-preview`, and
   `--enable-native-access=io.descoped.safe` where secrets are used.
@@ -707,7 +708,7 @@ A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2
   applies its backend's rules: `ContentStore` has `isTopic` and `requireTopic` (`ContentTopics` is removed), and
   `ContentStoreLimits` contains no number, key or default, only the split of a publish into writes and its refusal. The
   `rawdata` store reads its rules from rawdata-client and no longer copies them (it counts a message with
-  `RawdataLimits.size`), and so does the `discarding` store, which behaves as `rawdata` does. The server's own rule for
+  `RawdataLimits.size`). The server's own rule for
   what becomes part of a path (the name of an index directory, a dump or a copy) is `SequenceDbHelper.isDirectoryName`.
   `Worker.topic` takes the store whose rule applies, and `ContentStoreContract` has hooks for a backend's rules.
 
@@ -725,11 +726,10 @@ A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2
   dc's client and content store metrics keep their names.
 - server-base's `CORSHandler` takes what it allows (origins, credentials, the preflight status, max age, methods and
   headers) as one `CorsPolicy`, whose `CorsPolicy.of(origins)` provides the defaults.
-- The content store modules are named after their function: `data-collector-content-store-rawdata` and
-  `data-collector-content-store-discarding` (the words `connector` and `content-stream` are removed from their
-  names). The provider names `rawdata` and `discarding` and the JPMS module names are unchanged.
+- The content store module is named after its function: `data-collector-content-store-rawdata` (the words `connector`
+  and `content-stream` are removed from its name). The provider name `rawdata` and the JPMS module name are unchanged.
 - The configuration key that selects the content store is `data.collector.content.store`; its value is still the name of
-  the provider (`rawdata` or `discarding`), and the log line of the rawdata store reads "Content store: rawdata".
+  the provider (`rawdata`), and the log line of the rawdata store reads "Content store: rawdata".
 - `/health` shows a worker's HTTP timeouts as the ISO-8601 durations that configure them:
   `http-connect-timeout` and `http-request-timeout` in `request-info` (`"PT20S"`, `"PT15S"`), where it showed
   `http-client-timeout-seconds` and `http-request-timeout-seconds` in whole seconds. The event of a run's start
@@ -753,8 +753,8 @@ A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2
   `HostStateStoreProvider` (were `ContentStoreInitializer` and `HostStateStoreInitializer`, rawdata-client's term), as
   every other service of the plug-in API is a provider; their methods are unchanged. A plug-in registers them in
   `META-INF/services/io.descoped.dc.api.content.ContentStoreProvider` and
-  `io.descoped.dc.api.limits.HostStateStoreProvider`. dc's own are `RawdataContentStoreProvider`,
-  `DiscardingContentStoreProvider` and `PostgresHostStateStoreProvider`.
+  `io.descoped.dc.api.limits.HostStateStoreProvider`. dc's own are `RawdataContentStoreProvider` and
+  `PostgresHostStateStoreProvider`.
 - The `browser` fetcher's module and package are `io.descoped.dc.fetch.browser` (were `io.descoped.dc.fetcher.browser`),
   under the API package of its kind, as every other plug-in's are; its logger names change to match. Its folder and
   artifact, `data-collector-fetcher-browser`, are unchanged.
@@ -817,6 +817,9 @@ A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2
 
 ### Removed
 
+- The content store `discarding` and its module are removed. `rawdata` with `rawdata.client.provider=discard`, a
+  provider of the rawdata client, validates and counts everything and keeps nothing. It is what a `Worker` built
+  without `data.collector.content.store` uses.
 - Specifications as JSON or YAML, and the Java builders and nodes. A specification is its source text.
 - Expressions (JEXL) and what came with them: `ENV`, `cast`, `convert` and `contentStream`.
 - `paginate`, replaced by `feed`; the JWT identity and signed bodies, replaced by an `oauth` login.
@@ -831,6 +834,9 @@ A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2
 
 ### Fixed
 
+- A specification larger than `data.collector.server.max-body-bytes` gets its `413` also from a client that sends the
+  whole body before it reads the response. The server closed the connection while the client was still sending, which
+  could reset it before the client had read the answer. It now discards up to 64 MiB of the rest of the body first.
 - A `previous` setting of 95 to 100 characters is refused when the task starts, as a topic of that length is: the
   earlier crawl's page topic, six characters longer, is read too and is not a valid topic name, so the recrawl used to
   fail after it was accepted.

@@ -164,8 +164,9 @@ A trial of one function against a response you saved. dc sends no request and st
 
 ### Probe
 
-One request of a function, sent as a task sends it: through its login, the host limiter and the address guard. dc
-returns the response and stores nothing. See [Fetch one response](user/rest-api.md#fetch-one-response).
+One request of a function, or one page of a crawl, sent as a task sends it: through its login, the host limiter and the
+address guard. dc returns the response and stores nothing. See [Fetch one
+response](user/rest-api.md#fetch-one-response).
 
 ### Stored specification
 
@@ -248,8 +249,8 @@ The keyword is `carry`. See
 
 ### Content store
 
-The storage back end that dc writes the stream to and reads a topic back from: `rawdata`, which writes to files,
-PostgreSQL, Google Cloud Storage or Amazon S3, or `discarding`, which stores nothing. See
+The storage back end that dc writes the stream to and reads a topic back from: `rawdata`, which writes to memory,
+files, PostgreSQL, Google Cloud Storage or Amazon S3, or a store of a plug-in. See
 [The content store](user/operations.md#the-content-store).
 
 ### Encryption keys

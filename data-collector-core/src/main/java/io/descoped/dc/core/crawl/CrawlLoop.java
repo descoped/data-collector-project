@@ -142,7 +142,7 @@ import java.util.function.Predicate;
 public final class CrawlLoop implements StartRun {
 
     /**
-     * The argument of a crawl's dry run that names the URL of its entry, instead of the crawl's URL.
+     * The argument of a crawl's dry run, and of its probe, that names the URL of its entry, instead of the crawl's URL.
      */
     public static final String URL_ARGUMENT = "url";
 
@@ -495,11 +495,7 @@ public final class CrawlLoop implements StartRun {
      * @throws RunFailedException when the URL is no URL of the scope, or the depth is below 0
      */
     public void rehearse(String url, int depth, Rehearsal rehearsal) {
-        String canonical = url == null ? plan.url() : CanonicalUrl.of(url);
-        if (canonical == null || !plan.scope().contains(canonical)) {
-            throw new RunFailedException("crawl.out-of-scope: The URL of the dry run of the crawl " + id + " is "
-                    + (canonical == null ? "no http or https URL a crawl can fetch" : "not in its scope"));
-        }
+        String canonical = entryUrl(url, "dry run");
         if (depth < 0) {
             throw new RunFailedException("The depth of the dry run of the crawl " + id + " is below 0");
         }
@@ -532,6 +528,52 @@ public final class CrawlLoop implements StartRun {
                 read == null ? null : read.total(),
                 read == null ? List.of() : read.listed().stream()
                         .map(link -> new Rehearsal.Crawled.Link(link.url(), link.fate().label())).toList()));
+    }
+
+    /**
+     * The probe of the crawl: one entry fetched as a run fetches it, after {@code robots.txt} of each origin of the
+     * scope, which holds as in a run. A crawl that names a fetcher sends the {@code HEAD} before it. No sitemap is
+     * read, no link is followed and nothing is written.
+     *
+     * @param url the URL of the entry, or {@code null} for the crawl's URL
+     * @return the answer, whatever its status but a 429 or a 5xx
+     * @throws RunFailedException when the URL is no URL of the scope, or {@code robots.txt} cannot be read or disallows
+     *                            it
+     */
+    public Fetched probe(String url) {
+        String canonical = entryUrl(url, "probe");
+        readRobots();
+        if (robots.check(canonical) == RobotsRules.Verdict.DISALLOWED) {
+            throw new RunFailedException(RequestSender.DISALLOWED + ": robots.txt disallows the URL of the probe of the"
+                    + " crawl " + id + ", so a run does not fetch it");
+        }
+        io.descoped.dc.api.model.api.Fetch through = plan.crawl().fetch() == null ? null
+                : fetcher(head(canonical, null));
+        return get(canonical, through, null);
+    }
+
+    // the canonical URL of the one entry of a dry run or a probe: the crawl's, or one given, which is in the scope
+    private String entryUrl(String url, String of) {
+        String canonical = url == null ? plan.url() : CanonicalUrl.of(url);
+        if (canonical == null || !plan.scope().contains(canonical)) {
+            throw new RunFailedException("crawl.out-of-scope: The URL of the " + of + " of the crawl " + id + " is "
+                    + (canonical == null ? "no http or https URL a crawl can fetch" : "not in its scope"));
+        }
+        return canonical;
+    }
+
+    // the HEAD of an entry of a crawl with a fetcher, through http
+    private Fetched head(String url, RequestSender.Conditions conditions) {
+        Fetched head = sender.sendForCrawl(request(url), url(url), AcceptDefaults.CRAWL, heads.conditional(conditions),
+                false);
+        head.deleteFile();
+        return head;
+    }
+
+    // the GET of an entry, through a fetcher or through http
+    private Fetched get(String url, io.descoped.dc.api.model.api.Fetch through, RequestSender.Conditions conditions) {
+        return sender.sendForCrawl(request(url, through), url(url), AcceptDefaults.CRAWL,
+                entries.conditional(conditions), false);
     }
 
     // the robots.txt of each origin of the scope, before anything else is sent
@@ -850,9 +892,7 @@ public final class CrawlLoop implements StartRun {
         try {
             io.descoped.dc.api.model.api.Fetch through = null;
             if (plan.crawl().fetch() != null && !rehearsing) {
-                Fetched head = sender.sendForCrawl(request(entry.url()), url(entry.url()), AcceptDefaults.CRAWL,
-                        heads.conditional(conditions), false);
-                head.deleteFile();
+                Fetched head = head(entry.url(), conditions);
                 if (notModified(entry, head, conditions)) {
                     return unchanged(entry, before, NOT_MODIFIED, finalUrl(head), head.response());
                 }
@@ -860,8 +900,7 @@ public final class CrawlLoop implements StartRun {
             }
             // a fetcher is given no conditions
             RequestSender.Conditions asks = through == null ? conditions : null;
-            Fetched fetched = sender.sendForCrawl(request(entry.url(), through), url(entry.url()),
-                    AcceptDefaults.CRAWL, entries.conditional(asks), false);
+            Fetched fetched = get(entry.url(), through, asks);
             fetch = notModified(entry, fetched, asks)
                     ? unchanged(entry, before, NOT_MODIFIED, finalUrl(fetched), fetched.response())
                     : answered(entry, before, fetched);

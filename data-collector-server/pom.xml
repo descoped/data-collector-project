@@ -67,15 +67,6 @@
             <version>${project.version}</version>
             <scope>runtime</scope>
         </dependency>
-        <!-- the content store provider discarding: the API declares `uses`, so the provider resolves on the module path
-             without being required. It is used only when the operator names it (data.collector.content.store=discarding); the default
-             stays rawdata -->
-        <dependency>
-            <groupId>io.descoped.dc</groupId>
-            <artifactId>data-collector-content-store-discarding</artifactId>
-            <version>${project.version}</version>
-            <scope>runtime</scope>
-        </dependency>
         <!-- the store of host state postgres: the API declares `uses`, so the provider resolves on the module path without
              being required. It does nothing unless the operator names it (data.collector.limits.store=postgres) -->
         <dependency>

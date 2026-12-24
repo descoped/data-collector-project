@@ -15,13 +15,13 @@ const MOCK_AI_HEALTH = {
   status: 'UP',
   configured: true,
   providers: [
-    { id: 'anthropic', kind: 'anthropic', authMode: 'api_key', defaultModel: 'claude-sonnet-4-6' },
+    { id: 'anthropic', kind: 'anthropic', authMode: 'api_key', defaultModel: 'claude-sonnet-5-6' },
     { id: 'openai', kind: 'openai', authMode: 'api_key', defaultModel: 'gpt-6.2-sol' },
   ],
   models: [
     {
-      id: 'claude-sonnet-4-6',
-      displayName: 'Claude Sonnet 4.6',
+      id: 'claude-sonnet-5-6',
+      displayName: 'Claude Sonnet 5.6',
       providerId: 'anthropic',
       providerKind: 'anthropic',
       role: 'Anthropic coding workhorse',
@@ -44,7 +44,7 @@ const MOCK_AI_HEALTH = {
       promptCaching: true,
     },
   ],
-  defaultModel: 'claude-sonnet-4-6',
+  defaultModel: 'claude-sonnet-5-6',
   defaultReasoning: 'low',
   skills: ['composing', 'operate', 'run', 'specify', 'start'],
   uiBridge: true,
@@ -77,7 +77,7 @@ const META = sseFrame('meta', {
   callId: 'call-1',
   providerId: 'anthropic',
   providerKind: 'anthropic',
-  model: 'claude-sonnet-4-6',
+  model: 'claude-sonnet-5-6',
   reasoning: 'low',
   promptCaching: true,
 })

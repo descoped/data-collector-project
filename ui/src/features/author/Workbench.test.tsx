@@ -132,10 +132,37 @@ describe('the workbench', () => {
     expect(body.arguments).toEqual({ page: 3 })
   })
 
-  it('offers no fetch of one answer for a crawl, and says how to see what it collects', async () => {
-    serve({ 'POST /specifications/validate': json({ valid: true, diagnostics: [] }),
-      'POST /specifications/outline': json(outlineAnswer({ id: 'AcmeOrders', functions: [{ id: 'site', kind: 'crawl' }] })) })
+  it('fetches one page of a crawl, at the URL of the draft', async () => {
+    const sent = serve({
+      'POST /specifications/validate': json({ valid: true, diagnostics: [] }),
+      'POST /specifications/outline': json(outlineAnswer({ id: 'AcmeSite', functions: [{ id: 'site', kind: 'crawl' }] })),
+      'POST /specifications/probe': json({ function: 'site', request: null, response: null, failure: 'crawl.disallowed: no', diagnostics: [] }),
+    })
     const form = { ...startForm('site'), id: 'AcmeSite', name: 'site' }
+    sessionStore.loadIntoEditor({
+      text: writeText('site', form),
+      label: 'A web site',
+      guide: { way: 'site', form, detached: false },
+      defaultFunction: 'site',
+      defaultArguments: { url: 'https://api.example.com/docs/a', depth: 1 },
+    })
+    renderWithQuery(<Workbench forcePlainEditor validationDebounceMs={5} show="sample" />)
+
+    expect(await screen.findByText(/fetches robots.txt and the first page of/)).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Fetch one response' }))
+    const probe = await waitFor(() => {
+      const found = sent.find((request) => request.path === '/specifications/probe')
+      expect(found).toBeDefined()
+      return found!
+    })
+    expect(JSON.parse(probe.body).arguments).toEqual({ url: 'https://api.example.com/docs/a' })
+    expect(await screen.findByText(/crawl.disallowed/)).toBeInTheDocument()
+  })
+
+  it('offers no fetch of one answer for a journey, and says how to see what it collects', async () => {
+    serve({ 'POST /specifications/validate': json({ valid: true, diagnostics: [] }),
+      'POST /specifications/outline': json(outlineAnswer({ id: 'AcmeOrders', functions: [{ id: 'site', kind: 'journey' }] })) })
+    const form = { ...startForm('site'), id: 'AcmeExport', name: 'site' }
     sessionStore.loadIntoEditor({
       text: writeText('site', form),
       label: 'A web site',
@@ -144,7 +171,7 @@ describe('the workbench', () => {
     })
     renderWithQuery(<Workbench forcePlainEditor validationDebounceMs={5} show="sample" />)
 
-    expect(await screen.findByText(/One response cannot be fetched for a crawl/)).toBeInTheDocument()
+    expect(await screen.findByText(/One response cannot be fetched for a journey/)).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Fetch one response' })).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Paste a response' })).toBeInTheDocument()
   })

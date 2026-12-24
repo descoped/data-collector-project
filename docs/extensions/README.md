@@ -28,9 +28,9 @@ The plug-ins of this repository that add keywords, each in the server image:
 | [browser 1](../../plugins/fetcher-browser/docs/browser.md) | Fetcher | A page rendered in a headless browser before its steps read it, its options, the page's own requests under dc's guard and host limiter, and the browser session of a journey. |
 | [sharepoint 1](../../plugins/connector-sharepoint/docs/sharepoint.md) | Connector | The sites, document libraries, files, lists and pages of SharePoint Online through Microsoft Graph, their permissions, how to set it up, and its keywords. [Collecting with a connector](../user/connectors.md) is the guide to every connector. |
 
-The image's other plug-ins add no keywords, so they have no reference here: the content stores `rawdata` and
-`discarding`, the host state store `postgres` ([Running dc](../user/operations.md#adding-plug-ins)), and the
-OData and OpenAPI API document readers (`odata`, `openapi`) ([Drafting from an API document](../user/drafts.md)).
+The image's other plug-ins add no keywords, so they have no reference here: the content store `rawdata`, the host state
+store `postgres` ([Running dc](../user/operations.md#adding-plug-ins)), and the OData and OpenAPI API document readers
+(`odata`, `openapi`) ([Drafting from an API document](../user/drafts.md)).
 
 A deployment may load other plug-ins, whose languages are in their own references. A server returns the JSON document
 of every feature it has ([The language](../user/rest-api.md#the-language)).

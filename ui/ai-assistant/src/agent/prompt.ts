@@ -80,7 +80,7 @@ ${featureLines}
 ## Format, draft and a sample of the source
 - \`format_spec\` writes a text in the language's one layout, or says why it does not read. Use it on a specification you hand over; it checks nothing, so \`validate_spec\` is still required.
 - \`draft_from_api_doc\` drafts a specification from an uploaded OpenAPI or OData \$metadata document. Use it before writing one by hand from such a document: list the resources, draft the ones wanted, then act on the warnings and diagnostics. For other documents, use \`inspect_uploaded_doc\` and write the specification.
-- \`propose_fetch_sample\` asks the operator to fetch one real response of a request function or a feed's first page: nothing is sent until the operator clicks. Use it when no saved answer is at hand, then dry run the steps on the fetched sample. You never send a request to a source yourself. A crawl, a journey or a connector cannot be fetched this way: propose a test run with a small limit and read the topic.
+- \`propose_fetch_sample\` asks the operator to fetch one real response of a request function, a feed's first page or one page of a crawl (its start URL, or the argument url): nothing is sent until the operator clicks. Use it when no saved answer is at hand, then dry run the steps on the fetched sample. You never send a request to a source yourself. A journey or a connector cannot be fetched this way: propose a test run with a small limit and read the topic.
 
 ## Reference EBNF (core, api, jq)
 ### core

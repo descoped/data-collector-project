@@ -7,6 +7,7 @@ import io.descoped.dc.api.plan.Diagnostic;
 import io.descoped.dc.core.executor.DryRun;
 import io.descoped.dc.core.executor.SpecificationCheck;
 import io.descoped.dc.core.executor.Worker;
+import io.descoped.dc.testkit.Probed;
 import io.descoped.dc.testkit.SpecificationCase;
 import io.descoped.dc.test.fetch.ScriptedFetcher;
 import io.descoped.dc.testkit.simulator.SimulatedSite;
@@ -107,6 +108,22 @@ class CrawlFetcherTest {
                 requests.stream().sorted().toList(), "an HTML page is asked for its HEAD only");
         assertEquals(List.of(SITE + "/", SITE + "/a", SITE + "/legacy"), ScriptedFetcher.journal(journal).calls()
                 .stream().map(ScriptedFetcher.Call::url).sorted().toList());
+    }
+
+    // a probe of a crawl with a fetcher: robots.txt, the HEAD, then the page through the fetcher, as a run fetches it
+    @Test
+    @Timeout(60)
+    void thatAProbeFetchesThePageThroughTheFetcherOfTheCrawl() {
+        SimulatedSite rendered = new SimulatedSite();
+        rendered.page(SITE + "/robots.txt", Page.status(404))
+                .page(SITE + "/", Page.html("<html><body>the site's own page, without links</body></html>"));
+        try (SpecificationCase probing = SpecificationCase.open().serve(rendered)
+                .configure("data.collector.limits.crawl-default.spacing", "PT0S")) {
+            Probed probed = probing.probe(SPECIFICATION, "site");
+
+            assertEquals(RENDERED, probed.text(), probed::failure);
+        }
+        assertEquals(List.of("GET " + SITE + "/robots.txt", "HEAD " + SITE + "/"), rendered.requests());
     }
 
     // a crawl of the site's start page alone through the scripted fetcher with the options, robots.txt disallowing

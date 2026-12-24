@@ -127,8 +127,8 @@ export function SamplePanel({
   const json = React.useMemo(() => asJson(sample), [sample])
   const target = functionId ?? parsed.functions[0]?.id ?? null
   const targetKind = parsed.functions.find((candidate) => candidate.id === target)?.kind
-  // one request can be fetched for a request function or a feed; a crawl, a journey and a connector take a run
-  const fetchable = targetKind !== 'crawl' && targetKind !== 'journey' && targetKind !== 'connector'
+  // one response can be fetched for a request function, a feed or a page of a crawl; a journey and a connector take a run
+  const fetchable = targetKind !== 'journey' && targetKind !== 'connector'
   // a request that is not a read: the operator is told before the click sends it
   const writes = targetKind === 'post' || targetKind === 'put' || targetKind === 'delete'
   const steps = guide ? (GUIDES[guide.way] ?? []) : []
@@ -184,8 +184,17 @@ export function SamplePanel({
         </Button>
         {target && fetchable ? (
           <span className="text-xs text-ink-faint">
-            sends the {writes ? `${targetKind} ` : ''}request of{' '}
-            <span className="font-mono text-ink-muted">{target}</span>, once, and stores nothing
+            {targetKind === 'crawl' ? (
+              <>
+                fetches robots.txt and the first page of{' '}
+                <span className="font-mono text-ink-muted">{target}</span>, follows no link and stores nothing
+              </>
+            ) : (
+              <>
+                sends the {writes ? `${targetKind} ` : ''}request of{' '}
+                <span className="font-mono text-ink-muted">{target}</span>, once, and stores nothing
+              </>
+            )}
             {writes ? <span className="text-warn">. A {targetKind} may change something at the source.</span> : null}
           </span>
         ) : null}

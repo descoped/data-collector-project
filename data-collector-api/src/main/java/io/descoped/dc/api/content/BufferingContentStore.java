@@ -303,19 +303,28 @@ public abstract class BufferingContentStore implements ContentStore {
             throws InterruptedException {
         // a store may show a topic's messages only once its producer is closed: the next write opens it again
         closeTopic(topic);
+        requireMessages(topic);
         try (ContentStreamConsumer consumer = contentStream().consumer(topic)) {
             while (true) {
                 ContentStreamBuffer message = consumer.receive(READ_WAIT_SECONDS, TimeUnit.SECONDS);
                 if (message == null) {
                     throw new IllegalStateException("The topic " + topic + " cannot be read to the position: no"
-                            + " message came within " + READ_WAIT_SECONDS + " seconds, and a store that stores no"
-                            + " content returns none");
+                            + " message came within " + READ_WAIT_SECONDS + " seconds");
                 }
                 each.accept(message.position(), new Read(topic, message)::content);
                 if (position.equals(message.position())) {
                     return;
                 }
             }
+        }
+    }
+
+    // a topic without a message, as every topic of a store that keeps nothing is, fails a read at once instead of after
+    // the wait for a message that does not come
+    private void requireMessages(String topic) {
+        if (contentStream().lastMessage(topic) == null) {
+            throw new IllegalStateException("The topic " + topic + " cannot be read: it has no message, and a store that"
+                    + " stores no content never has one");
         }
     }
 
@@ -365,6 +374,7 @@ public abstract class BufferingContentStore implements ContentStore {
     private void readLocked(String topic, UUID from, UUID to, Consumer<StoredMessage> each)
             throws InterruptedException {
         closeTopic(topic);
+        requireMessages(topic);
         try (ContentStreamConsumer consumer = contentStream().consumer(topic)) {
             if (from != null) {
                 consumer.seek(TimeOrderedIds.timestamp(from));
@@ -373,8 +383,7 @@ public abstract class BufferingContentStore implements ContentStore {
                 ContentStreamBuffer message = consumer.receive(READ_WAIT_SECONDS, TimeUnit.SECONDS);
                 if (message == null) {
                     throw new IllegalStateException("The topic " + topic + " cannot be read to the message: no"
-                            + " message came within " + READ_WAIT_SECONDS + " seconds, and a store that stores no"
-                            + " content returns none");
+                            + " message came within " + READ_WAIT_SECONDS + " seconds");
                 }
                 UUID id = message.id();
                 if (from != null && TimeOrderedIds.ORDER.compare(id, from) <= 0) {

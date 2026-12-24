@@ -129,7 +129,7 @@ export function createProviderRegistry(
         kind: 'anthropic',
         base_url: config.anthropicBaseUrl,
       })
-      register(profile, ProviderCredential.apiKey(config.anthropicApiKey), config.anthropicDefaultModel ?? 'claude-sonnet-4-6')
+      register(profile, ProviderCredential.apiKey(config.anthropicApiKey), config.anthropicDefaultModel ?? 'claude-sonnet-5-6')
     }
 
     if (config.openaiApiKey) {

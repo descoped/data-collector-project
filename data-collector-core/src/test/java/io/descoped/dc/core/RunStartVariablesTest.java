@@ -31,8 +31,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  */
 class RunStartVariablesTest {
 
-    // the store whose rule decides what a topic name is: the discarding store takes the names the rawdata client takes
-    private static final ContentStore STORE = ContentStoreProvider.open("discarding", Map.of());
+    // the store whose rule decides what a topic name is: the rawdata store takes the names its client takes
+    private static final ContentStore STORE = ContentStoreProvider.open("rawdata",
+            Map.of("rawdata.client.provider", "discard"));
 
     static final String TOPIC = "variables";
     static final String SECRET = "s3cr3t";

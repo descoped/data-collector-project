@@ -41,7 +41,8 @@ class AdmissionEndpointTest {
 
     private static DynamicConfiguration declaring(String... values) {
         DynamicConfiguration.Builder builder = DynamicConfiguration.builder()
-                .value("data.collector.content.store", "discarding")
+                .value("data.collector.content.store", "rawdata")
+                .value("rawdata.client.provider", "discard")
                 // where the first test server of a JVM removes the host state of the last build
                 .value("data.collector.lmdb.directory", "./target/test-server");
         for (int i = 0; i < values.length; i += 2) {

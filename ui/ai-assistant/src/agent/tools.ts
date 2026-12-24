@@ -305,10 +305,10 @@ export function buildToolDefinitions(
     {
       name: 'propose_fetch_sample',
       description:
-        'Propose that the operator fetches one real response of a request function, or of a feed\'s first page, from its source. Nothing is sent until the operator confirms with one click. dc then sends the one request of the text in the editor as a task would (secrets only to their bound origins, the function\'s login, the host limiter, the address guard), once, runs no step and stores nothing. The answer becomes the newest sample of the workbench: read it with ui_read_state and try a page on it with ui_dry_run. A crawl, a journey and a connector\'s function cannot be fetched this way: propose a test run with a small limit instead.',
+        'Propose that the operator fetches one real response of a request function, of a feed\'s first page, or of one page of a crawl (after its robots.txt), from its source. Nothing is sent until the operator confirms with one click. dc then sends the one request of the text in the editor as a task would (secrets only to their bound origins, the function\'s login, the host limiter, the address guard), once, runs no step and stores nothing. The answer becomes the newest sample of the workbench: read it with ui_read_state and try a page on it with ui_dry_run. A journey and a connector\'s function cannot be fetched this way: propose a test run with a small limit instead.',
       input_schema: strictSchema({
         function_name: { type: 'string', description: 'Id of the function whose request is sent' },
-        arguments_json: { ...NULLABLE_STR, description: 'Optional JSON object string of the function\'s arguments or a feed\'s paging value, or null' },
+        arguments_json: { ...NULLABLE_STR, description: 'Optional JSON object string of the function\'s arguments, a feed\'s paging value or the url of a crawl\'s page, or null' },
         reason: { type: 'string', description: 'One plain sentence on what the response is needed for, shown to the operator beside the button' },
       }),
     },

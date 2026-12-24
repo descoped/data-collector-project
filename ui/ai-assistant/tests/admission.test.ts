@@ -65,7 +65,7 @@ describe('calls to a vendor are admitted by the host limiter of dc', () => {
         'x-internal': 'not for dc',
       })
       const events = [
-        { type: 'message_start', message: { id: 'm', model: 'claude-sonnet-4-6', usage: { input_tokens: 1200, output_tokens: 0 } } },
+        { type: 'message_start', message: { id: 'm', model: 'claude-sonnet-5-6', usage: { input_tokens: 1200, output_tokens: 0 } } },
         { type: 'content_block_start', index: 0, content_block: { type: 'text', text: '' } },
         { type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text: 'the answer' } },
         { type: 'content_block_stop', index: 0 },
@@ -106,7 +106,7 @@ describe('calls to a vendor are admitted by the host limiter of dc', () => {
 
   function call(): Promise<void> {
     return asOperator(TOKEN, async () => {
-      const { chat, model } = registry.resolve('claude-sonnet-4-6')
+      const { chat, model } = registry.resolve('claude-sonnet-5-6')
       const request = createRequest({ model, messages: [userMessage('a question')], max_tokens: 1024 })
       for await (const _ of await chat.dispatchStream(request)) {
         // read to its end
