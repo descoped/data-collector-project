@@ -559,7 +559,9 @@ Each entry is fetched with a `GET` like an `api` request: with the source's head
 the host limiter, the address guard, body decoding and the maximum body size. dc follows each redirect itself, one hop
 at a time. Each hop stays in the scope and is allowed by its origin's `robots.txt` (or covered by a `robots allow`), and
 dc checks it before sending it. The final URL of a redirect is marked seen immediately: a later link to it has the fate
-`seen`, and it is never fetched as a separate entry.
+`seen`, and it is never fetched as a separate entry. A URL that is in the frontier before the redirect is fetched stays
+an entry of its own, so its document is stored at its own position and again at the position of the redirected URL. dc
+knows where a redirect ends only once it has fetched it, and each entry keeps the document its URL gave.
 
 A document of a kind the crawl keeps is stored as the site served it. dc converts nothing and never poses as a browser.
 

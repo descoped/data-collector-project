@@ -68,7 +68,9 @@ describe('a fetch of one answer the assistant proposed', () => {
     render(<ProposalCards proposals={[PROPOSAL]} />)
 
     expect(screen.getByText('To see the entries of a page.')).toBeInTheDocument()
-    expect(screen.getByText(/to its source, once\. Nothing is stored\./)).toBeInTheDocument()
+    expect(screen.getByText(/to its source, once\. Nothing is stored\./)).toHaveTextContent(
+      'The assistant can then read the response, and what it reads is sent to the model vendor.',
+    )
     expect(sent).toHaveLength(0)
 
     await user.click(screen.getByRole('button', { name: 'Fetch one response of orders' }))

@@ -297,7 +297,8 @@ function ActionProposalCard({ proposal }: { proposal: AiUiActionProposal }) {
         <p className="text-xs text-muted-foreground">
           Sends the {fetchWrites ? `${fetchKind} ` : ''}request of <span className="font-mono">{payload.target}</span> to
           its source, once. Nothing is stored.
-          {fetchWrites ? ` A ${fetchKind} may change something at the source.` : ''}
+          {fetchWrites ? ` A ${fetchKind} may change something at the source.` : ''} The assistant can then read the
+          response, and what it reads is sent to the model vendor.
         </p>
       ) : null}
       <Button
