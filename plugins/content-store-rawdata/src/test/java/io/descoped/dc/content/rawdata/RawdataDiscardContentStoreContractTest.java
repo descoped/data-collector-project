@@ -1,13 +1,13 @@
 package io.descoped.dc.content.rawdata;
 
-import java.util.List;
-import io.descoped.rawdata.api.spi.RawdataLimits;
-import io.descoped.dc.api.content.ContentStoreLimits;
 import io.descoped.dc.api.content.ContentStore;
+import io.descoped.dc.api.content.ContentStoreLimits;
 import io.descoped.dc.api.content.ContentStoreProvider;
 import io.descoped.dc.testkit.contract.ContentStoreContract;
+import io.descoped.rawdata.api.spi.RawdataLimits;
 
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 
 // the rawdata store on the client's provider that keeps nothing: it checks what every store checks, and drops the content

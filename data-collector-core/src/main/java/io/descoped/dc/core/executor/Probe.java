@@ -2,9 +2,13 @@ package io.descoped.dc.core.executor;
 
 import io.descoped.dc.api.fetch.FetchInfo;
 import io.descoped.dc.api.model.Function;
+import io.descoped.dc.api.model.Login;
 import io.descoped.dc.api.model.Specification;
 import io.descoped.dc.api.model.api.Feed;
 import io.descoped.dc.api.model.api.Request;
+import io.descoped.dc.api.model.auth.JourneyLogin;
+import io.descoped.dc.api.model.auth.OAuthGrant;
+import io.descoped.dc.api.model.auth.OAuthLogin;
 import io.descoped.dc.api.model.connector.Connector;
 import io.descoped.dc.api.model.crawl.Crawl;
 import io.descoped.dc.api.model.journey.Journey;
@@ -43,8 +47,8 @@ import java.util.Set;
  * A crawl's entry is its URL, or the one of the argument {@code url}, which is in the crawl's scope; its sitemaps are
  * not read and its links not followed.
  * <p>
- * It refuses ({@link ProbeRefusedException}) a journey and a connector, whose first answer is not one request's, an
- * argument missing for a parameter of the function, and an argument the function does not take.
+ * It refuses ({@link ProbeRefusedException}) a journey and a connector, whose first answer is not one request's, a
+ * function whose login a journey gives its session, since a probe runs no journey, an argument missing for a parameter of the function, and an argument the function does not take.
  * <p>
  * The result shows the request and the answer as a manifest of the stream does: the URLs as dc shows them, and the
  * headers masked where their names are secret. The body is the source's, as a run would store it.
@@ -141,15 +145,21 @@ public final class Probe {
     // what a probe cannot do, said before anything is built or sent
     static void refuse(Specification model, String id, Map<String, ?> arguments) {
         Function function = model.functions().get(id);
-        switch (function) {
+        String login = switch (function) {
             case null -> throw new ProbeRefusedException("The specification has no function '" + id + "'");
             case Journey _ -> throw new ProbeRefusedException("The function '" + id + "' is a journey, whose response"
                     + " is the end of several steps: a probe sends one request");
             case Connector _ -> throw new ProbeRefusedException("The function '" + id + "' is of a connector, which"
                     + " walks its source by itself: a probe sends one request of a specification");
-            case Request _, Feed _, Crawl _ -> {
-                // probed
-            }
+            case Request request -> request.login();
+            case Feed feed -> feed.login();
+            case Crawl crawl -> crawl.login();
+        };
+        String journey = model.logins().stream().filter(each -> each.id().equals(login)).map(Probe::journeyOf)
+                .filter(Objects::nonNull).findFirst().orElse(null);
+        if (journey != null) {
+            throw new ProbeRefusedException("The login '" + login + "' of the function '" + id + "' gets its session from"
+                    + " the journey '" + journey + "': a probe runs no journey");
         }
         List<String> takes = new ArrayList<>(function.parameters());
         if (function instanceof Feed feed) {
@@ -171,6 +181,15 @@ public final class Probe {
                         + (takes.isEmpty() ? ": it takes none" : ": it takes " + String.join(", ", takes)));
             }
         }
+    }
+
+    // the id of the journey a login gets its session from, or null when it runs by itself
+    private static String journeyOf(Login login) {
+        return switch (login) {
+            case JourneyLogin from -> from.journey();
+            case OAuthLogin oauth when oauth.grant() == OAuthGrant.AUTHORIZATION_CODE -> oauth.journey();
+            default -> null;
+        };
     }
 
     // the result of an answer: what its manifest would say of the request and the answer, and the body

@@ -1045,9 +1045,11 @@ public class Worker {
         // the content store set, or one made from the configured content store; true when it was made here
         private boolean contentStore() {
             if (!configurationMap.contains(CONTENT_STORE)) {
-                // the rawdata client's own provider that keeps nothing
                 configurationMap.put(CONTENT_STORE, "rawdata");
-                configurationMap.put("rawdata.client.provider", "discard");
+                if (!configurationMap.contains("rawdata.client.provider")) {
+                    // the rawdata client's own provider that keeps nothing
+                    configurationMap.put("rawdata.client.provider", "discard");
+                }
             }
 
             // a store made here belongs to this worker alone: every build() makes its own, and the worker closes it (C1)

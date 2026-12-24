@@ -926,9 +926,9 @@ The `body` or the `bodyBase64` goes into the `response` of a [dry run](#try-one-
 the `Content-Type`.
 
 A probe refuses a journey and the function of a connector, which each take several requests to reach a response. To see
-what one of those collects, start a task with a small `limit` and [read its topic](#topics). It refuses a missing
-argument and an argument the function does not take, with the dry run's messages. A function whose login comes from a
-journey has no session in a probe, and fails.
+what one of those collects, start a task with a small `limit` and [read its topic](#topics). It also refuses a
+function whose login gets its session from a journey, since a probe runs no journey, and, with the dry run's messages, a
+missing argument and an argument the function does not take.
 
 A source's response is what a task would store. A server whose content store encrypts returns `403` unless
 `data.collector.content.browse.encrypted` is `true`, as for [the content of a topic](#read-one-content).

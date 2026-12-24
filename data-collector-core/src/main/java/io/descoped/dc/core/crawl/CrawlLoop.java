@@ -536,7 +536,7 @@ public final class CrawlLoop implements StartRun {
      * read, no link is followed and nothing is written.
      *
      * @param url the URL of the entry, or {@code null} for the crawl's URL
-     * @return the answer, whatever its status but a 429 or a 5xx
+     * @return the answer, whatever its status; a 429 or a 5xx fails the probe
      * @throws RunFailedException when the URL is no URL of the scope, or {@code robots.txt} cannot be read or disallows
      *                            it
      */

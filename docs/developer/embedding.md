@@ -124,9 +124,9 @@ Add these as `runtime` dependencies when a specification needs them:
 | a secrets provider | `safe-configuration` comes with core; `mounted`, `google-secret-manager` or `aws-secrets-manager` of secrets-client |
 
 A worker built without a content store opens the one that `data.collector.content.store` names. Without that key it
-opens `rawdata` on the provider `discard`, which keeps nothing. Core does not depend on the store, so building such a
-worker fails unless `data-collector-content-store-rawdata` is on the path. The example opens its own store
-([Building a worker](#building-a-worker)).
+opens `rawdata`, on the provider `discard`, which keeps nothing, unless `rawdata.client.provider` names another. Core
+does not depend on the store, so building such a worker fails unless `data-collector-content-store-rawdata` is on the
+path. The example opens its own store ([Building a worker](#building-a-worker)).
 
 ## Modules and JVM flags
 
@@ -540,8 +540,9 @@ operator's binding, the function's login runs, and the request passes the host l
 redirects. It is sent once: a failed attempt is not retried, and a `retry while` is not followed. The status it would
 wait out is accepted and its response returned unchanged. The whole body is read into memory.
 
-It throws the check's `PlanException`, and `ProbeRefusedException` for what it cannot probe: a journey, a function
-of a connector, a function the specification does not have, and a missing or unknown argument.
+It throws the check's `PlanException`, and `ProbeRefusedException` for what it cannot probe: a journey, a function of a
+connector, a function whose login gets its session from a journey, a function the specification does not have, and a
+missing or unknown argument.
 
 A `Probe.Result` contains:
 

@@ -185,10 +185,10 @@ A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2
   response: the request as sent, the status, the headers and at most 1 MiB of the body. The request is sent as a task
   sends it (the bound secrets and credentials, the function's login, the host limiter, the address guard, redirects),
   once, with no step run and nothing stored, and ends after 60 seconds. Together with a dry run, which tries the steps
-  on a saved response, it lets you write a specification one step at a time. A journey and a connector are refused. A
-  server whose content store encrypts returns `403` unless `data.collector.content.browse.encrypted` is `true`. An
-  application that embeds dc calls `Worker.WorkerBuilder.probe`, and a test with the test kit calls
-  `SpecificationCase.probe`.
+  on a saved response, it lets you write a specification one step at a time. A journey, a connector and a function whose
+  login gets its session from a journey are refused. A server whose content store encrypts returns `403` unless
+  `data.collector.content.browse.encrypted` is `true`. An application that embeds dc calls `Worker.WorkerBuilder.probe`,
+  and a test with the test kit calls `SpecificationCase.probe`.
 - `GET /specifications/draft` lists the API document readers, and `POST` lists a document's resources or drafts a
   specification from it, as the image's `draft` command does.
 - `PUT /tasks` returns the path of the started task in `Location` (`/tasks/{task-id}`).
