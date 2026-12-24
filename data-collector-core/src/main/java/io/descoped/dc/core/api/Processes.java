@@ -35,8 +35,8 @@ public final class Processes {
         Map<String, Object> output = processor.process(new Processor.Input(response.url(), response.statusCode(),
                 response.headers().asMap(), response.body(), frame.variables()));
         if (output == null) {
-            throw new IllegalStateException("The processor " + step.processor() + " gave no variables: it returns a map,"
-                    + " which may be empty");
+            throw new IllegalStateException("The processor " + step.processor() + " returned no variables: it must"
+                    + " return a map, which may be empty");
         }
         if (!step.yields().stream().allMatch(output::containsKey)) {
             throw new IllegalStateException("A variable is missing!");

@@ -99,8 +99,8 @@ public record CrawlPlan(Crawl crawl, String url, Scope scope, List<SitemapSeed.S
                         + String.join(", ", scope.origins()));
             }
             if (!named.add(sitemap)) {
-                throw new RunFailedException("model.duplicate-sitemap: The sitemap " + (k + 1) + of + " is a sitemap"
-                        + " before it written another way: each is read once");
+                throw new RunFailedException("model.duplicate-sitemap: The sitemap " + (k + 1) + of + " is an earlier"
+                        + " sitemap written differently: each is read once");
             }
             sitemaps.add(SitemapSeed.Source.of(sitemap));
         }
@@ -115,14 +115,14 @@ public record CrawlPlan(Crawl crawl, String url, Scope scope, List<SitemapSeed.S
             String host = URI.create(prefix).getHost();
             if (!RobotsRules.permitted(host, settings.overrideHosts())) {
                 throw new RunFailedException("The robots allow " + (i + 1) + of + " is for the host " + host
-                        + ", which the operator does not list in " + CrawlSettings.OVERRIDE_HOSTS + ": a text alone"
-                        + " never overrides robots.txt");
+                        + ", which the operator does not list in " + CrawlSettings.OVERRIDE_HOSTS + ": a specification"
+                        + " alone never overrides robots.txt");
             }
             robotsAllow.add(prefix);
         }
         long most = crawl.pages() == null ? settings.maxPages() : crawl.pages();
         if (most > settings.maxPages()) {
-            throw new RunFailedException("The pages at most " + most + of + " is above the most the operator sets, "
+            throw new RunFailedException("The pages at most " + most + of + " is above the maximum the operator sets, "
                     + settings.maxPages() + " (" + CrawlSettings.MAX_PAGES + ")");
         }
         String region = crawl.follow() != null && crawl.follow().region() instanceof LanguageQuery(var language,

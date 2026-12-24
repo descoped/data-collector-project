@@ -18,7 +18,7 @@ class OpenApiPluginTest {
 
     @Test
     void itLoadsAsTheServerLoadsIt() {
-        assertEquals(List.of("reader of API documents openapi"), PluginCheck.assertLoads(MODULE));
+        assertEquals(List.of("API document reader openapi"), PluginCheck.assertLoads(MODULE));
     }
 
     @Test

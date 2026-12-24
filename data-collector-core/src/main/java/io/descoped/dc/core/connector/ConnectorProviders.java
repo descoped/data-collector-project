@@ -104,8 +104,8 @@ public final class ConnectorProviders {
                     provider::meaning, () -> new Read(provider.title(), provider.grammar()));
             Read gives = read.gives();
             if (gives.title() == null || gives.grammar() == null) {
-                throw new IllegalStateException("The connector provider '" + read.name() + "' gives no title or no"
-                        + " words");
+                throw new IllegalStateException("The connector provider '" + read.name() + "' provides no title or no"
+                        + " keywords");
             }
             byName.put(read.name(), new Provider(provider, read.version(), gives.title(), read.meaning(),
                     gives.grammar()));

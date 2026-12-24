@@ -56,7 +56,7 @@ class LanguageControllerTest {
         return listed;
     }
 
-    // the features of the server: the core, its domains (api, auth), its query languages, its providers of functions
+    // the features of the server: the core, its domains (api, auth), its query languages, its function providers
     // its fetchers and its connectors, in that order
     private static final List<String> FEATURES = List.of(
             "core 1 core /language/core/1",
@@ -98,8 +98,8 @@ class LanguageControllerTest {
                 "/language/api", "/language/api/one", "/language/api/1/words", "/language/sign/1")) {
             JsonNode answer = json(client.get(path).expect404NotFound().body());
             assertEquals(FEATURES, listed(answer), path);
-            assertTrue(answer.get("message").asText().startsWith("This server has no feature of that name in a"
-                    + " version that reads the one asked for"), path);
+            assertTrue(answer.get("message").asText().startsWith("This server has no feature with that name and a"
+                    + " version compatible with the requested one"), path);
         }
     }
 

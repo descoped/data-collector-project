@@ -1395,7 +1395,8 @@ public final class RequestSender {
                     if (attempt < count && lastPass != null && !limits.retry(lastPass)) {
                         events.attemptFailed(kind(function), function.id(), attempt);
                         throw new IllegalStateException("No response received. The retry budget of the host is spent,"
-                                + " or it blocked dc, so the request is not tried again: " + Masking.url(prepared.shown(request.url())),
+                                + " or it blocked dc, so the request is not"
+                                + " retried: " + Masking.url(prepared.shown(request.url())),
                                 e);
                     }
                     failed(attempt, count);
@@ -1423,9 +1424,10 @@ public final class RequestSender {
         private RunFailedException mayHaveBeenUsed(Exception cause) {
             noMoreAttempts = true;
             return new RunFailedException("The token request got "
-                    + (answered < 0 ? "no answer (" + cause.getClass().getSimpleName() + ")" : "the answer " + answered)
-                    + ", and the issuer may have used " + refreshing.used() + ": it is not sent again. When the issuer"
-                    + " rotated a refresh token, the secret holds a used one");
+                    + (answered < 0 ? "no response (" + cause.getClass().getSimpleName() + ")"
+                : "the response " + answered)
+                    + ", and the issuer may have used " + refreshing.used() + ": it is not retried. If the issuer"
+                    + " rotated a refresh token, the secret contains a used one");
         }
 
         // whether a request dc makes for an oauth login is tried again after an answer: a refresh grant only after a
@@ -1452,8 +1454,8 @@ public final class RequestSender {
                 } catch (RuntimeException e) {
                     refusal = e;
                 }
-                throw new RefusedAnswerException(status, "The answer has the status " + status + ", which is not"
-                        + " tried again: " + Masking.url(prepared.shown(request.url())), refusal);
+                throw new RefusedAnswerException(status, "The response has the status " + status + ", which is not"
+                        + " retried: " + Masking.url(prepared.shown(request.url())), refusal);
             }
             if (moreAttempts && (isBusy(status) || fresh != null && triedAgainAfter(status)) && !acceptance.takes(status)
                     && (retry == null || retry.status() != status)) {
@@ -1474,15 +1476,15 @@ public final class RequestSender {
             Duration told = RetryAfter.of(response.headers().asMap(), Instant.now());
             if (refreshing != null && told != null && told.compareTo(Renewals.LONGEST_WAIT) > 0) {
                 noMoreAttempts = true;
-                throw new RunFailedException("The token endpoint answered " + status + " and asks, with Retry-After,"
-                        + " for a longer wait than a renewal of " + refreshing.used() + " may"
+                throw new RunFailedException("The token endpoint returned " + status + " and requests, with"
+                        + " Retry-After, a longer wait than a renewal of " + refreshing.used() + " may"
                         + " wait (" + Renewals.LONGEST_WAIT.toSeconds() + " seconds), so the login fails");
             }
             if (told != null && told.compareTo(settings.retryAfterMax()) > 0 && limits.budgeted(finalUrl)) {
                 // the source's word that its quota is spent: the host's budget is held until then, and the next
                 // attempt waits for it at the limiter, within data.collector.limits.budget-wait
                 if (LOG.isInfoEnabled()) {
-                    LOG.info("The source answered {} with a Retry-After past the longest pause: its budget is held"
+                    LOG.info("The source returned {} with a Retry-After past the maximum pause: its budget is held"
                             + " until then: {}", status, Masking.url(prepared.shown(request.url())));
                 }
                 return Duration.ZERO;
@@ -1493,7 +1495,7 @@ public final class RequestSender {
             }
             Duration wait = told != null ? Duration.ZERO : backoff();
             if (LOG.isInfoEnabled()) {
-                LOG.info("The source answered {}{}; attempt {} is sent {}: {}", status,
+                LOG.info("The source returned {}{}; attempt {} is sent {}: {}", status,
                         told != null ? " with Retry-After" : "", attempt + 1,
                         told != null ? "when the host's pause ends" : "in " + wait.toMillis() + " ms",
                         Masking.url(prepared.shown(request.url())));
@@ -1510,9 +1512,9 @@ public final class RequestSender {
             } catch (RuntimeException e) {
                 refusal = e;
             }
-            return new IllegalStateException("The source answered " + status + " and asks, with Retry-After,"
-                    + " for a longer wait than data.collector.http.retry-after.max allows, so the request is"
-                    + " not sent again: " + Masking.url(prepared.shown(request.url())), refusal);
+            return new IllegalStateException("The source returned " + status + " and requests, with Retry-After,"
+                    + " a longer wait than data.collector.http.retry-after.max allows, so the request is"
+                    + " not retried: " + Masking.url(prepared.shown(request.url())), refusal);
         }
 
         // the first wait, doubled for each attempt before this one, at most the longest; then between none and all of
@@ -1558,7 +1560,7 @@ public final class RequestSender {
             if (asksForNonce(response)) {
                 nonceGiven = true;
                 if (LOG.isInfoEnabled()) {
-                    LOG.info("The source asks the login '{}' for its DPoP nonce: sent again once with it: {}",
+                    LOG.info("The source requires a DPoP nonce from the login '{}': retried once with it: {}",
                             function.login(), Masking.url(prepared.shown(request.url())));
                 }
                 return attempt(check);
@@ -1674,7 +1676,7 @@ public final class RequestSender {
             String refused = prepared.crawling == null ? null : prepared.crawling.hop().apply(target.toString());
             if (refused != null) {
                 throw refusedRedirect(refused, "The redirect from " + from + " to " + to + (DISALLOWED.equals(
-                        refused) ? " goes where robots.txt disallows the crawl" : " leaves what the crawl fetches"));
+                        refused) ? " goes where robots.txt disallows the crawl" : " leaves the crawl's scope"));
             }
         }
 
@@ -1907,7 +1909,7 @@ public final class RequestSender {
                 try {
                     added = BudgetReading.added(line, headers, () -> document(response), queries);
                 } catch (RuntimeException e) {
-                    LOG.debug("The cost of an answer could not be read ({}): it adds nothing",
+                    LOG.debug("The cost of a response could not be read ({}): it adds nothing",
                             e.getClass().getSimpleName());
                 }
             }
@@ -2086,7 +2088,7 @@ public final class RequestSender {
 
         private String bound() {
             if (prepared.ofALogin && LOGIN_MAX_BYTES <= settings.maxBodyBytes()) {
-                return "the most of an answer to a login";
+                return "the maximum size of a login response";
             }
             return file != null ? Settings.MAX_STREAM_BYTES : Settings.MAX_BODY_BYTES;
         }
@@ -2126,7 +2128,7 @@ public final class RequestSender {
                 throw plugIn(fetching.fetcher(), e.getCause());
             }
             if (fetched == null) {
-                throw new RunFailedException("The fetcher " + fetching.fetcher() + " gave nothing");
+                throw new RunFailedException("The fetcher " + fetching.fetcher() + " returned nothing");
             }
             ended(fetched.finalUrl(), hop);
             statusless = fetched.status().isEmpty();
@@ -2157,7 +2159,7 @@ public final class RequestSender {
             if (refused != null) {
                 throw refusedRedirect(refused, "The fetcher " + prepared.fetching.fetcher() + " ended at "
                         + origin(at) + (DISALLOWED.equals(refused) ? ", where robots.txt disallows the crawl"
-                        : ", which leaves what the crawl fetches"));
+                        : ", which leaves the crawl's scope"));
             }
             guarded(new Hop(at, hop.method(), hop.shared(), hop.session(), hop.signs(), hop.own()));
         }

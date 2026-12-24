@@ -13,7 +13,7 @@
       "group": "query language",
       "order": 0,
       "follows": [
-        {"slot": "raw", "role": "the text of the lines query"}
+        {"slot": "raw", "role": "the lines query"}
       ],
       "required": false,
       "repeats": true,
@@ -24,12 +24,12 @@
     }
   ],
   "reserved": [],
-  "queries": {"gives": "As a split, each line that starts with the query is an item; as a value, the rest of the first such line, as text.", "readsInput": false, "takesBindings": false, "splits": true},
+  "queries": {"gives": "As a split, each line that starts with the query is an item; as a value, the rest of the first such line, as a string.", "readsInput": false, "takesBindings": false, "splits": true},
   "codes": [
-    {"code": "query.syntax", "meaning": "A query the language does not read."},
-    {"code": "query.not-a-split", "meaning": "The split of items or each that gives one value."},
-    {"code": "query.template", "meaning": "A ${ in the text of a query, which is never a template."},
-    {"code": "lower.input-not-taken", "meaning": "A query after another in a pipeline: it reads the document at hand."},
-    {"code": "lower.bindings-not-taken", "meaning": "A binding on a query of the language, which takes none."}
+    {"code": "query.syntax", "meaning": "A query the language cannot parse."},
+    {"code": "query.not-a-split", "meaning": "A split of items or each that returns a single value."},
+    {"code": "query.template", "meaning": "A ${ in the source of a query: a query is never a template."},
+    {"code": "lower.input-not-taken", "meaning": "A query after another in a pipeline, in a language that reads only the current document."},
+    {"code": "lower.bindings-not-taken", "meaning": "A binding on a query of a language that does not support bindings."}
   ]
 }

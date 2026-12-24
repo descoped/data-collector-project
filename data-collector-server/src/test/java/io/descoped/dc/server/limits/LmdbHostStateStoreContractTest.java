@@ -30,7 +30,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /*
- * The server's store of host state, in LMDB, keeps the contract of every store, and what it keeps outlives it. It is
+ * The server's host state store, in LMDB, keeps the contract of every store, and what it keeps outlives it. It is
  * in a directory no topic can have; one directory is opened once in a process; a store that cannot be opened fails the
  * server's start; a bad number of hosts kept or forget time is refused.
  */
@@ -116,10 +116,10 @@ class LmdbHostStateStoreContractTest extends HostStateStoreContract {
         DynamicConfiguration nowhere = configuration(Map.of(HostStateComponent.STORE, "nowhere"));
         IllegalArgumentException unknown = assertThrows(IllegalArgumentException.class,
                 () -> HostStateComponent.open(nowhere));
-        assertTrue(unknown.getMessage().startsWith("data.collector.limits.store names no store of host state"),
+        assertTrue(unknown.getMessage().startsWith("data.collector.limits.store names no host state store"),
                 unknown.getMessage());
         assertFalse(unknown.getMessage().contains("nowhere"), "a configuration value is not repeated");
-        assertEquals("data.collector.limits.store names no store of host state this server has; it has local and"
+        assertEquals("data.collector.limits.store names no host state store this server has; it has local and"
                 + " postgres", unknown.getMessage(),
                 "the server's module path has the provider postgres: the stores it has are named");
     }
@@ -134,7 +134,7 @@ class LmdbHostStateStoreContractTest extends HostStateStoreContract {
                             throw new ServiceConfigurationError("More than one provider of "
                                     + HostStateStoreProvider.class.getName() + " is named '" + name + "': [a, b]");
                         }));
-        assertEquals("data.collector.limits.store names a store of host state that more than one provider on the"
+        assertEquals("data.collector.limits.store names a host state store that more than one provider on the"
                 + " module path has", twice.getMessage());
     }
 
@@ -185,10 +185,10 @@ class LmdbHostStateStoreContractTest extends HostStateStoreContract {
         DynamicConfiguration configured = configuration(Map.of());
         IllegalStateException refused = assertThrows(IllegalStateException.class,
                 () -> LmdbHostStateStore.open(configured));
-        assertEquals("The store of host state local cannot be opened: _host-limits under"
+        assertEquals("The host state store local cannot be opened: _host-limits under"
                 + " data.collector.lmdb.directory is not a database it can read"
-                + " (Env.FileInvalidException). Remove that directory to start without what the host limiter"
-                + " learned and without the blocks in force", refused.getMessage());
+                + " (Env.FileInvalidException). Remove that directory to start without the host limiter's"
+                + " stored state and without its active blocks", refused.getMessage());
         assertFalse(refused.getMessage().contains(location.toString()), "no configured value");
     }
 

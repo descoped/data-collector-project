@@ -1,7 +1,7 @@
 /**
  * dc's test kit: a specification run with dc against a scripted source or a plug-in's own simulator, and what a caller
  * of dc sees of the run (the stream, the requests the source got, how the run ended), the contracts of a connector and
- * of a reader of API documents, and the drafts of specifications from API documents. It reads dc's engine through its
+ * of an API document reader, and the drafts of specifications from API documents. It reads dc's engine through its
  * embedding API alone, and gives no class of it in a signature. Not open: only the packages of the contracts are,
  * since JUnit reaches their tests by reflection.
  * <p>
@@ -26,6 +26,6 @@ module io.descoped.dc.testkit {
     exports io.descoped.dc.testkit.draft;
     // JUnit calls the tests a connector's contract declares, by reflection
     opens io.descoped.dc.testkit.connector;
-    // JUnit calls the tests the contract of a reader of API documents declares, by reflection
+    // JUnit calls the tests the contract of an API document reader declares, by reflection
     opens io.descoped.dc.testkit.draft;
 }

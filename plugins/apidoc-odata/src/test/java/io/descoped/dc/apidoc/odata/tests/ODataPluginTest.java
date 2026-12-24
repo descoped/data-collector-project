@@ -18,7 +18,7 @@ class ODataPluginTest {
 
     @Test
     void itLoadsAsTheServerLoadsIt() {
-        assertEquals(List.of("reader of API documents odata"), PluginCheck.assertLoads(MODULE));
+        assertEquals(List.of("API document reader odata"), PluginCheck.assertLoads(MODULE));
     }
 
     @Test

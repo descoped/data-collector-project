@@ -1,13 +1,13 @@
 ---
 title: "Data Collector"
 description: >-
-  Data Collector collects data from APIs and web sites, as a short specification describes, and stores each entry
-  once and in order. Open source under the Apache License 2.0.
-eyebrow: "Checked before it runs, resumed after it stops"
+  Data Collector collects data from APIs and web sites as a short specification declares, and stores each entry
+  exactly once and in order. Open source under the Apache License 2.0.
+eyebrow: "Validated before it runs, resumed after it stops"
 headline: "Collect data from APIs and web sites"
 subline: >-
-  Describe an API or a web site in a short specification. Data Collector reads it, stores each entry once and in
-  order, and picks up what changed on each run.
+  Describe an API or a web site in a short specification. Data Collector validates it, stores each entry once and
+  in order, and collects what changed on each later run.
 primary-label: "Get started"
 primary-href: "/docs/user/getting-started/"
 secondary-label: "Read the concepts"
@@ -36,25 +36,25 @@ specification AcmeOrders "Collect the orders of the Acme API" {
 }
 ```
 
-## Four ways to collect
+## Four collection modes
 
-Data Collector collects in four modes, which differ in what decides the next request. In **api** the text says each
-request and how to page. A **crawl** follows the links and sitemaps of a web site, within the scope the text
-declares. A **journey** does steps in order before there is data, such as an export job or a person's login in a
-browser. A **connector** is a plug-in that knows one product and decides each request itself.
+Data Collector has four collection modes, which differ in how the next request is chosen. In **api** the specification
+declares each request and its pagination. A **crawl** follows a web site's links and sitemaps within the scope the
+specification declares. A **journey** runs steps in order before any data is available, such as an export job or an
+interactive login in a browser. A **connector** is a plug-in that knows one product and chooses each request itself.
 
-All four write to a topic in the same form, with the same guarantees.
+All four write to a topic in the same format, with the same guarantees.
 
 [The collection modes](/docs/user/concepts/#collection-modes)
 
 ![The four modes, each with its start and its next request, all ending in one topic](/docs/user/images/collection-modes.svg)
 
-## Paging and later runs
+## Pagination and incremental runs
 
-A feed asks for a source page by page, by a page number, a position, a cursor or the whole next link. A later run
-stores only what changed when the text says how: a carried value such as the time the last pass started, a delta
-link, or a recrawl that compares with an earlier crawl. When the source has forgotten where a pass was,
-`restart when status 410` starts the feed over.
+A feed requests a source page by page: by page number, position, cursor or next link. A later run stores only what
+changed when the specification declares how: a carried value such as the previous pass's start time, a delta link, or
+a recrawl that compares each page with an earlier crawl. When the source has expired the state of a pass,
+`restart when status 410` restarts the feed.
 
 [Collecting from an API](/docs/user/specifications/)
 
@@ -74,19 +74,19 @@ feed orders "/orders?page=${page}&updatedSince=${since}" {
 
 ## Every entry once, in order
 
-Each entry is one message, at its position in the topic, in the order the source gave it. A position Data Collector
-stored is never stored again, also after a resume. A run that stopped asks again for the page it stopped in, and skips
-the entries it already stored. A position the source itself lists twice is stored twice.
+Each entry is one message at its position in the topic, in the order the source returned it. Data Collector never
+stores a position again once it is stored, including after a resume. A run that stopped requests the page it stopped
+in again and skips the entries it already stored. A position that the source itself lists twice is stored twice.
 
 [What the stream guarantees](/docs/user/concepts/#what-the-stream-guarantees)
 
 ![Run 1 marks pages 1 to 3 and stops in page 4; run 2 reads mark 3 and asks for page 4 again](/docs/user/images/resume.svg)
 
-## The raw answer and its manifest
+## The raw response and its manifest
 
-Data Collector stores what the source gave and converts nothing. Beside each entry goes its manifest: the URL it came
-from, the status and headers of the answer with secret values masked, and the type and length. A document stored
-whole also gets its kind, size and SHA-256.
+Data Collector stores each response as the source sent it and converts nothing. Each entry has a manifest beside it:
+the request URL, the response's status and headers with secret values masked, and the content type and length. A
+document stored whole also gets its kind, size and SHA-256.
 
 [Topic, position and the content stream](/docs/user/concepts/#topic-position-and-the-content-stream)
 
@@ -109,10 +109,10 @@ $ jq '.[0].metadata' \
 
 ## Queries in jq, XPath, regex and CSS
 
-A query reads a value or a list of entries from an answer: jq for JSON (`jq '.orders[]'`), XPath for XML
+A query extracts a value or a list of entries from a response: jq for JSON (`jq '.orders[]'`), XPath for XML
 (`xpath '/feed/entry'`), CSS selectors for HTML (`css 'li.order'`) and regular expressions for text
-(`regex '[0-9]+$'`). A query chains with `|`, and a plug-in can add another language. Data Collector compiles every
-query when it checks the text, and a failed query never shows the document.
+(`regex '[0-9]+$'`). Queries chain with `|`, and a plug-in can add another language. Data Collector compiles every
+query when it validates the specification, and a query error never includes the document.
 
 [Queries](/docs/user/specifications/#queries-in-jq-xpath-regex-and-css)
 
@@ -130,10 +130,10 @@ feed entries "/feed?page=${page}" {
 
 ## Logins by requests, OAuth and a browser
 
-A login gets the credentials a source asks for, by requests the text writes or as an OAuth 2.0 client. Data Collector
-does the client credentials, JWT bearer, refresh token and authorization code grants, with DPoP or certificate-bound
-tokens and the FAPI 2.0 profile. When a person must sign in, a journey does it in a real browser. A login runs again
-after a `401`, and before its token expires.
+A login obtains the credentials a source requires, by requests the specification declares or as an OAuth 2.0 client.
+Data Collector supports the client credentials, JWT bearer, refresh token and authorization code grants, with DPoP or
+certificate-bound tokens and the FAPI 2.0 profile. For an interactive sign-in, a journey runs the login in a real
+browser. A login runs again after a `401`, and before its token expires.
 
 [Logins](/docs/user/logins/)
 
@@ -149,14 +149,14 @@ auth acme oauth {
 }
 ```
 
-## Gentle with every host
+## Rate limits per host
 
-Every request waits at the gate of its host, which learns how many requests at once the host takes and spaces them
-evenly. A text states what the source allows: caps, budgets of units with the cost of each request, and the answers
-that mean busy or blocked. A `429` or `503` pauses the host for its `Retry-After`, up to a bound the operator sets,
-and servers that share one store share each host's budget.
+Every request is queued at its host's gate, which adapts the host's concurrency limit to the responses and spaces
+requests evenly. A specification declares what the source allows: caps, budgets of units with the cost of each
+request, and the responses that mean busy or blocked. A `429` or `503` pauses the host for its `Retry-After`, up to a
+maximum the operator sets, and servers that share one host state store share each host's budget.
 
-[Being gentle with hosts](/docs/user/limits/)
+[Rate limits per host](/docs/user/limits/)
 
 <!-- fragment -->
 ```dc
@@ -171,12 +171,12 @@ limits {
 }
 ```
 
-## Secrets go only where you send them
+## Secrets bound to origins
 
-A secret is read from your secret store when a request needs it, into guarded memory, and goes only to
-the origins or issuers the operator binds it to. A run that names an unbound secret is refused before anything is
-sent. Data Collector refuses a cloud metadata address even for a host the text writes, keeps secrets out of its logs
-and answers, and can encrypt what it stores.
+A secret is read from your secret store at the moment a request needs it, into guarded memory, and is sent only to the
+origins or issuers the operator binds it to. Data Collector refuses a run that names an unbound secret before it sends
+any request. It refuses a cloud metadata address even for a host the specification names, keeps secrets out of its
+logs and responses, and can encrypt what it stores.
 
 [Security](/docs/user/security/)
 
@@ -189,11 +189,11 @@ and answers, and can encrypt what it stores.
 }
 ```
 
-## Checked before a request is sent
+## Validated before a request is sent
 
-Data Collector checks a specification before it sends anything, and reports each mistake with a code, a line and a
-column. The check alone is `POST /specifications/validate`, or a command of the image. A dry run tries one page of a
-function on an answer you saved, and sends and stores nothing.
+Data Collector validates a specification before it sends any request, and reports each error with a code, a line and a
+column. Validation alone is `POST /specifications/validate`, or a command of the image. A dry run tries one page of a
+function against a response you saved, and sends and stores nothing.
 
 [Check a specification](/docs/user/specifications/#check-a-specification)
 
@@ -214,9 +214,9 @@ $ curl -s -X POST "http://localhost:9990/specifications/validate" \
 
 ## Drafts from an API document
 
-The OpenAPI reader and the OData reader turn an API's own document into a first specification. The command checks
-the draft it prints, with a comment at each place where a person must decide, such as an issuer the document does not
-name. It reads only the file it is given and fetches nothing the document names.
+The OpenAPI reader and the OData reader generate an initial specification from an API's own description document. The
+command validates the draft it prints, with a comment at each decision that needs a person, such as an issuer the
+document does not name. It reads only the file it is given and fetches nothing the document references.
 
 [Drafting from an API document](/docs/user/drafts/)
 
@@ -231,25 +231,25 @@ $ docker run --rm \
 
 ## Run it as a server
 
-The server runs each specification as a task, started with `PUT /tasks`, one task on a topic at a time. It reports
-health and Prometheus metrics, and stores topics in a folder, PostgreSQL, Google Cloud Storage or Amazon S3. The
-image comes in a regular, a distroless and a debug variant, and holds every plug-in of the repository.
+The server runs each specification as a task, started with `PUT /tasks`, one task per topic at a time. It exposes
+health and Prometheus metrics, and stores topics in a folder, PostgreSQL, Google Cloud Storage or Amazon S3. The image
+comes in a regular, a distroless and a debug variant, and includes every plug-in of the repository.
 
 [Running dc](/docs/user/operations/)
 
 ## Build on it in Java
 
-Ten kinds of plug-in add to Data Collector, among them query languages, fetchers, connectors, content stores and
-readers of API documents. A Java application can check, dry-run and run a specification itself. The test kit runs a
-specification against a source you simulate, and a VS Code extension colours the language.
+Ten kinds of plug-in extend Data Collector, including query languages, fetchers, connectors, content stores and API
+document readers. A Java application can validate, dry-run and run a specification itself. The test kit runs a
+specification against a source you simulate, and a VS Code extension highlights the language.
 
 [The SDK](/docs/developer/sdk/)
 
 ## Run it on your machine
 
-Build the image and start it beside a stand-in for the Acme API, then send it the specification above. You need
-Docker with Compose, JDK 27, [`just`](https://just.systems) and `curl`. The task stores the 12 orders of the Acme
-API, and a second run stores none again.
+Build the image and start it beside a stand-in for the Acme API, then send it the specification above. You need Docker
+with Compose, JDK 27, [`just`](https://just.systems) and `curl`. The task stores the 12 orders of the Acme API, and a
+second run stores none of them again.
 
 [Getting started](/docs/user/getting-started/)
 
@@ -274,12 +274,12 @@ Content-Length: 0
 ## When it fits
 
 Data Collector fits when an analysis, a search index or an assistant needs the full contents of APIs or web sites,
-kept current from run to run, with where each entry came from.
+kept current from run to run, with the provenance of each entry.
 
 ## When it does not
 
-Data Collector stores what a source gives and converts nothing, so cleaning and shaping the data is the next step,
-and yours. It runs a task only when asked to, with no schedule of its own. It is not released yet, so you build the
-image yourself, and embedding it or writing a plug-in takes JDK 27.
+Data Collector stores what a source returns and converts nothing, so cleaning and shaping the data is the next step,
+and yours. It runs a task only on request and has no scheduler. It is not released yet, so you build the image
+yourself, and embedding it or writing a plug-in requires JDK 27.
 
 [Roadmap](/docs/roadmap/)

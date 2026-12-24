@@ -90,7 +90,8 @@ public record Defaults(Windows windows, Cuts cuts, Blocks blocks, Baselines base
          */
         public Windows {
             if (least < 1 || most < least) {
-                throw new IllegalArgumentException("A window has at least 1 answer and most at least least: "
+                throw new IllegalArgumentException("A window needs at least 1 response, and "
+                        + "its maximum is at least its minimum: "
                         + least + ", " + most);
             }
         if (longest == null || longest.isNegative() || longest.isZero()) {

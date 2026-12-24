@@ -249,7 +249,7 @@ public final class TextMateGrammar {
         List<String> sorted = new ArrayList<>(words);
         for (String word : sorted) {
             if (!WORD.matcher(word).matches()) {
-                throw new IllegalArgumentException("the word " + word + " is not a name");
+                throw new IllegalArgumentException("the keyword " + word + " is not a name");
             }
         }
         sorted.sort(Comparator.comparingInt(String::length).reversed().thenComparing(Comparator.naturalOrder()));

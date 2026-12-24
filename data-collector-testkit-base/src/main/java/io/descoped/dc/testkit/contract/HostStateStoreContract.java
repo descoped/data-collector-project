@@ -27,7 +27,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * What every store of host state does, as tests: a store's test class extends it, says how its store is made and how
+ * What every host state store does, as tests: a store's test class extends it, says how its store is made and how
  * a form is put in it as it is, and passes. A caller of {@link HostStateStore} can then not tell the stores apart,
  * except in whether what a store keeps {@link #keepsAfterClose() outlives it}.
  * <p>
@@ -165,7 +165,7 @@ public abstract class HostStateStoreContract {
             assertEquals(Optional.of(spent), store.load("quota.test"), "every bucket, the word and the hold");
             store.save("old.test", state(1, T0));
             assertEquals(1, store.deleteStale(T0.plusSeconds(1), T0.plus(Duration.ofMinutes(5))));
-            assertEquals(List.of("quota.test"), store.hosts(), "a hold in force is kept");
+            assertEquals(List.of("quota.test"), store.hosts(), "an active hold is kept");
             assertEquals(1, store.deleteStale(T0.plusSeconds(1), T0.plus(Duration.ofHours(2))));
             assertEquals(List.of(), store.hosts(), "and forgotten once it ended");
         }
@@ -262,7 +262,8 @@ public abstract class HostStateStoreContract {
             writeForm(store, "later.test", "{\"version\":9}".getBytes(StandardCharsets.UTF_8));
             assertEquals(List.of("c.test", "d.test", "later.test"), store.hosts());
             store.save("e.test", state(1, T0.plusSeconds(5)));
-            assertEquals(List.of("c.test", "d.test", "e.test"), store.hosts(), "the form not read goes first");
+            assertEquals(List.of("c.test", "d.test", "e.test"), store.hosts(), "the form that cannot be read is "
+                    + "removed first");
             assertEquals(3, store.count(), "the bound");
         }
     }
@@ -275,7 +276,7 @@ public abstract class HostStateStoreContract {
             store.save("new.test", state(1, T0.plus(Duration.ofDays(20))));
             Instant now = T0.plus(Duration.ofMinutes(5));
             assertEquals(1, store.deleteStale(T0.plusSeconds(1), now));
-            assertEquals(List.of("blocked.test", "new.test"), store.hosts(), "a block in force is kept");
+            assertEquals(List.of("blocked.test", "new.test"), store.hosts(), "an active block is kept");
             assertEquals(1, store.deleteStale(T0.plusSeconds(1), T0.plus(Duration.ofHours(1))));
             assertEquals(List.of("new.test"), store.hosts(), "and forgotten once it ended");
         }
@@ -321,7 +322,7 @@ public abstract class HostStateStoreContract {
             assertEquals(Budget.EMPTY, seen.get(), "nothing kept");
             assertEquals(List.of(lease("one", 2, 4, 0, null, expires)), first.leases());
             assertNull(first.state(), "no state given, none kept");
-            assertEquals(List.of(), store.hosts(), "a key with leases alone is no host kept");
+            assertEquals(List.of(), store.hosts(), "a key with only leases is not a stored host");
 
             store.update("a.test", renew(lease("two", 2, 4, 1, 1, expires)));
             Budget renewed = store.update("a.test", budget -> {
@@ -333,7 +334,7 @@ public abstract class HostStateStoreContract {
                     "the other's lease as it wrote it, with what it used and wants");
             assertEquals(lease("one", 3, 4, 4, null, expires.plusSeconds(10)), renewed.lease("one").orElseThrow());
             assertEquals(sorted(renewed), sorted(store.update("a.test", UnaryOperator.identity())), "kept");
-            assertEquals(Budget.EMPTY, store.update("b.test", UnaryOperator.identity()), "one key's leases alone");
+            assertEquals(Budget.EMPTY, store.update("b.test", UnaryOperator.identity()), "only one key's leases");
 
             store.update("a.test", budget -> new Budget(budget.state(), budget.leases().stream()
                     .filter(lease -> !lease.instance().equals("one")).toList()));
@@ -404,7 +405,7 @@ public abstract class HostStateStoreContract {
             assertTrue(store.delete("a.test"));
             assertEquals(Budget.EMPTY, store.update("a.test", UnaryOperator.identity()), "the leases are forgotten too");
             store.update("b.test", budget -> new Budget(null, List.of(lease("one", 1, 2, 1, null, T0))));
-            assertTrue(store.delete("b.test"), "a key with leases alone is kept, and forgotten");
+            assertTrue(store.delete("b.test"), "a key with only leases is kept, and forgotten");
         }
     }
 

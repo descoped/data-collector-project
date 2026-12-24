@@ -27,22 +27,25 @@ A specification is the body of `PUT /tasks`, from the repository's root:
 just run collectors/brreg/specs/enhetsregisteret-test-spec.dc limit=499 read-ahead=30
 ```
 
-## What its tests hold
+## What its tests verify
 
-The module is a module of tests alone, on dc's test kit (`src/test/java/module-info.java`), and takes nothing else of
-dc (`BrregBoundaryTest`).
+The module is a module of tests only, on dc's test kit (`src/test/java/module-info.java`), and depends on nothing else
+of dc (`BrregBoundaryTest`).
 
-- `SpecificationTextsTest`: each text is in the formatter's layout, prints back to its model and passes dc's check.
-- The golden runs, a package for each specification (`enheter`, `updates`, `download`): each runs its text against
-  answers recorded from the register (`src/test/resources/recorded`), once and as a stop and a continue on one store,
-  and compares what it published with the files in `src/test/resources/golden`. `-Dgolden.update=true` writes them
-  again; read their diff. The dry runs of a page (`EnheterDryRunTest`, `DownloadDryRunTest`) give what the golden runs
-  published for it. `UpdatesQueryPinsTest` pins the jq queries of the updates feed on a scripted feed of its shape.
-- The live tests, tagged `live`, run each text against the register itself (`./mvnw verify -P live -pl
-  collectors/brreg -am`, and weekly in `live.yml`), the download into a store that drops what it is given.
-  `HostLimiterSoakTest` runs the host limiter against the register for a bounded time (`-Dsoak.duration`, `PT20M` by
-  default, at most `PT30M`) and writes each of its decisions to `target/limits-soak/<host>.jsonl` (`LimitsRecord`,
-  through the engine observer the module provides, `LimitsObserver`), which `live.yml` keeps for 30 days.
+- `SpecificationTextsTest`: each specification is in the formatter's layout, prints back to its model and passes dc's
+  validation.
+- The golden runs, a package for each specification (`enheter`, `updates`, `download`): each runs its specification
+  against responses recorded from the register (`src/test/resources/recorded`), once and as a stop and a resume on one
+  store, and compares what it published with the files in `src/test/resources/golden`. `-Dgolden.update=true` rewrites
+  them; read their diff. The dry runs of a page (`EnheterDryRunTest`, `DownloadDryRunTest`) return what the golden runs
+  published for it. `UpdatesQueryPinsTest` pins the jq queries of the updates feed on a scripted feed with the same
+  structure.
+- The live tests, tagged `live`, run each specification against the register itself
+  (`./mvnw verify -P live -pl collectors/brreg -am`, and weekly in `live.yml`), the download into a store that discards
+  what it receives. `HostLimiterSoakTest` runs the host limiter against the register for a bounded time
+  (`-Dsoak.duration`, `PT20M` by default, at most `PT30M`) and writes each of its decisions to
+  `target/limits-soak/<host>.jsonl` (`LimitsRecord`, through the engine observer the module provides, `LimitsObserver`),
+  which `live.yml` retains for 30 days.
 
 The recordings are made by [`src/test/recording/record-brreg.py`](src/test/recording/record-brreg.py), from the
-repository's root; it keeps only what names no private person (a sole proprietorship's name is redacted).
+repository's root; it keeps only what identifies no private person (a sole proprietorship's name is redacted).

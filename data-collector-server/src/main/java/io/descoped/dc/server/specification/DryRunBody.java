@@ -92,7 +92,7 @@ record DryRunBody(String specification, DryRun.SavedResponse response, Map<Strin
         unknown(body, FIELDS, "the body");
         JsonNode specification = body.get(SPECIFICATION);
         if (specification == null || !specification.isTextual()) {
-            throw new Unreadable("'specification' is missing, or is not a text");
+            throw new Unreadable("'specification' is missing, or is not a string");
         }
         return new DryRunBody(specification.textValue(), response(body.get(RESPONSE)),
                 parameters(body.get(PARAMETERS)), arguments(body.get(ARGUMENTS)));
@@ -101,7 +101,7 @@ record DryRunBody(String specification, DryRun.SavedResponse response, Map<Strin
     private static void unknown(JsonNode object, Set<String> known, String where) {
         for (String name : (Iterable<String>) object::fieldNames) {
             if (!known.contains(name)) {
-                throw new Unreadable("The dry run reads no field of that name in " + where + "; it reads "
+                throw new Unreadable("The dry run accepts no field with that name in " + where + "; it accepts "
                         + String.join(", ", known.stream().sorted().toList()));
             }
         }
@@ -140,12 +140,12 @@ record DryRunBody(String specification, DryRun.SavedResponse response, Map<Strin
             } else if (value.isArray()) {
                 for (JsonNode element : value) {
                     if (!element.isTextual()) {
-                        throw new Unreadable("A value of a header of 'response.headers' is not a text");
+                        throw new Unreadable("A header value in 'response.headers' is not a string");
                     }
                     values.add(element.textValue());
                 }
             } else {
-                throw new Unreadable("A header of 'response.headers' is not a text or a list of texts");
+                throw new Unreadable("A header of 'response.headers' is not a string or a list of strings");
             }
             map.put(header.getKey(), values);
         }
@@ -160,13 +160,13 @@ record DryRunBody(String specification, DryRun.SavedResponse response, Map<Strin
         }
         if (text != null) {
             if (!text.isTextual()) {
-                throw new Unreadable("'response.body' is not a text");
+                throw new Unreadable("'response.body' is not a string");
             }
             return text.textValue().getBytes(StandardCharsets.UTF_8);
         }
         if (base64 != null) {
             if (!base64.isTextual()) {
-                throw new Unreadable("'response.bodyBase64' is not a text");
+                throw new Unreadable("'response.bodyBase64' is not a string");
             }
             try {
                 return Base64.getMimeDecoder().decode(base64.textValue());
@@ -177,7 +177,7 @@ record DryRunBody(String specification, DryRun.SavedResponse response, Map<Strin
         return new byte[0];
     }
 
-    private static Map<String, String> parameters(JsonNode parameters) {
+    static Map<String, String> parameters(JsonNode parameters) {
         Map<String, String> map = new LinkedHashMap<>();
         if (parameters == null || parameters.isNull()) {
             return map;
@@ -192,13 +192,13 @@ record DryRunBody(String specification, DryRun.SavedResponse response, Map<Strin
             } else if (value.isIntegralNumber() && value.canConvertToLong() || value.isBoolean()) {
                 map.put(parameter.getKey(), value.asText());
             } else {
-                throw new Unreadable("A value of 'parameters' is not a text, a whole number or a boolean");
+                throw new Unreadable("A value of 'parameters' is not a string, a whole number or a boolean");
             }
         }
         return map;
     }
 
-    private static Map<String, Object> arguments(JsonNode arguments) {
+    static Map<String, Object> arguments(JsonNode arguments) {
         Map<String, Object> map = new LinkedHashMap<>();
         if (arguments == null || arguments.isNull()) {
             return map;
@@ -219,7 +219,7 @@ record DryRunBody(String specification, DryRun.SavedResponse response, Map<Strin
             } else if (value.isNull()) {
                 map.put(variable.getKey(), null);
             } else {
-                throw new Unreadable("A value of 'arguments' is not a text, a number, a boolean or null");
+                throw new Unreadable("A value of 'arguments' is not a string, a number, a boolean or null");
             }
         }
         return map;

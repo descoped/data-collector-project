@@ -56,8 +56,8 @@ class ModelFeaturesTest {
             assertEquals(1, diagnostics.size(), diagnostics::toString);
             assertEquals(SpecCodes.UNKNOWN_VERSION, diagnostics.getFirst().code());
             assertEquals("uses[sign]", diagnostics.getFirst().field());
-            assertEquals("dc has sign 1.2, which does not read sign " + version + ": a version reads a text of its"
-                    + " major, written for its minor or an earlier one", diagnostics.getFirst().message());
+            assertEquals("dc has sign 1.2, which does not parse sign " + version + ": a version parses a specification "
+                    + "of its major, written for its minor or an earlier one", diagnostics.getFirst().message());
         }
     }
 

@@ -277,7 +277,7 @@ class FormatterTest {
         SpecificationFile file = new SpecificationFile(new Span(0, 0, 1, 1), broken, Leading.NONE);
         IllegalArgumentException refused = assertThrows(IllegalArgumentException.class,
                 () -> SpecificationFormatter.format(file));
-        assertEquals("the tree lacks the URL of a request: only a tree without mistakes is printed",
+        assertEquals("the tree lacks the URL of a request: only a tree without errors is printed",
                 refused.getMessage());
         SpecificationFile empty = new SpecificationFile(new Span(0, 0, 1, 1), null, Leading.NONE);
         assertThrows(IllegalArgumentException.class, () -> SpecificationFormatter.format(empty));

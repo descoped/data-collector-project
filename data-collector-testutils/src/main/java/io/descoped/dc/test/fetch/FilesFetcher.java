@@ -106,7 +106,7 @@ public final class FilesFetcher implements FetcherProvider {
                 throw new IOException("The fetcher files reads; it sends nothing");
             }
             if (!(request.options().get(ROOT) instanceof String written)) {
-                throw new IOException("The fetcher files is given no root");
+                throw new IOException("The fetcher files has no root");
             }
             String path = request.url().getPath();
             Path root;
@@ -122,7 +122,7 @@ public final class FilesFetcher implements FetcherProvider {
                 throw new IOException("The fetcher files has no file for the path of the request");
             }
             if (Files.size(file) > context.maxBodyBytes()) {
-                throw new BodyTooLargeException("The file of the request is over the most of a body");
+                throw new BodyTooLargeException("The request's file exceeds the maximum body size");
             }
             String name = file.getFileName().toString();
             String ending = name.contains(".") ? name.substring(name.lastIndexOf('.') + 1).toLowerCase(Locale.ROOT)

@@ -89,7 +89,7 @@ final class OpenApiDocument {
         String version = string(root.get("openapi"));
         if (version == null || !VERSION.matcher(version).matches()) {
             throw Refusals.refused(Refusals.VERSION, "#/openapi", "the reader reads OpenAPI 3.0 and 3.1, and the"
-                    + " document says another version or none");
+                    + " document declares another version or none");
         }
         return new OpenApiDocument(root, version);
     }
@@ -118,13 +118,13 @@ final class OpenApiDocument {
         for (int hop = 0; current instanceof Obj object && string(object.get(REF)) != null; hop++) {
             if (hop == MOST_HOPS) {
                 throw Refusals.refused(Refusals.REFERENCE, place, "references lead to references more than "
-                        + MOST_HOPS + " times, or go round");
+                        + MOST_HOPS + " times, or are circular");
             }
             String reference = string(object.get(REF));
             place = child(place, REF);
             if (!reference.startsWith("#")) {
                 throw Refusals.refused(Refusals.REMOTE_REFERENCE, place, "a reference to another document is"
-                        + " refused: the reader reads the one document it is given and fetches nothing");
+                        + " refused: the reader reads only the document it is given and fetches nothing");
             }
             current = target(reference.substring(1), place);
         }
@@ -203,9 +203,9 @@ final class OpenApiDocument {
     // one more schema looked at, refused past the read's most
     private void visit(String at) throws ApiDocumentException {
         if (++visits > mostVisits) {
-            throw Refusals.refused(Refusals.TOO_COMPLEX, at, "the document's references lead the reader to look at"
+            throw Refusals.refused(Refusals.TOO_COMPLEX, at, "the document's references lead the reader to visit"
                     + " more than " + mostVisits + " schemas, the most a document of its size allows: schemas that"
-                    + " refer to one another over and over make a small document a very large one");
+                    + " repeatedly refer to one another make a small document a very large one");
         }
     }
 
@@ -321,7 +321,7 @@ final class OpenApiDocument {
                 case Scalar _ -> null;
             };
             if (node == null) {
-                throw Refusals.refused(Refusals.REFERENCE, at, "a reference within the document points at nothing");
+                throw Refusals.refused(Refusals.REFERENCE, at, "a reference within the document resolves to nothing");
             }
         }
         return node;

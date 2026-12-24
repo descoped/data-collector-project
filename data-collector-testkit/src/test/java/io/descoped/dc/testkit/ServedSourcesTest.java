@@ -138,7 +138,7 @@ class ServedSourcesTest {
     void anOriginIsServedOrMappedNeverBoth() {
         try (SpecificationCase engineCase = SpecificationCase.open().scripted(API).serve(recording(API))) {
             IllegalStateException refused = assertThrows(IllegalStateException.class, () -> engineCase.build(RECORDS));
-            assertEquals(API + " is both mapped and served: one source answers for it", refused.getMessage());
+            assertEquals(API + " is both mapped and served: only one source serves an origin", refused.getMessage());
         }
         try (SpecificationCase engineCase = SpecificationCase.open().serve(recording("https://API.example.test"))
                 .map(API + ":443=http://127.0.0.1:1")) {

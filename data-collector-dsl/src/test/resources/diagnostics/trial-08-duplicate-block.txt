@@ -1,1 +1,1 @@
-21:1 [415-428] syntax.second-specification: a file holds one specification; a second one starts here
+21:1 [415-428] syntax.second-specification: a file contains one specification; a second one starts here

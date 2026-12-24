@@ -81,18 +81,18 @@ public final class RequestSigning {
             throw new EvaluationException("The signer " + called + " failed with " + e.getClass().getName());
         }
         if (headers == null || headers.isEmpty()) {
-            throw new EvaluationException("The signer " + called + " gave no header");
+            throw new EvaluationException("The signer " + called + " returned no header");
         }
         Set<String> named = provided.headers().stream().map(name -> name.toLowerCase(Locale.ROOT))
                 .collect(Collectors.toSet());
         Map<String, String> signed = new LinkedHashMap<>();
         headers.forEach((name, value) -> {
             if (name == null || !named.contains(name.toLowerCase(Locale.ROOT))) {
-                throw new EvaluationException("The signer " + called + " gave a header it does not name: "
+                throw new EvaluationException("The signer " + called + " returned a header it does not name: "
                         + (name == null ? "none" : name));
             }
             if (value == null) {
-                throw new EvaluationException("The signer " + called + " gave the header " + name
+                throw new EvaluationException("The signer " + called + " returned the header " + name
                         + " without a value");
             }
             signed.put(name, value);
@@ -159,7 +159,7 @@ public final class RequestSigning {
         ProvidedSigner provided = signers.find(signer.provider(), signer.name());
         if (provided == null) {
             throw new EvaluationException("The signer " + signer.provider() + "." + signer.name() + " names a"
-                    + " signer no provider gives");
+                    + " signer no installed provider has");
         }
         return provided;
     }

@@ -48,8 +48,8 @@ public final class Fetched {
         this.file = file;
         this.details = Collections.unmodifiableMap(new LinkedHashMap<>(Objects.requireNonNull(details, "details")));
         this.details.forEach((name, value) -> {
-            Objects.requireNonNull(name, "a name of the details");
-            Objects.requireNonNull(value, "a value of the details");
+            Objects.requireNonNull(name, "a detail name");
+            Objects.requireNonNull(value, "a detail value");
         });
     }
 

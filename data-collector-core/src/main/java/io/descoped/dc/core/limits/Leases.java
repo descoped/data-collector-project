@@ -12,7 +12,7 @@ import java.util.Comparator;
 import java.util.List;
 
 /**
- * How instances of dc that share a store of host state share the budget of a host (Google's Doorman: leased shares of
+ * How instances of dc that share a host state store share the budget of a host (Google's Doorman: leased shares of
  * a capacity): a pure function of the {@link Budget} a store keeps, what an instance reports, and the time. A store
  * applies it in one transaction ({@code HostStateStore.update}); it has no clock, no thread and no I/O of its own.
  * <p>

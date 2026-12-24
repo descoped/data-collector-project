@@ -101,7 +101,7 @@ public final class SignerProviders {
             Map<String, ProvidedSigner> copy = new LinkedHashMap<>();
             (signers == null ? Map.<String, ProvidedSigner>of() : signers).forEach((signer, code) -> {
                 if (!Template.isName(signer) || code == null) {
-                    throw new IllegalStateException("The signer provider '" + name + "' gives a signer whose name is"
+                    throw new IllegalStateException("The signer provider '" + name + "' returns a signer whose name is"
                             + " not a name, or no signer: " + (signer == null ? "none" : "'" + signer + "'"));
                 }
                 check(name + "." + signer, code);
@@ -117,8 +117,8 @@ public final class SignerProviders {
         Set<String> arguments = new HashSet<>();
         for (ProvidedFunction.Argument argument : code.arguments()) {
             if (!Template.isName(argument.name()) || !arguments.add(argument.name())) {
-                throw new IllegalStateException("The signer " + signer + " gives an argument whose name is not a"
-                        + " name, or gives one twice: '" + argument.name() + "'");
+                throw new IllegalStateException("The signer " + signer + " declares an argument whose name is not a"
+                        + " name, or declares one twice: '" + argument.name() + "'");
             }
         }
         if (code.headers().isEmpty()) {

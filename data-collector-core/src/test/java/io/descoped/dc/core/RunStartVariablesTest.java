@@ -36,7 +36,8 @@ class RunStartVariablesTest {
 
     static final String TOPIC = "variables";
     static final String SECRET = "s3cr3t";
-    static final String FAILED_AT_THE_START = "The default of the specification's parameter 'bad' could not be had";
+    static final String FAILED_AT_THE_START = "The default of the specification's parameter 'bad' could not be "
+            + "evaluated";
 
     static EngineCase variablesCase() {
         EngineCase engineCase = EngineCase.of();
@@ -197,7 +198,7 @@ class RunStartVariablesTest {
         Specification unset = EngineCase.read(text.replace("${event}", "${none}"));
         ParameterException nothing = assertThrows(ParameterException.class,
                 () -> Worker.topic(unset, Map.of(), Map.of(), STORE));
-        assertEquals("The name none in topic is null: a null cannot be written into a text",
+        assertEquals("The name none in topic is null: a null cannot be written into a string",
                 nothing.getMessage());
     }
 

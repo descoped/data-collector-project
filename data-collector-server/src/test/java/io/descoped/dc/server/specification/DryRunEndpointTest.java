@@ -305,7 +305,7 @@ class DryRunEndpointTest {
 
         assertEquals("Give the id of the function to try, once, as the query parameter 'function'",
                 message(client.post(DRY_RUN, body)));
-        assertEquals("The start of the feed 'loop' is a request, and a dry run has one answer, the page's: give the"
+        assertEquals("The start of the feed 'loop' is a request, and a dry run has one response, the page's: give the"
                 + " paging value as the argument from", message(client.post(DRY_RUN + "?function=loop", body)));
         assertEquals("The body is not JSON", message(client.post(DRY_RUN + "?function=loop", "{\"" + SECRET)));
         assertEquals("'response' is missing, or is not an object",

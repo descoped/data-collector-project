@@ -103,7 +103,7 @@ public final class CheckSpecifications {
     static int check(List<String> paths, PrintStream out, PrintStream err,
                      BiFunction<String, String, List<Diagnostic>> check) {
         if (paths.isEmpty()) {
-            err.println("Usage: CheckSpecifications <specification file>... (checks each file as PUT /tasks would,"
+            err.println("Usage: CheckSpecifications <specification file>... (validates each file as PUT /tasks does,"
                     + " without running it)");
             return WRONG_CALL;
         }

@@ -3,7 +3,7 @@
   "version": "1",
   "kind": "query-language",
   "title": "regular expression",
-  "meaning": "A Java regular expression that reads the text of the query before it in a pipeline, which it must have.",
+  "meaning": "A Java regular expression applied to the output string of the preceding query in a pipeline, which is required.",
   "blocks": [],
   "slots": [],
   "words": [
@@ -13,22 +13,22 @@
       "group": "query language",
       "order": 0,
       "follows": [
-        {"slot": "raw", "role": "the text of the regular expression"}
+        {"slot": "raw", "role": "the regular expression"}
       ],
       "required": false,
       "repeats": true,
       "excludes": [],
       "default": null,
-      "meaning": "A Java regular expression that reads the text of the query before it in a pipeline, which it must have.",
+      "meaning": "A Java regular expression applied to the output string of the preceding query in a pipeline, which is required.",
       "codes": ["query.syntax", "query.not-a-split", "lower.input-missing", "lower.bindings-not-taken"]
     }
   ],
   "reserved": [],
-  "queries": {"gives": "Text: the whole first match, or nothing when nothing matches. It splits nothing.", "readsInput": true, "takesBindings": false, "splits": false},
+  "queries": {"gives": "A string: the whole first match, or no value when nothing matches. It cannot split.", "readsInput": true, "takesBindings": false, "splits": false},
   "codes": [
-    {"code": "query.syntax", "meaning": "A query the language does not read."},
-    {"code": "query.not-a-split", "meaning": "The split of items or each that gives one value."},
-    {"code": "lower.input-missing", "meaning": "A query with no query before it in a pipeline, which it reads."},
-    {"code": "lower.bindings-not-taken", "meaning": "A binding on a query of the language, which takes none."}
+    {"code": "query.syntax", "meaning": "A query the language cannot parse."},
+    {"code": "query.not-a-split", "meaning": "A split of items or each that returns a single value."},
+    {"code": "lower.input-missing", "meaning": "A query that reads the output of a preceding query in a pipeline and has none."},
+    {"code": "lower.bindings-not-taken", "meaning": "A binding on a query of a language that does not support bindings."}
   ]
 }

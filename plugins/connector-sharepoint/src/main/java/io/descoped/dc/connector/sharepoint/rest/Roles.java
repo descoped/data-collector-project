@@ -80,7 +80,7 @@ public final class Roles {
             return Own.GONE;
         }
         if (answer.status() != 200) {
-            throw Rest.failed(Codes.REFUSED, "whether an object has role assignments of its own", answer);
+            throw Rest.failed(Codes.REFUSED, "whether an object has its own role assignments", answer);
         }
         JsonNode has = Rest.json(answer).get("HasUniqueRoleAssignments");
         return has == null || !has.isBoolean() || has.asBoolean() ? Own.YES : Own.NO;

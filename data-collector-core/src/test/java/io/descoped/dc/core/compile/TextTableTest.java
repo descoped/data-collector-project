@@ -193,18 +193,18 @@ class TextTableTest {
         List<Diagnostic> diagnostics = table.diagnostics();
         assertEquals(List.of(FunctionCodes.UNKNOWN, SpecCodes.NOT_IN_USES, FunctionCodes.ARGUMENTS,
                 SpecCodes.NOT_IN_USES), diagnostics.stream().map(Diagnostic::code).toList(), diagnostics::toString);
-        assertEquals("The call sign.hmac gives 0 arguments; the function takes 1", diagnostics.get(2).message());
-        assertEquals("The call jq.f: jq is a query language, not a provider of functions",
+        assertEquals("The call sign.hmac passes 0 arguments; the function takes 1", diagnostics.get(2).message());
+        assertEquals("The call jq.f: jq is a query language, not a function provider",
                 diagnostics.get(3).message());
         assertEquals(at, diagnostics.getFirst().address());
         assertEquals("url", diagnostics.getFirst().field());
         assertNull(diagnostics.getFirst().range(), "a call that is the whole value is found at its field");
-        assertEquals("The call sign.md5 names a function the provider sign does not give: it has hmac",
+        assertEquals("The call sign.md5 names a function the provider sign does not provide: it has hmac",
                 diagnostics.getFirst().message());
         assertEquals(at.part("headers").key("X-Sig").index(0), diagnostics.get(1).address());
         assertNull(diagnostics.get(1).field());
         assertEquals(new Diagnostic.Range(0, 17), diagnostics.get(1).range(), "a call in a text is found at its ${...}");
-        assertEquals("The call hash.sha: hash is not a provider of functions dc has: it has sign 1",
+        assertEquals("The call hash.sha: hash is not a function provider dc has: it has sign 1",
                 diagnostics.get(1).message());
     }
 
@@ -220,7 +220,7 @@ class TextTableTest {
 
         List<Diagnostic> diagnostics = table.diagnostics();
         assertEquals(List.of(SpecCodes.NOT_IN_USES), diagnostics.stream().map(Diagnostic::code).toList());
-        assertEquals("The call sign.hmac: sign is a provider of functions the uses of the specification does not"
+        assertEquals("The call sign.hmac: sign is a function provider the uses of the specification does not"
                 + " name: name it with its version, sign 1.2", diagnostics.getFirst().message());
     }
 

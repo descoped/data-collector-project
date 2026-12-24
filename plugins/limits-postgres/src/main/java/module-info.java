@@ -1,5 +1,5 @@
 /**
- * The store of host state {@code postgres}: the budgets of the host limiter and the leases of the instances of dc that
+ * The host state store {@code postgres}: the budgets of the host limiter and the leases of the instances of dc that
  * share them, in PostgreSQL, so several instances share one budget per host and egress. A plug-in on the store
  * interface of {@code io.descoped.dc.api.limits} alone; the server opens it by name
  * ({@code data.collector.limits.store=postgres}). The module exports nothing; the JDBC driver is a provider of

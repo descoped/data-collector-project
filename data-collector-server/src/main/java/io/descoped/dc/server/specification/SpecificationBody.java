@@ -88,8 +88,7 @@ public final class SpecificationBody {
      * @param handler  gets the exchange and the body
      */
     public static void receive(HttpServerExchange exchange, int maxBytes, BiConsumer<HttpServerExchange, String> handler) {
-        Receiver receiver = exchange.getRequestReceiver();
-        receiver.setMaxBufferSize(maxBytes);
+        Receiver receiver = receiver(exchange, maxBytes);
         receiver.receiveFullString((received, body) -> {
             if (received.isInIoThread()) {
                 received.dispatch((HttpHandler) dispatched -> handler.accept(dispatched, body));
@@ -99,6 +98,36 @@ public final class SpecificationBody {
         }, SpecificationBody::notRead, StandardCharsets.UTF_8);
     }
 
+    /**
+     * Receives the whole body as bytes and hands it to the handler on a worker thread, as {@link #receive} does; a
+     * body larger than {@code maxBytes} is answered 413.
+     *
+     * @param exchange the exchange
+     * @param maxBytes the most bytes of the body ({@link #maxBodyBytes})
+     * @param handler  gets the exchange and the body
+     */
+    public static void receiveBytes(HttpServerExchange exchange, int maxBytes,
+                                    BiConsumer<HttpServerExchange, byte[]> handler) {
+        Receiver receiver = receiver(exchange, maxBytes);
+        receiver.receiveFullBytes((received, body) -> {
+            if (received.isInIoThread()) {
+                received.dispatch((HttpHandler) dispatched -> handler.accept(dispatched, body));
+                return;
+            }
+            handler.accept(received, body);
+        }, SpecificationBody::notRead);
+    }
+
+    // Undertow refuses a body above 2 MiB of its own, as a failure of the server; the most read here is maxBytes
+    private static Receiver receiver(HttpServerExchange exchange, int maxBytes) {
+        if (exchange.getRequestContentLength() <= maxBytes) {
+            exchange.setMaxEntitySize(maxBytes);
+        }
+        Receiver receiver = exchange.getRequestReceiver();
+        receiver.setMaxBufferSize(maxBytes);
+        return receiver;
+    }
+
     // a body too large is 413, and the connection is closed so that the rest of the body is not read; any other
     // failure to read it ends the exchange with 500, as Undertow's own callback does, and logs the failure's class only
     private static void notRead(HttpServerExchange exchange, IOException e) {
@@ -106,7 +135,8 @@ public final class SpecificationBody {
             exchange.setPersistent(false);
             exchange.setStatusCode(StatusCodes.REQUEST_ENTITY_TOO_LARGE);
             exchange.getResponseHeaders().put(Headers.CONTENT_TYPE, "application/json");
-            exchange.getResponseSender().send("{\"message\":\"The body is larger than the server reads for a specification\"}");
+            exchange.getResponseSender().send("{\"message\":\"The body is larger than the server accepts for a "
+                    + "specification\"}");
             return;
         }
         LOG.debug("The body of a specification was not read: {}", e.getClass().getName());
@@ -150,7 +180,8 @@ public final class SpecificationBody {
     public static CheckedSpecification check(String file, String text, Map<String, String> parameters) {
         if (text == null || text.isBlank()) {
             // no address, no field and no place: there is nothing to point at
-            return new CheckedSpecification(null, List.of(Diagnostic.error(EMPTY, null, null, "The text is empty")));
+            return new CheckedSpecification(null, List.of(Diagnostic.error(EMPTY, null, null, "The specification is "
+                    + "empty")));
         }
         ReadResult read = SpecificationReader.read(file, text, SpecificationCheck.language());
         if (read.hasErrors()) {

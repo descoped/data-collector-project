@@ -18,7 +18,7 @@ The page's build (fields, `##` sections, pairs, thirds, code beside text) is in 
 - **Then the tour,** one row for each capability or pair of capabilities. Each row has:
   - a heading that names the capability;
   - two or three factual sentences: what it does and what dc guarantees;
-  - a real snippet of the language, a command with its answer, or an SVG figure;
+  - a real snippet of the language, a command with its output, or an SVG figure;
   - a link to the page that owns it.
 - **It ends with** "When it fits" and "When it does not" (facts, including what is not finished), then the links to
   start.
@@ -35,14 +35,14 @@ items when they read naturally together, and the owner decides the final rows an
 |---|---|---|
 | A whole specification | the Acme orders feed, beside the hero | Getting started |
 | The collection modes | api, crawl, journey and connector in one view, each with a short snippet or the modes figure | Concepts |
-| Paging and later runs | feeds paged by page, cursor or link; `carry`; `restart when status 410`; a recrawl | Collecting from an API |
+| Pagination and incremental runs | feeds paged by page, cursor or link; `carry`; `restart when status 410`; a recrawl | Collecting from an API |
 | Every entry once, in order | the stream's guarantees and resume after any stop, with the figure | Concepts |
-| What is stored | the raw answer and its manifest: URL, status, headers (masked), size, SHA-256 | Concepts |
+| What is stored | the raw response and its manifest: URL, status, headers (masked), size, SHA-256 | Concepts |
 | Queries | jq, XPath, regex and CSS, each a one-line example | the language reference |
 | Logins | by requests, OAuth with its grants and client proofs, DPoP and certificate-bound tokens, FAPI 2.0, a person's login in a browser | Logins |
-| Gentle with every host | caps, budgets with costs, busy and blocked signals, one budget shared by several servers | Being gentle with hosts |
-| Secrets go only where you send them | credentials bound to origins, secrets in guarded memory, the address guard, encrypted topics | Security |
-| Checked before a request is sent | the check with its line, column and code; a dry run of one page | Collecting from an API |
+| Rate limits per host | caps, budgets with costs, busy and blocked signals, one budget shared by several servers | Rate limits per host |
+| Secrets bound to origins | credentials bound to origins, secrets in guarded memory, the address guard, encrypted topics | Security |
+| Validated before a request is sent | the check with its line, column and code; a dry run of one page | Collecting from an API |
 | Start from the API's own document | the OpenAPI reader and the OData reader write a draft with comments | Drafting from an API document |
 | Run it as a server | the image, the REST API, health and metrics, storage on disk or in a cloud bucket | Running dc |
 | Build on it | plug-ins of ten kinds, the SDK, the test kit, embedding in Java, the VS Code extension | Developing with dc |
@@ -51,12 +51,12 @@ items when they read naturally together, and the owner decides the final rows an
 
 ## How a row is written
 
-- **The heading** names the capability in plain words, in sentence case: "Gentle with every host", "Every entry once,
+- **The heading** names the capability in plain words, in sentence case: "Rate limits per host", "Every entry once,
   in order". It is not a slogan and not a question.
 - **The first sentence** says what dc does. The second says what it guarantees or how it is controlled. A third, if
   needed, says where it is unfinished.
 - **The snippet** is the smallest whole thing that shows it: a few lines of a specification, a request and its
-  answer, a figure. It is fictional and checked like every example ([examples-and-figures.md](examples-and-figures.md)).
+  response, a figure. It is fictional and checked like every example ([examples-and-figures.md](examples-and-figures.md)).
   On a desktop it fits without wrapping (measure it).
 - **The link** goes to the owner page, with words that say where it leads ("How limits work", not "Learn more").
 

@@ -66,8 +66,8 @@ class HostStateFromTextTest {
 
             assertEquals(RunStatus.FAILED, refused.status());
             assertTrue(refused.causes().stream().anyMatch(cause -> cause.matches("HostBlockedException: The host"
-                    + " source\\.test blocked dc \\(a cf-mitigated header\\): its requests are not sent while the"
-                    + " block holds, until \\d{4}-.*Z")), refused.causes()::toString);
+                    + " source\\.test blocked dc \\(a cf-mitigated header\\): its requests are not sent while the "
+                    + "block is active, until \\d{4}-.*Z")), refused.causes()::toString);
             assertEquals(sent, engineCase.source().requests().size(), "no request is sent");
             // the end goes from the wall clock to the monotonic one and back, each read apart, so it may move by
             // microseconds across a whole second: the message, in whole seconds, is within two of the stored end
@@ -106,7 +106,7 @@ class HostStateFromTextTest {
             assertEquals(positions(20), engineCase.positions("failing-store"));
             assertTrue(HostLimits.store().failures() > before, "each failure is counted, and logged at WARN");
             assertEquals("failing", HostLimits.store().store());
-            assertTrue(HostLimits.host("source.test").isPresent(), "the limiter goes on in memory");
+            assertTrue(HostLimits.host("source.test").isPresent(), "the limiter continues in memory");
         } finally {
             HostLimits.releaseStore(failing);
         }

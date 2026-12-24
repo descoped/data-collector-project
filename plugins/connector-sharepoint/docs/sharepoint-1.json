@@ -3,15 +3,15 @@
   "version": "1",
   "kind": "connector",
   "title": "SharePoint",
-  "meaning": "Reads the sites, document libraries and files of SharePoint Online through Microsoft Graph, by their delta links, and who has access to its sites, lists and list items through SharePoint's REST API.",
+  "meaning": "Reads the sites, document libraries and files of SharePoint Online through Microsoft Graph, following their delta links, and the permissions on its sites, lists and list items through SharePoint's REST API.",
   "buildsOn": ["api", "auth"],
   "blocks": [
     {
       "name": "sharepoint",
       "noun": "the SharePoint function",
-      "meaning": "What is read of SharePoint Online.",
+      "meaning": "What the walk reads from SharePoint Online.",
       "sections": ["the login", "the sites", "the content"],
-      "atLeastOne": "sites",
+      "atLeastOne": "sites line",
       "entry": []
     }
   ],
@@ -23,20 +23,20 @@
       "group": "function",
       "order": 2,
       "follows": [
-        {"slot": "name", "role": "the id of the function"},
+        {"slot": "name", "role": "the function id"},
         {"opens": "sharepoint"}
       ],
       "required": false,
       "repeats": true,
       "excludes": [],
       "default": null,
-      "meaning": "Reads the sites, document libraries and files of SharePoint Online through Microsoft Graph, by their delta links, and who has access to its sites, lists and list items through SharePoint's REST API.",
+      "meaning": "Reads the sites, document libraries and files of SharePoint Online through Microsoft Graph, following their delta links, and the permissions on its sites, lists and list items through SharePoint's REST API.",
       "codes": []
     },
     {
       "word": "sites",
       "in": "sharepoint",
-      "group": "sites",
+      "group": "sites line",
       "order": 1,
       "follows": [
         {
@@ -65,7 +65,7 @@
       "repeats": false,
       "excludes": [],
       "default": null,
-      "meaning": "The sites read: every site the app can read, with or without personal sites (OneDrive), or the sites listed by their URLs; each with its subsites.",
+      "meaning": "The sites to read: every site the app can read, with or without personal sites (OneDrive), or the sites listed by their URLs; each includes its subsites.",
       "codes": ["sharepoint.not-a-site", "sharepoint.site-twice"]
     },
     {
@@ -97,7 +97,7 @@
       "repeats": false,
       "excludes": [],
       "default": "all",
-      "meaning": "The document libraries of each site that are read, by name.",
+      "meaning": "The names of the document libraries to read in each site.",
       "codes": []
     },
     {
@@ -129,7 +129,7 @@
       "repeats": false,
       "excludes": [],
       "default": "all",
-      "meaning": "The lists of each site that are read, by name, each with its items: neither a document library, which is a drive, nor the library of the site's pages.",
+      "meaning": "The names of the lists to read in each site, each with its items. These exclude document libraries, which are drives, and the library of the site's pages.",
       "codes": []
     },
     {
@@ -153,7 +153,7 @@
       "repeats": false,
       "excludes": [],
       "default": "all",
-      "meaning": "Whether each site's pages are read, each with its canvas layout: its sections, columns and web parts.",
+      "meaning": "Whether to read each site's pages, each with its canvas layout: its sections, columns and web parts.",
       "codes": []
     },
     {
@@ -170,7 +170,7 @@
             [
               {"keyword": "up"},
               {"keyword": "to"},
-              {"slot": "number", "role": "most megabytes", "name": "most"},
+              {"slot": "number", "role": "maximum size in megabytes", "name": "most"},
               {"keyword": "MB"}
             ]
           ]
@@ -180,7 +180,7 @@
       "repeats": false,
       "excludes": [],
       "default": "every file",
-      "meaning": "Which files' content is stored: a file above the most gets a record content-skipped; a file larger than one message of the store is stored in parts.",
+      "meaning": "Which files' content is stored: a file larger than the maximum gets a content-skipped record; a file larger than one message of the content store is stored in parts.",
       "codes": ["sharepoint.out-of-range"]
     },
     {
@@ -204,7 +204,7 @@
       "repeats": false,
       "excludes": [],
       "default": "latest",
-      "meaning": "Whether each file's previous versions are stored beside its content: the list of its versions, and the bytes of each previous version new to the pass.",
+      "meaning": "Whether to store each file's previous versions in addition to its content: the list of its versions, and the bytes of each previous version new to the pass.",
       "codes": []
     },
     {
@@ -231,7 +231,7 @@
       "repeats": false,
       "excludes": [],
       "default": "none",
-      "meaning": "Whether who has access is stored: the permissions of each document library, or of each library and each folder and file in it, as Graph lists them, less the URL of a sharing link that needs no sign-in, which is a credential (see links).",
+      "meaning": "Whether to store permissions: those of each document library, or of each library and each folder and file in it, as Graph lists them. The URL of a sharing link that requires no sign-in is removed, because it is a credential (see links).",
       "codes": []
     },
     {
@@ -255,7 +255,7 @@
       "repeats": false,
       "excludes": [],
       "default": "drop-anonymous-urls",
-      "meaning": "Whether the URL of a sharing link that needs no sign-in (scope anonymous, or none) is stored with the permissions: it is a credential, so it is left out unless the text keeps it; the URL of a link that needs a sign-in is kept. The same holds for the share id in the name of the hidden group of a link, in the role assignments of site-permissions.",
+      "meaning": "Whether to store, with the permissions, the URL of a sharing link that requires no sign-in (scope anonymous, or none). The URL is a credential, so it is removed unless the specification keeps it; the URL of a link that requires a sign-in is always stored. The same applies to the share id in the name of a link's hidden group, in the role assignments of site-permissions.",
       "codes": ["sharepoint.links-unused"]
     },
     {
@@ -292,7 +292,7 @@
       "repeats": false,
       "excludes": [],
       "default": "none",
-      "meaning": "Whether who has access to the sites, lists and list items is stored: their role assignments, as SharePoint's own REST API gives them, which Microsoft Graph does not. It takes another login than the block's, whose token is for the tenant's SharePoint host and which lists that host with for: sites reads each site's, lists adds each list's, items adds each list item that has role assignments of its own.",
+      "meaning": "Whether to store the permissions on sites, lists and list items: their role assignments, as SharePoint's REST API returns them; Microsoft Graph does not provide them. It requires a login other than the block's, whose token is for the tenant's SharePoint host and which lists that host with for. sites reads each site's role assignments, lists also reads each list's, items also reads those of each list item that has its own.",
       "codes": ["sharepoint.site-permissions-login"]
     }
   ],
@@ -310,23 +310,23 @@
       "repeats": false,
       "excludes": [],
       "default": null,
-      "meaning": "The login whose session every request of the connector sends, but one its words send with another login of the block, where it goes to the origin of the source's URL or to one the login lists.",
+      "meaning": "The login whose session every request of the connector sends, except a request that the connector's keywords send with another login of the block. The request must target the origin of the source's URL or an origin the login lists.",
       "codes": ["check.unknown-auth", "check.not-for-host"]
     }
   ],
   "reserved": [],
   "codes": [
-    {"code": "sharepoint.site-permissions-login", "meaning": "The line site-permissions reads role assignments (sites, lists or items) and names no login after with auth, which SharePoint's REST API needs (it takes only a token for the tenant's SharePoint host), or it reads none and names one."},
+    {"code": "sharepoint.site-permissions-login", "meaning": "The line site-permissions reads role assignments (sites, lists or items) and names no login after with auth, which SharePoint's REST API requires (it accepts only a token for the tenant's SharePoint host), or it reads none and names a login."},
     {"code": "sharepoint.not-a-site", "meaning": "A listed site is not an https URL with a host and no query or fragment."},
-    {"code": "sharepoint.site-twice", "meaning": "A site listed twice."},
-    {"code": "sharepoint.links-unused", "meaning": "The line links is given and the text reads no permissions or role assignments."},
-    {"code": "sharepoint.out-of-range", "meaning": "A number of megabytes of the line files that is 0 or above 8192."},
-    {"code": "sharepoint.resync", "meaning": "Graph refused a drive's delta link and the changes since a time, or a list's delta link: the drive or the list is listed again from its start."},
-    {"code": "sharepoint.sites-all-refused", "meaning": "Graph refused the listing of every site (403): the app may read only the sites it was granted, which the text lists."},
-    {"code": "sharepoint.site-not-found", "meaning": "Graph answered a listed site with 404."},
-    {"code": "sharepoint.reread", "meaning": "A drive's delta link was made for fewer permissions than the text asks for now: the drive is listed again from its start."},
+    {"code": "sharepoint.site-twice", "meaning": "A site is listed twice."},
+    {"code": "sharepoint.links-unused", "meaning": "The line links is present, but the specification reads no permissions or role assignments."},
+    {"code": "sharepoint.out-of-range", "meaning": "A number of megabytes in the line files that is 0 or above 8192."},
+    {"code": "sharepoint.resync", "meaning": "Graph rejected both a drive's delta link and the request for changes since a time, or a list's delta link: the drive or the list is re-listed from its start."},
+    {"code": "sharepoint.sites-all-refused", "meaning": "Graph refused to list every site (403): the app may read only the sites it was granted, which the specification must list."},
+    {"code": "sharepoint.site-not-found", "meaning": "Graph returned 404 for a listed site."},
+    {"code": "sharepoint.reread", "meaning": "A drive's delta link was issued for fewer permissions than the specification now requests: the drive is re-listed from its start."},
     {"code": "sharepoint.no-link", "meaning": "A page of a drive's or a list's delta has neither a next link nor a delta link."},
-    {"code": "sharepoint.refused", "meaning": "Graph answered what the walk cannot go on from."},
-    {"code": "sharepoint.not-json", "meaning": "Graph answered with what is not JSON."}
+    {"code": "sharepoint.refused", "meaning": "Graph returned a response the walk cannot continue from."},
+    {"code": "sharepoint.not-json", "meaning": "Graph returned a response that is not JSON."}
   ]
 }

@@ -163,7 +163,7 @@ class RenewalsTest {
         HostStateStore failing = new FailingStore();
         Renewals renewals = new Renewals(() -> failing, "a");
         IllegalStateException failed = assertThrows(IllegalStateException.class, () -> renewals.renewal(NAME));
-        assertTrue(failed.getMessage().contains("cannot take its lock"), failed::getMessage);
+        assertTrue(failed.getMessage().contains("cannot acquire its lock"), failed::getMessage);
     }
 
     // a store that is not shared takes no lock

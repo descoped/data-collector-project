@@ -49,7 +49,7 @@ final class Pagings {
     // a name of a JSONPath of names, as x-speakeasy-pagination writes one: no dot, bracket or white space
     private static final Pattern JSON_PATH_NAME = Pattern.compile("[^.\\[\\]\\s]+");
     private static final String SPEAKEASY = "x-speakeasy-pagination";
-    private static final String LINK_HEADER = "Paging by a Link header (RFC 8288) is not in api's language yet";
+    private static final String LINK_HEADER = "api has no keyword for paging by a Link header (RFC 8288) yet";
 
     private Pagings() {
     }
@@ -91,8 +91,8 @@ final class Pagings {
         }
         Paged paged = declared.isPresent() ? declared.get() : byName(document, operation);
         if (operation.answer().linkHeader() && !(paged.paging() instanceof Paging.LinkHeader)) {
-            paged.notes().add("The answer also declares a Link header. " + LINK_HEADER + ": the draft pages by the"
-                    + " answer's body.");
+            paged.notes().add("The response also declares a Link header. " + LINK_HEADER + ": the draft pages by the"
+                    + " response body.");
         }
         return paged;
     }
@@ -147,8 +147,8 @@ final class Pagings {
     }
 
     private static String offsetNote() {
-        return "The offset moves by the size of a page asked for: if the service gives fewer than asked on a page"
-                + " that is not its last, the next offset skips some. Check that it gives as many as asked.";
+        return "The offset advances by the requested page size: if the service returns fewer than requested on a page"
+                + " that is not the last, the next offset skips some. Verify that it returns as many as requested.";
     }
 
     private static Paging.PageNumber pageNumber(Parameter page, Found found, List<String> notes) {
@@ -156,7 +156,7 @@ final class Pagings {
                 : OpenApiDocument.number(page.schema().get("minimum"))
                 .or(() -> OpenApiDocument.number(page.schema().get("default")));
         if (first.isEmpty() || first.get() < 0) {
-            notes.add("The document does not say the number of the first page: 1 is a guess.");
+            notes.add("The document does not specify the number of the first page: 1 is a guess.");
             return new Paging.PageNumber(page.name(), 1, found);
         }
         return new Paging.PageNumber(page.name(), first.get(), found);
@@ -269,7 +269,7 @@ final class Pagings {
         List<String> split = Words.word(item) ? List.of(item) : null;
         List<String> notes = new ArrayList<>();
         if (next instanceof Scalar(_, Kind kind) && kind == Kind.NULL) {
-            notes.add("The document's x-ms-pageable declares that the answer is one page.");
+            notes.add("The document's x-ms-pageable declares that the response is one page.");
             return Optional.of(new Paged(new Paging.NoPaging(), null, new LinkedHashSet<>(), split, notes));
         }
         String name = OpenApiDocument.string(next);
@@ -300,7 +300,7 @@ final class Pagings {
                 notes);
         if (paging.isEmpty()) {
             List<String> unread = new ArrayList<>();
-            unread.add("The document's " + SPEAKEASY + " is not one the reader reads: its paging is read by the"
+            unread.add("The document's " + SPEAKEASY + " is not one the reader supports: its paging is derived from the"
                     + " names of the parameters.");
             Paged named = byName(document, operation);
             unread.addAll(named.notes());

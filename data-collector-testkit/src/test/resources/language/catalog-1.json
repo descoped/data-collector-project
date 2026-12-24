@@ -31,7 +31,7 @@
       "group": "function",
       "order": 2,
       "follows": [
-        {"slot": "name", "role": "the id of the function"},
+        {"slot": "name", "role": "the function id"},
         {"opens": "catalog"}
       ],
       "required": false,
@@ -203,7 +203,7 @@
       "repeats": false,
       "excludes": [],
       "default": null,
-      "meaning": "The login whose session every request of the connector sends, but one its words send with another login of the block, where it goes to the origin of the source's URL or to one the login lists.",
+      "meaning": "The login whose session every request of the connector sends, except a request that the connector's keywords send with another login of the block. The request must target the origin of the source's URL or an origin the login lists.",
       "codes": ["check.unknown-auth", "check.not-for-host"]
     }
   ],

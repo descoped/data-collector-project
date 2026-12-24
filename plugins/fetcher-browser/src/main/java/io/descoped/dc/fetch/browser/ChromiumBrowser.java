@@ -92,7 +92,7 @@ final class ChromiumBrowser {
             }
             slot.failed();
             throw last instanceof FetchFailedException failed ? failed : new FetchFailedException("No fresh Chromium"
-                    + " could be reached within the time of the opening");
+                    + " could be reached within the opening timeout");
         } catch (IOException | InterruptedException | RuntimeException e) {
             slot.close();
             throw e;
@@ -120,7 +120,7 @@ final class ChromiumBrowser {
             throw new FetchFailedException("Chromium could not be reached: " + e.getClass().getName());
         }
         if (answer.statusCode() != 200) {
-            throw new FetchFailedException("Chromium's DevTools server answered " + answer.statusCode());
+            throw new FetchFailedException("Chromium's DevTools server responded with " + answer.statusCode());
         }
         String path;
         try {
@@ -129,7 +129,7 @@ final class ChromiumBrowser {
             path = null;
         }
         if (path == null || !path.startsWith(BROWSER_PATH) || path.length() == BROWSER_PATH.length()) {
-            throw new FetchFailedException("Chromium's DevTools server named no WebSocket of its browser");
+            throw new FetchFailedException("Chromium's DevTools server returned no WebSocket URL of its browser");
         }
         return URI.create("ws://" + address + ":" + endpoint.getPort() + path);
     }

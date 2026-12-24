@@ -250,7 +250,7 @@ public final class SitemapReader {
     private void count() {
         if (++entries > MAX_ENTRIES) {
             throw new SitemapException("A sitemap lists more than " + MAX_ENTRIES
-                    + " entries, the most the standard allows");
+                    + " entries, the maximum the standard allows");
         }
     }
 
@@ -286,7 +286,7 @@ public final class SitemapReader {
 
     private static SitemapException tooLarge() {
         return new SitemapException("A sitemap is larger than " + MAX_BYTES
-                + " bytes uncompressed, the most the standard allows");
+                + " bytes uncompressed, the maximum the standard allows");
     }
 
     private static InputStream notClosing(InputStream in) {

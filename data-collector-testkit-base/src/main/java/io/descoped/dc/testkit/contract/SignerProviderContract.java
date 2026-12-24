@@ -32,7 +32,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
 
 /**
- * What every provider of signers does, as tests: a provider's test class extends it, gives the provider and the
+ * What every signer provider does, as tests: a provider's test class extends it, gives the provider and the
  * arguments of each of its signers, and passes. dc relies on it in this way:
  * <ul>
  *     <li><b>Names, arguments and headers known before a run.</b> dc reads the provider once, and checks a
@@ -156,15 +156,16 @@ public abstract class SignerProviderContract {
     public void thatTheProviderSaysWhatItSigns() {
         SignerProvider provider = provider();
         assertTrue(provider.name() != null && NAME.matcher(provider.name()).matches(),
-                () -> "the name is a name of the text: " + provider.name());
+                () -> "the name is valid in a specification: " + provider.name());
         assertNotNull(provider.version(), "a version");
         assertFalse(blank(provider.meaning()), "a meaning");
         Map<String, ProvidedSigner> signers = provider.signers();
-        assertFalse(signers == null || signers.isEmpty(), "a provider gives signers");
-        assertEquals(shapes(signers), shapes(provider.signers()), "the signers are the same each time they are asked");
+        assertFalse(signers == null || signers.isEmpty(), "a provider returns signers");
+        assertEquals(shapes(signers), shapes(provider.signers()), "the signers are the same each time they are "
+                + "requested");
         signers.forEach((name, signer) -> {
             assertTrue(name != null && NAME.matcher(name).matches(), () -> "a signer's name is a name: " + name);
-            assertFalse(blank(signer.meaning()), () -> "the signer " + name + " says what it does");
+            assertFalse(blank(signer.meaning()), () -> "the signer " + name + " states what it does");
             Set<String> arguments = new HashSet<>();
             for (ProvidedFunction.Argument argument : signer.arguments()) {
                 assertTrue(NAME.matcher(argument.name()).matches(), () -> "an argument's name is a name: "
@@ -174,7 +175,7 @@ public abstract class SignerProviderContract {
             assertFalse(signer.headers().isEmpty(), () -> "the signer " + name + " names a header it adds");
             Set<String> headers = new HashSet<>();
             for (String header : signer.headers()) {
-                assertTrue(TOKEN.matcher(header).matches(), () -> "a header's name is a token of HTTP: " + header);
+                assertTrue(TOKEN.matcher(header).matches(), () -> "a header's name is an HTTP token: " + header);
                 assertTrue(headers.add(header.toLowerCase(Locale.ROOT)), () -> "a header is named once: " + header);
             }
         });
@@ -200,20 +201,20 @@ public abstract class SignerProviderContract {
                 return;
             }
             Map<String, String> headers = sign(name, signer, request, signing);
-            assertFalse(headers == null || headers.isEmpty(), () -> name + " gives a header");
+            assertFalse(headers == null || headers.isEmpty(), () -> name + " adds a header");
             Set<String> named = new HashSet<>();
             signer.headers().forEach(header -> named.add(header.toLowerCase(Locale.ROOT)));
             headers.forEach((header, value) -> {
                 assertTrue(header != null && named.contains(header.toLowerCase(Locale.ROOT)),
-                        () -> name + " gives only the headers it names: " + header);
-                assertNotNull(value, () -> name + " gives the header " + header + " a value");
+                        () -> name + " adds only the headers it names: " + header);
+                assertNotNull(value, () -> name + " adds the header " + header + " a value");
             });
             SignedRequest given = request(secret);
-            assertEquals(given.method(), request.method(), "the method is as it was");
-            assertEquals(given.url(), request.url(), "the URL is as it was");
-            assertEquals(given.headers(), request.headers(), "the request's headers are as they were");
-            assertArrayEquals(given.body(), request.body(), "the body is as it was");
-            assertEquals(signing(name, secret, key).arguments(), signing.arguments(), "the arguments are as they were");
+            assertEquals(given.method(), request.method(), "the method is unchanged");
+            assertEquals(given.url(), request.url(), "the URL is unchanged");
+            assertEquals(given.headers(), request.headers(), "the request's headers are unchanged");
+            assertArrayEquals(given.body(), request.body(), "the body is unchanged");
+            assertEquals(signing(name, secret, key).arguments(), signing.arguments(), "the arguments are unchanged");
         });
     }
 
@@ -337,9 +338,9 @@ public abstract class SignerProviderContract {
                     Map<String, String> headers = sign(name, signer.getValue(), request(secret), signing);
                     Set<String> named = new HashSet<>();
                     signer.getValue().headers().forEach(header -> named.add(header.toLowerCase(Locale.ROOT)));
-                    assertFalse(headers.isEmpty(), () -> name + " gives a header");
+                    assertFalse(headers.isEmpty(), () -> name + " adds a header");
                     headers.forEach((header, value) -> assertTrue(named.contains(header.toLowerCase(Locale.ROOT))
-                            && value != null, () -> name + " gives the headers it names, each with a value"));
+                            && value != null, () -> name + " adds the headers it names, each with a value"));
                 }
             }
         });

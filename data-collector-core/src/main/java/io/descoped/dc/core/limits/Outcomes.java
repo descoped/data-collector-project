@@ -65,16 +65,17 @@ public final class Outcomes {
         }
         int code = status.getAsInt();
         if (signals.blocked().contains(code)) {
-            return Answer.of(Outcome.BLOCKED, "status " + code + ", which the text says is a block");
+            return Answer.of(Outcome.BLOCKED, "status " + code + ", which the specification declares a block");
         }
         if (signals.busy().contains(code)) {
-            return busy(code, headers, now, ", which the text says is busy");
+            return busy(code, headers, now, ", which the specification declares busy");
         }
         if (code >= 200 && code < 300 && acceptsOnlyJsonOrXml(accepts) && isHtml(contentType, firstBytes)) {
-            return Answer.of(Outcome.BLOCKED, "HTML to a request that accepts only JSON or XML");
+            return Answer.of(Outcome.BLOCKED, "HTML in response to a request that accepts only JSON or XML");
         }
         if (code >= 200 && code < 300 && code != 204 && code != 205 && size < signals.blockedUnderBytes()) {
-            return Answer.of(Outcome.BLOCKED, "an answer " + code + " smaller than the text says content is");
+            return Answer.of(Outcome.BLOCKED, "a " + code + " response smaller than the size"
+                    + " the specification declares for content");
         }
         return switch (code) {
             case 429, 503 -> busy(code, headers, now, "");

@@ -220,6 +220,36 @@ public final class Functions {
     }
 
     /**
+     * Sends the request of a request function, or of a feed's page, as a run sends it, and gives its answer. No step
+     * runs on it, and a {@code retry while} is not followed: an answer with the status it waits out is accepted and
+     * given as it is. The one answer is the caller's, which deletes its file.
+     *
+     * @param id        the id of a request function or a feed
+     * @param variables its variables: the parameters of the specification and its own, and a feed's paging value
+     * @return the answer
+     */
+    public Fetched fetch(String id, Map<String, Object> variables) {
+        control.check();
+        Request request = functions.get(id) instanceof Feed ? pages.get(id) : (Request) functions.get(id);
+        return sender.send(waitedOut(request), accepts.get(id), variables, null, false);
+    }
+
+    // a request that also accepts the status its retry while waits out, so that such an answer is given, not refused
+    private static Request waitedOut(Request request) {
+        if (request.retry() == null) {
+            return request;
+        }
+        int status = request.retry().status();
+        // a request without accept accepts a 200 only, which it keeps beside the status waited out
+        List<Accept> accept = new ArrayList<>(request.accept().isEmpty()
+                ? List.of(new Accept(List.of(new StatusRange(200, 200)), null)) : request.accept());
+        accept.add(new Accept(List.of(new StatusRange(status, status)), null));
+        return new Request(request.id(), request.parameters(), request.method(), request.url(), request.login(),
+                request.signer(), request.fetch(), request.headers(), request.body(), request.retry(), accept,
+                request.steps());
+    }
+
+    /**
      * Runs one page of a feed.
      *
      * @param feed      the feed
@@ -302,7 +332,7 @@ public final class Functions {
         }
         if (page == null) {
             // only a crawl and a walk read no page, and neither is a journey
-            throw new IllegalStateException("The journey " + function.id() + " ended on no page");
+            throw new IllegalStateException("The journey " + function.id() + " did not end on a page");
         }
         // a run that goes on after the hand-over: the job the hand-over left may have expired, which the first
         // request of the steps tells with a restart status; the journey then starts over, once
@@ -512,8 +542,8 @@ public final class Functions {
                 Object value = queries.value(query, frame.responseDocument(), frame.responseDocument(),
                         frame.variables());
                 if (value == null) {
-                    throw new RunFailedException(CARRY_MISSING + ": The feed '" + feed.id() + "' finds no value of"
-                            + " its carry " + carry.name() + " on the page its pass ends at");
+                    throw new RunFailedException(CARRY_MISSING + ": The feed '" + feed.id() + "' found no value for"
+                            + " its carry " + carry.name() + " on the last page of its pass");
                 }
                 if (ValueText.of(value).getBytes(StandardCharsets.UTF_8).length > MOST_CARRIED) {
                     throw new RunFailedException(CARRY_TOO_LONG + ": The carry " + carry.name() + " of the feed '"

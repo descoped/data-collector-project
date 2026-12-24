@@ -50,7 +50,7 @@ final class SlotPool {
      */
     Slot take(long deadline) throws IOException, InterruptedException {
         if (!free.tryAcquire(Math.max(0, deadline - System.nanoTime()), TimeUnit.NANOSECONDS)) {
-            throw new FetchFailedException("No slot of a browser was free within the time of the attempt");
+            throw new FetchFailedException("No browser slot was free within the attempt's timeout");
         }
         synchronized (this) {
             long now = System.nanoTime();
@@ -65,7 +65,7 @@ final class SlotPool {
             if (chosen == null) {
                 // a permit is a free slot of some endpoint: none free is a fault of the pool's count
                 free.release();
-                throw new IllegalStateException("The pool of the browser's slots lost count");
+                throw new IllegalStateException("The browser slot pool lost count");
             }
             chosen.used++;
             return new Slot(chosen);

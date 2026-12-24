@@ -53,7 +53,8 @@ public record Rest(Graph graph, String login) {
         try {
             return Graph.json(answer);
         } catch (WalkFailedException _) {
-            throw new WalkFailedException(Codes.NOT_JSON + ": SharePoint's REST API answered with what is not JSON");
+            throw new WalkFailedException(Codes.NOT_JSON + ": SharePoint's REST API returned a response that is not "
+                    + "JSON");
         }
     }
 
@@ -111,7 +112,8 @@ public record Rest(Graph graph, String login) {
      */
     public static WalkFailedException failed(String code, String what, Answer answer) {
         List<String> codes = errorCodes(answer);
-        return new WalkFailedException(code + ": SharePoint's REST API answered " + what + " with " + answer.status()
+        return new WalkFailedException(code + ": SharePoint's REST API responded to " + what + " with "
+                + answer.status()
                 + (codes.isEmpty() ? "" : " ") + String.join("/", codes));
     }
 }

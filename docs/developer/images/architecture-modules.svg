@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 360" role="img" aria-labelledby="am-title am-desc">
   <title id="am-title">The layers of dc's modules</title>
-  <desc id="am-desc">An arrow points to a module that a module requires. In the first column, dc's own modules: the server requires core, core requires dsl-model, and dsl-model requires the language, dsl, which stands on the JDK alone, and the plug-in API. In the second column, the plug-ins require the plug-in API alone. In the third column, the tests: the collectors and the integration tests use the test kit, the test kit requires core and the kit's base, and the kit's base and the simulators require the plug-in API, not core.</desc>
+  <desc id="am-desc">An arrow points to a module that a module requires. In the first column, dc's own modules: the server requires core, core requires dsl-model, and dsl-model requires the language, dsl, which depends only on the JDK, and the plug-in API. In the second column, the plug-ins require only the plug-in API. In the third column, the tests: the collectors and the integration tests use the test kit, the test kit requires core and the kit's base, and the kit's base and the simulators require the plug-in API, not core.</desc>
   <style>
     .bg { fill: #fbfbf8; }
     .box { fill: #f1f3f2; stroke: #74818a; stroke-width: 1.2; }
@@ -44,11 +44,11 @@
 
   <rect class="box" x="10" y="192" width="240" height="52" rx="6"/>
   <text class="title" x="130" y="214" text-anchor="middle">dsl-model</text>
-  <text x="130" y="233" text-anchor="middle">text to model and back</text>
+  <text x="130" y="233" text-anchor="middle">parses and prints the model</text>
 
   <rect class="box" x="10" y="272" width="150" height="52" rx="6"/>
   <text class="title" x="85" y="294" text-anchor="middle">dsl</text>
-  <text x="85" y="313" text-anchor="middle">the JDK alone</text>
+  <text x="85" y="313" text-anchor="middle">the JDK only</text>
 
   <rect class="api" x="180" y="272" width="270" height="52" rx="6"/>
   <text class="title" x="315" y="294" text-anchor="middle">api</text>
@@ -62,7 +62,7 @@
   <!-- column 2: the plug-ins -->
   <rect class="box" x="280" y="192" width="160" height="52" rx="6"/>
   <text class="title" x="360" y="214" text-anchor="middle">plugins/*</text>
-  <text x="360" y="233" text-anchor="middle">the API alone</text>
+  <text x="360" y="233" text-anchor="middle">the API only</text>
   <path class="edge" d="M360,244 V268" marker-end="url(#am-arrow)"/>
 
   <!-- column 3: the tests -->
@@ -72,7 +72,7 @@
 
   <rect class="box" x="470" y="112" width="240" height="52" rx="6"/>
   <text class="title" x="590" y="134" text-anchor="middle">testkit</text>
-  <text x="590" y="153" text-anchor="middle">runs texts with dc</text>
+  <text x="590" y="153" text-anchor="middle">runs specifications</text>
 
   <rect class="box" x="470" y="192" width="240" height="52" rx="6"/>
   <text class="title" x="590" y="214" text-anchor="middle">testkit-base, simulators/*</text>

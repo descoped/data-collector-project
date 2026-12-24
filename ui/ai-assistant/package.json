@@ -1,0 +1,27 @@
+{
+  "name": "dc-ai-assistant",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "license": "Apache-2.0",
+  "packageManager": "pnpm@12.28.0",
+  "engines": {
+    "node": ">=24.0.0"
+  },
+  "scripts": {
+    "sync-knowledge": "node scripts/sync-knowledge.mjs",
+    "dev": "pnpm run sync-knowledge && node --watch --experimental-strip-types src/main.ts",
+    "build": "pnpm run sync-knowledge && node -e \"import('node:fs').then(f=>f.rmSync('dist',{recursive:true,force:true}))\" && tsc -p tsconfig.build.json && node -e \"import('node:fs').then(f=>{f.mkdirSync('dist/generated',{recursive:true});f.copyFileSync('src/generated/knowledge.json','dist/generated/knowledge.json')})\"",
+    "start": "node dist/main.js",
+    "typecheck": "pnpm run sync-knowledge && tsc --noEmit",
+    "test": "pnpm run sync-knowledge && vitest run"
+  },
+  "dependencies": {
+    "@descoped/llm-client": "^0.4.0"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "typescript": "^6.0.3",
+    "vitest": "^5.1.2"
+  }
+}

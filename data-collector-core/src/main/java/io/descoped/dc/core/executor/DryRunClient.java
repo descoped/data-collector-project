@@ -99,7 +99,7 @@ final class DryRunClient implements Client {
 
     private static CompletableFuture<Response> refused() {
         return CompletableFuture.failedFuture(new IllegalStateException(
-                "A dry run sends no request: it has one answer, for the function's own request"));
+                "A dry run sends no request: it has one response, for the function's own request"));
     }
 
     private Headers headers() {

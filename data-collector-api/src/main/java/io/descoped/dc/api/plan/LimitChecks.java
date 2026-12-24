@@ -76,7 +76,7 @@ final class LimitChecks {
                 continue;
             }
             if (!Origin.isOrigin(text)) {
-                findings.error(ModelCheckCodes.LIMITS_NOT_AN_ORIGIN, null, field, what + " is for what is not an"
+                findings.error(ModelCheckCodes.LIMITS_NOT_AN_ORIGIN, null, field, what + " names a value that is not an"
                         + " origin: an origin is http:// or https://, a host and an optional port, with no path, query"
                         + " or fragment");
                 continue;
@@ -90,7 +90,7 @@ final class LimitChecks {
             Integer before = hosts.putIfAbsent(origin.host(), i);
             if (before != null) {
                 findings.error(ModelCheckCodes.LIMITS_DUPLICATE_HOST, null, field, what + " is for the host of the"
-                        + " limits for block " + (before + 1) + ": a host has one block of limits");
+                        + " limits for block " + (before + 1) + ": a host has one limits block");
             }
         }
     }
@@ -100,7 +100,7 @@ final class LimitChecks {
         if (limits.startWith() != null && limits.atOnce() != null && limits.startWith() > limits.atOnce()) {
             findings.error(ModelCheckCodes.LIMITS_START_ABOVE_CAP, null, field, what + " starts with "
                     + limits.startWith() + " at once, above its at most " + limits.atOnce() + " at once, which the"
-                    + " limiter never passes");
+                    + " limiter never exceeds");
         }
         Set<Integer> busy = new HashSet<>(limits.busyWhen());
         for (Integer status : limits.blockedWhen()) {
@@ -114,21 +114,21 @@ final class LimitChecks {
         for (Integer status : signals) {
             if (status >= 200 && status < 400) {
                 findings.error(ModelCheckCodes.LIMITS_SUCCESS_STATUS, null, field, what + " reads the status "
-                        + status + " as busy or blocked: an answer 2xx or 3xx is never a source's word on dc");
+                        + status + " as busy or blocked: a 2xx or 3xx response is never a busy or block signal");
             } else if (status == 401) {
                 findings.error(ModelCheckCodes.LIMITS_RESERVED_STATUS, null, field, what + " reads the status 401"
-                        + " as busy or blocked: a 401 is a login's to decide, which renews the login on it, and a 401"
+                        + " as busy or blocked: a 401 is handled by the login, which renews on it, and a 401"
                         + " after the renewal is a refusal");
             } else if (RESERVED.contains(status)) {
                 findings.error(ModelCheckCodes.LIMITS_RESERVED_STATUS, null, field, what + " reads the status "
-                        + status + " as busy or blocked: dc reads it as an answer, since what is asked for is not"
-                        + " there");
+                        + status + " as busy or blocked: dc treats it as a normal response, since the requested"
+                        + " resource is not there");
             }
         }
         for (Integer status : limits.busyWhen()) {
             if (BUILT_IN_BUSY.contains(status)) {
                 findings.error(ModelCheckCodes.LIMITS_BUILT_IN_BUSY, null, field, what + " has " + status + " in busy"
-                        + " when, which dc reads as busy already, as it does 429 and 503");
+                        + " when, which dc already treats as busy, as it does 429 and 503");
             }
         }
         budgets(limits, field, what, findings);
@@ -171,16 +171,16 @@ final class LimitChecks {
             String at = field + ".costs[" + i + "]";
             String which = what + ", in its cost line " + (i + 1) + ",";
             if (limits.budgets().isEmpty()) {
-                findings.error(ModelCheckCodes.LIMITS_COST_WITHOUT_BUDGET, null, at, which + " says a cost with no"
-                        + " budget to spend it of, which does nothing");
+                findings.error(ModelCheckCodes.LIMITS_COST_WITHOUT_BUDGET, null, at, which + " declares a cost with no"
+                        + " budget to charge it to, which does nothing");
             } else if (cost.units() > smallest) {
                 findings.error(ModelCheckCodes.LIMITS_COST_ABOVE_BUDGET, null, at, which + " costs " + cost.units()
                         + " units, above the " + smallest + " of the smallest budget: such a request could never"
                         + " start");
             }
             if (cost.path() != null && !isPath(cost.path())) {
-                findings.error(ModelCheckCodes.LIMITS_COST_PATH, null, at, which + " is for what is not a path: a"
-                        + " path starts with /, has no ? and has ** only at its end");
+                findings.error(ModelCheckCodes.LIMITS_COST_PATH, null, at, which + " names a value that is not a path:"
+                        + " a path starts with /, has no ? and has ** only at its end");
             }
             if (cost.reading() instanceof Cost.Told(Cost.HeaderNumber(String header))) {
                 secretHeader(HeaderRead.of(header), at, which, findings);

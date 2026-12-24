@@ -76,8 +76,7 @@ public final class JourneyChecks {
         if (!journey.id().equals(model.start())) {
             error(JourneyCodes.NOT_START, at, null, THE_JOURNEY + journey.id() + " is not the start of its"
                     + " specification: " + (journey.inBrowser() != null ? "a run opens one browser, at its start"
-                    : "what a journey by requests does is where a run starts from") + ", so a journey is its first"
-                    + " function");
+                    : "a run starts from what a journey by requests does") + ", so a journey is its first function");
         }
         switch (journey.walk()) {
             case InBrowser browser -> browser(journey, browser, at);
@@ -95,13 +94,13 @@ public final class JourneyChecks {
             String of = " of the request " + (i + 1) + " of the journey " + journey.id();
             if (wait != null && request.method() != Method.GET) {
                 error(JourneyCodes.WAIT_METHOD, until, null, "The wait for" + of + " sends a "
-                        + request.method().name().toLowerCase(Locale.ROOT) + " again: a request sent again does"
-                        + " again what it does, such as make a job, so only a get waits; make the job with its own"
+                        + request.method().name().toLowerCase(Locale.ROOT) + " again: a resent request repeats"
+                        + " its effect, such as creating a job, so only a get waits; create the job with its own"
                         + " request and wait on a get of it");
             }
             if (wait != null && wait.every().compareTo(wait.upTo()) > 0) {
                 error(JourneyCodes.WAIT_EVERY, until, "every", "The wait for" + of + " waits " + wait.every()
-                        + " between two sendings, longer than its longest wait " + wait.upTo() + ": the request would"
+                        + " between two sends, longer than its maximum wait " + wait.upTo() + ": the request would"
                         + " be sent once");
             }
             for (int j = 0; j < request.next().size(); j++) {
@@ -110,7 +109,7 @@ public final class JourneyChecks {
                     error(JourneyCodes.SECRET, at.part("requests").index(i).part("next").index(j), "query",
                             "The next " + next.name() + of + " reads a name that reads a secret, a setting or a"
                                     + " call: the values of a journey are kept with what it has done, so they read"
-                                    + " its answers only");
+                                    + " its responses only");
                 }
             }
         }

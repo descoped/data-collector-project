@@ -167,7 +167,7 @@ These come from the documents; each is stated, with its code, in the document na
 - **A secret is only ever `secret 'name'`.** Never write a password, token or key into a text; dc reads it with its
   secrets client into guarded memory and sends it only to the origins the operator bound that secret to
   (`data.collector.credentials.<name>.origins`). A run is refused when a secret is bound to no origin. The text's own
-  host names are what the operator binds ([Where credentials go](../../docs/language/api.md#where-credentials-go),
+  host names are what the operator binds ([Credential origins](../../docs/language/api.md#credential-origins),
   [Security](../../docs/user/security.md)).
 - `setting '...'` reads dc's configuration (`data.collector.settings.<name>`); use it for what differs between
   deployments (a tenant, a base URL), `parameter` for what a task gives (`PUT /tasks?name=value`).

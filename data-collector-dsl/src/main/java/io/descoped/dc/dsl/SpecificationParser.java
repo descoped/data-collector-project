@@ -46,7 +46,7 @@ public final class SpecificationParser {
 
     /**
      * Reads a text in a language: the built-in features and the features an application has besides them, such as
-     * its query languages, providers of functions and of signers, and fetchers. A feature the language does not have
+     * its query languages, function providers and of signers, and fetchers. A feature the language does not have
      * is read as the built-in language reads it.
      *
      * @param file     the name of the file the text comes from, which each diagnostic names

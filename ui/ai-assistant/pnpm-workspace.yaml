@@ -1,0 +1,3 @@
+# Descoped's own library, one exact version, released 2026-12-23. Remove this once it is a day old.
+minimumReleaseAgeExclude:
+  - '@descoped/llm-client@0.4.0'

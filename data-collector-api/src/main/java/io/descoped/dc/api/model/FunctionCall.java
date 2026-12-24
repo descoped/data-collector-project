@@ -38,7 +38,7 @@ public record FunctionCall(String provider, String function, List<FunctionArgume
         arguments = ModelCollections.list(arguments, "arguments");
         for (FunctionArgument argument : arguments) {
             if (argument instanceof Template template && template.hasPlaceholders()) {
-                throw new IllegalArgumentException("a text argument of a call is plain text: it holds no ${");
+                throw new IllegalArgumentException("a string argument of a call is a plain string: it contains no ${");
             }
         }
     }

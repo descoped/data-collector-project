@@ -76,7 +76,7 @@ public class BearerTokenAuthenticator implements Authenticator {
     protected byte[] tokenDigest(DynamicConfiguration configuration) {
         String name = configuration.find(SECRET_KEY).map(String::strip).filter(value -> !value.isEmpty())
                 .orElseThrow(() -> new IllegalStateException(SECRET_KEY + " is not set: every endpoint requires"
-                        + " authentication, by a token the secrets client reads"));
+                        + " authentication with a token the secrets client reads"));
         try (SecretManagerClient secrets = client(configuration); Secret token = read(secrets, name)) {
             return token.withSegment(segment -> {
                 MemorySegment value = withoutFinalLineBreak(segment);

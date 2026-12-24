@@ -64,7 +64,7 @@ public final class PluginCheck {
     public static List<String> assertLoads(String module) {
         ResolvedModule resolved = ModuleLayer.boot().configuration().findModule(module).orElse(null);
         if (resolved == null) {
-            return fail("The module " + module + " is no module of the test: a plug-in's tests run on the module"
+            return fail("The module " + module + " is not a module of the test: a plug-in's tests run on the module"
                     + " path, where its module is read from its classes or its jar");
         }
         URI location = resolved.reference().location().orElse(null);
@@ -74,7 +74,7 @@ public final class PluginCheck {
         List<String> beyond = beyondTheRuntime(resolved.reference().descriptor());
         if (!beyond.isEmpty()) {
             return fail("The server would refuse the plug-in: the module " + module + " requires " + beyond
-                    + ", which the Java runtime of dc's image does not promise; it holds of the JDK "
+                    + ", which the Java runtime of dc's image does not guarantee; of the JDK it contains "
                     + PluginLoader.JDK_MODULES.stream().sorted().toList());
         }
         try {
@@ -103,7 +103,7 @@ public final class PluginCheck {
                 .toList();
         if (found.size() != 1) {
             return fail("The module " + module + " provides " + found.size() + " " + service.getName()
-                    + ": it says what it provides with provides in its module-info, and the test runs on the module"
+                    + ": it declares what it provides with provides in its module-info, and the test runs on the module"
                     + " path");
         }
         return found.getFirst();
@@ -135,7 +135,7 @@ public final class PluginCheck {
         try {
             new Language(features);
         } catch (IllegalArgumentException e) {
-            throw new IllegalStateException("its features cannot stand beside dc's: " + e.getMessage());
+            throw new IllegalStateException("its features cannot be loaded alongside dc's: " + e.getMessage());
         }
         provided.forEach(FeatureDocument::json);
     }
@@ -144,8 +144,8 @@ public final class PluginCheck {
         Map<String, String> dc = FeatureDocuments.dcFeatures();
         String owner = dc.get(feature.name());
         if (owner != null && !owner.equals(provider.getClass().getName())) {
-            throw new IllegalStateException("the feature " + feature.use() + " has the name of a feature every server"
-                    + " of dc has, by " + owner);
+            throw new IllegalStateException("the feature " + feature.use() + " has the name of a built-in feature of"
+                    + " every dc server, by " + owner);
         }
         return feature;
     }

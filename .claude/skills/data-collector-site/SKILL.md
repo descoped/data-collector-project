@@ -33,7 +33,8 @@ These are the goals every page is judged by. They are read as intent, not word f
    not teaching examples. The real collectors are documented on their own, in the Collectors section.
 6. **The collection modes (api, crawl, journey, and connector) are key concepts** and come early, as one table.
 7. **Simple, concrete English.** No TED-talk tone. Factual, useful, and teaching. No long sections that list every
-   detail in prose.
+   detail in prose. And grounded (2026-12-23): the established technical term in a short sentence, never a roundabout
+   phrase in its place ([the terms](references/authoring.md#the-established-technical-term)).
 8. **Tables are readable.** The left column holds a short key that does not wrap.
 9. **No duplication.** Each fact has one home.
 10. **dc's full power is shown.** A reader must be able to see everything dc can do, with a link to where it is

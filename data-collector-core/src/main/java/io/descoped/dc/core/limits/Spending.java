@@ -43,7 +43,7 @@ import java.util.TreeMap;
  * time the source says the budget renews at frees, once it has come, every unit spent before it. A hold (a
  * {@code Retry-After} longer than a pause, on a host with a budget) stops every start until its time.
  * <p>
- * <b>Shared.</b> When instances of dc share a store of host state, each budget has an allotment: the units this
+ * <b>Shared.</b> When instances of dc share a host state store, each budget has an allotment: the units this
  * instance may spend until its lease on the host's units ends, granted at each renewal ({@link Allotments}). An
  * attempt then starts only when its allotment, less what was spent of it and what the attempts in flight hold, covers
  * its cost and its reserve as well; else it waits for a renewal ({@link Earliest#renewal()}). Each renewal reports what

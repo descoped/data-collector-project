@@ -40,7 +40,7 @@ public final class FetcherContext {
         this.timeout = Objects.requireNonNull(timeout, "timeout");
         this.userAgent = Objects.requireNonNull(userAgent, "userAgent");
         if (maxBodyBytes < 1) {
-            throw new IllegalArgumentException("the most bytes of a body is below 1");
+            throw new IllegalArgumentException("the maximum body size is below 1");
         }
         this.maxBodyBytes = maxBodyBytes;
         this.reachable = Objects.requireNonNull(reachable, "reachable");

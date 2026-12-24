@@ -44,7 +44,7 @@ class BodyLimitTest {
                 .values(Map.of(SpecificationBody.MAX_BODY_BYTES, String.valueOf(LIMIT)))
                 .build();
         NavigableMap<String, Controller> controllers = new TreeMap<>(Map.of(
-                "/specifications", new SpecificationController(configuration)));
+                "/specifications", new SpecificationController(configuration, null)));
         server = Undertow.builder()
                 .addHttpListener(0, "localhost")
                 .setHandler(new DispatchController(controllers))
@@ -65,7 +65,8 @@ class BodyLimitTest {
         HttpResponse<String> response = post(HttpRequest.BodyPublishers.ofString(body(LIMIT + 1)));
 
         assertEquals(413, response.statusCode(), response.body());
-        assertEquals("{\"message\":\"The body is larger than the server reads for a specification\"}", response.body());
+        assertEquals("{\"message\":\"The body is larger than the server accepts for a specification\"}",
+                response.body());
         assertFalse(response.body().contains(SECRET));
     }
 

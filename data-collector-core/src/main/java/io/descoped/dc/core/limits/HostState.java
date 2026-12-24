@@ -5,7 +5,7 @@ import java.util.List;
 
 /**
  * What the limiter holds for one host now, as the health and the metrics show it: no URL, no header, no body. A host
- * the limiter has no gate for but a store of host state keeps is shown as kept: its limit, ceiling and block, nothing
+ * the limiter has no gate for but a host state store keeps is shown as kept: its limit, ceiling and block, nothing
  * in flight, no run.
  *
  * @param host     the host, in lower case
@@ -89,7 +89,7 @@ public record HostState(String host, int limit, int inFlight, int waiting, Durat
     }
 
     /**
-     * How the budgets of a host are shared through a shared store of host state.
+     * How the budgets of a host are shared through a shared host state store.
      *
      * @param egress the egress of this instance ({@code data.collector.limits.egress}), or empty
      * @param read   whether the store was read for the host: {@code true} when it was and the answer is what it

@@ -24,7 +24,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * The feature of the language that a provider of the plug-in API gives: a query language, a provider of functions or
+ * The feature of the language that a provider of the plug-in API gives: a query language, a function provider or
  * of signers, a fetcher or a connector, as its tables, which the language's documents are written from
  * ({@code FeatureDocument}, {@code FeatureTables}, {@code TextMateGrammar} of data-collector-dsl). dc's engine makes the
  * features of the providers it installs with these, once it has checked them; a plug-in's tests write its documents
@@ -43,26 +43,26 @@ public final class ProvidedFeatures {
      */
     public static Feature of(QueryLanguage language) {
         List<DiagnosticCode> codes = new ArrayList<>();
-        codes.add(new DiagnosticCode("query.syntax", "A query the language does not read."));
-        codes.add(new DiagnosticCode("query.not-a-split", "The split of items or each that gives one value."));
+        codes.add(new DiagnosticCode("query.syntax", "A query the language cannot parse."));
+        codes.add(new DiagnosticCode("query.not-a-split", "A split of items or each that returns a single value."));
         if (language.readsInput()) {
-            codes.add(new DiagnosticCode("lower.input-missing", "A query with no query before it in a pipeline,"
-                    + " which it reads."));
+            codes.add(new DiagnosticCode("lower.input-missing", "A query that reads the output of a preceding query in "
+                    + "a pipeline and has none."));
         } else {
-            codes.add(new DiagnosticCode("query.template", "A ${ in the text of a query, which is never a"
-                    + " template."));
-            codes.add(new DiagnosticCode("lower.input-not-taken", "A query after another in a pipeline: it reads the"
-                    + " document at hand."));
+            codes.add(new DiagnosticCode("query.template", "A ${ in the source of a query: a query is never a "
+                    + "template."));
+            codes.add(new DiagnosticCode("lower.input-not-taken", "A query after another in a pipeline, in a language "
+                    + "that reads only the current document."));
         }
         if (language.takesBindings()) {
-            codes.add(new DiagnosticCode("query.binding-name", "A binding whose name the query cannot read as"
-                    + " $name."));
+            codes.add(new DiagnosticCode("query.binding-name", "A binding whose name the query cannot reference as "
+                    + "$name."));
             codes.add(new DiagnosticCode("query.binding-out-of-scope", "A binding on the split of an each, or on a"
                     + " query under it."));
             codes.add(new DiagnosticCode("model.duplicate-binding", "Two bindings of a query with the same name."));
         } else {
-            codes.add(new DiagnosticCode("lower.bindings-not-taken", "A binding on a query of the language, which"
-                    + " takes none."));
+            codes.add(new DiagnosticCode("lower.bindings-not-taken", "A binding on a query of a language that does not "
+                    + "support bindings."));
         }
         return Feature.queryLanguage(language.name(), version(language.version()), language.title(),
                 language.meaning(), new Feature.Queries(language.gives(), language.readsInput(),
@@ -70,7 +70,7 @@ public final class ProvidedFeatures {
     }
 
     /**
-     * The feature of a provider of functions.
+     * The feature of a function provider.
      *
      * @param provider the provider
      * @return the feature
@@ -80,7 +80,7 @@ public final class ProvidedFeatures {
     }
 
     /**
-     * The feature of a provider of functions, as it was read.
+     * The feature of a function provider, as it was read.
      *
      * @param name      its name
      * @param version   its version
@@ -93,14 +93,14 @@ public final class ProvidedFeatures {
         List<FeatureFunction> schema = new ArrayList<>();
         functions.forEach((function, provided) -> schema.add(function(function, provided)));
         List<DiagnosticCode> codes = List.of(
-                new DiagnosticCode("function.unknown", "A call of a function the provider does not give."),
-                new DiagnosticCode("function.arguments", "A call that gives another number of arguments than the"
-                        + " function takes."));
+                new DiagnosticCode("function.unknown", "A call of a function the provider does not declare."),
+                new DiagnosticCode("function.arguments", "A call with a number of arguments other than the function "
+                        + "takes."));
         return Feature.functions(name, version(version), meaning, schema, codes);
     }
 
     /**
-     * The feature of a provider of signers.
+     * The feature of a signer provider.
      *
      * @param provider the provider
      * @return the feature
@@ -110,7 +110,7 @@ public final class ProvidedFeatures {
     }
 
     /**
-     * The feature of a provider of signers, as it was read.
+     * The feature of a signer provider, as it was read.
      *
      * @param name    its name
      * @param version its version
@@ -123,9 +123,9 @@ public final class ProvidedFeatures {
         List<FeatureSigner> schema = new ArrayList<>();
         signers.forEach((signer, provided) -> schema.add(signer(signer, provided)));
         List<DiagnosticCode> codes = List.of(
-                new DiagnosticCode("signer.unknown", "A signed by that names a signer the provider does not give."),
-                new DiagnosticCode("signer.arguments", "A signed by that misses an argument of the signer, or gives"
-                        + " one it does not take."));
+                new DiagnosticCode("signer.unknown", "A signed by that names a signer the provider does not declare."),
+                new DiagnosticCode("signer.arguments", "A signed by that omits an argument of the signer, or passes "
+                        + "one the signer does not accept."));
         return Feature.signers(name, version(version), meaning, schema, codes);
     }
 
@@ -155,9 +155,9 @@ public final class ProvidedFeatures {
                     + " provider may take");
         }
         List<DiagnosticCode> codes = List.of(
-                new DiagnosticCode("fetch.options", "A fetch with that misses an option the fetcher requires, gives"
-                        + " one it does not take or a value of another type, or gives options the fetcher's own"
-                        + " check refuses."));
+                new DiagnosticCode("fetch.options", "A fetch with that omits an option the fetcher requires, passes "
+                        + "one it does not accept or a value of the wrong type, or passes options the fetcher's own "
+                        + "validation refuses."));
         return Feature.fetcher(name, version(version), meaning, options.stream()
                 .map(option -> new FeatureOption(option.name(), option.type().written(), option.meaning(),
                         option.required()))

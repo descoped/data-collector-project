@@ -323,7 +323,7 @@ final class ChromiumSession implements Session {
                     failedPage(state);
                     return;
                 }
-                pause(deadline, "The page of the journey did not load within the time of a step");
+                pause(deadline, "The page of the journey did not load within the step timeout");
             }
         });
     }
@@ -338,11 +338,11 @@ final class ChromiumSession implements Session {
                 if (!focused.isArray()) {
                     throw new FetchFailedException(switch (focused.asText()) {
                         case "none" -> "No element matches the selector of a type";
-                        case "not-field" -> "The element of a type is no field: an input, a text area or an editable"
+                        case "not-field" -> "The element of a type is not a field: an input, a text area or an editable"
                                 + " element";
                         case "not-editable" -> "The field of a type is disabled or read-only";
-                        case "not-focused" -> "The field of a type does not take the focus";
-                        default -> "The browser does not read the selector of a type";
+                        case "not-focused" -> "The field of a type cannot be focused";
+                        default -> "The browser cannot parse the selector of a type";
                     });
                 }
                 // the document is one typed into from here on, whatever follows
@@ -369,8 +369,8 @@ final class ChromiumSession implements Session {
                 throw new FetchFailedException(switch (at.asText()) {
                     case "none" -> "No element matches the selector of a click";
                     case "hidden" -> "The element of a click is not shown: it has no size";
-                    case "covered" -> "The element of a click is covered by another at its middle";
-                    default -> "The browser does not read the selector of a click";
+                    case "covered" -> "The element of a click is covered by another element at its center";
+                    default -> "The browser cannot parse the selector of a click";
                 });
             }
             double x = at.path(0).asDouble();
@@ -390,10 +390,10 @@ final class ChromiumSession implements Session {
                     // chosen, and the page told
                 }
                 case "none" -> throw new FetchFailedException("No element matches the selector of a choice");
-                case "not-select" -> throw new FetchFailedException("The element of a choice is no select");
-                case "no-option" -> throw new FetchFailedException("The select of a choice has no option of its"
+                case "not-select" -> throw new FetchFailedException("The element of a choice is not a select");
+                case "no-option" -> throw new FetchFailedException("The select of a choice has no option with its"
                         + " value");
-                default -> throw new FetchFailedException("The browser does not read the selector of a choice");
+                default -> throw new FetchFailedException("The browser cannot parse the selector of a choice");
             }
         });
     }
@@ -416,7 +416,7 @@ final class ChromiumSession implements Session {
                     return;
                 }
                 if (value != null && value.isTextual()) {
-                    throw new FetchFailedException("The browser does not read the selector of a wait");
+                    throw new FetchFailedException("The browser cannot parse the selector of a wait");
                 }
                 if (System.nanoTime() - deadline >= 0) {
                     return;
@@ -479,7 +479,7 @@ final class ChromiumSession implements Session {
             }
             byte[] html = read.path(1).asText("").getBytes(StandardCharsets.UTF_8);
             if (html.length > context.maxBodyBytes()) {
-                throw new BodyTooLargeException("The page of the journey is larger than the most of a body");
+                throw new BodyTooLargeException("The page of the journey is larger than the maximum body size");
             }
             Map<String, String> details = new LinkedHashMap<>();
             details.put("rendered", "true");
@@ -551,7 +551,7 @@ final class ChromiumSession implements Session {
     // a URL the session opens itself goes only where dc's guard lets it
     private static void guard(FetcherContext context, URI url) throws FetchFailedException {
         if (!url.isAbsolute() || !context.mayReach(url)) {
-            throw new FetchFailedException("dc's guard refuses the address of a page of the journey");
+            throw new FetchFailedException("dc's address guard refuses the address of a page of the journey");
         }
     }
 
@@ -577,7 +577,7 @@ final class ChromiumSession implements Session {
     }
 
     private static FetchFailedException caughtRedirect() {
-        return new FetchFailedException("A browser session that catches a login's redirect gives no page and no"
+        return new FetchFailedException("A browser session that catches a login's redirect returns no page and no"
                 + " cookies: the person's login is the issuer's");
     }
 
@@ -635,7 +635,7 @@ final class ChromiumSession implements Session {
         }
         int status = state.path(1).asInt(0);
         if (status >= 400) {
-            throw new FetchFailedException("A page of the journey answered " + status);
+            throw new FetchFailedException("A page of the journey returned " + status);
         }
     }
 

@@ -36,7 +36,7 @@ public record SecretText(Value value, Map<String, ?> names, Set<String> secrets)
         names = Collections.unmodifiableMap(new LinkedHashMap<>(Objects.requireNonNull(names, "names")));
         secrets = Set.copyOf(Objects.requireNonNull(secrets, "secrets"));
         if (secrets.isEmpty()) {
-            throw new IllegalArgumentException("a secret text reads a secret");
+            throw new IllegalArgumentException("a secret string must read a secret");
         }
     }
 

@@ -853,7 +853,7 @@ public class OAuthIssuer implements SimulatedSource, AutoCloseable {
         String uri = query.get("request_uri");
         Pushed asked = uri == null ? null : pushed.remove(uri);
         if (asked == null || !asked.clientId().equals(query.get("client_id"))) {
-            refusals.add("the request_uri is not one the issuer holds for the client");
+            refusals.add("the issuer has no such request_uri for the client");
             return Optional.empty();
         }
         String code = "code-" + madeCount.incrementAndGet();
@@ -1004,7 +1004,7 @@ public class OAuthIssuer implements SimulatedSource, AutoCloseable {
         }
         Issued issued = tokenOf(authorization).orElse(null);
         if (issued == null) {
-            return Optional.of("the token is not one the issuer gave");
+            return Optional.of("the issuer did not issue the token");
         }
         try {
             String jkt = proof(proof, method, url, issued.token(), null);
@@ -1329,7 +1329,7 @@ public class OAuthIssuer implements SimulatedSource, AutoCloseable {
             case REFRESH_TOKEN -> refresh(request, peer);
             case AUTHORIZATION_CODE -> code(request, peer, jkt);
             default -> throw new Refusal("unsupported_grant_type", "the grant_type " + grantType
-                    + " is not one the issuer takes");
+                    + " is not one the issuer supports");
         };
         Optional<Answer> refused = check(granted.client().id(), request.form());
         if (refused.isPresent()) {
@@ -1397,7 +1397,7 @@ public class OAuthIssuer implements SimulatedSource, AutoCloseable {
         String code = request.form("code");
         Coded coded = code == null ? null : codes.remove(code);
         if (coded == null) {
-            throw new Refusal(INVALID_GRANT, "the code is not one the issuer gave, or was used");
+            throw new Refusal(INVALID_GRANT, "the issuer did not issue the code, or it was used");
         }
         Pushed asked = coded.pushed();
         if (!asked.clientId().equals(client.id())) {
@@ -1489,7 +1489,7 @@ public class OAuthIssuer implements SimulatedSource, AutoCloseable {
         }
         if (JWSAlgorithm.Family.HMAC_SHA.contains(header.getAlgorithm())
                 || !ALGORITHMS.contains(header.getAlgorithm().getName())) {
-            throw new Refusal(INVALID_DPOP_PROOF, "the DPoP proof's alg is not taken");
+            throw new Refusal(INVALID_DPOP_PROOF, "the DPoP proof's alg is not accepted");
         }
         JWK jwk = header.getJWK();
         if (!(jwk instanceof AsymmetricJWK asymmetric) || jwk.isPrivate()) {
@@ -1587,7 +1587,7 @@ public class OAuthIssuer implements SimulatedSource, AutoCloseable {
         boolean basic = authorization != null && authorization.startsWith(BASIC);
         boolean posted = request.form("client_secret") != null;
         if (posted && !secretInForm) {
-            throw new Refusal(INVALID_REQUEST, "client_secret_post is not taken");
+            throw new Refusal(INVALID_REQUEST, "client_secret_post is not accepted");
         }
         boolean assertion = request.form("client_assertion") != null || request.form("client_assertion_type") != null;
         if ((basic ? 1 : 0) + (posted ? 1 : 0) + (assertion ? 1 : 0) > 1) {
@@ -1661,7 +1661,7 @@ public class OAuthIssuer implements SimulatedSource, AutoCloseable {
             throw new Refusal(INVALID_CLIENT, "no client authentication");
         }
         if (!request.tls()) {
-            throw new Refusal(INVALID_CLIENT, "tls_client_auth is taken only at the mTLS endpoint");
+            throw new Refusal(INVALID_CLIENT, "tls_client_auth is accepted only at the mTLS endpoint");
         }
         Client client = known(clientId);
         if (peer == null || client.certificate() == null || !peer.equals(client.certificate())) {
@@ -1694,7 +1694,7 @@ public class OAuthIssuer implements SimulatedSource, AutoCloseable {
         JWSHeader header = signed.getHeader();
         String alg = header.getAlgorithm().getName();
         if (JWSAlgorithm.Family.HMAC_SHA.contains(header.getAlgorithm()) || !algorithms.contains(alg)) {
-            throw new Refusal(error, "alg " + alg + " is not taken");
+            throw new Refusal(error, "alg " + alg + " is not accepted");
         }
         String type = requiredType;
         if (type != null && (header.getType() == null || !type.equals(header.getType().getType()))) {

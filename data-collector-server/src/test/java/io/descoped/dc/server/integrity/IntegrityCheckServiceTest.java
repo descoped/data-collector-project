@@ -78,7 +78,7 @@ class IntegrityCheckServiceTest {
         }
     }
 
-    // with a store of host state elsewhere (postgres), nothing makes the directory of the indexes before the first
+    // with a host state store elsewhere (postgres), nothing makes the directory of the indexes before the first
     // check: GET /check-integrity then answered 500, and GET /recovery 400
     @Test
     void thatThereIsNoJobBeforeTheDirectoryOfTheIndexesExists(@TempDir Path directory) throws Exception {

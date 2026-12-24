@@ -99,8 +99,8 @@ public final class CrawlFeature {
     private static final String SECRET = "crawl.secret";
     private static final String REGION_NOT_CSS = "crawl.region-not-css";
     private static final String VALUE = "value";
-    private static final String A_PREFIX = "a URL prefix, which the parameters fill in; one that starts with / is"
-            + " relative to the source's";
+    private static final String A_PREFIX = "a URL prefix; parameters are substituted, and a prefix that starts with / "
+            + "is relative to the source's URL";
 
     /**
      * The feature.
@@ -121,81 +121,82 @@ public final class CrawlFeature {
     private static Feature feature() {
         List<Word> words = List.of(
                 word(CRAWL, CoreFeature.SPECIFICATION, CoreFeature.FUNCTION_GROUP, 2)
-                        .follows(slot("name", "the id of the function"), slot(VALUE, "the URL of the crawl's first"
-                                + " entry, which the parameters fill in; one that starts with / is relative to the"
-                                + " source's"), opens(CRAWL))
-                        .means("A function that crawls a web site: it starts at its URL, takes the URLs of the"
-                                + " sitemaps it names and of the links it follows, fetches each document of its scope"
-                                + " once, and stores the kinds it keeps. It is the only function of its"
-                                + " specification.")
+                        .follows(slot("name", "the id of the function"), slot(VALUE, "the URL of the crawl's first "
+                                + "entry; parameters are substituted, and a URL that starts with / is relative to the "
+                                + "source's"), opens(CRAWL))
+                        .means("A function that crawls a web site: it starts at its URL, adds the URLs from the "
+                                + "sitemaps it names and from the links it follows, fetches each document in its scope "
+                                + "once, and stores the document kinds it keeps. It is the only function of its "
+                                + "specification.")
                         .codes("model.duplicate-function", "check.no-source", NOT_ALONE,
                                 OUT_OF_SCOPE, SECRET).build(),
                 word(WITHIN, CRAWL, "scope", 2).required()
-                        .follows(slot(VALUE, A_PREFIX), option(keyword(EXCEPT), repeat(slot(VALUE, "a prefix under"
-                                + " it that the scope leaves out"))))
-                        .means("A prefix of the scope: a URL is in the scope when its canonical form starts with the"
-                                + " canonical form of a within and with none of its excepts; a plain prefix, so"
-                                + " \"/docs/\" is a folder and \"/docs\" takes /docs-old too. dc fetches nothing outside"
-                                + " the scope.")
+                        .follows(slot(VALUE, A_PREFIX), option(keyword(EXCEPT), repeat(slot(VALUE, "a prefix under it "
+                                + "that the scope excludes"))))
+                        .means("A URL prefix of the scope: a URL is in scope when its canonical form starts with the "
+                                + "canonical form of a within and matches none of that within's excepts. The match is "
+                                + "a plain string prefix, so \"/docs/\" is a folder and \"/docs\" also matches "
+                                + "/docs-old. dc fetches nothing outside the scope.")
                         .codes("check.no-source", NOT_A_PREFIX, SECRET).build(),
                 word(SITEMAPS, CRAWL, URL_SOURCE, 3).once()
                         .follows(keyword("from"), repeat(choice(List.of(keyword(ROBOTS)), List.of(slot(VALUE,
-                                "the URL of a sitemap, which the parameters fill in; one that starts with / is"
-                                        + " relative to the source's")))))
-                        .means("The sitemaps whose entries the crawl takes, read in the order written: robots, the"
-                                + " Sitemap lines of the robots.txt of each origin of the scope, or a sitemap's URL."
-                                + " dc guesses no sitemap. A sitemap of an origin outside the scope is not read.")
+                                "the URL of a sitemap; parameters are substituted, and a URL that starts with / is "
+                                        + "relative to the source's")))))
+                        .means("The sitemaps whose entries the crawl adds, read in the order written: robots, which "
+                                + "means the Sitemap lines of the robots.txt of each origin in the scope, or a "
+                                + "sitemap's URL. dc does not guess sitemap URLs, and does not read a sitemap whose "
+                                + "origin is outside the scope.")
                         .codes("check.no-source", "model.duplicate-sitemap", OUT_OF_SCOPE, SECRET).build(),
                 word(FOLLOW, CRAWL, URL_SOURCE, 3).once()
-                        .follows(keyword("links"), option(keyword("in"), slot("query", "a css query whose matches"
-                                + " are the regions of a page where its links are read")), keyword("to"),
-                                keyword("depth"), slot("number", "the most links from the crawl's URL or a sitemap's"
-                                + " entry to a page, a whole number from 1"))
-                        .means("Follows the links of the HTML pages the crawl fetches: the a and area elements with"
-                                + " an href, as the HTML standard has them, each resolved against the page's base and"
-                                + " in canonical form; a link of a page at depth d is at depth d + 1, and is fetched"
-                                + " when it is in the scope, robots.txt allows it, it is not seen and its depth is at"
-                                + " most the one written. A link whose rel holds nofollow is not followed, nor any"
-                                + " link of a page whose robots meta or X-Robots-Tag says nofollow; a page that says"
-                                + " noindex is not stored. With in, only the links inside what the css query matches"
-                                + " are read.")
+                        .follows(keyword("links"), option(keyword("in"), slot("query", "a css query that selects the "
+                                + "regions of a page from which links are read")), keyword("to"),
+                                keyword("depth"), slot("number", "the maximum link depth from the crawl's URL or a "
+                                + "sitemap entry to a page, a whole number from 1"))
+                        .means("Follows the links of the HTML pages the crawl fetches: the a and area elements with an "
+                                + "href, as the HTML standard defines them, each resolved against the page's base URL "
+                                + "and canonicalized. A link on a page at depth d has depth d + 1, and is fetched when "
+                                + "it is in scope, robots.txt allows it, it has not been seen and its depth is at most "
+                                + "the written depth. dc does not follow a link whose rel contains nofollow, nor any "
+                                + "link of a page whose robots meta or X-Robots-Tag contains nofollow; it does not "
+                                + "store a page that declares noindex. With in, dc reads only the links inside the "
+                                + "elements the css query matches.")
                         .codes("model.out-of-range", REGION_NOT_CSS).build(),
                 word(KEEP, CRAWL, "kept", 4).once().byDefault("every kind")
-                        .follows(repeat(slot("name", "a kind of document: html, xml, json, text, other, pdf, docx,"
-                                + " xlsx, pptx, png, jpeg, gif, webp, gzip, zip or binary")))
-                        .means("The kinds of document the crawl stores, each told by its Content-Type, then by its"
-                                + " first bytes, never by its URL; a document of another kind is fetched and not"
-                                + " stored.")
+                        .follows(repeat(slot("name", "a document kind: html, xml, json, text, other, pdf, docx, xlsx, "
+                                + "pptx, png, jpeg, gif, webp, gzip, zip or binary")))
+                        .means("The document kinds the crawl stores. dc determines a document's kind from its "
+                                + "Content-Type, then from its first bytes, never from its URL; a document of another "
+                                + "kind is fetched but not stored.")
                         .codes(UNKNOWN_KIND, "model.duplicate-kind").build(),
-                word(PAGES, CRAWL, "bound", 5).once().byDefault("the most the operator sets")
-                        .follows(keyword("at"), keyword("most"), slot("number", "the most entries, a whole number from"
-                                + " 1"))
-                        .means("The most entries the crawl fetches; it ends when it has as many. Above the most the"
-                                + " operator sets, the run fails at its start.")
+                word(PAGES, CRAWL, "bound", 5).once().byDefault("the operator's maximum")
+                        .follows(keyword("at"), keyword("most"), slot("number", "the maximum number of entries, a "
+                                + "whole number from 1"))
+                        .means("The maximum number of entries the crawl fetches; the crawl ends when it reaches it. A "
+                                + "value above the operator's maximum fails the run at its start.")
                         .codes("model.out-of-range").build(),
-                word(REVISIT, CRAWL, "recrawls", 6).once().byDefault("every entry is asked")
-                        .follows(keyword("after"), slot("number", "the days, a whole number from 1"),
+                word(REVISIT, CRAWL, "recrawls", 6).once().byDefault("every entry is requested")
+                        .follows(keyword("after"), slot("number", "the number of days, a whole number from 1"),
                                 keyword("days"))
-                        .means("How long a recrawl, a run told an earlier crawl's topic to compare with, takes an"
-                                + " entry for unchanged without asking for it: one whose sitemap gives the lastmod it"
-                                + " gave then, and that was last asked for fewer than this many days before the"
-                                + " recrawl started. An entry without a lastmod is asked for all the same.")
+                        .means("How long a recrawl, a run that compares with an earlier crawl's topic, treats an entry "
+                                + "as unchanged without requesting it. This applies to an entry whose sitemap lists "
+                                + "the same lastmod as before and that was last requested fewer than this many days "
+                                + "before the recrawl started. An entry without a lastmod is always requested.")
                         .codes("model.out-of-range").build(),
                 word(ROBOTS, CRAWL, ROBOTS, 7)
                         .follows(keyword("allow"), slot(VALUE, A_PREFIX))
-                        .means("Overrides robots for a URL under the prefix, on a host the operator lists for it"
-                                + " (data.collector.crawl.robots-override-hosts): the URL is fetched although the"
-                                + " robots.txt of its origin disallows it, and a page's noindex and nofollow do not"
-                                + " hold. A prefix that is an origin's root bypasses that origin's robots.txt: one that"
-                                + " cannot be read does not fail the run, and the sitemaps the crawl names are read"
-                                + " whatever it says. It never lifts a crawl-delay of a robots.txt that can be read, or"
-                                + " a limit. For one's own services.")
+                        .means("Overrides robots rules for URLs under the prefix, on a host the operator lists for the "
+                                + "override (data.collector.crawl.robots-override-hosts): dc fetches the URL even "
+                                + "though the robots.txt of its origin disallows it, and ignores a page's noindex and "
+                                + "nofollow. A prefix that is an origin's root bypasses that origin's robots.txt: an "
+                                + "unreadable robots.txt does not fail the run, and dc reads the sitemaps the crawl "
+                                + "names regardless of its rules. The override never lifts a limit, or the crawl-delay "
+                                + "of a readable robots.txt. Use it for your own services.")
                         .codes("check.no-source", OUT_OF_SCOPE, NOT_A_PREFIX, SECRET)
                         .build());
         return new Feature(NAME, VERSION, Feature.Kind.DOMAIN, "Crawling a web site",
-                "Crawling a web site: a function that starts at a URL, the sitemaps it names and the links it follows,"
-                        + " keeps to a declared scope, obeys robots.txt, and stores the documents of the kinds it"
-                        + " keeps.",
+                "Web crawling: a function that starts at a URL, adds URLs from the sitemaps it names and the links it "
+                        + "follows, stays within a declared scope, obeys robots.txt, and stores the documents of the "
+                        + "kinds it keeps.",
                 List.of(ApiFeature.NAME), null, List.of(block()), List.of(), words, takes(), List.of(),
                 List.of(), List.of(), List.of(), codes());
     }
@@ -203,20 +204,22 @@ public final class CrawlFeature {
     // api's fetch in the block of a crawl: the fetcher of its HTML pages
     private static List<Feature.Taken> takes() {
         return List.of(new Feature.Taken(ApiFeature.NAME, ApiFeature.fetchWith(CRAWL, "fetcher", 1)
-                .means("The fetcher the crawl's HTML pages are fetched through, with its options, in place of http,"
-                        + " dc's own: each entry is asked first with a HEAD through http, and an answer of HTML, or a"
-                        + " 405 or 501, is fetched again through the fetcher, while any other answer is fetched"
-                        + " through http, as is robots.txt and every sitemap. The fetcher is given the entry's URL"
-                        + " and the headers dc adds, never the source's, and follows no redirect: dc follows each one"
-                        + " under the scope and robots.txt. A crawl through another fetcher has no login.")
+                .means("The fetcher for the crawl's HTML pages, with its options, used instead of http, dc's built-in "
+                        + "fetcher. dc first sends a HEAD through http for each entry. A response of HTML, a 405 or a "
+                        + "501 is fetched again through the named fetcher; every other response, robots.txt and every "
+                        + "sitemap are fetched through http. The fetcher receives the entry's URL and the headers dc "
+                        + "adds, never the source's headers, and follows no redirect: dc follows each redirect within "
+                        + "the scope and robots.txt. A crawl with another fetcher has no login.")
                 .codes("fetch.unknown", "fetch.credentials", "model.duplicate-argument").build()));
     }
 
     private static Block block() {
-        return new Block(CRAWL, "the crawl", "The login of a crawl, the fetcher of its HTML pages, its scope, where its"
-                + " URLs come from besides its own (its sitemaps, the links it follows, or both), the kinds it keeps,"
-                + " its bound, when a recrawl asks again, and where it overrides robots.txt.", List.of("the login", "the fetcher",
-                "the scope", "where URLs come from", "what is kept", "the bound", "recrawls", "robots"), URL_SOURCE,
+        return new Block(CRAWL, "the crawl", "The crawl's login, the fetcher of its HTML pages, its scope, its "
+                + "additional URL sources (its sitemaps, the links it follows, or both), the document kinds it keeps, "
+                + "its page limit, when a recrawl requests an entry again, and where it overrides "
+                + "robots.txt.", List.of("the login", "the fetcher",
+                "the scope", "the URL sources", "the kept kinds", "the page "
+                        + "limit", "recrawls", "robots"), URL_SOURCE,
                 List.of());
     }
 
@@ -224,26 +227,24 @@ public final class CrawlFeature {
         return List.of(
                 new DiagnosticCode("model.duplicate-function", "Two functions with the same id."),
                 new DiagnosticCode("model.duplicate-kind", "A kind written twice in keep."),
-                new DiagnosticCode("model.duplicate-sitemap", "A source written twice in sitemaps from: robots, or"
-                        + " a sitemap's URL written in full whose canonical form is that of one before it."),
+                new DiagnosticCode("model.duplicate-sitemap", "A source written twice in sitemaps from: robots, or a "
+                        + "sitemap URL written in full whose canonical form equals that of an earlier one."),
                 new DiagnosticCode("model.out-of-range", "A pages at most, a depth of follow links, or the days of a"
                         + " revisit after, below 1."),
                 new DiagnosticCode("check.no-source", "A URL or a prefix written with / first in a specification"
                         + " without a source."),
-                new DiagnosticCode(NOT_ALONE, "A crawl beside another function: a crawl is the only"
-                        + " function of its specification, but for a browser journey, its start, with no steps on"
-                        + " its page, that gives the crawl's login its session."),
+                new DiagnosticCode(NOT_ALONE, "A crawl with another function in the specification: a crawl is the only "
+                        + "function, except for a browser journey that is the start, has no steps on its page and "
+                        + "provides the session of the crawl's login."),
                 new DiagnosticCode(NOT_A_PREFIX, "A within, an except or a robots allow, written in full,"
                         + " that is not an absolute http or https URL with a host, without user information and"
                         + " without a fragment; or an except that does not start with its within."),
-                new DiagnosticCode(OUT_OF_SCOPE, "The crawl's URL, a sitemap's URL (its origin) or a"
-                        + " robots allow, written in full, outside the scope."),
-                new DiagnosticCode(REGION_NOT_CSS, "A follow links in whose query is not one query of css: the"
-                        + " regions of a page are read as HTML."),
-                new DiagnosticCode(UNKNOWN_KIND, "A kind in keep that is not a kind of document dc"
-                        + " tells."),
-                new DiagnosticCode(SECRET, "A value of a crawl that reads a secret, a setting or a call,"
-                        + " directly, through a parameter or through the source's URL: a crawl's URLs are written to"
-                        + " the stream."));
+                new DiagnosticCode(OUT_OF_SCOPE, "The crawl's URL, the origin of a sitemap's URL or a robots allow, "
+                        + "written in full, is outside the scope."),
+                new DiagnosticCode(REGION_NOT_CSS, "A follow links in whose query is not a single css query: the "
+                        + "regions of a page are parsed as HTML."),
+                new DiagnosticCode(UNKNOWN_KIND, "A kind in keep that is not a document kind dc detects."),
+                new DiagnosticCode(SECRET, "A crawl value that reads a secret, a setting or a call, directly, through "
+                        + "a parameter or through the source's URL: dc writes a crawl's URLs to the stream."));
     }
 }

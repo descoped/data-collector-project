@@ -310,7 +310,7 @@ public final class AddressGuard {
         Optional<String> reason;
         try {
             reason = Objects.requireNonNullElse(application.apply(URI.create(origin)),
-                    Optional.of("the application's check gave no answer"));
+                    Optional.of("the application's check returned no result"));
         } catch (RuntimeException e) {
             // fails closed; its message is not dc's to show
             reason = Optional.of("the application's check failed (" + e.getClass().getName() + ")");

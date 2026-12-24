@@ -15,7 +15,7 @@ import java.util.function.Function;
 
 /**
  * The providers of a service that are chosen by a name they give and made from configuration: the content stores and
- * the stores of host state. The providers are found as dc finds every provider ({@link Providers}): its own and those
+ * the host state stores. The providers are found as dc finds every provider ({@link Providers}): its own and those
  * of the installed plug-ins.
  * <p>
  * Every provider is made to read its name, so a provider whose constructor or {@code name()} fails stops the choice of
@@ -118,7 +118,7 @@ public final class NamedProviders {
                         + " cannot be loaded: it failed with " + failure.getClass().getName(), e);
             }
             providers.add(new Named<>(Objects.requireNonNull(given,
-                    () -> "The provider " + each.type().getName() + " of " + service.getName() + " gives no name"),
+                    () -> "The provider " + each.type().getName() + " of " + service.getName() + " returns no name"),
                     provider));
         }
         return providers;

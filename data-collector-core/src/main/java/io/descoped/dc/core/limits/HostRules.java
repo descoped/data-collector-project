@@ -43,7 +43,7 @@ public record HostRules(Caps caps, Integer startWith, Signals signals, List<Unit
         budgets = List.copyOf(budgets);
         costs = List.copyOf(costs);
         if (startWith != null && startWith < 1) {
-            throw new IllegalArgumentException("A host starts at 1 at once or more, not " + startWith);
+            throw new IllegalArgumentException("A host's initial concurrency limit is at least 1, not " + startWith);
         }
     }
 

@@ -48,7 +48,8 @@ public record Signer(String provider, String name, Map<String, FunctionArgument>
                 throw new IllegalArgumentException("the name of an argument of a signer is a name");
             }
             if (value instanceof Template template && template.hasPlaceholders()) {
-                throw new IllegalArgumentException("a text argument of a signer is plain text: it holds no ${");
+                throw new IllegalArgumentException("a string argument of a signer is a plain string: it contains no "
+                        + "${");
             }
         });
     }

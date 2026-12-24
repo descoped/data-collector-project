@@ -94,7 +94,7 @@ public record Ending(RunStatus status, Throwable failure) {
     public Ending assertFailed(String inMessage) {
         assertEquals(RunStatus.FAILED, status, () -> "the run fails: " + causes());
         assertTrue(causes().stream().anyMatch(cause -> cause.contains(inMessage)),
-                () -> "a message of the failure holds " + inMessage + ": " + causes());
+                () -> "a message of the failure contains " + inMessage + ": " + causes());
         return this;
     }
 }

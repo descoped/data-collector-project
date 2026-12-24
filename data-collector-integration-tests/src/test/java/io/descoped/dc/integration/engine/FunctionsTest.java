@@ -79,7 +79,7 @@ class FunctionsTest {
             PlanException failure = assertThrows(PlanException.class, () -> worker(source, "sign.hmac('x', 'y')"));
             assertEquals(List.of("function.arguments"),
                     failure.diagnostics().stream().map(Diagnostic::code).toList());
-            assertEquals("The call sign.hmac gives 2 arguments; the function takes 1",
+            assertEquals("The call sign.hmac passes 2 arguments; the function takes 1",
                     failure.diagnostics().getFirst().message());
             assertEquals(List.of(), source.requests());
         }

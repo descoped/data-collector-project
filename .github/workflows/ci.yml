@@ -38,6 +38,7 @@ on:
       - '.github/renovate.json'
       - '.gitignore'
       - 'site/**'
+      - 'ui/**'
   pull_request:
     branches: [master]
     # labeled: the label full-tests runs the full tier on the pull request
@@ -56,6 +57,7 @@ on:
       - '.github/renovate.json'
       - '.gitignore'
       - 'site/**'
+      - 'ui/**'
   # The full tier on master every night, at 02:17 UTC; no SNAPSHOTs and no SonarCloud
   schedule:
     - cron: '17 2 * * *'
@@ -227,7 +229,7 @@ jobs:
 
       - uses: ./.github/actions/restore-build
 
-      # PostgreSQL 18, for the store of host state postgres (data-collector-limits-postgres), whose tests skip without
+      # PostgreSQL 18, for the host state store postgres (data-collector-limits-postgres), whose tests skip without
       # DC_LIMITS_POSTGRES_HOST. The password is made for each run and is this job's throwaway database's, not a
       # secret.
       - name: PostgreSQL
@@ -614,7 +616,7 @@ jobs:
             check "$target" collectors/brreg/specs/enhetsregisteret-test-spec.dc 0 '/spec.dc: valid'
             check "$target" data-collector-server/src/test/resources/check/browser.dc 0 '/spec.dc: valid'
             check "$target" data-collector-server/src/test/resources/check/unknown-feature.dc 1 \
-              '/spec.dc: ERROR spec.unknown-feature (specification) (uses\[sign\]) at /spec.dc:2:15: The feature sign is not one dc has: *'
+              '/spec.dc: ERROR spec.unknown-feature (specification) (uses\[sign\]) at /spec.dc:2:15: The feature sign is not a feature dc has: *'
             check "$target" plugins/connector-sharepoint/specs/sharepoint.dc 0 '/spec.dc: valid'
             # the third command drafts from Graph's cut with the reader odata the image ships: the text alone on
             # standard output, its first line the draft's, and the status 0
@@ -718,7 +720,7 @@ jobs:
       - name: Stack
         run: |
           local=data-collector-server/local
-          mkdir -p "$local/secrets" "$local/conf" "$local/certs" "$local/rawdata"
+          mkdir -p "$local/secrets" "$local/conf" "$local/certs" "$local/rawdata" "$local/specifications"
           (umask 077 && openssl rand -hex 32 > "$local/secrets/bearer-token" && openssl rand 32 > "$local/secrets/content-key")
           stack=(docker compose --project-directory data-collector-server -f data-collector-server/compose.yaml
             -f data-collector-server/compose.postgres.yaml -f data-collector-server/compose.encrypted.yaml)

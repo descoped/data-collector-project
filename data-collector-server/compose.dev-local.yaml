@@ -1,0 +1,16 @@
+# Opt-in LOCAL DEVELOPMENT ONLY overlay (127.0.0.1:9995 only — NEVER use in production).
+#
+# Mounts the local compose bearer-token secret into the ui nginx container so nginx attaches
+# `Authorization: Bearer <token>` server-side for dc and ai-assistant. The browser skips the
+# Connect screen on http://127.0.0.1:9995/ui/ and never sees or stores the bearer token.
+#
+#   just up acme ui ai dev-local
+#   Open http://127.0.0.1:9995/ui/
+#   just down acme ui ai dev-local
+services:
+
+  ui:
+    secrets:
+      - bearer-token
+    volumes:
+      - ../ui/nginx.dev-local.sh:/docker-entrypoint.d/40-dev-local-auth.sh:ro

@@ -8,7 +8,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.List;
 
 /**
- * The reader {@code odata} passes the contract of a reader of API documents: it refuses a DOCTYPE, an entity, a
+ * The reader {@code odata} passes the contract of an API document reader: it refuses a DOCTYPE, an entity, a
  * document that is not well-formed and one of another version, without showing them, and reads an
  * {@code edmx:Reference} without fetching it.
  */

@@ -69,7 +69,7 @@ final class Logins {
         List<String> notes = new ArrayList<>();
         if (operations.stream().allMatch(operation -> operation.get().get(SECURITY) == null)
                 && document.root().get(SECURITY) == null && !required.isEmpty()) {
-            notes.add("The document requires no security scheme of an operation: the draft takes every scheme it"
+            notes.add("The document requires no security scheme of an operation: the draft uses every scheme it"
                     + " defines.");
         }
         Obj schemes = schemes(document);
@@ -84,8 +84,8 @@ final class Logins {
             }
         }
         if (!logins.isEmpty()) {
-            notes.add("The document does not say how long a token lives, nor whether a redirect leads to a host"
-                    + " that wants the credential.");
+            notes.add("The document does not specify the token lifetime, nor whether a redirect leads to a host"
+                    + " that requires the credential.");
         }
         return new Outlined(logins, notes);
     }
@@ -185,8 +185,8 @@ final class Logins {
             notes.add(SCHEME + name + ": its OpenID Connect URL is not an https issuer's discovery URL,"
                     + " so the draft has no issuer.");
         }
-        notes.add(SCHEME + name + " is OpenID Connect: the document does not say which grant a machine"
-                + " may use. The draft writes client credentials, which the issuer must allow its client.");
+        notes.add(SCHEME + name + " is OpenID Connect: the document does not specify which grant a machine"
+                + " may use. The draft writes client credentials, which the issuer must allow for its client.");
         return new LoginOption.ClientCredentials(name, issuer, null, scopes);
     }
 

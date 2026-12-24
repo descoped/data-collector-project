@@ -114,7 +114,7 @@ class ModelChecksTest {
         Login third = login("third", GRANT);
         Diagnostic ring = only(withLogins(List.of(first, second, third), page("/page", null, null), SOURCE));
         assertError(AuthCodes.CYCLE, StepAddress.login(GRANT), null, ring);
-        assertEquals("The logins grant, second, third use each other in a ring: a login may use another, never one"
+        assertEquals("The logins grant, second, third use each other in a cycle: a login may use another, never one"
                 + " that uses it", ring.message());
         assertError(AuthCodes.CYCLE, StepAddress.login(GRANT), null,
                 only(withLogins(List.of(login(GRANT, GRANT)), page("/page", null, null), SOURCE)));

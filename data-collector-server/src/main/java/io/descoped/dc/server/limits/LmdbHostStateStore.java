@@ -33,7 +33,7 @@ import java.util.function.UnaryOperator;
 import static org.lmdbjava.DbiFlags.MDB_CREATE;
 
 /**
- * The server's store of host state ({@code local}): one LMDB database {@code host-limits}, keyed by the host name in
+ * The server's host state store ({@code local}): one LMDB database {@code host-limits}, keyed by the host name in
  * UTF-8, each value the host's state in {@link HostStateForm}, and one database {@code host-leases} beside it, each value
  * the leases of the budget in the form of {@link HostStateForm#writeLeases}. It lives in an environment of its own,
  * {@code _host-limits} in the folder of the server's LMDB databases, beside the integrity check's
@@ -111,10 +111,10 @@ public final class LmdbHostStateStore implements HostStateStore {
     static IllegalStateException unreadable(LmdbNativeException e) {
         String failure = e.getClass().getName().substring(e.getClass().getPackageName().length() + 1)
                 .replace('$', '.');
-        return new IllegalStateException("The store of host state local cannot be opened: " + DIRECTORY + " under"
+        return new IllegalStateException("The host state store local cannot be opened: " + DIRECTORY + " under"
                 + " " + LmdbEnvironment.DIRECTORY_KEY + " is not a database it can read (" + failure + ")."
-                + " Remove that directory to start without what the host limiter learned and without the blocks in"
-                + " force", e);
+                + " Remove that directory to start without the host limiter's stored state and without its active"
+                + " blocks", e);
     }
 
     /**
@@ -370,7 +370,7 @@ public final class LmdbHostStateStore implements HostStateStore {
                     if (e.getCause() instanceof RuntimeException failure) {
                         throw failure;
                     }
-                    throw new IllegalStateException("The store of host state failed", e.getCause());
+                    throw new IllegalStateException("The host state store failed", e.getCause());
                 }
             }
         } finally {
@@ -383,7 +383,7 @@ public final class LmdbHostStateStore implements HostStateStore {
     private ByteBuffer key(String host) {
         byte[] bytes = host.getBytes(StandardCharsets.UTF_8);
         if (bytes.length == 0 || bytes.length > environment.maxKeySize()) {
-            throw new IllegalArgumentException("A host name of " + bytes.length + " bytes is not kept");
+            throw new IllegalArgumentException("A host name of " + bytes.length + " bytes is not stored");
         }
         return direct(bytes);
     }

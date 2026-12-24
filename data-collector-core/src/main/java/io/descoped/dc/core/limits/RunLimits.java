@@ -274,7 +274,7 @@ public final class RunLimits implements AutoCloseable {
             return true;
         }
         String host = pass.gate.host();
-        LOG.info("A failed attempt to {} is not tried again: the host's retry budget is spent, or it blocked dc",
+        LOG.info("A failed attempt to {} is not retried: the host's retry budget is spent, or it blocked dc",
                 host);
         events.retryRefused(host);
         return false;
@@ -305,13 +305,13 @@ public final class RunLimits implements AutoCloseable {
         }
         int left = open.get();
         if (left != 0) {
-            LOG.error("A run ended with {} places of the host limiter not given back", left);
+            LOG.error("A run ended with {} permits of the host limiter not released", left);
         }
         int out = own.get();
         if (out != 0) {
             // a wait the fetcher stopped that ended after its fetch: its pass gives back what it took when it closes
-            LOG.debug("A run ended with {} requests a fetcher made of its own still out; each gives back what it"
-                    + " took when it ends", out);
+            LOG.debug("A run ended with {} of a fetcher's own requests still in flight; each releases what it"
+                    + " acquired when it ends", out);
         }
         joined.forEach((host, gate) -> {
             List<Gate.Change> tell = new ArrayList<>(1);
@@ -346,7 +346,7 @@ public final class RunLimits implements AutoCloseable {
         for (Gate.Change change : changes) {
             switch (change) {
                 case Gate.Change.Limit(var from, var to, var why, var answer) -> {
-                    LOG.debug("The limit of {} is {} at once, was {}: {}", host, to, from, why);
+                    LOG.debug("The concurrency limit of {} is {}, was {}: {}", host, to, from, why);
                     // only what an answer of the host made is told: the caps of the runs are no word of the host
                     if (answer) {
                         events.limitChanged(host, from, to, why);

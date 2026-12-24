@@ -87,7 +87,7 @@ public final class QueryWriter {
     private static Name reference(Printing printing, Reference reference, Place place) {
         if (Tokens.isName(reference.name()) && !printing.isNameTerm(reference.name())) {
             printing.report(PrintCodes.NOT_A_NAME, place.address(), "name", "the name '" + reference.name()
-                    + "' is a term of a query, a boolean or a word that starts a statement in the text, never a name a"
+                    + "' is a term of a query, a boolean or a keyword that starts a statement, never a name a"
                     + " query reads alone");
             return Printing.STAND_IN_NAME;
         }
@@ -98,7 +98,7 @@ public final class QueryWriter {
         Name language;
         if (TERMS.contains(query.language())) {
             printing.report(PrintCodes.NOT_A_NAME, place.address(), LANGUAGE, "the query language '"
-                    + query.language() + "' is a term of a query in the text, never the name of a language");
+                    + query.language() + "' is a term of a query in a specification, never the name of a language");
             language = Printing.STAND_IN_NAME;
         } else {
             language = name(printing, query.language(), place, LANGUAGE, "the query language");

@@ -119,7 +119,7 @@ class OutcomesTest {
                 List.of(), false, signals, NOW);
         assertEquals(Outcome.BUSY_TOLD, busy.outcome());
         assertEquals(Optional.of(Duration.ofSeconds(3)), busy.retryAfter());
-        assertEquals("status 420, which the text says is busy with Retry-After", busy.why());
+        assertEquals("status 420, which the specification declares busy with Retry-After", busy.why());
         assertEquals(Outcome.BUSY, Outcomes.of(OptionalInt.of(420), Map.of(), null, JSON, 4096, List.of(), false,
                 signals, NOW).outcome(), "busy without a Retry-After");
         assertEquals(Outcome.OTHER, Outcomes.of(OptionalInt.of(420), Map.of(), null, JSON, 4096, List.of(), false,
@@ -127,13 +127,13 @@ class OutcomesTest {
         Answer blocked = Outcomes.of(OptionalInt.of(451), Map.of(), null, JSON, 4096, List.of(), false, signals,
                 NOW);
         assertEquals(Outcome.BLOCKED, blocked.outcome());
-        assertEquals("status 451, which the text says is a block", blocked.why());
+        assertEquals("status 451, which the specification declares a block", blocked.why());
         assertEquals(Outcome.BLOCKED, Outcomes.of(OptionalInt.of(429), Map.of("Retry-After", List.of("3")), null,
                 JSON, 4096, List.of(), false, signals, NOW).outcome(), "a text may read 429 as a block");
         Answer small = Outcomes.of(OptionalInt.of(200), Map.of(), "text/html", HTML, 2047, List.of(), false,
                 signals, NOW);
         assertEquals(Outcome.BLOCKED, small.outcome());
-        assertEquals("an answer 200 smaller than the text says content is", small.why());
+        assertEquals("a 200 response smaller than the size the specification declares for content", small.why());
         assertEquals(Outcome.OK, Outcomes.of(OptionalInt.of(200), Map.of(), "text/html", HTML, 2048, List.of(),
                 false, signals, NOW).outcome(), "an answer of the size is content");
         assertEquals(Outcome.OK, Outcomes.of(OptionalInt.of(404), Map.of(), "text/html", HTML, 10, List.of(), false,

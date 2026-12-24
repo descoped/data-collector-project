@@ -19,12 +19,12 @@ import java.util.stream.Stream;
 import static org.lmdbjava.DbiFlags.MDB_CREATE;
 
 /**
- * An LMDB environment in a directory of its own: a topic's index, or the store of host state.
+ * An LMDB environment in a directory of its own: a topic's index, or the host state store.
  */
 public class LmdbEnvironment implements AutoCloseable {
 
     /**
-     * The setting of the folder of the server's LMDB databases: the topics' indexes and the local store of host state.
+     * The setting of the folder of the server's LMDB databases: the topics' indexes and the local host state store.
      */
     public static final String DIRECTORY_KEY = "data.collector.lmdb.directory";
     /**
@@ -79,7 +79,7 @@ public class LmdbEnvironment implements AutoCloseable {
                                         String database) {
         if (!directory.startsWith("_") || directory.contains("/") || directory.contains("\\")
                 || directory.contains("..")) {
-            throw new IllegalArgumentException("Not a directory of its own under the indexes: " + directory);
+            throw new IllegalArgumentException("Not a separate directory under the indexes: " + directory);
         }
         return new LmdbEnvironment(location.resolve(directory), database, configuration);
     }

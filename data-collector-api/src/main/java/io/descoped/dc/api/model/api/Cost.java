@@ -32,7 +32,7 @@ public record Cost(int units, CostReading reading, String method, String path) {
             throw new IllegalArgumentException("units is below zero: " + units);
         }
         if (method != null && path == null) {
-            throw new IllegalArgumentException("a method goes with a path");
+            throw new IllegalArgumentException("a method requires a path");
         }
     }
 

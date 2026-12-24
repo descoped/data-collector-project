@@ -260,7 +260,7 @@ public final class DriveWalk {
                 return;
             }
             if (download.status() != 200) {
-                throw new WalkFailedException(Codes.REFUSED + ": a document of a file was answered with "
+                throw new WalkFailedException(Codes.REFUSED + ": the request for a document of a file returned "
                         + download.status());
             }
             if (download.size() > most) {

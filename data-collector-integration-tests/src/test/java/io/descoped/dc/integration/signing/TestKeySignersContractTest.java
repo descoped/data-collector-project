@@ -7,7 +7,7 @@ import io.descoped.dc.testkit.contract.SignerProviderContract;
 import java.util.Map;
 
 /*
- * The sample signer jws.sign holds to the contract of a provider of signers: it signs with the key it is given, and
+ * The sample signer jws.sign holds to the contract of a signer provider: it signs with the key it is given, and
  * shows neither the key nor its private key.
  */
 class TestKeySignersContractTest extends SignerProviderContract {

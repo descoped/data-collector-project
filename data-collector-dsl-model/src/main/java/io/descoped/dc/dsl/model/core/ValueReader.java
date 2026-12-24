@@ -61,8 +61,8 @@ public final class ValueReader {
                     // the lexer gives the text between two placeholders as one part, so an escaped '${' is never
                     // split over two parts
                     if (textPart.text().contains(PLACEHOLDER_START)) {
-                        reading.report(ModelCodes.ESCAPED_PLACEHOLDER, textPart.span(), "a string holds an escaped"
-                                + " '${', which a template cannot hold yet");
+                        reading.report(ModelCodes.ESCAPED_PLACEHOLDER, textPart.span(), "a string contains an escaped"
+                                + " '${', which a template cannot contain yet");
                         // the model is dropped once an error is reported; this only has to be a text a Template holds
                         text.append(textPart.text().replace("$", ""));
                     } else {
@@ -116,8 +116,8 @@ public final class ValueReader {
     // a text in quotes as an argument is plain text: a '${' in it would be a placeholder, which it cannot hold
     private static Template plainArgument(Reading reading, RawLiteral raw) {
         if (raw.text().contains(PLACEHOLDER_START)) {
-            reading.report(ModelCodes.NOT_PLAIN_TEXT, raw.span(), "a text argument of a call or a signer is plain"
-                    + " text and cannot hold a '${'");
+            reading.report(ModelCodes.NOT_PLAIN_TEXT, raw.span(), "a string argument of a call or a signer is a plain"
+                    + " string and cannot contain a '${'");
             return new Template(raw.text().replace("$", ""));
         }
         return new Template(raw.text());
@@ -137,7 +137,7 @@ public final class ValueReader {
                 case Placeholder placeholder -> {
                     if (!reported) {
                         reading.report(ModelCodes.NOT_PLAIN_TEXT, placeholder.span(), what
-                                + " is plain text and cannot hold a ${...}");
+                                + " is a plain string and cannot contain a ${...}");
                         reported = true;
                     }
                 }

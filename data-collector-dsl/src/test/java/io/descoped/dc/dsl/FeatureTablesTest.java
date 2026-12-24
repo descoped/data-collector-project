@@ -36,7 +36,7 @@ class FeatureTablesTest {
                 List.of(new FeatureOption("wait", "text", "When the page is taken.", false)), List.of());
         assertEquals(List.of("about", "words", "options", "codes"), FeatureTables.sections(browser));
         assertEquals("""
-                | Option | Type | Required | What it is |
+                | Option | Type | Required | Description |
                 |---|---|---|---|
                 | `wait` | text | no | When the page is taken. |
                 """, FeatureTables.section("options", browser, LANGUAGE));

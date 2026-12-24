@@ -106,7 +106,7 @@ class ValuesTest {
         EvaluationException failure = assertThrows(EvaluationException.class,
                 () -> values.fillPublic(header, names, "headers[Authorization]"));
 
-        assertEquals("The name nothing in headers[Authorization] is null: a null cannot be written into a text",
+        assertEquals("The name nothing in headers[Authorization] is null: a null cannot be written into a string",
                 failure.getMessage());
         assertFalse(failure.getMessage().contains(SECRET));
     }
@@ -135,7 +135,7 @@ class ValuesTest {
         Setting missing = new Setting("missing");
         EvaluationException failure = assertThrows(EvaluationException.class,
                 () -> values.fillPublic(missing, Map.of(), "parameters[base]"));
-        assertEquals("The setting 'missing' in parameters[base] is not set: a null cannot be written into a text",
+        assertEquals("The setting 'missing' in parameters[base] is not set: a null cannot be written into a string",
                 failure.getMessage());
         assertEquals(Map.of(), Values.settings(null));
     }
@@ -153,7 +153,7 @@ class ValuesTest {
     }
 
     // a function that throws fails with a message that names the function and the class of what it threw, never its
-    // message, and does not keep it as the cause; a call that gives nothing cannot be written into a text
+    // message, and does not keep it as the cause; a call that returns nothing cannot be written into a text
     @Test
     void thatAFunctionThatThrowsFailsWithoutItsMessage() {
         Values values = values();
@@ -166,7 +166,7 @@ class ValuesTest {
         Template givesNothing = new Template("/${sign.nothing()}");
         EvaluationException nothing = assertThrows(EvaluationException.class,
                 () -> values.fillPublic(givesNothing, Map.of(), FIELD));
-        assertEquals("The call sign.nothing in url gives nothing: a null cannot be written into a text",
+        assertEquals("The call sign.nothing in url returns nothing: a null cannot be written into a string",
                 nothing.getMessage());
     }
 
@@ -226,7 +226,7 @@ class ValuesTest {
             IllegalArgumentException failure = assertThrows(IllegalArgumentException.class, () -> Values.add(value, 1));
             assertEquals("a whole number is added to a value that is not a whole number", failure.getMessage());
         }
-        assertEquals("the sum is larger than a whole number holds",
+        assertEquals("the sum is larger than a whole number can represent",
                 assertThrows(IllegalArgumentException.class, () -> Values.add(Long.MAX_VALUE, 1)).getMessage());
     }
 
@@ -235,7 +235,7 @@ class ValuesTest {
     void thatTheProvidersAreChecked() {
         FunctionProvider sign = provider("sign", Map.of("hmac", arguments -> "x"));
         List<FunctionProvider> twice = List.of(sign, sign);
-        assertEquals("Two function providers give the name 'sign'", assertThrows(IllegalStateException.class,
+        assertEquals("Two function providers use the name 'sign'", assertThrows(IllegalStateException.class,
                 () -> FunctionProviders.of(twice)).getMessage());
         List<FunctionProvider> notAName = List.of(provider("a.b", Map.of()));
         assertThrows(IllegalStateException.class, () -> FunctionProviders.of(notAName));
@@ -246,7 +246,7 @@ class ValuesTest {
             List<FunctionProvider> named = List.of(provider(taken, Map.of()));
             IllegalStateException refused = assertThrows(IllegalStateException.class,
                     () -> FunctionProviders.of(named), taken);
-            assertTrue(refused.getMessage().contains("is a word of the language"), refused.getMessage());
+            assertTrue(refused.getMessage().contains("is a keyword of the language"), refused.getMessage());
         }
 
         FunctionProviders providers = functions();

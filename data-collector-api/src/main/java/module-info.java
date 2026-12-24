@@ -1,7 +1,7 @@
 /**
  * The plug-in API of the Data Collector: the service interfaces a plug-in implements (processors, functions, signers of
- * requests, fetchers, connectors with their words, query languages, content stores, stores of host state, engine observers, health resources,
- * readers of API documents) and
+ * requests, fetchers, connectors with their words, query languages, content stores, host state stores, engine observers, health resources,
+ * API document readers) and
  * the plain values they take and give, among them the model of a specification and the checks of a model with their
  * diagnostics ({@code plan}). Each of these packages is stable:
  * from the first SDK release a minor version only adds to it. No type of another library is in an exported signature, so a plug-in needs this module

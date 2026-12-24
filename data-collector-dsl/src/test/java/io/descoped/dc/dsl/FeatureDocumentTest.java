@@ -55,14 +55,14 @@ class FeatureDocumentTest {
                       "group": "query language",
                       "order": 0,
                       "follows": [
-                        {"slot": "raw", "role": "the text of the lines query"},
+                        {"slot": "raw", "role": "the lines query"},
                         {
                           "option": [
                             {"keyword": "with"},
                             {"sign": "{"},
                             {
                               "repeat": [
-                                {"slot": "binding", "role": "a value of the run the query reads as $name"}
+                                {"slot": "binding", "role": "a run variable the query reads as $name"}
                               ],
                               "separator": ","
                             },
@@ -120,10 +120,10 @@ class FeatureDocumentTest {
         assertEquals("""
                 | | |
                 |---|---|
-                | Reads | the document at hand: the response, an item or the element of an each |
-                | Gives | Text \\| more, \\*a\\* &lt;b>. |
+                | Input | the current document: the response, an item or an element of an each |
+                | Result | Text \\| more, \\*a\\* &lt;b>. |
                 | Bindings | yes: `with { name }`, read as `$name` |
-                | Splits | no: it gives one value |
+                | Splits | no: it returns one value |
                 """, FeatureTables.section("queries", LANGUAGE, BuiltIn.LANGUAGE));
         assertEquals("""
                 | | |

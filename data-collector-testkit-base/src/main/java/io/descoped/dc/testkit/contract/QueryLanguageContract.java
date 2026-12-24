@@ -239,24 +239,24 @@ public abstract class QueryLanguageContract {
         QueryLanguage language = language();
         String name = language.name();
         assertNotNull(name, "a name");
-        assertTrue(NAME.matcher(name).matches(), () -> "the name is a name of the text: " + name);
+        assertTrue(NAME.matcher(name).matches(), () -> "the name is valid in a specification: " + name);
         assertFalse(TERMS.contains(name), () -> "the name is a term of a query: " + name);
         assertEquals(name, language.name(), "the name is the same each time");
         assertNotNull(language.version(), "a version");
         assertEquals(language.version(), language.version(), "the version is the same each time");
         assertFalse(blank(language.meaning()), "a meaning");
-        assertFalse(blank(language.gives()), "what it gives");
+        assertFalse(blank(language.gives()), "what it returns");
         assertFalse(blank(language.title()), "a title");
         assertTrue(language.contentType() != null && MEDIA_TYPE.matcher(language.contentType()).matches(),
                 () -> "the content type of its items is a media type: " + language.contentType());
         assertTrue(language.accept() != null && MEDIA_RANGES.matcher(language.accept()).matches(),
                 () -> "its Accept is a list of media ranges: " + language.accept());
         assertEquals(language.accept(), language.accept(), "the Accept is the same each time");
-        assertEquals(split().isPresent(), language.splits(), "a language that splits gives a query that splits");
+        assertEquals(split().isPresent(), language.splits(), "a language that splits returns a query that splits");
         assertEquals(bound().isPresent(), language.takesBindings(),
-                "a language that takes bindings gives a query that reads one");
+                "a language that takes bindings returns a query that reads one");
         split().ifPresent(split -> assertTrue(language.compile(split.query()).splits(),
-                "the query that splits says it splits"));
+                "the query that splits reports that it splits"));
         if (!language.splits()) {
             assertFalse(language.compile(value().query()).splits(), "no query of a language that splits nothing splits");
         }
@@ -288,7 +288,8 @@ public abstract class QueryLanguageContract {
                 assertTrue(language.serialize(item).length > 0, "an item is written as bytes");
             }
             assertEquals(serialized(language, items), serialized(language,
-                    splitting.split(read(language, document(secret)), List.of())), "a split again gives the same items");
+                    splitting.split(read(language, document(secret)), List.of())), "a second split returns the same "
+                            + "items");
         }
     }
 
@@ -355,12 +356,12 @@ public abstract class QueryLanguageContract {
         QueryLanguage language = language();
         String text = error.text();
         QuerySyntaxException thrown = assertThrows(QuerySyntaxException.class, () -> language.compile(text));
-        assertFalse(blank(thrown.problem()), "the problem is said");
-        assertEquals(error.range(), thrown.range(), "the place of the problem");
+        assertFalse(blank(thrown.problem()), "the problem is reported");
+        assertEquals(error.range(), thrown.range(), "the location of the problem");
         if (thrown.range() != null) {
             QuerySyntaxException.Range range = thrown.range();
             assertTrue(range.start() >= 0 && range.start() <= range.end() && range.end() <= error.text().length(),
-                    () -> "the place is within the text: " + range);
+                    () -> "the location is within the query: " + range);
         }
     }
 
@@ -423,7 +424,7 @@ public abstract class QueryLanguageContract {
             Object document = read(language, bytes);
             language.compile(text).value(document, List.of());
         } catch (RuntimeException e) {
-            fail("a language that says it does not fail failed with " + e.getClass().getName(), e);
+            fail("a language that declares it does not fail failed with " + e.getClass().getName(), e);
         }
     }
 

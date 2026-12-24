@@ -45,7 +45,7 @@ import java.util.Optional;
  */
 public final class ValueWriter {
 
-    private static final String LINE_BREAK = " holds a line break, which no raw literal of the language can hold";
+    private static final String LINE_BREAK = " contains a line break, which no raw literal of the language can contain";
 
     private ValueWriter() {
     }
@@ -171,7 +171,7 @@ public final class ValueWriter {
                                      String what) {
         if (reference.name().equals("true") || reference.name().equals("false")) {
             printing.report(PrintCodes.NOT_A_NAME, address, field, "the name '" + reference.name() + "' of an"
-                    + " argument of " + what + " is a boolean in the text");
+                    + " argument of " + what + " is a boolean in a specification");
             return Printing.STAND_IN_NAME;
         }
         return printing.name(reference.name(), address, field, "an argument of the call in " + what);
@@ -200,7 +200,7 @@ public final class ValueWriter {
         }
         if (add == Long.MIN_VALUE) {
             printing.report(PrintCodes.OUT_OF_RANGE, at, "add", "the whole number the next adds is smaller than the"
-                    + " text writes after '-'");
+                    + " language allows after '-'");
             return null;
         }
         return new Offset(Printing.NO_SPAN, add < 0, Printing.integer(Math.abs(add)));

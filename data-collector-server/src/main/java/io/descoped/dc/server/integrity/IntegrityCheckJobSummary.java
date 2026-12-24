@@ -187,7 +187,7 @@ public class IntegrityCheckJobSummary {
         @JsonProperty
         public String started;
         /**
-         * When the check ended.
+         * When the check ended, or {@code null} while it runs.
          */
         @JsonProperty
         public String ended;
@@ -255,7 +255,7 @@ public class IntegrityCheckJobSummary {
          * @param running             whether the check runs
          * @param failed              whether it ended without checking the topic to its last message
          * @param started             when it started, in epoch milliseconds
-         * @param ended               when it ended, in epoch milliseconds
+         * @param ended               when it ended, in epoch milliseconds, or 0 when it has not
          * @param firstPosition       the first position
          * @param lastPosition        the last position
          * @param currentPosition     the position being checked
@@ -271,7 +271,7 @@ public class IntegrityCheckJobSummary {
             this.topic = topic;
             this.status = running ? "RUNNING" : failed ? "FAILED" : "CLOSED";
             this.started = Instant.ofEpochMilli(started).toString();
-            this.ended = Instant.ofEpochMilli(ended).toString();
+            this.ended = ended == 0 ? null : Instant.ofEpochMilli(ended).toString();
             long ran = (running ? System.currentTimeMillis() : ended) - started;
             this.since = duration(ran);
             this.firstPosition = firstPosition;

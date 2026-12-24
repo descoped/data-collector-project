@@ -93,7 +93,7 @@ public final class Ask {
         Objects.requireNonNull(body, "body");
         Objects.requireNonNull(contentType, "contentType");
         if (contentType.isBlank() || hasControl(contentType)) {
-            throw new IllegalArgumentException("The content type of an ask is blank, or holds a control character");
+            throw new IllegalArgumentException("The content type of an ask is blank, or contains a control character");
         }
         return new Ask(POST, url(url), Map.of(), body.clone(), contentType, null);
     }
@@ -113,13 +113,13 @@ public final class Ask {
         Objects.requireNonNull(name, "name");
         Objects.requireNonNull(value, "value");
         if (name.isEmpty() || !name.chars().allMatch(Ask::isTokenChar)) {
-            throw new IllegalArgumentException("The name of a header of an ask is not an HTTP token");
+            throw new IllegalArgumentException("A header name of an ask is not an HTTP token");
         }
         if (name.equalsIgnoreCase("Content-Type")) {
-            throw new IllegalArgumentException("The Content-Type of an ask is the one Ask.post gives with the body");
+            throw new IllegalArgumentException("The Content-Type of an ask is set by Ask.post with the body");
         }
         if (hasControl(value)) {
-            throw new IllegalArgumentException("The value of the header " + name + " of an ask holds a control"
+            throw new IllegalArgumentException("The value of the header " + name + " of an ask contains a control"
                     + " character");
         }
         Map<String, List<String>> more = new LinkedHashMap<>();
@@ -253,7 +253,8 @@ public final class Ask {
     private static String url(String url) {
         Objects.requireNonNull(url, "url");
         if (url.isBlank() || url.chars().anyMatch(c -> c <= ' ' || c == 0x7f)) {
-            throw new IllegalArgumentException("The URL of an ask is blank, or holds a space or a control character");
+            throw new IllegalArgumentException("The URL of an ask is blank, or contains a space or a control "
+                    + "character");
         }
         return url;
     }

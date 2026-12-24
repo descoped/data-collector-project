@@ -97,7 +97,7 @@ public final class FunctionProviders {
             Map<String, ProvidedFunction> copy = new LinkedHashMap<>();
             (functions == null ? Map.<String, ProvidedFunction>of() : functions).forEach((function, code) -> {
                 if (!Template.isName(function) || code == null) {
-                    throw new IllegalStateException("The function provider '" + name + "' gives a function whose"
+                    throw new IllegalStateException("The function provider '" + name + "' returns a function whose"
                             + " name is not a name, or no function: " + (function == null ? "none" : "'" + function
                             + "'"));
                 }

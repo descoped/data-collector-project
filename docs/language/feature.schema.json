@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "A feature of dc's specification language",
-  "description": "The document of one version of one feature of the language: the core, a domain such as api, a query language, a provider of functions, a provider of signers or a fetcher. dc writes it from the tables its parser reads; a tool reads it to complete the next word, show what a word means and check a text as it is typed.",
+  "description": "The document of one version of one feature of the language: the core, a domain such as api, a query language, a function provider, a signer provider or a fetcher. dc writes it from the tables its parser reads; a tool reads it to complete the next word, show what a word means and check a text as it is typed.",
   "type": "object",
   "additionalProperties": false,
   "required": ["feature", "version", "kind", "title", "meaning", "blocks", "slots", "words", "reserved", "codes"],
@@ -66,12 +66,12 @@
       "$ref": "#/$defs/queries"
     },
     "functions": {
-      "description": "For a provider of functions only: the functions it gives.",
+      "description": "For a function provider only: the functions it gives.",
       "type": "array",
       "items": {"$ref": "#/$defs/function"}
     },
     "signers": {
-      "description": "For a provider of signers only: the signers it gives.",
+      "description": "For a signer provider only: the signers it gives.",
       "type": "array",
       "items": {"$ref": "#/$defs/signer"}
     },
@@ -201,7 +201,7 @@
       "properties": {
         "word": {"$ref": "#/$defs/name"},
         "in": {
-          "description": "The block it starts a line of, or query for a term of a query, or value for the name of a provider of functions, or signer for the name of a provider of signers after signed by, or fetcher for the name of a fetcher after fetch with.",
+          "description": "The block it starts a line of, or query for a term of a query, or value for the name of a function provider, or signer for the name of a signer provider after signed by, or fetcher for the name of a fetcher after fetch with.",
           "$ref": "#/$defs/name"
         },
         "group": {

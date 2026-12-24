@@ -29,7 +29,7 @@ import java.util.function.Supplier;
  *     <li><b>In one server.</b> A run holds the names of its refresh tokens for as long as it runs ({@link #hold}); a
  *     run whose refresh token another run of the registry holds is refused before it sends anything. The server's
  *     tasks share one registry, so a task is refused while another of its tasks uses the refresh token.</li>
- *     <li><b>Across instances.</b> When the registry's store of host state is shared, each renewal takes a lock in it
+ *     <li><b>Across instances.</b> When the registry's host state store is shared, each renewal takes a lock in it
  *     ({@link #renewal}) before it reads the refresh token, and gives it back once the rotated one is written: a record
  *     of its own, under a key of its own, never the budget key of a host. The key is {@value #KEY_PREFIX} and the
  *     SHA-256 of the refresh token's name (base64url), so the store holds neither the name nor anything of the token;
@@ -64,7 +64,7 @@ public final class Renewals {
     public static final Duration WAIT = Duration.ofMinutes(3);
 
     /**
-     * The beginning of the key of a lock in the store of host state: a space, which no host name and no egress has.
+     * The beginning of the key of a lock in the host state store: a space, which no host name and no egress has.
      */
     static final String KEY_PREFIX = "refresh-token ";
 
@@ -160,8 +160,8 @@ public final class Renewals {
             try {
                 kept = on.update(key, budget -> take(budget, now));
             } catch (RuntimeException e) {
-                throw new IllegalStateException("The renewal of the refresh token '" + name + "' cannot take its lock"
-                        + " in the store of host state " + on.name() + ": " + e.getClass().getSimpleName());
+                throw new IllegalStateException("The renewal of the refresh token '" + name + "' cannot acquire its"
+                        + " lock in the host state store " + on.name() + ": " + e.getClass().getSimpleName());
             }
             Lease mine = kept.lease(instance).filter(lease -> lease.liveAt(now)).orElse(null);
             if (mine != null) {
@@ -171,7 +171,7 @@ public final class Renewals {
             }
             if (System.nanoTime() - deadline > 0) {
                 throw new IllegalStateException("The renewal of the refresh token '" + name + "' waited "
-                        + WAIT.toMinutes() + " minutes for another instance of dc that renews it");
+                        + WAIT.toMinutes() + " minutes for another dc instance that renews it");
             }
             pause();
         }
@@ -269,7 +269,7 @@ public final class Renewals {
             Instant end = until.get();
             if (end == null || !Instant.now().isBefore(end)) {
                 throw new IllegalStateException("The renewal of the refresh token '" + name + "' lost its lock in the"
-                        + " store of host state: it could not be renewed, or another instance of dc took it, so the"
+                        + " host state store: it could not be renewed, or another dc instance took it, so the"
                         + " renewal stops before it sends again");
             }
         }
@@ -286,14 +286,14 @@ public final class Renewals {
                 on.update(key, budget -> new Budget(null, budget.leases().stream()
                         .filter(lease -> !lease.instance().equals(instance)).toList()));
             } catch (RuntimeException e) {
-                LOG.warn("The lock of the renewal of the refresh token '{}' was not given back: it ends after {} ({})",
+                LOG.warn("The lock of the renewal of the refresh token '{}' was not released: it expires after {} ({})",
                         name, hold, e.getClass().getSimpleName());
             }
         }
     }
 
     /**
-     * The key of the lock of a refresh token in the store of host state.
+     * The key of the lock of a refresh token in the host state store.
      *
      * @param name the name of the refresh token's secret
      * @return the key

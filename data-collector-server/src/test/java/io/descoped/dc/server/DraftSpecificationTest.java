@@ -127,7 +127,7 @@ class DraftSpecificationTest {
         Run run = draft(document("something else"), "--resource", "/things");
 
         assertEquals(CheckSpecifications.WRONG_CALL, run.status(), run::toString);
-        assertTrue(run.err().contains("no reader knows the document"), run::err);
+        assertTrue(run.err().contains("no API document reader recognizes the document"), run::err);
     }
 
     // the readers dc has are the plug-ins the image ships, which are runtime dependencies of this module

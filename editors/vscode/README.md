@@ -7,8 +7,8 @@ It colours with the TextMate grammar of the language, [`dc.tmLanguage.json`](../
 which is written from the same tables as the language's documents, so a word a feature adds is coloured as the others
 are. The extension adds the grammars of the plug-ins this repository ships that have words of their own (the query
 language `css`, the fetcher `browser` and the connector `sharepoint`), each injected into the language's grammar. The
-grammars are the same files the documentation site colours its examples with ([The grammar of the
-colours](../../docs/language/README.md#the-grammar-of-the-colours)).
+grammars are the same files the documentation site colours its examples with ([Syntax
+highlighting](../../docs/language/README.md#syntax-highlighting)).
 
 It also sets `//` as the comment of a line, the brackets `{ }` and `( )`, and the quotes `"` and `'` that close by
 themselves.

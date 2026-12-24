@@ -46,7 +46,7 @@ public record ApiOutline(String title, String format, String serviceRoot, List<S
         logins = DraftTexts.list(logins, "logins");
         notes = DraftTexts.sentences(notes, "notes");
         if (logins.stream().map(LoginOption::name).distinct().count() != logins.size()) {
-            throw new IllegalArgumentException("two logins have one name");
+            throw new IllegalArgumentException("two logins have the same name");
         }
     }
 

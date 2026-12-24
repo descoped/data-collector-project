@@ -260,8 +260,8 @@ class CompiledQueriesTest {
         assertEquals(SPLIT, jq.address().toString());
         assertEquals(TEXT, jq.field());
         assertEquals(new Diagnostic.Range(28, 41), jq.range(), "the ${rootFolder}");
-        assertEquals("A query text is not a template: the ${ at offset 28 is not evaluated; a value of the run is given"
-                + " to a query with a binding, which the query reads as $name", jq.message());
+        assertEquals("A query string is not a template: the ${ at offset 28 is not evaluated; a value of the run is"
+                + " passed to a query with a binding, which the query reads as $name", jq.message());
 
         Diagnostic xml = diagnostics.get(1);
         assertEquals("query.template", xml.code());

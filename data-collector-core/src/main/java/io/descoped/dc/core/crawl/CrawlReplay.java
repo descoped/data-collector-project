@@ -61,7 +61,7 @@ public final class CrawlReplay {
         }
         for (CrawlEntry entry : next.appended()) {
             if (frontier.offer(entry) != Frontier.Fate.APPENDED) {
-                throw notReplayed("an entry is appended twice, or past the most entries");
+                throw notReplayed("an entry is appended twice, or past the maximum number of entries");
             }
             if (entry.position().equals(lastEntry)) {
                 lastEntryIndex = frontier.size() - 1;

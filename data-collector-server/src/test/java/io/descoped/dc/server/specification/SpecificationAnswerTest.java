@@ -82,7 +82,7 @@ class SpecificationAnswerTest {
                 """.formatted(id, id, functions.indent(2));
     }
 
-    // a call of a provider of functions the server does not have, which the uses line names
+    // a call of a function provider the server does not have, which the uses line names
     static String wrongCall() {
         return specification("wrong-call", """
                 get list "http://localhost/list?from=${sign.hmac()}" {
@@ -240,7 +240,7 @@ class SpecificationAnswerTest {
         assertTrue(diagnostic.get(ADDRESS).isNull(), diagnostic::toString);
         assertEquals("uses[sign]", diagnostic.get(FIELD).textValue());
         assertEquals(List.of(2, 39), place(diagnostic), "sign 1 on the uses line");
-        assertTrue(diagnostic.get("message").textValue().startsWith("The feature sign is not one dc has: it has"
+        assertTrue(diagnostic.get("message").textValue().startsWith("The feature sign is not a feature dc has: it has"
                 + " api 1, "), diagnostic::toString);
 
         assertNoTask("wrong-call");
@@ -423,7 +423,7 @@ class SpecificationAnswerTest {
             JsonNode diagnostic = answer.get(DIAGNOSTICS).get(0);
             assertTrue(diagnostic.get(RANGE).isNull(), diagnostic::toString);
             assertNull(place(diagnostic));
-            assertEquals("The text is empty", diagnostic.get("message").textValue());
+            assertEquals("The specification is empty", diagnostic.get("message").textValue());
         }
     }
 

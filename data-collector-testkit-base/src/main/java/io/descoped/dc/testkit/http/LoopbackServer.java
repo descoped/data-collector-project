@@ -519,7 +519,7 @@ public final class LoopbackServer implements AutoCloseable {
         // writes the head; a length of null is a chunked body
         private void head(int status, Map<String, List<String>> given, String length) throws IOException {
             if (answered || aborted) {
-                throw new IllegalStateException("The request is answered");
+                throw new IllegalStateException("The request already has a response");
             }
             check(given);
             answered = true;
@@ -593,7 +593,7 @@ public final class LoopbackServer implements AutoCloseable {
             public void write(byte[] bytes, int offset, int count) throws IOException {
                 Objects.checkFromIndexSize(offset, count, bytes.length);
                 if (closed || aborted) {
-                    throw new IOException("The answer has ended");
+                    throw new IOException("The response has ended");
                 }
                 if (none || count == 0) {
                     return;

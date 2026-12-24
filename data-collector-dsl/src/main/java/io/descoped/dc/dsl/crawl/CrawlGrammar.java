@@ -132,7 +132,7 @@ final class CrawlGrammar implements Grammar {
             }
             p.expectWord("to", region == null ? "after 'links'" : "after the query of 'in'");
             p.expectWord("depth", "after 'to'");
-            IntegerLiteral depth = p.number("the most depth (a whole number) after 'depth'");
+            IntegerLiteral depth = p.number("the maximum depth (a whole number) after 'depth'");
             return new FollowLinks(p.span(first), sink.trivia(), region, depth);
         });
     }
@@ -155,7 +155,7 @@ final class CrawlGrammar implements Grammar {
         return p.statement((sink, first) -> {
             p.expectWord("at", "after 'pages'");
             p.expectWord("most", "after 'at'");
-            IntegerLiteral most = p.number("the most entries (a whole number) after 'most'");
+            IntegerLiteral most = p.number("the maximum number of entries (a whole number) after 'most'");
             return new Pages(p.span(first), sink.trivia(), most);
         });
     }

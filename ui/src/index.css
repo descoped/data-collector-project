@@ -1,0 +1,205 @@
+@import "tailwindcss";
+@import "@fontsource/ibm-plex-sans/latin-400.css";
+@import "@fontsource/ibm-plex-sans/latin-500.css";
+@import "@fontsource/ibm-plex-sans/latin-600.css";
+@import "@fontsource/ibm-plex-mono/latin-400.css";
+@import "@fontsource/ibm-plex-mono/latin-500.css";
+@import "@fontsource/ibm-plex-mono/latin-600.css";
+
+/*
+ * dc's workbench. The palette is the documentation site's (dc.descoped.io): warm paper, ink, one teal accent.
+ * Layout idea: the specification text is the page; steps stand to its left and evidence to its right, and a stream
+ * is always drawn the same way, as an ordered rail of positions, whether a page would store it or a topic holds it.
+ */
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --font-sans: "IBM Plex Sans", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+
+  --color-background: var(--bg);
+  --color-foreground: var(--ink);
+  --color-card: var(--surface);
+  --color-card-foreground: var(--ink);
+  --color-popover: var(--surface);
+  --color-popover-foreground: var(--ink);
+  --color-primary: var(--accent-strong);
+  --color-primary-foreground: var(--accent-contrast);
+  --color-secondary: var(--sunken);
+  --color-secondary-foreground: var(--ink);
+  --color-muted: var(--sunken);
+  --color-muted-foreground: var(--ink-muted);
+  --color-accent: var(--accent-wash);
+  --color-accent-foreground: var(--accent-ink);
+  --color-destructive: var(--danger);
+  --color-destructive-foreground: #ffffff;
+  --color-border: var(--line);
+  --color-input: var(--line-strong);
+  --color-ring: var(--accent-strong);
+
+  --color-sunken: var(--sunken);
+  --color-line: var(--line);
+  --color-ink: var(--ink);
+  --color-ink-muted: var(--ink-muted);
+  --color-ink-faint: var(--ink-faint);
+  --color-teal: var(--accent-strong);
+  --color-teal-wash: var(--accent-wash);
+  --color-ok: var(--ok);
+  --color-ok-wash: var(--ok-wash);
+  --color-warn: var(--warn);
+  --color-warn-wash: var(--warn-wash);
+  --color-danger: var(--danger);
+  --color-danger-wash: var(--danger-wash);
+
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 10px;
+}
+
+:root {
+  --bg: #fbfbf8;
+  --surface: #ffffff;
+  --sunken: #f1f3f2;
+  --ink: #1b2228;
+  --ink-muted: #4d5761;
+  --ink-faint: #616b74;
+  --line: #dde1e4;
+  --line-strong: #b9c1c7;
+  --accent-strong: #1f6f8b;
+  --accent-contrast: #ffffff;
+  --accent-wash: #e4f1f5;
+  --accent-ink: #164f63;
+  --ok: #187545;
+  --ok-wash: #e5f4ec;
+  --warn: #8a5c00;
+  --warn-wash: #fbf1d8;
+  --danger: #cf222e;
+  --danger-wash: #fde8e9;
+  color-scheme: light;
+}
+
+.dark {
+  --bg: #0f1417;
+  --surface: #161d21;
+  --sunken: #1b2328;
+  --ink: #e7ecef;
+  --ink-muted: #a3adb5;
+  --ink-faint: #8a959e;
+  --line: #2a343a;
+  --line-strong: #3d4a52;
+  --accent-strong: #7cc4dc;
+  --accent-contrast: #0f1417;
+  --accent-wash: #15303a;
+  --accent-ink: #b8e0ee;
+  --ok: #56c98b;
+  --ok-wash: #14301f;
+  --warn: #e3b341;
+  --warn-wash: #33290f;
+  --danger: #ff7b72;
+  --danger-wash: #3a1b1c;
+  color-scheme: dark;
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+  }
+
+  html,
+  body {
+    background-color: var(--bg);
+    color: var(--ink);
+    font-family: var(--font-sans);
+    font-size: 14px;
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+    overflow-x: clip;
+  }
+
+  * {
+    border-color: var(--line);
+  }
+
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--accent-strong);
+    outline-offset: 2px;
+  }
+
+  ::selection {
+    background: var(--accent-wash);
+  }
+}
+
+@layer components {
+  /* A label above a group: small capitals in the mono face, the one recurring typographic mark of the workbench. */
+  .eyebrow {
+    font-family: var(--font-mono);
+    font-size: 0.6875rem;
+    font-weight: 500;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--ink-faint);
+  }
+
+  .num {
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* The rail of a stream: positions in order, joined by a line, as a topic holds them. */
+  .stream-rail {
+    position: relative;
+    padding-left: 1.5rem;
+  }
+
+  .stream-rail::before {
+    content: "";
+    position: absolute;
+    left: 0.4375rem;
+    top: 0.5rem;
+    bottom: 0.5rem;
+    width: 1px;
+    background: var(--line-strong);
+  }
+
+  .stream-dot {
+    position: absolute;
+    left: -1.25rem;
+    top: 0.5rem;
+    width: 0.4375rem;
+    height: 0.4375rem;
+    border-radius: 9999px;
+    background: var(--surface);
+    border: 1.5px solid var(--accent-strong);
+  }
+
+  .stream-dot[data-kind="record"] {
+    border-radius: 1px;
+    border-color: var(--ink-faint);
+  }
+
+  /* a position a page would publish, not one a topic holds */
+  .stream-dot[data-kind="would"] {
+    border-color: var(--line-strong);
+  }
+}
+
+.theme-switching,
+.theme-switching * {
+  transition: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}

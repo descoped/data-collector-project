@@ -163,7 +163,7 @@ public record Line(String word, Map<String, List<Field>> fields, Set<String> mar
 
     private static <F extends Field> F as(String slot, Field field, Class<F> kind) {
         if (!kind.isInstance(field)) {
-            throw new IllegalArgumentException("the slot " + slot + " holds a " + field.getClass().getSimpleName()
+            throw new IllegalArgumentException("the slot " + slot + " contains a " + field.getClass().getSimpleName()
                     + ", not a " + kind.getSimpleName());
         }
         return kind.cast(field);

@@ -192,8 +192,8 @@ class PolitenessTest {
             assertEquals(RunStatus.FAILED, ending.status());
             assertEquals(List.of(LIST), engineCase.source().lines(), "one attempt");
             List<String> causes = ending.causes();
-            assertTrue(causes.stream().anyMatch(cause -> cause.startsWith("IllegalStateException: The source answered"
-                    + " 429 and asks, with Retry-After, for a longer wait than data.collector.http.retry-after.max"
+            assertTrue(causes.stream().anyMatch(cause -> cause.startsWith("IllegalStateException: The source returned "
+                    + "429 and requests, with Retry-After, a longer wait than data.collector.http.retry-after.max"
                     + " allows")), causes::toString);
             assertFalse(causes.getFirst().contains("3600"), causes::toString);
             assertTrue(causes.stream().anyMatch(cause -> cause.startsWith("HttpErrorException: ")

@@ -1,5 +1,5 @@
 /**
- * The reader of API documents {@code openapi}: an OpenAPI 3.0 or 3.1 document, JSON or YAML, read with Jackson's
+ * The API document reader {@code openapi}: an OpenAPI 3.0 or 3.1 document, JSON or YAML, read with Jackson's
  * streaming parser and its YAML module into the outline dc drafts a specification from. A plug-in on the reader
  * interface of {@code io.descoped.dc.api.draft} alone. It follows only a reference within the document and refuses
  * one to another, so it fetches nothing. The module exports nothing: dc finds the reader by its name among the

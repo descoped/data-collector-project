@@ -195,8 +195,8 @@ public final class ApiGrammar {
     private StartWith startWith() {
         return p.statement((sink, first) -> {
             p.expectWord("with", "after 'start'");
-            IntegerLiteral count = p.number("the requests at once (a whole number) after 'with'");
-            p.expectWord("at", "after the requests at once");
+            IntegerLiteral count = p.number("the concurrency (a whole number) after 'with'");
+            p.expectWord("at", "after the concurrency");
             p.expectWord("once", "after 'at'");
             return new StartWith(p.span(first), sink.trivia(), count);
         });
@@ -346,7 +346,7 @@ public final class ApiGrammar {
     private AtMost atMost() {
         return p.statement((sink, first) -> {
             p.expectWord("most", "after 'at'");
-            IntegerLiteral count = p.number("the most requests (a whole number) after 'most'");
+            IntegerLiteral count = p.number("the maximum number of requests (a whole number) after 'most'");
             LimitKind kind;
             if (p.isWord("at")) {
                 p.advance();
@@ -363,7 +363,7 @@ public final class ApiGrammar {
                 }
                 p.advance();
             } else {
-                throw p.fail("'at once' or 'per' after the most requests");
+                throw p.fail("'at once' or 'per' after the maximum number of requests");
             }
             return new AtMost(p.span(first), sink.trivia(), count, kind);
         });
@@ -445,10 +445,10 @@ public final class ApiGrammar {
     private SignedBy signedBy() {
         return p.statement((sink, first) -> {
             p.expectWord("by", "after 'signed'");
-            Name provider = p.name("the name of a provider of signers after 'by'");
+            Name provider = p.name("the name of a signer provider after 'by'");
             p.conform(provider.text(), provider.span(), "the signer " + Reporter.shown(provider.text()) + "."
                     + Reporter.shown(p.peekSecond().text()) + " is a signer");
-            p.expect(Kind.DOT, "'.' after the name of the provider of signers");
+            p.expect(Kind.DOT, "'.' after the name of the signer provider");
             Name signer = p.name("the name of the signer after '" + provider.text() + ".'");
             p.expect(Kind.OPEN_PAREN, "'(' after the name of the signer");
             List<SignerArgument> arguments = new ArrayList<>();

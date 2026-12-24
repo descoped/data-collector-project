@@ -43,7 +43,9 @@ you have looked at it in the browser. The owner reviews it once it is published.
 **Writing**
 
 11. Sentences are short and active, in the present tense. There are no hype words, no "simply/just/easy", no
-    metaphors, rhetorical questions, exclamation marks or scene-setting openings.
+    metaphors, rhetorical questions, exclamation marks or scene-setting openings. Each thing is called by its
+    established technical term, the same on every page, and no phrase of the left column of
+    [the terms](authoring.md#the-established-technical-term) is used.
 12. Every heading names a task or a thing, in sentence case, with at least one sentence under it before anything
     else. A guide or concept page uses at most three heading levels.
 13. Paragraphs have at most five sentences. A list has parallel items, none longer than three sentences.
@@ -115,7 +117,7 @@ you have looked at it in the browser. The owner reviews it once it is published.
 | Real sources in examples (9) | `scripts/check-docs.py` (hosts and names outside the allowed ones) |
 | No run stamp (8) | `scripts/check-docs.py` |
 | `dc` blocks checked (6) | `DocsExamplesTest` (data-collector-integration-tests); `check-docs.py` warns of a block that is not marked |
-| Hype words and TED-talk habits (11) | `scripts/check-docs.py` (a list of words), then a reviewer reads |
+| Hype words, TED-talk habits and roundabout phrases (11) | `scripts/check-docs.py` (two lists), then a reviewer reads |
 | Heading levels, paragraph and page length (12, 13) | `scripts/check-docs.py` |
 | Table shape: rows, columns, key length, cell words (15) | `scripts/check-docs.py` |
 | Left column wraps, sideways scrolling (15, 17) | `scripts/measure-pages.js` in the browser, at 1280 and 390 px |

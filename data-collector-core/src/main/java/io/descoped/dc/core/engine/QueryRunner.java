@@ -65,7 +65,7 @@ public final class QueryRunner {
         return switch (query) {
             case LanguageQuery language -> language(language, document, response, variables);
             case ResponseBody _ -> new String(readable(response).bytes(), StandardCharsets.UTF_8);
-            case StreamItems _ -> throw new QueryException("An item stream gives no value");
+            case StreamItems _ -> throw new QueryException("An item stream returns no value");
             case Reference reference -> reference(reference, variables);
             case Literal(var value) -> value;
         };

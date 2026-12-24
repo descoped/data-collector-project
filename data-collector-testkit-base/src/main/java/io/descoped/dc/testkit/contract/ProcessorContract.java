@@ -83,7 +83,7 @@ public abstract class ProcessorContract {
         assertNotNull(type, "the processor's class");
         assertTrue(Modifier.isPublic(type.getModifiers()), () -> type.getName() + " is public");
         assertFalse(Modifier.isAbstract(type.getModifiers()) || type.isInterface(),
-                () -> type.getName() + " is a class dc can make");
+                () -> type.getName() + " is a class dc can instantiate");
         Constructor<? extends Processor> constructor = type.getConstructor();
         assertTrue(Modifier.isPublic(constructor.getModifiers()), () -> type.getName() + "'s constructor is public");
         assertNotNull(constructor.newInstance());
@@ -95,9 +95,9 @@ public abstract class ProcessorContract {
         Processor.Input given = new Processor.Input(input.url(), input.status(), input.headers(), input.body(),
                 input.variables());
         Map<String, Object> set = make().process(input);
-        assertNotNull(set, "process gives a map");
+        assertNotNull(set, "process returns a map");
         assertTrue(set.keySet().stream().noneMatch(Objects::isNull), "no name is null");
-        assertEquals(given, input, "the input is as it was given");
+        assertEquals(given, input, "the input is unchanged");
     }
 
     @Test
@@ -107,7 +107,7 @@ public abstract class ProcessorContract {
         List<Map<String, Object>> results = Collections.synchronizedList(new ArrayList<>());
         Concurrently.run(THREADS, thread -> results.add(make().process(input)));
         assertEquals(THREADS, results.size());
-        results.forEach(result -> assertEquals(alone, result, "a processor run beside others gives what it gives"
+        results.forEach(result -> assertEquals(alone, result, "a processor run beside others returns what it returns"
                 + " alone"));
     }
 

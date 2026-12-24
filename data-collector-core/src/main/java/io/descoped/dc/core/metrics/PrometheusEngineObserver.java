@@ -62,7 +62,7 @@ public class PrometheusEngineObserver implements EngineObserver {
 
     static final Counter requestRetryCount = Counter.builder()
             .name("dc_client_request_retry")
-            .help("Requests tried again after a failure")
+            .help("Requests retried after a failure")
             .labelNames(LOCATION)
             .register();
 
@@ -131,7 +131,7 @@ public class PrometheusEngineObserver implements EngineObserver {
 
     static final Counter hostCutCount = Counter.builder()
             .name("dc_host_limit_cut")
-            .help("Cuts of the most requests at once to a host")
+            .help("Cuts of a host's concurrency limit")
             .labelNames(HOST)
             .register();
 
@@ -149,13 +149,13 @@ public class PrometheusEngineObserver implements EngineObserver {
 
     static final Counter hostRetryRefusedCount = Counter.builder()
             .name("dc_host_retry_refused")
-            .help("Failed requests not tried again: the host's retry budget was spent, or it blocked dc")
+            .help("Failed requests not retried: the host's retry budget was spent, or it blocked dc")
             .labelNames(HOST)
             .register();
 
     static final GaugeWithCallback hostLimit = GaugeWithCallback.builder()
             .name("dc_host_limit")
-            .help("The most requests at once to a host, of the hosts the server's tasks share")
+            .help("The concurrency limit of a host, of the hosts the server's tasks share")
             .labelNames(HOST)
             .callback(callback -> HostLimiters.shared().hosts()
                     .forEach(host -> callback.call(host.limit(), host.host())))

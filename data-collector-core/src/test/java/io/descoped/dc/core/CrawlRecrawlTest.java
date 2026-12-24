@@ -506,7 +506,7 @@ class CrawlRecrawlTest {
     void aRecrawlFailsBeforeItSendsAnythingWithoutAnEndedCrawlOfItsName() throws InterruptedException {
         layOutLinked();
         try (EngineCase crawl = crawlCase()) {
-            fails(crawl, text(FOLLOWING), "two", "never", "holds no crawl site");
+            fails(crawl, text(FOLLOWING), "two", "never", "contains no crawl site");
 
             crawl.settings().stopAtNumberOfIterations(1);
             completes(crawl, text(FOLLOWING), "cut", null);
@@ -514,7 +514,7 @@ class CrawlRecrawlTest {
             fails(crawl, text(FOLLOWING), "two", "cut", "has not ended");
 
             completes(crawl, text(FOLLOWING).replace("crawl site", "crawl other"), "others", null);
-            fails(crawl, text(FOLLOWING), "two", "others", "holds no crawl site");
+            fails(crawl, text(FOLLOWING), "two", "others", "contains no crawl site");
             assertEquals(List.of(), crawl.messages("two"));
 
             // a recrawl resumes only with the earlier topic it started with
@@ -523,8 +523,8 @@ class CrawlRecrawlTest {
             crawl.settings().stopAtNumberOfIterations(1);
             completes(crawl, text(FOLLOWING), "three", "one");
             crawl.settings().stopAtNumberOfIterations(null);
-            fails(crawl, text(FOLLOWING), "three", "also-one", "holds another crawl");
-            fails(crawl, text(FOLLOWING), "three", null, "holds another crawl");
+            fails(crawl, text(FOLLOWING), "three", "also-one", "contains another crawl");
+            fails(crawl, text(FOLLOWING), "three", null, "contains another crawl");
         }
     }
 

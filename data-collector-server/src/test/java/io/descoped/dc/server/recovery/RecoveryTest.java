@@ -25,7 +25,6 @@ import org.slf4j.LoggerFactory;
 
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
-import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
@@ -68,10 +67,10 @@ class RecoveryTest {
     /*
      * Waits until the integrity check of the topic has ended. A job is registered before it starts, with the status
      * CLOSED, so waiting only while it is RUNNING can return before it has run; on a slow machine the index was then
-     * still empty when the recovery read it.
+     * still empty when the recovery read it. The summary says it ended before the job has closed its index and released
+     * the topic, and a recovery asked for in between is refused with 409: isJobRunning is false once it is released.
      */
     static void awaitIntegrityCheck(IntegrityCheckService integrityCheckService, String topic) throws InterruptedException {
-        String notEnded = Instant.EPOCH.toString();
         long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(120);
         while (true) {
             IntegrityCheckJobSummary.Summary summary = null;
@@ -80,7 +79,8 @@ class RecoveryTest {
             } catch (IllegalStateException _) {
                 // not registered yet
             }
-            if (summary != null && !"RUNNING".equals(summary.status) && !notEnded.equals(summary.ended)) {
+            if (summary != null && !"RUNNING".equals(summary.status) && summary.ended != null
+                    && !integrityCheckService.isJobRunning(topic)) {
                 return;
             }
             if (System.nanoTime() > deadline) {

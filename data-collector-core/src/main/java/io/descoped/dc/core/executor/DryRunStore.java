@@ -138,6 +138,16 @@ final class DryRunStore implements ContentStore {
     }
 
     @Override
+    public boolean read(String topic, UUID after, int limit, Consumer<StoredMessage> each) {
+        throw new UnsupportedOperationException("A dry run has no content stream");
+    }
+
+    @Override
+    public boolean encrypted() {
+        return false;
+    }
+
+    @Override
     public void publish(String topic, String... position) {
         // nothing is stored
     }

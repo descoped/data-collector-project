@@ -7,6 +7,8 @@ import io.descoped.dc.api.plan.Diagnostic;
 import io.descoped.dc.api.plan.PlanException;
 import io.descoped.dc.core.executor.ParameterException;
 import io.descoped.dc.core.executor.UnresolvedNameException;
+import io.descoped.dc.core.executor.Probe;
+import io.descoped.dc.core.executor.ProbeRefusedException;
 import io.descoped.dc.core.executor.Worker;
 import io.descoped.dc.core.executor.WorkerObservable;
 import io.descoped.dc.core.executor.WorkerObserver;
@@ -29,9 +31,11 @@ import org.slf4j.LoggerFactory;
 import java.nio.file.Paths;
 import java.time.Duration;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.concurrent.locks.Lock;
 import java.util.concurrent.locks.ReentrantLock;
@@ -53,6 +57,8 @@ public class WorkerService implements Service {
     private final HealthResourceFactory healthResourceFactory;
     private final WorkManager workManager = new WorkManager();
     private final Lock createLock = new ReentrantLock();
+    // the topics of the tasks started since the server started
+    private final Set<String> startedTopics = ConcurrentHashMap.newKeySet();
     private final BusinessSSLResourceComponent businessSSLResourceComponent;
     private final boolean printSpecification;
     private final WorkerObserver workerObserver;
@@ -219,46 +225,31 @@ public class WorkerService implements Service {
         // that reads a topic closes the consumer a check reads it with
         Set<String> held = WorkManager.held(topic, settings.previous());
         if (!topicClaims.claim(held)) {
-            LOG.warn("The specification '{}' is refused: a running task, an integrity check or a recovery works on its"
-                    + " topic '{}' or its page topic, or on the topic its previous names", specification.id(), topic);
+            LOG.warn("The specification '{}' is refused: a running task, an integrity check or a recovery uses its"
+                    + " topic '{}' or its page topic, or the topic that its previous "
+                    + "parameter names", specification.id(), topic);
             return null;
         }
         boolean running = false;
         workManager.lock(specification.id());
         try {
-            Worker.WorkerBuilder workerBuilder = Worker.newBuilder()
-                    .configuration(configuration.asMap())
+            Worker.WorkerBuilder workerBuilder = builder(specification)
                     .workerObserver(workerObserver)
-                    .specification(specification)
                     .contentStore(contentStore)
                     .keepContentStoreOpenOnWorkerCompletion(false)
                     .stopAtNumberOfIterations(settings.limit())
                     .readAhead(settings.readAhead())
                     .debug(settings.debug())
-                    .previous(settings.previous())
-                    // every task presses a host together with the others, through the JVM's host limiters
-                    .shareHostLimits();
+                    .previous(settings.previous());
             settings.parameters().forEach(workerBuilder::parameter);
 
             if (printSpecification) {
                 workerBuilder.printConfiguration();
             }
 
-            if (businessSSLResourceComponent == null || businessSSLResourceComponent.getDelegate() == null) {
-                // a directory is scanned only when it is set; before, every task walked the whole working directory (S8)
-                String configuredCertBundlesPath = configuration.find(CERTS_DIRECTORY).orElse(null);
-                if (configuredCertBundlesPath == null) {
-                    requireNoCertificateBundle(specification);
-                } else {
-                    workerBuilder.buildCertificateFactory(Paths.get(configuredCertBundlesPath));
-                }
-            } else {
-                BusinessSSLResourceSupplier businessSSLBundleSupplier = businessSSLResourceComponent.getDelegate();
-                workerBuilder.useBusinessSSLResourceSupplier(businessSSLBundleSupplier.get());
-            }
-
             String workerId = workManager.run(workerBuilder.build(), settings.previous()).workerId.toString();
             running = true;
+            startedTopics.add(topic);
             return workerId;
         } finally {
             workManager.unlock(specification.id());
@@ -267,6 +258,76 @@ public class WorkerService implements Service {
                 topicClaims.release(held);
             }
         }
+    }
+
+    /**
+     * Whether the content store of the server's tasks encrypts what it is given.
+     *
+     * @return whether it encrypts
+     */
+    public boolean encryptsContent() {
+        return contentStore != null && contentStore.encrypted();
+    }
+
+    // what a task and a probe share: the server's configuration, the JVM's host limiters, through which every request
+    // presses a host together with the others, and the server's certificates
+    private Worker.WorkerBuilder builder(Specification specification) {
+        Worker.WorkerBuilder workerBuilder = Worker.newBuilder()
+                .configuration(configuration.asMap())
+                .specification(specification)
+                .shareHostLimits();
+        if (businessSSLResourceComponent == null || businessSSLResourceComponent.getDelegate() == null) {
+            // a directory is scanned only when it is set; before, every task walked the whole working directory (S8)
+            String configuredCertBundlesPath = configuration.find(CERTS_DIRECTORY).orElse(null);
+            if (configuredCertBundlesPath == null) {
+                requireNoCertificateBundle(specification);
+            } else {
+                workerBuilder.buildCertificateFactory(Paths.get(configuredCertBundlesPath));
+            }
+        } else {
+            BusinessSSLResourceSupplier businessSSLBundleSupplier = businessSSLResourceComponent.getDelegate();
+            workerBuilder.useBusinessSSLResourceSupplier(businessSSLBundleSupplier.get());
+        }
+        return workerBuilder;
+    }
+
+    /**
+     * Sends the one request of a function of a specification to its source, as a task of the server would send it:
+     * with the server's configuration, secrets and certificates, at the gate of its host with the running tasks, and
+     * through the address guard ({@link Probe}). No task is made, no topic is claimed or opened, and nothing is
+     * stored.
+     *
+     * @param specification the model of the specification
+     * @param parameters    the values given for the specification's parameters, as a task gives them
+     * @param function      the id of a request function or a feed
+     * @param arguments     the values of the function's parameters
+     * @param within        how long the probe may take
+     * @return the request sent and the answer, or the failure that kept the probe from one
+     * @throws RefusedSpecificationException when the specification cannot run, as {@link #createOrRejectTask}
+     * @throws ProbeRefusedException         when the function cannot be probed
+     * @throws ParameterException            when the default of a parameter cannot be evaluated, or the topic is no
+     *                                       topic name
+     */
+    public Probe.Result probe(Specification specification, Map<String, String> parameters, String function,
+                              Map<String, Object> arguments, Duration within) {
+        try {
+            Worker.WorkerBuilder workerBuilder = builder(specification);
+            parameters.forEach(workerBuilder::parameter);
+            return workerBuilder.probe(function, arguments, within);
+        } catch (PlanException e) {
+            throw new RefusedSpecificationException(e.diagnostics());
+        } catch (UnresolvedNameException e) {
+            throw new RefusedSpecificationException(Diagnostic.error(e.code(), null, null, e.getMessage()));
+        }
+    }
+
+    /**
+     * The topics of the tasks started since the server started, the running ones among them.
+     *
+     * @return the topics
+     */
+    public Set<String> topics() {
+        return Set.copyOf(startedTopics);
     }
 
     /**
@@ -286,14 +347,21 @@ public class WorkerService implements Service {
      */
     public boolean cancelTask(String workerId) {
         // the lock is held only while the worker's termination is set, so onWorkerFinish waits no longer than that
-        WorkManager.JobId jobId = workManager.get(UUID.fromString(workerId));
+        UUID id;
+        try {
+            id = UUID.fromString(workerId);
+        } catch (IllegalArgumentException _) {
+            // no task has such an id
+            return false;
+        }
+        WorkManager.JobId jobId = workManager.get(id);
         if (jobId == null) {
             LOG.warn("Worker '{}' NOT found! Maybe it was already completed.", workerId);
             return false;
         }
         workManager.lock(jobId.specificationId);
         try {
-            return workManager.cancel(UUID.fromString(workerId));
+            return workManager.cancel(id);
         } finally {
             workManager.unlock(jobId.specificationId);
         }

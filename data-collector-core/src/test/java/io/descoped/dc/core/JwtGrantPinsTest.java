@@ -349,7 +349,7 @@ class JwtGrantPinsTest {
 
         assertEquals(RunStatus.FAILED, ending.status());
         assertEquals("EvaluationException: " + what + " in " + field + (what.startsWith("The setting")
-                        ? " is not set" : " is null") + ": a null cannot be written into a text",
+                        ? " is not set" : " is null") + ": a null cannot be written into a string",
                 ending.causes().getLast(), ending.causes()::toString);
         assertEquals(List.of(), maskinporten.grants());
         assertEquals(List.of(), maskinporten.refusals());

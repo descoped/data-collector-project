@@ -177,7 +177,7 @@ class DestinationCheckTest {
 
             assertEquals(RunStatus.FAILED, ending.status());
             String causes = ending.causes().toString();
-            assertTrue(causes.contains("address.refused") && causes.contains("gave no answer"), causes);
+            assertTrue(causes.contains("address.refused") && causes.contains("returned no result"), causes);
         }
     }
 }

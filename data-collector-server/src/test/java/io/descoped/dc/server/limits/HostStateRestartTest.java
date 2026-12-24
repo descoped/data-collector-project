@@ -36,7 +36,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /*
- * The store of host state across a restart of the server, from the text of a specification and the scripted source:
+ * The host state store across a restart of the server, from the text of a specification and the scripted source:
  * a task meets a block; the server is stopped and started again on the same LMDB directory; the operator sees the
  * block kept; a new task on the host fails at once, saying so and when the block ends, and sends nothing; after
  * DELETE /limits/<host> the next task probes the host and completes. A ceiling a block left survives the restart and
@@ -214,8 +214,8 @@ class HostStateRestartTest {
         client.put("/tasks", task("durable-second")).expect201Created();
         JsonNode second = ended("durable-second");
         String cause = second.path("failure-cause").asText();
-        assertTrue(cause.contains("The host " + HOST + " blocked dc (status 403, which the text says is a block):"
-                + " its requests are not sent while the block holds, until "), cause);
+        assertTrue(cause.contains("The host " + HOST + " blocked dc (status 403, which the specification declares a"
+                + " block): its requests are not sent while the block is active, until "), cause);
         assertEquals(1, source.requests().size(), "the second task sends nothing");
 
         JsonNode cleared = json(client.delete("/limits/" + HOST).expect200Ok().body());

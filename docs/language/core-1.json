@@ -3,12 +3,12 @@
   "version": "1",
   "kind": "core",
   "title": "The core",
-  "meaning": "What every text is, whatever it collects: the characters and tokens, the file, how a statement and a block are written, values, parameters, the topic and the uses line. It knows no HTTP, no feed and no query language.",
+  "meaning": "What every specification shares, regardless of what it collects: the characters and tokens, the file, statement and block syntax, values, parameters, the topic and the uses line. It has no HTTP, no feed and no query language.",
   "blocks": [
     {
       "name": "file",
       "noun": "the file",
-      "meaning": "A text: one specification, and the comments and blank lines around it.",
+      "meaning": "A file: one specification, and the comments and blank lines around it.",
       "sections": ["the specification"],
       "atLeastOne": null,
       "entry": []
@@ -16,7 +16,7 @@
     {
       "name": "specification",
       "noun": "the specification",
-      "meaning": "What a specification is: its uses line first, then its headers, then its functions, at least one; the features give the words of its headers and of its functions.",
+      "meaning": "A specification: its uses line first, then its headers, then its functions, at least one. The features define the keywords of its headers and functions.",
       "sections": ["the uses line", "the headers", "the functions"],
       "atLeastOne": "function",
       "entry": []
@@ -24,15 +24,15 @@
   ],
   "slots": [
     {"kind": "name", "meaning": "A name: an ASCII letter or _, then ASCII letters, digits, _ and -."},
-    {"kind": "data-name", "meaning": "A name another system reads, of a header, a claim, a part or an entry: a name, or a string of plain text that is not empty and holds no control character."},
-    {"kind": "string", "meaning": "A string \"...\": text with ${name} and ${provider.function(...)} in it; the escapes are \\\", \\\\, \\$, \\n, \\r and \\t."},
-    {"kind": "raw", "meaning": "A raw literal '...': a query, the name of a setting or of a secret, or a text argument of a call; nothing in it is an escape, and a ' in it is written ''."},
-    {"kind": "number", "meaning": "A whole number, from the smallest to the largest long; a - before it makes it negative."},
+    {"kind": "data-name", "meaning": "A header, claim, part or entry name, which another system reads: a name, or a non-empty plain string without control characters."},
+    {"kind": "string", "meaning": "A string \"...\", which can contain ${name} and ${provider.function(...)}; the escapes are \\\", \\\\, \\$, \\n, \\r and \\t."},
+    {"kind": "raw", "meaning": "A raw literal '...': a query, a setting or secret name, or a string argument of a call. It has no escapes, and a ' in it is written ''."},
+    {"kind": "number", "meaning": "A whole number in the range of a long; a leading - makes it negative."},
     {"kind": "duration", "meaning": "A whole number and a unit, ms, s, m or h, without a space: 15s."},
-    {"kind": "value", "meaning": "A string, a whole number, true, false, setting '...', secret '...', or a call of a function of a provider, provider.function(argument, ...)."},
-    {"kind": "call-argument", "meaning": "An argument of a call: a name, a raw literal, a whole number, true, false or setting '...'; never another call."},
-    {"kind": "function", "meaning": "The name of a function of a provider."},
-    {"kind": "version", "meaning": "A version: a major, and a . and a minor when the minor is not 0, such as 1 or 1.2."}
+    {"kind": "value", "meaning": "A string, a whole number, true, false, setting '...', secret '...', or a provider function call, provider.function(argument, ...)."},
+    {"kind": "call-argument", "meaning": "A call argument: a name, a raw literal, a whole number, true, false or setting '...'; never another call."},
+    {"kind": "function", "meaning": "The name of a provider's function."},
+    {"kind": "version", "meaning": "A version: a major number, followed by . and a minor number when the minor is not 0, such as 1 or 1.2."}
   ],
   "words": [
     {
@@ -41,15 +41,15 @@
       "group": "specification",
       "order": 0,
       "follows": [
-        {"slot": "name", "role": "the id of the specification"},
-        {"slot": "string", "role": "its name, for people; plain text"},
+        {"slot": "name", "role": "the specification id"},
+        {"slot": "string", "role": "its human-readable name; a plain string"},
         {"opens": "specification"}
       ],
       "required": true,
       "repeats": false,
       "excludes": [],
       "default": null,
-      "meaning": "The specification: its id, its name, and its lines in a block. A file holds one.",
+      "meaning": "The specification: its id, its name, and its lines in a block. A file contains one.",
       "codes": ["syntax.second-specification", "syntax.after-end"]
     },
     {
@@ -61,7 +61,7 @@
         {
           "repeat": [
             {"slot": "name", "role": "a feature"},
-            {"slot": "version", "role": "the version of it the text is written for"}
+            {"slot": "version", "role": "the feature version the specification is written for"}
           ],
           "separator": ","
         }
@@ -70,7 +70,7 @@
       "repeats": false,
       "excludes": [],
       "default": null,
-      "meaning": "The features the text uses, each with its version; the first line of the specification. The core is never named: every text is the core.",
+      "meaning": "The features the specification uses, each with its version; the first line of the specification. The core is never named: every specification uses the core.",
       "codes": ["spec.missing-uses", "spec.duplicate-feature", "spec.core-named", "spec.unknown-feature", "spec.unknown-version", "spec.later-word"]
     },
     {
@@ -79,7 +79,7 @@
       "group": "header",
       "order": 1,
       "follows": [
-        {"slot": "string", "role": "the topic, which the parameters fill in"}
+        {"slot": "string", "role": "the topic, with parameter placeholders"}
       ],
       "required": true,
       "repeats": false,
@@ -94,7 +94,7 @@
       "group": "header",
       "order": 1,
       "follows": [
-        {"slot": "name", "role": "the name of the parameter"},
+        {"slot": "name", "role": "the parameter name"},
         {"sign": "="},
         {"slot": "value", "role": "its default"}
       ],
@@ -102,7 +102,7 @@
       "repeats": true,
       "excludes": [],
       "default": null,
-      "meaning": "A value a task may give, with its default; every function sees it.",
+      "meaning": "A value a task may set, with its default; every function can read it.",
       "codes": ["model.duplicate-parameter", "variable.unknown-parameter", "variable.parameter-type"]
     },
     {
@@ -111,13 +111,13 @@
       "group": "value",
       "order": 0,
       "follows": [
-        {"slot": "raw", "role": "the name of the setting; the worker reads the key data.collector.settings.<name>"}
+        {"slot": "raw", "role": "the setting name; the worker reads the key data.collector.settings.<name>"}
       ],
       "required": false,
       "repeats": true,
       "excludes": [],
       "default": null,
-      "meaning": "The value of a setting of the worker's configuration, as text, or nothing when it is not set; for what is not secret.",
+      "meaning": "The value of a setting in the worker's configuration, as a string, or no value when it is not set; for values that are not secret.",
       "codes": []
     },
     {
@@ -126,13 +126,13 @@
       "group": "value",
       "order": 0,
       "follows": [
-        {"slot": "raw", "role": "the name of the secret in the worker's secrets provider"}
+        {"slot": "raw", "role": "the secret name in the worker's secrets provider"}
       ],
       "required": false,
       "repeats": true,
       "excludes": [],
       "default": null,
-      "meaning": "A secret of the worker's secrets provider, as text: read into guarded memory where a text is filled in, and secret wherever it goes. A value, never an argument of a call.",
+      "meaning": "A secret from the worker's secrets provider, as a string: read into guarded memory where it is substituted, and secret wherever it is used. A value, never a call argument.",
       "codes": ["model.blank-text"]
     },
     {
@@ -165,38 +165,38 @@
   "reserved": ["delay", "backoff", "if", "else", "poll", "fragment", "use"],
   "codes": [
     {"code": "syntax.unexpected-character", "meaning": "A character that starts no token, such as #, or a $ outside a string."},
-    {"code": "syntax.unclosed-string", "meaning": "A string whose closing \" is missing before the end of its line."},
-    {"code": "syntax.unclosed-literal", "meaning": "A raw literal whose closing ' is missing before the end of its line."},
+    {"code": "syntax.unclosed-string", "meaning": "A string without its closing \" before the end of its line."},
+    {"code": "syntax.unclosed-literal", "meaning": "A raw literal without its closing ' before the end of its line."},
     {"code": "syntax.unknown-escape", "meaning": "A backslash in a string that is not \\\", \\\\, \\$, \\n, \\r or \\t."},
     {"code": "syntax.unknown-unit", "meaning": "A duration whose unit is not ms, s, m or h."},
-    {"code": "syntax.number-too-large", "meaning": "A whole number larger or smaller than a long holds."},
-    {"code": "syntax.expected", "meaning": "Something else stands where the grammar expects a word, a name, a value or a sign."},
-    {"code": "syntax.placeholder", "meaning": "A ${ in a string that does not hold one name, or one call, and its }."},
-    {"code": "syntax.placeholder-in-name", "meaning": "A name written as a string that holds a placeholder."},
-    {"code": "syntax.invalid-name", "meaning": "A name written as a string that is empty or holds a control character."},
-    {"code": "syntax.unclosed-block", "meaning": "A block whose closing } is missing."},
-    {"code": "syntax.out-of-order", "meaning": "A line of a later section of its block before a line of an earlier one."},
-    {"code": "syntax.missing", "meaning": "A block without a line it must have, or without any word of the group it has one of at least."},
-    {"code": "syntax.repeated", "meaning": "A second line of a word that stands once in its block."},
-    {"code": "syntax.excluded", "meaning": "Two lines of a block that may not stand together."},
-    {"code": "syntax.not-yet-supported", "meaning": "A word kept for a later version, where a statement is expected."},
+    {"code": "syntax.number-too-large", "meaning": "A whole number outside the range of a long."},
+    {"code": "syntax.expected", "meaning": "The parser found something else where the grammar expects a keyword, a name, a value or a sign."},
+    {"code": "syntax.placeholder", "meaning": "A ${ in a string that is not followed by one name, or one call, and a }."},
+    {"code": "syntax.placeholder-in-name", "meaning": "A name written as a string that contains a placeholder."},
+    {"code": "syntax.invalid-name", "meaning": "A name written as a string that is empty or contains a control character."},
+    {"code": "syntax.unclosed-block", "meaning": "A block without its closing }."},
+    {"code": "syntax.out-of-order", "meaning": "A line of a later section of a block before a line of an earlier section."},
+    {"code": "syntax.missing", "meaning": "A block without a required line, or without any keyword of the group it requires at least one of."},
+    {"code": "syntax.repeated", "meaning": "A second line of a keyword that is allowed once in its block."},
+    {"code": "syntax.excluded", "meaning": "Two lines of a block that exclude each other."},
+    {"code": "syntax.not-yet-supported", "meaning": "A word reserved for a later version, where a statement is expected."},
     {"code": "syntax.second-specification", "meaning": "A second specification in the file."},
-    {"code": "syntax.after-end", "meaning": "Text after the } that closes the specification."},
-    {"code": "syntax.too-deep", "meaning": "Items and each blocks nested in one another deeper than 64."},
-    {"code": "syntax.too-many-mistakes", "meaning": "The last diagnostic of a text with more than 100 mistakes: the rest are not reported."},
+    {"code": "syntax.after-end", "meaning": "Content after the } that closes the specification."},
+    {"code": "syntax.too-deep", "meaning": "Items and each blocks nested more than 64 deep."},
+    {"code": "syntax.too-many-mistakes", "meaning": "The last diagnostic of a file with more than 100 errors: the rest are not reported."},
     {"code": "spec.missing-uses", "meaning": "The first line of the specification is not its uses line."},
     {"code": "spec.duplicate-feature", "meaning": "A feature named twice on the uses line."},
-    {"code": "spec.core-named", "meaning": "The core named on the uses line; every text is the core."},
-    {"code": "spec.not-in-uses", "meaning": "A word, a query language, a provider of functions, a provider of signers or a fetcher of a feature the uses line does not name."},
-    {"code": "spec.unknown-feature", "meaning": "A feature the server does not have; the message names those it has."},
-    {"code": "spec.unknown-version", "meaning": "A version of a feature the server does not read; the message names the version it has."},
-    {"code": "spec.later-word", "meaning": "A word of a later minor version of its feature than the uses line names."},
-    {"code": "model.duplicate-parameter", "meaning": "Two parameters of the specification, or of a function, with the same name."},
-    {"code": "model.escaped-placeholder", "meaning": "A string that holds an escaped ${."},
-    {"code": "model.not-plain-text", "meaning": "A placeholder where the text is plain text, or a ${ in a text argument of a call."},
-    {"code": "model.blank-text", "meaning": "An empty or blank string where a name or a text is needed, or the blank name of a setting or of a secret."},
-    {"code": "variable.unset", "meaning": "A value reads a name that is not seen where it stands."},
-    {"code": "variable.unknown-parameter", "meaning": "A task gives a value for a parameter the specification does not have."},
-    {"code": "variable.parameter-type", "meaning": "A task gives a parameter a value its type does not take."}
+    {"code": "spec.core-named", "meaning": "The core named on the uses line; every specification uses the core."},
+    {"code": "spec.not-in-uses", "meaning": "A keyword, query language, function provider, signer provider or fetcher of a feature that the uses line does not name."},
+    {"code": "spec.unknown-feature", "meaning": "A feature the server does not have; the message lists the features it has."},
+    {"code": "spec.unknown-version", "meaning": "A feature version the server does not support; the message names the version it has."},
+    {"code": "spec.later-word", "meaning": "A keyword of a later minor version of its feature than the uses line names."},
+    {"code": "model.duplicate-parameter", "meaning": "Two parameters with the same name in the specification or in a function."},
+    {"code": "model.escaped-placeholder", "meaning": "A string that contains an escaped ${."},
+    {"code": "model.not-plain-text", "meaning": "A placeholder where a plain string is required, or a ${ in a string argument of a call."},
+    {"code": "model.blank-text", "meaning": "An empty or blank string where a name or a string is required, or a blank setting or secret name."},
+    {"code": "variable.unset", "meaning": "A value reads a name that is not in scope at its location."},
+    {"code": "variable.unknown-parameter", "meaning": "A task sets a parameter that the specification does not declare."},
+    {"code": "variable.parameter-type", "meaning": "A task sets a parameter to a value its type does not accept."}
   ]
 }

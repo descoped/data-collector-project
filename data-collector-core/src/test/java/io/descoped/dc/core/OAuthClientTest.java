@@ -525,7 +525,7 @@ class OAuthClientTest {
             Ending ending = engineCase.run(specification("client key \"" + KEY + "\"", "client credentials"));
 
             assertEquals(RunStatus.FAILED, ending.status());
-            assertTrue(ending.causes().toString().contains("takes no algorithm its key signs with"),
+            assertTrue(ending.causes().toString().contains("accepts no algorithm its key signs with"),
                     ending.causes()::toString);
             assertEquals(List.of(), tokenRequests());
         }

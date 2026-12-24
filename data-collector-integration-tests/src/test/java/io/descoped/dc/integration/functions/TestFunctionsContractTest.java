@@ -4,7 +4,7 @@ import io.descoped.dc.api.function.FunctionProvider;
 import io.descoped.dc.testkit.contract.FunctionProviderContract;
 
 /*
- * The sample provider of functions, sign 1, holds to the contract of a provider of functions: sign.hmac gives its
+ * The sample function provider, sign 1, holds to the contract of a function provider: sign.hmac gives its
  * value, and sign.fail fails every call with a message of its own, which holds no value it was given.
  */
 class TestFunctionsContractTest extends FunctionProviderContract {

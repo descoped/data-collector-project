@@ -36,6 +36,7 @@ import io.descoped.dc.core.engine.EngineEvents;
 import io.descoped.dc.core.engine.EntryLimit;
 import io.descoped.dc.core.engine.Listing;
 import io.descoped.dc.core.engine.Origins;
+import io.descoped.dc.core.engine.Fetched;
 import io.descoped.dc.core.engine.Page;
 import io.descoped.dc.core.engine.Places;
 import io.descoped.dc.core.engine.QueryRunner;
@@ -85,6 +86,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Function;
 import java.util.stream.Stream;
 
@@ -359,6 +361,92 @@ final class ModelEngine {
     }
 
     /**
+     * Sends the one request of a request function, or of the first page of a feed, as a run sends it: every secret,
+     * key and credential checked against what the operator bound it to, the function's login run, each attempt at its
+     * host's gate and through the address guard, each redirect followed. No step runs on the answer, nothing is
+     * stored, and a {@code retry while} is not followed. A feed's paging value is the argument of its name when the
+     * arguments give one, or else its start's, which sends the start's request when it has one. It returns when
+     * nothing of the probe runs any more.
+     *
+     * @param function  the id of a request function or a feed of the specification
+     * @param arguments the values of the function's parameters, and of a feed's paging value when one is given
+     * @param within    how long the probe may take; past it, it is stopped as a run is
+     * @return the answer, which the caller reads and then {@linkplain Fetched#deleteFile() deletes the file of}
+     * @throws RunFailedException when the time passed before the answer ({@code probe.timeout})
+     * @throws RuntimeException   the failure of the request, of its login or of a check before it
+     */
+    Fetched probe(String function, Map<String, Object> arguments, Duration within) {
+        AtomicReference<Fetched> answer = new AtomicReference<>();
+        // the deadline stops the probe as a stop stops a run: the wait for a stop ends, and its failure ends the group,
+        // which interrupts the request wherever it waits
+        Thread deadline = Thread.ofVirtual().name("dc-probe-deadline").start(() -> {
+            try {
+                Thread.sleep(within);
+                control.stop();
+            } catch (InterruptedException _) {
+                Thread.currentThread().interrupt();
+            }
+        });
+        try (TaskGroup run = TaskGroup.failFast()) {
+            run.fork(() -> {
+                try {
+                    answer.set(probed(function, arguments));
+                } finally {
+                    control.ended();
+                }
+            });
+            run.fork(control::awaitStop);
+            run.join();
+            return answer.get();
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            discard(answer.get());
+            throw new RuntimeException(e);
+        } catch (RuntimeException e) {
+            discard(answer.get());
+            if (control.isStopped()) {
+                throw new RunFailedException("probe.timeout: The source did not respond within "
+                        + within.toSeconds() + " seconds");
+            }
+            throw e;
+        } finally {
+            deadline.interrupt();
+        }
+    }
+
+    private static void discard(Fetched fetched) {
+        if (fetched != null) {
+            fetched.deleteFile();
+        }
+    }
+
+    // the probe's work, as a run's: what the run checks before it sends, then the one request; the fetchers it opened
+    // are closed when it ends, and it leaves the hosts it reached
+    private Fetched probed(String function, Map<String, Object> arguments) {
+        Parts parts = parts(null);
+        try (var _ = parts.limits(); var _ = parts.fetchers()) {
+            setup.credentials().requireSecretsBound(setup.model());
+            requireKeysBound(parts.signing());
+            Map<String, Object> parameters = setup.parameters();
+            parts.logins().runVariables(parameters);
+            parts.logins().requireBoundCredentials();
+            parts.logins().holdRefreshTokens();
+            Map<String, Object> variables = new LinkedHashMap<>(parameters);
+            if (setup.model().functions().get(function) instanceof Feed feed) {
+                String name = feed.start().name();
+                feed.parameters().forEach(parameter -> variables.put(parameter, arguments.get(parameter)));
+                Object value = arguments.containsKey(name) ? arguments.get(name)
+                        : parts.functions().start(feed, variables, Frame.start(variables, parameters), false);
+                return parts.functions().fetch(function, FeedLoop.pageVariables(feed, variables, value));
+            }
+            variables.putAll(arguments);
+            return parts.functions().fetch(function, variables);
+        } finally {
+            parts.logins().close();
+        }
+    }
+
+    /**
      * The values of the parameters of a specification, as a run has them: a value given is used as it is, and wins;
      * a default is its value ({@link Values#value}), read in the written order, so that a text reads the parameters
      * before it: a whole number or a boolean is itself, a text its text filled in, a setting its text or nothing, and
@@ -380,7 +468,7 @@ final class ModelEngine {
                     parameters.put(name, values.value(value, parameters, "parameters[" + name + "]"));
                 } catch (RuntimeException e) {
                     throw new EvaluationException("The default of the specification's parameter '" + name
-                            + "' could not be had", e);
+                            + "' could not be evaluated", e);
                 }
             }
         });

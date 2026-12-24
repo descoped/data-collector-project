@@ -84,8 +84,8 @@ final class XmlTree {
         try (Parsing parsing = new Parsing(factory.createXMLStreamReader(new ByteArrayInputStream(bytes)))) {
             return tree(parsing.reader());
         } catch (XMLStreamException e) {
-            throw new ApiDocumentException(place(e.getLocation()) + "the document is not well-formed XML, or holds an"
-                    + " entity that is not declared");
+            throw new ApiDocumentException(place(e.getLocation()) + "the document is not well-formed XML, or contains"
+                    + " an entity that is not declared");
         } catch (RuntimeException e) {
             // the parser's own failures: its class alone, never its message
             throw new ApiDocumentException("the document cannot be read as XML (" + e.getClass().getName() + ")");
@@ -97,7 +97,7 @@ final class XmlTree {
     private record Parsing(XMLStreamReader reader) implements AutoCloseable {
 
         Parsing {
-            Objects.requireNonNull(reader, "the factory gave no parser");
+            Objects.requireNonNull(reader, "the factory returned no parser");
         }
 
         @Override
@@ -116,7 +116,7 @@ final class XmlTree {
         while (reader.hasNext()) {
             switch (reader.next()) {
                 case XMLStreamConstants.DTD -> throw new ApiDocumentException(place(reader.getLocation())
-                        + "a DOCTYPE is refused: an OData document has none, and a DTD could name what is outside"
+                        + "a DOCTYPE is refused: an OData document has none, and a DTD could refer to content outside"
                         + " the document");
                 case XMLStreamConstants.ENTITY_REFERENCE -> throw new ApiDocumentException(place(reader.getLocation())
                         + "an entity reference is refused");

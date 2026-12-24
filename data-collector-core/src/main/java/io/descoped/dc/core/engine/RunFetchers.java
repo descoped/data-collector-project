@@ -93,7 +93,7 @@ public final class RunFetchers implements AutoCloseable {
             throw new RunFailedException(failure);
         }
         FetcherProvider provider = providers.find(name)
-                .orElseThrow(() -> new RunFailedException("No provider gives the fetcher " + name));
+                .orElseThrow(() -> new RunFailedException("No installed provider has the fetcher " + name));
         try {
             fetcher = Objects.requireNonNull(provider.open(context()), "the fetcher");
         } catch (RuntimeException e) {

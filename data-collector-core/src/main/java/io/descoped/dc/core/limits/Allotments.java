@@ -16,7 +16,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * How instances of dc that share a store of host state share the units of a host's budgets ({@code budget n per
+ * How instances of dc that share a host state store share the units of a host's budgets ({@code budget n per
  * window}): a pure function of what the store keeps under the host's units key, what an instance reports, and the
  * time. A store applies it in one transaction ({@code HostStateStore.update}); it has no clock, no thread and no I/O of
  * its own.

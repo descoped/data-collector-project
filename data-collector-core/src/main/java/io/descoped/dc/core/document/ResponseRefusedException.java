@@ -30,7 +30,7 @@ public final class ResponseRefusedException extends RunFailedException {
     }
 
     private static ResponseRefusedException of(String code, String detail) {
-        return new ResponseRefusedException(code, code + ": The answer " + detail, detail);
+        return new ResponseRefusedException(code, code + ": The response " + detail, detail);
     }
 
     /**
@@ -46,7 +46,7 @@ public final class ResponseRefusedException extends RunFailedException {
 
     static ResponseRefusedException coding() {
         // the header is the source's word, and stays out of the message
-        return of(CODING, "has a Content-Encoding dc did not ask for: dc decodes gzip or deflate, one of them");
+        return of(CODING, "has a Content-Encoding dc did not request: dc decodes gzip or deflate, one of them");
     }
 
     /**
@@ -65,6 +65,6 @@ public final class ResponseRefusedException extends RunFailedException {
      * @return the refusal
      */
     public ResponseRefusedException from(String origin) {
-        return new ResponseRefusedException(code, code + ": The answer from " + origin + " " + detail, detail);
+        return new ResponseRefusedException(code, code + ": The response from " + origin + " " + detail, detail);
     }
 }

@@ -69,7 +69,7 @@ public final class ConnectorWriter {
         Feature feature = printing.language().feature(connector.feature());
         if (feature == null || feature.kind() != Feature.Kind.CONNECTOR) {
             printing.report(PrintCodes.NOT_IN_GRAMMAR, at, "feature", "the language has no connector "
-                    + Printing.shown(connector.feature()) + ", whose words the function writes");
+                    + Printing.shown(connector.feature()) + ", whose keywords the function uses");
             return new ConnectorFunction(Printing.NO_SPAN, Printing.NO_TRIVIA, featureName, name, List.of(),
                     Leading.NONE);
         }
@@ -91,7 +91,7 @@ public final class ConnectorWriter {
             StepAddress lineAt = at.step(LINES, i);
             Word word = language.word(block, line.word());
             if (word == null || language.owner(word).kind() != Feature.Kind.CONNECTOR) {
-                notInGrammar(lineAt, "word", "the line " + Printing.shown(line.word()) + " is not a word of "
+                notInGrammar(lineAt, "word", "the line " + Printing.shown(line.word()) + " is not a keyword of "
                         + noun(block));
                 continue;
             }
@@ -100,12 +100,12 @@ public final class ConnectorWriter {
                 seen.put(auth.word(), auth);
             }
             if (word.order() < last) {
-                notInGrammar(lineAt, "word", "the line " + word.word() + " stands after a line of a later section of "
+                notInGrammar(lineAt, "word", "the line " + word.word() + " appears after a line of a later section of "
                         + noun(block));
             }
             last = Math.max(last, word.order());
             if (seen.containsKey(word.word()) && !word.repeats()) {
-                notInGrammar(lineAt, "word", "the line " + word.word() + " stands twice in " + noun(block)
+                notInGrammar(lineAt, "word", "the line " + word.word() + " appears twice in " + noun(block)
                         + ", which has it once");
             }
             excluded(block, word, seen.values(), lineAt);
@@ -124,7 +124,7 @@ public final class ConnectorWriter {
     private void excluded(String block, Word word, Collection<Word> seen, StepAddress lineAt) {
         for (Word other : seen) {
             if (word.excludes().contains(other.word()) || other.excludes().contains(word.word())) {
-                notInGrammar(lineAt, "word", "the line " + word.word() + " stands beside " + other.word()
+                notInGrammar(lineAt, "word", "the line " + word.word() + " appears with " + other.word()
                         + " in " + noun(block) + ", which excludes it");
             }
         }
@@ -240,7 +240,7 @@ public final class ConnectorWriter {
             }
             if (bySlot == null) {
                 notInGrammar(at, "marks", "the line " + line.word() + " has none of " + String.join(", ", keywords)
-                        + ", one of which it writes");
+                        + ", one of which it must have");
             }
             return bySlot;
         }
@@ -251,7 +251,7 @@ public final class ConnectorWriter {
                     .findFirst().map(Part.Slot::name).orElseThrow();
             int times = line.fields(first).size() - used.getOrDefault(first, 0);
             if (times < 1) {
-                notInGrammar(at, first, "the line " + line.word() + " has no " + first + ", which it writes once at"
+                notInGrammar(at, first, "the line " + line.word() + " has no " + first + ", which it must have at"
                         + " least");
                 times = 1;
             }
@@ -270,7 +270,7 @@ public final class ConnectorWriter {
             int index = used.merge(name, 1, Integer::sum) - 1;
             String what = "the " + slot.role() + " of the line " + line.word();
             if (index >= fields.size()) {
-                notInGrammar(at, name, what + " is not there, and the line writes it");
+                notInGrammar(at, name, what + " is missing, and the line requires it");
                 out.add(new Piece.Filled(name, Printing.STAND_IN_NAME));
                 return;
             }
@@ -295,7 +295,7 @@ public final class ConnectorWriter {
                 default -> null;
             };
             if (written == null) {
-                notInGrammar(at, name, what + " holds a " + field.getClass().getSimpleName().toLowerCase()
+                notInGrammar(at, name, what + " contains a " + field.getClass().getSimpleName().toLowerCase()
                         + ", and the slot takes a " + slot.kind());
                 return Printing.STAND_IN_NAME;
             }
@@ -316,13 +316,13 @@ public final class ConnectorWriter {
                             + ", which is no slot of it");
                 } else if (used.getOrDefault(slot, 0) < fields.size()) {
                     notInGrammar(at, slot, "the line " + word.word() + " has more fields " + slot + " than it"
-                            + " writes");
+                            + " declares");
                 }
             });
             for (String mark : line.marks()) {
                 if (!marks.contains(mark)) {
                     notInGrammar(at, "marks", "the line " + word.word() + " has the mark " + Printing.shown(mark)
-                            + ", which starts no option or alternative it writes");
+                            + ", which starts no option or alternative it declares");
                 }
             }
         }

@@ -37,7 +37,7 @@ public record SessionRedirect(URI uri, String state) {
         }
         if (state.isEmpty() || !state.chars().allMatch(c -> c >= 'A' && c <= 'Z' || c >= 'a' && c <= 'z'
                 || c >= '0' && c <= '9' || c == '-' || c == '_' || c == '.' || c == '~')) {
-            throw new IllegalArgumentException("A state is of the characters a query never encodes");
+            throw new IllegalArgumentException("A state contains only characters that a query never encodes");
         }
     }
 

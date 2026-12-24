@@ -27,7 +27,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
 
 /**
- * What every provider of functions does, as tests: a provider's test class extends it, gives the provider and a call of
+ * What every function provider does, as tests: a provider's test class extends it, gives the provider and a call of
  * each of its functions, and passes. dc relies on it in this way:
  * <ul>
  *     <li><b>Names and arity known before a run.</b> dc reads the provider's name, version and functions once, and
@@ -146,18 +146,18 @@ public abstract class FunctionProviderContract {
     public void thatTheProviderSaysWhatItGives() {
         FunctionProvider provider = provider();
         assertTrue(provider.name() != null && NAME.matcher(provider.name()).matches(),
-                () -> "the name is a name of the text: " + provider.name());
+                () -> "the name is valid in a specification: " + provider.name());
         assertNotNull(provider.version(), "a version");
         assertFalse(blank(provider.meaning()), "a meaning");
         Map<String, ProvidedFunction> functions = provider.functions();
-        assertFalse(functions == null || functions.isEmpty(), "a provider gives functions");
+        assertFalse(functions == null || functions.isEmpty(), "a provider returns functions");
         assertEquals(shapes(functions), shapes(provider.functions()),
-                "the functions are the same each time they are asked");
+                "the functions are the same each time they are requested");
         functions.forEach((name, function) -> {
             assertTrue(name != null && NAME.matcher(name).matches(), () -> "a function's name is a name: " + name);
             assertNotNull(function, () -> "the function " + name);
-            assertFalse(blank(function.meaning()), () -> "the function " + name + " says what it does");
-            assertFalse(blank(function.gives()), () -> "the function " + name + " says what it gives");
+            assertFalse(blank(function.meaning()), () -> "the function " + name + " states what it does");
+            assertFalse(blank(function.gives()), () -> "the function " + name + " states what it returns");
             Set<String> arguments = new HashSet<>();
             for (ProvidedFunction.Argument argument : function.arguments()) {
                 assertFalse(blank(argument.name()), () -> "an argument of " + name + " has a name");
@@ -191,7 +191,7 @@ public abstract class FunctionProviderContract {
             }
             Object value = apply(name, function, call);
             if (sameForSameArguments(name)) {
-                assertEquals(value, apply(name, function, call), () -> name + " gives the same for the same values");
+                assertEquals(value, apply(name, function, call), () -> name + " returns the same for the same values");
             }
         });
     }
@@ -271,7 +271,7 @@ public abstract class FunctionProviderContract {
                     Object value = apply(name, function.getValue(), call);
                     if (sameForSameArguments(name)) {
                         assertEquals(apply(name, function.getValue(), call), value,
-                                () -> name + " gives each thread its own result");
+                                () -> name + " returns each thread its own result");
                     }
                 }
             }

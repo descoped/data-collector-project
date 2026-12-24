@@ -50,10 +50,10 @@ public record Lease(String instance, int share, int parts, int used, Integer wan
         allotments = List.copyOf(allotments);
         if (allotments.stream().map(one -> one.window() + "/" + one.fixed()).distinct().count()
                 != allotments.size()) {
-            throw new IllegalArgumentException("Two allotments of one window");
+            throw new IllegalArgumentException("Two allotments of the same window");
         }
         if (instance.isBlank() || instance.length() > INSTANCE_LENGTH) {
-            throw new IllegalArgumentException("The id of an instance is 1 to " + INSTANCE_LENGTH + " characters");
+            throw new IllegalArgumentException("An instance id is 1 to " + INSTANCE_LENGTH + " characters");
         }
         if (share < 0 || parts < 0 || used < 0 || (wants != null && wants < 0)) {
             throw new IllegalArgumentException("A lease's numbers are not negative");
@@ -62,10 +62,10 @@ public record Lease(String instance, int share, int parts, int used, Integer wan
             throw new IllegalArgumentException("A share of " + share + " is above its " + parts + " parts");
         }
         if (atOnce != null && atOnce < 1) {
-            throw new IllegalArgumentException("A lease's cap at once is at least 1, not " + atOnce);
+            throw new IllegalArgumentException("A lease's concurrency limit is at least 1, not " + atOnce);
         }
         if (spacing != null && spacing.isNegative()) {
-            throw new IllegalArgumentException("A lease's spacing is not negative: " + spacing);
+            throw new IllegalArgumentException("A lease's minimum interval is not negative: " + spacing);
         }
     }
 

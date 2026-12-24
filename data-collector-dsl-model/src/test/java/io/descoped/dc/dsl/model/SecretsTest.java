@@ -89,7 +89,7 @@ class SecretsTest {
                   }
                 }
                 """).diagnostics();
-        assertEquals("the certificate is plain text and cannot hold a ${...}", diagnostics.getFirst().message());
+        assertEquals("the certificate is a plain string and cannot contain a ${...}", diagnostics.getFirst().message());
     }
 
     @Test

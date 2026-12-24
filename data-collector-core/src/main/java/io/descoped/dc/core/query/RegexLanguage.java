@@ -42,13 +42,13 @@ public final class RegexLanguage implements QueryLanguage {
 
     @Override
     public String meaning() {
-        return "A Java regular expression that reads the text of the query before it in a pipeline, which"
-                + " it must have.";
+        return "A Java regular expression applied to the output string of the preceding query in a pipeline, which is "
+                + "required.";
     }
 
     @Override
     public String gives() {
-        return "Text: the whole first match, or nothing when nothing matches. It splits nothing.";
+        return "A string: the whole first match, or no value when nothing matches. It cannot split.";
     }
 
     @Override

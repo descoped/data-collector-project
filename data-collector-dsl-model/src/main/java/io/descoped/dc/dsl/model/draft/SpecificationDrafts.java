@@ -165,7 +165,7 @@ public final class SpecificationDrafts {
             uses.put(JQ, FeatureVersion.of(1));
             String topic = choices.topic() == null ? choices.id().toLowerCase(Locale.ROOT) : choices.topic();
             if (choices.topic() == null) {
-                note(Place.topic(), 2, "The topic is the id in lower case; name another when you draft (--topic).");
+                note(Place.topic(), 2, "The topic is the id in lower case; specify another when you draft (--topic).");
             }
             specificationNotes();
             Specification specification = new Specification(choices.id(), "Draft: " + names() + " of "
@@ -188,13 +188,13 @@ public final class SpecificationDrafts {
             parameters.put("service", new Template(NO_SERVICE_ROOT));
             origin = "${service}";
             servicePath = "";
-            note(Place.parameter("service"), 2, (outline.serviceRoot() == null ? "The document does not say where"
-                    + " its service is" : "The service's root is not an absolute URL dc can write")
-                    + ": give the root here, or name it when you draft (--service). " + NO_SERVICE_ROOT + " is a"
+            note(Place.parameter("service"), 2, (outline.serviceRoot() == null ? "The document does not specify"
+                    + " the service URL" : "The service's root is not an absolute URL dc can write")
+                    + ": set the root here, or specify it when you draft (--service). " + NO_SERVICE_ROOT + " is a"
                     + " name that never resolves (RFC 2606). Each path below is written after the root; when the"
                     + " service's links are paths from its origin, make the source the origin and write the"
                     + " root's path in front of each start.");
-            warn(DraftCodes.NO_SERVICE, null, "parameters", "the document does not say where its service is: the"
+            warn(DraftCodes.NO_SERVICE, null, "parameters", "the document does not specify the service URL: the"
                     + " parameter service is " + NO_SERVICE_ROOT);
         }
 
@@ -227,13 +227,12 @@ public final class SpecificationDrafts {
             }
             if (outline.logins().isEmpty()) {
                 note(Place.source(), 2, "The document declares no security scheme: this draft has no login, and"
-                        + " its requests go without one. Write one (auth.md) and bind its credentials.");
+                        + " its requests are sent without one. Write one (auth.md) and bind its credentials.");
                 warn(DraftCodes.NO_LOGIN, null, "logins", "the document declares no login");
             } else if (!runs) {
                 warn(DraftCodes.NO_LOGIN, null, "logins", "the document declares no login dc runs as written");
             }
-            note(Place.source(), 2, "The document says nothing of limits or costs: write the source's (api.md,"
-                    + " Limits).");
+            note(Place.source(), 2, "The document declares no limits or costs: write the source's (api.md, Limits).");
         }
 
         // whether dc runs the login as the draft writes it
@@ -277,10 +276,10 @@ public final class SpecificationDrafts {
                     + " never values. Bind the secret to the issuer (data.collector.credentials." + secret
                     + ".issuers) before a run.");
             if (!issued) {
-                note(place, 2, "The document gives " + (credentials.tokenUrl() == null ? "no issuer"
+                note(place, 2, "The document declares " + (credentials.tokenUrl() == null ? "no issuer"
                         : "only the token URL " + credentials.tokenUrl()) + ": dc reads the issuer's metadata (RFC"
                         + " 8414). Write the issuer here; " + NO_ISSUER + " never resolves.");
-                warn(DraftCodes.NO_ISSUER, StepAddress.login(id), "issuer", "the document gives no issuer of the"
+                warn(DraftCodes.NO_ISSUER, StepAddress.login(id), "issuer", "the document declares no issuer for the"
                         + " login " + id);
             }
             writtenLogins.put(credentials.name(), id);
@@ -320,7 +319,7 @@ public final class SpecificationDrafts {
             sourceHeaders.computeIfAbsent("Authorization", _ -> new ArrayList<>())
                     .add(new Template(prefix + "${" + parameter + "}"));
             note(Place.source(), 2, "Security scheme " + http.name() + ": HTTP " + scheme + ", from the secret "
-                    + parameter + (scheme.equals("basic") ? ", which holds the user and password as Basic encodes"
+                    + parameter + (scheme.equals("basic") ? ", which contains the user and password as Basic encodes"
                     + " them" : "") + ". Bind it to the source's origin (data.collector.credentials." + parameter
                     + ".origins).");
             writtenLogins.put(http.name(), "");
@@ -376,13 +375,13 @@ public final class SpecificationDrafts {
                     List.of(items(items, item, changes, at.step("steps", 0))), item, lines);
             Function function = switch (paging) {
                 case Paging.NextLink(List<String> field, Found how) -> {
-                    lines.add("Paged by " + field(field) + ", " + found(how) + ": each page gives the next page's"
+                    lines.add("Paged by " + field(field) + ", " + found(how) + ": each page returns the next page's"
                             + " URL, and the last none.");
                     yield linked(listing, sized(start, resource), jqQuery(jq(field)), changes);
                 }
                 case Paging.Cursor(String parameter, List<String> field, Found how) -> {
                     lines.add("Paged by the cursor " + field(field) + ", " + found(how) + ", which the parameter "
-                            + parameter + " asks the next page with.");
+                            + parameter + " requests the next page with.");
                     String base = sized(start, resource);
                     String f = jq(field);
                     // the path's parameters reach the query as bindings, since a query's text is no template
@@ -398,23 +397,24 @@ public final class SpecificationDrafts {
                         parameter, "page", first, 1, "Paged by the page number " + parameter + ", " + found(how)
                                 + ", from " + first + "; the feed ends at a page with no " + item + ".");
                 case Paging.LinkHeader _ -> {
-                    lines.add("The service pages by its Link header (RFC 8288), which is not in api's language yet:"
-                            + " this draft asks the first page alone.");
-                    warn(DraftCodes.LINK_HEADER, at, null, id + " pages by its Link header");
+                    lines.add("The service paginates by its Link header (RFC 8288), which api does not support yet:"
+                            + " this draft requests only the first page.");
+                    warn(DraftCodes.LINK_HEADER, at, null, id + " paginates by its Link header");
                     yield get(listing, sized(start, resource));
                 }
                 case Paging.NoPaging _ -> {
-                    lines.add("No paging was found: this draft asks once. If the service pages, write how.");
+                    lines.add("No paging was found: this draft sends one request. If the service paginates, declare "
+                            + "how.");
                     warn(DraftCodes.NO_PAGING, at, null, "no paging of " + id);
                     yield get(listing, sized(start, resource));
                 }
             };
             if (changes instanceof Changes.NoChanges) {
-                lines.add(function instanceof Feed ? "Changes: the document declares no way to ask what changed. A"
-                        + " later run asks the feed's last page again and writes what it gained: a change on an"
+                lines.add(function instanceof Feed ? "Changes: the document declares no way to request what changed. A"
+                        + " later run requests the feed's last page again and writes what it gained: a change on an"
                         + " earlier page is not seen. Carry a value to list every " + item + " in each pass (api.md,"
-                        + " carry)." : "Changes: the document declares no way to ask what changed. A later run lists"
-                        + " it again and writes what it has not written.");
+                        + " carry)." : "Changes: the document declares no way to request what changed. A later run"
+                        + " lists it again and writes what it has not written.");
             }
             lines.addAll(resource.notes());
             if (!resource.unset().isEmpty()) {
@@ -517,12 +517,12 @@ public final class SpecificationDrafts {
                 restart = new Restart(List.of(GONE));
                 if (delta.prefer() != null) {
                     headers.put("Prefer", List.of(new Template(plain(delta.prefer()))));
-                    note(Place.at(at.part("headers").key("Prefer").index(0)), 4, "Asks the service to track the"
-                            + " changes: its last page then gives a delta link.");
+                    note(Place.at(at.part("headers").key("Prefer").index(0)), 4, "Requests that the service track the"
+                            + " changes: its last page then returns a delta link.");
                 }
-                lines.add("Changes: the last page gives " + field(delta.field()) + ", " + found(delta.found())
-                        + ", which the pass carries; the next pass asks it for what changed since.");
-                note(Place.at(at.part("restart")), 4, "A delta link the service no longer has is answered 410 Gone:"
+                lines.add("Changes: the last page returns " + field(delta.field()) + ", " + found(delta.found())
+                        + ", which the pass carries; the next pass requests from it what changed since.");
+                note(Place.at(at.part("restart")), 4, "A delta link the service no longer has returns 410 Gone:"
                         + " the feed then lists from its start.");
             }
             return new Feed(listing.id(), List.of(), new Template("${" + link + "}"), listing.login(), null, null,
@@ -542,7 +542,7 @@ public final class SpecificationDrafts {
                 url = url + "&" + resource.pageSize().parameter() + "=" + resource.pageSize().most();
             }
             if (step == GUESSED_STEP && resource.pageSize() == null) {
-                note(Place.at(listing.at().part("next")), 4, "The document gives no page size: the step of 100 is a"
+                note(Place.at(listing.at().part("next")), 4, "The document declares no page size: the step of 100 is a"
                         + " guess.");
             }
             return new Feed(listing.id(), List.of(), new Template(url), listing.login(), null, null, Map.of(), null,
@@ -562,7 +562,7 @@ public final class SpecificationDrafts {
             List<List<String>> key = shape.key();
             if (key.isEmpty()) {
                 key = List.of(List.of("id"));
-                lines.add("The document gives no key of " + item + ": id is a guess. Write the field that"
+                lines.add("The document declares no key of " + item + ": id is a guess. Write the field that"
                         + " identifies one.");
                 warn(DraftCodes.NO_KEY, at, "key", "no key of " + item);
             } else {
@@ -571,7 +571,8 @@ public final class SpecificationDrafts {
             String keyQuery;
             if (shape.version() != null) {
                 keyQuery = parts(key) + " + \"@\" + (" + jq(shape.version()) + " // \"deleted\" | tostring)";
-                lines.add(field(shape.version()) + ", " + found(shape.versionFound()) + ", makes each version a position of its own; a removed "
+                lines.add(field(shape.version()) + ", " + found(shape.versionFound()) + ", makes each version its own "
+                        + "position; a removed "
                         + item + ", which has none, is written once.");
             } else {
                 keyQuery = key.size() == 1 ? jq(key.getFirst()) : parts(key);
@@ -580,7 +581,7 @@ public final class SpecificationDrafts {
                 warn(DraftCodes.NO_VERSION, at, "key", item + " has no version");
             }
             if (changes instanceof Changes.DeltaLink && shape.removed() != null) {
-                lines.add("Deletions: a removed " + item + " comes with " + field(shape.removed()) + ".");
+                lines.add("Deletions: a removed " + item + " is returned with " + field(shape.removed()) + ".");
             }
             note(Place.at(at), 4, lines.toArray(String[]::new));
             return new Items(jqQuery(split), jqQuery(keyQuery), Map.of(), List.of(new StoreStep(new Template(item),
@@ -592,7 +593,7 @@ public final class SpecificationDrafts {
         private void specificationNotes() {
             List<String> paths = outline.resources().stream().map(Resource::path).toList();
             note(Place.specification(), 0, "A draft by dc from " + outline.format() + " document (" + outline.title()
-                    + "), for " + listed(paths) + ". It is for a person to review before it runs. Each comment says"
+                    + "), for " + listed(paths) + ". It is for a person to review before it runs. Each comment states"
                     + " what the document does not: act on it, then delete it.");
             outline.notes().forEach(line -> note(Place.specification(), 0, line));
         }

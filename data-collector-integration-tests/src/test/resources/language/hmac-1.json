@@ -2,7 +2,7 @@
   "feature": "hmac",
   "version": "1",
   "kind": "signers",
-  "title": "The signers of hmac",
+  "title": "The hmac signers",
   "meaning": "Signs a request with HMAC-SHA256, as a sample of a deployment's own signers.",
   "blocks": [],
   "slots": [],
@@ -14,13 +14,13 @@
       "order": 0,
       "follows": [
         {"sign": "."},
-        {"slot": "signer", "role": "the name of a signer of hmac"},
+        {"slot": "signer", "role": "the name of a hmac signer"},
         {"sign": "("},
         {
           "option": [
             {
               "repeat": [
-                {"slot": "signer-argument", "role": "an argument by its name"}
+                {"slot": "signer-argument", "role": "a named argument"}
               ],
               "separator": ","
             }
@@ -49,7 +49,7 @@
     }
   ],
   "codes": [
-    {"code": "signer.unknown", "meaning": "A signed by that names a signer the provider does not give."},
-    {"code": "signer.arguments", "meaning": "A signed by that misses an argument of the signer, or gives one it does not take."}
+    {"code": "signer.unknown", "meaning": "A signed by that names a signer the provider does not declare."},
+    {"code": "signer.arguments", "meaning": "A signed by that omits an argument of the signer, or passes one the signer does not accept."}
   ]
 }

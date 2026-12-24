@@ -90,22 +90,22 @@ public final class BrowserFetcherProvider implements FetcherProvider {
 
     @Override
     public String meaning() {
-        return "Renders a page in a headless browser (Lightpanda, over the Chrome DevTools Protocol) and gives the"
-                + " rendered HTML, holding every request the page makes to dc's guard; a redirect, and an answer that"
-                + " is not HTML or not a success, is given as the source gave it. With engine = 'chromium', opens the"
-                + " browser session of a journey in a Chromium of its own, used once.";
+        return "Renders a page in a headless browser (Lightpanda, over the Chrome DevTools Protocol) and returns the "
+                + "rendered HTML, applying dc's address guard to every request the page makes. A redirect, and a "
+                + "response that is not HTML or not successful, is returned as the source sent it. With engine = "
+                + "'chromium', it opens a journey's browser session in a dedicated Chromium that is used once.";
     }
 
     @Override
     public List<FetcherOption> options() {
         return List.of(
-                new FetcherOption(WAIT, ArgumentType.TEXT, "When the page is taken: load, domcontentloaded or"
-                        + " networkidle, the default, when no request of the page has been open for half a second.",
+                new FetcherOption(WAIT, ArgumentType.TEXT, "When the page is captured: load, domcontentloaded or "
+                        + "networkidle (the default: no request of the page has been open for half a second).",
                         false),
-                new FetcherOption(SELECTOR, ArgumentType.TEXT, "A CSS selector the page must match before it is"
-                        + " taken, waited for after wait within the time of the attempt.", false),
-                new FetcherOption(ENGINE, ArgumentType.TEXT, "The browser: lightpanda, the default, which renders"
-                        + " pages, or chromium, which opens the browser session of a journey.", false));
+                new FetcherOption(SELECTOR, ArgumentType.TEXT, "A CSS selector the page must match before it is "
+                        + "captured; the fetcher waits for it after wait, within the attempt's timeout.", false),
+                new FetcherOption(ENGINE, ArgumentType.TEXT, "The browser: lightpanda (the default), which renders "
+                        + "pages, or chromium, which opens a journey's browser session.", false));
     }
 
     @Override

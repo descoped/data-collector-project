@@ -38,7 +38,7 @@ import java.util.Locale;
 final class JourneyGrammar implements Grammar {
 
     /** How a message names the block of a request of a journey. */
-    static final String THE_JOURNEY_REQUEST = "the request of the journey";
+    static final String THE_JOURNEY_REQUEST = "the journey's request";
 
     // what a value may be, after what it says it is: "the URL (a string, ...)"
     private static final String KINDS_OF_VALUE = " (" + Parser.A_VALUE.substring("a value (".length());
@@ -151,7 +151,7 @@ final class JourneyGrammar implements Grammar {
                 switch (line) {
                     case RequestLine requestLine -> lines.add(requestLine);
                     case JourneyStep step -> steps.add(step);
-                    default -> throw new IllegalStateException("not a line of a request of a journey: " + line);
+                    default -> throw new IllegalStateException("not a line of a journey request: " + line);
                 }
             });
             Leading close = p.closeBlock(sink);
@@ -172,11 +172,11 @@ final class JourneyGrammar implements Grammar {
             p.advance();
             Query right = api.query("'" + comparison.sign() + "'");
             p.expectWord(JourneyFeature.EVERY, "after the comparison of 'wait for'");
-            Token every = p.expect(Kind.DURATION, "the wait between two sendings, a duration such as 5s, after"
+            Token every = p.expect(Kind.DURATION, "the interval between two attempts, a duration such as 5s, after"
                     + " 'every'");
             p.expectWord("up", "after the wait of 'every'");
             p.expectWord("to", "after 'up'");
-            Token upTo = p.expect(Kind.DURATION, "the longest wait, a duration such as 30m, after 'to'");
+            Token upTo = p.expect(Kind.DURATION, "the maximum wait, a duration such as 30m, after 'to'");
             return new AnswerWait(p.span(first), sink.trivia(), left, comparison, right,
                     (DurationLiteral) every.value(), (DurationLiteral) upTo.value());
         });
@@ -250,7 +250,7 @@ final class JourneyGrammar implements Grammar {
             p.expectWord("up", kind == WaitKind.ELEMENT ? "after the query of 'wait for'" : "after the "
                     + kind.word() + " of 'wait for'");
             p.expectWord("to", "after 'up'");
-            Token upTo = p.expect(Kind.DURATION, "the longest wait, a duration such as 2m, after 'to'");
+            Token upTo = p.expect(Kind.DURATION, "the maximum wait, a duration such as 2m, after 'to'");
             return new WaitFor(p.span(first), sink.trivia(), kind, element, value, (DurationLiteral) upTo.value());
         });
     }

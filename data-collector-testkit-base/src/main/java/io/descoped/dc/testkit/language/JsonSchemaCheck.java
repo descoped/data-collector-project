@@ -84,7 +84,8 @@ public final class JsonSchemaCheck {
             String keyword = member.getKey();
             JsonNode value = member.getValue();
             if (!KNOWN.contains(keyword)) {
-                throw new IllegalArgumentException("the keyword " + keyword + " is not one this checker holds: " + at);
+                throw new IllegalArgumentException("the keyword " + keyword + " is not one this checker supports: "
+                        + at);
             }
             switch (keyword) {
                 case "$defs", "properties" -> value.properties().forEach(entry -> known(entry.getValue(),
@@ -109,7 +110,7 @@ public final class JsonSchemaCheck {
         }
         JsonNode target = root.path("$defs").path(ref.substring("#/$defs/".length()));
         if (target.isMissingNode()) {
-            throw new IllegalArgumentException("the $ref " + ref + " names nothing: " + at);
+            throw new IllegalArgumentException("the $ref " + ref + " resolves to nothing: " + at);
         }
         return target;
     }
@@ -178,7 +179,7 @@ public final class JsonSchemaCheck {
             Set<JsonNode> seen = new HashSet<>();
             for (JsonNode item : value) {
                 if (!seen.add(item)) {
-                    errors.add(at + ": holds " + item + " twice");
+                    errors.add(at + ": contains " + item + " twice");
                 }
             }
         }

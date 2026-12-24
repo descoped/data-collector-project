@@ -27,7 +27,7 @@ Acme's API, from [`api/`](https://github.com/descoped/data-collector-project/tre
 | `GET /partners/<id>` | `451`, as a source answers a client it has blocked. |
 
 The orders and customers are for Getting started and Collecting from an API, the export job for a journey by
-requests, `/v2/orders` for a login, and the reports and partners for Being gentle with hosts.
+requests, `/v2/orders` for a login, and the reports and partners for Rate limits per host.
 
 ### www.example.com
 
@@ -123,8 +123,9 @@ layout.
 | [`acme-site-recrawl.dc`](acme-site-recrawl.dc) | crawl, a recrawl | The same crawl into a topic of each run, `acme-site-<run>`, which a recrawl compares with an earlier one. | `acme-site-2` |
 | [`acme-export-journey.dc`](acme-export-journey.dc) | journey by requests | Starts an export job, waits until it is done, and stores each order of its file. | `acme-export` |
 | [`acme-orders-oauth.dc`](acme-orders-oauth.dc) | request functions, `oauth` login | The orders of `/v2/orders`, with the token of the client credentials grant. | `acme-orders-oauth` |
-| [`acme-orders-limits.dc`](acme-orders-limits.dc) | request functions, limits | The orders with their customers, within caps and budgets. [Being gentle with hosts](../../docs/user/limits.md) runs it. | `acme-orders-limits` |
+| [`acme-orders-limits.dc`](acme-orders-limits.dc) | request functions, limits | The orders with their customers, within caps and budgets. [Rate limits per host](../../docs/user/limits.md) runs it. | `acme-orders-limits` |
 | [`acme-reports.dc`](acme-reports.dc) | request functions, limits | The reports and the partner of each: a busy answer, then a block. | `acme-reports` |
+| [`acme-slow.dc`](acme-slow.dc) | request functions, limits | The orders at two pages a minute, starting from `first`, slow enough to watch and stop. | `acme-orders-from` |
 
 Beside them are two API documents of Acme, made up for [Drafting from an API document](../../docs/user/drafts.md):
 [`acme-openapi.yaml`](acme-openapi.yaml), an OpenAPI document of `/orders`, `/v2/orders` and `/customers/{id}`, and
@@ -179,6 +180,7 @@ $ curl -si -X PUT "$DC/tasks" \
        -H "Content-Type: text/plain; charset=utf-8" \
        --data-binary @examples/compose/acme/acme-site-crawl.dc
 HTTP/1.1 201 Created
+Location: /tasks/01a2a562-ebd8-7201-bb6a-5c5ee4d8b6c0
 Content-Length: 0
 ```
 
@@ -273,6 +275,7 @@ $ curl -si -X PUT "$DC/tasks?previous=acme-site" \
        -H "Content-Type: text/plain; charset=utf-8" \
        --data-binary @examples/compose/acme/acme-site-recrawl.dc
 HTTP/1.1 201 Created
+Location: /tasks/01a2a562-ede9-7f06-a214-410d9f3d6756
 Content-Length: 0
 ```
 
@@ -334,6 +337,7 @@ $ curl -si -X PUT "$DC/tasks" \
        -H "Content-Type: text/plain; charset=utf-8" \
        --data-binary @examples/compose/acme/acme-export-journey.dc
 HTTP/1.1 201 Created
+Location: /tasks/01a2a562-f001-7953-9caa-5acc90d8b30c
 Content-Length: 0
 ```
 
@@ -404,6 +408,7 @@ $ curl -si -X PUT "$DC/tasks" \
        -H "Content-Type: text/plain; charset=utf-8" \
        --data-binary @examples/compose/acme/acme-orders-oauth.dc
 HTTP/1.1 201 Created
+Location: /tasks/01a2a562-f212-70eb-9f06-5f50f94985fb
 Content-Length: 0
 ```
 
@@ -499,11 +504,11 @@ of the first partner. The lines it added to the stand-in's log:
 The run ends `FAILED`, and the first line of its `failure-cause`:
 
 ```
-io.descoped.dc.core.limits.HostBlockedException: The host api.example.com blocked dc (status 451, which the text says is a block): its requests are not sent while the block holds, until 2026-12-13T13:16:53Z
+io.descoped.dc.core.limits.HostBlockedException: The host api.example.com blocked dc (status 451, which the specification declares a block): its requests are not sent while the block is active, until 2026-12-13T13:16:53Z
 ```
 
 The block holds for every task on `api.example.com` for 15 minutes. `DELETE /limits/api.example.com` ends it
-([Being gentle with hosts](../../docs/user/limits.md#see-and-clear-a-hosts-state)).
+([Rate limits per host](../../docs/user/limits.md#inspect-and-clear-a-hosts-state)).
 
 ### The stand-in seen from this machine
 

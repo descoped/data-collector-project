@@ -31,7 +31,7 @@ public record Budget(StoredHost state, List<Lease> leases) {
         Set<String> instances = new HashSet<>();
         for (Lease lease : leases) {
             if (!instances.add(lease.instance())) {
-                throw new IllegalArgumentException("Two leases of one instance");
+                throw new IllegalArgumentException("Two leases of the same instance");
             }
         }
     }

@@ -29,7 +29,8 @@ class QueryPinsTest {
     static final String TOPIC = "queries";
     static final String PAGE = "GET /items";
     static final String SEND = "POST /send";
-    static final String NULL_IN_TEXT = "EvaluationException: The name v in text is null: a null cannot be written into a text";
+    static final String NULL_IN_TEXT = "EvaluationException: The name v in text is null: a null cannot be "
+            + "written into a string";
     static final String JQ_KEY = "jq '.id'";
 
     // a page of one JSON item; each item sends the value of the query to the source as the body of a POST

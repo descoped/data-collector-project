@@ -57,7 +57,7 @@ public final class ServerStop {
                 Thread.currentThread().interrupt();
                 return;
             } catch (TimeoutException _) {
-                LOG.warn("Work was still running {} seconds after it was asked to stop", timeout.toSeconds());
+                LOG.warn("Work was still running {} seconds after the stop request", timeout.toSeconds());
                 return;
             } catch (ExecutionException | CancellationException _) {
                 // it has ended, which is what is waited for; its failure was logged where it happened

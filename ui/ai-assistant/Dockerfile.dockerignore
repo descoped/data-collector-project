@@ -1,0 +1,23 @@
+# BuildKit allowlist for ui/ai-assistant/Dockerfile.
+# Keeps secrets (including acme-client-secret), git history, and local node_modules out of the context.
+*
+!ui/ai-assistant/package.json
+!ui/ai-assistant/pnpm-lock.yaml
+!ui/ai-assistant/pnpm-workspace.yaml
+!ui/ai-assistant/tsconfig.json
+!ui/ai-assistant/tsconfig.build.json
+!ui/ai-assistant/scripts/**
+!ui/ai-assistant/src/**
+ui/ai-assistant/src/generated/**
+!claude-plugin/dc/skills/**
+!docs/glossary.md
+!docs/language/**
+!docs/extensions/**
+!docs/user/**
+!plugins/query-css/docs/css.md
+!plugins/fetcher-browser/docs/browser.md
+!plugins/connector-sharepoint/docs/sharepoint.md
+!examples/compose/acme/*.dc
+!examples/compose/crawl/crawl.dc
+!examples/compose/journey/journey.dc
+examples/compose/acme/acme-client-secret

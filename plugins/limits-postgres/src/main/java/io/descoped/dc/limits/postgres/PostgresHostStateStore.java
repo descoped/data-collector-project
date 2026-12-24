@@ -28,7 +28,7 @@ import java.util.function.UnaryOperator;
 import java.util.stream.Stream;
 
 /**
- * The store of host state {@code postgres}, which several instances of dc share: one table of budgets, keyed by the
+ * The host state store {@code postgres}, which several instances of dc share: one table of budgets, keyed by the
  * budget key, each row the host's state in {@link HostStateForm} with when it was written and when its block ends
  * (for the bound and the sweep), and one table of leases, a row per instance of a budget, deleted with its budget,
  * whose allotments of units (on a host's units key) are one value in the form of
@@ -96,7 +96,7 @@ final class PostgresHostStateStore implements HostStateStore {
             close();
             throw e;
         }
-        LOG.info("The store of host state postgres is open, its tables of version {}", VERSION);
+        LOG.info("The host state store postgres is open, its tables at version {}", VERSION);
     }
 
     @Override
@@ -285,7 +285,7 @@ final class PostgresHostStateStore implements HostStateStore {
                 try {
                     secrets.close();
                 } catch (Exception e) {
-                    LOG.warn("The secrets client of the store of host state postgres did not close: {}",
+                    LOG.warn("The secrets client of the host state store postgres did not close: {}",
                             e.getClass().getSimpleName());
                 }
             }
@@ -306,8 +306,8 @@ final class PostgresHostStateStore implements HostStateStore {
                 }
             }
             if (!versions.isEmpty() && !versions.equals(List.of(VERSION))) {
-                throw new IllegalStateException("The tables of the store of host state postgres are of version "
-                        + versions + ", which this dc does not read (" + VERSION + ")");
+                throw new IllegalStateException("The tables of the host state store postgres are at version "
+                        + versions + ", which this dc does not support (" + VERSION + ")");
             }
             statement.execute("CREATE TABLE IF NOT EXISTS " + BUDGETS + " (budget_key text PRIMARY KEY,"
                     + " form bytea, written_millis bigint, block_until_millis bigint)");
@@ -471,7 +471,7 @@ final class PostgresHostStateStore implements HostStateStore {
         lock.lock();
         try {
             if (closed) {
-                throw new IllegalStateException("The store of host state postgres is closed");
+                throw new IllegalStateException("The host state store postgres is closed");
             }
             // another call may have found it unreachable while this one waited for the connection
             refuseWhileUnreachable();
@@ -493,7 +493,7 @@ final class PostgresHostStateStore implements HostStateStore {
                             }
                         }
                         // the driver's message may name a setting: only its SQL state is said
-                        throw new IllegalStateException("The store of host state postgres failed (SQL state "
+                        throw new IllegalStateException("The host state store postgres failed (SQL state "
                                 + state + ")");
                     }
                 } catch (RuntimeException | Error e) {
@@ -536,7 +536,7 @@ final class PostgresHostStateStore implements HostStateStore {
             }
             SQLException cause = e instanceof Unreachable unreachable ? unreachable.cause() : (SQLException) e;
             // the driver's message names the host and the user: only its SQL state is said
-            throw new IllegalStateException("The store of host state postgres cannot connect (SQL state "
+            throw new IllegalStateException("The host state store postgres cannot connect (SQL state "
                     + cause.getSQLState() + ")");
         }
     }
@@ -555,7 +555,7 @@ final class PostgresHostStateStore implements HostStateStore {
                 return opened;
             }
         }
-        throw new IllegalStateException("The store of host state postgres has no JDBC driver of PostgreSQL beside it");
+        throw new IllegalStateException("The host state store postgres has no PostgreSQL JDBC driver with it");
     }
 
     private static List<Driver> findDrivers() {
@@ -571,7 +571,7 @@ final class PostgresHostStateStore implements HostStateStore {
     // refuses a call at once while the database could not be reached a lease period ago or less
     private void refuseWhileUnreachable() {
         if (refusing && System.nanoTime() - refusedUntil < 0) {
-            throw new IllegalStateException("The store of host state postgres cannot be reached: it is tried again a"
+            throw new IllegalStateException("The host state store postgres cannot be reached: it is retried one"
                     + " lease period after it failed");
         }
     }

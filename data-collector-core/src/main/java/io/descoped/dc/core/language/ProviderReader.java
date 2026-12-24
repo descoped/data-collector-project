@@ -55,19 +55,19 @@ public final class ProviderReader {
         String given = read.name();
         if (!Template.isName(given)) {
             throw new IllegalStateException("A " + kind + " provider's name is not a name: "
-                    + provider.getClass().getName() + " gives " + (given == null ? "none" : "'" + given + "'"));
+                    + provider.getClass().getName() + " returns " + (given == null ? "none" : "'" + given + "'"));
         }
         if (BuiltIn.LANGUAGE.taken(given)) {
-            throw new IllegalStateException("A " + kind + " provider's name is a word of the language or the name of"
+            throw new IllegalStateException("A " + kind + " provider's name is a keyword of the language or the name of"
                     + " one of its features, which no feature may take: '" + given + "' ("
                     + provider.getClass().getName() + ")");
         }
         if (read.version() == null || read.meaning() == null) {
-            throw new IllegalStateException("The " + kind + " provider '" + given + "' gives no version or no"
+            throw new IllegalStateException("The " + kind + " provider '" + given + "' provides no version or no"
                     + " meaning");
         }
         if (!names.add(given)) {
-            throw new IllegalStateException("Two " + kind + " providers give the name '" + given + "'");
+            throw new IllegalStateException("Two " + kind + " providers use the name '" + given + "'");
         }
         return read;
     }

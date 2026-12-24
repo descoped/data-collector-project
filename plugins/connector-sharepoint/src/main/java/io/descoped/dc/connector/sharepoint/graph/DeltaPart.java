@@ -302,7 +302,7 @@ public final class DeltaPart {
                 return;
             }
             if (restarted) {
-                throw Graph.failed(Codes.RESYNC, what + ", listed again from its start,", page);
+                throw Graph.failed(Codes.RESYNC, what + ", re-listed from its start,", page);
             }
             context.restarted(part, Codes.RESYNC);
             restarted = true;

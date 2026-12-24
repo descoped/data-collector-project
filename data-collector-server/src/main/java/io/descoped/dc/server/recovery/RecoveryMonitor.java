@@ -154,7 +154,7 @@ public class RecoveryMonitor {
         @JsonProperty
         public final String started;
         /**
-         * When it ended.
+         * When it ended, or {@code null} while it runs.
          */
         @JsonProperty
         public final String ended;
@@ -268,7 +268,7 @@ public class RecoveryMonitor {
 
             this.status = status(running, failed);
             this.started = Instant.ofEpochMilli(started).toString();
-            this.ended = Instant.ofEpochMilli(ended).toString();
+            this.ended = ended == 0 ? null : Instant.ofEpochMilli(ended).toString();
             this.since = HealthResourceUtils.durationAsString(started);
             this.startPosition = startPosition;
             this.currentPosition = currentPosition;
@@ -278,7 +278,8 @@ public class RecoveryMonitor {
             this.targetTopic = targetTopic;
             this.bufferedPositions = bufferedPositions;
             this.copiedPositions = copiedPositions;
-            this.postCheckFromTimestamp = Instant.ofEpochMilli(postCheckFromTimestamp).toString();
+            this.postCheckFromTimestamp = postCheckFromTimestamp == 0 ? null
+                    : Instant.ofEpochMilli(postCheckFromTimestamp).toString();
             this.postCheckStartPosition = postCheckStartPosition;
             this.postCheckLastPosition = postCheckLastPosition;
             this.postCheckCheckedPositions = postCheckCheckedPositions;

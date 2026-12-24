@@ -61,7 +61,7 @@ public class SecretManagerSSLResource implements BusinessSSLResource {
             return SecretManagerClient.create(secretsConfiguration);
         } catch (ProviderException _) {
             throw new IllegalStateException("The certificate bundle's secrets provider cannot be made: no secrets "
-                    + "provider has the name in " + PROVIDER_KEY);
+                    + "provider has the name set in " + PROVIDER_KEY);
         }
     }
 

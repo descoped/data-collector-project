@@ -64,7 +64,7 @@ class SslPEMKeyStore implements SslKeyStore {
             }
         }
         if (certificates.isEmpty()) {
-            throw new CertificateException("The bundle's certificate file holds no certificate");
+            throw new CertificateException("The bundle's certificate file contains no certificate");
         }
         return certificates;
     }

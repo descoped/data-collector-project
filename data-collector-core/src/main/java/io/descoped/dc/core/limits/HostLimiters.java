@@ -169,7 +169,7 @@ public final class HostLimiters {
 
     /**
      * The refresh tokens the runs of this registry use, and the locks of their renewals across instances of dc on a
-     * shared store of host state.
+     * shared host state store.
      *
      * @return the renewals
      */
@@ -407,7 +407,7 @@ public final class HostLimiters {
         try {
             write.into().save(host, write.state());
         } catch (RuntimeException e) {
-            failed("The state of the host {} is not written to the store: the limiter goes on in memory ({})",
+            failed("The state of the host {} is not written to the store: the limiter continues in memory ({})",
                     host, e);
         } finally {
             done(host, write);
@@ -689,7 +689,7 @@ public final class HostLimiters {
     }
 
     /**
-     * The store of host state as the health shows it.
+     * The host state store as the health shows it.
      *
      * @param name      the store's name, such as {@code local}
      * @param hosts     the hosts it keeps, or -1 when they cannot be counted
@@ -787,7 +787,7 @@ public final class HostLimiters {
             }
         }
         if (kept > 0 && LOG.isWarnEnabled()) {
-            LOG.warn("{} leases on the store of host state {} were not given back: they expire ({})", kept,
+            LOG.warn("{} leases on the host state store {} were not released: they expire ({})", kept,
                     into.name(), failure);
         }
     }
@@ -936,8 +936,8 @@ public final class HostLimiters {
         if (broken.get() != null) {
             gate.unitsFailed();
             failures.incrementAndGet();
-            LOG.error("The allotments of the units of the host {} cannot be renewed: its last allotments hold until"
-                    + " they end ({})", gate.host(), broken.get().getClass().getSimpleName());
+            LOG.error("The allotments of the units of the host {} cannot be renewed: its last allotments are valid"
+                    + " until they expire ({})", gate.host(), broken.get().getClass().getSimpleName());
             return;
         }
         gate.unitsRenewed(report, renewed.get());
@@ -1013,16 +1013,16 @@ public final class HostLimiters {
     private void unreachable(HostStateStore into, RuntimeException e) {
         failures.incrementAndGet();
         if (unreachable.compareAndSet(false, true)) {
-            LOG.warn("The shared store of host state {} cannot be reached: each host of this instance holds the"
-                    + " safe share, one at once, and spends what is left of its allotments of units, until its lease"
-                    + " is renewed ({})", into.name(), e.getClass().getSimpleName());
+            LOG.warn("The shared host state store {} cannot be reached: each host of this instance keeps the safe"
+                    + " share, one request at a time, and spends what is left of its allotments of units, until its"
+                    + " lease is renewed ({})", into.name(), e.getClass().getSimpleName());
         }
     }
 
     // the shared store was reached: the end of an outage logged
     private void reached(HostStateStore into) {
         if (unreachable.compareAndSet(true, false) && LOG.isInfoEnabled()) {
-            LOG.info("The shared store of host state {} is reached again: the leases are renewed", into.name());
+            LOG.info("The shared host state store {} is reachable again: the leases are renewed", into.name());
         }
     }
 
@@ -1030,7 +1030,7 @@ public final class HostLimiters {
     private static void logged(String host, List<Gate.Change> changes) {
         for (Gate.Change change : changes) {
             switch (change) {
-                case Gate.Change.Limit(var from, var to, var why, _) -> LOG.debug("The limit of {} is {} at once,"
+                case Gate.Change.Limit(var from, var to, var why, _) -> LOG.debug("The concurrency limit of {} is {},"
                         + " was {}: {}", host, to, from, why);
                 case Gate.Change.Pause(var lasts, var why) -> LOG.info("The host {} is paused for {} ms: {}", host,
                         lasts.toMillis(), why);
@@ -1141,7 +1141,7 @@ public final class HostLimiters {
             try {
                 into.save(gate.host(), stored(keep));
             } catch (RuntimeException e) {
-                failed("The state of the host {} is not written to the store: the limiter goes on in memory ({})",
+                failed("The state of the host {} is not written to the store: the limiter continues in memory ({})",
                         gate.host(), e);
             }
         } finally {
@@ -1205,7 +1205,7 @@ public final class HostLimiters {
         try {
             int forgotten = from.deleteStale(before(now, forget.multipliedBy(2)), now);
             if (forgotten > 0) {
-                LOG.info("The store of host state forgot {} hosts not written for twice the forget time", forgotten);
+                LOG.info("The host state store forgot {} hosts not written for twice the forget time", forgotten);
             }
         } catch (RuntimeException e) {
             failed("The store {} cannot be swept: {}", from.name(), e);

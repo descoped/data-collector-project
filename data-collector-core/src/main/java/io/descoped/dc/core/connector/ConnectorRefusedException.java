@@ -81,9 +81,9 @@ public final class ConnectorRefusedException extends RunFailedException {
      */
     public static void requireHeader(String connector, String name, boolean masked) {
         if (masked || REFUSED_HEADERS.contains(name.toLowerCase(Locale.ROOT))) {
-            throw of(ConnectorCodes.HEADER, THE_CONNECTOR + connector + " asks with the header " + name
+            throw of(ConnectorCodes.HEADER, THE_CONNECTOR + connector + " sends a request with the header " + name
                     + ", which would carry a credential or which dc or the HTTP client sets: a connector's credentials"
-                    + " are its login's, and a post's content type is the one its ask gives with the body");
+                    + " are its login's, and a post's content type is the one its ask declares with the body");
         }
     }
 
@@ -131,11 +131,11 @@ public final class ConnectorRefusedException extends RunFailedException {
      */
     public static void requirePosition(String connector, String position, int most) {
         if (position.isBlank()) {
-            throw of(ConnectorCodes.POSITION, THE_CONNECTOR + connector + " asks for a place at a blank position");
+            throw of(ConnectorCodes.POSITION, THE_CONNECTOR + connector + " requests a slot at a blank position");
         }
         int size = position.getBytes(StandardCharsets.UTF_8).length;
         if (size > most) {
-            throw of(ConnectorCodes.POSITION, THE_CONNECTOR + connector + " asks for a place at a position of "
+            throw of(ConnectorCodes.POSITION, THE_CONNECTOR + connector + " requests a slot at a position of "
                     + size + " bytes, more than the " + most + " the store keeps");
         }
     }

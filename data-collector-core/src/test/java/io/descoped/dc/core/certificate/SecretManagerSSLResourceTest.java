@@ -90,8 +90,8 @@ class SecretManagerSSLResourceTest {
         Map<String, String> configuration = Map.of("data.collector.ssl-bundle.name", "a-bundle",
                 "data.collector.ssl-bundle.secrets.provider", "no-such-provider");
         IllegalStateException e = assertThrows(IllegalStateException.class, () -> new SecretManagerSSLResource(configuration));
-        assertEquals("The certificate bundle's secrets provider cannot be made: no secrets provider has the name in "
-                + "data.collector.ssl-bundle.secrets.provider", e.getMessage());
+        assertEquals("The certificate bundle's secrets provider cannot be made: no secrets provider has the name set in"
+                + " data.collector.ssl-bundle.secrets.provider", e.getMessage());
         assertNull(e.getCause(), "the provider's own message is not carried");
     }
 

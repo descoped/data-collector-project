@@ -18,4 +18,12 @@ class IntegrityCheckJobsTest {
                 IntegrityCheckService.merge(inMemory, onDisk));
         assertEquals(onDisk, IntegrityCheckService.merge(List.of(), onDisk));
     }
+
+    // the folder of a running job is on disk, where it looks like the one of a completed job
+    @Test
+    void thatARunningJobIsListedOnce() {
+        List<JobStatus> inMemory = List.of(new JobStatus("topic-a", "RUNNING"), new JobStatus("topic-b", "FAILED"));
+        List<JobStatus> onDisk = List.of(new JobStatus("topic-a", "CLOSED"), new JobStatus("topic-b", "CLOSED"));
+        assertEquals(inMemory, IntegrityCheckService.merge(inMemory, onDisk));
+    }
 }

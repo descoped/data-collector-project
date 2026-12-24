@@ -93,8 +93,8 @@ class AuthenticationTest {
         DynamicConfiguration configuration = DynamicConfiguration.builder()
                 .value("data.collector.metrics.jvm.disabled", "true")
                 .build();
-        assertRefused("data.collector.server.authentication.bearer.secret is not set: every endpoint requires authentication, by a"
-                + " token the secrets client reads", configuration);
+        assertRefused("data.collector.server.authentication.bearer.secret is not set: every endpoint requires"
+                + " authentication with a token the secrets client reads", configuration);
     }
 
     // a token written in the configuration is not read: the server needs it named and read as a secret
@@ -104,8 +104,8 @@ class AuthenticationTest {
                 .value("data.collector.metrics.jvm.disabled", "true")
                 .value("data.collector.server.authentication.bearer.token", TOKEN)
                 .build();
-        assertRefused("data.collector.server.authentication.bearer.secret is not set: every endpoint requires authentication, by a"
-                + " token the secrets client reads", configuration);
+        assertRefused("data.collector.server.authentication.bearer.secret is not set: every endpoint requires"
+                + " authentication with a token the secrets client reads", configuration);
     }
 
     // 31 bytes, and 31 bytes with the line break a file ends with, which is left out

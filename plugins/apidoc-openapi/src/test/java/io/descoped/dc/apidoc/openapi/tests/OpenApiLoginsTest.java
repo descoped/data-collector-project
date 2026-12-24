@@ -133,6 +133,6 @@ class OpenApiLoginsTest {
                 new LoginOption.ApiKey("key", "header", "X-Key")), outline.logins());
         assertEquals(List.of("bearer", "key"), outline.resources().getFirst().logins());
         assertTrue(outline.notes().contains("The document requires no security scheme of an operation: the draft"
-                + " takes every scheme it defines."), outline.notes()::toString);
+                + " uses every scheme it defines."), outline.notes()::toString);
     }
 }

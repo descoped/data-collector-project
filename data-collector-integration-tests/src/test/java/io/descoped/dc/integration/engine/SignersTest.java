@@ -307,7 +307,7 @@ class SignersTest {
             for (Throwable cause = failure; cause != null; cause = cause.getCause()) {
                 causes.append(cause.getMessage()).append('\n');
             }
-            assertTrue(causes.toString().contains("HTML to a request that accepts only JSON or XML"),
+            assertTrue(causes.toString().contains("HTML in response to a request that accepts only JSON or XML"),
                     causes::toString);
         }
     }

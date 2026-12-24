@@ -325,7 +325,8 @@ class DocumentsTest {
 
         assertEquals(RunStatus.FAILED, ending.status());
         String causes = ending.causes().toString();
-        assertTrue(causes.contains("response.too-large: The answer from https://source.test is larger than the "), causes);
+        assertTrue(causes.contains("response.too-large: The response from https://source.test is larger than the "
+                + ""), causes);
         assertTrue(causes.contains("(" + setting + ")"), causes);
         assertEquals(1, engineCase.source().requests().size(), "not tried again");
         assertEquals(List.of(), engineCase.positions(TOPIC));
@@ -431,8 +432,8 @@ class DocumentsTest {
                     """);
 
             assertEquals(RunStatus.FAILED, ending.status());
-            assertTrue(ending.causes().toString().contains("response.too-large: The answer from https://source.test is"
-                    + " larger than the 1048576 bytes dc reads of it (the most of an answer to a login)"),
+            assertTrue(ending.causes().toString().contains("response.too-large: The response from https://source.test"
+                    + " is larger than the 1048576 bytes dc reads of it (the maximum size of a login response)"),
                     ending.causes()::toString);
             assertEquals(List.of("POST /token"), engineCase.source().lines());
         }
@@ -450,7 +451,7 @@ class DocumentsTest {
             Ending ending = engineCase.run(SPLIT);
 
             assertEquals(RunStatus.FAILED, ending.status());
-            assertTrue(ending.causes().toString().contains("response.coding: The answer from https://source.test"),
+            assertTrue(ending.causes().toString().contains("response.coding: The response from https://source.test"),
                     ending.causes()::toString);
             assertEquals(1, engineCase.source().requests().size(), "not tried again");
         }

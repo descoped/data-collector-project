@@ -147,7 +147,7 @@ class SpecificationHeadersTest {
             assertEquals(RunStatus.FAILED, ending.status());
             List<String> chain = ending.causes();
             assertEquals("EvaluationException: The name absent in the source's headers[Authorization]"
-                    + " is null: a null cannot be written into a text", chain.getLast(), chain::toString);
+                    + " is null: a null cannot be written into a string", chain.getLast(), chain::toString);
             assertTrue(chain.stream().noneMatch(message -> message.contains(SECRET)), chain::toString);
             assertEquals(List.of(), engineCase.source().lines());
         }

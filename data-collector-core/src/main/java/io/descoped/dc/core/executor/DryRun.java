@@ -320,7 +320,7 @@ public final class DryRun {
      * What a crawl's dry run says of robots.txt.
      */
     public static final String ROBOTS_NOT_READ = "robots.txt is not read in a dry run: a run reads it first, fetches"
-            + " no URL it disallows, and gives a link to one the fate disallowed";
+            + " no URL it disallows, and assigns a link to such a URL the fate disallowed";
 
     /**
      * Tries a request function or a feed of a specification against a saved response.
@@ -355,8 +355,8 @@ public final class DryRun {
         }
         if (model.functions().get(function) instanceof Journey) {
             throw new DryRunRefusedException("The function '" + function + "' is a journey, whose page is the one a"
-                    + " browser ends on, or the answer to the last of its requests, each of which reads the one before:"
-                    + " a dry run opens no browser and tries one page, so it tries no journey");
+                    + " browser ends on, or the response to the last of its requests, each of which reads the one"
+                    + " before: a dry run opens no browser and tries one page, so it tries no journey");
         }
         SpecificationCheck check = SpecificationCheck.of(model, parameters);
         if (check.hasErrors()) {
@@ -469,7 +469,7 @@ public final class DryRun {
         for (String name : function.parameters()) {
             if (!given.contains(name)) {
                 throw new DryRunRefusedException("The function '" + id + "' takes the parameter " + name
-                        + ", and no argument gives it");
+                        + ", and no argument provides it");
             }
         }
         for (String name : given) {
@@ -480,7 +480,7 @@ public final class DryRun {
         }
         if (function instanceof Feed feed && feed.start().isRequest() && !given.contains(feed.start().name())) {
             throw new DryRunRefusedException("The start of the feed '" + id + "' is a request, and a dry run has one"
-                    + " answer, the page's: give the paging value as the argument " + feed.start().name());
+                    + " response, the page's: give the paging value as the argument " + feed.start().name());
         }
         Request request = firstRequest(model, id);
         List<Step> steps = new ArrayList<>();
@@ -494,8 +494,8 @@ public final class DryRun {
         }
         if (request.method() == Method.GET && request.retry() != null && request.retry().status() == response.status()) {
             throw new DryRunRefusedException("The saved response has the status " + response.status()
-                    + ", which the retry while of the function '" + id + "' answers by sending the request again after "
-                    + request.retry().every() + ": a dry run has one answer; save the answer that ends the retry");
+                    + ", which the retry while of the function '" + id + "' handles by retrying the request after "
+                    + request.retry().every() + ": a dry run has one response; save the response that ends the retry");
         }
     }
 
@@ -506,7 +506,7 @@ public final class DryRun {
             switch (argument.getKey()) {
                 case "url" -> {
                     if (!(value instanceof String)) {
-                        throw new DryRunRefusedException("The argument url of the crawl '" + id + "' is not a text");
+                        throw new DryRunRefusedException("The argument url of the crawl '" + id + "' is not a string");
                     }
                 }
                 case "depth" -> {

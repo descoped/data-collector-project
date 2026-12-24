@@ -78,7 +78,7 @@ final class HeaderWriter {
         for (Login login : specification.logins()) {
             if (!loginIds.add(login.id())) {
                 printing.report(PrintCodes.DUPLICATE_AUTH, null, "logins", Printing.named("login", login.id())
-                        + " is there twice; the text names each login once, by its id");
+                        + " appears twice; a specification names each login once, by its id");
             }
             lines.add(logins.login(login));
         }
@@ -204,7 +204,7 @@ final class HeaderWriter {
     }
 
     private void duplicate(String field, String what, int status, String line) {
-        printing.report(PrintCodes.DUPLICATE_LIMIT, null, field, "the status " + status + " is twice in " + line
-                + " of " + what + "; the text names it once");
+        printing.report(PrintCodes.DUPLICATE_LIMIT, null, field, "the status " + status + " appears twice in " + line
+                + " of " + what + "; a specification names it once");
     }
 }

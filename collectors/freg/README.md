@@ -8,7 +8,7 @@ deprecated: true
 
 # FREG
 
-> **Deprecated.** Kept for reference only: Folkeregisteret's API at Skatteetaten answers only organisations that
+> **Deprecated.** Kept for reference only: Folkeregisteret's API at Skatteetaten responds only to organisations that
 > Skatteetaten has given access, and dc's project has none, so this collector is not run against its source. Its
 > golden runs run against its simulator on every build. See [the collectors](../README.md#active-and-deprecated).
 
@@ -28,7 +28,7 @@ documented, so its runs are regression only.
 
 ## The certificate
 
-The source asks for an enterprise certificate, often delivered as a PKCS#12 archive (`.p12`). dc reads no such
+The source requires an enterprise certificate, often delivered as a PKCS#12 archive (`.p12`). dc reads no such
 archive: it is converted once, when the certificate is provisioned, into its private key and certificate chain in PEM,
 as [Security](../../docs/user/security.md#a-pkcs12-archive) shows. The two PEM files are stored as secrets, and a bundle
 names them. The specifications here name these bundles; with Google Secret Manager they were the secrets
@@ -51,27 +51,28 @@ A bundle can also be a folder of `secret.properties` and PEM files under the ser
 
 A specification with an `oauth` login to Maskinporten needs the settings it reads, each as
 `data.collector.settings.<name>` in the configuration, the certificate bundle whose key signs its grant, and the
-operator's binding of that bundle to the issuer; without the binding it goes to none:
+operator's binding of that bundle to the issuer; without the binding it is sent to no issuer:
 
 ```properties
 data.collector.credentials.ssb-test-certs.issuers=https://test.maskinporten.no/
 ```
 
-## What its tests hold
+## What its tests verify
 
-The module is a module of tests alone, on dc's test kit (`src/test/java/module-info.java`), and takes nothing else of
-dc but the simulated Maskinporten (`simulators/maskinporten`) (`FregBoundaryTest`).
+The module is a module of tests only, on dc's test kit (`src/test/java/module-info.java`), and depends on nothing else
+of dc except the simulated Maskinporten (`simulators/maskinporten`) (`FregBoundaryTest`).
 
-- `SpecificationTextsTest`: each text is in the formatter's layout, prints back to its model and passes dc's check.
-- The golden runs, a package for each of the register's ways out: `hendelser.HendelserGoldenRunTest` (the event
-  feeds: `ske-freg-konsument-test-spec.dc`, also as a stop and a continue on one store, `ske-freg-playground-spec.dc`
+- `SpecificationTextsTest`: each specification is in the formatter's layout, prints back to its model and passes dc's
+  validation.
+- The golden runs, a package for each of the register's interfaces: `hendelser.HendelserGoldenRunTest` (the event
+  feeds: `ske-freg-konsument-test-spec.dc`, also as a stop and a resume on one store, `ske-freg-playground-spec.dc`
   and `ske-freg-brsv-konsument-test-spec.dc`) and `uttrekk.UttrekkGoldenRunTest` (the complete extracts:
   `ske-freg-bulk-uttrekk-spec.dc` and `ske-freg-brsv-bulk-uttrekk-spec.dc`, each as written and from the last event,
   the value a task gives its parameter `fromFeedSequence`), each compared with the files in
   `src/test/resources/golden/<specification>`, and a run from the last event with
-  `src/test/resources/golden/<specification>-feedsekvensnr-25`; `-Dgolden.update=true` writes them again; read their
-  diff. The certificate bundles are made by the kit's `TestKey`, those of a Maskinporten grant bound to its issuer;
-  plain HTTP on the kit's host does not use them. The extracts' golden runs hold the stream, not the page topic.
+  `src/test/resources/golden/<specification>-feedsekvensnr-25`; `-Dgolden.update=true` rewrites them; read their
+  diff. The certificate bundles are created by the kit's `TestKey`, those of a Maskinporten grant bound to its issuer;
+  plain HTTP on the kit's host does not use them. The extracts' golden runs compare the stream, not the page topic.
 - `simulator.Folkeregisteret`: the simulated register at its three origins, from Skatteetaten's public documentation
-  (10 made-up persons with synthetic identity numbers, 25 events), whose Svalbard register takes the tokens the
-  simulated Maskinporten issues, and `FolkeregisteretTest`, its answers the golden runs do not reach.
+  (10 fictional persons with synthetic identity numbers, 25 events), whose Svalbard register accepts the tokens the
+  simulated Maskinporten issues, and `FolkeregisteretTest`, its responses the golden runs do not reach.

@@ -319,7 +319,7 @@ public final class ItemFanOut {
 
         // the items started since the last wait are done, or one has failed
         private void awaitStarted() {
-            LOG.warn("Wait for buffered futures to complete at: {}", started);
+            LOG.warn("Waiting for buffered futures to complete at: {}", started);
             try {
                 ended.acquire(every);
             } catch (InterruptedException e) {

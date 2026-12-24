@@ -3,7 +3,7 @@ package io.descoped.dc.core.limits;
 import java.time.Duration;
 
 /**
- * This instance's share of a host's budget, which instances of dc that use one shared store of host state divide
+ * This instance's share of a host's budget, which instances of dc that use one shared host state store divide
  * among them ({@link Leases}): a cap of the host at its gate, as the caps of the runs on it are. An instance alone, or
  * one whose store is not shared, holds the whole budget.
  *

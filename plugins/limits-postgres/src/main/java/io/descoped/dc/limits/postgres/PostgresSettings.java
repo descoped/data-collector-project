@@ -156,7 +156,7 @@ record PostgresSettings(String host, int port, String database, String user, Str
      */
     @Override
     public String toString() {
-        return "the settings of the store of host state postgres";
+        return "the settings of the host state store postgres";
     }
 
     private static String value(Map<String, String> configuration, String key) {

@@ -248,7 +248,7 @@ class JourneyOAuthTest {
                 "is of another issuer (iss, RFC 9207)");
         spoiled.put(redirect -> redirect.replaceFirst("&iss=[^&]*", ""), "has no iss");
         spoiled.put(redirect -> redirect.replaceFirst("code=[^&]*", "error=access_denied"),
-                "gave no code: access_denied");
+                "returned no code: access_denied");
         for (Map.Entry<UnaryOperator<String>, String> each : spoiled.entrySet()) {
             reset();
             oauth.redirect(each.getKey());
@@ -284,7 +284,7 @@ class JourneyOAuthTest {
             claims.put("aud", "another-client");
             return claims;
         }), "(aud)");
-        spoiled.put(() -> oauth.idTokenAlgorithm("HS256"), "an algorithm dc does not take");
+        spoiled.put(() -> oauth.idTokenAlgorithm("HS256"), "an algorithm dc does not accept");
         spoiled.put(() -> oauth.idTokenAlgorithm("none"), "is not a signed JWT");
         for (Map.Entry<Runnable, String> each : spoiled.entrySet()) {
             reset();

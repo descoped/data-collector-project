@@ -90,9 +90,9 @@ class FeatureDocumentsTest {
     // the name of a query language of dc's core, of a plug-in the image ships, and of a built-in feature
     @ParameterizedTest
     @CsvSource(delimiter = '|', quoteCharacter = '"', textBlock = """
-            regex | regex 1 has the name of a feature every server of dc has
-            css   | css 1 has the name of a feature every server of dc has
-            crawl | cannot stand beside dc's features
+            regex | regex 1 has the name of a built-in feature of every dc server
+            css   | css 1 has the name of a built-in feature of every dc server
+            crawl | cannot be loaded alongside dc's features
             """)
     void theNameOfAFeatureOfDcIsRefused(String name, String refusal, @TempDir Path docs) {
         FeatureDocuments documents = FeatureDocuments.of(new Language(name)).in(docs);

@@ -182,8 +182,8 @@ public final class LoginWriter {
                 + what);
         if (request.url() instanceof FunctionCall) {
             // in a login, a method word that a name follows starts a function, not a request
-            printing.report(PrintCodes.NOT_WRITABLE, at, "url", "the URL of " + what + " is a call, which the text"
-                    + " writes as a string there: \"${...}\"");
+            printing.report(PrintCodes.NOT_WRITABLE, at, "url", "the URL of " + what + " is a call, which a"
+                    + " specification writes as a string there: \"${...}\"");
         }
         RequestLineWriter lines = new RequestLineWriter(printing, at, what);
         List<AuthStep> steps = new ArrayList<>(request.next().size() + 1);
@@ -193,7 +193,7 @@ public final class LoginWriter {
             Name name = printing.name(next.name(), field, NAME, "the next value");
             if (!nextNames.add(next.name())) {
                 printing.report(PrintCodes.DUPLICATE_NEXT, field, NAME, Printing.named("next value", next.name())
-                        + " is given twice in " + block + "; the text reads the next values of a login by name");
+                        + " is given twice in " + block + "; the next values of a login are read by name");
             }
             steps.add(new io.descoped.dc.dsl.api.Next(Printing.NO_SPAN, Printing.NO_TRIVIA, name,
                     QueryWriter.query(printing, next.query(), field.part("query")),

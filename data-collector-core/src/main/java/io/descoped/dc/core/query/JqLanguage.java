@@ -85,16 +85,15 @@ public final class JqLanguage implements QueryLanguage {
 
     @Override
     public String meaning() {
-        return "A jq program, as jackson-jq reads it with the function set of jq 1.6, that reads the JSON"
-                + " document at hand; the document is a JSON object at the top, and json-items splits an"
-                + " array.";
+        return "A jq program, run by jackson-jq with the jq 1.6 function set, on the current JSON document. The "
+                + "document must be a JSON object at the top level; json-items splits an array.";
     }
 
     @Override
     public String gives() {
-        return "As a split, each result is an item. As a value, the first result: a whole number as a"
-                + " whole number (also one written 2.0), any other number as a decimal, a boolean as a"
-                + " boolean, a string as text, and null, an object or an array as nothing.";
+        return "As a split, each result is an item. As a value, the first result: a whole number as a whole number "
+                + "(also one written 2.0), any other number as a decimal, a boolean as a boolean, a string as a "
+                + "string, and null, an object or an array as no value.";
     }
 
     @Override

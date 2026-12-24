@@ -353,7 +353,7 @@ class FetchAttemptsTest {
 
             Outcome outcome = run(page(options, "", ""), journal, Map.of("data.collector.http.max-body-bytes", "10"));
 
-            assertTrue(outcome.causes().contains("response.too-large: The answer from https://site.example.test"),
+            assertTrue(outcome.causes().contains("response.too-large: The response from https://site.example.test"),
                     outcome::causes);
             assertEquals(List.of(), outcome.positions());
             assertEquals(1, ScriptedFetcher.journal(journal).calls().size(), "not tried again");

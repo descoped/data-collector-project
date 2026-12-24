@@ -69,6 +69,6 @@ public interface StartRun {
      * @throws InterruptedException when the thread is interrupted while the run waits
      */
     default Fetched restart(RequestSender sender, int status) throws InterruptedException {
-        throw new IllegalStateException("This run does not start over: it has no statuses after its hand-over");
+        throw new IllegalStateException("This run does not restart: it has no statuses after its hand-over");
     }
 }

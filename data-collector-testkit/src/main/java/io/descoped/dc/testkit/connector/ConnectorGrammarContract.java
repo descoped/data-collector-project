@@ -195,7 +195,7 @@ public abstract class ConnectorGrammarContract {
     private Connector connector(Specification model) {
         List<Connector> connectors = model.functions().values().stream().filter(Connector.class::isInstance)
                 .map(Connector.class::cast).filter(each -> each.feature().equals(provider().name())).toList();
-        assertEquals(1, connectors.size(), "a text of the contract has one function of the connector");
+        assertEquals(1, connectors.size(), "a specification of the contract has one function of the connector");
         return connectors.getFirst();
     }
 
@@ -228,19 +228,20 @@ public abstract class ConnectorGrammarContract {
         for (Word word : grammar.words()) {
             Set<String> used = seen.get(word.word());
             if (used == null) {
-                missing.add("the word " + word.word());
+                missing.add("the keyword " + word.word());
                 continue;
             }
             for (String start : starts(word.follows())) {
                 if (!used.contains(start)) {
-                    missing.add("the " + start + " of the word " + word.word());
+                    missing.add("the " + start + " of the keyword " + word.word());
                 }
             }
         }
         if (!grammar.takes().isEmpty() && !login) {
             missing.add("the login line it takes from auth");
         }
-        assertEquals(List.of(), missing, "the texts use every word, option and alternative of the connector");
+        assertEquals(List.of(), missing, "the specifications use every keyword, option and alternative of the "
+                + "connector");
     }
 
     // the marks and slots each word's lines hold
@@ -313,11 +314,11 @@ public abstract class ConnectorGrammarContract {
     @Test
     void everyCodeIsGiven() {
         Set<String> declared = new TreeSet<>(provider().grammar().codes().stream().map(Code::code).toList());
-        assertTrue(declared.containsAll(walkCodes()), "the walk's codes are codes of the connector's words");
+        assertTrue(declared.containsAll(walkCodes()), "the walk's codes are codes of the connector's grammar");
         Set<String> checked = new TreeSet<>(declared);
         checked.removeAll(walkCodes());
-        assertEquals(checked, new TreeSet<>(refused().keySet()), "a text for each code of the connector's words that"
-                + " its check gives");
+        assertEquals(checked, new TreeSet<>(refused().keySet()), "a specification for each code of the connector's"
+                + " grammar that its check returns");
         refused().forEach((code, text) -> {
             Specification model = model(text);
             String id = connector(model).id();
@@ -326,7 +327,7 @@ public abstract class ConnectorGrammarContract {
                     && atALineOf(diagnostic.address(), id)),
                     () -> code + ": " + diagnostics);
             for (Problem problem : provider().check(connector(model))) {
-                assertTrue(declared.contains(problem.code()), () -> "a code its words declare: " + problem.code());
+                assertTrue(declared.contains(problem.code()), () -> "a code its grammar declares: " + problem.code());
             }
         });
     }
@@ -536,13 +537,13 @@ public abstract class ConnectorGrammarContract {
             Map<String, JsonNode> then = words(before);
             then.forEach((key, word) -> {
                 JsonNode kept = now.get(key);
-                assertNotNull(kept, () -> "the word " + key + " of " + earlier + " is kept");
-                assertEquals(word.get("follows"), kept.get("follows"), () -> "the word " + key + " keeps its parts");
+                assertNotNull(kept, () -> "the keyword " + key + " of " + earlier + " is kept");
+                assertEquals(word.get("follows"), kept.get("follows"), () -> "the keyword " + key + " keeps its parts");
             });
             now.forEach((key, word) -> {
                 if (!then.containsKey(key)) {
-                    assertTrue(word.path("since").asInt(0) > minor, () -> "the new word " + key + " comes in a"
-                            + " later minor than " + earlier);
+                    assertTrue(word.path("since").asInt(0) > minor, () -> "the new keyword " + key + " is added in a"
+                            + " later minor version than " + earlier);
                 }
             });
         }

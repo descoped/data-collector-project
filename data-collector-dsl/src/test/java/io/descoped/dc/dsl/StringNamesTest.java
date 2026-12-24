@@ -124,8 +124,8 @@ class StringNamesTest {
 
     @Test
     void aStringNameWithAPlaceholderIsAMistakeThatDoesNotShowTheString() {
-        assertEquals("6:12 syntax.placeholder-in-name: a name written as a string is plain text and cannot hold a"
-                + " ${name}: write a $ before { as \\$", mistake(source("header \"secret-${token}\" = \"1\"")));
+        assertEquals("6:12 syntax.placeholder-in-name: a name written as a string is a plain string and cannot contain"
+                + " a ${name}: write a $ before { as \\$", mistake(source("header \"secret-${token}\" = \"1\"")));
     }
 
     @Test
@@ -136,8 +136,8 @@ class StringNamesTest {
 
     @Test
     void aStringNameWithAControlCharacterIsAMistakeAlsoWhenEscaped() {
-        String expected = "6:12 syntax.invalid-name: a name written as a string cannot hold a control character,"
-                + " also not as an escape";
+        String expected = "6:12 syntax.invalid-name: a name written as a string cannot contain a control character,"
+                + " not even as an escape";
         assertEquals(expected, mistake(source("header \"a\\tb\" = \"1\"")));
         assertEquals(expected, mistake(source("header \"a\\nb\" = \"1\"")));
         assertEquals(expected, mistake(source("header \"a\u0007b\" = \"1\"")));

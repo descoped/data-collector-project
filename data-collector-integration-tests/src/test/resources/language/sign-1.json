@@ -2,7 +2,7 @@
   "feature": "sign",
   "version": "1",
   "kind": "functions",
-  "title": "The functions of sign",
+  "title": "The sign functions",
   "meaning": "Signs a text, as a sample of a deployment's own functions.",
   "blocks": [],
   "slots": [],
@@ -14,7 +14,7 @@
       "order": 0,
       "follows": [
         {"sign": "."},
-        {"slot": "function", "role": "the name of a function of sign"},
+        {"slot": "function", "role": "the name of a sign function"},
         {"sign": "("},
         {
           "option": [
@@ -56,7 +56,7 @@
     }
   ],
   "codes": [
-    {"code": "function.unknown", "meaning": "A call of a function the provider does not give."},
-    {"code": "function.arguments", "meaning": "A call that gives another number of arguments than the function takes."}
+    {"code": "function.unknown", "meaning": "A call of a function the provider does not declare."},
+    {"code": "function.arguments", "meaning": "A call with a number of arguments other than the function takes."}
   ]
 }

@@ -35,6 +35,7 @@ import org.slf4j.LoggerFactory;
 
 import java.nio.file.Path;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Iterator;
@@ -66,6 +67,8 @@ public class Worker {
     private static final Logger LOG = LoggerFactory.getLogger(Worker.class);
     private static final String CONTENT_STORE = "data.collector.content.store";
     private static final String HTTP_HOST_MAPPING = "data.collector.http.host-mapping";
+    private static final String HTTP_ATTEMPTS = "data.collector.http.attempts";
+    private static final String HTTP_RETRY_WAIT = "data.collector.http.retry-wait";
     private final UUID workerId;
     private final String specificationId;
     private final String name;
@@ -426,6 +429,24 @@ public class Worker {
             close.run();
         } catch (RuntimeException e) {
             addFailure(failure, e);
+        }
+    }
+
+    // the probe of one function with the worker's setup; then the worker's client and the secrets client of its
+    // credentials are closed, as a run's end closes them. A close that fails is told by its class, and the result stays
+    private Probe.Result probe(String function, Map<String, Object> arguments, Duration within) {
+        AtomicReference<Throwable> failure = new AtomicReference<>();
+        try {
+            return engine.probe(function, arguments, within);
+        } finally {
+            closeClient(failure);
+            CredentialStore credentials = services.get(CredentialStore.class);
+            if (credentials != null) {
+                close(credentials::close, failure);
+            }
+            if (failure.get() != null) {
+                LOG.warn("A probe did not close what it opened: {}", failure.get().getClass().getName());
+            }
         }
     }
 
@@ -888,6 +909,48 @@ public class Worker {
                     committed, processors(services), EngineEvents.NONE, limiters(), guard, previous, clock);
             return new Worker(model.id(), model.name(), workerObservers, services,
                     new ModelEngineRun(setup, threads), keepContentStoreOpenOnWorkerCompletion, madeContentStore);
+        }
+
+        /**
+         * Sends the one request of a request function, or of the first page of a feed, to the source, as a worker
+         * built from this builder would send it, and gives what the source answered ({@link Probe}): no step runs,
+         * nothing is stored and no topic is opened. The builder's content store, limit, read-ahead and observers take
+         * no part. The builder is used up: build no worker from it afterwards.
+         *
+         * @param function  the id of the function
+         * @param arguments the values of the function's parameters, as a call gives them, and a feed's paging value
+         *                  under its name when its start's is not wanted
+         * @param within    how long the probe may take, its login and its wait at the host's gate included
+         * @return the request sent and the answer, or the failure that kept the probe from one
+         * @throws PlanException            when the check of the model finds an error
+         * @throws ProbeRefusedException    when the function cannot be probed
+         * @throws ParameterException       as {@link #build()}
+         * @throws IllegalArgumentException if the time is not above zero
+         * @throws NullPointerException     if an argument is {@code null}
+         */
+        public Probe.Result probe(String function, Map<String, ?> arguments, Duration within) {
+            Objects.requireNonNull(function, "function");
+            Objects.requireNonNull(arguments, "arguments");
+            if (Objects.requireNonNull(within, "within").isZero() || within.isNegative()) {
+                throw new IllegalArgumentException("The time of a probe is not above zero");
+            }
+            if (model == null) {
+                throw new IllegalStateException("The specification is undefined!");
+            }
+            Probe.refuse(model, function, arguments);
+            if (configurationMap == null) {
+                configurationMap = new ConfigurationMap(new LinkedHashMap<>());
+            }
+            // one attempt: a probe that fails is the author's to send again
+            configurationMap.put(HTTP_ATTEMPTS, "1");
+            configurationMap.put(HTTP_RETRY_WAIT, "PT0S");
+            // nothing is stored, no recrawl compares and no entry is counted
+            contentStore = new DryRunStore();
+            keepContentStoreOpenOnWorkerCompletion = false;
+            numberOfIterations = null;
+            previous = null;
+            workerObservers.clear();
+            return build().probe(function, new LinkedHashMap<>(arguments), within);
         }
 
         // the earlier topic of a recrawl: of a crawl, a topic name, and not the run's own; the message shows no name
