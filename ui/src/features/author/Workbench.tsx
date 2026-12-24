@@ -24,7 +24,7 @@ import { SpecEditor, type SpecEditorHandle } from '@/features/editor/SpecEditor'
 import { StartTaskPanel } from '@/features/editor/StartTaskPanel'
 import { cn } from '@/lib/cn'
 import { sessionStore } from '@/lib/session-store'
-import { parseSpecification } from '@/lib/spec-parser'
+import { useOutline } from '@/lib/outline'
 import { GuideSteps, Outline } from './GuidePanel'
 import { SamplePanel } from './SamplePanel'
 import { firstFunction, GUIDES, storedNameOf, writeText, type GuideStep, type WayId } from './ways'
@@ -87,7 +87,7 @@ export function Workbench({ validationDebounceMs = 800, forcePlainEditor, show }
   const abortRef = React.useRef<AbortController | null>(null)
   const evidenceRef = React.useRef<Evidence>(evidence)
 
-  const parsed = React.useMemo(() => parseSpecification(draft.text), [draft.text])
+  const parsed = useOutline(draft.text)
   const guide = draft.guide
   const steps: GuideStep[] = guide ? (GUIDES[guide.way] ?? []) : []
   const step = steps.find((candidate) => candidate.id === stepId) ?? steps[0]

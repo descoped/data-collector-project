@@ -76,7 +76,19 @@ export interface AiSpecEditProposal {
     }[]
     readonly operatorRequirements: readonly AiOperatorRequirement[]
     readonly notes: readonly string[]
+    /** What dc's dry run made of this text; empty when the assistant tried no function of it. */
+    readonly tried: readonly AiTriedFunction[]
   }
+}
+
+export interface AiTriedFunction {
+  readonly functionName: string
+  /** The entries the page gave, or `null` when dc did not try the function. */
+  readonly items: number | null
+  /** The value for the next page as JSON, or `null` for none. */
+  readonly next: string | null
+  /** Why the page failed or was not tried. */
+  readonly problem: string | null
 }
 
 export interface AiDryRunFixtureProposal {
@@ -171,6 +183,8 @@ export interface AiChatPayload {
       readonly lastResultSummary?: string
     }
     readonly docIds?: readonly string[]
+    /** The responses of the workbench, the newest first. The sidecar keeps them for the turn. */
+    readonly samples?: readonly { readonly label: string; readonly status: number; readonly body: string }[]
     readonly taskFailure?: {
       readonly taskId?: string
       readonly specificationId?: string

@@ -114,7 +114,7 @@ layers of dc's own modules.
   transitively.
 - **Core** requires the API and the language transitively, and `dsl-model` non-transitively, for the feature each
   provider contributes (`ProvidedFeatures`). `EmbeddingApiTest` verifies its exports: `executor` and `certificate` to
-  everyone, `health`, `http`, `language`, `observer`, `security` and `util` to the server only.
+  everyone, `admission`, `health`, `http`, `language`, `observer`, `security` and `util` to the server only.
 - **The server** requires core and server-base transitively, and `dsl` and `dsl-model` non-transitively. Every plug-in
   of `plugins/`, the rawdata providers and the secrets providers are on its module path at run time.
 - **A plug-in** requires only the API. Its tests use only the kit: `css`, `discarding`, `rawdata`, `browser` and
@@ -433,11 +433,10 @@ none: a store defines which names it accepts (`ContentStore.isTopic`) and report
 of what no write can fit. The `rawdata` store reads both from rawdata-client (`RawdataTopics`, `RawdataLimits`, and
 `RawdataLimits.size` for the size of a message): a position of at most 2,000 bytes and a write of at most 256 MiB by
 default, 1 to 100 characters of `A-Z a-z 0-9 _ . -` for a topic. The `discarding` store behaves as `rawdata` does, so
-it requires rawdata-client's API module for the same rules and counts a position with the client's overheads, since it
-has the lengths of what it drops and no message to count. Both refuse a position that is too long or a write that is too
-large with an `IllegalArgumentException` in the client's words, which name the keys that set the limits: `rawdata`
-through the client's own check, `discarding` by asking the client about the position and wording the write as the client
-does, verified by `RefusesAsRawdataTest`. The server has its own rule for what goes into a path
+it requires rawdata-client's API module and builds the same message, which the client checks at the publish and the
+store then drops. It therefore holds the bytes of what is produced until the publish, as `rawdata` does, and both
+refuse a position that is too long or a write that is too large with the client's own `IllegalArgumentException`, which
+names the keys that set the limits. The server has its own rule for what goes into a path
 (`SequenceDbHelper.isDirectoryName`): the name of a topic's index directory, a dump or a copy is one plain path
 segment, whatever names the store accepts, and a topic with another name cannot be checked, dumped or recovered.
 

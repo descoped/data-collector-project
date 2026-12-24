@@ -10,8 +10,8 @@ import { LiveLanguageCache } from './knowledge/language-cache.js'
 
 const config = loadEnvConfig()
 const observer = createStructuredObserver()
-const registry = createProviderRegistry(config, observer)
 const dc = createDcClient(config.dcUpstreamUrl)
+const registry = createProviderRegistry(config, observer, dc)
 const kb = loadKnowledgeBase()
 const languageCache = new LiveLanguageCache(dc)
 const docStore = new EphemeralDocStore()

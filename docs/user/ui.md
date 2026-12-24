@@ -127,7 +127,8 @@ fetch the next page with the value the dry run returned. *Format* reformats the 
 
 A server with `data.collector.specifications.directory` set stores specifications as files
 ([Stored specifications](rest-api.md#stored-specifications)); the local stack sets it. The Specifications screen lists
-them by name. When you select one, it shows what the specification does, read from its text: how it reads the source,
+them by name. When you select one, it shows what the specification does, read by the server
+([Outline a specification](rest-api.md#outline-a-specification)): how it reads the source,
 its functions, the parameters a task may set, the topic it writes to. From there you open it in the workbench, download
 it or delete it.
 
@@ -202,6 +203,22 @@ on the same origin. When the sidecar is not started, the UI hides all AI control
   specifications. It saves under a new name, or the specification that is open. It never replaces another stored text.
   It also opens from a failing diagnostic (*Fix with AI*), a failed dry run of a page (*Fix queries with AI*), a
   failed task (*Diagnose with AI*) and a restricted host (*Explain with AI*).
+- **Rate limits of the model vendor:** each call to a vendor is admitted by dc's [host limiter](limits.md), which the
+  Hosts page shows. The `ai` setup declares the hosts of Anthropic, OpenAI and Gemini without limits of their own, so
+  dc adapts to their responses. Set the caps and the token budget of your account with
+  `data.collector.limits.admission.<name>.limits` ([Limits for clients outside
+  dc](limits.md#limits-for-clients-outside-dc)); a cost line reads `.usage.input_tokens`, `.usage.output_tokens` and
+  `.usage.cached_tokens` for every vendor. The assistant does not send a call that dc refuses. A host that is not
+  declared, such as a local model, has no admission.
+- **Analyzes a sample without the model:** a program in the sidecar analyzes a JSON response of the workbench. It lists
+  the arrays, the fields that can be a key or a time, and the fields that can lead to the next page. The model receives
+  these names, types and counts without the values, and dry runs its queries on the response by reference. An object
+  whose names are data, such as one entry for each customer id, is listed without its names. The model can also read
+  the response itself; see *What the model vendor receives*.
+- **Shows what was tested:** the card of a proposed specification reports what the dry run of exactly that text gave for
+  each function: the number of entries and the next page, the failure, or why dc cannot dry run it. A text that no dry
+  run read a page with says *Not tried on a response*. When the same error comes back in four checks in a row, the
+  assistant stops repairing and reports the error.
 - **What the model vendor receives:** your messages and the documents you attach, and what the assistant reads to answer
   them: the specification text, its diagnostics, the task settings, the dry run with the saved response it ran on, the
   stored specifications it opens, and the health and limits reports of the server, with the causes of failed tasks. A

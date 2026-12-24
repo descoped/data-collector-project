@@ -25,6 +25,7 @@ import {
   fenceUntrusted,
   type AssistantProposal,
 } from './tools.js'
+import { TurnRecord } from './turn-record.js'
 import { UiToolBroker } from './ui-bridge.js'
 
 export interface ChatContextSnapshot {
@@ -39,6 +40,8 @@ export interface ChatContextSnapshot {
     readonly lastResultSummary?: string
   }
   readonly docIds?: readonly string[]
+  /** The responses the workbench has, the newest first. */
+  readonly samples?: readonly { readonly label: string; readonly status: number; readonly body: string }[]
   readonly taskFailure?: {
     readonly taskId?: string
     readonly specificationId?: string
@@ -125,6 +128,25 @@ export interface AgentLoopDeps {
   readonly maxOutputTokens: number
 }
 
+/**
+ * Puts the responses of the workbench where the tools read them by their id, for this turn. The model gets their
+ * names, not their text: it reads one only with a tool.
+ */
+function keepSamples(ctx: ChatContextSnapshot | undefined, docStore: EphemeralDocStore): { id: string; line: string }[] {
+  return (Array.isArray(ctx?.samples) ? ctx.samples : [])
+    .filter((sample) => typeof sample?.label === 'string' && typeof sample.body === 'string' && sample.body.length > 0)
+    .slice(0, MOST_SAMPLES)
+    .map((sample) => {
+      const doc = docStore.add(sample.label, sample.body)
+      return {
+        id: doc.docId,
+        line: `- doc_id="${doc.docId}" name="${doc.name}" kind="${doc.kind}" status=${Number(sample.status)} bytes=${doc.sizeBytes}`,
+      }
+    })
+}
+
+const MOST_SAMPLES = 5
+
 function buildContextPreamble(ctx: ChatContextSnapshot | undefined, docStore: EphemeralDocStore): string {
   if (!ctx) return ''
   const parts: string[] = []
@@ -209,6 +231,13 @@ export function classifyClientError(err: unknown): { kind: string; message: stri
       case 'cancelled':
         return { kind: e.kind, message: 'Generation stopped.', retryable: false }
       case 'rate_limited':
+        if (e.reason === 'limiter') {
+          return {
+            kind: 'limiter',
+            message: `dc did not admit the call to the LLM provider: ${e.message ?? 'its host limiter refused it'}. See the Hosts page.`,
+            retryable: true,
+          }
+        }
         return e.reason === 'quota'
           ? {
               kind: 'quota',
@@ -313,17 +342,25 @@ export async function runAgentChatTurn(
 
   const uiBridgeEnabled = Boolean(req.uiBridge && deps.uiBroker)
 
+  const turn = new TurnRecord()
+  let samples: ReturnType<typeof keepSamples> = []
+
   const totalUsage: UsageTotals = { inputTokens: null, outputTokens: null, cachedTokens: null }
   let finalFinishReason = 'end_turn'
   let rounds = 0
 
   try {
+    samples = keepSamples(req.context, deps.docStore)
     const liveFeatures = await deps.languageCache.getIndex(req.bearerToken, signal).catch(() => [])
 
     const systemPrompt = buildSystemPrompt(deps.kb, liveFeatures, { uiBridgeEnabled })
     const tools = buildToolDefinitions({ uiBridgeEnabled })
 
-    const contextPrefix = buildContextPreamble(req.context, deps.docStore)
+    const contextPrefix =
+      buildContextPreamble(req.context, deps.docStore) +
+      (samples.length > 0
+        ? `[Responses in the workbench, the newest first: analyze_sample and dry_run_spec take their doc_id]\n${samples.map((sample) => sample.line).join('\n')}\n\n`
+        : '')
     const lastTurn = req.turns[req.turns.length - 1]!
     const messages = historyMessages(
       req.turns,
@@ -338,7 +375,8 @@ export async function runAgentChatTurn(
       rounds = round
 
       // The last round has no tools to call, so the model must answer with what it has.
-      const lastRound = round === deps.maxToolRounds
+      // So has the round after a repair loop that brings the same error back.
+      const lastRound = round === deps.maxToolRounds || turn.stuck
 
       const maxTokens = Math.max(
         resolved.chat.minOutputTokens(),
@@ -417,6 +455,7 @@ export async function runAgentChatTurn(
           kb: deps.kb,
           languageCache: deps.languageCache,
           docStore: deps.docStore,
+          turn,
           onProposal: (proposal) => emit({ event: 'proposal', data: proposal }),
           ...(uiBridgeEnabled && deps.uiBroker
             ? {
@@ -467,6 +506,7 @@ export async function runAgentChatTurn(
     emit({ event: 'done', data: { finishReason: info.kind } })
   } finally {
     deps.uiBroker?.cancelForCall(callId)
+    for (const sample of samples) deps.docStore.delete(sample.id)
   }
 }
 

@@ -101,7 +101,7 @@ The server returns an error in one of three forms:
 | Form | When |
 |---|---|
 | a status, no body | an unknown path (`404`), an unsupported method or path (`400`), a missing token (`401`), and other cases this page lists |
-| `{"message": "..."}` | a query parameter, a name or a body the endpoint cannot parse, and the `/limits`, `/language`, `/specifications` and `/topics` responses when nothing is found |
+| `{"message": "..."}` | a query parameter, a name or a body the endpoint cannot parse, and the `/limits`, `/admissions`, `/language`, `/specifications` and `/topics` responses when nothing is found |
 | `{"diagnostics": [...]}` | a specification that `PUT /tasks` or the dry run refuses, with one [diagnostic](#the-diagnostic-object) for each finding |
 
 A message names what is wrong, never a value that was sent. An internal server error returns `500` with no body and is
@@ -120,7 +120,7 @@ HTTP/1.1 413 Request Entity Too Large
 Content-Type: application/json
 Content-Length: 76
 
-{"message":"The body is larger than the server accepts for a specification"}
+{"message":"The body is larger than the server accepts"}
 ```
 
 ### CORS
@@ -142,6 +142,7 @@ The endpoints that run and validate specifications:
 | `/specifications/dry-run` | `POST` | [Tries one page](#try-one-page) of a specification against a saved response. |
 | `/specifications/probe` | `POST` | [Fetches one response](#fetch-one-response) from a source, for one function. |
 | `/specifications/format` | `POST` | [Formats a specification](#format-a-specification) in the language's standard layout. |
+| `/specifications/outline` | `POST` | [Outlines a specification](#outline-a-specification): its parameters and functions, with their lines. |
 | `/specifications/draft` | `GET` | [Lists the API document readers](#draft-from-an-api-document). |
 | `/specifications/draft` | `POST` | [Drafts a specification](#draft-from-an-api-document) from an API document. |
 
@@ -164,6 +165,9 @@ The endpoints that report the server's features and state:
 | `/limits` | `GET` | [Lists the hosts](#read-the-limits) the host limiter tracks. |
 | `/limits/{host}` | `GET` | [Returns one host's state](#read-the-limits). |
 | `/limits/{host}` | `DELETE` | [Ends a block](#end-a-block) on a host, or a hold on its budgets. |
+| `/admissions` | `POST` | [Waits for a permit](#admit-a-clients-request) for a request that the client sends itself. |
+| `/admissions/{id}/answer` | `POST` | [Reports the response](#report-the-response) to that request, and releases the permit. |
+| `/admissions/{id}` | `DELETE` | [Releases the permit](#release-a-permit-unused) of a request that was not sent. |
 | `/health` | `GET` | [Reports the server](#the-health-report), its tasks and its hosts. |
 | `/health/alive`, `/health/ready` | `GET` | [Liveness and readiness probes](#liveness-and-readiness). |
 | `/ping` | any | [Returns 200](#ping). |
@@ -949,6 +953,52 @@ specification F "f" {
 }
 ```
 
+### Outline a specification
+
+`POST /specifications/outline` returns what a specification declares, for an editor or a form beside its text. The body
+is the specification. The outline is read from the syntax alone, so a specification that is still being written has the
+outline of what could be read. It does not validate: [`validate`](#check-a-specification) reports whether the
+specification can run.
+
+| Status | Body | When |
+|---|---|---|
+| `200` | the outline | Always, for a body that is text. |
+| `413` | `{"message": "..."}` | The body exceeds the server's size limit. |
+
+| Field | Description |
+|---|---|
+| `complete` | `true` when the whole text parses; `false` when the outline covers only what could be read. |
+| `id`, `name`, `topic` | The specification's id, name and topic, or `null`. |
+| `uses` | The `feature` and `version` of each entry of the `uses` line. |
+| `parameters` | The specification's parameters: `name`, `type`, `default` and `line`. |
+| `functions` | The functions, in the order of the text; the next table lists their fields. |
+
+The `type` of a parameter is `string`, `integer`, `boolean`, or `template` for a text with a placeholder. It is
+`setting`, `secret` or `call` for a value that only a run reads: `default` is then the expression as written, never
+its value. Both are `null` when the value is not written yet.
+
+| Field of a function | Description |
+|---|---|
+| `id`, `line` | The function's name, and the line it starts on. |
+| `kind` | `get`, `post`, `put`, `delete`, `feed`, `crawl`, `journey` or `connector`. |
+| `connector` | The connector's feature, such as `sharepoint`, or `null`. |
+| `parameters` | The names of the function's parameters. |
+| `paging` | A feed's paging value: `name`, and the `type` and `default` of its start. The type is `request`, and `default` is `null`, when a request gives the start. Otherwise `null`. |
+| `carries` | Whether a feed has a `carry` line, which keeps a value for a later run. |
+| `items-file` | Whether the function reads its entries from one large file. |
+| `process` | Whether the function has a `process` step. |
+
+The specification below breaks off within its first function:
+
+```console
+$ printf 'specification F "f" {\n  uses api 1\n  topic "f"\n  parameter region = "no"\n  parameter key = secret %s\n  get list "https://api.example.com/orders" {' "'orders.key'" \
+    | curl -s -X POST "$DC/specifications/outline" \
+        -H "Authorization: Bearer $DC_TOKEN" --data-binary @- \
+    | jq -c 'del(.functions), .functions[]'
+{"complete":false,"id":"F","name":"f","topic":"f","uses":[{"feature":"api","version":"1"}],"parameters":[{"name":"region","type":"string","default":"no","line":4},{"name":"key","type":"secret","default":"secret 'orders.key'","line":5}]}
+{"id":"list","kind":"get","connector":null,"parameters":[],"paging":null,"carries":false,"items-file":false,"process":false,"line":6}
+```
+
 ### Draft from an API document
 
 `/specifications/draft` drafts a specification from an API document, as the image's [`draft`](drafts.md) command does.
@@ -991,8 +1041,8 @@ $ curl -s -X POST -H "Authorization: Bearer $DC_TOKEN" \
 The server stores specifications as files `<name>.dc` in the directory
 [`data.collector.specifications.directory`](configuration.md#stored-specifications-and-topic-content-datacollector)
 names, which an operator can read, mount, copy and version. A name is an ASCII letter or digit, then letters, digits,
-`.`, `_` and `-`, at most 100 characters, not ending in `.`, and none of `validate`, `dry-run`, `draft`, `format` and
-`probe`. Any text is stored, including an unfinished draft: storing validates nothing and starts nothing.
+`.`, `_` and `-`, at most 100 characters, not ending in `.`, and none of `validate`, `dry-run`, `draft`, `format`,
+`outline` and `probe`. Any text is stored, including an unfinished draft: storing validates nothing and starts nothing.
 
 | Request | Responses |
 |---|---|
@@ -1280,11 +1330,11 @@ The fields of a host:
 | `spacingMillis` | The interval between two request starts, in milliseconds. |
 | `pauseMillis` | The remaining pause of the host after a `429` or `503` with `Retry-After`; 0 when it is not paused. |
 | `block` | The active [block](../glossary.md#block), or `null`: `why`, `endsInMillis` and `count`. |
-| `tasks` | The number of running tasks that use the host. |
+| `tasks` | The number of running tasks that use the host. Admitted [clients](#admit-a-clients-request) of a declared host count too: 1 from the first request, and 1 for each open admission. |
 | `tasksEnded` | The number of those tasks whose work on the host its blocks ended. |
 | `ceiling` | The concurrency ceiling a block left, until it rises again, or `null`. |
 | `stored` | `true` when the host is only in the store: no gate, nothing in flight, no task. |
-| `budgets` | The [budgets](../language/api.md#budgets-and-costs) the running tasks declare for the host. |
+| `budgets` | The [budgets](../language/api.md#budgets-and-costs) the running tasks, or the operator, declare for the host. |
 
 `block.why` is `BLOCKED` (a challenge or a stub page) or `REFUSED`. `block.count` is the ordinal number of this block
 of the host. `tasksEnded` counts against `data.collector.limits.blocks-per-run`, and `ceiling` rises after
@@ -1369,6 +1419,114 @@ Content-Length: 56
   "message" : "The host has no active block or hold"
 }
 ```
+
+### Admit a client's request
+
+A client outside dc that sends requests of its own can share the host limiter with the tasks: it requests a permit
+before each request and reports the response after it. The operator declares the hosts that clients can be admitted to
+([Limits for clients outside dc](limits.md#limits-for-clients-outside-dc)). The examples below use this declaration:
+
+```properties
+data.collector.limits.admission.llm.origin=https://llm.example.com
+data.collector.limits.admission.llm.limits=\
+  at most 2 at once\n\
+  budget 400000 per 1m { left from header "x-ratelimit-remaining-tokens" }\n\
+  cost 2000 or jq '.usage.input_tokens + .usage.output_tokens'
+```
+
+`POST /admissions` returns once the request may start. The client sends its request only after a `201`. The body is a
+JSON object of at most 64 KiB:
+
+| Field | Description |
+|---|---|
+| `url` | Required. The request's URL. Its host is the declared host, and its path selects the cost line. |
+| `method` | The request's method, `GET` when absent. |
+| `within` | The maximum wait, an ISO-8601 duration above zero and at most `PT1M`. `PT30S` when absent. |
+
+| Status | Body | When |
+|---|---|---|
+| `201` | the admission, with its path in `Location` | The request may start now, and holds a permit. |
+| `400` | `{"message": ...}` | The body does not have this form. |
+| `404` | `{"reason": "undeclared", "message": ...}` | The operator has not declared the host. |
+| `409` | `{"reason": ..., "message": ...}` | The limiter refused the request, which must not be sent. |
+
+```console
+$ curl -si -X POST -H "Authorization: Bearer $DC_TOKEN" "$DC/admissions" \
+    -d '{"url": "https://llm.example.com/v1/messages", "method": "POST", "within": "PT30S"}'
+HTTP/1.1 201 Created
+Location: /admissions/01a2a57c-99d8-73fe-a6e0-67344d769e19
+Content-Type: application/json
+Content-Length: 103
+
+{
+  "id" : "01a2a57c-99d8-73fe-a6e0-67344d769e19",
+  "readsBody" : true,
+  "expiresInMillis" : 900000
+}
+```
+
+`readsBody` is `true` when the host's cost line reads the response, so the client should report a `body`. An admission
+expires after 15 minutes: the limiter then releases its permit, and the server logs a warning with the host's name.
+A client that closes its connection while it waits holds no permit.
+
+A refusal has one of these reasons:
+
+| `reason` | Description |
+|---|---|
+| `late` | No permit, start time or units were available within `within`, or 256 admissions are open or waiting. |
+| `blocked` | The host has an active [block](../glossary.md#block). |
+| `budget-spent` | The units of a budget would not be free within `data.collector.limits.budget-wait`. |
+
+After the response reported below, whose cost uses most of the budget's burst, a request that waits at most 0.1
+seconds is refused:
+
+```console
+$ curl -si -X POST -H "Authorization: Bearer $DC_TOKEN" "$DC/admissions" \
+    -d '{"url": "https://llm.example.com/v1/messages", "method": "POST", "within": "PT0.1S"}'
+HTTP/1.1 409 Conflict
+Content-Type: application/json
+Content-Length: 125
+
+{
+  "reason" : "late",
+  "message" : "A request to the host llm.example.com would not start within the time of the attempt"
+}
+```
+
+#### Report the response
+
+`POST /admissions/{id}/answer` reports how the request ended and releases its permit. The limiter handles the response
+as it handles a task's: a `429` or `503` with `Retry-After` pauses the host, a `blocked when` line can block it, and
+the budgets are charged. An empty object, `{}`, reports that no response was received.
+
+| Field | Description |
+|---|---|
+| `status` | The response's status. |
+| `headers` | The response headers the limiter reads: `Retry-After`, and those of the budget and cost lines. A value is a string, or an array of strings. |
+| `body` | The JSON value that the cost line's query reads. Report only what it needs, never the whole response. |
+
+```console
+$ curl -si -X POST -H "Authorization: Bearer $DC_TOKEN" \
+    "$DC/admissions/01a2a57c-99d8-73fe-a6e0-67344d769e19/answer" \
+    -d '{"status": 200, "headers": {"x-ratelimit-remaining-tokens": "380000"},
+         "body": {"usage": {"input_tokens": 5200, "output_tokens": 900}}}'
+HTTP/1.1 200 OK
+Content-Type: application/json
+Content-Length: 23
+
+{
+  "blocked" : false
+}
+```
+
+`blocked` is `true` when the limiter classified the response as a block. The host's budget now has 6,100 units spent
+and a `sourceLeft` of 380,000 ([Read the limits](#read-the-limits)). A body that does not have this form returns `400`
+and the admission stays open. An admission that has ended or expired returns `404`.
+
+#### Release a permit unused
+
+`DELETE /admissions/{id}` releases the permit of a request that was not sent. It returns `200`, or `404` when the
+admission has ended or expired. The units charged at the start of the request stay spent.
 
 ## Health
 

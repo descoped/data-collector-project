@@ -9,12 +9,12 @@ import { Switch } from '@/components/ui/switch'
 import { Textarea } from '@/components/ui/textarea'
 import { uiWorkbenchBridge, type DryRunCommandInput, type DryRunCommandOutcome } from '@/features/ai-assistant/ui-workbench-bridge'
 import type { SampleAnswer } from '@/lib/session-store'
-import { getDryRunRefusalReason, type ParsedFunction, type ParsedSpecification } from '@/lib/spec-parser'
+import { getDryRunRefusalReason, type OutlineFunction, type SpecificationOutline } from '@/lib/outline'
 import { DryRunDiagnosticsList, DryRunResultView } from './DryRunResultView'
 
 export interface DryRunPanelProps {
   text: string
-  parsed: ParsedSpecification
+  parsed: SpecificationOutline
   savedAnswers: SampleAnswer[]
   defaultFunction?: string | null
   defaultArguments?: Record<string, string | number | boolean>
@@ -103,7 +103,7 @@ function coerceScalarValue(raw: string): string | number | boolean {
   return raw
 }
 
-function getExpectedArgNames(fn: ParsedFunction | undefined): string[] {
+function getExpectedArgNames(fn: OutlineFunction | undefined): string[] {
   if (!fn) return []
   const names = new Set<string>(fn.params)
   if (fn.kind === 'feed') {

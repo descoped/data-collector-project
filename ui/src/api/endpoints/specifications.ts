@@ -5,6 +5,7 @@ import type {
   DryRunRequestBody,
   DryRunResult,
   FormatResponse,
+  OutlineResponse,
   ProbeResult,
   StoredSpecification,
   StoredSpecificationText,
@@ -89,6 +90,19 @@ export async function formatSpecification(
   const res = await dcFetch<FormatResponse>({
     method: 'POST',
     path: '/specifications/format',
+    body: specificationText,
+    contentType: 'text/plain; charset=utf-8',
+    accept: 'application/json',
+    signal,
+  })
+  return res.data
+}
+
+/** What a specification declares, read by the server: also of a text that is still being written. */
+export async function outlineSpecification(specificationText: string, signal?: AbortSignal): Promise<OutlineResponse> {
+  const res = await dcFetch<OutlineResponse>({
+    method: 'POST',
+    path: '/specifications/outline',
     body: specificationText,
     contentType: 'text/plain; charset=utf-8',
     accept: 'application/json',

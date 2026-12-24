@@ -6,6 +6,7 @@ import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 
 /**
  * The segments of a request's path, for the endpoints that take a name in it.
@@ -22,9 +23,9 @@ public final class RequestPaths {
      *
      * @param exchange the exchange
      * @return the segments, empty for the path of the endpoint itself; a trailing {@code /} gives an empty last one;
-     * {@code null} when a segment is not properly encoded
+     * nothing when a segment is not properly encoded
      */
-    public static List<String> below(HttpServerExchange exchange) {
+    public static Optional<List<String>> below(HttpServerExchange exchange) {
         String uri = exchange.getRequestURI();
         if (exchange.isHostIncludedInRequestURI()) {
             uri = uri.substring(uri.indexOf('/', uri.indexOf("//") + 2));
@@ -37,9 +38,9 @@ public final class RequestPaths {
                 // in a path '+' is itself
                 segments.add(URLDecoder.decode(parts[i].replace("+", "%2B"), StandardCharsets.UTF_8));
             } catch (IllegalArgumentException _) {
-                return null;
+                return Optional.empty();
             }
         }
-        return segments;
+        return Optional.of(segments);
     }
 }

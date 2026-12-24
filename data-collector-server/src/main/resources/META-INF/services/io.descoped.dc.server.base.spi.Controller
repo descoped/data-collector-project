@@ -4,4 +4,5 @@ io.descoped.dc.server.recovery.RecoveryController
 io.descoped.dc.server.specification.SpecificationController
 io.descoped.dc.server.language.LanguageController
 io.descoped.dc.server.limits.LimitsController
+io.descoped.dc.server.limits.AdmissionController
 io.descoped.dc.server.topics.TopicController

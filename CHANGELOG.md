@@ -177,6 +177,9 @@ A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2
 **An API for an operator's screen** ([REST API])
 
 - `POST /specifications/format` returns a specification in the formatter's layout, or the errors that prevent it.
+- `POST /specifications/outline` returns what a specification declares, also while it is still being written: its id,
+  topic, features, parameters with their defaults, and functions with their parameters, paging value and line. The
+  operator UI reads a specification only through it.
 - `POST /specifications/probe?function=<id>` sends the single request of a request function, or of a feed's first page,
   to its source and returns the source's response: the request as sent, the status, the headers and at most 1 MiB of
   the body. The request is sent as a task sends it (the bound secrets and credentials, the function's login, the host
@@ -272,6 +275,11 @@ A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2
   `DELETE /limits/<host>` ends a hold as it ends a block. What was spent persists across a restart; `GET /limits` and
   the dry run show the budgets and a request's cost, and the metrics `dc_host_budget_*` and `dc_host_units_spent_total`
   count them.
+- A client outside dc can share the host limiter with the tasks: `POST /admissions` waits for a permit before the client
+  sends a request of its own, `POST /admissions/<id>/answer` reports the response's status, rate limit headers and cost,
+  and `DELETE /admissions/<id>` releases an unused permit. The operator declares the hosts with
+  `data.collector.limits.admission.<name>.origin` and `.limits`, the lines of a `limits` block, which are validated when
+  the server starts ([limits], [REST API]).
 - The host limiter's adapted limits, and a block, persist across a restart. Several dc instances can share a host's
   budget through PostgreSQL, with the plug-in `data-collector-limits-postgres`, which the image ships ([instances]).
 - dc instances that share a host state store also share the units of a host's budgets, with one count per host
@@ -581,6 +589,9 @@ A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2
   in the workbench, each version validated by the server, formats, drafts from an uploaded API document and tries pages.
   The model vendor's keys stay in the sidecar, every request to it is authenticated with the server's token, and it
   sends nothing to a source on its own: a task and a fetch of one response are proposals that the operator confirms.
+  dc's host limiter admits each call to the model vendor, within the caps and the token budget that the operator
+  declares. A program in the sidecar lists the arrays, keys, times and next page fields of a JSON response, so the model
+  can write the queries without the values, and the card of a proposed specification shows what its dry run gave.
 
 - A plug-in for Claude Code, `dc`, with a marketplace in this repository (`.claude-plugin/marketplace.json`,
   `claude-plugin/dc`): the skills `dc:start` (dc and its browser in Docker with compose, beside the Acme stand-in or with

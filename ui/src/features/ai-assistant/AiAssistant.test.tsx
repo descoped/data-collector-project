@@ -2,9 +2,11 @@ import { describe, expect, it, vi, beforeEach } from 'vitest'
 import { render, screen, fireEvent } from '@testing-library/react'
 import { MarkdownView } from './MarkdownView'
 import { ProposalCards } from './ProposalCards'
+import { tokenStore } from '@/auth/token-store'
 import { aiStore } from './ai-store'
 import { uiWorkbenchBridge } from './ui-workbench-bridge'
 import { sessionStore } from '@/lib/session-store'
+import { json, outlineAnswer, PAGED, serve } from '@/test-support'
 
 vi.mock('@tanstack/react-router', () => ({
   useNavigate: () => vi.fn(),
@@ -14,6 +16,8 @@ describe('AI Assistant components', () => {
   beforeEach(() => {
     aiStore.resetAll()
     sessionStore.clearAll()
+    tokenStore.resetForTests('http://127.0.0.1:9995')
+    tokenStore.setCredentials('http://127.0.0.1:9995', 'test-token', false)
   })
 
   it('renders markdown strictly as plain React nodes without HTML execution (FR-47)', () => {
@@ -55,6 +59,10 @@ describe('AI Assistant components', () => {
                 },
               ],
               notes: ['Start with limit=10.'],
+              tried: [
+                { functionName: 'list', items: 3, next: '"c2"', problem: null },
+                { functionName: 'login', items: null, next: null, problem: 'A journey has no dry run' },
+              ],
             },
           },
         ]}
@@ -62,6 +70,8 @@ describe('AI Assistant components', () => {
     )
 
     expect(screen.getByText('Valid · 0 errors')).toBeInTheDocument()
+    expect(screen.getByText(/gave 3 entries in the dry run, next page "c2"/)).toBeInTheDocument()
+    expect(screen.getByText(/not tried: A journey has no dry run/)).toBeInTheDocument()
     expect(screen.getByText('data.collector.credentials.acme-key.origins=https://api.example.com')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: /Apply to editor/i }))
     expect(appliedSpecs).toHaveLength(1)
@@ -109,6 +119,7 @@ describe('AI Assistant components', () => {
                 diagnostics: [],
                 operatorRequirements: [],
                 notes: [],
+                tried: [],
               },
             },
             {
@@ -125,6 +136,7 @@ describe('AI Assistant components', () => {
         />,
       )
 
+      expect(screen.getByText(/Not tried on a response/)).toBeInTheDocument()
       fireEvent.click(screen.getByRole('button', { name: /Undo edit/i }))
       expect(appliedSpecs[0]).toContain('specification OldSpec')
 
@@ -186,6 +198,7 @@ describe('AI Assistant components', () => {
       submit: async () => {},
     })
 
+    serve({ 'POST /specifications/outline': json(outlineAnswer({ id: 'AcmeOrders', functions: [PAGED] })) })
     try {
       const loadRes = await uiWorkbenchBridge.executeToolCall('ui_load_example', { name: 'acme-orders' })
       expect(loadRes.ok).toBe(true)

@@ -230,7 +230,9 @@ $ jq '.[1].metadata | {url, "final-url", redirects, kind, size}' \
 }
 ```
 
-So `/products` is in the topic twice: as itself, and as the redirect target of `/old-products`.
+So `/products` is in the topic twice: as itself, from the sitemap, and as the redirect target of `/old-products`. A
+position is a URL that was requested, so each has a message of its own. To count a page once, compare the
+`final-url` of a manifest, or its `url` when it has none.
 
 ## Writing a crawl
 

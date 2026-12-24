@@ -400,6 +400,38 @@ stays: clearing a block does not show dc that the host accepts more. A second `D
 hold is left. Clear a block only when you know its cause, such as a source that blocked dc in error and has said so. If
 the host blocks dc again, that block lasts its full cool-down.
 
+## Limits for clients outside dc
+
+A program that is not a specification can share the limiter with the tasks, such as the operator UI's [AI
+assistant](ui.md), which calls a model vendor. It requests a permit from the server before each of its requests, and
+reports the response's status, rate limit headers and cost afterwards
+([Admit a client's request](rest-api.md#admit-a-clients-request)). A block, a pause or a spent budget then applies to
+the tasks and the clients of the host alike.
+
+The operator declares each host in the server's configuration, with a name of the operator's choice. The value of
+`limits` is the lines of a `limits` block, with the same keywords as in a specification:
+
+```properties
+data.collector.limits.admission.llm.origin=https://llm.example.com
+data.collector.limits.admission.llm.limits=\
+  at most 2 at once\n\
+  budget 400000 per 1m { left from header "x-ratelimit-remaining-tokens" }\n\
+  cost 2000 or jq '.usage.input_tokens + .usage.output_tokens'
+```
+
+Here one unit is one token. Each request is charged 2,000 units at its start, which its reported usage then corrects.
+Without `limits`, the host has no declared caps or budgets, and the limiter adapts to its responses only.
+
+The server validates the declarations when it starts. An error stops the start with a message that names the key, the
+diagnostic code and the line, never the value:
+
+```text
+data.collector.limits.admission.llm.limits is not the lines of a limits block: syntax.expected in line 1
+```
+
+The declared limits apply from the first admitted request until the server stops, to tasks that use the host too: of
+two caps or budgets, the lower applies. A client cannot be admitted to a host that is not declared.
+
 ## Persisted host state
 
 The host state store persists across restarts what the limiter learned of a host: the concurrency limit, the ceiling a

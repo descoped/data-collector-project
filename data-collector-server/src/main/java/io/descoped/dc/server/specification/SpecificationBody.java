@@ -135,8 +135,7 @@ public final class SpecificationBody {
             exchange.setPersistent(false);
             exchange.setStatusCode(StatusCodes.REQUEST_ENTITY_TOO_LARGE);
             exchange.getResponseHeaders().put(Headers.CONTENT_TYPE, "application/json");
-            exchange.getResponseSender().send("{\"message\":\"The body is larger than the server accepts for a "
-                    + "specification\"}");
+            exchange.getResponseSender().send("{\"message\":\"The body is larger than the server accepts\"}");
             return;
         }
         LOG.debug("The body of a specification was not read: {}", e.getClass().getName());

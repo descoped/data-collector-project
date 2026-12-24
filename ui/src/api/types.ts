@@ -550,3 +550,30 @@ export class DcApiError extends Error {
     this.data = options.data
   }
 }
+
+/** A value as `POST /specifications/outline` gives it: its type, and its text as the specification has it. */
+export interface OutlineValue {
+  type: 'string' | 'integer' | 'boolean' | 'template' | 'setting' | 'secret' | 'call' | 'request' | null
+  default: string | number | boolean | null
+}
+
+export interface OutlineResponse {
+  /** Whether the whole text was read; otherwise the outline is of the part that could be read. */
+  complete: boolean
+  id: string | null
+  name: string | null
+  topic: string | null
+  uses: { feature: string; version: string }[]
+  parameters: (OutlineValue & { name: string; line: number })[]
+  functions: {
+    id: string
+    kind: 'get' | 'post' | 'put' | 'delete' | 'feed' | 'crawl' | 'journey' | 'connector'
+    connector: string | null
+    parameters: string[]
+    paging: (OutlineValue & { name: string }) | null
+    carries: boolean
+    'items-file': boolean
+    process: boolean
+    line: number
+  }[]
+}

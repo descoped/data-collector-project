@@ -18,6 +18,7 @@ import type {
   AiDryRunFixtureProposal,
   AiProposal,
   AiSpecEditProposal,
+  AiTriedFunction,
   AiUiActionProposal,
 } from '@/api/ai-client'
 import { StatusBadge } from '@/components/shared/StatusBadge'
@@ -27,7 +28,43 @@ import { aiStore } from './ai-store'
 import { SpecDiffDialog } from './SpecDiffDialog'
 import { uiWorkbenchBridge } from './ui-workbench-bridge'
 import { fetchSample } from '@/features/author/fetch-sample'
-import { parseSpecification } from '@/lib/spec-parser'
+import { useOutlineOf } from '@/lib/outline'
+
+/** What a dry run made of the proposed text, so the operator sees which functions were tried and which were not. */
+function TriedFunctions({ tried }: { tried: readonly AiTriedFunction[] }) {
+  if (tried.length === 0) {
+    return (
+      <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
+        <AlertCircle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+        <span>Not tried on a response. Dry run it before you start a task.</span>
+      </p>
+    )
+  }
+  return (
+    <ul className="space-y-1 text-xs" aria-label="Dry run of this text">
+      {tried.map((fn) => {
+        const read = fn.problem === null && fn.items !== null && fn.items > 0
+        const Icon = read ? CheckCircle2 : AlertTriangle
+        return (
+          <li key={fn.functionName} className="flex items-start gap-1.5">
+            <Icon
+              className={`mt-px h-3.5 w-3.5 shrink-0 ${read ? 'text-emerald-700 dark:text-emerald-400' : 'text-amber-700 dark:text-amber-400'}`}
+              aria-hidden="true"
+            />
+            <span className="min-w-0 break-words">
+              <code className="font-mono text-[11px]">{fn.functionName}</code>{' '}
+              {fn.items === null
+                ? `not tried: ${fn.problem}`
+                : fn.problem !== null
+                  ? `failed in the dry run: ${fn.problem}`
+                  : `gave ${fn.items} ${fn.items === 1 ? 'entry' : 'entries'} in the dry run, ${fn.next === null ? 'no next page' : `next page ${fn.next}`}`}
+            </span>
+          </li>
+        )
+      })}
+    </ul>
+  )
+}
 
 function SpecEditCard({ proposal }: { proposal: AiSpecEditProposal }) {
   const navigate = useNavigate()
@@ -143,6 +180,8 @@ function SpecEditCard({ proposal }: { proposal: AiSpecEditProposal }) {
           </ul>
         </div>
       ) : null}
+
+      {payload.valid ? <TriedFunctions tried={payload.tried} /> : null}
 
       {payload.notes.length > 0 ? (
         <ul className="list-disc space-y-0.5 pl-4 text-xs text-muted-foreground">
@@ -284,10 +323,10 @@ function ActionProposalCard({ proposal }: { proposal: AiUiActionProposal }) {
   const isConfirmStart = payload.action === 'confirm_start_task'
   const isFetch = payload.action === 'confirm_fetch_sample'
   const sends = isConfirmStart || isFetch
-  // the kind of the function a fetch would send, read from the text in the editor when the card is drawn
-  const fetchKind = isFetch
-    ? parseSpecification(sessionStore.getEditorDraft().text).functions.find((fn) => fn.id === payload.target)?.kind
-    : undefined
+  // the kind of the function a fetch would send, from the text in the editor when the card is drawn; the operator
+  // cannot send it before the card can say whether it writes
+  const outline = useOutlineOf(isFetch ? sessionStore.getEditorDraft().text : '')
+  const fetchKind = outline?.functions.find((fn) => fn.id === payload.target)?.kind
   const fetchWrites = fetchKind === 'post' || fetchKind === 'put' || fetchKind === 'delete'
 
   return (
@@ -297,14 +336,15 @@ function ActionProposalCard({ proposal }: { proposal: AiUiActionProposal }) {
         <p className="text-xs text-muted-foreground">
           Sends the {fetchWrites ? `${fetchKind} ` : ''}request of <span className="font-mono">{payload.target}</span> to
           its source, once. Nothing is stored.
-          {fetchWrites ? ` A ${fetchKind} may change something at the source.` : ''}
+          {fetchWrites ? ` A ${fetchKind} may change something at the source.` : ''} The assistant can then read the
+          response, and what it reads is sent to the model vendor.
         </p>
       ) : null}
       <Button
         type="button"
         variant={sends ? 'default' : 'outline'}
         size="sm"
-        disabled={starting || started}
+        disabled={starting || started || outline === null}
         onClick={() => void handleAction()}
       >
         {isConfirmStart ? <Play className="h-3.5 w-3.5" aria-hidden="true" /> : null}

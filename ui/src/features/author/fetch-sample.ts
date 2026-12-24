@@ -1,7 +1,7 @@
 import { probeSpecification } from '@/api/endpoints'
 import { DcApiError } from '@/api/types'
 import { sessionStore } from '@/lib/session-store'
-import { parseSpecification } from '@/lib/spec-parser'
+import { readOutline } from '@/lib/outline'
 
 export type FetchedSample = { id: string; label: string } | { problem: string }
 
@@ -18,17 +18,17 @@ export async function fetchSample(
   given?: Record<string, string | number | boolean | null>,
 ): Promise<FetchedSample> {
   const draft = sessionStore.getEditorDraft()
-  const fn = parseSpecification(draft.text).functions.find((candidate) => candidate.id === functionId)
-  const takes = new Set([...(fn?.params ?? []), ...(fn?.startPagingVar ? [fn.startPagingVar] : [])])
-  const args: Record<string, string | number | boolean | null> = {}
-  for (const [name, value] of Object.entries(given ?? draft.defaultArguments)) {
-    if (takes.has(name)) args[name] = value
-  }
-  const parameters: Record<string, string> = {}
-  for (const [name, value] of Object.entries(draft.settings.parameters ?? {})) {
-    if (value !== '') parameters[name] = value
-  }
   try {
+    const fn = (await readOutline(draft.text)).functions.find((candidate) => candidate.id === functionId)
+    const takes = new Set([...(fn?.params ?? []), ...(fn?.startPagingVar ? [fn.startPagingVar] : [])])
+    const args: Record<string, string | number | boolean | null> = {}
+    for (const [name, value] of Object.entries(given ?? draft.defaultArguments)) {
+      if (takes.has(name)) args[name] = value
+    }
+    const parameters: Record<string, string> = {}
+    for (const [name, value] of Object.entries(draft.settings.parameters ?? {})) {
+      if (value !== '') parameters[name] = value
+    }
     const result = await probeSpecification(functionId, {
       specification: draft.text,
       ...(Object.keys(parameters).length > 0 ? { parameters } : {}),

@@ -6,9 +6,7 @@ import io.descoped.dc.api.error.RunFailedException;
 import io.descoped.dc.api.model.Specification;
 import io.descoped.dc.api.connector.ConnectorProvider;
 import io.descoped.dc.api.model.api.Feed;
-import io.descoped.dc.api.model.api.Limits;
 import io.descoped.dc.api.model.api.LimitsFor;
-import io.descoped.dc.api.model.api.Rate;
 import io.descoped.dc.api.model.api.Signer;
 import io.descoped.dc.api.model.api.Source;
 import io.descoped.dc.api.model.connector.Connector;
@@ -655,7 +653,7 @@ final class ModelEngine {
         Map<String, HostRules> rules = new LinkedHashMap<>();
         String own = RunLimits.host(url);
         if (own != null && source.limits() != null) {
-            rules.put(own, rules(source.limits()));
+            rules.put(own, HostRules.of(source.limits()));
         }
         for (int i = 0; i < source.limitsFor().size(); i++) {
             LimitsFor limits = source.limitsFor().get(i);
@@ -670,7 +668,7 @@ final class ModelEngine {
                 throw new RunFailedException(what + " is for the host of the source's URL, whose limits are the"
                         + " source's own limits block");
             }
-            if (rules.putIfAbsent(host, rules(limits.limits())) != null) {
+            if (rules.putIfAbsent(host, HostRules.of(limits.limits())) != null) {
                 throw new RunFailedException(what + " is for the host of another limits for block: a host has one"
                         + " block of limits");
             }
@@ -710,17 +708,6 @@ final class ModelEngine {
                     null), 1, Signals.NONE));
         }
         return rules;
-    }
-
-    // a block of limits as the rules of its host: its caps, its start, its signals, its budgets and its costs
-    private static HostRules rules(Limits limits) {
-        Rate rate = limits.rate();
-        Duration spacing = rate == null ? null
-                : Duration.ofNanos(rate.per().getDuration().toNanos() / rate.requests());
-        Signals signals = new Signals(Set.copyOf(limits.busyWhen()), Set.copyOf(limits.blockedWhen()),
-                limits.blockedUnder() == null ? 0 : limits.blockedUnder() * 1024L);
-        return new HostRules(new Caps(limits.atOnce(), spacing, null, null), limits.startWith(), signals,
-                limits.budgets(), limits.costs());
     }
 
     // the limiter's events, told as the run's

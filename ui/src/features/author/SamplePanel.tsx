@@ -5,7 +5,7 @@ import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
 import { cn } from '@/lib/cn'
 import { sessionStore, type GuideState, type SampleAnswer } from '@/lib/session-store'
-import type { ParsedSpecification } from '@/lib/spec-parser'
+import type { SpecificationOutline } from '@/lib/outline'
 import { fetchSample } from './fetch-sample'
 import { GUIDES, type GuideStep } from './ways'
 
@@ -108,7 +108,7 @@ export function SamplePanel({
   onTryPage,
 }: {
   text: string
-  parsed: ParsedSpecification
+  parsed: SpecificationOutline
   functionId: string | null
   samples: SampleAnswer[]
   guide: GuideState | null

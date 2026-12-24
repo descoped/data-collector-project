@@ -31,9 +31,10 @@ import java.util.function.Supplier;
  * that attempt's host, and its answer is read as the answer to an attempt of dc's own is: its kind ({@link Outcomes},
  * with the run's signals of the host but its size, as a login's is read: a small script is no block page, and its
  * {@code Accept} is the page's, no word of the text), what its cost line reads of a 2xx answer, and the source's word
- * on the budgets. Reading a cost never fails anything.
+ * on the budgets. Reading a cost never fails anything. A client outside dc is admitted the same way
+ * ({@link #admit(RunLimits, QueryRunner, URI, String, String, Duration)}).
  */
-final class FetcherAdmission implements RequestAdmission {
+public final class FetcherAdmission implements RequestAdmission {
 
     private static final Logger LOG = LoggerFactory.getLogger(FetcherAdmission.class);
 
@@ -54,10 +55,29 @@ final class FetcherAdmission implements RequestAdmission {
     @Override
     public AdmittedRequest admit(FetchRequest page, URI url, String method, Duration within)
             throws AdmissionRefusedException, InterruptedException {
+        return admit(limits.get(), queries, url, method, page.url().toString(), within);
+    }
+
+    /**
+     * Admits one request that dc does not send itself, through the limits given.
+     *
+     * @param limits  the limits
+     * @param queries the queries with which a cost line reads the answer
+     * @param url     the URL of the request
+     * @param method  its method
+     * @param page    the URL of the attempt whose place the request to the same host runs under, or {@code null} for
+     *                a request that takes a place of its own
+     * @param within  the longest it waits
+     * @return the request admitted
+     * @throws AdmissionRefusedException when it is not admitted
+     * @throws InterruptedException      when the thread is interrupted while it waits; it took nothing then
+     */
+    public static AdmittedRequest admit(RunLimits limits, QueryRunner queries, URI url, String method, String page,
+                                        Duration within) throws AdmissionRefusedException, InterruptedException {
         String host = RunLimits.host(url.toString());
         RunLimits.Pass pass;
         try {
-            pass = limits.get().enterOwn(url.toString(), method, page.url().toString(), within);
+            pass = limits.enterOwn(url.toString(), method, page, within);
         } catch (HostBudgetSpentException _) {
             throw new AdmissionRefusedException(AdmissionRefusedException.Reason.BUDGET_SPENT, "A budget of the host "
                     + host + " is spent");
@@ -73,19 +93,21 @@ final class FetcherAdmission implements RequestAdmission {
             throw new AdmissionRefusedException(AdmissionRefusedException.Reason.LATE, "A request to the host " + host
                     + " would not start within the time of the attempt");
         }
-        return new Admitted(pass, limits.get().signals(url.toString()).ofALogin());
+        return new Admitted(pass, limits.signals(url.toString()).ofALogin(), queries);
     }
 
     // a request admitted: its pass given back once, with its answer, its failure, or nothing
-    private final class Admitted implements AdmittedRequest {
+    private static final class Admitted implements AdmittedRequest {
 
         private final RunLimits.Pass pass;
         private final Signals signals;
+        private final QueryRunner queries;
         private final AtomicBoolean done = new AtomicBoolean();
 
-        Admitted(RunLimits.Pass pass, Signals signals) {
+        Admitted(RunLimits.Pass pass, Signals signals, QueryRunner queries) {
             this.pass = pass;
             this.signals = signals;
+            this.queries = queries;
         }
 
         @Override
@@ -144,11 +166,11 @@ final class FetcherAdmission implements RequestAdmission {
                 pass.close();
             }
         }
-    }
 
-    // the content type of an answer, whatever the case of its name
-    private static String contentType(Map<String, List<String>> headers) {
-        return headers.entrySet().stream().filter(header -> "content-type".equalsIgnoreCase(header.getKey()))
-                .flatMap(header -> header.getValue().stream()).findFirst().orElse(null);
+        // the content type of an answer, whatever the case of its name
+        private static String contentType(Map<String, List<String>> headers) {
+            return headers.entrySet().stream().filter(header -> "content-type".equalsIgnoreCase(header.getKey()))
+                    .flatMap(header -> header.getValue().stream()).findFirst().orElse(null);
+        }
     }
 }

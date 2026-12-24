@@ -7,6 +7,7 @@ import {
   type IncomingChatTurn,
 } from '../agent/loop.js'
 import { UiToolBroker } from '../agent/ui-bridge.js'
+import { asOperator } from '../dc/admission.js'
 import { verifyDcAuth } from './auth.js'
 import { openSseStream } from './sse.js'
 
@@ -214,18 +215,20 @@ async function handleRequest(
 
     const sse = openSseStream(req, res)
     try {
-      await runAgentChatTurn(
-        {
-          bearerToken: token,
-          model: parsed.model,
-          reasoning: parsed.reasoning,
-          turns: parsed.turns,
-          context: parsed.context,
-          uiBridge: parsed.uiBridge,
-        },
-        deps,
-        (ev) => sse.send(ev),
-        sse.signal,
+      await asOperator(token, () =>
+        runAgentChatTurn(
+          {
+            bearerToken: token,
+            model: parsed.model,
+            reasoning: parsed.reasoning,
+            turns: parsed.turns,
+            context: parsed.context,
+            uiBridge: parsed.uiBridge,
+          },
+          deps,
+          (ev) => sse.send(ev),
+          sse.signal,
+        ),
       )
     } finally {
       sse.close()

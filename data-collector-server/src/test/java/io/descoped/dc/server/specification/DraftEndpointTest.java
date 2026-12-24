@@ -18,6 +18,7 @@ import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -99,7 +100,7 @@ class DraftEndpointTest {
         assertTrue(text.contains("https://other.example.test"), text);
         assertTrue(drafted.get("warnings").isArray(), drafted::toString);
         drafted.get("diagnostics").forEach(diagnostic ->
-                assertFalse("ERROR".equals(diagnostic.get("severity").asText()), diagnostic::toString));
+                assertNotEquals("ERROR", diagnostic.get("severity").asText(), diagnostic::toString));
     }
 
     @Test

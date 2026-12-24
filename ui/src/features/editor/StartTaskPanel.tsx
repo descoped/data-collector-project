@@ -13,12 +13,12 @@ import { Switch } from '@/components/ui/switch'
 import { uiWorkbenchBridge } from '@/features/ai-assistant/ui-workbench-bridge'
 import { findTaskById, type ResolvedTask } from '@/features/tasks/task-helpers'
 import { sessionStore } from '@/lib/session-store'
-import type { ParsedSpecification } from '@/lib/spec-parser'
+import type { SpecificationOutline } from '@/lib/outline'
 import { getUtf8ByteLength, MAX_SPEC_BYTES } from './uses-helper'
 
 export interface StartTaskPanelProps {
   text: string
-  parsed: ParsedSpecification
+  parsed: SpecificationOutline
   initialSettings?: TaskSettingsParams
   resumeNotice?: string | null
   onDiagnosticsFromStart?: (diagnostics: Diagnostic[]) => void
@@ -100,7 +100,7 @@ function sleep(ms: number, signal?: AbortSignal): Promise<void> {
   })
 }
 
-function describeSpecCollectionMode(parsed: ParsedSpecification): {
+function describeSpecCollectionMode(parsed: SpecificationOutline): {
   label: string
   detail: string
 } {
@@ -514,11 +514,12 @@ export function StartTaskPanel({
                   <Label htmlFor={inputId} className="font-mono text-xs">
                     {param.name}
                   </Label>
-                  <span className="text-xs text-muted-foreground">{param.kind}</span>
+                  <span className="text-xs text-muted-foreground">{param.type}</span>
                 </div>
                 <Input
                   id={inputId}
                   value={value}
+                  placeholder={param.written}
                   onChange={(event) => {
                     const nextVal = event.target.value
                     updateForm((curr) => ({
