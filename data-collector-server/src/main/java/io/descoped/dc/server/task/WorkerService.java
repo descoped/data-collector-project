@@ -347,14 +347,21 @@ public class WorkerService implements Service {
      */
     public boolean cancelTask(String workerId) {
         // the lock is held only while the worker's termination is set, so onWorkerFinish waits no longer than that
-        WorkManager.JobId jobId = workManager.get(UUID.fromString(workerId));
+        UUID id;
+        try {
+            id = UUID.fromString(workerId);
+        } catch (IllegalArgumentException _) {
+            // no task has such an id
+            return false;
+        }
+        WorkManager.JobId jobId = workManager.get(id);
         if (jobId == null) {
             LOG.warn("Worker '{}' NOT found! Maybe it was already completed.", workerId);
             return false;
         }
         workManager.lock(jobId.specificationId);
         try {
-            return workManager.cancel(UUID.fromString(workerId));
+            return workManager.cancel(id);
         } finally {
             workManager.unlock(jobId.specificationId);
         }

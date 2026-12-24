@@ -1,5 +1,4 @@
 import { dcFetch } from '../client'
-import { normalizeEpochSentinel } from '../server-workarounds'
 import type { RecoverySummary } from '../types'
 
 export async function listRecoveryIndexes(signal?: AbortSignal): Promise<string[]> {
@@ -19,11 +18,7 @@ export async function getRecoverySummary(topic: string, signal?: AbortSignal): P
     accept: 'application/json',
     signal,
   })
-  return {
-    ...res.data,
-    ended: normalizeEpochSentinel(res.data.ended),
-    postCheckFromTimestamp: normalizeEpochSentinel(res.data.postCheckFromTimestamp),
-  }
+  return res.data
 }
 
 export async function startRecovery(sourceTopic: string, targetTopic: string, signal?: AbortSignal): Promise<void> {

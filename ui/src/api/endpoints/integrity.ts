@@ -1,5 +1,4 @@
 import { dcFetch } from '../client'
-import { isUnreadableTopicEndingInFull, mergeIntegrityCheckRows, normalizeEpochSentinel } from '../server-workarounds'
 import type {
   IntegrityCheckFullSummary,
   IntegrityCheckJobStatus,
@@ -13,7 +12,7 @@ export async function listIntegrityChecks(signal?: AbortSignal): Promise<Integri
     accept: 'application/json',
     signal,
   })
-  return mergeIntegrityCheckRows(Array.isArray(res.data) ? res.data : [])
+  return Array.isArray(res.data) ? res.data : []
 }
 
 export async function startIntegrityCheck(topic: string, signal?: AbortSignal): Promise<void> {
@@ -28,19 +27,13 @@ export async function getIntegrityCheckSummary(
   topic: string,
   signal?: AbortSignal,
 ): Promise<IntegrityCheckSummary> {
-  if (isUnreadableTopicEndingInFull(topic)) {
-    throw new Error("This topic's summary cannot be read")
-  }
   const res = await dcFetch<IntegrityCheckSummary>({
     method: 'GET',
     path: `/check-integrity/${encodeURIComponent(topic)}`,
     accept: 'application/json',
     signal,
   })
-  return {
-    ...res.data,
-    ended: normalizeEpochSentinel(res.data.ended),
-  }
+  return res.data
 }
 
 export async function getIntegrityCheckFullSummary(
@@ -55,7 +48,6 @@ export async function getIntegrityCheckFullSummary(
   })
   return {
     ...res.data,
-    ended: normalizeEpochSentinel(res.data.ended),
     duplicates: Array.isArray(res.data.duplicates) ? res.data.duplicates : [],
   }
 }

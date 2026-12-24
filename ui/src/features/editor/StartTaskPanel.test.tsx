@@ -115,7 +115,7 @@ describe('StartTaskPanel (FR-08, FR-09, FR-10, FR-26, FR-27)', () => {
     expect(fetchSpy).not.toHaveBeenCalled()
   })
 
-  it('handles 201 empty body by finding a newly running task and recording run in sessionStore (FR-09)', async () => {
+  it('finds the task the Location names, and records its run in sessionStore (FR-09)', async () => {
     const taskId = '11111111-2222-3333-4444-555555555555'
     let putCalled = false
 
@@ -126,12 +126,12 @@ describe('StartTaskPanel (FR-08, FR-09, FR-10, FR-26, FR-27)', () => {
         putCalled = true
         expect(url).toContain('limit=5')
         expect(url).toContain('first=1')
-        return new Response('', { status: 201 })
+        return new Response('', { status: 201, headers: { Location: `/tasks/${taskId}` } })
       }
       if (url.includes('/tasks')) {
         return jsonResponse(
           putCalled
-            ? [{ 'task-id': taskId, 'specification-id': 'AcmeOrdersFrom', description: 'Slow' }]
+            ? [{ 'task-id': 'another-task', 'specification-id': 'AcmeOrdersFrom', description: 'Another' }, { 'task-id': taskId, 'specification-id': 'AcmeOrdersFrom', description: 'Slow' }]
             : [],
         )
       }
@@ -169,7 +169,7 @@ describe('StartTaskPanel (FR-08, FR-09, FR-10, FR-26, FR-27)', () => {
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
       const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url
       if (init?.method === 'PUT' && url.includes('/tasks')) {
-        return new Response('', { status: 201 })
+        return new Response('', { status: 201, headers: { Location: '/tasks/aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa' } })
       }
       if (url.includes('/tasks')) return jsonResponse([])
       return jsonResponse({
@@ -206,7 +206,7 @@ describe('StartTaskPanel (FR-08, FR-09, FR-10, FR-26, FR-27)', () => {
     // 2. Timeout -> "Started, but not found; check History"
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
       const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url
-      if (init?.method === 'PUT' && url.includes('/tasks')) return new Response('', { status: 201 })
+      if (init?.method === 'PUT' && url.includes('/tasks')) return new Response('', { status: 201, headers: { Location: '/tasks/aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa' } })
       if (url.includes('/tasks')) return jsonResponse([])
       return jsonResponse({ status: 'UP', application: {}, 'worker-history': [] })
     })

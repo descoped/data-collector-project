@@ -222,25 +222,23 @@ public class IntegrityCheckService implements Service {
     }
 
     /**
-     * The running and the completed jobs.
+     * The running and the completed jobs, each topic once.
      *
      * @return the jobs
      */
     public List<JobStatus> getJobs() {
-        List<JobStatus> jobStatusList = jobs.values().stream()
-                .map(job -> {
-                    IntegrityCheckJobSummary.Summary summary = job.getSummary();
-                    return new JobStatus(summary.topic, summary.status);
-                }).toList();
+        List<JobStatus> jobStatusList = jobs.entrySet().stream()
+                .map(job -> new JobStatus(job.getKey(), job.getValue().getSummary().status)).toList();
 
         return merge(jobStatusList, getPreviouslyCompletedJobs());
     }
 
-    // the jobs held in memory, then each completed job on disk that is not among them
+    // the jobs held in memory, then each completed job on disk whose topic has none: the folder of a running job is
+    // on disk too
     static List<JobStatus> merge(List<JobStatus> jobStatusList, List<JobStatus> previouslyCompletedJobs) {
         List<JobStatus> merged = new ArrayList<>(jobStatusList);
         for (JobStatus previousCompletedJob : previouslyCompletedJobs) {
-            if (!merged.contains(previousCompletedJob)) {
+            if (merged.stream().noneMatch(job -> job.topic.equals(previousCompletedJob.topic))) {
                 merged.add(previousCompletedJob);
             }
         }

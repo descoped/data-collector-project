@@ -172,11 +172,17 @@ export async function getStoredSpecification(name: string, signal?: AbortSignal)
   }
 }
 
-/** Stores the text under the name. With the etag it was opened at, a text changed meanwhile is refused (412). */
+/**
+ * What must hold of the name for a text to be stored under it, checked by the server in one step with the write: it
+ * still holds the text opened at an etag, it is new, or nothing (the text there is replaced).
+ */
+export type StorePrecondition = { etag: string } | 'new' | 'none'
+
+/** Stores the text under the name. A precondition that does not hold is refused (412, the error kind `changed`). */
 export async function putStoredSpecification(
   name: string,
   text: string,
-  etag?: string | null,
+  precondition: StorePrecondition,
   signal?: AbortSignal,
 ): Promise<StoredSpecification> {
   const res = await dcFetch<StoredSpecification>({
@@ -185,7 +191,12 @@ export async function putStoredSpecification(
     body: text,
     contentType: 'text/plain; charset=utf-8',
     accept: 'application/json',
-    headers: etag ? { 'If-Match': `"${unquote(etag)}"` } : undefined,
+    headers:
+      precondition === 'none'
+        ? undefined
+        : precondition === 'new'
+          ? { 'If-None-Match': '*' }
+          : { 'If-Match': `"${unquote(precondition.etag)}"` },
     signal,
   })
   return entry(res.data)

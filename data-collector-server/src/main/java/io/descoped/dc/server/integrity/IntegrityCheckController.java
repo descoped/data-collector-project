@@ -64,7 +64,8 @@ public class IntegrityCheckController implements Controller {
                 return;
             }
 
-            if (exchange.getRequestPath().startsWith(contextPath()) && exchange.getRequestPath().endsWith("full")) {
+            // the last of three segments: a topic may be named full, or end with it
+            if (exchange.getRequestPath().split("/").length == 4 && exchange.getRequestPath().endsWith("/full")) {
                 getFullJobSummary(exchange);
                 return;
             }
@@ -161,6 +162,11 @@ public class IntegrityCheckController implements Controller {
         }
 
         IntegrityCheckJobSummary.Summary summary = service.getJobSummary(topic);
+        // the full summary is written to a file once, so not before the check has ended
+        if (summary != null && "RUNNING".equals(summary.status)) {
+            exchange.setStatusCode(StatusCodes.CONFLICT);
+            return;
+        }
         // a check that failed before it wrote its report has none
         if (summary == null || summary.reportPath == null || summary.reportId == null) {
             exchange.setStatusCode(404);

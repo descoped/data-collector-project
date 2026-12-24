@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.descoped.dc.server.JsonAnswers;
 import io.undertow.server.HttpServerExchange;
 import io.undertow.util.Headers;
+import io.undertow.util.HttpString;
 import io.undertow.util.StatusCodes;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -83,18 +84,24 @@ final class StoredSpecificationHandler {
     }
 
     private void write(HttpServerExchange exchange, String name, byte[] body) {
-        String ifMatch = exchange.getRequestHeaders().contains(Headers.IF_MATCH)
-                ? String.join(",", exchange.getRequestHeaders().get(Headers.IF_MATCH)) : null;
-        Optional<StoredSpecifications.Entry> written = specifications.write(name, body, ifMatch);
+        String ifMatch = header(exchange, Headers.IF_MATCH);
+        String ifNoneMatch = header(exchange, Headers.IF_NONE_MATCH);
+        Optional<StoredSpecifications.Entry> written = specifications.write(name, body, ifMatch, ifNoneMatch);
         if (written.isEmpty()) {
-            JsonAnswers.message(exchange, StatusCodes.PRECONDITION_FAILED,
-                    "The stored specification differs from the one If-Match names");
+            JsonAnswers.message(exchange, StatusCodes.PRECONDITION_FAILED, ifNoneMatch == null
+                    ? "The stored specification differs from the one If-Match names"
+                    : "The stored specification does not meet the precondition of If-None-Match");
             return;
         }
         ObjectNode answer = JsonAnswers.object();
         put(answer, written.get());
         exchange.getResponseHeaders().put(Headers.ETAG, written.get().etag());
         JsonAnswers.send(exchange, StatusCodes.OK, answer);
+    }
+
+    private static String header(HttpServerExchange exchange, HttpString name) {
+        return exchange.getRequestHeaders().contains(name)
+                ? String.join(",", exchange.getRequestHeaders().get(name)) : null;
     }
 
     private void delete(HttpServerExchange exchange, String name) {

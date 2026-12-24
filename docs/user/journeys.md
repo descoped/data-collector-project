@@ -94,6 +94,7 @@ $ curl -si -X PUT "$DC/tasks" \
        -H "Content-Type: text/plain; charset=utf-8" \
        --data-binary @examples/compose/acme/acme-export-journey.dc
 HTTP/1.1 201 Created
+Location: /tasks/01a2a562-d3aa-7508-8e4d-324504d71250
 Content-Length: 0
 ```
 
@@ -172,6 +173,7 @@ $ curl -si -X PUT "$DC/tasks?limit=5" \
        -H "Content-Type: text/plain; charset=utf-8" \
        --data-binary @examples/compose/acme/acme-export-journey.dc
 HTTP/1.1 201 Created
+Location: /tasks/01a2a562-d9b1-7dc9-bfc3-a774242100e1
 Content-Length: 0
 ```
 

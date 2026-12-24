@@ -58,7 +58,8 @@ class RoutingTest {
                 }
                 """.formatted(name, EventFeed.url(feed, "/api/events?position=1&pageSize=1"));
 
-        client.put("/tasks", specification).expect201Created();
+        String location = client.put("/tasks", specification).expect201Created().response().headers()
+                .firstValue("location").orElseThrow();
 
         // the task is listed while it runs, and in the worker history when it has ended
         long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(30);
@@ -70,5 +71,15 @@ class RoutingTest {
             }
         }
         assertTrue(found, "the health report names the specification by its name");
+        // the answer names the task it started, by the id the health report gives it
+        assertTrue(location.matches("/tasks/[0-9a-f-]{36}"), location);
+        assertTrue(client.get("/health").expect200Ok().body().contains(location.substring("/tasks/".length())), location);
+    }
+
+    // an id that no task has, whether it is a UUID or not
+    @Test
+    void thatStoppingATaskThatIsNoneIsRefused() {
+        assertEquals(400, client.delete("/tasks/abc").response().statusCode());
+        assertEquals(400, client.delete("/tasks/01a26f74-2408-7b03-bb83-a9144b4cb755").response().statusCode());
     }
 }

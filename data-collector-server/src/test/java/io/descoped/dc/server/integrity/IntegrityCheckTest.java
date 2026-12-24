@@ -14,6 +14,8 @@ import io.descoped.dc.test.client.ResponseHelper;
 import io.descoped.dc.test.client.TestClient;
 import io.descoped.dc.test.server.TestServer;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.api.io.TempDir;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -26,6 +28,8 @@ import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * Test requires vm arg: --add-opens java.base/java.nio=lmdbjava --add-exports=java.base/sun.nio.ch=lmdbjava
@@ -173,6 +177,51 @@ public class IntegrityCheckTest {
         Thread.sleep(250);
 
         server.stop();
+    }
+
+    // a topic whose name ends in full has a summary as any other; while its check runs it is listed once, has not
+    // ended, and its full summary is not written yet. The topic is empty, so the check waits for a first message
+    @Test
+    @Timeout(60)
+    void thatARunningCheckIsListedOnceAndHasNotEnded(@TempDir Path directory) throws Exception {
+        TestServer server = TestServer.create(DynamicConfiguration.builder()
+                .value("data.collector.content.store", "rawdata")
+                .value("rawdata.client.provider", "memory")
+                .value("data.collector.integrity-check.timeout", "PT30S")
+                .value("data.collector.lmdb.max-bytes", "10485760")
+                .value("data.collector.lmdb.directory", directory.toString())
+                .build());
+        TestClient client = TestClient.create(server);
+        server.start();
+        try {
+            client.put("/check-integrity/carefull").expect201Created();
+            JsonNode running = awaitStatus(client, true);
+            assertFalse(running.hasNonNull("ended"), running::toString);
+            JsonNode listed = JSON.readTree(client.get("/check-integrity").expect200Ok().body());
+            assertEquals(1, listed.size(), listed::toString);
+            assertEquals("carefull", listed.get(0).get("topic").asText());
+            assertEquals("RUNNING", listed.get(0).get("status").asText());
+            assertEquals(409, client.get("/check-integrity/carefull/full").response().statusCode());
+
+            client.delete("/check-integrity/carefull").expect200Ok();
+            JsonNode ended = awaitStatus(client, false);
+            assertTrue(ended.hasNonNull("ended"), ended::toString);
+            JsonNode full = JSON.readTree(client.get("/check-integrity/carefull/full").expect200Ok().body());
+            assertTrue(full.has("duplicates"), full::toString);
+        } finally {
+            server.stop();
+        }
+    }
+
+    // the summary once the check runs, or once it does not
+    private static JsonNode awaitStatus(TestClient client, boolean running) throws Exception {
+        while (true) {
+            JsonNode summary = JSON.readTree(client.get("/check-integrity/carefull").expect200Ok().body());
+            if ("RUNNING".equals(summary.get("status").asText()) == running) {
+                return summary;
+            }
+            Thread.sleep(50);
+        }
     }
 
     @Test

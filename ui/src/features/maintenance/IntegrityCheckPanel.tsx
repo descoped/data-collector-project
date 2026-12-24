@@ -9,13 +9,6 @@ import {
   POLL_MS,
   queryKeys,
 } from '@/api/queries'
-import {
-  canFetchFullDuplicates,
-  isUnreadableTopicEndingInFull,
-  isValidTopicName,
-  mergeIntegrityCheckRows,
-  normalizeEpochSentinel,
-} from '@/api/server-workarounds'
 import { DcApiError, type IntegrityCheckSummary } from '@/api/types'
 import { ConfirmDialog } from '@/components/shared/ConfirmDialog'
 import { StatePanel } from '@/components/shared/StatePanel'
@@ -27,6 +20,7 @@ import { Label } from '@/components/ui/label'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { cn } from '@/lib/cn'
 import { formatTimestamp } from '@/lib/duration'
+import { isValidTopicName } from '@/lib/topic-name'
 import { DuplicatesTable } from './DuplicatesTable'
 
 export interface IntegrityCheckPanelProps {
@@ -127,25 +121,24 @@ export function IntegrityCheckPanel({
   const listQuery = useQuery({
     ...integrityListQueryOptions(POLL_MS.integrityIdle),
     refetchInterval: (query) => {
-      const rows = mergeIntegrityCheckRows(query.state.data ?? [])
+      const rows = query.state.data ?? []
       return rows.some((row) => row.status === 'RUNNING')
         ? POLL_MS.integrityActive
         : POLL_MS.integrityIdle
     },
   })
 
-  const mergedChecks = React.useMemo(
-    () => mergeIntegrityCheckRows(listQuery.data ?? []),
+  const checks = React.useMemo(
+    () => [...(listQuery.data ?? [])].sort((a, b) => a.topic.localeCompare(b.topic)),
     [listQuery.data],
   )
 
-  const activeTopic = selectedTopic ?? mergedChecks[0]?.topic ?? null
-  const topicEndsInFull = activeTopic !== null && isUnreadableTopicEndingInFull(activeTopic)
-  const activeListRow = activeTopic ? mergedChecks.find((row) => row.topic === activeTopic) : undefined
+  const activeTopic = selectedTopic ?? checks[0]?.topic ?? null
+  const activeListRow = activeTopic ? checks.find((row) => row.topic === activeTopic) : undefined
 
   const summaryQuery = useQuery({
     ...integritySummaryQueryOptions(activeTopic ?? '', POLL_MS.integrityActive),
-    enabled: Boolean(activeTopic) && !topicEndsInFull,
+    enabled: Boolean(activeTopic),
     refetchInterval: (query) => {
       const status = query.state.data?.status ?? activeListRow?.status
       if (query.state.error) return false
@@ -154,7 +147,7 @@ export function IntegrityCheckPanel({
   })
 
   const summary: IntegrityCheckSummary | undefined = summaryQuery.data
-  const canFetchFull = Boolean(activeTopic) && !topicEndsInFull && canFetchFullDuplicates(summary)
+  const canFetchFull = summary !== undefined && summary.status !== 'RUNNING'
 
   const fullQuery = useQuery({
     ...integrityFullQueryOptions(activeTopic ?? '', canFetchFull),
@@ -223,7 +216,6 @@ export function IntegrityCheckPanel({
     onSelectTopic(validTopic)
   }
 
-  const normalizedEnded = summary ? normalizeEpochSentinel(summary.ended) : null
   const isRunning = summary?.status === 'RUNNING'
   const duplicatePositions = summary?.duplicatePositions ?? 0
   const affectedPositions = summary?.affectedPositions ?? 0
@@ -328,7 +320,7 @@ export function IntegrityCheckPanel({
                   </Button>
                 }
               />
-            ) : mergedChecks.length === 0 ? (
+            ) : checks.length === 0 ? (
               <StatePanel
                 variant="empty"
                 title="No integrity checks yet"
@@ -343,7 +335,7 @@ export function IntegrityCheckPanel({
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {mergedChecks.map((row) => {
+                  {checks.map((row) => {
                     const isSelected = row.topic === activeTopic
                     return (
                       <TableRow
@@ -383,22 +375,6 @@ export function IntegrityCheckPanel({
               title="No topic selected"
               description="Choose a topic from the Checks list or start a new check to see its summary."
             />
-          ) : topicEndsInFull ? (
-            <Card>
-              <CardHeader>
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <CardTitle className="font-mono text-base break-all">{activeTopic}</CardTitle>
-                  <StatusBadge tone="warning" label="Summary unreadable" />
-                </div>
-              </CardHeader>
-              <CardContent className="space-y-2 text-sm">
-                <p className="font-medium text-foreground">This topic&apos;s summary cannot be read</p>
-                <p className="text-muted-foreground">
-                  The server routes any path ending in &ldquo;full&rdquo; to its duplicates endpoint, so
-                  summaries for topics whose name ends in &ldquo;full&rdquo; cannot be read over HTTP.
-                </p>
-              </CardContent>
-            </Card>
           ) : summaryQuery.isLoading && !summary ? (
             <StatePanel
               variant="loading"
@@ -524,7 +500,7 @@ export function IntegrityCheckPanel({
                   <div className="min-w-0 space-y-0.5">
                     <dt className="text-muted-foreground">Ended</dt>
                     <dd className="font-mono break-all text-foreground">
-                      {normalizedEnded ? formatTimestamp(normalizedEnded) : 'Not ended'}
+                      {summary.ended ? formatTimestamp(summary.ended) : 'Not ended'}
                     </dd>
                   </div>
                   <div className="min-w-0 space-y-0.5">
@@ -559,7 +535,7 @@ export function IntegrityCheckPanel({
                   </div>
                 ) : null}
 
-                {/* Duplicates table: fetched ONLY when canFetchFullDuplicates(summary) is true */}
+                {/* Duplicates table: fetched once the check has ended */}
                 {canFetchFull ? (
                   <DuplicatesTable
                     duplicates={fullQuery.data?.duplicates ?? []}

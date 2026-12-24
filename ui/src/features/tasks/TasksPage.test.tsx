@@ -178,33 +178,6 @@ describe('TasksPage (FR-03, FR-05, FR-06, FR-27, FR-37, FR-48)', () => {
     })
   })
 
-  it('refuses non-UUID task id client-side before sending DELETE /tasks/{id}', async () => {
-    const badId = 'not-a-valid-uuid'
-    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
-      const url = String(input)
-      if (url.endsWith('/tasks')) {
-        return jsonResponse([
-          {
-            'task-id': badId,
-            'specification-id': 'acme-bad-id',
-            description: 'Bad ID',
-          },
-        ])
-      }
-      return jsonResponse({ status: 'UP', application: {}, 'worker-history': [] })
-    })
-
-    const user = userEvent.setup()
-    renderWithQuery(<TasksPage />)
-
-    await user.click(await screen.findByRole('button', { name: /^Stop$/i }))
-    const dialog = await screen.findByRole('alertdialog')
-    await user.click(within(dialog).getByRole('button', { name: /Stop task/i }))
-
-    expect(await within(dialog).findByRole('alert')).toHaveTextContent('The task id is not a valid UUID.')
-    expect(fetchSpy.mock.calls.some(([, init]) => init?.method === 'DELETE')).toBe(false)
-  })
-
   it('shows "This task is no longer running" when DELETE /tasks/{id} returns 400', async () => {
     const taskId = '12345678-1234-4123-8123-123456789abc'
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {

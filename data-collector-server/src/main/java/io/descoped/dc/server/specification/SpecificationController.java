@@ -76,8 +76,9 @@ public class SpecificationController implements Controller {
      * Creates the controller.
      *
      * @param configuration the server's configuration: the largest body ({@value SpecificationBody#MAX_BODY_BYTES}),
-     *                      the folder of the stored specifications ({@value StoredSpecifications#DIRECTORY}), and the secret headers and the keys of the headers dc adds to a request, the only part a
-     *                      dry run reads
+     *                      the folder of the stored specifications ({@value StoredSpecifications#DIRECTORY}), and
+     *                      the secret headers and the keys of the headers dc adds to a request, the only part a dry
+     *                      run reads
      * @param workerService the server's tasks, which send a probe's request as they send a task's
      */
     public SpecificationController(DynamicConfiguration configuration, WorkerService workerService) {

@@ -1,4 +1,3 @@
-import { extractHealthWorkers } from '@/api/server-workarounds'
 import type { HealthReport, RunningTask, WorkerResource } from '@/api/types'
 import type { StatusTone } from '@/components/shared/StatusBadge'
 import { computeRunningDuration, formatDurationMs } from '@/lib/duration'
@@ -36,6 +35,20 @@ export function getTaskStatusTone(status: string | undefined): StatusTone {
     default:
       return 'neutral'
   }
+}
+
+/** The running tasks of the health report: its members `worker-<task-id>`. */
+export function extractHealthWorkers(health: Record<string, unknown> | null | undefined): Record<string, WorkerResource> {
+  const result: Record<string, WorkerResource> = {}
+  if (!health) return result
+  for (const [key, value] of Object.entries(health)) {
+    if (key.startsWith('worker-') && key !== 'worker-history' && value && typeof value === 'object') {
+      const worker = value as WorkerResource
+      const id = worker['worker-id'] || key.slice('worker-'.length)
+      result[id] = worker
+    }
+  }
+  return result
 }
 
 export function joinRunningTasks(

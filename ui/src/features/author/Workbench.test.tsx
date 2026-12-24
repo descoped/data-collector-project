@@ -188,7 +188,7 @@ describe('the workbench', () => {
 
     await waitFor(() => expect(sessionStore.getEditorDraft().stored?.name).toBe('acme-orders'))
     expect(stored).toContain('specification AcmeOrders')
-    expect(sent.find((request) => request.method === 'PUT')?.headers.get('If-Match')).toBeNull()
+    expect(sent.find((request) => request.method === 'PUT')?.headers.get('If-None-Match')).toBe('*')
     expect(screen.getByText('saved')).toBeInTheDocument()
 
     await user.type(screen.getByLabelText('Topic'), 'x')
@@ -202,6 +202,33 @@ describe('the workbench', () => {
     await user.click(screen.getByRole('button', { name: 'Save' }))
     expect(await screen.findByText(/changed on the server since you opened it/)).toBeInTheDocument()
     expect(stored).not.toContain('topic "xy"')
+  })
+
+  it('says when the name is in use, and replaces the text there only when asked', async () => {
+    const sent = serve({
+      'POST /specifications/validate': json({ valid: true, diagnostics: [] }),
+      'PUT /specifications': ({ headers }) =>
+        headers.get('If-None-Match')
+          ? json({ message: 'the name is in use' }, 412)
+          : json({ name: 'acme-orders', bytes: 1, modified: '2026-12-23T10:00:00Z', etag: '"etag-2"' }),
+    })
+    guided()
+    const user = userEvent.setup()
+    renderWithQuery(<Workbench forcePlainEditor validationDebounceMs={5} />)
+
+    await user.click(screen.getByRole('button', { name: 'Save' }))
+    const dialog = await screen.findByRole('dialog')
+    expect(within(dialog).queryByRole('button', { name: 'Replace' })).not.toBeInTheDocument()
+    await user.click(within(dialog).getByRole('button', { name: 'Save' }))
+
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent('already stored under this name')
+    expect(sessionStore.getEditorDraft().stored).toBeNull()
+    await user.click(within(dialog).getByRole('button', { name: 'Replace' }))
+
+    await waitFor(() => expect(sessionStore.getEditorDraft().stored?.name).toBe('acme-orders'))
+    const puts = sent.filter((request) => request.method === 'PUT')
+    expect(puts.map((request) => request.headers.get('If-None-Match'))).toEqual(['*', null])
+    expect(puts[1]?.headers.get('If-Match')).toBeNull()
   })
 
   it('shows the check of the server and what a text without steps holds', async () => {

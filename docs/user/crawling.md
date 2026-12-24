@@ -67,6 +67,7 @@ $ curl -si -X PUT "$DC/tasks" \
        -H "Content-Type: text/plain; charset=utf-8" \
        --data-binary @examples/compose/acme/acme-site-crawl.dc
 HTTP/1.1 201 Created
+Location: /tasks/01a2a562-a54b-7d25-8be1-8ae50f9fcac1
 Content-Length: 0
 ```
 
@@ -716,6 +717,7 @@ $ curl -si -X PUT "$DC/tasks?limit=3" \
        -H "Content-Type: text/plain; charset=utf-8" \
        --data-binary @examples/compose/acme/acme-site-crawl.dc
 HTTP/1.1 201 Created
+Location: /tasks/01a2a562-b923-72ce-8b84-b87529743bb3
 Content-Length: 0
 ```
 
@@ -792,6 +794,7 @@ $ curl -si -X PUT "$DC/tasks?previous=acme-site" \
        -H "Content-Type: text/plain; charset=utf-8" \
        --data-binary @examples/compose/acme/acme-site-recrawl.dc
 HTTP/1.1 201 Created
+Location: /tasks/01a2a562-bb37-71ac-98d2-edf5a71f8f25
 Content-Length: 0
 ```
 

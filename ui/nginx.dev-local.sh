@@ -27,6 +27,15 @@ map "\$http_origin|\$scheme://\$http_host" \$other_origin {
     default             1;
 }
 
+# A request without an Origin header, such as an image or a link of another site, says where it is from in
+# Sec-Fetch-Site. A browser sends that header, curl does not.
+map "\$http_sec_fetch_site" \$other_site {
+    ""          0;
+    same-origin 0;
+    none        0;
+    default     1;
+}
+
 server {
     listen 80 default_server;
     server_name _;
@@ -70,6 +79,9 @@ server {
     }
 
     location ~ ^/(tasks|specifications|topics|limits|health|ping|check-integrity|recovery)(/|\$) {
+        if (\$other_site) {
+            return 403;
+        }
         proxy_pass http://dc:9990;
         proxy_http_version 1.1;
         proxy_set_header Host \$http_host;
@@ -81,6 +93,9 @@ server {
     }
 
     location /ai/ {
+        if (\$other_site) {
+            return 403;
+        }
         resolver 127.0.0.11 valid=10s ipv6=off;
         set \$ai_upstream http://ai-assistant:9996;
         proxy_pass \$ai_upstream;

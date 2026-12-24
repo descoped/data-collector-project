@@ -187,8 +187,9 @@ A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2
   `Worker.WorkerBuilder.probe`, and a test with the test kit calls `SpecificationCase.probe`.
 - `GET /specifications/draft` lists the API document readers, and `POST` lists a document's resources or drafts a
   specification from it, as the image's `draft` command does.
-- Stored specifications: `GET /specifications`, and `GET`, `PUT` (with `If-Match`) and `DELETE /specifications/{name}`,
-  files in the folder `data.collector.specifications.directory` (`/var/lib/dc/specifications` in the image).
+- `PUT /tasks` returns the path of the started task in `Location` (`/tasks/{task-id}`).
+- Stored specifications: `GET /specifications`, and `GET`, `PUT` (with `If-Match` or `If-None-Match`) and
+  `DELETE /specifications/{name}`, files in the folder `data.collector.specifications.directory` (`/var/lib/dc/specifications` in the image).
 - Topic content: `GET /topics`, `GET /topics/{topic}/messages` and
   `GET /topics/{topic}/messages/{id}/content/{key}`, read with a dedicated content store, which does not disturb a
   running task. The content of an encrypted store is returned only with `data.collector.content.browse.encrypted=true`.
@@ -1016,6 +1017,12 @@ A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2
 - A list or a feed resumed under the task's `limit` counts only the entries that it writes. The entries that an earlier
   run wrote, which it skips, counted too, so a run with the same limit as the previous run wrote nothing, and so did
   every run after it.
+- `DELETE /tasks/{task-id}` with an id that is not a UUID returns `400`; it returned `500`.
+- `GET /check-integrity` lists a topic whose check is running once; it listed it twice. The summary of a topic whose name
+  ends in `full` can be read, and the full summary of a running check returns `409`: it returned `404`, as for a check
+  without a report.
+- The summaries of an integrity check and a recovery no longer report `1970-01-01T00:00:00Z` for what has not happened:
+  the check omits `ended`, and the recovery returns `null` for `ended` and `postCheckFromTimestamp`.
 
 ### Security
 

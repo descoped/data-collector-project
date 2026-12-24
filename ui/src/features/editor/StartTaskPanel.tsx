@@ -2,7 +2,6 @@ import * as React from 'react'
 import { Link } from '@tanstack/react-router'
 import { AlertCircle, CheckCircle2, Info, Loader2, Play } from 'lucide-react'
 import { getHealth, getTasks, startTask } from '@/api/endpoints'
-import { findStartedTask, type FoundStartedTask } from '@/api/server-workarounds'
 import { DcApiError, type Diagnostic, type TaskSettingsParams } from '@/api/types'
 import { CodeBlock } from '@/components/shared/CodeBlock'
 import { StatusBadge } from '@/components/shared/StatusBadge'
@@ -12,6 +11,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
 import { uiWorkbenchBridge } from '@/features/ai-assistant/ui-workbench-bridge'
+import { findTaskById, type ResolvedTask } from '@/features/tasks/task-helpers'
 import { sessionStore } from '@/lib/session-store'
 import type { ParsedSpecification } from '@/lib/spec-parser'
 import { getUtf8ByteLength, MAX_SPEC_BYTES } from './uses-helper'
@@ -33,7 +33,7 @@ type StartOutcome =
   | { kind: 'idle' }
   | { kind: 'starting' }
   | { kind: 'searching' }
-  | { kind: 'found'; found: FoundStartedTask }
+  | { kind: 'found'; found: ResolvedTask }
   | { kind: 'not-found' }
   | {
       kind: 'error'
@@ -274,15 +274,7 @@ export function StartTaskPanel({
       ...(Object.keys(parametersToSend).length > 0 ? { parameters: parametersToSend } : {}),
     }
 
-    let beforeIds = new Set<string>()
-    try {
-      const existing = await getTasks(controller.signal)
-      beforeIds = new Set(existing.map((t) => t['task-id']))
-    } catch {
-      // Proceed even if pre-snapshot fails; PUT /tasks will surface auth/network errors.
-    }
-
-    const startedAfterMs = Date.now()
+    const startedAtMs = Date.now()
     const specId = parsed.specificationId ?? 'unknown'
 
     try {
@@ -293,13 +285,13 @@ export function StartTaskPanel({
         specificationId: specId,
         specificationText: text,
         settings,
-        startedAtMs: startedAfterMs,
+        startedAtMs,
       })
 
       updateForm((curr) => ({ ...curr, outcome: { kind: 'searching' } }))
 
       const deadline = Date.now() + findTimeoutMs
-      let found: FoundStartedTask | null = null
+      let found: ResolvedTask | null = null
 
       while (!controller.signal.aborted) {
         try {
@@ -307,14 +299,7 @@ export function StartTaskPanel({
             getTasks(controller.signal),
             getHealth(undefined, controller.signal),
           ])
-          found = findStartedTask({
-            beforeIds,
-            specId: parsed.specificationId,
-            startedAfterMs,
-            tasks,
-            history: Array.isArray(health['worker-history']) ? health['worker-history'] : [],
-            returnedTaskId: startRes.taskId,
-          })
+          found = findTaskById(startRes.taskId, tasks, health)
           if (found) {
             break
           }
@@ -331,15 +316,6 @@ export function StartTaskPanel({
       if (controller.signal.aborted) return
 
       if (found) {
-        if (found.taskId) {
-          sessionStore.recordRun({
-            taskId: found.taskId,
-            specificationId: specId,
-            specificationText: text,
-            settings,
-            startedAtMs: startedAfterMs,
-          })
-        }
         updateForm((curr) => ({ ...curr, outcome: { kind: 'found', found } }))
       } else {
         updateForm((curr) => ({ ...curr, outcome: { kind: 'not-found' } }))
@@ -750,12 +726,12 @@ export function StartTaskPanel({
       {outcome.kind === 'searching' ? (
         <div role="status" className="flex items-center gap-2 rounded-md border border-border bg-muted/50 p-3 text-sm">
           <Loader2 className="h-4 w-4 animate-spin shrink-0" aria-hidden="true" />
-          <span>Started. Looking for the new task in running tasks and history...</span>
+          <span>Started. Reading the state of the task...</span>
         </div>
       ) : null}
 
       {outcome.kind === 'found' ? (
-        outcome.found.location === 'running' ? (
+        outcome.found.source === 'running' ? (
           <div
             role="status"
             className="space-y-2 rounded-md border border-emerald-700/40 bg-emerald-50 p-3 text-sm text-emerald-950 dark:border-emerald-400/40 dark:bg-emerald-950/40 dark:text-emerald-100"
@@ -781,7 +757,7 @@ export function StartTaskPanel({
               </Link>
             </div>
           </div>
-        ) : outcome.found.worker.status === 'FAILED' ? (
+        ) : outcome.found.status === 'FAILED' ? (
           <div
             role="alert"
             className="space-y-2 rounded-md border border-red-700/40 bg-red-50 p-3 text-sm text-red-950 dark:border-red-400/40 dark:bg-red-950/40 dark:text-red-100"
@@ -793,7 +769,7 @@ export function StartTaskPanel({
               </div>
               <StatusBadge tone="danger" label="FAILED" />
             </div>
-            {outcome.found.worker['failure-cause'] ? (
+            {outcome.found.worker?.['failure-cause'] ? (
               <CodeBlock label="Failure cause" text={outcome.found.worker['failure-cause']} maxHeightClass="max-h-40" />
             ) : (
               <p className="text-xs">The task ended immediately with status FAILED.</p>
@@ -810,15 +786,15 @@ export function StartTaskPanel({
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2 font-semibold">
                 <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
-                <span>Started and finished ({outcome.found.worker.status})</span>
+                <span>Started and finished ({outcome.found.status})</span>
               </div>
               <StatusBadge
-                tone={outcome.found.worker.status === 'COMPLETED' ? 'success' : 'neutral'}
-                label={outcome.found.worker.status}
+                tone={outcome.found.status === 'COMPLETED' ? 'success' : 'neutral'}
+                label={outcome.found.status}
               />
             </div>
             <p className="text-xs">
-              Specification <span className="font-mono">{outcome.found.worker.specificationId}</span> finished quickly and is recorded in History.
+              Specification <span className="font-mono">{outcome.found.specificationId}</span> finished quickly and is recorded in History.
             </p>
             <Link to="/tasks" className="inline-block text-xs font-medium text-primary underline underline-offset-2">
               View in History

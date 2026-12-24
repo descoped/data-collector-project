@@ -126,19 +126,21 @@ describe('the assistant and the stored specifications', () => {
 
   it('saves under a new name, and never replaces a stored text the operator did not open', async () => {
     const sent = serve({
-      'GET /specifications': json({ specifications: [stored] }),
-      'PUT /specifications': json({ ...stored, name: 'orders-2' }),
+      'PUT /specifications': ({ url }) =>
+        url.pathname.endsWith('/orders')
+          ? json({ message: 'the name is in use' }, 412)
+          : json({ ...stored, name: 'orders-2' }),
     })
 
     const taken = await uiWorkbenchBridge.executeToolCall('ui_manage_specifications', { action: 'save', name: 'orders' })
     expect(taken).toMatchObject({ ok: false, summary: 'A specification named "orders" is already stored' })
-    expect(sent.filter((request) => request.method === 'PUT')).toHaveLength(0)
+    expect(sent.map((request) => request.headers.get('If-None-Match'))).toEqual(['*'])
 
     const saved = await uiWorkbenchBridge.executeToolCall('ui_manage_specifications', { action: 'save', name: 'orders-2' })
     expect(saved).toMatchObject({ ok: true })
-    const put = sent.find((request) => request.method === 'PUT')!
+    const put = sent.at(-1)!
     expect(put.path).toBe('/specifications/orders-2')
-    expect(put.headers.get('If-Match')).toBeNull()
+    expect(put.headers.get('If-None-Match')).toBe('*')
   })
 
   it('saves the text that is open again only while the server holds what was opened', async () => {

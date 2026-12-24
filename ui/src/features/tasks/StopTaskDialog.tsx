@@ -2,7 +2,6 @@ import { useState } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { stopTask } from '@/api/endpoints'
 import { queryKeys } from '@/api/queries'
-import { assertValidTaskUuid } from '@/api/server-workarounds'
 import { DcApiError } from '@/api/types'
 import { ConfirmDialog } from '@/components/shared/ConfirmDialog'
 
@@ -24,10 +23,7 @@ export function StopTaskDialog({ target, onClose, onStopped, onErrorMessage }: S
   const [inlineError, setInlineError] = useState<string | null>(null)
 
   const mutation = useMutation({
-    mutationFn: async (taskId: string) => {
-      const validId = assertValidTaskUuid(taskId)
-      await stopTask(validId)
-    },
+    mutationFn: (taskId: string) => stopTask(taskId),
     onSuccess: async () => {
       const stoppedTarget = target
       setInlineError(null)
@@ -67,14 +63,6 @@ export function StopTaskDialog({ target, onClose, onStopped, onErrorMessage }: S
   const handleConfirm = () => {
     if (!target) return
     setInlineError(null)
-    try {
-      assertValidTaskUuid(target.taskId)
-    } catch (error) {
-      const message = error instanceof Error ? error.message : 'The task id is not a valid UUID.'
-      setInlineError(message)
-      onErrorMessage?.(message)
-      return
-    }
     mutation.mutate(target.taskId)
   }
 

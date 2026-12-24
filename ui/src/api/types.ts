@@ -49,9 +49,7 @@ export interface TaskSettingsParams {
 }
 
 export interface StartTaskResult {
-  status: 201
-  taskId: string | null
-  location: string | null
+  taskId: string
 }
 
 // ---------------------------------------------------------------------------

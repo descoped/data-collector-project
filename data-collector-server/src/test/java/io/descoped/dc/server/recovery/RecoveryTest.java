@@ -25,7 +25,6 @@ import org.slf4j.LoggerFactory;
 
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
-import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
@@ -72,7 +71,6 @@ class RecoveryTest {
      * the topic, and a recovery asked for in between is refused with 409: isJobRunning is false once it is released.
      */
     static void awaitIntegrityCheck(IntegrityCheckService integrityCheckService, String topic) throws InterruptedException {
-        String notEnded = Instant.EPOCH.toString();
         long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(120);
         while (true) {
             IntegrityCheckJobSummary.Summary summary = null;
@@ -81,7 +79,7 @@ class RecoveryTest {
             } catch (IllegalStateException _) {
                 // not registered yet
             }
-            if (summary != null && !"RUNNING".equals(summary.status) && !notEnded.equals(summary.ended)
+            if (summary != null && !"RUNNING".equals(summary.status) && summary.ended != null
                     && !integrityCheckService.isJobRunning(topic)) {
                 return;
             }

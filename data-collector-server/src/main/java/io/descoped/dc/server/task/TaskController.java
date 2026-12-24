@@ -99,8 +99,12 @@ public class TaskController implements Controller {
         }
         try {
             String workerId = workerService.createOrRejectTask(checked.model(), settings);
-            int statusCode = workerId != null ? StatusCodes.CREATED : StatusCodes.CONFLICT;
-            exchange.setStatusCode(statusCode);
+            if (workerId == null) {
+                exchange.setStatusCode(StatusCodes.CONFLICT);
+                return;
+            }
+            exchange.getResponseHeaders().put(Headers.LOCATION, TASKS + "/" + workerId);
+            exchange.setStatusCode(StatusCodes.CREATED);
         } catch (RefusedSpecificationException e) {
             refuse(exchange, e);
         } catch (ParameterException e) {

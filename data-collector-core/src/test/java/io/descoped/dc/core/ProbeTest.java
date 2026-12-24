@@ -275,6 +275,21 @@ class ProbeTest {
         }
     }
 
+    // a cause that dc did not write is told by its class: a message of the JDK may hold a value of the request
+    @Test
+    @Timeout(120)
+    void thatACauseOfTheJdkIsToldByItsClass() throws Exception {
+        try (EngineCase engineCase = EngineCase.of()) {
+            engineCase.source().script(_ -> Answer.noAnswer());
+
+            Probed probed = engineCase.probe(PAGES, "page");
+
+            assertNotNull(probed.failure());
+            assertTrue(probed.failure().contains("\ncaused by IOException"), probed::failure);
+            assertFalse(probed.failure().contains("IOException:"), probed::failure);
+        }
+    }
+
     // what a probe cannot do is refused before anything is built or sent
     @Test
     @Timeout(120)

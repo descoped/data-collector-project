@@ -10,12 +10,6 @@ import {
   recoveryListQueryOptions,
   recoverySummaryQueryOptions,
 } from '@/api/queries'
-import {
-  isUnreadableTopicEndingInFull,
-  isValidTopicName,
-  mergeIntegrityCheckRows,
-  normalizeEpochSentinel,
-} from '@/api/server-workarounds'
 import { DcApiError } from '@/api/types'
 import { ConfirmDialog } from '@/components/shared/ConfirmDialog'
 import { StatePanel } from '@/components/shared/StatePanel'
@@ -27,6 +21,7 @@ import { Label } from '@/components/ui/label'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { cn } from '@/lib/cn'
 import { formatTimestamp } from '@/lib/duration'
+import { isValidTopicName } from '@/lib/topic-name'
 
 export interface RecoveryPanelProps {
   selectedTopic: string | null
@@ -85,7 +80,7 @@ export function RecoveryPanel({
     for (const topic of recoveryListQuery.data ?? []) {
       topicSet.add(topic)
     }
-    for (const row of mergeIntegrityCheckRows(integrityListQuery.data ?? [])) {
+    for (const row of integrityListQuery.data ?? []) {
       topicSet.add(row.topic)
     }
     if (selectedTopic) {
@@ -105,10 +100,9 @@ export function RecoveryPanel({
     },
   })
 
-  const integrityTopicReadable = activeTopic !== null && !isUnreadableTopicEndingInFull(activeTopic)
   const integritySummaryQuery = useQuery({
     ...integritySummaryQueryOptions(activeTopic ?? '', false),
-    enabled: Boolean(activeTopic) && integrityTopicReadable,
+    enabled: Boolean(activeTopic),
     refetchInterval: false,
   })
 
@@ -177,10 +171,6 @@ export function RecoveryPanel({
     }
   }
 
-  const normalizedEnded = recoverySummary ? normalizeEpochSentinel(recoverySummary.ended) : null
-  const normalizedPostCheckTs = recoverySummary
-    ? normalizeEpochSentinel(recoverySummary.postCheckFromTimestamp)
-    : null
 
   return (
     <div className="grid gap-6 lg:grid-cols-12">
@@ -397,7 +387,7 @@ export function RecoveryPanel({
                       <div className="min-w-0 space-y-0.5">
                         <dt className="text-muted-foreground">Ended</dt>
                         <dd className="font-mono break-all">
-                          {normalizedEnded ? formatTimestamp(normalizedEnded) : 'Not ended'}
+                          {recoverySummary.ended ? formatTimestamp(recoverySummary.ended) : 'Not ended'}
                         </dd>
                       </div>
                       <div className="min-w-0 space-y-0.5">
@@ -422,7 +412,9 @@ export function RecoveryPanel({
                         <div className="min-w-0 space-y-0.5">
                           <dt className="text-muted-foreground">Post-check from</dt>
                           <dd className="font-mono break-all">
-                            {normalizedPostCheckTs ? formatTimestamp(normalizedPostCheckTs) : 'Not run'}
+                            {recoverySummary.postCheckFromTimestamp
+                              ? formatTimestamp(recoverySummary.postCheckFromTimestamp)
+                              : 'Not run'}
                           </dd>
                         </div>
                         <div className="min-w-0 space-y-0.5">

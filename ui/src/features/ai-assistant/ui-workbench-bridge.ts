@@ -1,4 +1,5 @@
 import { getStoredSpecification, listStoredSpecifications, putStoredSpecification } from '@/api/endpoints'
+import { DcApiError } from '@/api/types'
 import type { DryRunResult, TaskSettingsParams } from '@/api/types'
 import { ACME_GALLERY } from '@/generated/acme-gallery'
 import { sessionStore } from '@/lib/session-store'
@@ -397,17 +398,22 @@ class UiWorkbenchBridge {
             if (!target) {
               return { ok: false, summary: 'Missing name to save under', data: { error: 'name is required for a specification not stored yet' } }
             }
-            const etag = draft.stored?.name === target ? draft.stored.etag : null
+            const opened = draft.stored?.name === target ? draft.stored : null
             // the assistant never replaces a stored text the operator did not open: only a new name, or the text
-            // that is open, and that one only while the server still holds what was opened
-            if (etag === null && (await listStoredSpecifications()).some((spec) => spec.name === target)) {
-              return {
-                ok: false,
-                summary: `A specification named "${target}" is already stored`,
-                data: { error: 'the name is taken: open that specification first, or save under another name' },
+            // that is open, and that one only while the server still holds what was opened; the server checks both
+            let entry
+            try {
+              entry = await putStoredSpecification(target, draft.text, opened ? { etag: opened.etag } : 'new')
+            } catch (error) {
+              if (opened === null && error instanceof DcApiError && error.kind === 'changed') {
+                return {
+                  ok: false,
+                  summary: `A specification named "${target}" is already stored`,
+                  data: { error: 'the name is taken: open that specification first, or save under another name' },
+                }
               }
+              throw error
             }
-            const entry = await putStoredSpecification(target, draft.text, etag)
             sessionStore.setEditorDraft({ stored: { name: entry.name, etag: entry.etag, text: draft.text }, label: entry.name })
             return { ok: true, summary: `Saved specification "${entry.name}"`, data: { name: entry.name } }
           }

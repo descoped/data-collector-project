@@ -180,6 +180,7 @@ $ curl -si -X PUT "$DC/tasks" \
        -H "Content-Type: text/plain; charset=utf-8" \
        --data-binary @examples/compose/acme/acme-site-crawl.dc
 HTTP/1.1 201 Created
+Location: /tasks/01a2a562-ebd8-7201-bb6a-5c5ee4d8b6c0
 Content-Length: 0
 ```
 
@@ -274,6 +275,7 @@ $ curl -si -X PUT "$DC/tasks?previous=acme-site" \
        -H "Content-Type: text/plain; charset=utf-8" \
        --data-binary @examples/compose/acme/acme-site-recrawl.dc
 HTTP/1.1 201 Created
+Location: /tasks/01a2a562-ede9-7f06-a214-410d9f3d6756
 Content-Length: 0
 ```
 
@@ -335,6 +337,7 @@ $ curl -si -X PUT "$DC/tasks" \
        -H "Content-Type: text/plain; charset=utf-8" \
        --data-binary @examples/compose/acme/acme-export-journey.dc
 HTTP/1.1 201 Created
+Location: /tasks/01a2a562-f001-7953-9caa-5acc90d8b30c
 Content-Length: 0
 ```
 
@@ -405,6 +408,7 @@ $ curl -si -X PUT "$DC/tasks" \
        -H "Content-Type: text/plain; charset=utf-8" \
        --data-binary @examples/compose/acme/acme-orders-oauth.dc
 HTTP/1.1 201 Created
+Location: /tasks/01a2a562-f212-70eb-9f06-5f50f94985fb
 Content-Length: 0
 ```
 

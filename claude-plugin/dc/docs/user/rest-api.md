@@ -244,7 +244,7 @@ request.
 
 | Status | Body | When |
 |---|---|---|
-| `201` | none | The task is started. The response has no `Location`: `GET /tasks` returns the task's id. |
+| `201` | none | The task is started. `Location` is `/tasks/{task-id}`, the path that [stops it](#stop-a-task). |
 | `400` | `{"message": ...}` | A setting has an invalid value, a name is repeated, `previous` is not valid for the specification, or the parameters produce no valid topic name: a task's topic is a topic name the content store accepts, and so is its page topic, six characters longer (with `rawdata`, a topic has at most 94 characters). |
 | `400` | `{"diagnostics": [...]}` | The specification fails to parse or fails validation, or it names a processor or certificate bundle the server does not have. |
 | `409` | none | A running task, an integrity check or a recovery is using the topic or its page topic, or the topic `previous` names. |
@@ -261,6 +261,7 @@ $ curl -si -X PUT "$DC/tasks" \
     -H "Content-Type: text/plain; charset=utf-8" \
     --data-binary @data-collector-server/local/acme-slow.dc
 HTTP/1.1 201 Created
+Location: /tasks/01a26f74-2408-7b03-bb83-a9144b4cb755
 Content-Length: 0
 
 $ curl -si -X PUT "$DC/tasks" \
@@ -328,6 +329,7 @@ $ curl -si -X PUT "$DC/tasks?first=2" \
     -H "Authorization: Bearer $DC_TOKEN" \
     --data-binary @data-collector-server/local/acme-slow.dc
 HTTP/1.1 201 Created
+Location: /tasks/01a2a562-e7d5-7064-8c12-2a1da6208103
 Content-Length: 0
 
 $ curl -s -H "Authorization: Bearer $DC_TOKEN" "$DC/health" \
@@ -404,9 +406,6 @@ $ curl -s -H "Authorization: Bearer $DC_TOKEN" "$DC/health" \
   "ended": "2026-12-13T12:50:12.299Z"
 }
 ```
-
-Not finished: an id that is not a UUID (`DELETE /tasks/abc`) returns `500` with no body, and the server logs the
-failure. It should be `400`.
 
 ## Specifications
 
@@ -999,13 +998,14 @@ names, which an operator can read, mount, copy and version. A name is an ASCII l
 |---|---|
 | `GET /specifications` | `200` `{"specifications": [...]}`, an entry for each, by name. |
 | `GET /specifications/{name}` | `200` with the stored text as `text/plain; charset=utf-8`, `ETag` and `Last-Modified`; `404` when there is none. |
-| `PUT /specifications/{name}` | `200` with the entry and its `ETag`; `412` when `If-Match` does not match the stored text's ETag, and nothing is written; `413` when the body is too large. |
+| `PUT /specifications/{name}` | `200` with the entry and its `ETag`; `412` when the precondition of `If-Match` or `If-None-Match` is not met, and nothing is written; `413` when the body is too large. |
 | `DELETE /specifications/{name}` | `204`; `404` when there is none. |
 
 An invalid name returns `400`. When the directory is not configured, each of these returns `404` with a message that
-names the configuration key. An entry has the `name`, the length in `bytes`, the time it was `modified`, and the
-`etag`: the SHA-256 of the text in hex, in double quotes. A `PUT` with `If-Match: <etag>` replaces only the text with
-that ETag, and `If-Match: *` only an existing one. A replacement overwrites the whole text.
+names the configuration key. An entry has the `name`, the length in `bytes`, the time it was `modified`, and the `etag`:
+the SHA-256 of the text in hex, in double quotes. A `PUT` with `If-Match: <etag>` replaces only the text with that ETag,
+and `If-Match: *` only an existing one. A `PUT` with `If-None-Match: *` stores the text only under a name that is not in
+use. A replacement overwrites the whole text.
 
 ```console
 $ curl -s -X PUT -H "Authorization: Bearer $DC_TOKEN" \
@@ -1672,10 +1672,6 @@ The fields of the summary:
 
 A field without a value is left out.
 
-Not finished: while a check runs, its summary reports `ended` as `1970-01-01T00:00:00Z`, and `GET /check-integrity`
-lists its topic twice, once `RUNNING` and once `CLOSED`. A `GET` whose path ends in `full` is handled as a request for
-the full summary, so the summary of a topic whose name ends in `full`, such as `carefull`, cannot be read.
-
 ### Read the duplicates
 
 `GET /check-integrity/{topic}/full` returns the summary and `duplicates`: for each position that occurs more than
@@ -1685,7 +1681,8 @@ once, the ids of its messages.
 |---|---|---|
 | `200` | the full summary | The topic's check has ended. |
 | `400` | none | The topic has no check, or the name is not a topic name. |
-| `500` | none | The check is still running, or its summary is not on disk. |
+| `404` | none | The check failed before it wrote its report. |
+| `409` | none | The check is still running. |
 
 ```console
 $ curl -si -H "Authorization: Bearer $DC_TOKEN" \
@@ -1762,7 +1759,7 @@ $ curl -si -H "Authorization: Bearer $DC_TOKEN" \
     "$DC/recovery/acme-orders-from"
 HTTP/1.1 200 OK
 Content-Type: application/json
-Content-Length: 651
+Content-Length: 633
 
 {
   "status" : "FAILED",
@@ -1778,7 +1775,7 @@ Content-Length: 651
   "bufferedPositions" : 0,
   "copiedPositions" : 0,
   "averageCopiedPositionsPerSecond" : 0.0,
-  "postCheckFromTimestamp" : "1970-01-01T00:00:00Z",
+  "postCheckFromTimestamp" : null,
   "postCheckStartPosition" : null,
   "postCheckLastPosition" : null,
   "postCheckCheckedPositions" : 0
@@ -1791,7 +1788,7 @@ The summary fields that describe its state and its topics:
 |---|---|
 | `status` | `RUNNING`, `COMPLETED` or `FAILED`; a topic with no index, or no duplicate in it, fails. |
 | `started` | When it started. |
-| `ended` | When it ended. |
+| `ended` | When it ended, or `null` while it runs. |
 | `since` | The time from its start to now. |
 | `startPosition` | The lowest position of the index. |
 | `currentPosition` | The position of the last message copied. |

@@ -61,7 +61,7 @@ describe('MaintenancePage (FR-16, FR-31, FR-32, FR-33, FR-38, FR-48)', () => {
             topic: 'acme-orders',
             status: 'RUNNING',
             started: '2026-12-14T10:00:00Z',
-            ended: '1970-01-01T00:00:00Z',
+            ended: null,
             checkedPositions: 12,
             averageCheckedPositionsPerSecond: 40,
             duplicatePositions: 0,
@@ -116,13 +116,12 @@ describe('MaintenancePage (FR-16, FR-31, FR-32, FR-33, FR-38, FR-48)', () => {
     })
   })
 
-  it('merges doubled check rows, normalizes 1970 ended to "Not ended", and never calls /full while RUNNING', async () => {
+  it('shows a running check as not ended, and never calls /full while RUNNING', async () => {
     const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation((input, init) => {
       const url = new URL(String(input))
       if (url.pathname === '/check-integrity' && (!init?.method || init.method === 'GET')) {
         return Promise.resolve(
           jsonResponse([
-            { topic: 'acme-orders', status: 'CLOSED' },
             { topic: 'acme-orders', status: 'RUNNING' },
           ]),
         )
@@ -133,7 +132,6 @@ describe('MaintenancePage (FR-16, FR-31, FR-32, FR-33, FR-38, FR-48)', () => {
             topic: 'acme-orders',
             status: 'RUNNING',
             started: '2026-12-14T10:00:00Z',
-            ended: '1970-01-01T00:00:00Z',
             firstPosition: 'order-1',
             currentPosition: 'order-42',
             lastPosition: 'order-99',
@@ -157,7 +155,6 @@ describe('MaintenancePage (FR-16, FR-31, FR-32, FR-33, FR-38, FR-48)', () => {
     const topicButtons = await screen.findAllByRole('button', { name: 'acme-orders' })
     expect(topicButtons).toHaveLength(1)
 
-    // 1970 sentinel displays as "Not ended" and progress bar is shown
     expect(await screen.findByText('Not ended')).toBeInTheDocument()
     expect(screen.getByRole('progressbar', { name: /integrity check running/i })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /stop check/i })).toBeInTheDocument()
@@ -177,29 +174,6 @@ describe('MaintenancePage (FR-16, FR-31, FR-32, FR-33, FR-38, FR-48)', () => {
       )
       expect(deleteCalls).toHaveLength(1)
     })
-  })
-
-  it('shows "This topic\'s summary cannot be read" cleanly for topics ending in full without fetching', async () => {
-    const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation((input, init) => {
-      const url = new URL(String(input))
-      if (url.pathname === '/check-integrity' && (!init?.method || init.method === 'GET')) {
-        return Promise.resolve(jsonResponse([]))
-      }
-      return Promise.resolve(emptyResponse(404))
-    })
-
-    const user = userEvent.setup()
-    renderWithQuery(<MaintenancePage />)
-
-    await screen.findByText('No integrity checks yet')
-    await user.type(screen.getByLabelText(/topic name/i), 'orders-full')
-    await user.click(screen.getByRole('button', { name: /inspect/i }))
-
-    expect(await screen.findByText("This topic's summary cannot be read")).toBeInTheDocument()
-    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
-
-    const topicCalls = fetchMock.mock.calls.filter(([url]) => String(url).includes('orders-full'))
-    expect(topicCalls).toHaveLength(0)
   })
 
   it('displays green "No duplicates" for clean CLOSED checks and fetches /full ulid rows when duplicates exist', async () => {
@@ -417,7 +391,7 @@ describe('MaintenancePage (FR-16, FR-31, FR-32, FR-33, FR-38, FR-48)', () => {
     expect(await screen.findByText(/target topic already contains messages/i)).toBeInTheDocument()
   })
 
-  it('shows live recovery metrics, normalizes 1970 sentinels, and supports stopping recovery', async () => {
+  it('shows live recovery metrics, shows what has not happened yet, and supports stopping recovery', async () => {
     const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation((input, init) => {
       const url = new URL(String(input))
       if (url.pathname === '/check-integrity' && init?.method === 'GET') {
@@ -431,7 +405,7 @@ describe('MaintenancePage (FR-16, FR-31, FR-32, FR-33, FR-38, FR-48)', () => {
           jsonResponse({
             status: 'RUNNING',
             started: '2026-12-14T10:00:00Z',
-            ended: '1970-01-01T00:00:00Z',
+            ended: null,
             startPosition: 'pos-1',
             currentPosition: 'pos-25',
             lastPosition: 'pos-90',
@@ -440,7 +414,7 @@ describe('MaintenancePage (FR-16, FR-31, FR-32, FR-33, FR-38, FR-48)', () => {
             bufferedPositions: 4,
             copiedPositions: 25,
             averageCopiedPositionsPerSecond: 12.5,
-            postCheckFromTimestamp: '1970-01-01T00:00:00Z',
+            postCheckFromTimestamp: null,
             postCheckCheckedPositions: 0,
           }),
         )

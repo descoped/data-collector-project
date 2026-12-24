@@ -76,6 +76,8 @@ export function Workbench({ validationDebounceMs = 800, forcePlainEditor, show }
   const [validation, setValidation] = React.useState<ValidationViewState>({ status: 'idle' })
   const [saving, setSaving] = React.useState(false)
   const [saveOpen, setSaveOpen] = React.useState(false)
+  // the name the server refused to store under because it is in use
+  const [takenName, setTakenName] = React.useState<string | null>(null)
   const [saveName, setSaveName] = React.useState('')
   const [notice, setNotice] = React.useState<{ tone: 'plain' | 'warn' | 'danger'; title: string; body?: string } | null>(null)
   const [formatting, setFormatting] = React.useState(false)
@@ -225,17 +227,25 @@ export function Workbench({ validationDebounceMs = 800, forcePlainEditor, show }
     })
   }
 
-  const store = async (name: string, overwrite = false) => {
+  const store = async (name: string, replace = false) => {
     const current = sessionStore.getEditorDraft()
     setSaving(true)
     setNotice(null)
     try {
-      const sameName = current.stored?.name === name
-      const entry = await putStoredSpecification(name, current.text, sameName && !overwrite ? current.stored?.etag : null)
+      const opened = current.stored?.name === name ? current.stored : null
+      const entry = await putStoredSpecification(
+        name,
+        current.text,
+        replace ? 'none' : opened ? { etag: opened.etag } : 'new',
+      )
       sessionStore.setEditorDraft({ stored: { name: entry.name, etag: entry.etag, text: current.text }, label: entry.name })
       void queryClient.invalidateQueries({ queryKey: queryKeys.storedSpecifications() })
       setSaveOpen(false)
     } catch (error) {
+      if (error instanceof DcApiError && error.kind === 'changed' && current.stored?.name !== name) {
+        setTakenName(name)
+        return
+      }
       if (error instanceof DcApiError && error.kind === 'changed') {
         setNotice({
           tone: 'warn',
@@ -266,6 +276,7 @@ export function Workbench({ validationDebounceMs = 800, forcePlainEditor, show }
       void store(draft.stored.name)
     } else {
       setSaveName(storedNameOf(parsed.specificationId, draft.label))
+      setTakenName(null)
       setSaveOpen(true)
     }
   }
@@ -544,12 +555,22 @@ export function Workbench({ validationDebounceMs = 800, forcePlainEditor, show }
               aria-describedby="stored-name-rule"
             />
             <p id="stored-name-rule" className="mt-1 text-xs text-ink-faint">
-              Letters, digits, dots, hyphens and underscores, at most 100. A specification already stored under this name is replaced.
+              Letters, digits, dots, hyphens and underscores, at most 100.
             </p>
+            {takenName !== null && takenName === saveName ? (
+              <p role="alert" className="mt-2 text-sm">
+                A specification is already stored under this name. Choose another name, or replace it.
+              </p>
+            ) : null}
             <DialogFooter className="mt-4">
               <Button type="button" variant="outline" onClick={() => setSaveOpen(false)}>
                 Cancel
               </Button>
+              {takenName !== null && takenName === saveName ? (
+                <Button type="button" variant="outline" disabled={saving} onClick={() => void store(saveName, true)}>
+                  Replace
+                </Button>
+              ) : null}
               <Button type="submit" disabled={saving || !STORED_NAME.test(saveName) || saveName.endsWith('.')}>
                 Save
               </Button>

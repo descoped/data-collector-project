@@ -33,7 +33,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * The stored specifications ({@code /specifications} and {@code /specifications/<name>}): files of the folder the
- * configuration names, listed, read, written with {@code If-Match} and deleted, and no name that is not one reaching a
+ * configuration names, listed, read, written with {@code If-Match} or {@code If-None-Match} and deleted, and no name that is not one reaching a
  * path; {@code POST /specifications/format}; all behind the server's authentication.
  */
 class StoredSpecificationEndpointTest {
@@ -152,6 +152,20 @@ class StoredSpecificationEndpointTest {
         assertFalse(json(stale).get("message").asText().isEmpty());
         assertEquals("two", send("GET", "/specifications/a", null).body());
         assertEquals(200, send("PUT", "/specifications/a", "three", "If-Match", "*").statusCode());
+    }
+
+    // a text saved under a new name replaces none, whatever was stored since the client listed the names
+    @Test
+    @Timeout(60)
+    void thatIfNoneMatchStoresOnlyUnderANewName() throws Exception {
+        startWithFolder();
+        assertEquals(200, send("PUT", "/specifications/a", "one", "If-None-Match", "*").statusCode());
+        HttpResponse<String> taken = send("PUT", "/specifications/a", "two", "If-None-Match", "*");
+        assertEquals(412, taken.statusCode(), taken.body());
+        assertFalse(json(taken).get("message").asText().isEmpty());
+        assertEquals(412, send("PUT", "/specifications/a", "two", "If-None-Match", etag("one")).statusCode());
+        assertEquals("one", send("GET", "/specifications/a", null).body());
+        assertEquals(200, send("PUT", "/specifications/a", "two", "If-None-Match", etag("other")).statusCode());
     }
 
     @Test

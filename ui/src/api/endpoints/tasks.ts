@@ -1,5 +1,4 @@
 import { dcFetch } from '../client'
-import { assertValidTaskUuid } from '../server-workarounds'
 import type { RunningTask, StartTaskResult, TaskSettingsParams } from '../types'
 
 export async function getTasks(signal?: AbortSignal): Promise<RunningTask[]> {
@@ -30,7 +29,7 @@ export async function startTask(
     }
   }
 
-  const res = await dcFetch<Record<string, unknown> | string>({
+  const res = await dcFetch<string>({
     method: 'PUT',
     path: '/tasks',
     query,
@@ -39,28 +38,18 @@ export async function startTask(
     signal,
   })
 
-  // Backend item 1 forward compatibility: read task-id from Location or JSON body if present.
-  const location = res.headers.get('location')
-  let taskId: string | null = null
-  if (res.data && typeof res.data === 'object' && typeof res.data['task-id'] === 'string') {
-    taskId = res.data['task-id']
-  } else if (location) {
-    const segments = location.split('/').filter(Boolean)
-    taskId = segments[segments.length - 1] ?? null
+  // the Location of the started task: /tasks/<task-id>
+  const taskId = res.headers.get('location')?.split('/').at(-1)
+  if (!taskId) {
+    throw new Error('The server started the task, and its response has no Location with the task id.')
   }
-
-  return {
-    status: 201,
-    taskId,
-    location,
-  }
+  return { taskId }
 }
 
 export async function stopTask(taskId: string, signal?: AbortSignal): Promise<void> {
-  const validId = assertValidTaskUuid(taskId)
   await dcFetch<string>({
     method: 'DELETE',
-    path: `/tasks/${encodeURIComponent(validId)}`,
+    path: `/tasks/${encodeURIComponent(taskId)}`,
     signal,
   })
 }

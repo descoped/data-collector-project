@@ -38,7 +38,7 @@ public final class StoredSpecifications {
     private static final Set<String> RESERVED = Set.of("validate", "dry-run", "draft", "format", "probe");
 
     private final Path directory;
-    // one writer at a time, so that what If-Match was checked against is what is replaced
+    // one writer at a time, so that what a precondition was checked against is what is replaced
     private final Lock writing = new ReentrantLock();
 
     /**
@@ -185,19 +185,24 @@ public final class StoredSpecifications {
      * Stores a specification, replacing what the name holds: written to a temporary file of the folder and moved in
      * place, so a reader sees the old text or the new one. The folder is made when it is not there.
      *
-     * @param name    its name
-     * @param text    the bytes of the text
-     * @param ifMatch the value of the request's {@code If-Match}, or {@code null}: the entity tags the stored text must
-     *                have one of, or {@code *} for any stored text
-     * @return the entry, or empty when {@code ifMatch} is given and does not match, and nothing is written
+     * @param name        its name
+     * @param text        the bytes of the text
+     * @param ifMatch     the value of the request's {@code If-Match}, or {@code null}: the entity tags the stored text
+     *                    must have one of, or {@code *} for any stored text
+     * @param ifNoneMatch the value of the request's {@code If-None-Match}, or {@code null}: the entity tags the stored
+     *                    text must have none of, or {@code *} when the name must hold no text
+     * @return the entry, or empty when a precondition is given and not met, and nothing is written
      * @throws IllegalArgumentException if the name is none
      * @throws UncheckedIOException     if the file cannot be written
      */
-    public Optional<Entry> write(String name, byte[] text, String ifMatch) {
+    public Optional<Entry> write(String name, byte[] text, String ifMatch, String ifNoneMatch) {
         Path file = file(name);
         writing.lock();
         try {
             if (ifMatch != null && !matches(ifMatch, read(name))) {
+                return Optional.empty();
+            }
+            if (ifNoneMatch != null && matches(ifNoneMatch, read(name))) {
                 return Optional.empty();
             }
             Files.createDirectories(directory);
@@ -248,12 +253,13 @@ public final class StoredSpecifications {
         return file;
     }
 
-    private static boolean matches(String ifMatch, Optional<Stored> stored) {
+    // whether there is a stored text, and the tags name it or are *
+    private static boolean matches(String tags, Optional<Stored> stored) {
         if (stored.isEmpty()) {
             return false;
         }
         String etag = stored.get().entry().etag();
-        for (String tag : ifMatch.split(",")) {
+        for (String tag : tags.split(",")) {
             String given = tag.strip();
             if ("*".equals(given) || etag.equals(given) || etag.equals("\"" + given + "\"")) {
                 return true;

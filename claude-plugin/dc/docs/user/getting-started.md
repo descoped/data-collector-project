@@ -171,6 +171,7 @@ $ curl -si -X PUT "$DC/tasks" \
        -H "Content-Type: text/plain; charset=utf-8" \
        --data-binary @examples/compose/acme/acme-orders.dc
 HTTP/1.1 201 Created
+Location: /tasks/01a2a562-cf4f-7c9c-bf22-114b092bb01b
 Content-Length: 0
 ```
 
@@ -277,6 +278,7 @@ $ curl -si -X PUT "$DC/tasks" \
        -H "Content-Type: text/plain; charset=utf-8" \
        --data-binary @examples/compose/acme/acme-orders.dc
 HTTP/1.1 201 Created
+Location: /tasks/01a2a562-d181-7af0-94a1-a42d96a258f5
 Content-Length: 0
 ```
 

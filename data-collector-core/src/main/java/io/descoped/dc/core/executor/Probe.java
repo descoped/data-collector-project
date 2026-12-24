@@ -9,6 +9,7 @@ import io.descoped.dc.api.model.connector.Connector;
 import io.descoped.dc.api.model.crawl.Crawl;
 import io.descoped.dc.api.model.journey.Journey;
 import io.descoped.dc.core.engine.Fetched;
+import io.descoped.dc.core.engine.PlugInFailure;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -125,8 +126,8 @@ public final class Probe {
      * @param function the id of the function
      * @param request  the request sent, or {@code null} when it failed before an answer
      * @param answer   the answer, or {@code null} when there is none
-     * @param failure  the failure that kept the probe from an answer, its message and those of its causes, or
-     *                 {@code null}
+     * @param failure  the failure that kept the probe from an answer: its class and those of its causes, each with its
+     *                 message where dc wrote it, or {@code null}
      */
     public record Result(String function, Sent request, Answer answer, String failure) {
     }
@@ -175,11 +176,12 @@ public final class Probe {
                         info.contentType(), fetched.body()), null);
     }
 
-    // the result of a failure: the message of the failure and of each cause, the class named where one is missing
+    // the result of a failure: the class of the failure and of each cause, with the message where dc wrote it; a message
+    // of the JDK, a library or a plug-in may hold a value of the request, such as a URL with its query
     static Result failed(String function, RuntimeException failure) {
         List<String> messages = new ArrayList<>();
         for (Throwable cause = failure; cause != null && messages.size() < 8; cause = cause.getCause()) {
-            String message = cause.getMessage();
+            String message = PlugInFailure.dcs(cause) ? cause.getMessage() : null;
             messages.add(cause.getClass().getSimpleName() + (message == null ? "" : ": " + message));
         }
         return new Result(function, null, null, String.join("\ncaused by ", messages));

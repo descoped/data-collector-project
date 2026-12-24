@@ -132,9 +132,10 @@ its functions, the parameters a task may set, the topic it writes to. From there
 it or delete it.
 
 Saving a specification you opened is conditional: if someone else saved a different version under the name meanwhile,
-the server refuses the save and the workbench reports it, so no one's changes are overwritten unnoticed. A server
-without specification storage names the configuration key its operator must set, and the workbench offers a download
-instead.
+the server refuses the save and the workbench reports it, so no one's changes are overwritten unnoticed. Saving under a
+new name that is already in use is refused too, and the dialog offers to replace the specification stored there. A
+server without specification storage names the configuration key its operator must set, and the workbench offers a
+download instead.
 
 ### Browse a topic
 
@@ -201,6 +202,11 @@ on the same origin. When the sidecar is not started, the UI hides all AI control
   specifications. It saves under a new name, or the specification that is open. It never replaces another stored text.
   It also opens from a failing diagnostic (*Fix with AI*), a failed dry run of a page (*Fix queries with AI*), a
   failed task (*Diagnose with AI*) and a restricted host (*Explain with AI*).
+- **What the model vendor receives:** your messages and the documents you attach, and what the assistant reads to answer
+  them: the specification text, its diagnostics, the task settings, the dry run with the saved response it ran on, the
+  stored specifications it opens, and the health and limits reports of the server, with the causes of failed tasks. A
+  saved response is real data from the source, which may include personal data. Start the `ai` setup only where your
+  organization allows such data to reach the vendor whose key you configured.
 - **Safety boundary and secret isolation:** LLM API keys stay only inside the sidecar (never in the browser, never in
   `dc` Java), every `/ai/*` request verifies the operator's `dc` bearer token through `GET /ping`, chat history stays
   in memory only, and the assistant sends nothing to a source on its own: it proposes a task or a fetch of one

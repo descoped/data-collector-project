@@ -204,6 +204,9 @@ jobs:
           expect 403 --header 'Origin: https://other.example' --data x "$url/specifications/validate"
           expect 403 --header 'Origin: null' --data x "$url/specifications/validate"
           expect 403 --header 'Host: other.example:9995' "$url/tasks"
+          expect 200 --header 'Sec-Fetch-Site: same-origin' "$url/tasks"
+          expect 403 --header 'Sec-Fetch-Site: cross-site' "$url/tasks"
+          expect 200 --header 'Sec-Fetch-Site: cross-site' "$url/ui/"
 
       - name: Tear down stack
         if: always()

@@ -374,11 +374,10 @@ A specification with an error returns 400 with the diagnostics, and the log name
 `WorkerService.createOrRejectTask(model, settings)` holds one lock for every task creation. It computes the topic
 without building a worker, and refuses the task with 409 when a running task holds that topic, its page topic, or the
 topic `previous` names. Otherwise it builds a `Worker` with `shareHostLimits()`, so all tasks share the limits of each
-host, and `WorkManager.run` starts it on its own thread. The response is 201. A worker build failure that has
-diagnostics returns 400 with them; any other is a server error.
+host, and `WorkManager.run` starts it on its own thread. The response is 201 with the task's path in `Location`. A
+worker build failure that has diagnostics returns 400 with them; any other is a server error.
 
-`DELETE /tasks/<id>` calls `Worker.terminate()`. Not finished: an id that is not a UUID returns 500, because
-`WorkerService.cancelTask` calls `UUID.fromString` and its exception reaches Undertow.
+`DELETE /tasks/<id>` calls `Worker.terminate()`. An id that no running task has, a UUID or not, returns 400.
 
 ### Validation and dry run
 

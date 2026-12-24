@@ -250,6 +250,7 @@ $ curl -si -X PUT "$DC/tasks" \
        -H "Content-Type: text/plain; charset=utf-8" \
        --data-binary @examples/compose/acme/acme-orders-oauth.dc
 HTTP/1.1 201 Created
+Location: /tasks/01a2a562-dfb9-7963-b839-5d9d348e1d83
 Content-Length: 0
 ```
 
