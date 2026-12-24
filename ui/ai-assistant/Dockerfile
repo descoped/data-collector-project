@@ -10,7 +10,7 @@ RUN npm install -g pnpm@12.28.0
 
 # Install sidecar dependencies
 WORKDIR /workspace/repo
-COPY ui/ai-assistant/package.json ui/ai-assistant/pnpm-lock.yaml ui/ai-assistant/pnpm-workspace.yaml ./ui/ai-assistant/
+COPY ui/ai-assistant/package.json ui/ai-assistant/pnpm-lock.yaml ./ui/ai-assistant/
 RUN cd ui/ai-assistant && pnpm install --frozen-lockfile
 
 # Copy non-secret knowledge sources (never acme-client-secret)

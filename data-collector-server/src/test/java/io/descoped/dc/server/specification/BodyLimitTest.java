@@ -92,8 +92,8 @@ class BodyLimitTest {
     void thatAClientThatSendsItsWholeBodyFirstReadsThe413() throws IOException {
         byte[] piece = new byte[64 * 1024];
         int pieces = 128;
-        URI server = URI.create(base);
-        try (Socket socket = new Socket(server.getHost(), server.getPort())) {
+        URI address = URI.create(base);
+        try (Socket socket = new Socket(address.getHost(), address.getPort())) {
             OutputStream out = socket.getOutputStream();
             out.write(("POST /specifications/validate HTTP/1.1\r\nHost: localhost\r\nContent-Length: "
                     + (long) pieces * piece.length + "\r\n\r\n").getBytes(StandardCharsets.US_ASCII));

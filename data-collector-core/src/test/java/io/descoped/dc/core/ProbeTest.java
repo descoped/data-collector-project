@@ -310,8 +310,11 @@ class ProbeTest {
     // the site of SITE: its robots.txt names a sitemap, which a probe does not read, and disallows a part of the scope
     static Answer site(String path) {
         return switch (path) {
-            case "/robots.txt" -> Answer.text(200, "User-agent: *\nDisallow: /docs/private\n"
-                    + "Sitemap: https://source.test/sitemap.xml\n");
+            case "/robots.txt" -> Answer.text(200, """
+                    User-agent: *
+                    Disallow: /docs/private
+                    Sitemap: https://source.test/sitemap.xml
+                    """);
             case "/docs/", "/docs/a" -> Answer.text(200, PAGE).header("Content-Type", "text/html");
             default -> Answer.text(404, "none");
         };

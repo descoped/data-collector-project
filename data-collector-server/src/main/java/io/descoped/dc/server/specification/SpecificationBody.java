@@ -125,7 +125,7 @@ public final class SpecificationBody {
     // connection: it is raised past maxBytes, so that the rest of a body too large is discarded after the answer. A
     // connection closed while its client still sends is reset, and the client may lose the 413
     private static Receiver receiver(HttpServerExchange exchange, int maxBytes) {
-        exchange.setMaxEntitySize((long) maxBytes + MAX_DISCARDED_BYTES);
+        exchange.setMaxEntitySize(maxBytes + MAX_DISCARDED_BYTES);
         Receiver receiver = exchange.getRequestReceiver();
         receiver.setMaxBufferSize(maxBytes);
         return receiver;
