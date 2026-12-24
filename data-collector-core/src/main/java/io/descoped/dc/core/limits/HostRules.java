@@ -1,11 +1,15 @@
 package io.descoped.dc.core.limits;
 
 import io.descoped.dc.api.model.api.Cost;
+import io.descoped.dc.api.model.api.Limits;
+import io.descoped.dc.api.model.api.Rate;
 import io.descoped.dc.api.model.api.UnitBudget;
 
 import java.net.URI;
+import java.time.Duration;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 
 /**
  * What one run's text says of one host (its {@code limits} or {@code limits for} block): the caps the limiter never
@@ -56,6 +60,23 @@ public record HostRules(Caps caps, Integer startWith, Signals signals, List<Unit
      */
     public HostRules(Caps caps, Integer startWith, Signals signals) {
         this(caps, startWith, signals, List.of(), List.of());
+    }
+
+    /**
+     * A block of limits of a text as the rules of its host: its caps, its start, its signals, its budgets and its
+     * costs.
+     *
+     * @param limits the block
+     * @return the rules
+     */
+    public static HostRules of(Limits limits) {
+        Rate rate = limits.rate();
+        Duration spacing = rate == null ? null
+                : Duration.ofNanos(rate.per().getDuration().toNanos() / rate.requests());
+        Signals signals = new Signals(Set.copyOf(limits.busyWhen()), Set.copyOf(limits.blockedWhen()),
+                limits.blockedUnder() == null ? 0 : limits.blockedUnder() * 1024L);
+        return new HostRules(new Caps(limits.atOnce(), spacing, null, null), limits.startWith(), signals,
+                limits.budgets(), limits.costs());
     }
 
     /**

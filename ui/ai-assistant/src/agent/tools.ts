@@ -8,6 +8,8 @@ import {
 import type { EphemeralDocStore } from '../knowledge/doc-inspector.js'
 import type { KnowledgeBase } from '../knowledge/index.js'
 import type { LiveLanguageCache } from '../knowledge/language-cache.js'
+import { analyzeSample } from '../knowledge/sample-analyzer.js'
+import type { TriedFunction, TurnRecord } from './turn-record.js'
 import type { UiToolExecutionResult } from './ui-bridge.js'
 
 export interface SpecEditProposal {
@@ -30,6 +32,8 @@ export interface SpecEditProposal {
     }[]
     readonly operatorRequirements: readonly OperatorRequirement[]
     readonly notes: readonly string[]
+    /** What dc's dry run made of this text in this turn; empty when no function of it was tried. */
+    readonly tried: readonly TriedFunction[]
   }
 }
 
@@ -67,6 +71,7 @@ export interface ToolRunContext {
   readonly kb: KnowledgeBase
   readonly languageCache: LiveLanguageCache
   readonly docStore: EphemeralDocStore
+  readonly turn: TurnRecord
   readonly onProposal: (proposal: AssistantProposal) => void
   readonly invokeUiTool?: (toolName: string, input: JsonObject) => Promise<UiToolExecutionResult>
   readonly signal?: AbortSignal
@@ -165,6 +170,14 @@ export function buildToolDefinitions(
       }),
     },
     {
+      name: 'analyze_sample',
+      description:
+        'Find what a specification needs in a JSON response, by its doc_id (an attached sample, or a response of the workbench): its lists as items queries, the fields of their entries, which fields can be a key or a time, and what can lead to the next page. Gives names, types and counts, never values. Call it first when a sample is at hand, then verify with dry_run_spec on the same doc_id.',
+      input_schema: strictSchema({
+        doc_id: { type: 'string', description: 'Document ID of the sample, as the session context lists it' },
+      }),
+    },
+    {
       name: 'validate_spec',
       description:
         'Validate a .dc specification against the running dc server (POST /specifications/validate). Returns valid flag and enriched diagnostics with line, column, code, and meaning.',
@@ -188,7 +201,8 @@ export function buildToolDefinitions(
           ...NULLABLE_STR,
           description: 'Optional JSON object string of response headers, e.g. {"content-type":"application/json"}, or null',
         },
-        body: { type: 'string', description: 'Decoded UTF-8 response body text (JSON, XML, HTML, or plain text)' },
+        doc_id: { ...NULLABLE_STR, description: 'Document ID of a sample to use as the body, or null when body is given. Prefer it to writing the body out.' },
+        body: { ...NULLABLE_STR, description: 'Decoded UTF-8 response body text (JSON, XML, HTML, or plain text), or null when doc_id is given' },
         arguments_json: {
           ...NULLABLE_STR,
           description: 'Optional JSON object string of function arguments or feed paging variable, or null',
@@ -425,6 +439,10 @@ export function buildToolDefinitions(
   return tools
 }
 
+/** What the model is told of a text it hands over that no dry run has read a page with. */
+const NOT_TRIED =
+  'The operator sees that no function of this text was tried on a response. When a sample is at hand, call dry_run_spec with exactly this text and hand it over again; otherwise say that it is untested.'
+
 function strArg(input: JsonObject, key: string): string | undefined {
   const v = input[key]
   return typeof v === 'string' && v.trim().length > 0 ? v : undefined
@@ -599,6 +617,27 @@ export async function dispatchToolCall(
         }
       }
 
+      case 'analyze_sample': {
+        const docId = strArg(input, 'doc_id')
+        const doc = docId ? ctx.docStore.get(docId) : null
+        if (!doc) return { ok: false, summary: 'Sample not found', output: JSON.stringify({ error: 'No sample has that doc_id' }) }
+        const analysis = analyzeSample(doc.content)
+        if (!analysis) {
+          return {
+            ok: false,
+            summary: `${doc.name} is not JSON`,
+            output: JSON.stringify({ error: 'The sample is not JSON, or it was cut off. Read it with inspect_uploaded_doc.' }),
+          }
+        }
+        const count = analysis.lists.length
+        return {
+          ok: true,
+          summary: `Analyzed ${doc.name}: ${count} list${count === 1 ? '' : 's'}`,
+          // The names come from the source, so they are data as its values are.
+          output: fenceUntrusted('sample_analysis', JSON.stringify(analysis)),
+        }
+      }
+
       case 'validate_spec': {
         const spec = strArg(input, 'specification')
         if (!spec) return { ok: false, summary: 'Empty specification', output: JSON.stringify({ error: 'specification is required' }) }
@@ -615,6 +654,7 @@ export async function dispatchToolCall(
             }
           }),
         )
+        const repeated = ctx.turn.noteCheck(res.diagnostics)
         const errors = enriched.filter((d) => d.severity === 'ERROR').length
         const warnings = enriched.filter((d) => d.severity !== 'ERROR').length
         return {
@@ -624,7 +664,7 @@ export async function dispatchToolCall(
               ? `Validated spec (valid, ${warnings} warning${warnings === 1 ? '' : 's'})`
               : 'Validated spec (0 errors)'
             : `Validation failed (${errors} error${errors === 1 ? '' : 's'})`,
-          output: JSON.stringify({ valid: res.valid, diagnostics: enriched }),
+          output: JSON.stringify({ valid: res.valid, diagnostics: enriched, ...(repeated ? { repeated } : {}) }),
         }
       }
 
@@ -632,9 +672,13 @@ export async function dispatchToolCall(
         const spec = strArg(input, 'specification')
         const fnName = strArg(input, 'function_name')
         const status = typeof input['status'] === 'number' ? input['status'] : 200
-        const body = typeof input['body'] === 'string' ? input['body'] : ''
         if (!spec || !fnName) {
           return { ok: false, summary: 'Missing specification or function_name', output: JSON.stringify({ error: 'specification and function_name are required' }) }
+        }
+        const docId = strArg(input, 'doc_id')
+        const body = docId ? ctx.docStore.get(docId)?.content : typeof input['body'] === 'string' ? input['body'] : ''
+        if (body === undefined) {
+          return { ok: false, summary: 'Sample not found', output: JSON.stringify({ error: 'No sample has that doc_id' }) }
         }
         const headers = parseJsonObjectArg(strArg(input, 'headers_json')) as
           | Record<string, string | string[]>
@@ -646,20 +690,35 @@ export async function dispatchToolCall(
           | Record<string, string | number | boolean>
           | undefined
 
-        const res = await ctx.dc.dryRunSpec(
-          ctx.bearerToken,
-          {
-            specification: spec,
-            functionName: fnName,
-            response: { status, headers, body },
-            arguments: args,
-            parameters: params,
-          },
-          ctx.signal,
-        )
+        const res = await ctx.dc
+          .dryRunSpec(
+            ctx.bearerToken,
+            {
+              specification: spec,
+              functionName: fnName,
+              response: { status, headers, body },
+              arguments: args,
+              parameters: params,
+            },
+            ctx.signal,
+          )
+          .catch((err: unknown) => {
+            // A text with errors is refused with its diagnostics, which say nothing of the function.
+            const refused = err as Partial<DcUpstreamError>
+            if (refused.status === 400 && refused.message && !refused.diagnostics?.length) {
+              ctx.turn.noteTried(spec, { functionName: fnName, items: null, next: null, problem: refused.message })
+            }
+            throw err
+          })
         const items = Array.isArray(res['items']) ? res['items'].length : 0
         const nextVal = res['next']
         const failure = typeof res['failure'] === 'string' ? res['failure'] : null
+        ctx.turn.noteTried(spec, {
+          functionName: fnName,
+          items,
+          next: nextVal !== undefined && nextVal !== null ? JSON.stringify(nextVal) : null,
+          problem: failure,
+        })
         return {
           ok: failure === null,
           summary: failure
@@ -798,6 +857,8 @@ export async function dispatchToolCall(
           configKeys = undefined
         }
         const operatorRequirements = analyzeOperatorRequirements(spec, configKeys)
+        const tried = ctx.turn.triedOf(spec)
+        const repeated = ctx.turn.noteCheck(validation.diagnostics)
         const errors = validation.diagnostics.filter((d) => d.severity === 'ERROR').length
         const warnings = validation.diagnostics.filter((d) => d.severity !== 'ERROR').length
 
@@ -819,6 +880,7 @@ export async function dispatchToolCall(
             })),
             operatorRequirements,
             notes,
+            tried,
           },
         })
 
@@ -833,8 +895,12 @@ export async function dispatchToolCall(
             errorCount: errors,
             warningCount: warnings,
             operatorRequirements,
+            tried,
+            ...(repeated ? { repeated } : {}),
             ...(validation.valid
-              ? {}
+              ? tried.length > 0
+                ? {}
+                : { hint: NOT_TRIED }
               : {
                   hint: 'The proposed spec still has validation errors. Fix them and call propose_spec_edit again.',
                   diagnostics: validation.diagnostics,
@@ -931,6 +997,8 @@ export async function dispatchToolCall(
 
         // Server-enforced quality gate: validate against live dc BEFORE touching the user's editor!
         const validation = await ctx.dc.validateSpec(ctx.bearerToken, spec, undefined, ctx.signal)
+        const tried = ctx.turn.triedOf(spec)
+        const repeated = ctx.turn.noteCheck(validation.diagnostics)
         const errors = validation.diagnostics.filter((d) => d.severity === 'ERROR')
         const warnings = validation.diagnostics.filter((d) => d.severity !== 'ERROR')
         if (!validation.valid || errors.length > 0) {
@@ -950,6 +1018,7 @@ export async function dispatchToolCall(
               warningCount: warnings.length,
               diagnostics: enriched,
               hint: 'Fix every ERROR diagnostic and call ui_write_editor again.',
+              ...(repeated ? { repeated } : {}),
             }),
           }
         }
@@ -994,6 +1063,7 @@ export async function dispatchToolCall(
             })),
             operatorRequirements,
             notes,
+            tried,
           },
         })
 
@@ -1008,6 +1078,8 @@ export async function dispatchToolCall(
             errorCount: 0,
             warningCount: warnings.length,
             operatorRequirements,
+            tried,
+            ...(tried.length > 0 ? {} : { hint: NOT_TRIED }),
             uiResult: uiRes.data,
           }),
         }

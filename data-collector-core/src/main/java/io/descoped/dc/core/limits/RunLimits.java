@@ -208,6 +208,20 @@ public final class RunLimits implements AutoCloseable {
     }
 
     /**
+     * Registers the run on the host of a URL without a request, as its first request does: its caps and its budgets are
+     * in force there until the run is closed, whether it sends anything or not.
+     *
+     * @param url the URL
+     * @throws IllegalStateException when the run has left its hosts ({@link #close()}): it joins none again
+     */
+    public void join(String url) {
+        String host = registry == null ? null : host(url);
+        if (host != null) {
+            gate(host);
+        }
+    }
+
+    /**
      * Waits, within a time, until a request a fetcher makes of its own may start (a script or an image of a page a
      * browser renders), while it fetches an attempt of the run, and holds what it takes until the pass is closed. It
      * costs and counts as an attempt of the run does: the spacing, the units of the host's budgets by the cost line

@@ -3,6 +3,7 @@ import type { AddressInfo } from 'node:net'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { dispatchToolCall, type ToolRunContext } from '../src/agent/tools.js'
 import { createDcClient, type DcClient } from '../src/dc/client.js'
+import { TurnRecord } from '../src/agent/turn-record.js'
 import { EphemeralDocStore } from '../src/knowledge/doc-inspector.js'
 
 interface Sent {
@@ -112,11 +113,13 @@ describe('dc client: format and draft', () => {
 describe('tool results of format, draft and a proposed fetch', () => {
   const docStore = new EphemeralDocStore()
   const proposals: unknown[] = []
+  const turn = new TurnRecord()
   const run = (name: string, input: Record<string, string | string[] | null>) =>
     dispatchToolCall(name, input, {
       bearerToken: 'tok',
       dc,
       docStore,
+      turn,
       onProposal: (proposal: unknown) => proposals.push(proposal),
     } as unknown as ToolRunContext)
 
@@ -170,5 +173,26 @@ describe('tool results of format, draft and a proposed fetch', () => {
       },
     ])
     expect(sent).toEqual([])
+  })
+
+  it('dry runs a sample by its id, and refuses an id it does not have', async () => {
+    const { docId } = docStore.add('200 from /orders', '{"data":[{"id":1}]}')
+    const input = { specification: 'spec', function_name: 'list', doc_id: docId, body: null }
+    reply({ items: [{}], next: 'c2' })
+    await expect(run('dry_run_spec', input)).resolves.toMatchObject({ ok: true })
+    expect(JSON.parse(sent[0]?.body ?? '')).toMatchObject({ response: { status: 200, body: '{"data":[{"id":1}]}' } })
+    expect(turn.triedOf('spec')).toEqual([{ functionName: 'list', items: 1, next: '"c2"', problem: null }])
+
+    await expect(run('dry_run_spec', { ...input, doc_id: 'gone' })).resolves.toMatchObject({ ok: false })
+    expect(sent).toHaveLength(1)
+  })
+
+  it('keeps why dc does not try a function, and nothing of a text with errors', async () => {
+    reply({ message: 'A journey has no dry run' }, 400)
+    await run('dry_run_spec', { specification: 'journey', function_name: 'login', body: '' })
+    expect(turn.triedOf('journey')).toMatchObject([{ functionName: 'login', items: null }])
+    reply({ diagnostics: [{ severity: 'ERROR', code: 'spec.x', message: 'x' }] }, 400)
+    await run('dry_run_spec', { specification: 'broken', function_name: 'login', body: '' })
+    expect(turn.triedOf('broken')).toEqual([])
   })
 })

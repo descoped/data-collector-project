@@ -202,6 +202,13 @@ on the same origin. When the sidecar is not started, the UI hides all AI control
   specifications. It saves under a new name, or the specification that is open. It never replaces another stored text.
   It also opens from a failing diagnostic (*Fix with AI*), a failed dry run of a page (*Fix queries with AI*), a
   failed task (*Diagnose with AI*) and a restricted host (*Explain with AI*).
+- **Rate limits of the model vendor:** each call to a vendor is admitted by dc's [host limiter](limits.md), which the
+  Hosts page shows. The `ai` setup declares the hosts of Anthropic, OpenAI and Gemini without limits of their own, so
+  dc adapts to their responses. Set the caps and the token budget of your account with
+  `data.collector.limits.admission.<name>.limits` ([Limits for clients outside
+  dc](limits.md#limits-for-clients-outside-dc)); a cost line reads `.usage.input_tokens`, `.usage.output_tokens` and
+  `.usage.cached_tokens` for every vendor. The assistant does not send a call that dc refuses. A host that is not
+  declared, such as a local model, has no admission.
 - **What the model vendor receives:** your messages and the documents you attach, and what the assistant reads to answer
   them: the specification text, its diagnostics, the task settings, the dry run with the saved response it ran on, the
   stored specifications it opens, and the health and limits reports of the server, with the causes of failed tasks. A

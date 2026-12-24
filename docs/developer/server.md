@@ -54,7 +54,7 @@ The server's packages, in `data-collector-server/src/main/java/io/descoped/dc/se
 | `ServerStop`, `PrettyJson` | How long a service waits for its work at shutdown; the JSON of the responses. |
 | `task/` | `TaskController`, `TaskSettings`, `WorkerService`, `WorkManager`. |
 | `specification/` | `SpecificationController`, `SpecificationBody`, `DryRunBody`, `DiagnosticPlaces`. |
-| `language/`, `limits/` | `LanguageController`; `LimitsController`, `HostStateComponent`, `LmdbHostStateStore`. |
+| `language/`, `limits/` | `LanguageController`; `LimitsController`, `HostStateComponent`, `LmdbHostStateStore`, `AdmissionController`, `AdmissionService`, `DeclaredHosts`. |
 | `plugins/` | `Plugins`, the plug-in folder. The one package the module does not export. |
 | `content/` | `ContentStoreComponent`, `TopicClaims`, `TopicDumpService`. |
 | `integrity/`, `recovery/`, `db/` | The integrity check, the recovery of topics, and the LMDB helpers. |
@@ -346,11 +346,13 @@ The server's parts, by kind:
 | `RecoveryContentStoreComponent` | component | A second content store a recovery writes to, opened with `ContentStoreProvider.openBeside`. |
 | `HostStateComponent` | component | The host state store, given to the host limiter the tasks share. |
 | `WorkerService` | service | Runs tasks. It validates the task settings' defaults and the headers dc adds when it is constructed. |
+| `AdmissionService` | service | The admissions of clients outside dc to the hosts the operator declares. |
 | `TopicDumpService` | service | When enabled, writes the messages of a topic to files. |
 | `IntegrityCheckService` | service | Runs integrity checks of topics, one job per topic. |
 | `RecoveryService` | service | Copies a checked topic to another, one message per position. |
 
-The six controllers serve `/tasks`, `/specifications`, `/language`, `/limits`, `/check-integrity` and `/recovery`
+The controllers serve `/tasks`, `/specifications`, `/language`, `/limits`, `/admissions`, `/topics`,
+`/check-integrity` and `/recovery`
 ([The REST API](../user/rest-api.md)).
 
 ### Tasks
@@ -400,6 +402,15 @@ only. On a shared store it reads the host's units key once with `HostStateStore.
 the limiter
 does is in [Rate limits per host](../user/limits.md), and the endpoints' fields in
 [The REST API](../user/rest-api.md).
+
+`AdmissionController` serves `/admissions`, with which a client outside dc shares the same limiter. `AdmissionService`
+reads the operator's declarations with `DeclaredHosts`, which places the lines of each `limits` value in a small
+specification and validates it with `SpecificationBody.check`, so the language has one grammar and one set of checks.
+The admissions are core's `ClientAdmissions` (`io.descoped.dc.core.admission`, exported to the server only). Each
+request is a run of its own at the gate, so a block that ends one request's work does not end the next one's. A
+standing run per server keeps the declared budgets in force between requests: a budget that comes in force starts with
+a full burst, so without the standing run a client could send a burst after every idle moment. A client waits for its
+permit on a virtual thread, and an admission that is never answered releases its permit after 15 minutes.
 
 ### The host state store
 
@@ -699,7 +710,7 @@ authenticator ([The build](build.md#the-embedded-test-servers)). Some of them, b
 | `task` | `TaskControllerTest`, `TaskSettingsTest`, `WorkerServiceTest`, `WorkManagerTest`, `SharedTopicPinsTest` |
 | `specification` | `SpecificationAnswerTest`, `DryRunEndpointTest`, `BodyLimitTest`, `DiagnosticPlacesTest` |
 | `language` | `LanguageControllerTest`, `DcFeaturesTest` |
-| `limits` | `LimitsControllerTest`, `LimitsSharesTest`, `LmdbHostStateStoreContractTest`, `HostStateRestartTest` |
+| `limits` | `LimitsControllerTest`, `AdmissionEndpointTest`, `DeclaredHostsTest`, `LimitsSharesTest`, `LmdbHostStateStoreContractTest`, `HostStateRestartTest` |
 | `plugins` | `PluginsTest`, `PluginServerTest`, `RuntimeModulesTest` |
 | `content` | `CrashResumeTest`, `StopDuringPublishTest`, `TopicClaimsTest`, `TopicDumpServiceTest` |
 | `integrity`, `recovery` | `IntegrityCheckTest`, `IntegrityCheckServiceTest`, `RecoveryTest`, `RecoveryServiceTest` |

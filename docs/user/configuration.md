@@ -432,6 +432,16 @@ specification declares the caps for its hosts, and these keys are the operator's
 | `forget` | `P7D` | How long after a host's last block the ceiling that the block lowered rises again. Above zero. | `P1D` |
 | `idle` | `PT10M` | How long a host that no run uses keeps its gate before it is evicted from memory. | `PT30M` |
 
+### Hosts for clients outside dc (`data.collector.limits.admission.<name>.*`)
+
+The hosts that [clients outside dc](limits.md#limits-for-clients-outside-dc) can be admitted to. `<name>` is a name of
+your choice, one per host. An unknown key, a missing origin or an invalid limit stops the server's start.
+
+| Key | Default | Meaning | Example |
+|---|---|---|---|
+| `origin` | none | Required. The host's origin: scheme, host and optional port. | `https://llm.example.com` |
+| `limits` | none | The lines of a [`limits` block](../language/api.md#limits), separated by line breaks (`\n` in a properties file). | `at most 2 at once` |
+
 ### The host state store (`data.collector.limits.*`)
 
 The [host state store](../glossary.md#host-state-store) persists the limiter's learned state and the active blocks

@@ -55,6 +55,10 @@ describe('AI Assistant components', () => {
                 },
               ],
               notes: ['Start with limit=10.'],
+              tried: [
+                { functionName: 'list', items: 3, next: '"c2"', problem: null },
+                { functionName: 'login', items: null, next: null, problem: 'A journey has no dry run' },
+              ],
             },
           },
         ]}
@@ -62,6 +66,8 @@ describe('AI Assistant components', () => {
     )
 
     expect(screen.getByText('Valid · 0 errors')).toBeInTheDocument()
+    expect(screen.getByText(/gave 3 entries in the dry run, next page "c2"/)).toBeInTheDocument()
+    expect(screen.getByText(/not tried: A journey has no dry run/)).toBeInTheDocument()
     expect(screen.getByText('data.collector.credentials.acme-key.origins=https://api.example.com')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: /Apply to editor/i }))
     expect(appliedSpecs).toHaveLength(1)
@@ -109,6 +115,7 @@ describe('AI Assistant components', () => {
                 diagnostics: [],
                 operatorRequirements: [],
                 notes: [],
+                tried: [],
               },
             },
             {
@@ -125,6 +132,7 @@ describe('AI Assistant components', () => {
         />,
       )
 
+      expect(screen.getByText(/Not tried on a response/)).toBeInTheDocument()
       fireEvent.click(screen.getByRole('button', { name: /Undo edit/i }))
       expect(appliedSpecs[0]).toContain('specification OldSpec')
 

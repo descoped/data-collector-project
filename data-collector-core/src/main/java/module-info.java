@@ -63,6 +63,7 @@ module io.descoped.dc.core {
     exports io.descoped.dc.core.executor;
 
     // not part of the embedding API: dc's server only
+    exports io.descoped.dc.core.admission to io.descoped.dc.server;
     exports io.descoped.dc.core.health to io.descoped.dc.server;
     exports io.descoped.dc.core.http to io.descoped.dc.server;
     exports io.descoped.dc.core.language to io.descoped.dc.server;

@@ -15,19 +15,25 @@ import {
 } from '@descoped/llm-client'
 import { buildCatalog, makeCustomModelSpec, type CatalogEntry } from './catalog.js'
 import type { AssistantEnvConfig } from './env.js'
+import type { DcClient } from '../dc/client.js'
+import { createDcLimiter } from '../dc/admission.js'
 
 // A person waits for each answer: short timeouts and two retries instead of the library's batch defaults
 // (docs/guide/retries-and-timeouts.md, "Timeouts for interactive use"). A stream runs as long as it keeps sending.
 //
-// No `limiter` is set, on purpose: the library's AimdLimiter is not used. Admission of calls to a vendor belongs to
-// dc's host limiter (budgets, `left from header`, leases, the retry budget), through the library's `Limiter` seam,
-// once dc gives a process outside the JVM a way to take a place. Until then nothing queues here, and the retry
-// policy below is the interim.
+// The library's AimdLimiter is not used: dc's host limiter admits each attempt, a retry too (dc/admission.ts).
 const INTERACTIVE: ClientOptions = {
   connectTimeoutMs: 5_000,
   awaitingResponseMs: 60_000,
   streamIdleMs: 60_000,
   retryPolicy: new RateLimitRetry({ maxRetries: 2, maxRetryAfterMs: 10_000 }),
+}
+
+// Where the library sends the calls of a profile without a base_url, which dc is asked to admit them to.
+const VENDOR_URLS: Partial<Record<ProviderKind, string>> = {
+  anthropic: 'https://api.anthropic.com',
+  openai: 'https://api.openai.com',
+  gemini: 'https://generativelanguage.googleapis.com',
 }
 
 export interface PublicProviderSummary {
@@ -72,6 +78,7 @@ export interface ProviderRegistry {
 export function createProviderRegistry(
   config: AssistantEnvConfig,
   observer: LlmObserver,
+  dc: DcClient,
 ): ProviderRegistry {
   const customModels: CatalogEntry[] = []
   if (config.openaiDefaultModel) {
@@ -95,6 +102,8 @@ export function createProviderRegistry(
   const profiles: ProviderProfile[] = []
   const defaultModels = new Map<string, string>()
   const providersById = new Map<string, Provider>()
+  const vendorUrls = new Map<string, string>()
+  const limiter = createDcLimiter(dc, vendorUrls)
 
   const register = (
     profile: ProviderProfile,
@@ -102,7 +111,9 @@ export function createProviderRegistry(
     defaultModel?: string,
   ): void => {
     try {
-      const provider = createProvider(profile, credential, { ...INTERACTIVE, observer })
+      const provider = createProvider(profile, credential, { ...INTERACTIVE, observer, limiter })
+      const url = profile.baseUrl ?? VENDOR_URLS[profile.kind]
+      if (url) vendorUrls.set(profile.id, url)
       profiles.push(profile)
       if (defaultModel) defaultModels.set(profile.id, defaultModel)
       providersById.set(profile.id, provider)

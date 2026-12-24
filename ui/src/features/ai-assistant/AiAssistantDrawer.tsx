@@ -44,6 +44,21 @@ import { ProposalCards } from './ProposalCards'
 import { uiWorkbenchBridge } from './ui-workbench-bridge'
 
 const MAX_UPLOAD_BYTES = 16 * 1024 * 1024
+const MOST_SAMPLES = 5
+const MOST_SAMPLE_CHARS = 5_000_000
+
+/** The newest responses of the workbench that fit in one message to the sidecar. */
+function samplesToSend(answers: EditorDraftState['savedAnswers']): { label: string; status: number; body: string }[] {
+  const samples: { label: string; status: number; body: string }[] = []
+  let chars = 0
+  for (const { label, status, body } of answers) {
+    if (samples.length === MOST_SAMPLES) break
+    if (body.length === 0 || chars + body.length > MOST_SAMPLE_CHARS) continue
+    chars += body.length
+    samples.push({ label, status, body })
+  }
+  return samples
+}
 
 const STARTER_PROMPTS = [
   {
@@ -209,6 +224,7 @@ export function AiAssistantDrawer({ health }: AiAssistantDrawerProps) {
               diagnostics: snapshot.editorDiagnostics,
             }
           : {}),
+        ...(snapshot.includeEditorSpec ? { samples: samplesToSend(draft.savedAnswers) } : {}),
         ...(snapshot.attachedDocs.length > 0
           ? { docIds: snapshot.attachedDocs.map((d) => d.docId) }
           : {}),

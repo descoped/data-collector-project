@@ -272,6 +272,11 @@ A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2
   `DELETE /limits/<host>` ends a hold as it ends a block. What was spent persists across a restart; `GET /limits` and
   the dry run show the budgets and a request's cost, and the metrics `dc_host_budget_*` and `dc_host_units_spent_total`
   count them.
+- A client outside dc can share the host limiter with the tasks: `POST /admissions` waits for a permit before the client
+  sends a request of its own, `POST /admissions/<id>/answer` reports the response's status, rate limit headers and cost,
+  and `DELETE /admissions/<id>` releases an unused permit. The operator declares the hosts with
+  `data.collector.limits.admission.<name>.origin` and `.limits`, the lines of a `limits` block, which are validated when
+  the server starts ([limits], [REST API]).
 - The host limiter's adapted limits, and a block, persist across a restart. Several dc instances can share a host's
   budget through PostgreSQL, with the plug-in `data-collector-limits-postgres`, which the image ships ([instances]).
 - dc instances that share a host state store also share the units of a host's budgets, with one count per host
@@ -581,6 +586,8 @@ A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2
   in the workbench, each version validated by the server, formats, drafts from an uploaded API document and tries pages.
   The model vendor's keys stay in the sidecar, every request to it is authenticated with the server's token, and it
   sends nothing to a source on its own: a task and a fetch of one response are proposals that the operator confirms.
+  dc's host limiter admits each call to the model vendor, within the caps and the token budget that the operator
+  declares.
 
 - A plug-in for Claude Code, `dc`, with a marketplace in this repository (`.claude-plugin/marketplace.json`,
   `claude-plugin/dc`): the skills `dc:start` (dc and its browser in Docker with compose, beside the Acme stand-in or with

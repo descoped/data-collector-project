@@ -7,7 +7,17 @@
 #   OPENAI_API_KEY=... ANTHROPIC_API_KEY=... just up acme ui ai
 #   Open http://127.0.0.1:9995/ui/
 #   just down acme ui ai
+#
+# dc's host limiter admits each call to a vendor. The hosts are declared below without limits of their own, so dc adapts
+# to their responses; the caps and the token budget of your account go in local/conf/application.properties, as
+# data.collector.limits.admission.anthropic.limits (docs/user/limits.md, "Limits for clients outside dc").
 services:
+
+  dc:
+    environment:
+      DC_data.collector.limits.admission.anthropic.origin: https://api.anthropic.com
+      DC_data.collector.limits.admission.openai.origin: https://api.openai.com
+      DC_data.collector.limits.admission.gemini.origin: https://generativelanguage.googleapis.com
 
   ai-assistant:
     build:

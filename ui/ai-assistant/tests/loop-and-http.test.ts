@@ -176,8 +176,8 @@ describe('sidecar end-to-end loopback wire & tool loop', () => {
       ANTHROPIC_BASE_URL: `http://127.0.0.1:${anthropicPort}`,
     })
     const observer = createStructuredObserver((line) => observerLogs.push(JSON.parse(line) as Record<string, unknown>))
-    registry = createProviderRegistry(config, observer)
     const dc = createDcClient(config.dcUpstreamUrl)
+    registry = createProviderRegistry(config, observer, dc)
     assistantServer = createAssistantHttpServer({
       registry,
       dc,
@@ -337,8 +337,8 @@ describe('sidecar end-to-end loopback wire & tool loop', () => {
       ANTHROPIC_API_KEY: FAKE_ANTHROPIC_KEY,
       ANTHROPIC_BASE_URL: `http://127.0.0.1:${uiAnthropicPort}`,
     })
-    const reg = createProviderRegistry(cfg, createStructuredObserver(() => {}))
     const dc = createDcClient(cfg.dcUpstreamUrl)
+    const reg = createProviderRegistry(cfg, createStructuredObserver(() => {}), dc)
     const srv = createAssistantHttpServer({
       registry: reg,
       dc,
@@ -455,8 +455,8 @@ describe('sidecar end-to-end loopback wire & tool loop', () => {
       ANTHROPIC_API_KEY: FAKE_ANTHROPIC_KEY,
       ANTHROPIC_BASE_URL: `http://127.0.0.1:${(anthropic.address() as AddressInfo).port}`,
     })
-    const reg = createProviderRegistry(cfg, createStructuredObserver(() => {}))
     const dc = createDcClient(cfg.dcUpstreamUrl)
+    const reg = createProviderRegistry(cfg, createStructuredObserver(() => {}), dc)
     const srv = createAssistantHttpServer({
       registry: reg,
       dc,

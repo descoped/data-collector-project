@@ -56,6 +56,25 @@ export interface DcDryRunInput {
   readonly arguments?: Record<string, string | number | boolean | null>
 }
 
+export interface DcAdmissionInput {
+  readonly url: string
+  readonly method: string
+  /** The longest dc may wait before it answers, an ISO-8601 duration of at most a minute. */
+  readonly within: string
+}
+
+/** What dc's host limiter answered to a request that a client wants to send itself. */
+export type DcAdmission =
+  | {
+      readonly kind: 'admitted'
+      readonly id: string
+      /** Whether a cost line of the host reads a body, so that one is worth telling. */
+      readonly readsBody: boolean
+    }
+  | { readonly kind: 'refused'; readonly reason: string; readonly message: string }
+  /** The operator declared no limits for the host. */
+  | { readonly kind: 'undeclared' }
+
 export interface DcUpstreamError extends Error {
   readonly status: number
   readonly diagnostics?: readonly DcDiagnostic[]
@@ -101,6 +120,12 @@ export interface DcClient {
   ): Promise<Record<string, unknown>>
   listTasks(bearerToken: string | null, signal?: AbortSignal): Promise<readonly Record<string, unknown>[]>
   getLimits(bearerToken: string | null, host?: string, signal?: AbortSignal): Promise<Record<string, unknown>>
+  /** Waits for a permit of the host limiter; an admitted request is answered or given up. */
+  admit(bearerToken: string | null, input: DcAdmissionInput): Promise<DcAdmission>
+  /** Tells how an admitted request ended; an empty `answer` when no response came. */
+  answerAdmission(bearerToken: string | null, id: string, answer: Record<string, unknown>): Promise<void>
+  /** Gives back the permit of a request that was not sent. */
+  giveUpAdmission(bearerToken: string | null, id: string): Promise<void>
 }
 
 /** A call to dc ends after this long, whether or not the caller's signal fires. */
@@ -111,7 +136,7 @@ export function createDcClient(upstreamUrl: string): DcClient {
 
   async function request(
     bearerToken: string | null,
-    method: 'GET' | 'POST',
+    method: 'GET' | 'POST' | 'DELETE',
     path: string,
     options?: {
       query?: Record<string, string | number | boolean | readonly string[] | undefined>
@@ -325,6 +350,42 @@ export function createDcClient(upstreamUrl: string): DcClient {
         throw makeDcError(res.status, extractErrorMessage(res.status, res.json, `Failed to read ${path}`))
       }
       return res.json as Record<string, unknown>
+    },
+
+    async admit(bearerToken, input) {
+      const res = await request(bearerToken, 'POST', '/admissions', {
+        body: JSON.stringify(input),
+        contentType: 'application/json; charset=utf-8',
+      })
+      if (res.status === 404) {
+        return { kind: 'undeclared' }
+      }
+      const answer = res.json && typeof res.json === 'object' ? (res.json as Record<string, unknown>) : {}
+      if (res.status === 201 && typeof answer['id'] === 'string') {
+        return { kind: 'admitted', id: answer['id'], readsBody: answer['readsBody'] === true }
+      }
+      const message = extractErrorMessage(res.status, res.json, 'The host limiter did not admit the request')
+      if (res.status === 409) {
+        return { kind: 'refused', reason: String(answer['reason']), message }
+      }
+      throw makeDcError(res.status, message)
+    },
+
+    async answerAdmission(bearerToken, id, answer) {
+      const res = await request(bearerToken, 'POST', `/admissions/${encodeURIComponent(id)}/answer`, {
+        body: JSON.stringify(answer),
+        contentType: 'application/json; charset=utf-8',
+      })
+      if (res.status !== 200) {
+        throw makeDcError(res.status, extractErrorMessage(res.status, res.json, 'Failed to answer the admission'))
+      }
+    },
+
+    async giveUpAdmission(bearerToken, id) {
+      const res = await request(bearerToken, 'DELETE', `/admissions/${encodeURIComponent(id)}`)
+      if (res.status !== 200) {
+        throw makeDcError(res.status, extractErrorMessage(res.status, res.json, 'Failed to give up the admission'))
+      }
     },
   }
 }
