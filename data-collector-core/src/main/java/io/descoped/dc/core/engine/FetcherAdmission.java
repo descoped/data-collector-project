@@ -166,11 +166,11 @@ public final class FetcherAdmission implements RequestAdmission {
                 pass.close();
             }
         }
-    }
 
-    // the content type of an answer, whatever the case of its name
-    private static String contentType(Map<String, List<String>> headers) {
-        return headers.entrySet().stream().filter(header -> "content-type".equalsIgnoreCase(header.getKey()))
-                .flatMap(header -> header.getValue().stream()).findFirst().orElse(null);
+        // the content type of an answer, whatever the case of its name
+        private static String contentType(Map<String, List<String>> headers) {
+            return headers.entrySet().stream().filter(header -> "content-type".equalsIgnoreCase(header.getKey()))
+                    .flatMap(header -> header.getValue().stream()).findFirst().orElse(null);
+        }
     }
 }

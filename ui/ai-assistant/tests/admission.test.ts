@@ -145,7 +145,7 @@ describe('calls to a vendor are admitted by the host limiter of dc', () => {
   })
 
   it('sends a call to a host that is not declared, with nothing to tell', async () => {
-    admission = () => ({ status: 404, body: { message: 'The host is not declared' } })
+    admission = () => ({ status: 404, body: { reason: 'undeclared', message: 'The host is not declared' } })
     await call()
     expect(vendorCalls).toBe(1)
     expect(asked).toHaveLength(1)
@@ -164,7 +164,8 @@ describe('calls to a vendor are admitted by the host limiter of dc', () => {
   })
 
   it('does not send a call that dc cannot be asked about', async () => {
-    for (const status of [401, 500]) {
+    // 404 without the limiter's reason: a server without the endpoint, or a proxy with a wrong path
+    for (const status of [401, 404, 500]) {
       admission = () => ({ status })
       await expect(call()).rejects.toMatchObject({ error: { kind: 'rate_limited', reason: 'limiter' } })
     }

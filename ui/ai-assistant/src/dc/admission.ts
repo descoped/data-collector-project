@@ -28,9 +28,9 @@ export function asOperator<T>(bearerToken: string | null, work: () => Promise<T>
  * Admits each call to a model vendor through dc's host limiter, which the tasks of dc share: `POST /admissions`
  * before the call is sent, and its status, its rate limit headers and its token usage told when it ends. The
  * operator declares the host of a vendor in dc's configuration, with the caps and budgets that hold for it; dc answers
- * 404 for a host that is not declared, and the call is sent without a permit.
+ * 404 with the reason `undeclared` for a host that is not declared, and the call is sent without a permit.
  *
- * It fails closed: a call that dc refuses, or cannot be asked about, is not sent.
+ * It fails closed: a call that dc refuses, or cannot be asked about, is not sent, and any other 404 is no answer of dc's limiter.
  *
  * @param urls the URL of each provider profile's vendor, by the profile's id
  */

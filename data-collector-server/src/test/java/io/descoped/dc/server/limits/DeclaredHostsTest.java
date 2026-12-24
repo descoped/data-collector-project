@@ -30,8 +30,12 @@ class DeclaredHostsTest {
     void thatTheLinesAreThoseOfALimitsBlock() {
         Map<URI, Specification> hosts = DeclaredHosts.of(Map.of("data.collector.limits.lease", "PT1S",
                 VENDOR + "origin", "https://api.vendor.example",
-                VENDOR + "limits", "at most 2 at once\nbudget 400000 per 1m {\n  left from header \"x-left\"\n}\n"
-                        + "cost 1000 or jq '.usage.total'",
+                VENDOR + "limits", """
+                        at most 2 at once
+                        budget 400000 per 1m {
+                          left from header "x-left"
+                        }
+                        cost 1000 or jq '.usage.total'""",
                 DeclaredHosts.PREFIX + "other.origin", "http://other.example:8080"));
         assertEquals(2, hosts.size());
         Specification vendor = hosts.get(URI.create("https://api.vendor.example"));

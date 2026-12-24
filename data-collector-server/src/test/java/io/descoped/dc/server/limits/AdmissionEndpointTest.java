@@ -12,10 +12,12 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 
 import java.io.IOException;
+import java.net.Socket;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -52,6 +54,7 @@ class AdmissionEndpointTest {
     static void start() {
         server = TestServer.create(declaring(
                 "one.origin", "https://one.vendor.example", "one.limits", "at most 1 at once",
+                "gone.origin", "https://gone.vendor.example", "gone.limits", "at most 1 at once",
                 "tokens.origin", "https://tokens.vendor.example",
                 "tokens.limits", "budget 6000 per 1m\ncost 10 or jq '.usage.total'",
                 "wall.origin", "https://wall.vendor.example", "wall.limits", "blocked when status 451",
@@ -111,6 +114,56 @@ class AdmissionEndpointTest {
         assertEquals(0, limits(host).get("inFlight").intValue());
     }
 
+    private static void awaitWaiting(String host) throws IOException {
+        while (limits(host).get("waiting").intValue() == 0) {
+            Thread.onSpinWait();
+        }
+    }
+
+    // a client that went away while it waited never learns the id of its admission: the place goes to the next
+    @Test
+    void thatAClientThatIsGoneWhenItIsAdmittedHoldsNoPlace() throws Exception {
+        String host = "gone.vendor.example";
+        String first = admitted(host);
+        URI uri = URI.create(client.getTestUriResolver().testURL("/admissions"));
+        byte[] body = "{\"url\": \"https://%s/\", \"method\": \"POST\", \"within\": \"PT30S\"}".formatted(host)
+                .getBytes(StandardCharsets.UTF_8);
+        try (Socket socket = new Socket(uri.getHost(), uri.getPort())) {
+            socket.getOutputStream().write(("POST /admissions HTTP/1.1\r\nHost: " + uri.getAuthority()
+                    + "\r\nAuthorization: " + client.getTestUriResolver().authorization().orElseThrow() + "\r\nContent-Length: " + body.length + "\r\n\r\n")
+                    .getBytes(StandardCharsets.US_ASCII));
+            socket.getOutputStream().write(body);
+            socket.getOutputStream().flush();
+            awaitWaiting(host);
+        }
+        client.delete("/admissions/" + first).expect200Ok();
+        client.delete("/admissions/" + admitted(host)).expect200Ok();
+    }
+
+    // the look at the connection before the answer takes no byte of a request that follows on it
+    @Test
+    void thatARequestSentBehindAWaitingOneIsAnsweredToo() throws Exception {
+        String host = "gone.vendor.example";
+        String first = admitted(host);
+        URI uri = URI.create(client.getTestUriResolver().testURL("/admissions"));
+        String headers = " HTTP/1.1\r\nHost: " + uri.getAuthority() + "\r\nAuthorization: "
+                + client.getTestUriResolver().authorization().orElseThrow() + "\r\n";
+        String body = "{\"url\": \"https://%s/\", \"method\": \"POST\", \"within\": \"PT30S\"}".formatted(host);
+        try (Socket socket = new Socket(uri.getHost(), uri.getPort())) {
+            socket.getOutputStream().write(("POST /admissions" + headers + "Content-Length: " + body.length()
+                    + "\r\n\r\n" + body).getBytes(StandardCharsets.US_ASCII));
+            awaitWaiting(host);
+            socket.getOutputStream().write(("GET /limits/" + host + headers + "Connection: close\r\n\r\n")
+                    .getBytes(StandardCharsets.US_ASCII));
+            client.delete("/admissions/" + first).expect200Ok();
+            String answers = new String(socket.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
+            assertTrue(answers.startsWith("HTTP/1.1 201 "), answers);
+            assertTrue(answers.contains("HTTP/1.1 200 "), answers);
+            String id = answers.substring(answers.indexOf("Location: /admissions/") + 22).substring(0, 36);
+            client.delete("/admissions/" + id).expect200Ok();
+        }
+    }
+
     @Test
     void thatTheTokensOfAnAnswerAreSpentOfTheBudget() throws IOException {
         String host = "tokens.vendor.example";
@@ -138,6 +191,7 @@ class AdmissionEndpointTest {
     void thatAHostWithNoLimitsOfItsOwnIsAdmittedAndAnUndeclaredOneIsNot() throws IOException {
         assertFalse(json(ask("plain.vendor.example", "PT10S").expect201Created()).get("readsBody").booleanValue());
         ResponseHelper<String> other = ask("other.vendor.example", "PT0.05S").expect404NotFound();
+        assertEquals("undeclared", json(other).get("reason").textValue());
         assertFalse(other.body().contains("other.vendor.example"), other::body);
     }
 

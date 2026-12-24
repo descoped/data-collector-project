@@ -60,17 +60,8 @@ final class DeclaredHosts {
         Map<String, String> origins = new TreeMap<>();
         Map<String, String> limits = new TreeMap<>();
         configuration.forEach((key, value) -> {
-            if (!key.startsWith(PREFIX) || value == null) {
-                return;
-            }
-            String rest = key.substring(PREFIX.length());
-            int dot = rest.lastIndexOf('.');
-            String name = dot < 1 ? "" : rest.substring(0, dot);
-            switch (name.isEmpty() ? "" : rest.substring(dot + 1)) {
-                case ORIGIN -> origins.put(name, value.strip());
-                case LIMITS -> limits.put(name, value);
-                default -> throw new IllegalArgumentException("The key " + key + " is unknown: a host is declared with "
-                        + PREFIX + "<name>." + ORIGIN + " and " + PREFIX + "<name>." + LIMITS);
+            if (key.startsWith(PREFIX) && value != null) {
+                read(key, value, origins, limits);
             }
         });
         for (String name : limits.keySet()) {
@@ -92,13 +83,25 @@ final class DeclaredHosts {
         return hosts;
     }
 
+    private static void read(String key, String value, Map<String, String> origins, Map<String, String> limits) {
+        String rest = key.substring(PREFIX.length());
+        int dot = rest.lastIndexOf('.');
+        String name = dot < 1 ? "" : rest.substring(0, dot);
+        switch (name.isEmpty() ? "" : rest.substring(dot + 1)) {
+            case ORIGIN -> origins.put(name, value.strip());
+            case LIMITS -> limits.put(name, value);
+            default -> throw new IllegalArgumentException("The key " + key + " is unknown: a host is declared with "
+                    + PREFIX + "<name>." + ORIGIN + " and " + PREFIX + "<name>." + LIMITS);
+        }
+    }
+
     private static Specification checked(String key, String lines) {
         CheckedSpecification checked = SpecificationBody.check(key, BEFORE + lines + AFTER);
         if (checked.hasErrors()) {
             Diagnostic first = checked.diagnostics().stream().filter(Diagnostic::isError).findFirst().orElseThrow();
             // the place in the operator's lines: a mistake found after them is one of their last line
             int line = first.place() == null ? 0
-                    : Math.clamp(first.place().line() - LINES_BEFORE, 1, Math.max(1, (int) lines.lines().count()));
+                    : Math.clamp((long) first.place().line() - LINES_BEFORE, 1, Math.max(1, (int) lines.lines().count()));
             throw new IllegalArgumentException(key + " is not the lines of a limits block: " + first.code()
                     + (line == 0 ? "" : " in line " + line));
         }

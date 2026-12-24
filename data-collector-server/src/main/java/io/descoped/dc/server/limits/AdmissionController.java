@@ -6,14 +6,19 @@ import io.descoped.dc.core.admission.ClientAdmissions;
 import io.descoped.dc.core.admission.ClientAdmissions.Admission;
 import io.descoped.dc.core.admission.ClientAdmissions.Verdict;
 import io.descoped.dc.server.JsonAnswers;
+import io.descoped.dc.server.PrettyJson;
 import io.descoped.dc.server.RequestPaths;
 import io.descoped.dc.server.base.spi.Controller;
 import io.descoped.dc.server.base.spi.HttpMethod;
 import io.descoped.dc.server.specification.SpecificationBody;
+import io.undertow.io.DefaultIoCallback;
+import io.undertow.io.Sender;
 import io.undertow.server.HttpHandler;
 import io.undertow.server.HttpServerExchange;
 import io.undertow.util.Headers;
 
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
@@ -24,8 +29,9 @@ import java.util.UUID;
  * its own to a host the operator declared ({@link DeclaredHosts}).
  * <ul>
  *     <li>{@code POST /admissions} waits until a request may be sent: {@code 201} with the id of its admission and its
- *     path in {@code Location}, {@code 409} with the reason when it is refused, or {@code 404} for a host that is not
- *     declared. The client sends its request only after a {@code 201}.</li>
+ *     path in {@code Location}, {@code 409} with the reason when it is refused, or {@code 404} with the reason
+ *     {@code undeclared}. The client sends its request only after a {@code 201}. A client that closed its connection
+ *     while it waited holds no permit.</li>
  *     <li>{@code POST /admissions/<id>/answer} tells the status, the headers and what a cost line reads of the
  *     response, or, with an empty object, that none came, and gives the permit back.</li>
  *     <li>{@code DELETE /admissions/<id>} gives it back with nothing told.</li>
@@ -97,7 +103,8 @@ public class AdmissionController implements Controller {
             return;
         }
         if (!service.admissions().declares(wanted.url())) {
-            JsonAnswers.message(exchange, 404, "The host is not declared: the operator declares one with "
+            // the reason tells a client this 404 from one of a path that is not dc's
+            refused(exchange, 404, "undeclared", "The host is not declared: the operator declares one with "
                     + DeclaredHosts.PREFIX + "<name>.origin");
             return;
         }
@@ -105,11 +112,17 @@ public class AdmissionController implements Controller {
         try {
             admission = service.admissions().admit(wanted.url(), wanted.method(), wanted.within());
         } catch (AdmissionRefusedException e) {
-            refused(exchange, e.reason().name().toLowerCase(Locale.ROOT).replace('_', '-'), e.getMessage());
+            refused(exchange, 409, e.reason().name().toLowerCase(Locale.ROOT).replace('_', '-'), e.getMessage());
             return;
         } catch (InterruptedException _) {
             Thread.currentThread().interrupt();
             JsonAnswers.message(exchange, 503, "The server is stopping");
+            return;
+        }
+        if (Clients.isGone(exchange)) {
+            // nobody would learn the id, and the place would be held until the admission expires
+            admission.giveUp();
+            exchange.endExchange();
             return;
         }
         ObjectNode answer = JsonAnswers.object();
@@ -117,7 +130,15 @@ public class AdmissionController implements Controller {
         answer.put("readsBody", admission.readsBody());
         answer.put("expiresInMillis", ClientAdmissions.LIFETIME.toMillis());
         exchange.getResponseHeaders().put(Headers.LOCATION, ADMISSIONS + "/" + admission.id());
-        JsonAnswers.send(exchange, 201, answer);
+        exchange.setStatusCode(201);
+        exchange.getResponseHeaders().put(Headers.CONTENT_TYPE, "application/json");
+        exchange.getResponseSender().send(PrettyJson.of(answer), new DefaultIoCallback() {
+            @Override
+            public void onException(HttpServerExchange failed, Sender sender, IOException exception) {
+                admission.giveUp();
+                super.onException(failed, sender, exception);
+            }
+        });
     }
 
     private static void answered(HttpServerExchange exchange, Admission admission, String body) {
@@ -130,7 +151,8 @@ public class AdmissionController implements Controller {
         }
         Verdict verdict = null;
         if (told.status() != null) {
-            verdict = admission.answered(told.status(), told.headers(), told.body());
+            verdict = admission.answered(told.status(), told.headers(),
+                    told.body() == null ? null : told.body().getBytes(StandardCharsets.UTF_8));
         } else if (admission.failed()) {
             verdict = Verdict.ACCEPTED;
         }
@@ -161,10 +183,10 @@ public class AdmissionController implements Controller {
         JsonAnswers.message(exchange, 404, "There is no such admission: it ended or expired");
     }
 
-    private static void refused(HttpServerExchange exchange, String reason, String message) {
+    private static void refused(HttpServerExchange exchange, int status, String reason, String message) {
         ObjectNode answer = JsonAnswers.object();
         answer.put("reason", reason);
         answer.put("message", message);
-        JsonAnswers.send(exchange, 409, answer);
+        JsonAnswers.send(exchange, status, answer);
     }
 }

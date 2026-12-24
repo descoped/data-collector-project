@@ -5,7 +5,6 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
 import java.net.URI;
-import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
@@ -64,6 +63,17 @@ final class AdmissionBody {
             }
             return new Wanted(url, string(body, "method", "GET").toUpperCase(Locale.ROOT), within);
         }
+
+        private static String string(JsonNode body, String name, String otherwise) {
+            JsonNode value = body.get(name);
+            if (value == null && otherwise != null) {
+                return otherwise;
+            }
+            if (value == null || !value.isTextual()) {
+                throw new Unreadable("'" + name + "' is missing, or is not a string");
+            }
+            return value.textValue();
+        }
     }
 
     /**
@@ -73,7 +83,7 @@ final class AdmissionBody {
      * @param headers the headers of the response the client gives
      * @param body    the JSON document a cost line reads, or {@code null}
      */
-    record Told(Integer status, Map<String, List<String>> headers, byte[] body) {
+    record Told(Integer status, Map<String, List<String>> headers, String body) {
 
         static Told read(String text) {
             JsonNode body = object(text, Set.of("status", "headers", "body"));
@@ -95,7 +105,7 @@ final class AdmissionBody {
             // the document is the client's, not the response: it is JSON, whatever the response was
             headers.keySet().removeIf(CONTENT_TYPE::equalsIgnoreCase);
             headers.put(CONTENT_TYPE, List.of("application/json"));
-            return new Told(status.intValue(), headers, document.toString().getBytes(StandardCharsets.UTF_8));
+            return new Told(status.intValue(), headers, document.toString());
         }
 
         private static Map<String, List<String>> headers(JsonNode node) {
@@ -138,17 +148,6 @@ final class AdmissionBody {
             }
         }
         return body;
-    }
-
-    private static String string(JsonNode body, String name, String otherwise) {
-        JsonNode value = body.get(name);
-        if (value == null && otherwise != null) {
-            return otherwise;
-        }
-        if (value == null || !value.isTextual()) {
-            throw new Unreadable("'" + name + "' is missing, or is not a string");
-        }
-        return value.textValue();
     }
 
     /**

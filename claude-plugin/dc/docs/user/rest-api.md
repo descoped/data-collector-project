@@ -1447,7 +1447,7 @@ JSON object of at most 64 KiB:
 |---|---|---|
 | `201` | the admission, with its path in `Location` | The request may start now, and holds a permit. |
 | `400` | `{"message": ...}` | The body does not have this form. |
-| `404` | `{"message": ...}` | The operator has not declared the host. |
+| `404` | `{"reason": "undeclared", "message": ...}` | The operator has not declared the host. |
 | `409` | `{"reason": ..., "message": ...}` | The limiter refused the request, which must not be sent. |
 
 ```console
@@ -1467,6 +1467,7 @@ Content-Length: 103
 
 `readsBody` is `true` when the host's cost line reads the response, so the client should report a `body`. An admission
 expires after 15 minutes: the limiter then releases its permit, and the server logs a warning with the host's name.
+A client that closes its connection while it waits holds no permit.
 
 A refusal has one of these reasons:
 

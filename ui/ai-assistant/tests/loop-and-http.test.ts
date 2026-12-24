@@ -81,6 +81,11 @@ describe('sidecar end-to-end loopback wire & tool loop', () => {
         )
         return
       }
+      if (url.pathname === '/admissions') {
+        res.writeHead(404, { 'Content-Type': 'application/json' })
+        res.end(JSON.stringify({ reason: 'undeclared', message: 'The host is not declared' }))
+        return
+      }
       res.writeHead(404)
       res.end()
     })

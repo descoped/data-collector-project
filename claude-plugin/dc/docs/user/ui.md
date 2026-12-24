@@ -212,8 +212,9 @@ on the same origin. When the sidecar is not started, the UI hides all AI control
   declared, such as a local model, has no admission.
 - **Analyzes a sample without the model:** a program in the sidecar analyzes a JSON response of the workbench. It lists
   the arrays, the fields that can be a key or a time, and the fields that can lead to the next page. The model receives
-  these names, types and counts without the values, and dry runs its queries on the response by reference. The model
-  can also read the response itself; see *What the model vendor receives*.
+  these names, types and counts without the values, and dry runs its queries on the response by reference. An object
+  whose names are data, such as one entry for each customer id, is listed without its names. The model can also read
+  the response itself; see *What the model vendor receives*.
 - **Shows what was tested:** the card of a proposed specification reports what the dry run of exactly that text gave for
   each function: the number of entries and the next page, the failure, or why dc cannot dry run it. A text that no dry
   run read a page with says *Not tried on a response*. When the same error comes back in four checks in a row, the

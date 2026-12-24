@@ -22,6 +22,8 @@ module io.descoped.dc.server {
     requires org.apache.tika.core;
 
     requires transitive undertow.core;
+    // the connection under Undertow, on which limits.Clients sees a client that closed it
+    requires xnio.api;
 
     requires transitive lmdbjava;
 

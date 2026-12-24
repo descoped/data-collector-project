@@ -62,6 +62,35 @@ describe('analyzeSample', () => {
     })
   })
 
+  it('gives an object whose names are data as a list of its values, without the names', () => {
+    const accounts = Object.fromEntries(
+      ['anna', 'bert', 'carl', 'dora', 'emil', 'fred'].map((name) => [name, { open: 1, orders: [{ no: 1 }] }]),
+    )
+    const analysis = analyzeSample(
+      JSON.stringify({
+        customers: { 'ann@example.com': { since: '2026-01-02' }, 'bob@example.com': { since: '2026-01-03' } },
+        accounts,
+        list: [{ id: 'x', rates: { '2026-01-02': 1.5 } }],
+        links: Object.fromEntries(['self', 'next', 'a', 'b', 'c', 'd'].map((name) => [name, { href: 'https://x' }])),
+      }),
+    )
+    expect(analysis?.lists.map((list) => [list.items, list.entries])).toEqual(
+      expect.arrayContaining([
+        ['.customers[]', 2],
+        ['.accounts[]', 6],
+        ['.accounts[].orders[]', 1],
+        ['.list[]', 1],
+        ['.list[].rates[]', 1],
+      ]),
+    )
+    expect(analysis?.lists.find((list) => list.items === '.list[]')?.fields).toEqual([
+      { query: '.id', type: 'string' },
+      { query: '.rates', type: 'object (its names are data)' },
+    ])
+    expect(analysis?.paging).toContainEqual({ query: '.links.next.href', type: 'string (URL)' })
+    expect(JSON.stringify(analysis)).not.toMatch(/example|anna|fred|2026/)
+  })
+
   it('has nothing to say of a text that is not JSON, such as one that was cut off', () => {
     expect(analyzeSample('{"data": [{"id": 1}, {"i')).toBeNull()
     expect(analyzeSample('<html></html>')).toBeNull()

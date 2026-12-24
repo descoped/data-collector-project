@@ -167,7 +167,7 @@ public final class ClientAdmissions implements AutoCloseable {
         }
         Admission admission = new Admission(TimeOrderedIds.generate(), host, limits, request);
         open.put(admission.id, admission);
-        admission.expires();
+        admission.expiry.start();
         if (closed) {
             admission.close();
             throw new AdmissionRefusedException(Reason.LATE, STOPPING);
@@ -204,7 +204,7 @@ public final class ClientAdmissions implements AutoCloseable {
         private final String host;
         private final RunLimits limits;
         private final AdmittedRequest request;
-        private volatile Thread expiry;
+        private final Thread expiry = Thread.ofVirtual().name("dc-admission-expiry").unstarted(this::expire);
 
         private Admission(UUID id, String host, RunLimits limits, AdmittedRequest request) {
             this.id = id;
@@ -213,19 +213,19 @@ public final class ClientAdmissions implements AutoCloseable {
             this.request = request;
         }
 
-        private void expires() {
-            expiry = Thread.ofVirtual().name("dc-admission-expiry").start(() -> {
-                try {
-                    Thread.sleep(lifetime);
-                } catch (InterruptedException _) {
-                    return;
-                }
-                if (ends()) {
-                    LOG.warn("A client's request to {} was not reported within {}: its permit is released", host,
-                            lifetime);
-                    giveBack(request::close);
-                }
-            });
+        private void expire() {
+            try {
+                Thread.sleep(lifetime);
+            } catch (InterruptedException _) {
+                // it ended before: the thread has nothing left to do
+                Thread.currentThread().interrupt();
+                return;
+            }
+            if (ends()) {
+                LOG.warn("A client's request to {} was not reported within {}: its permit is released", host,
+                        lifetime);
+                giveBack(request::close);
+            }
         }
 
         // the one who takes it out of the open ones ends it
@@ -245,10 +245,7 @@ public final class ClientAdmissions implements AutoCloseable {
             if (!ends()) {
                 return false;
             }
-            Thread waits = expiry;
-            if (waits != null) {
-                waits.interrupt();
-            }
+            expiry.interrupt();
             giveBack(end);
             return true;
         }

@@ -16,7 +16,7 @@
     <description>The data collector server: runs specifications as tasks over HTTP, with integrity check and recovery of rawdata topics.</description>
 
     <properties>
-        <!-- requires: Tika, Undertow and lmdbjava are automatic modules, so javac warns on every requires
+        <!-- requires: Tika, Undertow, XNIO and lmdbjava are automatic modules, so javac warns on every requires
              of them, which cannot be changed in this module. -->
         <lint.exclusions>,-requires-automatic,-requires-transitive-automatic</lint.exclusions>
     </properties>

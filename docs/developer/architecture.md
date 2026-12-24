@@ -434,9 +434,10 @@ of what no write can fit. The `rawdata` store reads both from rawdata-client (`R
 `RawdataLimits.size` for the size of a message): a position of at most 2,000 bytes and a write of at most 256 MiB by
 default, 1 to 100 characters of `A-Z a-z 0-9 _ . -` for a topic. The `discarding` store behaves as `rawdata` does, so
 it requires rawdata-client's API module and builds the same message, which the client checks at the publish and the
-store then drops. Both therefore refuse a position that is too long or a write that is too large with the client's own
-`IllegalArgumentException`, which names the keys that set the limits. The server has its own rule for what goes into a
-path (`SequenceDbHelper.isDirectoryName`): the name of a topic's index directory, a dump or a copy is one plain path
+store then drops. It therefore holds the bytes of what is produced until the publish, as `rawdata` does, and both
+refuse a position that is too long or a write that is too large with the client's own `IllegalArgumentException`, which
+names the keys that set the limits. The server has its own rule for what goes into a path
+(`SequenceDbHelper.isDirectoryName`): the name of a topic's index directory, a dump or a copy is one plain path
 segment, whatever names the store accepts, and a topic with another name cannot be checked, dumped or recovered.
 
 Every content store behaves the same from the caller's view, verified by `ContentStoreContract`, which each store's

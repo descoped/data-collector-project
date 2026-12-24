@@ -357,10 +357,11 @@ export function createDcClient(upstreamUrl: string): DcClient {
         body: JSON.stringify(input),
         contentType: 'application/json; charset=utf-8',
       })
-      if (res.status === 404) {
+      const answer = res.json && typeof res.json === 'object' ? (res.json as Record<string, unknown>) : {}
+      // any other 404 is not the limiter's: a server without the endpoint, or a proxy with a wrong path
+      if (res.status === 404 && answer['reason'] === 'undeclared') {
         return { kind: 'undeclared' }
       }
-      const answer = res.json && typeof res.json === 'object' ? (res.json as Record<string, unknown>) : {}
       if (res.status === 201 && typeof answer['id'] === 'string') {
         return { kind: 'admitted', id: answer['id'], readsBody: answer['readsBody'] === true }
       }
