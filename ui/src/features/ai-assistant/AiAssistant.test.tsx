@@ -2,9 +2,11 @@ import { describe, expect, it, vi, beforeEach } from 'vitest'
 import { render, screen, fireEvent } from '@testing-library/react'
 import { MarkdownView } from './MarkdownView'
 import { ProposalCards } from './ProposalCards'
+import { tokenStore } from '@/auth/token-store'
 import { aiStore } from './ai-store'
 import { uiWorkbenchBridge } from './ui-workbench-bridge'
 import { sessionStore } from '@/lib/session-store'
+import { json, outlineAnswer, PAGED, serve } from '@/test-support'
 
 vi.mock('@tanstack/react-router', () => ({
   useNavigate: () => vi.fn(),
@@ -14,6 +16,8 @@ describe('AI Assistant components', () => {
   beforeEach(() => {
     aiStore.resetAll()
     sessionStore.clearAll()
+    tokenStore.resetForTests('http://127.0.0.1:9995')
+    tokenStore.setCredentials('http://127.0.0.1:9995', 'test-token', false)
   })
 
   it('renders markdown strictly as plain React nodes without HTML execution (FR-47)', () => {
@@ -194,6 +198,7 @@ describe('AI Assistant components', () => {
       submit: async () => {},
     })
 
+    serve({ 'POST /specifications/outline': json(outlineAnswer({ id: 'AcmeOrders', functions: [PAGED] })) })
     try {
       const loadRes = await uiWorkbenchBridge.executeToolCall('ui_load_example', { name: 'acme-orders' })
       expect(loadRes.ok).toBe(true)

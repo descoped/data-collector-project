@@ -101,6 +101,7 @@ class EmbeddingApiTest {
                 .map(ModuleDescriptor.Exports::source)
                 .collect(Collectors.toCollection(TreeSet::new)));
         assertEquals(Set.of(
+                        "io.descoped.dc.core.admission" + SERVER,
                         "io.descoped.dc.core.health" + SERVER,
                         "io.descoped.dc.core.http" + SERVER,
                         "io.descoped.dc.core.language" + SERVER,

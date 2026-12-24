@@ -133,6 +133,7 @@ test.describe('AI Assistant drawer, with a made-up sidecar', () => {
             errorCount: 0,
             warningCount: 0,
             diagnostics: [],
+            tried: [{ functionName: 'orders', items: 3, next: '2', problem: null }],
             operatorRequirements: [
               {
                 kind: 'secret-origins',
@@ -164,6 +165,7 @@ test.describe('AI Assistant drawer, with a made-up sidecar', () => {
 
     await expect(page.getByText('Validated spec (0 errors)')).toBeVisible()
     await expect(page.getByText('Valid · 0 errors')).toBeVisible()
+    await expect(page.getByText('gave 3 entries in the dry run, next page 2')).toBeVisible()
     await expect(page.getByText('data.collector.credentials.acme-api-key.origins=https://api.example.com')).toBeVisible()
     await expect(page.getByText('cached 900')).toBeVisible()
 

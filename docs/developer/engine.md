@@ -38,7 +38,7 @@ sections below describe the modes one at a time, after the page topic they all w
 ## Where the code is
 
 All of the engine is in `io.descoped.dc.core`. Only `executor` and `certificate` are exported to every module, and
-`health`, `http`, `language`, `observer`, `security` and `util` to the server only.
+`admission`, `health`, `http`, `language`, `observer`, `security` and `util` to the server only.
 
 The run's code is split by feature, and `CoreBoundTest` enforces the split by reading the sources. `engine` contains
 what every feature's run shares and names no feature. A feature package (`api`, `crawl`, `journey`, `auth`,
@@ -68,6 +68,7 @@ The packages a run calls:
 | Package | Contents |
 |---|---|
 | `limits` | The host limiter: `HostLimiters`, `RunLimits`, `Gate`, `Controller`, `Outcomes`, `Spending`, `Leases`, `Allotments`, `Renewals`. |
+| `admission` | `ClientAdmissions`: the host limiter for a client outside dc, whose requests the operator's declared hosts admit. |
 | `http` | The client: `Client`, `Request`, `Response`, `HostMappingClient`, `ObservedClient`, `AddressGuard`, `HeaderDefaults`, `HttpStatus`. |
 | `document` | Bodies and documents: the body handlers, `ResponseRefusedException`, `DocumentKind`, `XmlParsers`, the token parsers of item streams. |
 | `value` | `Values`, `SecretText`, `WipedText`, `ValueText`, `HiddenValues`, `FunctionProviders`, `FunctionCodes`. |

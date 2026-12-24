@@ -89,9 +89,9 @@ class TopicEndpointTest {
 
     // two pages of three entries and two, each entry stored as <script> text, which no browser may run here
     private void script() {
-        source.script(request -> "2".equals(request.query("page"))
-                ? Answer.json("{\"items\":[{\"id\":\"d\"},{\"id\":\"e\"}]}")
-                : Answer.json("{\"items\":[{\"id\":\"a\"},{\"id\":\"b\"},{\"id\":\"c\"}],\"next\":2}"));
+        source.script(request -> Answer.json("2".equals(request.query("page"))
+                ? "{\"items\":[{\"id\":\"d\"},{\"id\":\"e\"}]}"
+                : "{\"items\":[{\"id\":\"a\"},{\"id\":\"b\"},{\"id\":\"c\"}],\"next\":2}"));
     }
 
     private static String specification() {
@@ -155,7 +155,7 @@ class TopicEndpointTest {
     }
 
     private void awaitTheEndOfTheTask() throws IOException, InterruptedException {
-        await("/tasks", tasks -> tasks.isEmpty());
+        await("/tasks", JsonNode::isEmpty);
     }
 
     @Test
@@ -181,7 +181,15 @@ class TopicEndpointTest {
         assertFalse(all.get("encrypted").asBoolean());
         assertEquals("e", all.get("last").get("position").asText());
 
-        // page by page
+        assertReadPageByPage();
+        assertReadByTime(all);
+        assertDownloadedAsStored(all.get("messages").get(1));
+
+        JsonNode pages = await("/topics/" + TOPIC + "-pages/messages", answer -> answer.get("messages").size() > 0);
+        assertTrue(pages.get("messages").get(0).get("contents").size() > 0, pages::toString);
+    }
+
+    private void assertReadPageByPage() throws Exception {
         JsonNode first = get(messages("?limit=2"));
         assertEquals(List.of("a", "b"), positions(first));
         assertFalse(first.get("end").asBoolean());
@@ -195,14 +203,16 @@ class TopicEndpointTest {
         JsonNode none = get(messages("?after=" + third.get("messages").get(0).get("id").asText()));
         assertEquals(List.of(), positions(none));
         assertTrue(none.get("end").asBoolean());
+    }
 
-        // by time
+    private void assertReadByTime(JsonNode all) throws Exception {
         String firstTime = all.get("messages").get(0).get("timestamp").asText();
         assertEquals(5, get(messages("?since=" + firstTime)).get("messages").size());
         assertEquals(0, get(messages("?since=" + Instant.parse(all.get("last").get("timestamp").asText())
                 .plusSeconds(1))).get("messages").size());
+    }
 
-        JsonNode message = all.get("messages").get(1);
+    private void assertDownloadedAsStored(JsonNode message) throws Exception {
         assertEquals(1, message.get("contents").size(), message::toString);
         JsonNode content = message.get("contents").get(0);
         assertEquals("entry", content.get("key").asText());
@@ -219,9 +229,6 @@ class TopicEndpointTest {
         assertEquals("attachment", download.headers().firstValue("Content-Disposition").orElseThrow());
         assertEquals("{\"id", new String(send("GET", content(message, "entry") + "?bytes=4", null).body(),
                 StandardCharsets.UTF_8));
-
-        JsonNode pages = await("/topics/" + TOPIC + "-pages/messages", answer -> answer.get("messages").size() > 0);
-        assertTrue(pages.get("messages").get(0).get("contents").size() > 0, pages::toString);
 
         assertEquals(404, send("GET", content(message, "nothing"), null).statusCode());
         assertEquals(404, send("GET", messages("/" + TimeOrderedIds.generate() + "/content/entry"), null)

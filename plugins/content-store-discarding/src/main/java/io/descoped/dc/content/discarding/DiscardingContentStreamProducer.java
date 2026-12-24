@@ -8,7 +8,6 @@ import io.descoped.dc.api.content.MetadataContent;
 
 import io.descoped.rawdata.api.RawdataMessage;
 import io.descoped.rawdata.api.spi.RawdataLimits;
-import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -19,14 +18,11 @@ import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 
 /**
- * The producer of a topic of the {@code discarding} store. It takes what a producer of a real store takes, checks a
- * publish against the same limits in the same order, and keeps only the last position of each write.
+ * The producer of a topic of the {@code discarding} store. It buffers the messages a producer of the {@code rawdata}
+ * store would write, has the rawdata client check them at the publish, and drops them: only the last position of each
+ * write is kept.
  */
 public class DiscardingContentStreamProducer implements ContentStreamProducer {
-
-    // what is kept of a produced position: enough to check it against the limits
-    private record Produced(String position, long size) {
-    }
 
     private final String topic;
     private final BiConsumer<String, String> lastPosition;
@@ -35,7 +31,7 @@ public class DiscardingContentStreamProducer implements ContentStreamProducer {
     private final RawdataLimits limits;
     private final ContentStoreLimits writes;
     // in the order produced, so what is left when the producer closes is written in that order; guarded by itself
-    private final Map<String, List<Produced>> bufferMap = new LinkedHashMap<>();
+    private final Map<String, List<RawdataMessage>> bufferMap = new LinkedHashMap<>();
     private final AtomicBoolean closed = new AtomicBoolean(false);
 
     /**
@@ -87,34 +83,11 @@ public class DiscardingContentStreamProducer implements ContentStreamProducer {
         if (buffer.position() == null) {
             throw new IllegalArgumentException("position cannot be null");
         }
-        Produced produced = new Produced(buffer.position(), size(buffer.position(), lengths(buffer)));
+        RawdataMessage.Builder message = RawdataMessage.builder().position(buffer.position());
+        Objects.requireNonNull(buffer.data(), "A buffer without data").forEach(message::put);
         synchronized (bufferMap) {
-            bufferMap.computeIfAbsent(buffer.position(), k -> new ArrayList<>()).add(produced);
+            bufferMap.computeIfAbsent(buffer.position(), k -> new ArrayList<>()).add(message.build());
         }
-    }
-
-    // what a position counts toward a write, as the rawdata client counts a message (RawdataLimits.size, from the
-    // client's own overheads): this store has no message, only the lengths of what it was given
-    private static long size(String position, Map<String, Integer> lengths) {
-        long size = RawdataLimits.MESSAGE_OVERHEAD_BYTES + utf8Length(position);
-        for (Map.Entry<String, Integer> content : lengths.entrySet()) {
-            size += RawdataLimits.CONTENT_OVERHEAD_BYTES + utf8Length(content.getKey()) + content.getValue();
-        }
-        return size;
-    }
-
-    private static long utf8Length(String value) {
-        return value.getBytes(StandardCharsets.UTF_8).length;
-    }
-
-    // a buffer of this store knows its lengths; a buffer copied from another store has its content
-    private static Map<String, Integer> lengths(ContentStreamBuffer buffer) {
-        if (buffer instanceof DiscardingContentStreamBuffer discarding) {
-            return discarding.lengths();
-        }
-        Map<String, Integer> lengths = new LinkedHashMap<>();
-        Objects.requireNonNull(buffer.data(), "A buffer without data").forEach((key, content) -> lengths.put(key, content.length));
-        return lengths;
     }
 
     @Override
@@ -122,10 +95,10 @@ public class DiscardingContentStreamProducer implements ContentStreamProducer {
         if (isClosed()) {
             throw new ClosedContentStreamException();
         }
-        List<Produced> produced = new ArrayList<>();
+        List<RawdataMessage> produced = new ArrayList<>();
         synchronized (bufferMap) {
             for (String position : positions) {
-                List<Produced> buffered = bufferMap.remove(position);
+                List<RawdataMessage> buffered = bufferMap.remove(position);
                 if (buffered != null) {
                     produced.addAll(buffered);
                 }
@@ -134,24 +107,14 @@ public class DiscardingContentStreamProducer implements ContentStreamProducer {
         publishInCalls(produced);
     }
 
-    // in order, in as many writes as the publish limit needs; a write is checked before its last position is kept
-    private void publishInCalls(List<Produced> produced) {
-        for (List<Produced> call : writes.calls(produced, Produced::size)) {
-            for (Produced one : call) {
-                requirePublishable(one);
+    // in order, in as many writes as the publish limit needs; the client checks
+    // each message, in its own words, before the last position of the write is kept
+    private void publishInCalls(List<RawdataMessage> produced) {
+        for (List<RawdataMessage> call : writes.calls(produced, RawdataLimits::size)) {
+            for (RawdataMessage message : call) {
+                limits.requirePublishable(message);
             }
             lastPosition.accept(topic, call.getLast().position());
-        }
-    }
-
-    // refuses as the rawdata store does, in the client's words, which name the keys that set the limits. A position
-    // too long is the client's own refusal, of a message that has the position and nothing else; a write too large is
-    // worded as the client words it, which LimitsAgreeWithRawdataClientTest holds to the client's
-    private void requirePublishable(Produced one) {
-        limits.requirePublishable(RawdataMessage.builder().position(one.position()).build());
-        if (one.size() > limits.maxPublishBytes()) {
-            throw new IllegalArgumentException("A publish call carries at most " + limits.maxPublishBytes() + " bytes ('"
-                    + RawdataLimits.MAX_PUBLISH_BYTES + "'): more in 1 message(s)");
         }
     }
 
@@ -171,7 +134,7 @@ public class DiscardingContentStreamProducer implements ContentStreamProducer {
     public void close() {
         if (closed.compareAndSet(false, true)) {
             try {
-                List<Produced> remaining = new ArrayList<>();
+                List<RawdataMessage> remaining = new ArrayList<>();
                 synchronized (bufferMap) {
                     bufferMap.values().forEach(remaining::addAll);
                     bufferMap.clear();

@@ -142,6 +142,7 @@ The endpoints that run and validate specifications:
 | `/specifications/dry-run` | `POST` | [Tries one page](#try-one-page) of a specification against a saved response. |
 | `/specifications/probe` | `POST` | [Fetches one response](#fetch-one-response) from a source, for one function. |
 | `/specifications/format` | `POST` | [Formats a specification](#format-a-specification) in the language's standard layout. |
+| `/specifications/outline` | `POST` | [Outlines a specification](#outline-a-specification): its parameters and functions, with their lines. |
 | `/specifications/draft` | `GET` | [Lists the API document readers](#draft-from-an-api-document). |
 | `/specifications/draft` | `POST` | [Drafts a specification](#draft-from-an-api-document) from an API document. |
 
@@ -952,6 +953,52 @@ specification F "f" {
 }
 ```
 
+### Outline a specification
+
+`POST /specifications/outline` returns what a specification declares, for an editor or a form beside its text. The body
+is the specification. The outline is read from the syntax alone, so a specification that is still being written has the
+outline of what could be read. It does not validate: [`validate`](#check-a-specification) reports whether the
+specification can run.
+
+| Status | Body | When |
+|---|---|---|
+| `200` | the outline | Always, for a body that is text. |
+| `413` | `{"message": "..."}` | The body exceeds the server's size limit. |
+
+| Field | Description |
+|---|---|
+| `complete` | `true` when the whole text parses; `false` when the outline covers only what could be read. |
+| `id`, `name`, `topic` | The specification's id, name and topic, or `null`. |
+| `uses` | The `feature` and `version` of each entry of the `uses` line. |
+| `parameters` | The specification's parameters: `name`, `type`, `default` and `line`. |
+| `functions` | The functions, in the order of the text; the next table lists their fields. |
+
+The `type` of a parameter is `string`, `integer`, `boolean`, or `template` for a text with a placeholder. It is
+`setting`, `secret` or `call` for a value that only a run reads: `default` is then the expression as written, never
+its value. Both are `null` when the value is not written yet.
+
+| Field of a function | Description |
+|---|---|
+| `id`, `line` | The function's name, and the line it starts on. |
+| `kind` | `get`, `post`, `put`, `delete`, `feed`, `crawl`, `journey` or `connector`. |
+| `connector` | The connector's feature, such as `sharepoint`, or `null`. |
+| `parameters` | The names of the function's parameters. |
+| `paging` | A feed's paging value: `name`, and the `type` and `default` of its start. The type is `request`, and `default` is `null`, when a request gives the start. Otherwise `null`. |
+| `carries` | Whether a feed has a `carry` line, which keeps a value for a later run. |
+| `items-file` | Whether the function reads its entries from one large file. |
+| `process` | Whether the function has a `process` step. |
+
+The specification below breaks off within its first function:
+
+```console
+$ printf 'specification F "f" {\n  uses api 1\n  topic "f"\n  parameter region = "no"\n  parameter key = secret %s\n  get list "https://api.example.com/orders" {' "'orders.key'" \
+    | curl -s -X POST "$DC/specifications/outline" \
+        -H "Authorization: Bearer $DC_TOKEN" --data-binary @- \
+    | jq -c 'del(.functions), .functions[]'
+{"complete":false,"id":"F","name":"f","topic":"f","uses":[{"feature":"api","version":"1"}],"parameters":[{"name":"region","type":"string","default":"no","line":4},{"name":"key","type":"secret","default":"secret 'orders.key'","line":5}]}
+{"id":"list","kind":"get","connector":null,"parameters":[],"paging":null,"carries":false,"items-file":false,"process":false,"line":6}
+```
+
 ### Draft from an API document
 
 `/specifications/draft` drafts a specification from an API document, as the image's [`draft`](drafts.md) command does.
@@ -994,8 +1041,8 @@ $ curl -s -X POST -H "Authorization: Bearer $DC_TOKEN" \
 The server stores specifications as files `<name>.dc` in the directory
 [`data.collector.specifications.directory`](configuration.md#stored-specifications-and-topic-content-datacollector)
 names, which an operator can read, mount, copy and version. A name is an ASCII letter or digit, then letters, digits,
-`.`, `_` and `-`, at most 100 characters, not ending in `.`, and none of `validate`, `dry-run`, `draft`, `format` and
-`probe`. Any text is stored, including an unfinished draft: storing validates nothing and starts nothing.
+`.`, `_` and `-`, at most 100 characters, not ending in `.`, and none of `validate`, `dry-run`, `draft`, `format`,
+`outline` and `probe`. Any text is stored, including an unfinished draft: storing validates nothing and starts nothing.
 
 | Request | Responses |
 |---|---|

@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { tokenStore } from '@/auth/token-store'
 import { sessionStore } from '@/lib/session-store'
-import { json, serve } from '@/test-support'
+import { json, outlineAnswer, PAGED, serve } from '@/test-support'
 import { ProposalCards } from './ProposalCards'
 import { uiWorkbenchBridge } from './ui-workbench-bridge'
 
@@ -46,6 +46,7 @@ describe('a fetch of one answer the assistant proposed', () => {
 
   it('sends nothing until the operator clicks, then fetches for the text in the editor and keeps the sample', async () => {
     const sent = serve({
+      'POST /specifications/outline': json(outlineAnswer({ functions: [PAGED] })),
       'POST /specifications/probe': json({
         function: 'orders',
         request: { method: 'GET', url: 'https://api.example.com/orders?page=2', headers: {} },
@@ -71,15 +72,17 @@ describe('a fetch of one answer the assistant proposed', () => {
     expect(screen.getByText(/to its source, once\. Nothing is stored\./)).toHaveTextContent(
       'The assistant can then read the response, and what it reads is sent to the model vendor.',
     )
-    expect(sent).toHaveLength(0)
+    const button = screen.getByRole('button', { name: 'Fetch one response of orders' })
+    await waitFor(() => expect(button).toBeEnabled())
+    const probes = () => sent.filter((request) => request.path === '/specifications/probe')
+    expect(probes()).toHaveLength(0)
 
-    await user.click(screen.getByRole('button', { name: 'Fetch one response of orders' }))
+    await user.click(button)
 
     const probe = await waitFor(() => {
-      expect(sent).toHaveLength(1)
-      return sent[0]!
+      expect(probes()).toHaveLength(1)
+      return probes()[0]!
     })
-    expect(probe.path).toBe('/specifications/probe')
     expect(probe.search.get('function')).toBe('orders')
     expect(JSON.parse(probe.body)).toEqual({ specification: TEXT, arguments: { page: 2 } })
     expect(await screen.findByRole('status')).toHaveTextContent('Fetched: 200 from https://api.example.com/orders?page=2')
@@ -87,15 +90,18 @@ describe('a fetch of one answer the assistant proposed', () => {
     expect(sessionStore.getEditorDraft().savedAnswers[0]).toMatchObject({ status: 200, body: '{"orders":[]}' })
   })
 
-  it('says so when the request is not a read', () => {
+  it('says so when the request is not a read, before it can be sent', async () => {
+    serve({ 'POST /specifications/outline': json(outlineAnswer({ functions: [{ id: 'orders', kind: 'post' }] })) })
     sessionStore.setEditorDraft({ text: TEXT.replace('feed orders "/orders?page=${page}" {\n    start page = 1', 'post orders "/orders" {') })
     render(<ProposalCards proposals={[PROPOSAL]} />)
 
-    expect(screen.getByText(/Sends the post request of/)).toHaveTextContent('A post may change something at the source.')
+    expect(screen.getByRole('button', { name: 'Fetch one response of orders' })).toBeDisabled()
+    expect(await screen.findByText(/Sends the post request of/)).toHaveTextContent('A post may change something at the source.')
   })
 
   it('says why there is no sample, and can be tried again', async () => {
     serve({
+      'POST /specifications/outline': json(outlineAnswer({ functions: [PAGED] })),
       'POST /specifications/probe': json({
         function: 'orders',
         request: null,
@@ -107,7 +113,9 @@ describe('a fetch of one answer the assistant proposed', () => {
     const user = userEvent.setup()
     render(<ProposalCards proposals={[PROPOSAL]} />)
 
-    await user.click(screen.getByRole('button', { name: 'Fetch one response of orders' }))
+    const button = screen.getByRole('button', { name: 'Fetch one response of orders' })
+    await waitFor(() => expect(button).toBeEnabled())
+    await user.click(button)
 
     expect(await screen.findByRole('status')).toHaveTextContent('the host resolves to a private address')
     expect(screen.getByRole('button', { name: 'Fetch one response of orders' })).toBeEnabled()

@@ -63,7 +63,7 @@ public class AdmissionController implements Controller {
     @Override
     public void handleRequest(HttpServerExchange exchange) {
         boolean post = "POST".equals(exchange.getRequestMethod().toString().toUpperCase(Locale.ROOT));
-        List<String> path = RequestPaths.below(exchange);
+        List<String> path = RequestPaths.below(exchange).orElse(null);
         if (path != null && path.isEmpty() && post) {
             // the wait for a permit never holds one of the server's own threads
             SpecificationBody.receive(exchange, MAX_BODY_BYTES, (received, body) -> received.dispatch(service.waits(),

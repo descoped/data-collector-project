@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { tokenStore } from '@/auth/token-store'
 import { sessionStore } from '@/lib/session-store'
-import { json, renderWithQuery, serve } from '@/test-support'
+import { json, outlineAnswer, PAGED, renderWithQuery, serve } from '@/test-support'
 import { SpecificationsPage } from './SpecificationsPage'
 
 const navigate = vi.fn()
@@ -70,6 +70,18 @@ describe('the stored specifications', () => {
 
   it('reads one as a document and opens it in the workbench as the text the server holds', async () => {
     serve({
+      'POST /specifications/outline': json(
+        outlineAnswer({
+          id: 'AcmeOrders',
+          name: 'The orders of the Acme API',
+          topic: 'acme-orders',
+          parameters: [
+            { name: 'since', default: '2026-01-01' },
+            { name: 'token', type: 'secret', default: "secret 'acme.token'" },
+          ],
+          functions: [PAGED],
+        }),
+      ),
       'GET /specifications': ({ url }) =>
         url.pathname === '/specifications'
           ? json({ specifications: [ENTRY, { ...ENTRY, name: 'acme-site' }] })

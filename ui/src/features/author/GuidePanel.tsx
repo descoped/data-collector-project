@@ -4,7 +4,7 @@ import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
 import { cn } from '@/lib/cn'
 import type { GuideState } from '@/lib/session-store'
-import type { ParsedSpecification } from '@/lib/spec-parser'
+import type { SpecificationOutline } from '@/lib/outline'
 import { GUIDES, WAYS, type Form, type GuideField, type GuideStep } from './ways'
 
 function shown(field: GuideField, form: Form): boolean {
@@ -200,7 +200,7 @@ const KIND_WORDS: Record<string, string> = {
 }
 
 /** What a text holds, for a text with no guided steps: its functions and what it asks of whoever runs it. */
-export function Outline({ parsed, onJump }: { parsed: ParsedSpecification; onJump: (line: number) => void }) {
+export function Outline({ parsed, onJump }: { parsed: SpecificationOutline; onJump: (line: number) => void }) {
   return (
     <div className="flex flex-col gap-5 px-4 py-4">
       <div>
@@ -256,7 +256,7 @@ export function Outline({ parsed, onJump }: { parsed: ParsedSpecification; onJum
                   className="flex w-full items-baseline gap-2 rounded-sm px-1 py-1 text-left hover:bg-surface"
                 >
                   <span className="font-mono text-[0.8125rem] text-ink">{parameter.name}</span>
-                  <span className="min-w-0 truncate font-mono text-xs text-ink-faint">{parameter.defaultValue}</span>
+                  <span className="min-w-0 truncate font-mono text-xs text-ink-faint">{parameter.written}</span>
                 </button>
               </li>
             ))}

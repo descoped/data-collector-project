@@ -3,7 +3,8 @@ import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { tokenStore } from '@/auth/token-store'
 import { ACME_GALLERY } from '@/generated/acme-gallery'
-import { parseSpecification } from '@/lib/spec-parser'
+import { outlineOf } from '@/lib/outline'
+import { outlineAnswer, PAGED } from '@/test-support'
 import { DryRunPanel } from './DryRunPanel'
 
 vi.mock('@tanstack/react-router', () => ({
@@ -49,7 +50,14 @@ describe('DryRunPanel (FR-11, FR-12, FR-13, FR-47)', () => {
     const { rerender } = render(
       <DryRunPanel
         text={journeyEntry.text}
-        parsed={parseSpecification(journeyEntry.text)}
+        parsed={outlineOf(
+          outlineAnswer({
+            functions: [
+              { id: 'export', kind: 'journey' },
+              { id: 'orders', kind: 'get', parameters: ['file'] },
+            ],
+          }),
+        )}
         savedAnswers={journeyEntry.savedAnswers}
         defaultFunction="export"
       />,
@@ -66,7 +74,7 @@ describe('DryRunPanel (FR-11, FR-12, FR-13, FR-47)', () => {
     rerender(
       <DryRunPanel
         text={connectorSpec}
-        parsed={parseSpecification(connectorSpec)}
+        parsed={outlineOf(outlineAnswer({ functions: [{ id: 'docs', kind: 'connector', connector: 'sharepoint' }] }))}
         savedAnswers={[]}
       />,
     )
@@ -78,7 +86,7 @@ describe('DryRunPanel (FR-11, FR-12, FR-13, FR-47)', () => {
     rerender(
       <DryRunPanel
         text={procSpec}
-        parsed={parseSpecification(procSpec)}
+        parsed={outlineOf(outlineAnswer({ functions: [{ id: 'run', kind: 'get', process: true }] }))}
         savedAnswers={[]}
       />,
     )
@@ -87,11 +95,15 @@ describe('DryRunPanel (FR-11, FR-12, FR-13, FR-47)', () => {
 
     // 4. Feed whose start is a request without paging value
     const reqStartFeed =
-      'specification F "F" {\n  uses api 1, jq 1\n  topic "f"\n  source "https://api.example.com"\n  feed items "/items?c=${cursor}" {\n    start cursor = request "/c"\n    items jq \'.[]\' key jq \'.id\' {\n      store item\n    }\n  }\n}\n'
+      'specification F "F" {\n  uses api 1, jq 1\n  topic "f"\n  source "https://api.example.com"\n  feed items "/items?c=${cursor}" {\n    start cursor = get "/c" jq \'.c\'\n    items jq \'.[]\' key jq \'.id\' {\n      store item\n    }\n  }\n}\n'
     rerender(
       <DryRunPanel
         text={reqStartFeed}
-        parsed={parseSpecification(reqStartFeed)}
+        parsed={outlineOf(
+          outlineAnswer({
+            functions: [{ id: 'items', kind: 'feed', paging: { name: 'cursor', type: 'request', default: null } }],
+          }),
+        )}
         savedAnswers={[]}
       />,
     )
@@ -163,7 +175,7 @@ describe('DryRunPanel (FR-11, FR-12, FR-13, FR-47)', () => {
     const { container } = render(
       <DryRunPanel
         text={ordersEntry.text}
-        parsed={parseSpecification(ordersEntry.text)}
+        parsed={outlineOf(outlineAnswer({ functions: [PAGED] }))}
         savedAnswers={ordersEntry.savedAnswers}
         defaultFunction={ordersEntry.defaultFunction}
       />,
@@ -203,7 +215,7 @@ describe('DryRunPanel (FR-11, FR-12, FR-13, FR-47)', () => {
     render(
       <DryRunPanel
         text={ordersEntry.text}
-        parsed={parseSpecification(ordersEntry.text)}
+        parsed={outlineOf(outlineAnswer({ functions: [PAGED] }))}
         savedAnswers={ordersEntry.savedAnswers}
         defaultFunction={ordersEntry.defaultFunction}
       />,

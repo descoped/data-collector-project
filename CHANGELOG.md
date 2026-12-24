@@ -177,6 +177,9 @@ A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2
 **An API for an operator's screen** ([REST API])
 
 - `POST /specifications/format` returns a specification in the formatter's layout, or the errors that prevent it.
+- `POST /specifications/outline` returns what a specification declares, also while it is still being written: its id,
+  topic, features, parameters with their defaults, and functions with their parameters, paging value and line. The
+  operator UI reads a specification only through it.
 - `POST /specifications/probe?function=<id>` sends the single request of a request function, or of a feed's first page,
   to its source and returns the source's response: the request as sent, the status, the headers and at most 1 MiB of
   the body. The request is sent as a task sends it (the bound secrets and credentials, the function's login, the host
@@ -587,7 +590,8 @@ A 2.x specification does not run on 4.0.0, and 4.0.0 does not read topics that 2
   The model vendor's keys stay in the sidecar, every request to it is authenticated with the server's token, and it
   sends nothing to a source on its own: a task and a fetch of one response are proposals that the operator confirms.
   dc's host limiter admits each call to the model vendor, within the caps and the token budget that the operator
-  declares.
+  declares. A program in the sidecar lists the arrays, keys, times and next page fields of a JSON response, so the model
+  can write the queries without the values, and the card of a proposed specification shows what its dry run gave.
 
 - A plug-in for Claude Code, `dc`, with a marketplace in this repository (`.claude-plugin/marketplace.json`,
   `claude-plugin/dc`): the skills `dc:start` (dc and its browser in Docker with compose, beside the Acme stand-in or with

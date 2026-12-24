@@ -164,7 +164,7 @@ class ProbeTest {
     // the answer a retry while would wait out is given as it is: one request, not sent again
     @Test
     @Timeout(120)
-    void thatARetryWhileIsNotFollowed() throws Exception {
+    void thatARetryWhileIsNotFollowed() {
         try (EngineCase engineCase = EngineCase.of()) {
             engineCase.source().script(_ -> Answer.json(202, "{\"state\": \"pending\"}"));
 
@@ -179,10 +179,10 @@ class ProbeTest {
     // the start's request is sent first, as a run sends it, and its value is the page's
     @Test
     @Timeout(120)
-    void thatAStartThatIsARequestIsSent() throws Exception {
+    void thatAStartThatIsARequestIsSent() {
         try (EngineCase engineCase = EngineCase.of()) {
-            engineCase.source().script(request -> request.path().equals("/cursor")
-                    ? Answer.json("{\"first\": \"c-1\"}") : Answer.json(LIST));
+            engineCase.source().script(request -> Answer.json(request.path().equals("/cursor")
+                    ? "{\"first\": \"c-1\"}" : LIST));
 
             Probed probed = engineCase.probe(STARTED, "page");
 
@@ -199,8 +199,8 @@ class ProbeTest {
     void thatTheLoginRunsAndNoSecretIsShown() throws Exception {
         try (EngineCase engineCase = EngineCase.of()) {
             engineCase.settings().secrets(directory, Map.of("k", SECRET)).bindOrigins("k", "https://source.test");
-            engineCase.source().script(request -> request.path().equals("/token")
-                    ? Answer.json("{\"access_token\": \"tok-1\"}") : Answer.json("{\"items\": [{\"id\": \"1\"}]}"));
+            engineCase.source().script(request -> Answer.json(request.path().equals("/token")
+                    ? "{\"access_token\": \"tok-1\"}" : "{\"items\": [{\"id\": \"1\"}]}"));
 
             Probed probed = engineCase.probe(LOGIN, "page");
 
@@ -278,7 +278,7 @@ class ProbeTest {
     // a cause that dc did not write is told by its class: a message of the JDK may hold a value of the request
     @Test
     @Timeout(120)
-    void thatACauseOfTheJdkIsToldByItsClass() throws Exception {
+    void thatACauseOfTheJdkIsToldByItsClass() {
         try (EngineCase engineCase = EngineCase.of()) {
             engineCase.source().script(_ -> Answer.noAnswer());
 
@@ -293,7 +293,7 @@ class ProbeTest {
     // what a probe cannot do is refused before anything is built or sent
     @Test
     @Timeout(120)
-    void thatWhatCannotBeProbedIsRefused() throws Exception {
+    void thatWhatCannotBeProbedIsRefused() {
         try (EngineCase engineCase = EngineCase.of()) {
             engineCase.source().script(_ -> Answer.json("{}"));
 
@@ -314,10 +314,10 @@ class ProbeTest {
                     }
                     """, "site", Map.of(), "is a crawl");
             // a text the check refuses: the name of a parameter that is the key of an item
-            assertThrows(PlanException.class, () -> engineCase.probe(
-                    PAGES.replace("parameter size = 2", "parameter size = 2\n  parameter key = \"k\""), "page"));
-            assertThrows(IllegalArgumentException.class,
-                    () -> engineCase.probe(PAGES, "page", Map.of(), Duration.ZERO));
+            String refused = PAGES.replace("parameter size = 2", "parameter size = 2\n  parameter key = \"k\"");
+            assertThrows(PlanException.class, () -> engineCase.probe(refused, "page"));
+            Map<String, ?> none = Map.of();
+            assertThrows(IllegalArgumentException.class, () -> engineCase.probe(PAGES, "page", none, Duration.ZERO));
             assertEquals(List.of(), engineCase.source().lines());
         }
     }

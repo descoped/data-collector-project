@@ -6,7 +6,7 @@ import { storedSpecificationsQueryOptions } from '@/api/queries'
 import { Chip, Page, Section } from '@/components/shared'
 import { ACME_GALLERY, type AcmeGalleryEntry } from '@/generated/acme-gallery'
 import { sessionStore } from '@/lib/session-store'
-import { parseSpecification } from '@/lib/spec-parser'
+import { useOutline } from '@/lib/outline'
 import { startForm, WAYS, writeText, type Way } from './ways'
 
 function useDraft() {
@@ -48,7 +48,8 @@ export function AuthorHome() {
   const draft = useDraft()
   const stored = useQuery({ ...storedSpecificationsQueryOptions(), retry: false })
   const fileRef = React.useRef<HTMLInputElement | null>(null)
-  const open = draft.text.trim() ? parseSpecification(draft.text) : null
+  const outline = useOutline(draft.text)
+  const open = draft.text.trim() ? outline : null
 
   const choose = (way: Way) => {
     if (way.id === 'document') {

@@ -179,7 +179,7 @@ class StoredSpecificationEndpointTest {
             for (String method : List.of("PUT", "GET", "DELETE")) {
                 HttpResponse<String> response = send(method, "/specifications/" + name,
                         "PUT".equals(method) ? "text" : null);
-                assertTrue(response.statusCode() == 400, method + " " + name + " " + response.statusCode());
+                assertEquals(400, response.statusCode(), method + " " + name);
                 assertFalse(response.body().contains("not a stored specification"));
             }
         }

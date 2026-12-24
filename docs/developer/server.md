@@ -390,6 +390,10 @@ and the secret headers to mask. The Java API of the dry run is in
 [Embedding dc](embedding.md#a-dry-run-of-one-page), and the endpoints' fields in
 [The REST API](../user/rest-api.md).
 
+`POST /specifications/outline` answers from the syntax tree of the parser (`SpecificationOutline`), not from the model,
+so a text that is still being written, which has no model, has an outline of what could be read. The operator UI reads
+a specification only through it and has no reader of the language of its own.
+
 ### The language and the limits
 
 `LanguageController` serves `GET /language` and `GET /language/<feature>/<version>` from

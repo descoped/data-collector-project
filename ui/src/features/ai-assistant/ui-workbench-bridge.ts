@@ -3,7 +3,7 @@ import { DcApiError } from '@/api/types'
 import type { DryRunResult, TaskSettingsParams } from '@/api/types'
 import { ACME_GALLERY } from '@/generated/acme-gallery'
 import { sessionStore } from '@/lib/session-store'
-import { parseSpecification } from '@/lib/spec-parser'
+import { outlineIfRead } from '@/lib/outline'
 import { aiStore } from './ai-store'
 
 /**
@@ -204,7 +204,7 @@ class UiWorkbenchBridge {
         case 'ui_read_state': {
           const route = this.getRouteFn?.() ?? { pathname: '/unknown', search: {} }
           const draft = sessionStore.getEditorDraft()
-          const parsed = parseSpecification(draft.text)
+          const parsed = await outlineIfRead(draft.text)
           const aiState = aiStore.getState()
           const selection = this.editorCtrl?.getSelectionInfo() ?? null
           const activeTab = this.editorCtrl?.getActiveTab() ?? null
@@ -297,7 +297,7 @@ class UiWorkbenchBridge {
           } else {
             sessionStore.setEditorDraft({ text: specification, ...(label ? { label } : {}) })
           }
-          const parsed = parseSpecification(specification)
+          const parsed = await outlineIfRead(specification)
           return {
             ok: true,
             summary: `Updated the specification (${parsed.specificationId ?? label ?? 'specification'})`,
@@ -450,6 +450,9 @@ class UiWorkbenchBridge {
           const params = parseJsonStringRecord(strArg(input, 'parameters_json'))
           const shouldRun = input['run'] !== false
 
+          // the panel takes only the functions it knows, so it is given the outline of the text as it now is
+          await outlineIfRead(sessionStore.getEditorDraft().text)
+          await new Promise((resolve) => window.setTimeout(resolve, 0))
           const outcome = await dryRun.configureAndRun({
             functionName: strArg(input, 'function_name'),
             savedAnswerId: strArg(input, 'saved_answer_id'),
@@ -503,7 +506,7 @@ class UiWorkbenchBridge {
           sessionStore.setEditorDraft({ settings: nextSettings })
           startCtrl?.configure(nextSettings)
 
-          const parsed = parseSpecification(current.text)
+          const parsed = await outlineIfRead(current.text)
           const summaryBits = [
             limit !== undefined ? `test run limit=${limit}` : 'full collection',
             readAhead !== undefined ? `read-ahead=${readAhead}` : null,

@@ -28,7 +28,7 @@ import { aiStore } from './ai-store'
 import { SpecDiffDialog } from './SpecDiffDialog'
 import { uiWorkbenchBridge } from './ui-workbench-bridge'
 import { fetchSample } from '@/features/author/fetch-sample'
-import { parseSpecification } from '@/lib/spec-parser'
+import { useOutlineOf } from '@/lib/outline'
 
 /** What a dry run made of the proposed text, so the operator sees which functions were tried and which were not. */
 function TriedFunctions({ tried }: { tried: readonly AiTriedFunction[] }) {
@@ -323,10 +323,10 @@ function ActionProposalCard({ proposal }: { proposal: AiUiActionProposal }) {
   const isConfirmStart = payload.action === 'confirm_start_task'
   const isFetch = payload.action === 'confirm_fetch_sample'
   const sends = isConfirmStart || isFetch
-  // the kind of the function a fetch would send, read from the text in the editor when the card is drawn
-  const fetchKind = isFetch
-    ? parseSpecification(sessionStore.getEditorDraft().text).functions.find((fn) => fn.id === payload.target)?.kind
-    : undefined
+  // the kind of the function a fetch would send, from the text in the editor when the card is drawn; the operator
+  // cannot send it before the card can say whether it writes
+  const outline = useOutlineOf(isFetch ? sessionStore.getEditorDraft().text : '')
+  const fetchKind = outline?.functions.find((fn) => fn.id === payload.target)?.kind
   const fetchWrites = fetchKind === 'post' || fetchKind === 'put' || fetchKind === 'delete'
 
   return (
@@ -344,7 +344,7 @@ function ActionProposalCard({ proposal }: { proposal: AiUiActionProposal }) {
         type="button"
         variant={sends ? 'default' : 'outline'}
         size="sm"
-        disabled={starting || started}
+        disabled={starting || started || outline === null}
         onClick={() => void handleAction()}
       >
         {isConfirmStart ? <Play className="h-3.5 w-3.5" aria-hidden="true" /> : null}

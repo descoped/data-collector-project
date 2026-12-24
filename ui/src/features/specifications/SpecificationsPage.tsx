@@ -10,7 +10,7 @@ import { Button } from '@/components/ui/button'
 import { SpecEditor } from '@/features/editor/SpecEditor'
 import { cn } from '@/lib/cn'
 import { sessionStore } from '@/lib/session-store'
-import { parseSpecification, type ParsedSpecification } from '@/lib/spec-parser'
+import { useOutline, type SpecificationOutline } from '@/lib/outline'
 
 function bytes(count: number): string {
   if (count < 1024) return `${count} B`
@@ -22,7 +22,7 @@ function when(instant: string): string {
   return Number.isNaN(date.getTime()) ? '' : date.toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })
 }
 
-function ways(parsed: ParsedSpecification): string[] {
+function ways(parsed: SpecificationOutline): string[] {
   const found: string[] = []
   if (parsed.hasConnector) found.push('connector')
   if (parsed.hasJourney) found.push('journey')
@@ -71,6 +71,7 @@ function Document({ name }: { name: string }) {
   const navigate = useNavigate()
   const queryClient = useQueryClient()
   const query = useQuery(storedSpecificationQueryOptions(name))
+  const parsed = useOutline(query.data?.text ?? '')
   const [confirming, setConfirming] = React.useState(false)
   const [problem, setProblem] = React.useState<string | null>(null)
 
@@ -88,7 +89,6 @@ function Document({ name }: { name: string }) {
   }
 
   const spec = query.data
-  const parsed = parseSpecification(spec.text)
   const open = (to: '/author') => {
     openInWorkbench(spec)
     void navigate({ to })
@@ -215,7 +215,7 @@ function Document({ name }: { name: string }) {
                   {parsed.parameters.map((parameter) => (
                     <li key={parameter.name} className="flex gap-2 font-mono text-[0.8125rem]">
                       <span>{parameter.name}</span>
-                      <span className="min-w-0 truncate text-ink-faint">{parameter.defaultValue}</span>
+                      <span className="min-w-0 truncate text-ink-faint">{parameter.written}</span>
                     </li>
                   ))}
                 </ul>

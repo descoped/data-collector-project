@@ -35,7 +35,7 @@ public final class StoredSpecifications {
     private static final String SUFFIX = ".dc";
     private static final Pattern NAME = Pattern.compile("[A-Za-z0-9][A-Za-z0-9._-]{0,99}");
     // the names that are endpoints below /specifications
-    private static final Set<String> RESERVED = Set.of("validate", "dry-run", "draft", "format", "probe");
+    private static final Set<String> RESERVED = Set.of("validate", "dry-run", "draft", "format", "outline", "probe");
 
     private final Path directory;
     // one writer at a time, so that what a precondition was checked against is what is replaced

@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { tokenStore } from '@/auth/token-store'
 import { sessionStore } from '@/lib/session-store'
-import { json, renderWithQuery, serve } from '@/test-support'
+import { json, outlineAnswer, PAGED, renderWithQuery, serve } from '@/test-support'
 import { Workbench } from './Workbench'
 import { startForm, writeText } from './ways'
 
@@ -36,7 +36,8 @@ describe('the workbench', () => {
   })
 
   it('writes the text from the steps, and leaves the steps once the text is changed by hand', async () => {
-    serve({ 'POST /specifications/validate': json({ valid: true, diagnostics: [] }) })
+    serve({ 'POST /specifications/validate': json({ valid: true, diagnostics: [] }),
+      'POST /specifications/outline': json(outlineAnswer({ id: 'AcmeOrders', functions: [PAGED] })) })
     guided()
     const user = userEvent.setup()
     renderWithQuery(<Workbench forcePlainEditor validationDebounceMs={5} />)
@@ -58,6 +59,7 @@ describe('the workbench', () => {
   it('fetches one answer of the source and fills the queries from what is chosen in it', async () => {
     const sent = serve({
       'POST /specifications/validate': json({ valid: true, diagnostics: [] }),
+      'POST /specifications/outline': json(outlineAnswer({ id: 'AcmeOrders', functions: [PAGED] })),
       'POST /specifications/probe': json({
         function: 'orders',
         request: { method: 'GET', url: 'https://api.example.com/orders?page=1', headers: {} },
@@ -108,6 +110,7 @@ describe('the workbench', () => {
   it('sends the parameters of the Run tab with the fetch, and only the arguments the function takes', async () => {
     const sent = serve({
       'POST /specifications/validate': json({ valid: true, diagnostics: [] }),
+      'POST /specifications/outline': json(outlineAnswer({ id: 'AcmeOrders', functions: [PAGED] })),
       'POST /specifications/probe': json({ function: 'orders', request: null, response: null, failure: 'no', diagnostics: [] }),
     })
     guided()
@@ -130,7 +133,8 @@ describe('the workbench', () => {
   })
 
   it('offers no fetch of one answer for a crawl, and says how to see what it collects', async () => {
-    serve({ 'POST /specifications/validate': json({ valid: true, diagnostics: [] }) })
+    serve({ 'POST /specifications/validate': json({ valid: true, diagnostics: [] }),
+      'POST /specifications/outline': json(outlineAnswer({ id: 'AcmeOrders', functions: [{ id: 'site', kind: 'crawl' }] })) })
     const form = { ...startForm('site'), id: 'AcmeSite', name: 'site' }
     sessionStore.loadIntoEditor({
       text: writeText('site', form),
@@ -148,6 +152,7 @@ describe('the workbench', () => {
   it('says why there is no sample when the source cannot be asked', async () => {
     serve({
       'POST /specifications/validate': json({ valid: true, diagnostics: [] }),
+      'POST /specifications/outline': json(outlineAnswer({ id: 'AcmeOrders', functions: [PAGED] })),
       'POST /specifications/probe': json({
         function: 'orders',
         request: null,
@@ -169,6 +174,7 @@ describe('the workbench', () => {
     let stored = ''
     const sent = serve({
       'POST /specifications/validate': json({ valid: true, diagnostics: [] }),
+      'POST /specifications/outline': json(outlineAnswer({ id: 'AcmeOrders', functions: [PAGED] })),
       'PUT /specifications': ({ url, body, headers }) => {
         const match = headers.get('If-Match')
         if (match && match !== '"etag-1"') return json({ message: 'the stored text is another' }, 412)
@@ -207,6 +213,7 @@ describe('the workbench', () => {
   it('says when the name is in use, and replaces the text there only when asked', async () => {
     const sent = serve({
       'POST /specifications/validate': json({ valid: true, diagnostics: [] }),
+      'POST /specifications/outline': json(outlineAnswer({ id: 'AcmeOrders', functions: [PAGED] })),
       'PUT /specifications': ({ headers }) =>
         headers.get('If-None-Match')
           ? json({ message: 'the name is in use' }, 412)
@@ -242,6 +249,7 @@ describe('the workbench', () => {
         },
         400,
       ),
+      'POST /specifications/outline': json(outlineAnswer({ id: 'Odd', functions: [{ id: 'list', kind: 'get' }] })),
     })
     sessionStore.loadIntoEditor({ text: 'specification Odd "odd" {\n  uses api 1\n  topic "odd"\n  get list "/x" {\n  }\n}\n' })
     renderWithQuery(<Workbench forcePlainEditor validationDebounceMs={5} />)
@@ -249,7 +257,7 @@ describe('the workbench', () => {
     expect(await screen.findByText("the text uses 'jq' and does not name it")).toBeInTheDocument()
     expect(screen.getByText('1 error')).toBeInTheDocument()
     const outline = screen.getByRole('complementary', { name: 'Outline' })
-    expect(within(outline).getByText('Odd')).toBeInTheDocument()
+    expect(await within(outline).findByText('Odd')).toBeInTheDocument()
     expect(within(outline).getByText('list')).toBeInTheDocument()
   })
 })

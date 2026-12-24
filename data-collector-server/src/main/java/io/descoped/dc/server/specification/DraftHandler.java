@@ -28,7 +28,9 @@ final class DraftHandler {
     private static final Logger LOG = LoggerFactory.getLogger(DraftHandler.class);
     // the name the reader and the diagnostics give the document
     private static final String DOCUMENT = "document";
-    private static final Set<String> PARAMETERS = Set.of("reader", "service", "resource", "id", "topic");
+    private static final String READER = "reader";
+    private static final String RESOURCE = "resource";
+    private static final Set<String> PARAMETERS = Set.of(READER, "service", RESOURCE, "id", "topic");
     private static final String FAILED = "The draft failed: ";
 
     private final int maxBodyBytes;
@@ -58,7 +60,7 @@ final class DraftHandler {
                 refused(exchange, "The query parameters of a draft are reader, service, resource, id and topic");
                 return;
             }
-            if (!"resource".equals(parameter.getKey()) && parameter.getValue().size() != 1) {
+            if (!RESOURCE.equals(parameter.getKey()) && parameter.getValue().size() != 1) {
                 refused(exchange, "Give the query parameter '" + parameter.getKey() + "' once");
                 return;
             }
@@ -73,9 +75,9 @@ final class DraftHandler {
             refused(exchange, "topic is blank");
             return;
         }
-        List<String> resources = query.containsKey("resource") ? List.copyOf(query.get("resource")) : List.of();
+        List<String> resources = query.containsKey(RESOURCE) ? List.copyOf(query.get(RESOURCE)) : List.of();
         SpecificationBody.receiveBytes(exchange, maxBodyBytes, (received, body) -> draft(received, body,
-                one(query, "reader"), one(query, "service"), resources, id, topic));
+                one(query, READER), one(query, "service"), resources, id, topic));
     }
 
     private void draft(HttpServerExchange exchange, byte[] body, String named, String service, List<String> resources,
@@ -85,15 +87,12 @@ final class DraftHandler {
             if (reader == null) {
                 return;
             }
-            ApiDocument document;
-            try {
-                document = new ApiDocument(DOCUMENT, body, service);
-            } catch (IllegalArgumentException e) {
-                refused(exchange, e.getMessage());
+            ApiDocument document = document(exchange, body, service);
+            if (document == null) {
                 return;
             }
             ObjectNode answer = JsonAnswers.object();
-            answer.put("reader", reader.name());
+            answer.put(READER, reader.name());
             if (resources.isEmpty()) {
                 ArrayNode found = answer.putArray("resources");
                 reader.resources(document).forEach(found::add);
@@ -115,6 +114,16 @@ final class DraftHandler {
             refused(exchange, e.getMessage());
         } catch (RuntimeException | ServiceConfigurationError e) {
             failed(exchange, e);
+        }
+    }
+
+    // the document, or null when the answer says what is wrong with the service given for it
+    private static ApiDocument document(HttpServerExchange exchange, byte[] body, String service) {
+        try {
+            return new ApiDocument(DOCUMENT, body, service);
+        } catch (IllegalArgumentException e) {
+            refused(exchange, e.getMessage());
+            return null;
         }
     }
 

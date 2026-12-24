@@ -4,7 +4,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { tokenStore } from '@/auth/token-store'
 import { ACME_GALLERY } from '@/generated/acme-gallery'
 import { sessionStore } from '@/lib/session-store'
-import { parseSpecification } from '@/lib/spec-parser'
+import { outlineOf } from '@/lib/outline'
+import { outlineAnswer, PAGED } from '@/test-support'
 import { StartTaskPanel } from './StartTaskPanel'
 
 vi.mock('@tanstack/react-router', () => ({
@@ -38,6 +39,18 @@ function jsonResponse(body: unknown, status = 200): Response {
 const slowSpec = ACME_GALLERY.find((e) => e.id === 'acme-slow')!.text
 const recrawlSpec = ACME_GALLERY.find((e) => e.id === 'acme-site-recrawl')!.text
 
+const slowOutline = outlineOf(
+  outlineAnswer({
+    id: 'AcmeOrdersFrom',
+    topic: 'acme-orders-from',
+    parameters: [{ name: 'first', type: 'integer', default: 1 }],
+    functions: [PAGED],
+  }),
+)
+const recrawlOutline = outlineOf(
+  outlineAnswer({ parameters: [{ name: 'run', default: '2' }], functions: [{ id: 'site', kind: 'crawl' }] }),
+)
+
 describe('StartTaskPanel (FR-08, FR-09, FR-10, FR-26, FR-27)', () => {
   beforeEach(() => {
     vi.restoreAllMocks()
@@ -50,7 +63,7 @@ describe('StartTaskPanel (FR-08, FR-09, FR-10, FR-26, FR-27)', () => {
     const { rerender } = render(
       <StartTaskPanel
         text={slowSpec}
-        parsed={parseSpecification(slowSpec)}
+        parsed={slowOutline}
         resumeNotice="This run resumes where the last one ended"
       />,
     )
@@ -62,7 +75,7 @@ describe('StartTaskPanel (FR-08, FR-09, FR-10, FR-26, FR-27)', () => {
     expect(screen.queryByLabelText(/Compare with earlier crawl/i)).not.toBeInTheDocument()
 
     rerender(
-      <StartTaskPanel text={recrawlSpec} parsed={parseSpecification(recrawlSpec)} />,
+      <StartTaskPanel text={recrawlSpec} parsed={recrawlOutline} />,
     )
     expect(screen.getByLabelText('run')).toHaveValue('2')
     expect(screen.getByText('Web crawl')).toBeInTheDocument()
@@ -71,7 +84,7 @@ describe('StartTaskPanel (FR-08, FR-09, FR-10, FR-26, FR-27)', () => {
 
   it('switches cleanly between Full collection and Test run (limit) modes with presets', async () => {
     const user = userEvent.setup()
-    render(<StartTaskPanel text={slowSpec} parsed={parseSpecification(slowSpec)} />)
+    render(<StartTaskPanel text={slowSpec} parsed={slowOutline} />)
 
     const fullBtn = screen.getByRole('button', { name: 'Full collection' })
     const testBtn = screen.getByRole('button', { name: 'Test run (limit)' })
@@ -99,7 +112,7 @@ describe('StartTaskPanel (FR-08, FR-09, FR-10, FR-26, FR-27)', () => {
     const fetchSpy = vi.spyOn(globalThis, 'fetch')
     const user = userEvent.setup()
 
-    render(<StartTaskPanel text={slowSpec} parsed={parseSpecification(slowSpec)} />)
+    render(<StartTaskPanel text={slowSpec} parsed={slowOutline} />)
 
     await user.type(screen.getByLabelText(/Limit/i), '0')
     await user.click(screen.getByRole('button', { name: /Start task/i }))
@@ -145,7 +158,7 @@ describe('StartTaskPanel (FR-08, FR-09, FR-10, FR-26, FR-27)', () => {
     render(
       <StartTaskPanel
         text={slowSpec}
-        parsed={parseSpecification(slowSpec)}
+        parsed={slowOutline}
         findTimeoutMs={500}
         findPollIntervalMs={10}
       />,
@@ -192,7 +205,7 @@ describe('StartTaskPanel (FR-08, FR-09, FR-10, FR-26, FR-27)', () => {
     const { unmount } = render(
       <StartTaskPanel
         text={slowSpec}
-        parsed={parseSpecification(slowSpec)}
+        parsed={slowOutline}
         findTimeoutMs={200}
         findPollIntervalMs={10}
       />,
@@ -214,7 +227,7 @@ describe('StartTaskPanel (FR-08, FR-09, FR-10, FR-26, FR-27)', () => {
     render(
       <StartTaskPanel
         text={slowSpec}
-        parsed={parseSpecification(slowSpec)}
+        parsed={slowOutline}
         findTimeoutMs={40}
         findPollIntervalMs={10}
       />,
@@ -257,7 +270,7 @@ describe('StartTaskPanel (FR-08, FR-09, FR-10, FR-26, FR-27)', () => {
     const { rerender } = render(
       <StartTaskPanel
         text={slowSpec}
-        parsed={parseSpecification(slowSpec)}
+        parsed={slowOutline}
         onDiagnosticsFromStart={onDiagnostics}
         onFocusProblems={onFocusProblems}
       />,
@@ -306,7 +319,7 @@ describe('StartTaskPanel (FR-08, FR-09, FR-10, FR-26, FR-27)', () => {
       return jsonResponse([])
     })
 
-    rerender(<StartTaskPanel text={slowSpec} parsed={parseSpecification(slowSpec)} />)
+    rerender(<StartTaskPanel text={slowSpec} parsed={slowOutline} />)
     await user.click(screen.getByRole('button', { name: /Start task/i }))
     expect(await screen.findByRole('alert')).toHaveTextContent(/16 MiB limit/i)
   })

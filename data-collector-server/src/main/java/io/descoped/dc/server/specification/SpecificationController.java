@@ -41,7 +41,8 @@ import java.util.Set;
  *     <li>{@code POST /specifications/probe?function=<id>} sends the one request of a function to its source, as a
  *     task of the server would, and gives what the source answered, with no step run and nothing stored
  *     ({@link Probe});</li>
- *     <li>{@code POST /specifications/format} prints a text in the one layout of the language;</li>
+ *     <li>{@code POST /specifications/format} prints a text in the one layout of the language, and
+ *     {@code POST /specifications/outline} gives what a text declares, also one still being written;</li>
  *     <li>{@code GET /specifications/draft} lists the API document readers, and {@code POST} drafts a
  *     specification from one ({@link SpecificationDrafting});</li>
  *     <li>{@code GET /specifications} lists the stored specifications, and {@code GET}, {@code PUT} and
@@ -60,7 +61,7 @@ public class SpecificationController implements Controller {
     private static final String SPECIFICATIONS = "/specifications";
     private static final String GET = "GET";
     private static final String POST = "POST";
-    private static final Set<String> POST_ONLY = Set.of("validate", "dry-run", "format", "probe");
+    private static final Set<String> POST_ONLY = Set.of("validate", "dry-run", "format", "outline", "probe");
     // the most a probe may take, its login and its wait at the host's gate included
     private static final Duration PROBE_WITHIN = Duration.ofSeconds(60);
     private static final String FUNCTION = "function";
@@ -112,7 +113,7 @@ public class SpecificationController implements Controller {
     @Override
     public void handleRequest(HttpServerExchange exchange) {
         String method = exchange.getRequestMethod().toString().toUpperCase(Locale.ROOT);
-        List<String> path = RequestPaths.below(exchange);
+        List<String> path = RequestPaths.below(exchange).orElse(null);
         if (path != null && path.isEmpty() && GET.equals(method)) {
             stored.list(exchange);
             return;
@@ -147,6 +148,8 @@ public class SpecificationController implements Controller {
             case "dry-run" -> SpecificationBody.receive(exchange, maxBodyBytes, this::dryRun);
             case "probe" -> SpecificationBody.receive(exchange, maxBodyBytes, this::probe);
             case "format" -> SpecificationBody.receive(exchange, maxBodyBytes, SpecificationController::format);
+            case "outline" -> SpecificationBody.receive(exchange, maxBodyBytes, (received, body) ->
+                    JsonAnswers.send(received, 200, SpecificationOutline.of(body)));
             case "draft" -> drafts.draft(exchange);
             default -> exchange.setStatusCode(400);
         }

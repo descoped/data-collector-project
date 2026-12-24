@@ -9,7 +9,6 @@ import io.descoped.dc.api.content.ContentStore;
 import io.descoped.dc.api.content.MetadataContent;
 import io.descoped.dc.api.content.StoredMessage;
 import io.descoped.dc.api.ids.TimeOrderedIds;
-import io.descoped.dc.api.model.Specification;
 import io.descoped.dc.core.executor.SpecificationCheck;
 import io.descoped.dc.core.executor.Worker;
 import io.descoped.dc.dsl.model.ReadResult;
@@ -100,7 +99,7 @@ public class TopicController implements Controller {
 
     @Override
     public void handleRequest(HttpServerExchange exchange) {
-        List<String> path = RequestPaths.below(exchange);
+        List<String> path = RequestPaths.below(exchange).orElse(null);
         if (!"GET".equalsIgnoreCase(exchange.getRequestMethod().toString()) || path == null) {
             exchange.setStatusCode(StatusCodes.BAD_REQUEST);
             return;
@@ -140,24 +139,27 @@ public class TopicController implements Controller {
         for (StoredSpecifications.Entry entry : specifications.list()) {
             try {
                 StoredSpecifications.Stored stored = specifications.read(entry.name()).orElse(null);
-                if (stored == null) {
-                    continue;
-                }
-                ReadResult read = SpecificationReader.read(entry.name(),
-                        new String(stored.text(), StandardCharsets.UTF_8), SpecificationCheck.language());
-                if (read.hasErrors()) {
-                    continue;
-                }
-                Specification specification = read.specification();
-                ContentStore store = browse.contentStore();
-                String topic = Worker.topic(specification, Map.of(), configuration.asMap(), store);
-                if (!names.contains(topic) && store.last(topic, message -> {
-                })) {
-                    names.add(topic);
+                if (stored != null) {
+                    addTopicOf(entry.name(), stored, names);
                 }
             } catch (RuntimeException e) {
                 LOG.debug("The topic of a stored specification is not listed: {}", e.getClass().getName());
             }
+        }
+    }
+
+    private void addTopicOf(String name, StoredSpecifications.Stored stored, Set<String> names)
+            throws InterruptedException {
+        ReadResult read = SpecificationReader.read(name, new String(stored.text(), StandardCharsets.UTF_8),
+                SpecificationCheck.language());
+        if (read.hasErrors()) {
+            return;
+        }
+        ContentStore store = browse.contentStore();
+        String topic = Worker.topic(read.specification(), Map.of(), configuration.asMap(), store);
+        if (!names.contains(topic) && store.last(topic, message -> {
+        })) {
+            names.add(topic);
         }
     }
 

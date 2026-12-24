@@ -11,21 +11,20 @@ import java.util.Set;
 import java.util.UUID;
 
 /**
- * What the {@code discarding} store keeps of a position: the position, the content keys in the order given, the
- * length of each content and the manifest. The content itself is dropped, so {@link #get} gives {@code null} and
- * {@link #data} is empty.
+ * A position on its way to a publish of the {@code discarding} store, which drops it there: its contents in the order
+ * given, and its manifest.
  */
 public class DiscardingContentStreamBuffer implements ContentStreamBuffer {
 
     private final UUID id;
     private final String position;
-    private final Map<String, Integer> lengths;
+    private final Map<String, byte[]> data;
     private final List<MetadataContent> manifestList;
 
-    DiscardingContentStreamBuffer(UUID id, String position, Map<String, Integer> lengths, List<MetadataContent> manifestList) {
+    DiscardingContentStreamBuffer(UUID id, String position, Map<String, byte[]> data, List<MetadataContent> manifestList) {
         this.id = id;
         this.position = position;
-        this.lengths = lengths;
+        this.data = data;
         this.manifestList = manifestList;
     }
 
@@ -46,27 +45,17 @@ public class DiscardingContentStreamBuffer implements ContentStreamBuffer {
 
     @Override
     public Set<String> keys() {
-        return lengths.keySet();
+        return data.keySet();
     }
 
-    /**
-     * {@inheritDoc}
-     *
-     * @return {@code null}: the content is dropped
-     */
     @Override
     public byte[] get(String contentKey) {
-        return null;
+        return data.get(contentKey);
     }
 
-    /**
-     * {@inheritDoc}
-     *
-     * @return an empty map: the content is dropped
-     */
     @Override
     public Map<String, byte[]> data() {
-        return Map.of();
+        return data;
     }
 
     @Override
@@ -74,19 +63,14 @@ public class DiscardingContentStreamBuffer implements ContentStreamBuffer {
         return manifestList;
     }
 
-    // the length of each content, by content key, in the order given
-    Map<String, Integer> lengths() {
-        return lengths;
-    }
-
     /**
-     * Builds a {@link DiscardingContentStreamBuffer}: it keeps the length of each content and drops the content.
+     * Builds a {@link DiscardingContentStreamBuffer}.
      */
     public static class Builder implements ContentStreamBuffer.Builder {
 
         private UUID id;
         private String position;
-        private final Map<String, Integer> lengths = new LinkedHashMap<>();
+        private final Map<String, byte[]> data = new LinkedHashMap<>();
         private final List<MetadataContent> manifestList = new ArrayList<>();
 
         /**
@@ -115,32 +99,27 @@ public class DiscardingContentStreamBuffer implements ContentStreamBuffer {
 
         @Override
         public ContentStreamBuffer.Builder put(String key, byte[] payload) {
-            lengths.put(key, payload.length);
+            data.put(key, payload);
             return this;
         }
 
         @Override
         public ContentStreamBuffer.Builder buffer(String contentKey, byte[] content, MetadataContent manifest) {
-            lengths.put(contentKey, content.length);
+            data.put(contentKey, content);
             if (manifest != null) {
                 manifestList.add(manifest);
             }
             return this;
         }
 
-        /**
-         * {@inheritDoc}
-         *
-         * @return {@code null}: the content is dropped
-         */
         @Override
         public byte[] get(String contentKey) {
-            return null;
+            return data.get(contentKey);
         }
 
         @Override
         public Set<String> keys() {
-            return lengths.keySet();
+            return data.keySet();
         }
 
         @Override
@@ -150,7 +129,7 @@ public class DiscardingContentStreamBuffer implements ContentStreamBuffer {
 
         @Override
         public ContentStreamBuffer build() {
-            return new DiscardingContentStreamBuffer(id, position, lengths, manifestList);
+            return new DiscardingContentStreamBuffer(id, position, data, manifestList);
         }
     }
 }
