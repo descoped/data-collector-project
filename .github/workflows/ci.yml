@@ -616,7 +616,7 @@ jobs:
             check "$target" collectors/brreg/specs/enhetsregisteret-test-spec.dc 0 '/spec.dc: valid'
             check "$target" data-collector-server/src/test/resources/check/browser.dc 0 '/spec.dc: valid'
             check "$target" data-collector-server/src/test/resources/check/unknown-feature.dc 1 \
-              '/spec.dc: ERROR spec.unknown-feature (specification) (uses\[sign\]) at /spec.dc:2:15: The feature sign is not one dc has: *'
+              '/spec.dc: ERROR spec.unknown-feature (specification) (uses\[sign\]) at /spec.dc:2:15: The feature sign is not a feature dc has: *'
             check "$target" plugins/connector-sharepoint/specs/sharepoint.dc 0 '/spec.dc: valid'
             # the third command drafts from Graph's cut with the reader odata the image ships: the text alone on
             # standard output, its first line the draft's, and the status 0
