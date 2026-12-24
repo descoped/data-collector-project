@@ -20,7 +20,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 /*
  * enhetsregisteret-download-spec.dc against Enhetsregisteret itself: the whole download, read with json-items, a
  * live test, run by -P live. More than a million units: the run writes to the store that drops what it is given
- * (discarding), since the case's own store keeps every entry in memory, which the test JVM does not have.
+ * (the rawdata client's provider discard), since the case's own store keeps every entry in memory, which the test JVM does not have.
  */
 class DownloadEnhetsregisteretWorkerTest {
 
@@ -29,7 +29,8 @@ class DownloadEnhetsregisteretWorkerTest {
     @Timeout(3600)
     void thatTheWholeDownloadIsRead() throws Exception {
         // the store first, so it is closed last: the case stops a run that still writes before its store closes
-        try (ContentStore dropping = ContentStoreProvider.open("discarding", Map.of());
+        try (ContentStore dropping = ContentStoreProvider.open("rawdata",
+                Map.of("rawdata.client.provider", "discard"));
              SpecificationCase engineCase = SpecificationCase.open().allowRealRequests()
                      .configure("data.collector.http.connect-timeout", "PT3600S")
                      .configure("data.collector.http.request-timeout", "PT3600S")) {

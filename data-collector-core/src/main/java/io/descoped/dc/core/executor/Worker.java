@@ -807,7 +807,7 @@ public class Worker {
          * topic with them, resolves the processors the start function reaches, and registers the services
          * (configuration, the compiled texts and queries of the specification, processors, HTTP client, certificate
          * factory, content store and committed positions, and the limiters of the hosts). The defaults are an HTTP
-         * client timeout of 20 seconds, a request timeout of 15 seconds and the {@code discarding} content store.
+         * client timeout of 20 seconds, a request timeout of 15 seconds and a content store that keeps nothing.
          *
          * @return the worker
          * @throws PlanException            when the check finds an error in the model: the checks on the model, the
@@ -912,14 +912,15 @@ public class Worker {
         }
 
         /**
-         * Sends the one request of a request function, or of the first page of a feed, to the source, as a worker
-         * built from this builder would send it, and gives what the source answered ({@link Probe}): no step runs,
+         * Sends the one request of a request function, of the first page of a feed, or of one entry of a crawl, to the
+         * source, as a worker built from this builder would send it, and gives what the source answered ({@link Probe}): no step runs,
          * nothing is stored and no topic is opened. The builder's content store, limit, read-ahead and observers take
          * no part. The builder is used up: build no worker from it afterwards.
          *
          * @param function  the id of the function
          * @param arguments the values of the function's parameters, as a call gives them, and a feed's paging value
-         *                  under its name when its start's is not wanted
+         *                  under its name when its start's is not wanted, or the {@code url} of a crawl's entry when the
+         *                  crawl's own is not
          * @param within    how long the probe may take, its login and its wait at the host's gate included
          * @return the request sent and the answer, or the failure that kept the probe from one
          * @throws PlanException            when the check of the model finds an error
@@ -1044,7 +1045,11 @@ public class Worker {
         // the content store set, or one made from the configured content store; true when it was made here
         private boolean contentStore() {
             if (!configurationMap.contains(CONTENT_STORE)) {
-                configurationMap.put(CONTENT_STORE, "discarding");
+                configurationMap.put(CONTENT_STORE, "rawdata");
+                if (!configurationMap.contains("rawdata.client.provider")) {
+                    // the rawdata client's own provider that keeps nothing
+                    configurationMap.put("rawdata.client.provider", "discard");
+                }
             }
 
             // a store made here belongs to this worker alone: every build() makes its own, and the worker closes it (C1)

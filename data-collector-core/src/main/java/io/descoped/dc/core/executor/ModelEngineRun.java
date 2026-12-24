@@ -7,6 +7,7 @@ import io.descoped.dc.api.model.Value;
 import io.descoped.dc.api.model.api.Call;
 import io.descoped.dc.api.model.api.Each;
 import io.descoped.dc.api.model.api.Feed;
+import io.descoped.dc.api.model.api.Method;
 import io.descoped.dc.api.model.api.Items;
 import io.descoped.dc.api.model.api.ProcessStep;
 import io.descoped.dc.api.model.api.Request;
@@ -211,14 +212,19 @@ final class ModelEngineRun {
      * Sends the one request of a function with the run's setup, and gives what it answered or why it did not
      * ({@link Probe}); nothing of it runs once it returns.
      *
-     * @param function  the id of a request function or a feed
+     * @param function  the id of a request function, a feed or a crawl
      * @param arguments the values of its parameters
      * @param within    how long it may take
      * @return what the probe gave
      */
     Probe.Result probe(String function, Map<String, Object> arguments, Duration within) {
         Function probed = setup.model().functions().get(function);
-        String method = (probed instanceof Feed feed ? feed.page() : (Request) probed).method().name();
+        String method = switch (probed) {
+            case Feed feed -> feed.page().method().name();
+            case Request request -> request.method().name();
+            // a crawl's entry
+            default -> Method.GET.name();
+        };
         Fetched fetched;
         try {
             fetched = new ModelEngine(setup).probe(function, arguments, within);

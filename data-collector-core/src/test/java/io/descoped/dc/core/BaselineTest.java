@@ -92,7 +92,8 @@ class BaselineTest {
     // engine's own
     @Test
     void tokenStreamedFileAgainstASlowedStore() {
-        Map<String, String> configuration = Map.of("data.collector.content.store", "discarding");
+        Map<String, String> configuration = Map.of("data.collector.content.store", "rawdata",
+                "rawdata.client.provider", "discard");
         Specification specification = TextModels.read("""
                 specification baseline-token "large array" {
                   uses api 1, jq 1, xpath 1, regex 1
@@ -108,7 +109,7 @@ class BaselineTest {
                 """.formatted(EventFeed.url(feed, "/api/large-array?items=" + ITEMS + "&payloadBytes=" + PAYLOAD_BYTES)));
 
         AtomicLong publishes = new AtomicLong();
-        try (ContentStore discarding = ContentStoreProvider.open("discarding", configuration);
+        try (ContentStore discarding = ContentStoreProvider.open("rawdata", configuration);
              ContentStore slowed = slowed(discarding, publishes)) {
             long millis = run(specification, configuration, slowed);
             assertEquals(String.valueOf(ITEMS), discarding.lastPosition("baseline-token"));

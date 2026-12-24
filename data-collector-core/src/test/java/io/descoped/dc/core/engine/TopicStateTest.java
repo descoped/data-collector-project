@@ -211,7 +211,8 @@ class TopicStateTest {
     // a store that keeps no content gives no last record and no last message: a run on it starts from nothing
     @Test
     void thatAStoreThatKeepsNoContentGivesNothing() throws InterruptedException {
-        try (ContentStore store = ContentStoreProvider.open("discarding", Map.of())) {
+        try (ContentStore store = ContentStoreProvider.open("rawdata",
+                Map.of("rawdata.client.provider", "discard"))) {
             store.bufferDocument("topic", "23", "entry", new byte[1], REQUEST);
             store.publish("topic", "23");
             TopicState state = new TopicState();

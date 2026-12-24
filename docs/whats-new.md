@@ -42,9 +42,9 @@ jars are SNAPSHOTs on `https://maven.descoped.io/` ([Depending on the SDK](devel
   and column. `POST /specifications/dry-run` tries one page against a response you saved, and sends and stores nothing.
   The image validates specification files without a server ([Check a
   specification](user/specifications.md#check-a-specification)).
-- **Fetch one response while you write.** `POST /specifications/probe` sends one function's request as a task sends
-  it, through its login, the host limiter and the address guard, and returns the response without storing anything
-  ([Fetch one response](user/rest-api.md#fetch-one-response)).
+- **Fetch one response while you write.** `POST /specifications/probe` sends one function's request, or fetches one page
+  of a crawl, as a task sends it: through its login, the host limiter and the address guard, and returns the response
+  without storing anything ([Fetch one response](user/rest-api.md#fetch-one-response)).
 - **Store specifications on the server.** The server stores specifications as `<name>.dc` files in a directory you
   mount, and `If-Match` with the file's `ETag` prevents a lost update ([Stored
   specifications](user/rest-api.md#stored-specifications)).
@@ -78,7 +78,7 @@ jars are SNAPSHOTs on `https://maven.descoped.io/` ([Depending on the SDK](devel
   requests, waits when the host is busy, and stops when the host blocks dc. A specification can declare a host's quota
   as a budget of units and the cost of each request, and dc spends the units evenly. Several servers can share a host's
   limits and budgets through PostgreSQL ([Rate limits per host](user/limits.md)).
-- **Get every plug-in in the image.** The server image ships the content stores `rawdata` and `discarding`, the query
+- **Get every plug-in in the image.** The server image ships the content store `rawdata`, the query
   language `css`, the fetcher `browser`, the connector `sharepoint 1`, the OpenAPI and OData readers, and the host state
   store `postgres`. Each is used only where you select it ([The plug-ins the image
   ships](user/operations.md#the-plug-ins-the-image-ships)).

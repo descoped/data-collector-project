@@ -106,12 +106,13 @@ The right side of the workbench shows feedback on the specification, in four tab
   `POST /specifications/validate` shortly after you stop typing and marks each
   [diagnostic](../glossary.md#diagnostic), an error or a warning, at its line and column.
 - **Sample** shows a real response from the source. *Fetch one response* sends the one request of the function you are
-  editing, or the first page of a feed, through `POST /specifications/probe`
+  editing, of the first page of a feed, or of one page of a crawl, through `POST /specifications/probe`
   ([Fetch one response](rest-api.md#fetch-one-response)): with the function's login, the host limiter and every guard of
   a task, once, and nothing is stored. The response is shown as a tree. In a step that selects something in the
   response (the entries, their unique key, the next page), click the node in the tree and the step writes its query.
-  You can also paste a response you already have. A crawl, a journey and a connector send more than one request, so dc
-  cannot fetch a single response for them: start a task with a small `limit` and read the topic in Content.
+  You can also paste a response you already have. For a crawl dc reads `robots.txt` first and fetches the start page, or
+  the `url` argument set under Dry run. A journey and a connector take several requests to reach a response, so dc
+  cannot fetch a single one for them: start a task with a small `limit` and read the topic in Content.
 - **Dry run** runs the function's steps on a sample with `POST /specifications/dry-run`
   ([Try one page with a dry run](specifications.md#try-one-page-with-a-dry-run)). Nothing is sent and nothing is
   stored. It shows the request dc would send, each [position](../glossary.md#position), an entry's identifier, on the

@@ -190,7 +190,7 @@ test names `TaskGroup`, and no annotation suppresses that warning.
 
 The secrets client stores secrets in guarded native memory, and needs native access. The root POM's
 `native-access.argLine` is `--enable-native-access=io.descoped.safe`. A module whose tests create no secrets client
-sets it empty: the API, the DSL, the DSL model, the plug-ins `discarding`, `css` and `browser`, testutils,
+sets it empty: the API, the DSL, the DSL model, the plug-ins `css` and `browser`, testutils,
 testkit-base and the simulators. The integration tests, which run on the class path, set it to `ALL-UNNAMED`.
 
 The flags a JVM that runs dc needs, for an application or the server, are in
@@ -315,7 +315,7 @@ In a named module the tests are compiled into the module and run on the module p
 the integration tests are not modules, and their tests run on the class path.
 
 The tests of a plug-in that need only what the plug-in gives dc are a separate module instead, as a collector's
-tests are: `css`, `discarding`, `sharepoint`, `odata`, `openapi` and the template. Their
+tests are: `css`, `sharepoint`, `odata`, `openapi` and the template. Their
 `src/test/java/module-info.java` requires the test kit, and the tests reach the plug-in through its `provides`, as dc
 does. A class of dc's engine is not readable there, so a test that imports one does not compile. The other plug-ins
 (`rawdata`, `browser`, `postgres`) test package-private code and stay in patch mode.

@@ -113,21 +113,20 @@ depends on core, the specification reader and a content store. These are the dep
   client, Prometheus metrics and the secrets provider `safe-configuration`.
 - **`data-collector-dsl-model`** parses a specification into the model and prints a model. Core requires it without
   `transitive`, so an application that calls the reader declares it and requires its module itself.
-- **A content store** is required, since core has none: `rawdata`, which the BOM manages, or `discarding`, which drops
-  everything it receives and whose version you specify yourself.
+- **A content store** is required, since core has none: `rawdata`, which the BOM manages.
 
 Add these as `runtime` dependencies when a specification needs them:
 
 | What | Artifact |
 |---|---|
 | the query language `css` | `data-collector-query-css`, with its version, since the BOM does not manage it |
-| the storage `rawdata` writes to | `memory` comes with the content store; `io.descoped.rawdata:rawdata-client-provider-filesystem`, `-postgres`, `-gcs` or `-s3` |
+| the storage `rawdata` writes to | `memory` and `discard`, which keeps nothing, come with the content store; `io.descoped.rawdata:rawdata-client-provider-filesystem`, `-postgres`, `-gcs` or `-s3` |
 | a secrets provider | `safe-configuration` comes with core; `mounted`, `google-secret-manager` or `aws-secrets-manager` of secrets-client |
 
-A worker built without a content store opens the one that `data.collector.content.store` names, `discarding` by
-default. Core does not depend on that store, so building such a worker fails unless
-`data-collector-content-store-discarding` is on the path. The example opens its own store
-([Building a worker](#building-a-worker)).
+A worker built without a content store opens the one that `data.collector.content.store` names. Without that key it
+opens `rawdata`, on the provider `discard`, which keeps nothing, unless `rawdata.client.provider` names another. Core
+does not depend on the store, so building such a worker fails unless `data-collector-content-store-rawdata` is on the
+path. The example opens its own store ([Building a worker](#building-a-worker)).
 
 ## Modules and JVM flags
 
@@ -541,8 +540,9 @@ operator's binding, the function's login runs, and the request passes the host l
 redirects. It is sent once: a failed attempt is not retried, and a `retry while` is not followed. The status it would
 wait out is accepted and its response returned unchanged. The whole body is read into memory.
 
-It throws the check's `PlanException`, and `ProbeRefusedException` for what it cannot probe: a crawl, a journey,
-a function of a connector, a function the specification does not have, and a missing or unknown argument.
+It throws the check's `PlanException`, and `ProbeRefusedException` for what it cannot probe: a journey, a function of a
+connector, a function whose login gets its session from a journey, a function the specification does not have, and a
+missing or unknown argument.
 
 A `Probe.Result` contains:
 

@@ -368,6 +368,7 @@ export async function runAgentChatTurn(
       contextPrefix ? `${contextPrefix}${lastTurn.text}` : lastTurn.text,
     )
 
+    let wroteText = false
     for (let round = 1; round <= deps.maxToolRounds; round++) {
       if (signal?.aborted) {
         throw LlmClientError.cancelled()
@@ -393,10 +394,17 @@ export async function runAgentChatTurn(
         prompt_caching: promptCaching,
       })
 
+      // the text of a round is a paragraph of its own, apart from the text before its tool calls
+      let separate = wroteText
       const stream = await resolved.chat.dispatchStream(llmRequest, signal)
       const response = await collectStream(stream, (chunk) => {
         switch (chunk.kind) {
           case 'text_delta':
+            if (separate && chunk.text) {
+              emit({ event: 'text_delta', data: { text: '\n\n' } })
+              separate = false
+            }
+            wroteText ||= chunk.text.length > 0
             emit({ event: 'text_delta', data: { text: chunk.text } })
             break
           case 'thinking_delta':

@@ -373,14 +373,15 @@ selects:
 | Provider | Storage |
 |---|---|
 | `memory` | The server's memory, lost when it stops. The default. |
+| `discard` | Nowhere: every write is validated, then dropped, for trying a specification. |
 | `filesystem` | Avro files in a folder, such as a volume on `/rawdata`. |
 | `postgres` | Tables in PostgreSQL. |
 | `gcs` | Avro files in a bucket of Google Cloud Storage. |
 | `s3` | Avro files in a bucket of Amazon S3. |
 
-The content store `discarding` accepts every write and discards it, for trying a specification. Each provider has its
-own keys, and the stack's setups show them in use ([The content store](configuration.md#the-content-store)). The content
-can be encrypted ([Encryption of content](security.md#encryption-of-content)).
+Each provider has its own keys, and the stack's setups show them in use ([The content
+store](configuration.md#the-content-store)). The content can be encrypted ([Encryption of
+content](security.md#encryption-of-content)).
 
 ### A full disk
 
@@ -520,7 +521,6 @@ only where you select it:
 | Plug-in | Kind | Used when |
 |---|---|---|
 | `rawdata` | content store | `data.collector.content.store` is `rawdata`, the default. |
-| `discarding` | content store | `data.collector.content.store` is `discarding`. |
 | `postgres` | host state store | `data.collector.limits.store` is `postgres` ([Several instances](#several-instances-postgres)). |
 | `css` | query language | A specification's `uses` line names `css 1`. |
 | `browser` | fetcher | A specification's `uses` line names `browser 1` ([The browsers](#the-browsers)). |

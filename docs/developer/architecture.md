@@ -58,7 +58,6 @@ as a service provider. The image ships every one of them.
 | Folder | JPMS module | What it provides |
 |---|---|---|
 | `content-store-rawdata` | `io.descoped.dc.content.rawdata` | Content store `rawdata`: content to rawdata-client topics, encrypted when keys are named. |
-| `content-store-discarding` | `io.descoped.dc.content.discarding` | Content store `discarding`: behaves as `rawdata` does and drops the content. |
 | `query-css` | `io.descoped.dc.query.css` | Query language `css`: CSS selectors for HTML, with jsoup. |
 | `fetcher-browser` | `io.descoped.dc.fetch.browser` | Fetcher `browser`: a page rendered by Lightpanda, and a journey's session in Chromium. |
 | `connector-sharepoint` | `io.descoped.dc.connector.sharepoint` | Connector `sharepoint 1`: SharePoint Online through Microsoft Graph. |
@@ -117,11 +116,11 @@ layers of dc's own modules.
   everyone, `admission`, `health`, `http`, `language`, `observer`, `security` and `util` to the server only.
 - **The server** requires core and server-base transitively, and `dsl` and `dsl-model` non-transitively. Every plug-in
   of `plugins/`, the rawdata providers and the secrets providers are on its module path at run time.
-- **A plug-in** requires only the API. Its tests use only the kit: `css`, `discarding`, `rawdata`, `browser` and
-  `postgres` the kit's base, and `sharepoint`, `odata` and `openapi` the kit too. `PluginBoundary` enforces this in
+- **A plug-in** requires only the API. Its tests use only the kit: `css`, `rawdata`, `browser` and `postgres`
+  the kit's base, and `sharepoint`, `odata` and `openapi` the kit too. `PluginBoundary` enforces this in
   each plug-in, and `SdkBoundaryTest` verifies that every plug-in has that test ([The SDK](sdk.md#the-boundary)).
 - **The kit's base** requires the API, `dsl` and `dsl-model`, and no engine. Core compiles the kit's sources into its
-  own test classes, so a plug-in that core's tests use (`css`, `rawdata`, `discarding`) tests with the base: a test
+  own test classes, so a plug-in that core's tests use (`css`, `rawdata`) tests with the base: a test
   dependency on the kit, which depends on core, would be a cycle in the reactor.
 - **A simulator** requires the kit's base, and through it the API, and nothing else of dc (`SdkBoundaryTest`).
 - **The integration tests** are built after every module but the coverage, with every module of the reactor on their
@@ -425,37 +424,34 @@ A content store is a provider of `ContentStoreProvider`, selected by its `name()
 and initializes it. `openBeside(name, purpose, configuration)` opens a second store on the same storage in the same
 process, as the server's recovery does, and keeps separate what the two must not share.
 
-Both content stores extend `BufferingContentStore` (the API), which implements what is common to stores: the buffers,
-the manifest (`manifest.json`, one entry per content), the page topic `<topic>-pages`, the limits and the topic name
-rule. The rules belong to the store, so that a store for another backend applies its backend's rules and the API names
-none: a store defines which names it accepts (`ContentStore.isTopic`) and reports its limits (`limits()`), and
+A content store extends `BufferingContentStore` (the API), which implements what is common to stores: the buffers, the
+manifest (`manifest.json`, one entry per content), the page topic `<topic>-pages`, the limits and the topic name rule.
+The rules belong to the store, so that a store for another backend applies its backend's rules and the API names none: a
+store defines which names it accepts (`ContentStore.isTopic`) and reports its limits (`limits()`), and
 `ContentStoreLimits` contains only what every store does with them, the split of a publish into writes and the refusal
 of what no write can fit. The `rawdata` store reads both from rawdata-client (`RawdataTopics`, `RawdataLimits`, and
 `RawdataLimits.size` for the size of a message): a position of at most 2,000 bytes and a write of at most 256 MiB by
-default, 1 to 100 characters of `A-Z a-z 0-9 _ . -` for a topic. The `discarding` store behaves as `rawdata` does, so
-it requires rawdata-client's API module and builds the same message, which the client checks at the publish and the
-store then drops. It therefore holds the bytes of what is produced until the publish, as `rawdata` does, and both
-refuse a position that is too long or a write that is too large with the client's own `IllegalArgumentException`, which
-names the keys that set the limits. The server has its own rule for what goes into a path
-(`SequenceDbHelper.isDirectoryName`): the name of a topic's index directory, a dump or a copy is one plain path
-segment, whatever names the store accepts, and a topic with another name cannot be checked, dumped or recovered.
+default, 1 to 100 characters of `A-Z a-z 0-9 _ . -` for a topic. The client refuses a position that is too long or a
+write that is too large with an `IllegalArgumentException` that names the keys that set the limits. The server has its
+own rule for what goes into a path (`SequenceDbHelper.isDirectoryName`): the name of a topic's index directory, a dump
+or a copy is one plain path segment, whatever names the store accepts, and a topic with another name cannot be checked,
+dumped or recovered.
 
 Every content store behaves the same from the caller's view, verified by `ContentStoreContract`, which each store's
 tests extend. A caller can tell the stores apart only by the contract's hooks (`keepsContent`,
 `keepsPositionsAfterClose`, `encrypts`) and by this table. Any other difference is a defect.
 
-| What | `rawdata` | `discarding` |
+| What | `rawdata` | `rawdata` on the client's provider `discard` |
 |---|---|---|
 | Content | Written: one message per published position, with its contents and manifest. | Dropped: no message, and a consumer receives nothing. |
-| Last positions | In the topic, so they outlive the store. | In memory, lost with the store. |
+| Last positions | In the topic, so they outlive the store (with `memory`, only as long as the client). | In memory, lost with the store. |
 | Message ids | UUIDv7, assigned by rawdata-client. | None: there is no message. |
-| Encryption | With the keys `data.collector.content.rawdata.encryption.keys` names; stored lengths are then longer. | None. |
-| Configuration | `rawdata.client.provider`. | None. |
-| `read` | Each message's contents, decrypted, up to a position or between two message ids. | Fails, so a crawl resumes and recrawls only from a store that keeps content. |
+| Encryption | With the keys `data.collector.content.rawdata.encryption.keys` names; stored lengths are then longer. | The same, before the content is dropped. |
+| `read` | Each message's contents, decrypted, up to a position or between two message ids. | Fails at once, so a crawl resumes and recrawls only from a store that keeps content. |
 | `last` | The topic's last message, decrypted, as soon as the publish returns. | None: every topic is empty, and a run starts from nothing. |
 
-The server's default is `rawdata`. `discarding` is the default of a `Worker` built without
-`data.collector.content.store`, which tests use. A record dc writes itself, such as a crawl's commit record, has no
+The server's default is `rawdata`. A `Worker` built without `data.collector.content.store` uses `rawdata` on the
+provider `discard`, which keeps nothing. A record dc writes itself, such as a crawl's commit record, has no
 request: its manifest entry has the resource type `record`. [Writing a plug-in](plugins.md) describes how to write a
 content store, and [Security](../user/security.md#encryption-of-content) the encryption of content.
 

@@ -38,10 +38,10 @@
             <version>${project.version}</version>
             <scope>test</scope>
         </dependency>
-        <!-- the store that drops what it is given, for the live download of more than a million entries -->
+        <!-- the rawdata store on the client provider that drops what it is given (discard), for the live download of more than a million entries -->
         <dependency>
             <groupId>io.descoped.dc</groupId>
-            <artifactId>data-collector-content-store-discarding</artifactId>
+            <artifactId>data-collector-content-store-rawdata</artifactId>
             <version>${project.version}</version>
             <scope>test</scope>
         </dependency>

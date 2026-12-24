@@ -28,7 +28,7 @@ on. It has three parts:
   each kind of plug-in, which the plug-in's tests extend ([The test kit](testkit.md)).
 
 The kit's base runs no specification, so it does not depend on dc's engine. The plug-ins that dc's own engine tests
-use (`css`, `rawdata`, `discarding`) test with the base alone.
+use (`css`, `rawdata`) test with the base alone.
 
 The figure shows which module requires which. An arrow labelled `transitive` means that a module which requires the
 first module also reads the second. A dashed arrow is a test dependency.
@@ -97,7 +97,6 @@ itself. Each exports nothing and is found as a service provider.
 
 | Artifact | What it provides |
 |---|---|
-| `data-collector-content-store-discarding` | the content store `discarding`, the default of a worker built without a content store |
 | `data-collector-query-css` | the query language `css` |
 | `data-collector-fetcher-browser` | the fetcher `browser` |
 | `data-collector-limits-postgres` | the host state store `postgres` |

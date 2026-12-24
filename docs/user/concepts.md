@@ -343,8 +343,8 @@ keyword for this.
 
 Every `items` step that a run reaches is a [listing](../glossary.md#listing), and each listing resumes from its own
 records. A crawl resumes from its commit records, a connector's walk from its last checkpoint, and a journey by
-requests after the last request it recorded. Resume needs a content store that retains the topic: the `discarding`
-store retains nothing, and the server's default retains a topic only while the server runs
+requests after the last request it recorded. Resume needs a content store that retains the topic: the
+server's default retains a topic only while the server runs, and the provider `discard` retains nothing
 ([content stores](#content-stores-and-encryption)).
 
 [How a run resumes](specifications.md#how-a-run-resumes) shows a resume, [Resuming](../language/api.md#resuming)
@@ -435,10 +435,10 @@ review the draft, edit it and validate it. [Drafting from an API document](draft
 
 A content store is where dc writes the stream. The configuration key `data.collector.content.store` selects it:
 
-| Store | What it does |
-|---|---|
-| `rawdata` | Writes each position as one message to a rawdata-client topic. The server's default retains topics in memory only. |
-| `discarding` | Validates and counts everything as `rawdata` does, then drops the content. For testing a specification. |
+The image has one, `rawdata`, which writes each position as one message to a rawdata-client topic. The key
+`rawdata.client.provider` selects where the client keeps the topics: in memory (the default), in files, in PostgreSQL,
+in Google Cloud Storage or in Amazon S3. The provider `discard` validates and counts everything as the others do, then
+drops the content, for testing a specification. A plug-in can add another content store.
 
 The `rawdata` store can encrypt the content and the manifest. Its keys come from the secrets provider. When encryption
 is configured, the store does not start if its provider or keys are missing.

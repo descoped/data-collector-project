@@ -9,9 +9,13 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 
+import java.io.BufferedReader;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
+import java.io.InputStreamReader;
+import java.io.OutputStream;
 import java.net.InetSocketAddress;
+import java.net.Socket;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -79,6 +83,28 @@ class BodyLimitTest {
 
         assertEquals(413, response.statusCode(), response.body());
         assertFalse(response.body().contains(SECRET));
+    }
+
+    // a client that reads the answer only once it has sent its whole body, larger than what the socket's buffers hold and
+    // than Undertow's own limit of 2 MiB: the rest of the body is discarded, so the connection is not reset under it
+    @Test
+    @Timeout(60)
+    void thatAClientThatSendsItsWholeBodyFirstReadsThe413() throws IOException {
+        byte[] piece = new byte[64 * 1024];
+        int pieces = 128;
+        URI server = URI.create(base);
+        try (Socket socket = new Socket(server.getHost(), server.getPort())) {
+            OutputStream out = socket.getOutputStream();
+            out.write(("POST /specifications/validate HTTP/1.1\r\nHost: localhost\r\nContent-Length: "
+                    + (long) pieces * piece.length + "\r\n\r\n").getBytes(StandardCharsets.US_ASCII));
+            for (int i = 0; i < pieces; i++) {
+                out.write(piece);
+            }
+            out.flush();
+            BufferedReader answer = new BufferedReader(new InputStreamReader(socket.getInputStream(),
+                    StandardCharsets.US_ASCII));
+            assertEquals("HTTP/1.1 413 Request Entity Too Large", answer.readLine());
+        }
     }
 
     // a body of exactly the limit is read and validated: a text that does not read gives its diagnostics, 200

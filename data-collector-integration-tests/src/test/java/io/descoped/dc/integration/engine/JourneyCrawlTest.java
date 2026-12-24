@@ -3,6 +3,7 @@ package io.descoped.dc.integration.engine;
 import io.descoped.dc.api.content.ContentStore;
 import io.descoped.dc.api.content.ContentStoreProvider;
 import io.descoped.dc.api.plan.Diagnostic;
+import io.descoped.dc.core.executor.ProbeRefusedException;
 import io.descoped.dc.core.executor.SpecificationCheck;
 import io.descoped.dc.core.executor.Worker;
 import io.descoped.dc.testkit.SpecificationCase;
@@ -30,6 +31,7 @@ import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 /**
  * A crawl beside a browser journey that logs in for it: the journey, the start, runs in the scripted Chromium of the
@@ -168,6 +170,18 @@ class JourneyCrawlTest {
         assertEquals(2, chromium.closes());
         assertFalse(site.received().stream().anyMatch(request -> request.url().contains("elsewhere")),
                 "a link outside the scope is not followed");
+    }
+
+    // a probe runs no journey, so the crawl's login has no session: refused with the reason, before anything is sent
+    @Test
+    void aProbeOfTheCrawlIsRefusedSinceItRunsNoJourney() {
+        try (SpecificationCase probing = SpecificationCase.open()) {
+            ProbeRefusedException refused = assertThrows(ProbeRefusedException.class,
+                    () -> probing.probe(STATEMENTS, "statements"));
+            assertEquals("The login 'bank' of the function 'statements' gets its session from the journey 'login': a probe"
+                    + " runs no journey", refused.getMessage());
+        }
+        assertEquals(List.of(), site.received());
     }
 
     // the journey may stand beside the crawl only when it is the start, has no steps on its page, and gives the

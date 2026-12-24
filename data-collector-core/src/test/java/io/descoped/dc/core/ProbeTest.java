@@ -106,6 +106,23 @@ class ProbeTest {
             }
             """;
 
+    static final String SITE = """
+            specification SITE "a crawl" {
+              uses api 1, crawl 1
+              topic "site"
+              source "https://source.test"
+
+              crawl site "/docs/" {
+                within "/docs/"
+                sitemaps from robots
+                follow links to depth 1
+                keep html
+              }
+            }
+            """;
+
+    static final String PAGE = "<html><body><a href=\"/docs/a\">a</a></body></html>";
+
     @TempDir
     Path directory;
 
@@ -290,6 +307,68 @@ class ProbeTest {
         }
     }
 
+    // the site of SITE: its robots.txt names a sitemap, which a probe does not read, and disallows a part of the scope
+    static Answer site(String path) {
+        return switch (path) {
+            case "/robots.txt" -> Answer.text(200, "User-agent: *\nDisallow: /docs/private\n"
+                    + "Sitemap: https://source.test/sitemap.xml\n");
+            case "/docs/", "/docs/a" -> Answer.text(200, PAGE).header("Content-Type", "text/html");
+            default -> Answer.text(404, "none");
+        };
+    }
+
+    // one entry of a crawl, its URL or the one given: robots.txt first, then the page; no sitemap, no link, no record
+    @Test
+    @Timeout(120)
+    void thatOnePageOfACrawlIsFetchedAfterItsRobotsTxt() throws Exception {
+        try (EngineCase engineCase = EngineCase.of()) {
+            engineCase.source().script(request -> site(request.path()));
+
+            Probed probed = engineCase.probe(SITE, "site");
+
+            assertNull(probed.failure(), probed::failure);
+            assertEquals(List.of("GET /robots.txt", "GET /docs/"), engineCase.source().lines());
+            assertEquals("GET", probed.method());
+            assertEquals("https://source.test/docs/", probed.url());
+            assertEquals(200, probed.status());
+            assertEquals(PAGE, probed.text());
+
+            Probed other = engineCase.probe(SITE, "site", Map.of("url", "https://source.test/docs/a"), WITHIN);
+
+            assertEquals("https://source.test/docs/a", other.url(), other::failure);
+            assertEquals(404, engineCase.probe(SITE, "site", Map.of("url", "https://source.test/docs/gone"), WITHIN)
+                    .status(), "an answer of the site, as in a run");
+            assertNothingLeft(engineCase, "site");
+        }
+    }
+
+    // what a run would not fetch, a probe does not: a URL outside the scope, one robots.txt disallows, and any when
+    // robots.txt cannot be read
+    @Test
+    @Timeout(120)
+    void thatAPageACrawlWouldNotFetchIsNotFetched() {
+        try (EngineCase engineCase = EngineCase.of()) {
+            engineCase.source().script(request -> site(request.path()));
+
+            Probed outside = engineCase.probe(SITE, "site", Map.of("url", "https://source.test/about"), WITHIN);
+            assertTrue(outside.failure().contains("crawl.out-of-scope"), outside::failure);
+            assertEquals(List.of(), engineCase.source().lines());
+
+            Probed disallowed = engineCase.probe(SITE, "site", Map.of("url", "https://source.test/docs/private/x"),
+                    WITHIN);
+            assertTrue(disallowed.failure().contains("crawl.disallowed"), disallowed::failure);
+            assertEquals(List.of("GET /robots.txt"), engineCase.source().lines());
+        }
+        try (EngineCase engineCase = EngineCase.of()) {
+            engineCase.source().script(_ -> Answer.text(503, "down"));
+
+            Probed unreadable = engineCase.probe(SITE, "site");
+
+            assertTrue(unreadable.failure().contains("cannot be read"), unreadable::failure);
+            assertEquals(List.of("GET /robots.txt"), engineCase.source().lines());
+        }
+    }
+
     // what a probe cannot do is refused before anything is built or sent
     @Test
     @Timeout(120)
@@ -300,19 +379,26 @@ class ProbeTest {
             assertRefused(engineCase, PAGES, "nothing", Map.of(), "has no function 'nothing'");
             assertRefused(engineCase, PAGES, "doc", Map.of(), "takes the parameter id");
             assertRefused(engineCase, PAGES, "page", Map.of("other", "1"), "takes no parameter other");
+            assertRefused(engineCase, SITE, "site", Map.of("depth", 1), "takes no parameter depth: it takes url");
             assertRefused(engineCase, """
-                    specification SITE "a crawl" {
-                      uses api 1, crawl 1
-                      topic "site"
+                    specification EXPORT "a journey by requests" {
+                      uses api 1, journey 1, jq 1
+                      topic "export"
                       source "https://source.test"
 
-                      crawl site "/" {
-                        within "/"
-                        follow links to depth 1
-                        keep html
+                      journey export {
+                        post "/exports" {
+                          next job = jq '.id'
+                        }
+                        get "/exports/${job}" {
+                          accept 200
+                        }
+                        items jq '.items[]' key jq '.id' {
+                          store item
+                        }
                       }
                     }
-                    """, "site", Map.of(), "is a crawl");
+                    """, "export", Map.of(), "is a journey");
             // a text the check refuses: the name of a parameter that is the key of an item
             String refused = PAGES.replace("parameter size = 2", "parameter size = 2\n  parameter key = \"k\"");
             assertThrows(PlanException.class, () -> engineCase.probe(refused, "page"));

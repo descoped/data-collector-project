@@ -38,6 +38,9 @@ public final class SpecificationBody {
      */
     public static final String EMPTY = "specification.empty";
 
+    // of a body larger than the server reads, the most bytes it discards for its client to read the 413
+    private static final long MAX_DISCARDED_BYTES = 64L * 1024 * 1024;
+
     private SpecificationBody() {
     }
 
@@ -80,7 +83,7 @@ public final class SpecificationBody {
      * Receives the whole body, as UTF-8 whatever the request says, and hands it to the handler on a worker thread.
      * Undertow reads a body without a charset as ISO-8859-1, and calls back on the connection's I/O thread when the
      * body was not all there at the first read; reading, checking and building a worker may block, so the handler
-     * never runs there. A body larger than {@code maxBytes} is not read: the answer is 413, with a message that shows
+     * never runs there. A body larger than {@code maxBytes} is not kept: the answer is 413, with a message that shows
      * nothing of the body, and the handler is not called.
      *
      * @param exchange the exchange
@@ -118,21 +121,21 @@ public final class SpecificationBody {
         }, SpecificationBody::notRead);
     }
 
-    // Undertow refuses a body above 2 MiB of its own, as a failure of the server; the most read here is maxBytes
+    // the most read of a body here is maxBytes. Undertow has a limit of its own, 2 MiB, above which it closes the
+    // connection: it is raised past maxBytes, so that the rest of a body too large is discarded after the answer. A
+    // connection closed while its client still sends is reset, and the client may lose the 413
     private static Receiver receiver(HttpServerExchange exchange, int maxBytes) {
-        if (exchange.getRequestContentLength() <= maxBytes) {
-            exchange.setMaxEntitySize(maxBytes);
-        }
+        exchange.setMaxEntitySize((long) maxBytes + MAX_DISCARDED_BYTES);
         Receiver receiver = exchange.getRequestReceiver();
         receiver.setMaxBufferSize(maxBytes);
         return receiver;
     }
 
-    // a body too large is 413, and the connection is closed so that the rest of the body is not read; any other
-    // failure to read it ends the exchange with 500, as Undertow's own callback does, and logs the failure's class only
+    // a body too large is 413. The exchange stays persistent, since Undertow closes the connection of one that is not
+    // without discarding the rest of its body. Any other failure to read it ends the exchange with 500, as Undertow's
+    // own callback does, and logs the failure's class only
     private static void notRead(HttpServerExchange exchange, IOException e) {
         if (e instanceof Receiver.RequestToLargeException) {
-            exchange.setPersistent(false);
             exchange.setStatusCode(StatusCodes.REQUEST_ENTITY_TOO_LARGE);
             exchange.getResponseHeaders().put(Headers.CONTENT_TYPE, "application/json");
             exchange.getResponseSender().send("{\"message\":\"The body is larger than the server accepts\"}");

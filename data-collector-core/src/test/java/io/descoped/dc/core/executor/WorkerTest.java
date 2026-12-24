@@ -1,5 +1,6 @@
 package io.descoped.dc.core.executor;
 
+import io.descoped.dc.api.content.ContentStore;
 import io.descoped.dc.api.model.Specification;
 import io.descoped.dc.core.TextModels;
 import io.descoped.dc.core.http.Client;
@@ -56,6 +57,22 @@ class WorkerTest {
         Client client = worker.services().get(Client.class);
         assertEquals(Client.Version.HTTP_1_1, client.version());
         assertEquals("test", worker.getSpecificationId());
+    }
+
+    // without a content store setting the worker keeps nothing, unless the caller names a provider of the rawdata client
+    @Test
+    void thatAWorkerWithoutAContentStoreKeepsNothingUnlessAProviderIsNamed() throws InterruptedException {
+        assertFalse(kept(Map.of()));
+        assertTrue(kept(Map.of("rawdata.client.provider", "memory")));
+    }
+
+    private boolean kept(Map<String, String> configuration) throws InterruptedException {
+        Worker worker = Worker.newBuilder().specification(specification(EVENTS)).configuration(configuration).build();
+        try (ContentStore store = worker.services().get(ContentStore.class)) {
+            store.addPaginationDocument("topic", "1", null, null, "record", new byte[]{1}, null);
+            return store.last("topic-pages", _ -> {
+            });
+        }
     }
 
     // the client is the worker's own, so the run closes it: its threads and connections do not outlive the worker

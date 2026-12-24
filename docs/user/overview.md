@@ -78,9 +78,9 @@ dc validates a specification before it sends a request, and can test one page wi
 - **Dry run of one page.** A request, a feed or a crawl runs against a response you saved, and dc shows the requests,
   entries, positions and next page, without sending or storing anything
   ([Try one page with a dry run](specifications.md#try-one-page-with-a-dry-run)).
-- **Probe of one function.** `POST /specifications/probe` sends the one request of a request function, or of a feed's
-  first page, as a task sends it: through its login, the host limiter and the address guard. It returns the response
-  and stores nothing ([Fetch one response](rest-api.md#fetch-one-response)).
+- **Probe of one function.** `POST /specifications/probe` sends the one request of a request function or of a feed's
+  first page, or fetches one page of a crawl, as a task sends it: through its login, the host limiter and the address
+  guard. It returns the response and stores nothing ([Fetch one response](rest-api.md#fetch-one-response)).
 - **Drafts.** The draft command parses an OData `$metadata` or an OpenAPI 3.0 or 3.1 document and prints a validated
   specification, with a comment where a person must decide ([Drafting from an API document](drafts.md)).
 - **The editor.** The VS Code extension highlights `.dc` files and `dc` code blocks in Markdown, including the keywords
@@ -104,8 +104,8 @@ A run writes what it collects to a topic, with guarantees that also hold when a 
   bytes, never from the URL ([The response body](../language/api.md#the-response-body)).
 - **Raw content.** dc stores what a source returns, decoded from `gzip` or `deflate`, and converts nothing
   ([What dc is](concepts.md#what-dc-is)).
-- **Content stores.** `rawdata` writes topics to memory, files, PostgreSQL, Google Cloud Storage or Amazon S3, and
-  `discarding` validates everything and drops it ([Content stores](concepts.md#content-stores-and-encryption)).
+- **Content stores.** `rawdata` writes topics to memory, files, PostgreSQL, Google Cloud Storage or Amazon S3, or
+  validates everything and drops it ([Content stores](concepts.md#content-stores-and-encryption)).
 - **A topic as files.** The server can write each message of one topic as files, a folder for each position
   ([A topic as files](operations.md#a-topic-as-files)).
 

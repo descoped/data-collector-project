@@ -39,9 +39,9 @@
 #   docker run --rm --volume "$PWD/metadata.xml:/document:ro" \
 #     --entrypoint java data-collector @/opt/dc/draft.args /document --resource /users --id USERS
 #
-# The image ships every plug-in of the repository: the content stores rawdata and discarding, the query language css, the
-# fetcher browser, the connector sharepoint, the store of host state postgres and the readers odata and openapi, each a
-# runtime dependency of the server on its module path. discarding, postgres and sharepoint do nothing until an operator
+# The image ships every plug-in of the repository: the content store rawdata, the query language css, the fetcher
+# browser, the connector sharepoint, the store of host state postgres and the readers odata and openapi, each a
+# runtime dependency of the server on its module path. postgres and sharepoint do nothing until an operator
 # or a specification names them. Plug-ins of others are added without building an image: each folder of /opt/dc/plugins
 # is one, its jar and its libraries, and the server, the check and the draft load them at start
 # (docs/user/operations.md). The folder is there, empty; mount plug-ins on it, or COPY them in an image of your own.

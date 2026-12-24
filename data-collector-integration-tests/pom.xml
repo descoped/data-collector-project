@@ -38,12 +38,6 @@
              (SdkBoundaryTest) reads every module, and a parallel build builds them before it -->
         <dependency>
             <groupId>io.descoped.dc</groupId>
-            <artifactId>data-collector-content-store-discarding</artifactId>
-            <version>${project.version}</version>
-            <scope>test</scope>
-        </dependency>
-        <dependency>
-            <groupId>io.descoped.dc</groupId>
             <artifactId>data-collector-content-store-rawdata</artifactId>
             <version>${project.version}</version>
             <scope>test</scope>

@@ -11,7 +11,7 @@ export type FetchedSample = { id: string; label: string } | { problem: string }
  * the assistant proposed.
  *
  * The parameters are those the Run tab holds. The arguments are the ones given, or else the ones of the draft, in
- * both cases only those the function takes: its own parameters, and a feed's paging value.
+ * both cases only those the function takes: its own parameters, a feed's paging value, and the URL of a crawl's page.
  */
 export async function fetchSample(
   functionId: string,
@@ -20,7 +20,7 @@ export async function fetchSample(
   const draft = sessionStore.getEditorDraft()
   try {
     const fn = (await readOutline(draft.text)).functions.find((candidate) => candidate.id === functionId)
-    const takes = new Set([...(fn?.params ?? []), ...(fn?.startPagingVar ? [fn.startPagingVar] : [])])
+    const takes = new Set([...(fn?.params ?? []), ...(fn?.startPagingVar ? [fn.startPagingVar] : []), ...(fn?.kind === 'crawl' ? ['url'] : [])])
     const args: Record<string, string | number | boolean | null> = {}
     for (const [name, value] of Object.entries(given ?? draft.defaultArguments)) {
       if (takes.has(name)) args[name] = value

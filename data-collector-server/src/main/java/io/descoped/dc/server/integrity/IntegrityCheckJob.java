@@ -90,7 +90,7 @@ public class IntegrityCheckJob {
         summary.setLastPosition(lastPosition);
         Predicate<ContentStreamBuffer> isLastMessage = lastMessage != null
                 ? buffer -> lastMessage.id().equals(buffer.id())
-                // a store without a last message (discarding): the last position, as in 2.x
+                // a store that keeps nothing (the rawdata client's provider discard) has no last message: the last position, as in 2.x
                 : buffer -> lastPosition != null && lastPosition.equals(buffer.position());
         try (ContentStreamConsumer consumer = contentStream.consumer(topic)) {
             ContentStreamBuffer buffer;

@@ -14,7 +14,7 @@ import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
 
 /**
- * The content store provider {@code recording}: a {@code discarding} store that writes down the calls that open and
+ * The content store provider {@code recording}: a store that keeps nothing and writes down the calls that open and
  * close (each producer opened through its stream, a discard of a whole topic, each topic closed, a close of the store),
  * so a test can see what a worker does with a store it makes itself. Registered in this module's test resources, on
  * the class path, as a deployment registers its own provider.
@@ -47,7 +47,8 @@ public class RecordingContentStoreProvider implements ContentStoreProvider {
 
     @Override
     public ContentStore initialize(Map<String, String> configuration) {
-        ContentStore store = ContentStoreProvider.open("discarding", configuration);
+        ContentStore store = ContentStoreProvider.open("rawdata",
+                Map.of("rawdata.client.provider", "discard"));
         CALLS.add("made");
         ContentStream stream = store.contentStream();
         ContentStream recordingStream = proxy(ContentStream.class, (proxy, method, args) -> {

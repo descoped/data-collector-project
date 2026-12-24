@@ -629,7 +629,7 @@ A plug-in's tests use only the plug-in API, the kit, dc's simulators and their o
 kit, whose signatures name no type of core: `RunStatus` instead of the worker's status, and the methods of a case
 instead of the worker's builder.
 
-The plug-ins that core's tests use (`css`, `discarding`, `rawdata`) test with the base only. The kit depends on
+The plug-ins that core's tests use (`css`, `rawdata`) test with the base only. The kit depends on
 core, so a test dependency of theirs on the kit would create a cycle in the reactor. Core compiles the kit's sources
 into its own tests instead, and its `EngineCase` extends `SpecificationCase` ([The build](build.md)).
 

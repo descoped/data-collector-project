@@ -21,7 +21,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
  * Two workers built without a content store, one after the other, on one topic in one JVM, as the live sample tests
  * do. Each makes its own store; rawdata-client 3.2 allows one writer per topic, so the second is refused unless the
  * first closed the store it made and the producers of its topic and page topic (C1, C2). The filesystem provider is
- * used because memory and discarding detect no second writer.
+ * used because memory and discard detect no second writer.
  */
 class WorkerClosesWhatItOpenedTest {
 

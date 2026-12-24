@@ -115,7 +115,7 @@ describe('sidecar end-to-end loopback wire & tool loop', () => {
             type: 'message_start',
             message: {
               id: 'msg_1',
-              model: 'claude-sonnet-4-6',
+              model: 'claude-sonnet-5-6',
               usage: { input_tokens: 1200, output_tokens: 0, cache_read_input_tokens: 800 },
             },
           })
@@ -153,7 +153,7 @@ describe('sidecar end-to-end loopback wire & tool loop', () => {
           type: 'message_start',
           message: {
             id: 'msg_2',
-            model: 'claude-sonnet-4-6',
+            model: 'claude-sonnet-5-6',
             usage: { input_tokens: 1400, output_tokens: 0, cache_read_input_tokens: 1100 },
           },
         })
@@ -221,7 +221,7 @@ describe('sidecar end-to-end loopback wire & tool loop', () => {
 
     const json = JSON.parse(text) as Record<string, unknown>
     expect(json['status']).toBe('UP')
-    expect(json['defaultModel']).toBe('claude-sonnet-4-6')
+    expect(json['defaultModel']).toBe('claude-sonnet-5-6')
     expect(json['uiBridge']).toBe(true)
     expect(json['skills']).toEqual(['composing', 'operate', 'run', 'specify', 'start'])
   })
@@ -234,7 +234,7 @@ describe('sidecar end-to-end loopback wire & tool loop', () => {
         'Content-Type': 'application/json',
       },
       body: JSON.stringify({
-        model: 'claude-sonnet-4-6',
+        model: 'claude-sonnet-5-6',
         reasoning: 'low',
         turns: [{ role: 'user', text: 'Create an Acme orders spec with a secret header.' }],
       }),
@@ -302,17 +302,20 @@ describe('sidecar end-to-end loopback wire & tool loop', () => {
         if (uiRound === 1) {
           writeEv('message_start', {
             type: 'message_start',
-            message: { id: 'msg_ui_1', model: 'claude-sonnet-4-6', usage: { input_tokens: 500, output_tokens: 0 } },
+            message: { id: 'msg_ui_1', model: 'claude-sonnet-5-6', usage: { input_tokens: 500, output_tokens: 0 } },
           })
+          writeEv('content_block_start', { index: 0, content_block: { type: 'text', text: '' } })
+          writeEv('content_block_delta', { index: 0, delta: { type: 'text_delta', text: 'Loading the example.' } })
+          writeEv('content_block_stop', { index: 0 })
           writeEv('content_block_start', {
-            index: 0,
+            index: 1,
             content_block: { type: 'tool_use', id: 'toolu_ui_1', name: 'ui_load_example', input: {} },
           })
           writeEv('content_block_delta', {
-            index: 0,
+            index: 1,
             delta: { type: 'input_json_delta', partial_json: JSON.stringify({ name: 'acme-orders' }) },
           })
-          writeEv('content_block_stop', { index: 0 })
+          writeEv('content_block_stop', { index: 1 })
           writeEv('message_delta', { delta: { stop_reason: 'tool_use' }, usage: { output_tokens: 25 } })
           writeEv('message_stop', { type: 'message_stop' })
           res.end()
@@ -320,7 +323,7 @@ describe('sidecar end-to-end loopback wire & tool loop', () => {
         }
         writeEv('message_start', {
           type: 'message_start',
-          message: { id: 'msg_ui_2', model: 'claude-sonnet-4-6', usage: { input_tokens: 600, output_tokens: 0 } },
+          message: { id: 'msg_ui_2', model: 'claude-sonnet-5-6', usage: { input_tokens: 600, output_tokens: 0 } },
         })
         writeEv('content_block_start', { index: 0, content_block: { type: 'text', text: '' } })
         writeEv('content_block_delta', {
@@ -364,7 +367,7 @@ describe('sidecar end-to-end loopback wire & tool loop', () => {
           'Content-Type': 'application/json',
         },
         body: JSON.stringify({
-          model: 'claude-sonnet-4-6',
+          model: 'claude-sonnet-5-6',
           uiBridge: true,
           turns: [{ role: 'user', text: 'Load acme-orders into the editor.' }],
         }),
@@ -418,6 +421,10 @@ describe('sidecar end-to-end loopback wire & tool loop', () => {
       expect(
         seen.some((e) => e.event === 'text_delta' && String(e.data['text']).includes('Loaded acme-orders.dc')),
       ).toBe(true)
+      // the text of each round is a paragraph of its own
+      expect(seen.filter((e) => e.event === 'text_delta').map((e) => e.data['text']).join('')).toBe(
+        'Loading the example.\n\nLoaded acme-orders.dc directly into your Editor.',
+      )
       expect(seen[seen.length - 1]?.event).toBe('done')
     } finally {
       reg.closeAll()
@@ -439,7 +446,7 @@ describe('sidecar end-to-end loopback wire & tool loop', () => {
         const writeEv = (ev: string, data: unknown) => {
           res.write(`event: ${ev}\ndata: ${JSON.stringify(data)}\n\n`)
         }
-        writeEv('message_start', { type: 'message_start', message: { id: 'msg_bad_1', model: 'claude-sonnet-4-6' } })
+        writeEv('message_start', { type: 'message_start', message: { id: 'msg_bad_1', model: 'claude-sonnet-5-6' } })
         writeEv('content_block_start', {
           index: 0,
           content_block: { type: 'tool_use', id: 'toolu_bad_1', name: 'ui_load_example', input: {} },
@@ -477,7 +484,7 @@ describe('sidecar end-to-end loopback wire & tool loop', () => {
         method: 'POST',
         headers: { Authorization: `Bearer ${DC_TOKEN}`, 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          model: 'claude-sonnet-4-6',
+          model: 'claude-sonnet-5-6',
           uiBridge: true,
           turns: [{ role: 'user', text: 'Load acme-orders into the editor.' }],
         }),

@@ -272,7 +272,7 @@ encryption.
 
 | Key | Default | Meaning | Example |
 |---|---|---|---|
-| `store` | `rawdata` | The [content store](../glossary.md#content-store) the topics are written to: `rawdata`, `discarding`, or one a plug-in adds. An unknown name stops the startup. | `discarding` |
+| `store` | `rawdata` | The [content store](../glossary.md#content-store) the topics are written to: `rawdata`, or one a plug-in adds. An unknown name stops the startup. | `rawdata` |
 
 ### The rawdata client (`rawdata.*`)
 

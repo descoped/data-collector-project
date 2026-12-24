@@ -87,7 +87,7 @@ Each kind implements one interface of `data-collector-api` and is selected in on
 | Request signers | `signing.SignerProvider` | its name, on the `uses` line and in `signed by` | `hmac`, `jws` (integration tests) |
 | Fetcher | `fetch.FetcherProvider` | its name, on the `uses` line and in `fetch with` | `browser` |
 | Connector | `connector.ConnectorProvider` | its name, on the `uses` line and as its function's word | `catalog` (test kit's tests) |
-| Content store | `content.ContentStoreProvider` | its name, in `data.collector.content.store` | `rawdata`, `discarding` |
+| Content store | `content.ContentStoreProvider` | its name, in `data.collector.content.store` | `rawdata` |
 | Host state store | `limits.HostStateStoreProvider` | its name, in `data.collector.limits.store` | `postgres` |
 | Engine observer | `observer.EngineObserver` | every one found is called | `PrometheusEngineObserver` |
 | Processor | `ProcessorProvider`, `Processor` | its name, in a `process` step | [below](#a-processor) |
@@ -1371,11 +1371,12 @@ stopped run first run the specification once without interruption, which must se
 ## A content store
 
 A [content store](../glossary.md#content-store) is where the engine buffers the documents of each
-[position](../glossary.md#position) and publishes them to a [topic](../glossary.md#topic). dc has two: `rawdata`, which
-writes rawdata-client topics, optionally encrypted, and `discarding`, which behaves like `rawdata` and discards the
-content. A worker built without `data.collector.content.store` uses `discarding`. The server opens one store, from the
-provider that the key names, for all its tasks. A caller cannot distinguish two stores except where the by-design table
-of [Content stores](architecture.md#content-stores) says so, and a provider gets no provider-specific limit or feature.
+[position](../glossary.md#position) and publishes them to a [topic](../glossary.md#topic). dc has one: `rawdata`, which
+writes rawdata-client topics, optionally encrypted, through a provider of that client. A worker built without
+`data.collector.content.store` uses it on the provider `discard`, which keeps nothing. The server opens one store, from
+the provider that the key names, for all its tasks. A caller cannot distinguish two stores except where the by-design
+table of [Content stores](architecture.md#content-stores) says so, and a provider gets no provider-specific limit or
+feature.
 
 ### The interfaces
 
@@ -1399,19 +1400,19 @@ a publish (`ContentStoreLimits`), counts what it receives for the health monitor
 published position to the content stream. A provider supplies the stream, a `ContentStream` with a producer per topic
 and a new consumer on each call, owned by the caller, so two readers of a topic never take messages from each other. A
 store that transforms the content on the way overrides `stored(topic, position, contentKey, content)` and its inverse
-`given(...)`. The `discarding` store shows the complete pattern:
+`given(...)`. Without its encryption, the `rawdata` store is the complete pattern:
 
 ```java
-public class DiscardingContentStore extends BufferingContentStore {
+public class RawdataClientContentStore extends BufferingContentStore {
 
-    private final DiscardingContentStream contentStream;
+    private final RawdataClientContentStream contentStream;
 
-    public DiscardingContentStore(ContentStoreLimits limits) {
-        super(limits);
-        this.contentStream = new DiscardingContentStream(limits);
+    public RawdataClientContentStore(RawdataClient client, RawdataLimits limits) {
+        super(new ContentStoreLimits(limits.maxPositionBytes(), limits.maxPublishBytes()));
+        this.contentStream = new RawdataClientContentStream(client, null, limits);
     }
 
-    // the names its backend takes, which are the rawdata client's: the rule of a topic name is the store's own
+    // the names its backend takes: the rule of a topic name is the store's own
     @Override
     public boolean isTopic(String topic) {
         return RawdataTopics.isValid(topic);
@@ -1424,13 +1425,12 @@ public class DiscardingContentStore extends BufferingContentStore {
 }
 ```
 
-and its provider reads the limits from the configuration, with the rawdata client's keys and defaults, and requires no
-key:
+and its provider creates the client and reads the client's limits from the configuration:
 
 ```java
 @Override
 public ContentStore initialize(Map<String, String> configuration) {
-    return new DiscardingContentStore(limits(RawdataLimits.of(configuration)));
+    return new RawdataClientContentStore(RawdataClient.create(configuration), RawdataLimits.of(configuration));
 }
 ```
 

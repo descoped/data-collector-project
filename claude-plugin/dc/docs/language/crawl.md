@@ -625,7 +625,7 @@ entry that the file now disallows is not requested: its message is a record with
 in frontier order, as a redirect to the same URL is refused with `crawl.disallowed`.
 
 A crawl resumes only from a [content store](../glossary.md#content-store) that persists content, such as `rawdata`,
-since it reads its page topic back. The `discarding` store has nothing to read back.
+since it reads its page topic back. With `rawdata.client.provider=discard` there is nothing to read back.
 
 ### When a run fails
 

@@ -355,10 +355,11 @@ $ curl -s -X POST "$DC/specifications/validate" \
 
 [Validation before a run](../language/crawl.md#validation-before-a-run) lists the other codes of a crawl.
 
-A [dry run](../glossary.md#dry-run) runs one URL of the crawl against a saved page, and sends and stores nothing ([Try
-one page](rest-api.md#try-one-page)). It shows the fate of each link of the page, and what the host limiter would do
-with the host. These commands save Acme's home page from the stand-in, put it in the body of a dry run with the crawl's
-specification, and run the crawl's start against it:
+A [probe](../glossary.md#probe) fetches one page of the crawl as a run does, after `robots.txt` ([Fetch one
+response](rest-api.md#fetch-one-response)). A [dry run](../glossary.md#dry-run) runs one URL of the crawl against a
+saved page, and sends and stores nothing ([Try one page](rest-api.md#try-one-page)). It shows the fate of each link of
+the page, and what the host limiter would do with the host. These commands save Acme's home page from the stand-in, put
+it in the body of a dry run with the crawl's specification, and run the crawl's start against it:
 
 ```sh
 curl -s http://localhost:9981/ > data-collector-server/local/home.html
