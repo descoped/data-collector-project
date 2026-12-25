@@ -6,7 +6,7 @@ services:
   dc:
     environment:
       DC_rawdata.client.provider: s3
-      DC_s3.bucket-name: ${S3_BUCKET:?the bucket of the setup s3: S3_BUCKET}
+      DC_s3.bucket-name: "${S3_BUCKET:?the bucket of the setup s3: S3_BUCKET}"
       DC_s3.region: ${S3_REGION:-eu-north-1}
       DC_s3.prefix: rawdata/
       DC_s3.listing.min-interval-seconds: "30"

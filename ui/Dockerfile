@@ -9,7 +9,7 @@ WORKDIR /repo
 RUN npm install -g pnpm@12.28.0
 
 # Install dependencies first for layer caching
-COPY ui/package.json ui/pnpm-lock.yaml ./ui/
+COPY ui/package.json ui/pnpm-lock.yaml ui/pnpm-workspace.yaml ./ui/
 RUN cd ui && pnpm install --frozen-lockfile
 
 # Copy only the non-secret source assets needed by sync-assets.mjs (never acme-client-secret)

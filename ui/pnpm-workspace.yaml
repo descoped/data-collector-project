@@ -1,0 +1,5 @@
+# monaco-editor 0.58.0 pins dompurify 3.4.17 (GHSA-hrxw-jjj6-2g2j, GHSA-qm7q-q8h9-jg8q). This replaces the npm package
+# only: the editor imports the copy of 3.4.17 inside its own files, which never sets SAFE_FOR_TEMPLATES, the option
+# both advisories need. Remove this once monaco-editor asks for 3.5.0 or later itself.
+overrides:
+  monaco-editor>dompurify: ^3.5.2

@@ -3,6 +3,7 @@
 *
 !ui/package.json
 !ui/pnpm-lock.yaml
+!ui/pnpm-workspace.yaml
 !ui/index.html
 !ui/vite.config.ts
 !ui/tsconfig.json
