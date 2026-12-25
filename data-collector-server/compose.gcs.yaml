@@ -6,6 +6,6 @@ services:
   dc:
     environment:
       DC_rawdata.client.provider: gcs
-      DC_gcs.bucket-name: ${GCS_BUCKET:?the bucket of the setup gcs: GCS_BUCKET}
+      DC_gcs.bucket-name: "${GCS_BUCKET:?the bucket of the setup gcs: GCS_BUCKET}"
       DC_gcs.service-account.key-file: ${GCS_KEY_FILE:-/certs/gcs/service-account.json}
       DC_gcs.listing.min-interval-seconds: "30"

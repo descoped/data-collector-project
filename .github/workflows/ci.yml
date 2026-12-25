@@ -714,6 +714,22 @@ jobs:
             echo "The $target image is ready"
           done
 
+      # Every setup of just up is a compose file that Compose reads, also those CI cannot start (gcs and s3 need a
+      # bucket). dev-local changes the service of the setup ui.
+      - name: Compose setups
+        env:
+          GCS_BUCKET: bucket
+          S3_BUCKET: bucket
+        run: |
+          status=0
+          for file in data-collector-server/compose.*.yaml; do
+            files=(-f data-collector-server/compose.yaml)
+            [ "$file" != data-collector-server/compose.dev-local.yaml ] || files+=(-f data-collector-server/compose.ui.yaml)
+            docker compose "${files[@]}" -f "$file" config --quiet \
+              || { echo "::error file=$file::Compose does not read $file"; status=1; }
+          done
+          exit $status
+
       # The stack of data-collector-server/compose.yaml, as a developer starts it (just up postgres encrypted): the
       # server built from this build's jars, the browser, PostgreSQL, the content encrypted. It must get healthy and
       # answer /health/ready with its token.
